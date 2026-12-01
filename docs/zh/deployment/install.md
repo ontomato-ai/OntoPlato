@@ -69,7 +69,7 @@ docker compose up -d --wait
 - **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，并按[配置示例](../../../deploy/.env.example)补齐对应环境变量。
 - **自定义统一认证与目录同步插件**：平台支持通过 HTTP 契约接入外部身份插件，官方身份插件目前不随开源版提供；接入方式参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件契约](../identity-plugins/contract-v1.md)。
 - **可选自动更新（仅建议开发/测试环境）**：参考[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)与[更新部署](operations.md#update-deployment)。
-- **达梦、IBM DB2、Oracle 数据库驱动**：公开镜像不内置这三种数据库的专有 JDBC 驱动；如需连接，请自行将对应官方驱动 JAR 放入 `deploy/backend_data/drivers/`（容器内 `/deploy/drivers/`）并执行 `docker compose restart datarag`，详见[配置运行中的域](configuration.md#configure-a-running-domain)。
+- **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`）并执行 `docker compose restart datarag`，详见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 

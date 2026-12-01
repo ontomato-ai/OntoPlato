@@ -24,10 +24,7 @@ java_tests=$(find apps/data-engine/src/test/java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/SuperAdminSeedTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/panel/GovernancePanelCopyAndHelperTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/identityplugin \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java \
-  packages/data-adapters/dm/src/test/java/io/ontomato/dataengine/dataAdapter/DmAdapterDriverLoadingTest.java \
-  packages/data-adapters/db2/src/test/java/io/ontomato/dataengine/dataAdapter/Db2AdapterDriverLoadingTest.java \
-  packages/data-adapters/oracle/src/test/java/io/ontomato/dataengine/dataAdapter/OracleAdapterDriverLoadingTest.java -type f \
+  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java -type f \
   \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) |
   sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
 

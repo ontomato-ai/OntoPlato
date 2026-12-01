@@ -4,20 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import io.ontomato.dataengine.config.DataRagConfig;
 
-@Component
 public class M3AdapterProvider implements DataAdapterProvider {
-
-	/**
-	 * The time zone an M3 time condition is converted in. M3 requires epoch millis, so this adapter
-	 * must interpret a time zone; leave it unset to use the process default (the deployment zone).
-	 */
-	@Value("${ontomato.m3.timeConditionZone:}")
-	private String timeConditionZone;
 
 	@Override
 	public String type() {
@@ -42,7 +31,7 @@ public class M3AdapterProvider implements DataAdapterProvider {
 
 	@Override
 	public Map<String, String> connectionExamples() {
-		return Map.of("url", "m3.example.com:8080");
+		return Map.of("url", "192.0.2.72:8080");
 	}
 
 	@Override
@@ -52,6 +41,7 @@ public class M3AdapterProvider implements DataAdapterProvider {
 		@SuppressWarnings("unchecked")
 		Map<String, Object> relationshipRule = jsonRule == null ? null
 				: (Map<String, Object>) jsonRule.get("relationship_rule");
+		String timeConditionZone = dataRagConfig == null ? null : dataRagConfig.getM3TimeConditionZone();
 		TimeZone zone = timeConditionZone == null || timeConditionZone.isBlank()
 				? null : TimeZone.getTimeZone(timeConditionZone.trim());
 		return new M3Adapter(connection, classDefs, zone, relationshipRule);

@@ -52,13 +52,15 @@ docker compose up -d --wait
 2. 退出超管，改用刚创建的域管理员账号登录；在 **系统设置 → 模型 → 服务商和模型** 添加模型服务商与模型，再到 **模型用途** 同时选定**域默认对话模型**和**域向量模型**（两项均需选定才能保存；如所用对话服务商不提供向量模型，请另配一个提供向量模型的服务商）。
 3. 进行业务问数前，还需连接数据源并完成本体建模。详见[配置参考](docs/zh/deployment/configuration.md#configure-a-running-domain)、[模型与数据](docs/zh/capabilities/model-and-data.md)与[快速入门](docs/zh/quickstart.md)。
 
-### 可选专有数据库驱动（达梦 / DB2 / Oracle）
+### 可选外部数据适配器插件
 
-OntoPlato 保留**达梦（DM）**、**IBM DB2**、**Oracle** 三款适配器源码与运行支持，但不随镜像分发它们的专有 JDBC 驱动 JAR。如需连接这三种数据库，请自行获取对应官方驱动（如 `DmJdbcDriver18.jar`、`jcc.jar` / `db2jcc4.jar`、`ojdbc8.jar` / `ojdbc11.jar`），放入 `deploy/backend_data/drivers/`（容器内路径 `/deploy/drivers/`），然后重启数据引擎：
+OntoPlato 内置开放数据源适配器，并支持通过标准 Java SPI 加载外部数据适配器插件，无需改动公开镜像。如需接入自定义或第三方数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内路径 `/deploy/adapters/`），然后重启数据引擎即可：
 
 ```bash
 docker compose restart datarag
 ```
+
+目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)。
 
 ## 文档导航
 
@@ -72,7 +74,7 @@ docker compose restart datarag
 OntoPlato 为单一合并仓库，将 Ontomato 核心底座与 OntoPlato 平台发行层并排放在同一仓库中（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
 - `ontomato/` — Ontomato 核心引擎（`workbench-server`、`agent-runtime`、`data-engine-core`、`gateway`、开放数据适配器、SDK 及核心包）
-- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `db2`/`dm`/`m3`/`oracle`、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）；官方身份插件目前不随开源版提供。
+- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `m3`、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
 - `docs/` — 平台能力、部署、配置、插件契约与接口文档
 - `Makefile` — 仓根薄转发入口，将 `make build` 及各服务镜像目标转发至 `platform/`

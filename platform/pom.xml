@@ -28,9 +28,6 @@
         <module>../ontomato/packages/data-adapters/clickhouse</module>
         <module>../ontomato/packages/data-adapters/arangodb</module>
         <module>packages/data-adapters/m3</module>
-        <module>packages/data-adapters/oracle</module>
-        <module>packages/data-adapters/db2</module>
-        <module>packages/data-adapters/dm</module>
         <module>packages/data-engine-enterprise</module>
         <module>apps/data-engine</module>
     </modules>

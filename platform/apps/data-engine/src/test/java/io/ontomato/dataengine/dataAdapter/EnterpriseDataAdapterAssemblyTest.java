@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.dataAdapter;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -9,19 +10,22 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 import io.ontomato.dataengine.config.DataRagConfig;
 
-/** The app pom's adapter modules are what the registry reports. */
+/** Built-in adapters are discovered via Java SPI; proprietary adapters are loaded only when installed as plugins. */
 class EnterpriseDataAdapterAssemblyTest {
 
 	@Test
-	void theEnterpriseEditionInstallsEveryAdapter() {
+	void theEnterpriseEditionInstallsBuiltInAdaptersWithoutProprietaryPlugins() {
 		try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
 			ctx.register(DataRagConfig.class);
 			ctx.scan("io.ontomato.dataengine.dataAdapter");
 			ctx.refresh();
 			List<DataAdapterProvider> installed = ctx.getBean(DataAdapterRegistry.class).installed();
 			List<String> types = installed.stream().map(DataAdapterProvider::type).toList();
-			assertTrue(types.containsAll(List.of("arangodb", "clickhouse", "db2", "dm", "duckdb", "elasticsearch",
-					"gaussdb", "m3", "mongodb", "multi", "mysql", "neo4j", "opensearch", "oracle", "postgresql", "sqlserver")), types.toString());
+			assertTrue(types.containsAll(List.of("arangodb", "clickhouse", "duckdb", "elasticsearch",
+					"gaussdb", "m3", "mongodb", "multi", "mysql", "neo4j", "opensearch", "postgresql", "sqlserver")), types.toString());
+			assertFalse(types.contains("dm"), types.toString());
+			assertFalse(types.contains("db2"), types.toString());
+			assertFalse(types.contains("oracle"), types.toString());
 		}
 	}
 }

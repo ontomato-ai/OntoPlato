@@ -10,8 +10,8 @@ import { docker, imageCacheArgs } from "../../../ontomato/scripts/build-support.
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(appRoot, "../..");
 const publicRoot = resolve(repoRoot, "../ontomato");
-// Data adapter modules of both reactors; the enterprise app installs all of them.
-const ENTERPRISE_ADAPTERS = ["m3", "dm", "oracle", "db2"];
+// Data adapter modules of both reactors; proprietary adapters (dm/db2/oracle) ship as external plugins.
+const ENTERPRISE_ADAPTERS = ["m3"];
 // 企业独有技能目录（公共技能目录从公共仓 build.mjs 单源复用，此处仅追加企业自有项）。
 const ENTERPRISE_SKILLS = [];
 const adapterTrees = (types) => types.flatMap((type) => [`packages/data-adapters/${type}/pom.xml`, `packages/data-adapters/${type}/src/main`]);

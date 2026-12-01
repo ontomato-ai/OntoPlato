@@ -48,8 +48,7 @@ class LocalSqlDslChecksTest {
 	private static final Source DUCKDB = new Source("DuckDBAdapter", DuckDBAdapter::new);
 	private static final List<Source> OTHER_SOURCES = List.of(
 			new Source("GaussDBAdapter", GaussDBAdapter::new), new Source("MysqlAdapter", MysqlAdapter::new),
-			new Source("SqlServerAdapter", SqlServerAdapter::new), new Source("DmAdapter", DmAdapter::new),
-			new Source("OracleAdapter", OracleAdapter::new), new Source("Db2Adapter", Db2Adapter::new));
+			new Source("SqlServerAdapter", SqlServerAdapter::new));
 
 	private static Stream<Source> sources() {
 		return Stream.concat(Stream.of(POSTGRESQL, DUCKDB), OTHER_SOURCES.stream());

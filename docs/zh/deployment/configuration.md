@@ -41,6 +41,6 @@
 
 1. **配置模型**：打开 **系统设置 → 模型 → 服务商和模型**，添加模型服务商以及所需的对话模型和向量模型；再到 **模型用途** 里为各项场景指定默认模型。注意：**域默认对话模型和域向量模型必须同时选定才能保存**；部分模型服务商不提供向量模型，至少需配置一个提供向量模型的服务商。
 2. **检查业务数据源**：打开 **系统设置 → 连接 → 数据适配器**，配置或测试业务数据源连通性。
-   - **达梦、IBM DB2、Oracle 需自行放置 JDBC 驱动**：OntoPlato 保留三款数据适配器，但不随源码和公开镜像分发其专有 JDBC 驱动。如需连接，请自行获取官方驱动 JAR（达梦 `DmJdbcDriver18.jar`、IBM DB2 `jcc.jar` 或 `db2jcc4.jar`、Oracle `ojdbc8.jar` 或 `ojdbc11.jar`），放入部署目录下的 `backend_data/drivers/`（即 `deploy/backend_data/drivers/`，对应 `datarag` 容器内 `/deploy/drivers/`，复用现有 `./backend_data:/deploy` 挂载，源码构建镜像另支持通过 `ONTOMATO_JDBC_DRIVERS_DIR` 覆盖目录），放入后执行 `docker compose restart datarag` 生效；未放置时，连接会返回包含该目录路径的提示。
+   - **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入部署目录下的 `backend_data/adapters/`（即 `deploy/backend_data/adapters/`，对应 `datarag` 容器内 `/deploy/adapters/`，复用现有 `./backend_data:/deploy` 挂载，亦可通过 `ONTOMATO_ADAPTER_PLUGINS_DIR` 覆盖目录），放入后执行 `docker compose restart datarag` 生效。目录结构、SPI 发现与插件接口版本约定见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
 模型和数据连接就绪后，继续按[模型与数据](../capabilities/model-and-data.md#connect-and-verify)完成建模、映射和验证。

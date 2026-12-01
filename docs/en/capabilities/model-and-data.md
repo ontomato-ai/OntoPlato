@@ -27,4 +27,4 @@ When modeling and connecting data, align these five things:
 ## Troubleshoot and extend
 
 - **Fields or relationships not found**: check the model definitions and field mappings in the Ontology manager first, then use [Identity and access](identity-and-access.md) to check whether the current account has read access to the corresponding classes and fields.
-- **A data source type the platform does not support yet**: use this repository's [Adapter Builder skill](../../../platform/agent-skills/en/ontomato-adapter-builder/SKILL.md) to develop a data adapter.
+- **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use this repository's [Adapter Builder skill](../../../platform/agent-skills/en/ontomato-adapter-builder/SKILL.md) to develop a standalone data adapter plugin.
