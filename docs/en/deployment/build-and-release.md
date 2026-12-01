@@ -1,6 +1,6 @@
 # Build and release
 
-Read this page to build locally from source, confirm how the two repositories are paired, or find public container images.
+Read this page to understand the monorepo source layout, build locally from source, or find public container images.
 
 ## Repository source layout
 

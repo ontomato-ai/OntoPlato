@@ -2,9 +2,9 @@
 
 Read this page to understand which part of the code owns a capability, which services a request passes through, or where to investigate a failure.
 
-## How the two repositories work together
+## How core and platform layers work together
 
-OntoPlato is built from two repositories. The public **Ontomato** repository provides the shared platform foundation and general-purpose skills; **OntoPlato** assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top. Source builds and on-site deployments must use paired versions. For how the two repositories are paired and for release artifacts, see [Build and release](deployment/build-and-release.md). For the directory structure and development tooling of the shared foundation, see the [Ontomato development documentation](../../ontomato/docs/development.md).
+OntoPlato is maintained in a single monorepo with two sibling layers: `ontomato/` provides the shared core foundation and general-purpose skills, while `platform/` assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top via `../ontomato`. For the repository layout, local builds, and release artifacts, see [Build and release](deployment/build-and-release.md). For the directory structure and development tooling of the shared foundation, see the [Ontomato development documentation](../../ontomato/docs/development.md).
 
 ## What the system contains
 

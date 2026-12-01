@@ -2,9 +2,9 @@
 
 想弄清楚某项能力归哪块代码管、请求经过哪些服务，或者出故障该去哪里查时，读本页。
 
-## 两个仓库怎么配合
+## 核心底座与平台层怎么配合
 
-OntoPlato 由两个仓库配合构建：公共仓 **Ontomato** 提供共用的平台底座和通用技能，**OntoPlato** 在此之上装配多域身份、细粒度数据权限以及面向业务的应用与运维能力。源码构建和现场部署都必须使用配对的版本。查双仓配对方式与发布制品见[构建与发布](deployment/build-and-release.md)；查公共底座的目录结构和开发工具见 [Ontomato 开发文档](../../ontomato/docs/development.md)。
+OntoPlato 采用单一仓库维护两层代码：`ontomato/` 提供共用的核心底座和通用技能，`platform/` 通过 `../ontomato` 在此之上装配多域身份、细粒度数据权限以及面向业务的应用与运维能力。查仓库源码结构、本地构建方式与发布制品见[构建与发布](deployment/build-and-release.md)；查核心底座的目录结构和开发工具见 [Ontomato 开发文档](../../ontomato/docs/development.md)。
 
 ## 系统由哪几部分组成
 
