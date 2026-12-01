@@ -93,7 +93,7 @@ beforeAll(async () => {
   installContentLayout({
     runtimeRoot: tmpdir(),
     prompts: [],
-    publicSkillsRoot: tmpdir(),
+    skillsRoot: tmpdir(),
     knowledgeRoot: tmpdir(),
     runtimeResources: [],
   });

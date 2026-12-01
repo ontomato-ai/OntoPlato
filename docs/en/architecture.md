@@ -4,7 +4,7 @@ Read this page to understand which part of the code owns a capability, which ser
 
 ## How core and platform layers work together
 
-OntoPlato is maintained in a single monorepo with two sibling layers: `ontomato/` provides the shared core foundation and general-purpose skills, while `platform/` assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top via `../ontomato`. For the repository layout, local builds, and release artifacts, see [Build and release](deployment/build-and-release.md). For the directory structure and development tooling of the shared foundation, see the [Ontomato development documentation](../../ontomato/docs/development.md).
+OntoPlato is maintained in a single monorepo: `ontomato/` provides the shared core foundation, `platform/` assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top via `../ontomato`, and all 20 built-in `ontoplato-*` skills live centrally at the repository root in [`skills/`](../../skills/README.md) (`skills/zh/` and `skills/en/`, single-sourced for both in-platform and external Agents). For the repository layout, local builds, and release artifacts, see [Build and release](deployment/build-and-release.md). For the directory structure and development tooling of the shared foundation, see the [Ontomato development documentation](../../ontomato/docs/development.md).
 
 ## What the system contains
 
@@ -15,7 +15,7 @@ OntoPlato is maintained in a single monorepo with two sibling layers: `ontomato/
 | Workbench service | Application hosting, agent configuration, session management, skill management, and operations diagnosis |
 | Ontology service (data engine) | Semantic model, data source adapters, identity and access control, data queries, business actions, and the application catalog |
 | Agent runtime | Runs model calls and tools; stores conversation messages, run events, workspace files, and artifacts |
-| Skill package | A standard skill directory maintained by each capability provider, containing task instructions, execution scripts, and interface references |
+| Skill package | One of the 20 built-in `ontoplato-*` skills maintained under `skills/{zh,en}/` or a domain custom skill directory, containing task instructions, execution scripts, interface references, and an optional `ontoplato.json` manifest declaring required platform callbacks |
 
 ## How a task runs
 

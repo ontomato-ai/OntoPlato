@@ -18,7 +18,7 @@ beforeEach(() => {
   installContentLayout({
     runtimeRoot: root,
     prompts: [],
-    publicSkillsRoot: root,
+    skillsRoot: root,
     knowledgeRoot: root,
     runtimeResources: [],
   });

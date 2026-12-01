@@ -18,7 +18,7 @@ vi.mock("../../../identity/management", () => ({
   assertManagement: mocks.managementAccess,
 }));
 
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], publicSkillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
+installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
 const { assistantService } = await import("../service");
 const { agentDefinitionOperations } = await import("../../product-panels/agent-definition-operations");
 

@@ -84,7 +84,7 @@ let registeredPanelOperation: typeof import("../../product-panels/server-operati
 beforeAll(async () => {
   installContentLayout({
     runtimeRoot: process.cwd(),
-    publicSkillsRoot: path.resolve("skills"),
+    skillsRoot: path.resolve("skills"),
     prompts: [],
     knowledgeRoot: process.cwd(),
     runtimeResources: [],

@@ -8,7 +8,7 @@ This topic covers a business data question from the assistant's retrieval reques
 2. The data retriever explores the ontology, business knowledge, and data, then submits a formal output recipe. Current recipes can reference a query package, a metric, direct DSL, or Python protocol output. The ontology service executes the recipe under the applicable user permissions and records an execution receipt.
 3. Ontology accepts dataset artifacts only when their bytes match the admitted output digest and receipt. When retrieval settles, the runtime maps accepted datasets read-only into the assistant session under `outputs/agents/<taskId>/` and wakes the assistant with the retriever's final reply. The assistant answers from that reply and displays the datasets it relies on.
 
-Implementation entry points include `agent-skills/ontomato-analyst-assistant/SKILL.md`, `agent-skills/ontology-query/scripts/ontomato.mjs`, `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`, and `service/QueryOutputService.java`.
+Implementation entry points include `skills/en/ontoplato-analyst/SKILL.md`, `skills/en/ontoplato-query/scripts/ontomato.mjs`, `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`, and `service/QueryOutputService.java`.
 
 ## Where to Look
 

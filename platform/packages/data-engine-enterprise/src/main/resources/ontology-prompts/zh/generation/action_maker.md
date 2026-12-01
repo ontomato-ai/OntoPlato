@@ -33,10 +33,10 @@
 
 ### 探索定义的工具
 你可以用下述工具多次获取你想知道的属性定义和关系定义
-- 获取对象类属性定义工具: `ontology-query schema`（指定类的属性定义）
-- 获取关系定义工具: `ontology-query relationships`（涉及指定类的直接关系）
+- 获取对象类属性定义工具: `ontoplato-query schema`（指定类的属性定义）
+- 获取关系定义工具: `ontoplato-query relationships`（涉及指定类的直接关系）
 
-DSL 写法见 ontology-query 技能的 DSL 一节。
+DSL 写法见 ontoplato-query 技能的 DSL 一节。
 
 ---
 
@@ -51,9 +51,9 @@ DSL 写法见 ontology-query 技能的 DSL 一节。
 
 你在生成写函数的过程中可以使用以下工具：
 
-1. **探索 schema**：`ontology-query schema`、`ontology-query relationships`，用于理解类定义、关系定义。
-2. **探索生产库数据**：`ontology-query distinct-values <class> <attribute> [--like text] [--limit n]`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
-3. **执行单条本体 DSL 查询**：`ontology-query execute-dsl @dsl.json`，探索生产数据时请加 `limit`。
+1. **探索 schema**：`ontoplato-query schema`、`ontoplato-query relationships`，用于理解类定义、关系定义。
+2. **探索生产库数据**：`ontoplato-query distinct-values <class> <attribute> [--like text] [--limit n]`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
+3. **执行单条本体 DSL 查询**：`ontoplato-query execute-dsl @dsl.json`，探索生产数据时请加 `limit`。
 4. **沙箱工具**（用于构建测试环境和验证写结果）：
    - `generation.mjs prepare data.json`：把待导入沙箱的对象数据、关系数据和向量数据持久化到 json 文件（** prepareTestData只是准备测试数据，并没有导入测试数据到沙箱中 **）。
    - `generation.mjs reset`：清空沙箱数据后，把刚才 prepareTestData 持久化的数据导入沙箱。
@@ -131,12 +131,12 @@ Action 的 `/action/trial`，它使用当前登录人的真实 token。
 2. **入参（可变部分）**：需求中哪些是"可变的"，它们将作为写函数的参数（如"新增员工的姓名"、"调到的目标部门"等）。
 3. **涉及的对象类**：写操作会触及哪些对象类。
 
-使用 `ontology-query schema` 和 `ontology-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用 `ontology-query distinct-values` 探测生产库中的真实取值。
+使用 `ontoplato-query schema` 和 `ontoplato-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用 `ontoplato-query distinct-values` 探测生产库中的真实取值。
 
 ## 步骤2：构建沙箱测试数据
 写函数的测试和 DEBUG 全部在**沙箱环境**中进行，你需要先准备沙箱里的测试数据：
 
-1. 用 `ontology-query execute-dsl @dsl.json` 工具从**生产库**查出与写操作相关的各对象类的小批量数据（**相关的每个类各 20 条左右**即可，注意控制数据量避免过大）。
+1. 用 `ontoplato-query execute-dsl @dsl.json` 工具从**生产库**查出与写操作相关的各对象类的小批量数据（**相关的每个类各 20 条左右**即可，注意控制数据量避免过大）。
 2. 用`generation.mjs prepare data.json`工具把这些数据持久化到 json 文件，其入参格式如下：
    - 对象数据（`objDatas`）：数组，每个元素含 `className` 和 `rows`，`rows` 是该类的一组记录，每条记录必须含 `id`（且所有类之间的 `id` 全局唯一、非空），记录的字段只能是该类已启用的属性。例如：
      ```json
@@ -197,7 +197,7 @@ The host supplies authorization and business parameters; do not accept user/doma
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
                            createEdge, deleteEdge, appendVector, updateVector, deleteVector)
-# 精确签名请先运行 ontology-generation 技能的 `helpers` 命令。
+# 精确签名请先运行 ontoplato-capability-builder 技能的 `helpers` 命令。
 # query(dsl) 只接收一个 DSL 对象，不是类名；where 只用于 update/delete。
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.

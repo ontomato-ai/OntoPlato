@@ -352,7 +352,7 @@ describe("server authentication boundary", () => {
         expect.stringMatching(endpoint),
         expect.objectContaining({ body: JSON.stringify({ tk: key }) })
       );
-      expect(forDomain).toHaveBeenCalledWith("domain-a", expect.any(Array));
+      expect(forDomain).toHaveBeenCalledWith("domain-a", undefined);
     }
   );
 

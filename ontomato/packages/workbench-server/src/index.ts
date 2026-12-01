@@ -3,7 +3,12 @@ export {
   workbenchIdentity,
 } from "./identity/installed";
 export { installWorkbenchProduct, workbenchProduct } from "./product/installed";
-export { installContentLayout, type ContentLayout, type ResourceCopy } from "./content/layout";
+export {
+  installContentLayout,
+  resolveDefaultSkillsRoot,
+  type ContentLayout,
+  type ResourceCopy,
+} from "./content/layout";
 export {
   installRuntimeDefaults,
   type RuntimeDefaults,

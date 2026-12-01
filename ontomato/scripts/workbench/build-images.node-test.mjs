@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
-import { checkBuiltinPanelSource } from "../../agent-skills/ontomato-app-builder/scripts/panel-check.mjs";
+import { checkBuiltinPanelSource } from "../../../skills/en/ontoplato-app-builder/scripts/panel-check.mjs";
 import { buildStamp, sampleSources } from "../build-support.mjs";
 import { buildWorkbenchImage, isFormalSdkRelease } from "./build-images.mjs";
 import { assembleAppStage, stageDirectory } from "./stage-app.mjs";
@@ -59,8 +59,8 @@ packages: {}
     join(dir, "apps/workbench/package.json"),
     `${JSON.stringify({ name: appName })}\n`,
   );
-  mkdirSync(join(dir, "agent-skills/ontomato-app-builder"), { recursive: true });
-  writeFileSync(join(dir, "agent-skills/ontomato-app-builder/SKILL.md"), appName);
+  mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
+  writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -214,7 +214,7 @@ test("buildWorkbenchImage builds the final image and tags deploy alias for publi
   await withDocker({ ...pubDocker, mode: "ok" }, async () => {
     await buildWorkbenchImage(descriptor(pub), ["--arch", "arm64"]);
   });
-  assert.equal(readFileSync(join(pub, ".build/contexts/workbench/arm64/image/workspace/ontomato/agent-skills/ontomato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
+  assert.equal(readFileSync(join(pub, ".build/contexts/workbench/arm64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
   const pubBuild = calls(pubDocker.state).find((argv) => argv.includes("buildx"));
   assert.ok(pubBuild.includes("--load"));
   assert.ok(pubBuild.includes("WORKSPACE=ontomato"));
@@ -237,7 +237,7 @@ test("buildWorkbenchImage builds the final image and tags deploy alias for publi
   await withDocker({ ...entDocker, mode: "ok" }, async () => {
     await buildWorkbenchImage(enterpriseDescriptor(pub, ent), ["--arch", "amd64"]);
   });
-  assert.equal(readFileSync(join(ent, ".build/contexts/workbench/amd64/image/workspace/ontomato/agent-skills/ontomato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
+  assert.equal(readFileSync(join(ent, ".build/contexts/workbench/amd64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
   const entBuild = calls(entDocker.state).find((argv) => argv.includes("buildx"));
   assert.ok(entBuild.includes("--load"));
   assert.ok(entBuild.includes("WORKSPACE=enterprise"));
@@ -309,8 +309,8 @@ packages: {}
   writeFileSync(join(core, "docker/workbench/Dockerfile"), "ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.21.0-slim\n");
   writeFileSync(join(core, "docker/workbench/requirements.txt"), "numpy==1.26.4\n");
   writeFileSync(join(core, "docker/workbench/launch.sh"), "#!/bin/sh\nexec node app\n");
-  mkdirSync(join(core, "agent-skills/ontomato-app-builder"), { recursive: true });
-  writeFileSync(join(core, "agent-skills/ontomato-app-builder/SKILL.md"), "@ontomato/workbench");
+  mkdirSync(join(core, "skills/en/ontoplato-app-builder"), { recursive: true });
+  writeFileSync(join(core, "skills/en/ontoplato-app-builder/SKILL.md"), "@ontomato/workbench");
 
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init monorepo"]);
@@ -643,7 +643,7 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
     import { installContentLayout } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/layout.ts")).href)};
     import { ossContentLayout } from ${JSON.stringify(pathToFileURL(join(repoRoot, "apps/workbench/src/content.ts")).href)};
     import { workbenchApplications } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/applications/builtins.ts")).href)};
-    import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")).href)};
+    import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href)};
     import { javaBuiltinApplications, stageBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/workbench/builtin-panels.mjs")).href)};
 
     const root = ${JSON.stringify(repoRoot)};

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generationCommand } from "../agent-skills/ontology-generation/scripts/generation.mjs";
+import { generationCommand } from "../../skills/en/ontoplato-capability-builder/scripts/generation.mjs";
 
 const runId = "00000000-0000-4000-8000-000000000001";
 const env = { ONTOMATO_GENERATION_URL: "http://ontology.invalid/generation", ONTOMATO_EXECUTION_CALLBACK: "session-credential" };

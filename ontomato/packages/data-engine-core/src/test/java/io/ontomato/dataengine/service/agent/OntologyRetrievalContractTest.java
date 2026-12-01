@@ -263,9 +263,9 @@ class OntologyRetrievalContractTest {
                     "skill",
                     Map.of(
                         "namespace",
-                        Map.of("kind", "provider", "provider", "ontology"),
+                        Map.of("kind", "provider", "provider", "platform"),
                         "name",
-                        "ontology-query"),
+                        "ontoplato-query"),
                     "digest",
                     skillDigest,
                     "description",
@@ -725,10 +725,13 @@ class OntologyRetrievalContractTest {
 
   @Test
   void datasetExampleIsCompleteAndInvalidSubmissionsIdentifyTheirField() throws Exception {
-    String reference;
-    try (var stream = getClass().getResourceAsStream("/ontology-skills/data-retrieval/SKILL.md")) {
-      reference = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-    }
+    var skillFiles = new PlatformSkillLibrary().readSkillFiles("ontoplato-data-retrieval", "en");
+    String reference =
+        skillFiles.stream()
+            .filter(file -> "SKILL.md".equals(file.get("path")))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("Missing SKILL.md in ontoplato-data-retrieval"))
+            .get("content");
     var example = JSON.parseObject(reference.split("```json\\R", 2)[1].split("```", 2)[0]);
     var labels = example.remove("columnLabels");
     example.put("recipe", JSONObject.of("kind", "files",

@@ -6,29 +6,29 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { readDiagnosisModel } from "./model-settings";
 import { lockSessionClaim, assertUnclaimedSession } from "../agent-host/session-claim";
 import { createHash } from "node:crypto";
-import path from "node:path";
 import { z } from "zod";
 import { DIAGNOSIS_AGENT_ID, diagnosisTargetSchema, type DiagnosisTarget } from "@ontomato/contracts/ops-diagnosis";
-import { ARTIFACT_CHART_SKILLS, ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
+import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { runtimeArtifactSchema } from "@ontomato/contracts/agent-runtime-artifacts";
 import { storedRuntimeAgentDefinitionSchema, type RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
-import type { RuntimeSkillVersion } from "@ontomato/contracts/agent-runtime-skills";
+import type { RuntimeBusinessCallbacks } from "@ontomato/contracts/agent-runtime-business-callbacks";
+import type { OntoplatoSkillCallback, RuntimeSkillVersion } from "@ontomato/contracts/agent-runtime-skills";
 import { getPostgresPool, qualifiedTable as table } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { publicMessages, publicRun, publicSnapshot, runStatusView } from "../../platform/agent-runtime/projection";
 import { runDefinition, messageText } from "../../platform/agent-runtime/runtime";
-import { workbenchServerResourceRoot } from "../../content/resources";
 import { renderPrompt } from "../../core/prompts/loader";
 import { environment } from "../../config/environment";
-import { publishSkill } from "../agent-runtime/skills";
 import { callbackCredential } from "../agent-runtime/callback-credential";
 import { HttpError } from "../../utils/errors";
 import type { AgentHostOwner, AgentHostService } from "../agent-host/types";
 import { agentAllowed, requireAgent } from "../assistant/authorization";
 import { assistantStore } from "../assistant/store";
 import { agentExecutionCredentials, executionActor } from "../assistant/execution";
+import { collectSkillCallbacks, publishPlatformSkillsForLocale } from "../assistant/skills";
 import { agentVisibilityPrompt, type AgentVisibilityReader } from "../agent-host/visibility";
+import { OPS_DIAGNOSIS } from "./definition";
 
 export async function requireDiagnosisAgent(owner: AgentHostOwner, credentials: AssistantCredentials) {
   const agent = await assistantStore.opsDiagnosis(owner.domainId);
@@ -38,7 +38,6 @@ export async function requireDiagnosisAgent(owner: AgentHostOwner, credentials: 
 
 type Session = { id: string; domain_id: string; owner_id: string; title: string; target: DiagnosisTarget | null; created_at: Date; updated_at: Date };
 const db = getPostgresPool;
-const skill = { namespace: { kind: "provider" as const, provider: "workbench" }, name: "ops-diagnosis" };
 const missing = () => new HttpError(404, "Conversation not found", "NOT_FOUND");
 export async function diagnosisSession(id: string, owner: AgentHostOwner): Promise<Session> {
   const row = (await db().query(`SELECT * FROM ${table("ops_sessions")} WHERE id=$1 AND domain_id=$2 AND owner_id=$3`, [id, owner.domainId, owner.userId])).rows[0];
@@ -201,6 +200,7 @@ export async function prepareDiagnosis(session: string, run: string, input: Agen
     createHash("sha256").update(canonical({ session, message, language, skills })).digest("hex");
   const readIntent = async () => (await db().query(`SELECT * FROM ${table("ops_run_intents")} WHERE id=$1`, [run])).rows[0];
   let intent = await readIntent();
+  let declaredCallbacks: ReadonlySet<OntoplatoSkillCallback> | null = null;
   if (!intent) {
     const instructions = [
       renderPrompt("diagnosis-agent.main.system", {}, language),
@@ -208,24 +208,22 @@ export async function prepareDiagnosis(session: string, run: string, input: Agen
       ...(reader ? [agentVisibilityPrompt(reader)] : []),
       ...(row.target ? [`Diagnosis target (resolve before drawing conclusions): ${JSON.stringify(row.target)}`] : []),
     ].join("\n\n");
-    const { skillRegistryManager } = await import("../../core/skills/registry/manager");
-    const publicSkills = await skillRegistryManager.publicSkills();
-    const chartSources = ARTIFACT_CHART_SKILLS.map((ref) => {
-      const source = publicSkills.find(({ id }) => id === ref.name);
-      if (!source) throw new HttpError(422, "A diagnosis chart skill is unavailable", "SKILL_NOT_FOUND");
-      return { root: source.path, ref };
-    });
-    const published = await Promise.all([
-      publishSkill(path.join(workbenchServerResourceRoot, "resources/runtime-skills/ops-diagnosis"), skill),
-      ...chartSources.map(({ root, ref }) => publishSkill(root, ref)),
-    ]);
-    const skills = published.map(({ skill, digest }) => ({ skill, digest }));
-    const definition = runDefinition(instructions, (await readDiagnosisModel(owner.domainId)).modelSelection, skills, language);
+    const published = await publishPlatformSkillsForLocale(OPS_DIAGNOSIS.skills, language);
+    declaredCallbacks = published.callbacks;
+    const pageControl = published.callbacks.has("page-control");
+    const definition = runDefinition(
+      instructions,
+      (await readDiagnosisModel(owner.domainId)).modelSelection,
+      published.skills,
+      language,
+      [],
+      pageControl,
+    );
     definition.agentId = DIAGNOSIS_AGENT_ID;
     const inserted = await db().query(
       `INSERT INTO ${table("ops_run_intents")} (id,session_id,fingerprint,definition,language) VALUES($1,$2,$3,$4,$5)
       ON CONFLICT (id) DO NOTHING RETURNING *`,
-      [run, session, fingerprint(skills), JSON.stringify(definition), language],
+      [run, session, fingerprint(published.skills), JSON.stringify(definition), language],
     );
     intent = inserted.rows[0] ?? await readIntent();
   }
@@ -236,29 +234,68 @@ export async function prepareDiagnosis(session: string, run: string, input: Agen
   if (intent.fingerprint !== fingerprint(definition.data.skills))
     throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
   await db().query(`UPDATE ${table("ops_sessions")} SET title=CASE WHEN title='' THEN $2 ELSE title END,updated_at=now() WHERE id=$1`, [session, message]);
+  if (!declaredCallbacks) {
+    const { skillRegistryManager } = await import("../../core/skills/registry/manager");
+    const catalog = await skillRegistryManager.publicSkills(intent.language);
+    const byId = new Map(catalog.map((meta) => [meta.id, meta] as const));
+    const matched = definition.data.skills
+      .map(({ skill }) => byId.get(skill.name))
+      .filter((meta): meta is NonNullable<typeof meta> => Boolean(meta));
+    declaredCallbacks = collectSkillCallbacks(matched);
+  }
   const executionUserId = bound?.userId ?? null;
   const execution = await agentExecutionCredentials(DIAGNOSIS_AGENT_ID, executionUserId, owner, credentials);
-  const evidencePath = "/api/observe/evidence";
-  const baseUrl = environment.agentRuntime().callbackUrl.replace(/\/$/, "") + evidencePath;
+  const callbackRoot = environment.agentRuntime().callbackUrl.replace(/\/$/, "");
+  const expiresAt = Date.now() + definition.data.sandbox.limits.wallTimeMs;
+  const businessCallbacks: RuntimeBusinessCallbacks = {
+    ...(declaredCallbacks.has("diagnosis-evidence")
+      ? (() => {
+          const baseUrl = callbackRoot + "/api/observe/evidence";
+          return {
+            workbench: {
+              owner: "workbench" as const,
+              baseUrl,
+              pathPrefix: new URL(baseUrl).pathname,
+              credentialHeader: "X-Ontomato-Callback-Credential",
+              credential: callbackCredential({
+                scope: { purpose: "diagnosis-evidence" },
+                runId: run,
+                expiresAt,
+                token: execution.token ?? "",
+                apiKey: execution.apiKey ?? "",
+              }).value,
+            },
+          };
+        })()
+      : {}),
+    ...(declaredCallbacks.has("page-control")
+      ? (() => {
+          const panelUrl = `${callbackRoot}/api/assistant/executions/${run}/panels`;
+          return {
+            panelOperations: {
+              owner: "workbench" as const,
+              baseUrl: panelUrl,
+              pathPrefix: new URL(panelUrl).pathname,
+              credentialHeader: "X-Ontomato-Callback-Credential",
+              credential: callbackCredential({
+                scope: { purpose: "execution", capability: "panels" },
+                runId: run,
+                expiresAt,
+                token: execution.token ?? "",
+                apiKey: execution.apiKey ?? "",
+              }).value,
+            },
+          };
+        })()
+      : {}),
+  };
   return {
     ...(authority && { authority }),
     executionActor: executionActor(executionUserId, owner.domainId),
     language: intent.language,
     input,
     definition: definition.data,
-    businessCallbacks: {
-      workbench: {
-        owner: "workbench", baseUrl, pathPrefix: new URL(baseUrl).pathname,
-        credentialHeader: "X-Ontomato-Callback-Credential",
-        credential: callbackCredential({
-          scope: { purpose: "diagnosis-evidence" },
-          runId: run,
-          expiresAt: Date.now() + definition.data.sandbox.limits.wallTimeMs,
-          token: execution.token ?? "",
-          apiKey: execution.apiKey ?? "",
-        }).value,
-      },
-    },
+    businessCallbacks,
   };
 }
 

@@ -1,38 +1,87 @@
+import fs from "node:fs";
+import path from "node:path";
 import { configuredAssistantSkills } from "./skill-selection";
-import { GOVERNANCE_SKILL } from "./governance-definition";
-import { isPageOperatorSkill, runtimeSkillKey, runtimeSkillRefFromSelection, type RuntimeSkillRef, type RuntimeSkillSelection, type RuntimeSkillVersion } from "@ontomato/contracts/agent-runtime-skills";
+import {
+  PLATFORM_SKILL_PROVIDER,
+  platformSkillRef,
+  runtimeSkillKey,
+  runtimeSkillRefFromSelection,
+  type OntoplatoSkillCallback,
+  type RuntimeSkillRef,
+  type RuntimeSkillSelection,
+  type RuntimeSkillVersion,
+} from "@ontomato/contracts/agent-runtime-skills";
 import type { CurrentPageContext } from "@ontomato/contracts/page-context";
 import { assistantSkillCatalogSchema, type AssistantSkillOption } from "@ontomato/contracts/assistant-chat";
-import { skillRegistryManager } from "../../core/skills/registry/manager";
+import { skillsRoot } from "../../content/layout";
+import { SkillScanner } from "../../core/skills/discovery/scanner";
+import { skillRegistryManager, type SkillRegistryManager } from "../../core/skills/registry/manager";
 import type { SkillEntry } from "../../core/skills/types";
 import { HttpError } from "../../utils/errors";
 import { skillManager } from "../skills/skill-manager";
 import { readSkillView, type SkillView } from "../skills/view";
-import { builtinSkillEntries } from "../skills/builtin-catalog";
-import { publishOntologySkill, publishSkill, publishSkillPackage } from "../agent-runtime/skills";
+import { publishSkill, publishSkillPackage } from "../agent-runtime/skills";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { requirePanelEntry } from "../product-panels/application-use";
 import { isApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import type { AssistantOwner } from "./store";
 
-const RETRIEVAL_SKILLS = new Set(["ontology-query"]);
-const KNOWLEDGE_SUBMIT_SKILL = "knowledge-submit";
-const STARTUP_PLATFORM_SKILL_NAMES = ["ontomato-app-builder", "assistant-report", "application-design", "ontomato-agent-builder", "ontomato-page-operator"];
-
-/** Skills whose ontology query commands need the run-scoped retrieval caller and callback. */
-export function needsRetrievalScope(skills: readonly RuntimeSkillRef[]) {
-  return skills.some(skill => skill.namespace.kind === "provider" && skill.namespace.provider === "ontology"
-    && RETRIEVAL_SKILLS.has(skill.name));
+/** Collect the union of runtime callbacks declared in `ontoplato.json` across resolved skill entries. */
+export function collectSkillCallbacks(entries: readonly Pick<SkillEntry, "config">[]): ReadonlySet<OntoplatoSkillCallback> {
+  const callbacks = new Set<OntoplatoSkillCallback>();
+  for (const entry of entries) {
+    for (const callback of entry.config.callbacks) callbacks.add(callback);
+  }
+  return callbacks;
 }
 
-export function needsKnowledgeSubmit(skills: readonly RuntimeSkillRef[]) {
-  return skills.some(skill => skill.namespace.kind === "provider" && skill.namespace.provider === "ontology"
-    && skill.name === KNOWLEDGE_SUBMIT_SKILL);
+/** Check whether any configured skill in `refs` declares `callback` in the given domain skill registry. */
+export function hasDeclaredSkillCallback(
+  refs: readonly RuntimeSkillRef[],
+  registry: Pick<SkillRegistryManager, "getSkillByRef">,
+  callback: OntoplatoSkillCallback,
+): boolean {
+  return refs.some((ref) => registry.getSkillByRef(ref)?.config.callbacks.includes(callback) === true);
 }
 
-export function hasGovernanceSkill(skills: readonly RuntimeSkillRef[]) {
-  return skills.some(skill => runtimeSkillKey(skill) === runtimeSkillKey(GOVERNANCE_SKILL));
+/** Load a domain's skill registry and test whether any referenced skill declares `callback`. */
+export async function skillsDeclareCallback(
+  domainId: string,
+  refs: readonly RuntimeSkillRef[],
+  callback: OntoplatoSkillCallback,
+  locale?: string,
+): Promise<boolean> {
+  if (!refs.length) return false;
+  const registry = await skillRegistryManager.forDomain(domainId, locale);
+  return hasDeclaredSkillCallback(refs, registry, callback);
+}
+
+/** Publish a system agent's platform skills for the caller's locale and collect their declared callbacks. */
+export async function publishPlatformSkillsForLocale(
+  refs: readonly RuntimeSkillSelection[],
+  locale?: string,
+): Promise<{ skills: RuntimeSkillVersion[]; callbacks: ReadonlySet<OntoplatoSkillCallback> }> {
+  const catalog = await skillRegistryManager.publicSkills(locale);
+  const byId = new Map(catalog.map((meta) => [meta.id, meta] as const));
+  const resolved = refs.map((ref) => {
+    if (ref.namespace.kind !== "provider" || ref.namespace.provider !== PLATFORM_SKILL_PROVIDER) {
+      throw new HttpError(422, `System skill ${ref.name} must use the platform provider`, "SKILL_NOT_FOUND");
+    }
+    const meta = byId.get(ref.name);
+    if (!meta) throw new HttpError(422, `Platform skill ${ref.name} is unavailable`, "SKILL_NOT_FOUND");
+    return { ref, meta };
+  });
+  const published = await Promise.all(
+    resolved.map(({ ref, meta }) => publishSkill(meta.path, runtimeSkillRefFromSelection(ref))),
+  );
+  const skills: RuntimeSkillVersion[] = published.map((version, index) => ({
+    skill: version.skill,
+    digest: version.digest,
+    ...(resolved[index]!.ref.preload ? { preload: true } : {}),
+  }));
+  const callbacks = collectSkillCallbacks(resolved.map(({ meta }) => meta));
+  return { skills, callbacks };
 }
 
 function assistantSkillOption(entry: SkillEntry, locale?: string): AssistantSkillOption {
@@ -44,14 +93,18 @@ function assistantSkillOption(entry: SkillEntry, locale?: string): AssistantSkil
   };
 }
 
+/** Startup registration: scan `skills/{zh,en}` (or a flat skills root) and publish every built-in platform skill. */
 export async function registerAssistantSkills() {
-  const startup = new Set(STARTUP_PLATFORM_SKILL_NAMES);
-  for (const entry of builtinSkillEntries()) {
-    if (entry.source.kind === "public" && startup.has(entry.skill.name))
-      await publishSkill(entry.source.path, entry.skill);
+  const root = skillsRoot();
+  const localeDirs = ["zh", "en"]
+    .map((lang) => path.join(root, lang))
+    .filter((dir) => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory());
+  const scanRoots = localeDirs.length ? localeDirs : [root];
+  for (const dir of scanRoots) {
+    for (const skill of await new SkillScanner(dir, true).scan()) {
+      await publishSkill(skill.path, platformSkillRef(skill.id));
+    }
   }
-  for (const skill of await skillRegistryManager.publicSkills())
-    await publishSkill(skill.path, { namespace: { kind: "provider", provider: "workbench" }, name: skill.id });
 }
 
 export async function countAssistantSkills(domainId: string, credentials: AssistantCredentials): Promise<number> {
@@ -124,22 +177,22 @@ export function loadedSkillVersion(ref: RuntimeSkillRef, loaded: readonly Runtim
   return actual ? { skill: actual.skill, digest: actual.digest } : null;
 }
 
-async function publishSelectedSkill(domainId: string, ref: RuntimeSkillSelection, view: AssistantSkillView): Promise<RuntimeSkillVersion> {
+async function publishSelectedSkill(
+  domainId: string,
+  ref: RuntimeSkillSelection,
+  view: AssistantSkillView,
+): Promise<{ version: RuntimeSkillVersion; entry: SkillEntry }> {
   const entry = view.registry.getSkillByRef(ref);
   if (!entry || entry.selectionRestricted)
     throw new HttpError(422, "A selected skill is not available", "SKILL_NOT_FOUND");
-  let version: RuntimeSkillVersion;
-  if (entry.source.kind === "generated") {
-    if (ref.namespace.kind !== "provider" || ref.namespace.provider !== "ontology")
-      throw new HttpError(422, "A selected skill is not available", "SKILL_NOT_FOUND");
-    version = await publishOntologySkill(domainId, ref.name);
-  } else {
-    version = entry.source.kind === "public"
-      ? await publishSkill(entry.source.path, runtimeSkillRefFromSelection(ref))
-      : await publishSkillPackage(await entry.provide(), domainId);
-  }
+  const version: RuntimeSkillVersion = entry.source.kind === "public"
+    ? await publishSkill(entry.source.path, runtimeSkillRefFromSelection(ref))
+    : await publishSkillPackage(await entry.provide(), domainId);
   const { description: _description, ...admitted } = version as RuntimeSkillVersion & { description?: string };
-  return { ...admitted, ...(ref.preload ? { preload: true } : {}) };
+  return {
+    version: { ...admitted, ...(ref.preload ? { preload: true } : {}) },
+    entry,
+  };
 }
 
 async function validateCurrentPage(owner: AssistantOwner, credentials: AssistantCredentials, pageSkillContext?: CurrentPageContext) {
@@ -154,7 +207,7 @@ async function validateCurrentPage(owner: AssistantOwner, credentials: Assistant
   return pageSkillContext;
 }
 
-/** Bind one user-initiated turn to the exact versions of its selected skills. */
+/** Bind one user-initiated turn to the exact versions of its selected skills and their declared callbacks. */
 export async function prepareAssistantSkills(domainId: string, agent: { kind: string; skills: readonly RuntimeSkillRef[] },
   initiatorCredentials: AssistantCredentials, pageSkillContext?: CurrentPageContext, userId?: string,
 ) {
@@ -164,10 +217,17 @@ export async function prepareAssistantSkills(domainId: string, agent: { kind: st
   const selected = effectiveAssistantSkills(agent, view);
   checkSkillSelection(selected, view);
   const skills: RuntimeSkillVersion[] = [];
-  for (const ref of selected) skills.push(await publishSelectedSkill(domainId, ref, view));
+  const entries: SkillEntry[] = [];
+  for (const ref of selected) {
+    const published = await publishSelectedSkill(domainId, ref, view);
+    skills.push(published.version);
+    entries.push(published.entry);
+  }
+  const callbacks = collectSkillCallbacks(entries);
   return {
     skills,
-    pageControl: skills.some(({ skill }) => isPageOperatorSkill(skill)),
+    callbacks,
+    pageControl: callbacks.has("page-control"),
     currentPage,
   };
 }

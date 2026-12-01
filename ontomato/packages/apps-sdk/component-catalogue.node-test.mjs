@@ -162,7 +162,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
         },
         resultSchemas: { panelRecordQuery: { type: "object" } },
       }));
-      const cli = join(HERE, "../../agent-skills/ontomato-app-builder/scripts/ontomato.mjs");
+      const cli = join(HERE, "../../../skills/en/ontoplato-app-builder/scripts/ontomato.mjs");
       const args = [cli, "panel", "check", workspace, "--sdk-dir", sdk, "--type-table", typeTable];
       const check = () => execFileSync(process.execPath, args, { encoding: "utf8", stdio: "pipe" });
 
@@ -281,7 +281,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       json("types.json", { objectTypes: {}, resultSchemas: {
         "platform:MetricView/Output": { type: "object", "x-ontomato-replaces": ["metricOutput"] },
       } });
-      const cli = join(HERE, "../../agent-skills/ontomato-app-builder/scripts/ontomato.mjs");
+      const cli = join(HERE, "../../../skills/en/ontoplato-app-builder/scripts/ontomato.mjs");
       const checkArgs = [cli, "panel", "check", "panel", "--sdk-dir", sdk, "--component-package", author, "--type-table", "types.json"];
       assert.throws(() => exec(checkArgs), (error) => {
         assert.match(error.stderr, /data\.rows\.results entry 'metricOutput'.*platform:MetricView\/Output/u);
@@ -309,7 +309,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       const trial = { component: "OperationButton", operation: "metricViews.test" };
       const descriptor = join(workspace, "panel.json");
       const document = { manifest: { state: {}, members: { metricEditor: editor, preview: trial } } };
-      const cli = join(HERE, "../../agent-skills/ontomato-app-builder/scripts/ontomato.mjs");
+      const cli = join(HERE, "../../../skills/en/ontoplato-app-builder/scripts/ontomato.mjs");
       const check = () => execFileSync(process.execPath, [
         cli, "panel", "check", workspace, "--builtin", "--sdk-dir", join(out, version),
       ], { encoding: "utf8", stdio: "pipe" });

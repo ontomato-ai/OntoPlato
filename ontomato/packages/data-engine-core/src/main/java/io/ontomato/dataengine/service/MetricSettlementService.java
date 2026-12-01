@@ -100,12 +100,12 @@ public class MetricSettlementService {
         "calculation", calculation, "outputShape", input.get("outputShape"));
     String prompt = """
         Settle this dataset into one reusable metric. This is a dataset-settlement task.
-        First search published metrics with ontology-query and inspect their full specifications.
+        First search published metrics with ontoplato-query and inspect their full specifications.
         Compare the entire requested logic: scope, grain, filters, time semantics, aggregation,
         denominators, null handling and output meaning. Equal preview values are not equivalence.
         If equivalent, return kind=reuse with that metricId, its current revision and typed parameters.
         Otherwise return kind=create with a tested final files bundle using the dataset-settlement
-        result contract in metricview-generation: list every tested file in filePaths with its
+        result contract in ontoplato-capability-builder: list every tested file in filePaths with its
         outputs/ prefix (for example ["outputs/query.json"] or ["outputs/main.py", "outputs/queries/sales.json"]),
         not bare package-relative paths from source. Implement only the requested calculation and result
         shape; do not add unrequested analyses, derived columns or rows. Cards do not calculate values.

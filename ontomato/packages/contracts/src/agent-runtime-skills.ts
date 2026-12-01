@@ -49,15 +49,37 @@ export function runtimeSkillRefFromSelection(selection: RuntimeSkillSelection): 
   return ref;
 }
 
-/** The one platform skill that teaches page discovery and operation. It never contains page-specific facts. */
-export const PAGE_OPERATOR_SKILL: RuntimeSkillRef = {
-  namespace: { kind: "provider", provider: "workbench" },
-  name: "ontomato-page-operator",
-};
+/** Platform-owned built-in skills share one provider namespace across Workbench and Ontology hosts. */
+export const PLATFORM_SKILL_PROVIDER = "platform" as const;
 
-export function isPageOperatorSkill(ref: RuntimeSkillRef): boolean {
-  return runtimeSkillKey(ref) === runtimeSkillKey(PAGE_OPERATOR_SKILL);
+export function platformSkillRef(name: string): RuntimeSkillRef {
+  return {
+    namespace: { kind: "provider", provider: PLATFORM_SKILL_PROVIDER },
+    name,
+  };
 }
+
+/** Optional runtime callback channels a skill package may declare in its `ontoplato.json`. */
+export const ONTOPLATO_SKILL_CALLBACKS = [
+  "retrieval",
+  "knowledge-submit",
+  "governance",
+  "page-control",
+  "diagnosis-evidence",
+] as const;
+
+export const ontoplatoSkillCallbackSchema = z.enum(ONTOPLATO_SKILL_CALLBACKS);
+export const ontoplatoSkillSelectionScopeSchema = z.enum(["all", "system-only"]);
+export const ontoplatoSkillConfigSchema = z
+  .object({
+    callbacks: z.array(ontoplatoSkillCallbackSchema).default([]),
+    selectionScope: ontoplatoSkillSelectionScopeSchema.default("all"),
+  })
+  .strict();
+
+export type OntoplatoSkillCallback = z.infer<typeof ontoplatoSkillCallbackSchema>;
+export type OntoplatoSkillSelectionScope = z.infer<typeof ontoplatoSkillSelectionScopeSchema>;
+export type OntoplatoSkillConfig = z.infer<typeof ontoplatoSkillConfigSchema>;
 export const runtimeSkillVersionSchema = z
   .object({
     skill: runtimeSkillRefSchema,

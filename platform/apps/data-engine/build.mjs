@@ -12,25 +12,12 @@ const repoRoot = resolve(appRoot, "../..");
 const publicRoot = resolve(repoRoot, "../ontomato");
 // Data adapter modules of both reactors; proprietary adapters (dm/db2/oracle) ship as external plugins.
 const ENTERPRISE_ADAPTERS = ["m3"];
-// 企业独有技能目录（公共技能目录从公共仓 build.mjs 单源复用，此处仅追加企业自有项）。
-const ENTERPRISE_SKILLS = [];
 const adapterTrees = (types) => types.flatMap((type) => [`packages/data-adapters/${type}/pom.xml`, `packages/data-adapters/${type}/src/main`]);
 const FLAGS = { ...JAVA_FLAGS };
 const HELP =
   "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final datarag image, which runs as it is.";
 
-/**
- * 从公共仓 data-engine 构建描述中读取公共技能目录清单，保证公共技能清单只有一处归属。
- */
-export function publicSkillPaths(sourceApp = publicApp) {
-  const tree = sourceApp.contextTrees.find((entry) => entry.dest === "ontomato");
-  if (!tree) {
-    throw new Error("公共仓 apps/data-engine/build.mjs 缺少 ontomato 上下文树");
-  }
-  return tree.paths.filter((entry) => entry.startsWith("agent-skills/"));
-}
-
-export function describe({ publicApp: publicSource = publicApp, enterpriseSkills = ENTERPRISE_SKILLS } = {}) {
+export function describe({ publicApp: publicSource = publicApp } = {}) {
   return {
     repoRoot,
     versionPom: resolve(publicRoot, "pom.xml"),
@@ -66,7 +53,6 @@ export function describe({ publicApp: publicSource = publicApp, enterpriseSkills
           "mvnw.cmd",
           ".mvn",
           "packages/data-engine-core/pom.xml",
-          ...publicSkillPaths(publicSource),
           "packages/contracts/src/agent-artifact-markdown-prompt.json",
           "packages/contracts/src/agent-visibility-prompt.json",
           "packages/contracts/src/query-subgraph.schema.json",
@@ -95,7 +81,6 @@ export function describe({ publicApp: publicSource = publicApp, enterpriseSkills
           "packages/data-engine-enterprise/src/main",
           "apps/data-engine/pom.xml",
           "apps/data-engine/src/main",
-          ...enterpriseSkills,
         ],
       },
     ],

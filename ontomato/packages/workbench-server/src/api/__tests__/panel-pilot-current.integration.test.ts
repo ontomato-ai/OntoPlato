@@ -5,7 +5,7 @@ import { agentObjectDecisions } from "../../__tests__/fixtures/agent-object-deci
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -367,8 +367,23 @@ beforeAll(async () => {
   );
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-pilot-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
+  const skillsFixture = path.join(contentRoot, "skills");
+  const zhGovDir = path.join(skillsFixture, "zh", "ontoplato-knowledge-governance");
+  const enGovDir = path.join(skillsFixture, "en", "ontoplato-knowledge-governance");
+  await mkdir(zhGovDir, { recursive: true });
+  await mkdir(enGovDir, { recursive: true });
+  await writeFile(
+    path.join(zhGovDir, "SKILL.md"),
+    "---\nname: ontoplato-knowledge-governance\ndescription: 治理业务知识\n---\n# 知识治理\n",
+  );
+  await writeFile(path.join(zhGovDir, "ontoplato.json"), JSON.stringify({ callbacks: ["governance"] }));
+  await writeFile(
+    path.join(enGovDir, "SKILL.md"),
+    "---\nname: ontoplato-knowledge-governance\ndescription: Govern business knowledge\n---\n# Knowledge governance\n",
+  );
+  await writeFile(path.join(enGovDir, "ontoplato.json"), JSON.stringify({ callbacks: ["governance"] }));
   installContentLayout({
-    runtimeRoot: contentRoot, publicSkillsRoot: contentRoot, knowledgeRoot: contentRoot, runtimeResources: [],
+    runtimeRoot: contentRoot, skillsRoot: skillsFixture, knowledgeRoot: contentRoot, runtimeResources: [],
     prompts: [{ from: fileURLToPath(new URL("../../../prompts", import.meta.url)), to: "." }],
   });
 
@@ -1374,7 +1389,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
     { primaryKey: "former", value: "former", label: "Former reader", unavailable: { reason: expect.stringMatching(/\S/u) } },
     { primaryKey: "@default", value: null },
   ]);
-  const governance = { namespace: { kind: "provider", provider: "ontology" }, name: "knowledge-governance" };
+  const governance = { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-knowledge-governance" };
   const missing = { namespace: { kind: "domain", domainId: "elsewhere" }, name: "private-skill" };
   expect(panelOptionListSchema.parse(await ready("skills", "options")).options).toContainEqual(expect.objectContaining({
     value: governance, label: "知识治理",

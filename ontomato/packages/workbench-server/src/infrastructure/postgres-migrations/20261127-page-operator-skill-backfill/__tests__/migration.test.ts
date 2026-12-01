@@ -1,7 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { PAGE_OPERATOR_SKILL, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { QueryableClient } from "../../helpers";
 import { migratePageOperatorSkill } from "../migration";
+
+const PAGE_OPERATOR_SKILL: RuntimeSkillRef = {
+  namespace: { kind: "provider", provider: "workbench" },
+  name: "ontomato-page-operator",
+};
 
 const query = vi.fn();
 vi.mock("../../../postgres", () => ({ qualifiedTable: (name: string) => `"${name}"` }));

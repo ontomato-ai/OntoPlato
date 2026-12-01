@@ -10,7 +10,7 @@ for (const [command, option] of [
   for (const value of ["abc", "Infinity", ""]) {
     test(`${command[0]} rejects ${JSON.stringify(value)} before HTTP (retired operations stay unavailable)`, () => {
       const result = spawnSync(process.execPath, [
-        "agent-skills/ontomato-app-builder/scripts/ontomato.mjs", ...command, option, value,
+        "../skills/en/ontoplato-app-builder/scripts/ontomato.mjs", ...command, option, value,
       ], {
         encoding: "utf8",
         env: { ...process.env, ONTOMATO_URL: "http://127.0.0.1:1", ONTOMATO_API_KEY: "test-only" },
@@ -28,8 +28,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { ontologyQueryCommand } from "../agent-skills/ontomato-analyst/client.mjs";
-import { panelRegistrationClient } from "../agent-skills/ontomato-app-builder/scripts/panel-registration.mjs";
+import { ontologyQueryCommand } from "../../skills/en/ontoplato-analyst/scripts/client.mjs";
+import { panelRegistrationClient } from "../../skills/en/ontoplato-app-builder/scripts/panel-registration.mjs";
 
 test("deletes a panel by ID without loading its obsolete definition", async () => {
   const received = [];
@@ -74,7 +74,7 @@ test("skill Action execution preserves complete explicit parameters and owner er
       : { success: false, message: "Missing parameter: optional" }));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const run = parameters => promisify(execFile)(process.execPath, ["agent-skills/ontomato-app-builder/scripts/ontomato.mjs", "action", "execute", "test", JSON.stringify(parameters)], {
+  const run = parameters => promisify(execFile)(process.execPath, ["../skills/en/ontoplato-app-builder/scripts/ontomato.mjs", "action", "execute", "test", JSON.stringify(parameters)], {
     env: { ...process.env, ONTOMATO_URL: `http://127.0.0.1:${server.address().port}`, ONTOMATO_TK: "session-callback", ONTOMATO_EXECUTION_CALLBACK: "session-callback" },
   });
   try {
@@ -95,7 +95,7 @@ test("agent dispatch preserves the entry-point refusal",async()=>{
   });
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   try {
-    await assert.rejects(promisify(execFile)(process.execPath,["agent-skills/ontomato-app-builder/scripts/ontomato.mjs","agent","list","--workspace","11111111-1111-4111-8111-111111111111"],{
+    await assert.rejects(promisify(execFile)(process.execPath,["../skills/en/ontoplato-app-builder/scripts/ontomato.mjs","agent","list","--workspace","11111111-1111-4111-8111-111111111111"],{
       env:{...process.env,ONTOMATO_URL:`http://127.0.0.1:${server.address().port}`,ONTOMATO_API_KEY:"test-only"},
     }),error=>error.stderr.includes("Agent commands are unavailable in previews"));
     assert.equal(paths.length,1);assert.ok(paths[0].endsWith("/platform/agent-channel/commands"));
@@ -430,7 +430,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const directory = await mkdtemp(join(tmpdir(), "ontomato-panel-check-"));
-  const run = (...args) => promisify(execFile)(process.execPath, ["--import", loader.href, "agent-skills/ontomato-app-builder/scripts/ontomato.mjs", ...args, "--workspace", workspaceId], {
+  const run = (...args) => promisify(execFile)(process.execPath, ["--import", loader.href, "../skills/en/ontoplato-app-builder/scripts/ontomato.mjs", ...args, "--workspace", workspaceId], {
     env: { ...process.env, ONTOMATO_WORKBENCH_URL: base, ONTOMATO_ONTOLOGY_URL: base + "/owner",
       ONTOMATO_API_KEY: "author-key" },
   });
@@ -1041,7 +1041,7 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
     const run = (...args) => promisify(execFile)(process.execPath, [
-      "agent-skills/ontomato-app-builder/scripts/ontomato.mjs", "action", ...args,
+      "../skills/en/ontoplato-app-builder/scripts/ontomato.mjs", "action", ...args,
     ], { env: { ...process.env, ONTOMATO_ONTOLOGY_URL: base + "/ontology", ONTOMATO_API_KEY: "save-key" } });
 
     const saved = await run("save", JSON.stringify(definition));
@@ -1106,8 +1106,7 @@ test("process-admin and workflow-maker clients call single POST /action/trial an
     const env = { ...process.env, ONTOMATO_ONTOLOGY_URL: base + "/ontology", ONTOMATO_TK: "test-token" };
     const runClient = (script, ...args) => promisify(execFile)(process.execPath, [script, ...args], { env });
 
-    const adminClient = "agent-skills/ontomato-process-admin/client.mjs";
-    const wfClient = "agent-skills/ontomato-workflow-maker/wf-client.mjs";
+    const adminClient = "../skills/zh/ontoplato-workflow-admin/scripts/client.mjs";
 
     const adminOk = await runClient(adminClient, "action-trial", "act-1", JSON.stringify({ sample, parameters }));
     assert.equal(JSON.parse(adminOk.stdout).passed, true);
@@ -1118,20 +1117,9 @@ test("process-admin and workflow-maker clients call single POST /action/trial an
     await assert.rejects(runClient(adminClient, "action-trial", "refused"), /ACTION_TRIAL_FORBIDDEN/);
     await assert.rejects(runClient(adminClient, "action-trial", "act-1", JSON.stringify({ ticket_id: "tk-1" })), /仅接受 sample 和 parameters/);
 
-    const wfOk = await runClient(wfClient, "action-trial", "act-2");
-    assert.equal(JSON.parse(wfOk.stdout).passed, true);
-    await assert.rejects(runClient(wfClient, "action-trial", "act-2", JSON.stringify({ parameters: { fail: true } })), error => {
-      assert.equal(JSON.parse(error.stdout).passed, false);
-      return true;
-    });
-    await assert.rejects(runClient(wfClient, "action-trial", "refused"), /ACTION_TRIAL_FORBIDDEN/);
-
     assert.deepEqual(requests, [
       { path: "/ontology/action/trial", body: { id: "act-1", sample, parameters } },
       { path: "/ontology/action/trial", body: { id: "act-1", parameters: { fail: true } } },
-      { path: "/ontology/action/trial", body: { id: "refused" } },
-      { path: "/ontology/action/trial", body: { id: "act-2" } },
-      { path: "/ontology/action/trial", body: { id: "act-2", parameters: { fail: true } } },
       { path: "/ontology/action/trial", body: { id: "refused" } },
     ]);
   } finally { await new Promise(resolve => server.close(resolve)); }
@@ -1165,7 +1153,7 @@ test("standalone MetricView authoring closes its window when the function test f
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
     await assert.rejects(promisify(execFile)(process.execPath, [
-      "agent-skills/ontomato-app-builder/scripts/ontomato.mjs", "metric-view", "generate", "--save",
+      "../skills/en/ontoplato-app-builder/scripts/ontomato.mjs", "metric-view", "generate", "--save",
       "--workspace", "workspace", JSON.stringify(definition),
     ], { env: { ...process.env, ONTOMATO_SKILL_SCENARIO: "external", ONTOMATO_RUN_ID: "",
       ONTOMATO_AUTHORING_URL: "", ONTOMATO_EXECUTION_CALLBACK: "", ONTOMATO_WORKBENCH_URL: base,
@@ -1191,8 +1179,8 @@ test("panel check validates application.json entry.home, declaration/entry icons
 
   const dir = await mkdtemp(join(tmpdir(), "app-check-real-"));
   const checksHref = pathToFileURL(resolve("packages/contracts/src/panel-check.ts")).href;
-  const panelCheckHref = pathToFileURL(resolve("agent-skills/ontomato-app-builder/scripts/panel-check.mjs")).href;
-  const panelRegHref = pathToFileURL(resolve("agent-skills/ontomato-app-builder/scripts/panel-registration.mjs")).href;
+  const panelCheckHref = pathToFileURL(resolve("../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href;
+  const panelRegHref = pathToFileURL(resolve("../skills/en/ontoplato-app-builder/scripts/panel-registration.mjs")).href;
   const loaderHref = pathToFileURL(resolve("packages/contracts/node_modules/tsx/dist/loader.mjs")).href;
   const runRealCheck = source => promisify(execFile)(
     process.execPath,

@@ -1,0 +1,6 @@
+{
+  "callbacks": [
+    "diagnosis-evidence"
+  ],
+  "selectionScope": "system-only"
+}

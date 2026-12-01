@@ -92,7 +92,7 @@ beforeAll(async () => {
   });
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, publicSkillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
   const { productPanelsRouter, productProjectionsRouter } = await import("../product-panels");
   const app = express();
   app.use(express.json());
@@ -374,7 +374,7 @@ it("filters projections across the full catalog before paging by componentId and
   expect((await request("product-panels?objectType=Student")).status).toBe(400);
 
   // Skill CLI uses the same owner read with identical filter params
-  const cliPath = join(process.cwd(), "../../agent-skills/ontomato-app-builder/scripts/ontomato.mjs");
+  const cliPath = join(process.cwd(), "../../../skills/en/ontoplato-app-builder/scripts/ontomato.mjs");
   const { stdout } = await execFileAsync(process.execPath, [
     cliPath, "panel", "projections",
     "--component", "@ontomato/sdk:ObjectList",

@@ -251,7 +251,7 @@ public class OntologyGenerationService {
       long runDeadline = Instant.parse(store.run(session,run,owner).getString("deadline")).toEpochMilli();
       var context = callers.getObject().ownerContext(
           owner, executionAccess(domain), lang == null ? "en" : lang, runDeadline);
-      channel.getObject().send(agentId(kind),session,run,JSONObject.of("role","notification","kind","agent-message","source",JSONObject.of("kind","external"),"content","Complete the ontology "+kind+" task. Read the "+(metricView?"metricview-generation":"ontology-generation")+" skill and write outputs/result.json.","timestamp",System.currentTimeMillis()),
+      channel.getObject().send(agentId(kind),session,run,JSONObject.of("role","notification","kind","agent-message","source",JSONObject.of("kind","external"),"content","Complete the ontology "+kind+" task. Read the ontoplato-capability-builder skill and write outputs/result.json.","timestamp",System.currentTimeMillis()),
         JSONObject.of("kind",kind,"businessId",businessId,"prompt",prompt,"source",source),context,sourceRun(),false,false);
       while (true) {
         checkBusiness(businessId);
@@ -330,7 +330,7 @@ public class OntologyGenerationService {
         || !Objects.equals(parameters.getString("source"), owned.getString("source")))
       throw conflict("Generation requires its registered internal business call");
     store.update("UPDATE ontology_agent_runs SET request=request || ?::jsonb WHERE id=?",AgentJson.json(JSONObject.of("agentChannel",true,"input",input,"executionUserId",context.executionUserId(),"classNames",context.access().classNames())),uuid(run));
-    var skills=kind.equals("metric")?definitions.publishMetricView():definitions.publishGeneration();
+    var skills=kind.equals("metric")?definitions.publishMetricView(context.language()):definitions.publishGeneration(context.language());
     long deadline=Instant.parse(row.getString("deadline")).toEpochMilli();
     if(context.expiresAt()!=null) deadline=Math.min(deadline,context.expiresAt());
     var definition=kind.equals("metric")?definitions.metricView(context.owner().domainId(),prompt,context.language(),deadline-System.currentTimeMillis(),skills):definitions.generation(context.owner().domainId(),kind,prompt,context.language(),deadline-System.currentTimeMillis(),skills);

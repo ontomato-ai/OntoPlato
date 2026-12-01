@@ -10,7 +10,7 @@ import { installContentLayout } from "../../../content/layout";
 beforeAll(() => {
   installContentLayout({
     runtimeRoot: process.cwd(),
-    publicSkillsRoot: process.cwd(),
+    skillsRoot: process.cwd(),
     prompts: [],
     knowledgeRoot: process.cwd(),
     runtimeResources: [],
@@ -22,7 +22,7 @@ describe("built-in workflows panel validation", () => {
     const repoRoot = resolve(__dirname, "../../../../../..");
     const dir = resolve(repoRoot, "packages/ontology-manager/resources/builtin-panels/workflows");
     const { checkBuiltinPanelSource } = await import(
-      resolve(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const { components } = await import(resolve(repoRoot, "packages/apps-sdk/src/catalogue.ts"));
     const { validateProjectionComponent } = await import("../../product-panels/component-catalogue");

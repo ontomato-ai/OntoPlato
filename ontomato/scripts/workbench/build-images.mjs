@@ -45,6 +45,14 @@ function copyLicenses(app, context) {
   }
 }
 
+function resolveSkillsRoot(app) {
+  const monorepo = join(app.publicRoot, "..", "skills");
+  if (existsSync(monorepo)) return monorepo;
+  const local = join(app.publicRoot, "skills");
+  if (existsSync(local)) return local;
+  throw new Error(`Skills directory not found at ${monorepo} or ${local}`);
+}
+
 async function copyTools(app, context) {
   for (const rel of TOOLS) cpSync(join(SCRIPTS, rel), join(context, "tools", rel));
   cpSync(join(app.publicRoot, "docker/workbench/launch.sh"), join(context, "launch.sh"));
@@ -98,10 +106,9 @@ export async function buildWorkbenchImage(app, args) {
     sources: buildInfoSources(entries, { monorepoId: app.buildSourceId }),
   })}\n`);
   copyWorkspaceWithInstallMetadata(app, context, record);
-  const sharedSource = app.sources.find((source) => source.root === app.publicRoot);
   cpSync(
-    join(app.publicRoot, "agent-skills/ontomato-app-builder"),
-    join(context, "workspace", sharedSource.id, "agent-skills/ontomato-app-builder"),
+    resolveSkillsRoot(app),
+    join(context, "workspace", "skills"),
     { recursive: true },
   );
   await copyTools(app, context);

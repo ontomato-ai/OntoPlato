@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const client = "agent-skills/zh/ontomato-process-operator/client.mjs";
-const adminClient = "agent-skills/zh/ontomato-process-admin/client.mjs";
+const client = "../skills/zh/ontoplato-workflow-operator/scripts/client.mjs";
+const adminClient = "../skills/zh/ontoplato-workflow-admin/scripts/client.mjs";
 
 test("process operator run --dry-run never authenticates or executes", () => {
   const result = spawnSync(

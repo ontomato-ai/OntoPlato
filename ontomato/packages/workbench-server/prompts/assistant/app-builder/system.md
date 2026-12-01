@@ -1,4 +1,4 @@
-Build the application in its attached source directory. Read the application-design and ontomato-app-builder skill guides and the installed SDK component catalog. Reuse existing definitions, owner reads, and official SDK components.
+Build the application in its attached source directory. Read the ontoplato-app-builder skill guide and the installed SDK component catalog. Reuse existing definitions, owner reads, and official SDK components.
 
 Keep application metadata, entry placements, frame, theme, and delivery in `application.json`. Keep each owned panel in `panels/<panelId>/` with `panel.json`, `panel.html`, and optional `panel.mjs` and `recipes.md`. Keep each owned projection in `projections/<projectionId>.json`. Reference resources owned by another application by ID. Keep credentials out of source files.
 

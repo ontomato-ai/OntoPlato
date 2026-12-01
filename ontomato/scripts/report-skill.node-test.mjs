@@ -6,13 +6,13 @@ import path from "node:path";
 import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { reportCoverImage, reportCoverMaxBytes } from "../packages/workbench-server/report-skill/cover-image.mjs";
+import { reportCoverImage, reportCoverMaxBytes } from "../packages/skill-scripts/src/report/cover-image.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const server = path.join(root, "packages/workbench-server");
+const monorepoRoot = path.resolve(root, "..");
 
 before(async () => {
-  await promisify(execFile)(process.execPath, [path.join(server, "report-skill/build.mjs")], { cwd: root });
+  await promisify(execFile)(process.execPath, [path.join(root, "packages/skill-scripts/build.mjs")], { cwd: root });
 });
 
 test("recognizes bounded PNG and JPEG covers and rejects malformed or oversized images", () => {
@@ -42,7 +42,7 @@ test(`rejects omitted evidence for ${report} before reading fonts`, async (t) =>
     { layout: "text", title: "Summary", bullets: ["Conclusion"] },
   ] }));
   await assert.rejects(promisify(execFile)(process.execPath, [
-    path.join(server, "resources/runtime-skills/assistant-report/scripts/render.cjs"), "slides.json",
+    path.join(monorepoRoot, "skills/en/ontoplato-report/scripts/render.cjs"), "slides.json",
   ], { cwd: workspace }), (error) => {
     assert.notEqual(error.code, 0);
     assert.ok(error.stderr.includes(dataset), error.stderr);

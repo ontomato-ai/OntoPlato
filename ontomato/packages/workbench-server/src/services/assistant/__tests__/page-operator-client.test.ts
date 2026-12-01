@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 it("defaults omitted read inputs to an empty object before posting", async () => {
-  const client = path.join(workbenchServerResourceRoot, "resources/runtime-skills/ontomato-page-operator/client.mjs");
+  const client = path.resolve(workbenchServerResourceRoot, "../../../skills/en/ontoplato-page-operator/scripts/client.mjs");
   const request = { source: { kind: "registered", applicationId: "ontology", useId: "ontology-objects" }, memberPath: [{ member: "catalog" }], dataName: "rows" };
   await execFileAsync(process.execPath, [client, "read", JSON.stringify(request)], { env: {
     ...process.env,

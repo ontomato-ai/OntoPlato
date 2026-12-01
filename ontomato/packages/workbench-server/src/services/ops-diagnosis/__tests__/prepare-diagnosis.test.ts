@@ -31,12 +31,17 @@ vi.mock("../../../core/skills/registry/manager", () => ({
   skillRegistryManager: { publicSkills: mocks.publicSkills },
 }));
 vi.mock("../../agent-runtime/skills", () => ({ publishSkill: mocks.publishSkill }));
-vi.mock("../../../config/environment", () => ({
-  environment: {
-    agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: "http://workbench.test" }),
-    queryTimeout: () => 30000,
-  },
-}));
+vi.mock("../../../config/environment", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../config/environment")>();
+  return {
+    ...actual,
+    environment: {
+      ...actual.environment,
+      agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: "http://workbench.test" }),
+      queryTimeout: () => 30000,
+    },
+  };
+});
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../../../core/prompts/loader", () => ({ renderPrompt: () => "Diagnosis prompt" }));
 vi.mock("../../../i18n", () => ({ resolveLocale: (locale?: string) => locale ?? "en", getOutputLanguageInstruction: () => "Reply in English" }));
@@ -53,7 +58,7 @@ import { unwrapCallbackCredential } from "../../agent-runtime/callback-credentia
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const runId = "22222222-2222-4222-8222-222222222222";
-const opsScript = path.resolve(workbenchServerResourceRoot, "resources/runtime-skills/ops-diagnosis/scripts/ops.mjs");
+const opsScript = path.resolve(workbenchServerResourceRoot, "../../../skills/en/ontoplato-ops-diagnosis/scripts/ops.mjs");
 const servers: Server[] = [];
 
 beforeAll(() => {
@@ -100,9 +105,9 @@ beforeEach(() => {
   });
   mocks.readModel.mockResolvedValue({ modelSelection: { modelId: null } });
   mocks.publicSkills.mockResolvedValue([
-    { id: "echarts", path: "/skills/echarts" },
-    { id: "leaflet", path: "/skills/leaflet" },
-    { id: "admin-choropleth-map", path: "/skills/admin-choropleth-map" },
+    { id: "ontoplato-ops-diagnosis", path: "/skills/ontoplato-ops-diagnosis", config: { callbacks: ["diagnosis-evidence"], selectionScope: "system-only" } },
+    { id: "ontoplato-page-operator", path: "/skills/ontoplato-page-operator", config: { callbacks: ["page-control"], selectionScope: "all" } },
+    { id: "ontoplato-chart", path: "/skills/ontoplato-chart", config: { callbacks: [], selectionScope: "all" } },
   ]);
   mocks.publishSkill.mockImplementation(async (_root: string, skill: unknown) => ({
     skill,

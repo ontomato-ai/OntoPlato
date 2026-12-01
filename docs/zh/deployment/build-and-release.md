@@ -4,7 +4,7 @@
 
 ## 仓库源码结构
 
-OntoPlato 将核心底座（[`ontomato/`](../../../ontomato/)）与平台发行层（[`platform/`](../../../platform/)）并排保存在同一个仓库中；只需克隆这一个仓库，`platform/` 即可通过 `../ontomato` 直接引用核心底座源码与构建脚本，无需另行检出核心仓或维护跨仓 pin。
+OntoPlato 将核心底座（[`ontomato/`](../../../ontomato/)）、平台发行层（[`platform/`](../../../platform/)）与全部 20 个中英文内置技能（[`skills/`](../../../skills/README.md)）并排保存在同一个仓库中；只需克隆这一个仓库，`platform/` 即可通过 `../ontomato` 直接引用核心底座源码与构建脚本，无需另行检出核心仓或维护跨仓 pin。
 
 核心底座的目录结构与本地开发说明见 [`ontomato/docs/development.md`](../../../ontomato/docs/development.md)。
 

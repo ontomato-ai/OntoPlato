@@ -611,7 +611,7 @@ it("carries the attribute form's optional-values column through the contract as 
       defaultItem: { value: "", label: "", tone: null },
     },
   };
-  installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   const { readPanelOwnerData } = await import("../../product-panels/registered-read-plan");
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "owner-service");
   const payload = {

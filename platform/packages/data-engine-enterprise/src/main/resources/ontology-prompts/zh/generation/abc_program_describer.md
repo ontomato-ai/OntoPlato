@@ -8,7 +8,7 @@
 {{CLASS_DEF}}
 
 DSL 规则：
-DSL 写法见 ontology-query 技能的 DSL 一节。
+DSL 写法见 ontoplato-query 技能的 DSL 一节。
 
 # 查询逻辑
 

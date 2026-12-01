@@ -210,7 +210,7 @@ class ActionTrialPostgresIntegrationTest {
               "POSTGRES_PASSWORD",
               account[1],
               "AGENT_RUNTIME_HOSTS",
-              "[{\"id\":\"ontology\",\"token\":\"fixture-host\",\"providers\":[\"ontology\"],\"publishProviders\":[\"ontology\"]}]"));
+              "[{\"id\":\"ontology\",\"token\":\"fixture-host\",\"providers\":[\"platform\"],\"publishProviders\":[\"platform\"]}]"));
       runtimeProcess = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
       var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
       boolean ready = false;

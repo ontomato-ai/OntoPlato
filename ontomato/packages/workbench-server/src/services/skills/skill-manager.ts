@@ -3,22 +3,26 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import AdmZip from "adm-zip";
 import type { AnalysisAgentSkillReference, SkillCatalog, SkillInfo, SkillDeleteResult, SkillFile } from "@ontomato/contracts/skills";
-import type { StandardSkillFrontmatter } from "@ontomato/contracts/agent-runtime-skills";
+import type { OntoplatoSkillConfig, StandardSkillFrontmatter } from "@ontomato/contracts/agent-runtime-skills";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { skillRegistryManager } from "../../core/skills/registry/manager";
 import { skillWriteRestriction, type SkillEntry } from "../../core/skills/types";
 import { readSkillPackage } from "../../core/skills/package";
-import { InvalidSkillPackageError, normalizeSkillPackagePath, parseSkillMarkdown, readSkillLabels } from "../../core/skills/manifest";
-import { publicSkillLabelsPath, publicSkillTranslationsRoot } from "../../content/layout";
-import { resolveLocale } from "../../i18n";
+import {
+  DEFAULT_ONTOPLATO_SKILL_CONFIG,
+  extractSkillHeading,
+  InvalidSkillPackageError,
+  normalizeSkillPackagePath,
+  ONTOPLATO_SKILL_CONFIG_FILE,
+  parseOntoplatoConfig,
+  parseSkillMarkdown,
+} from "../../core/skills/manifest";
 import { assertManagement } from "../../identity/management";
 import { createLogger } from "../../logging/logger";
 import { HttpError } from "../../utils/errors";
 import { withDomainSkills } from "./operations";
 import { readSkillView, type SkillView } from "./view";
-import { builtinSkillDisplay } from "./builtin-catalog";
-import { translatedSkillRelativePath } from "./builtin-paths";
 import { listAnalysisAgentSkillReferences, removeAnalysisAgentSkillReferences } from "../assistant/skill-references";
 
 const logger = createLogger("skill-manager");
@@ -62,30 +66,36 @@ function openSkillZip(bytes: Buffer) {
   catch (error) { throw new InvalidSkillPackageError(`Invalid SKILL.md: ${String(error)}`); }
   if (!parsed) throw new InvalidSkillPackageError("Standard SKILL.md frontmatter is required");
   const id = parsed.manifest.name;
-  return { id, manifest: parsed.manifest, entries, prefix };
-}
-function publicSkillLabels(locale?: string) {
-  const labelPath = publicSkillLabelsPath();
-  return labelPath && resolveLocale(locale).toLowerCase().startsWith("zh") ? readSkillLabels(labelPath) : undefined;
+  const displayTitle = extractSkillHeading(parsed.content);
+  const configEntry = entries.find((entry) => entry.entryName === `${prefix}${ONTOPLATO_SKILL_CONFIG_FILE}`);
+  let config: OntoplatoSkillConfig = DEFAULT_ONTOPLATO_SKILL_CONFIG;
+  if (configEntry) {
+    let text: string;
+    try { text = decoder.decode(configEntry.getData()); }
+    catch (error) { throw new InvalidSkillPackageError(`Invalid ${ONTOPLATO_SKILL_CONFIG_FILE}: ${String(error)}`); }
+    config = parseOntoplatoConfig(text);
+    if (config.selectionScope === "system-only") {
+      throw new InvalidSkillPackageError("Domain skill packages cannot declare selectionScope: system-only");
+    }
+  }
+  return { id, manifest: parsed.manifest, displayTitle, config, entries, prefix };
 }
 
 class SkillManager {
-  private describeSkillWithLabels(skill: SkillEntry, locale: string | undefined, labels: ReturnType<typeof publicSkillLabels>): SkillInfo {
+  describeSkill(skill: SkillEntry, _locale?: string): SkillInfo {
     const isPublic = skillWriteRestriction(skill)?.kind === "public";
-    const label = isPublic ? labels?.[skill.skill.name] : undefined;
-    const builtin = builtinSkillDisplay(skill.skill, locale);
-    return { id: skill.skill.name, skill: skill.skill, isPublic,
-      ...(skill.source.kind === "generated" ? {} : { path: skill.source.path }),
+    return {
+      id: skill.skill.name,
+      skill: skill.skill,
+      isPublic,
+      path: skill.source.path,
       writeRestriction: skillWriteRestriction(skill),
-      title: builtin?.title ?? label?.title ?? skill.displayTitle ?? skill.skill.name,
-      description: builtin?.description ?? label?.description ?? skill.manifest.description };
+      title: skill.displayTitle ?? skill.skill.name,
+      description: skill.manifest.description,
+    };
   }
-  describeSkill(skill: SkillEntry, locale?: string): SkillInfo {
-    return this.describeSkillWithLabels(skill, locale, publicSkillLabels(locale));
-  }
-  describeSkills(entries: readonly SkillEntry[], locale?: string): SkillInfo[] {
-    const labels = publicSkillLabels(locale);
-    return entries.map((entry) => this.describeSkillWithLabels(entry, locale, labels));
+  describeSkills(entries: readonly SkillEntry[], _locale?: string): SkillInfo[] {
+    return entries.map((entry) => this.describeSkill(entry));
   }
   async getAllSkills(domainId: string, credentials: AssistantCredentials): Promise<SkillCatalog> {
     await assertManagement(workbenchManagement.skillLibraryRead, { domainId }, credentials);
@@ -181,8 +191,14 @@ class SkillManager {
   }
 
   /** Prepare a complete replacement before changing the editable source directory. */
-  private async replace(domainId: string, manifest: StandardSkillFrontmatter, previousPath: string | null,
-    prepare: (directory: string) => void | Promise<void>): Promise<SkillInfo> {
+  private async replace(
+    domainId: string,
+    manifest: StandardSkillFrontmatter,
+    displayTitle: string | undefined,
+    config: OntoplatoSkillConfig,
+    previousPath: string | null,
+    prepare: (directory: string) => void | Promise<void>,
+  ): Promise<SkillInfo> {
     const id = manifest.name;
     const root = skillRegistryManager.getDomainSkillsRoot(domainId);
     const stageRoot = path.join(root, ".staging");
@@ -203,8 +219,14 @@ class SkillManager {
         if (previousPath) fs.renameSync(backup, destination);
         throw error;
       }
-      return this.describeSkill({ skill, manifest, source: { kind: "domain", path: destination },
-        provide: () => readSkillPackage(destination, skill) });
+      return this.describeSkill({
+        skill,
+        manifest,
+        ...(displayTitle ? { displayTitle } : {}),
+        config,
+        source: { kind: "domain", path: destination },
+        provide: () => readSkillPackage(destination, skill),
+      });
     } finally {
       try { fs.rmSync(stage, { recursive: true, force: true }); }
       catch (error) { logger.warn("Skill staging cleanup failed", error); }
@@ -216,33 +238,19 @@ class SkillManager {
     return this.listFilesFromEntry(await this.requireReadableSkill(domainId, id, credentials));
   }
   async listFilesFromEntry(skill: SkillEntry): Promise<SkillFile[]> {
-    if (skill.source.kind === "generated") return [];
     return (await skill.provide()).files.map((file) => ({ path: file.path, size: Buffer.byteLength(file.content, "utf8") }))
       .sort((a, b) => (a.path < b.path ? -1 : 1));
   }
-  /**
-   * One file of the package as text (packages are UTF-8 throughout). A public skill's instructions are shown in the
-   * reader's language when the edition ships a translation, which is the body alone: the package's own frontmatter
-   * stays over it.
-   */
+  /** One file of the package as text (packages are UTF-8 throughout). */
   async readSkillFile(domainId: string, id: string, requestedPath: string, credentials: AssistantCredentials): Promise<string> {
-    return this.readFileFromEntry(await this.requireReadableSkill(domainId, id, credentials), requestedPath, credentials.locale);
+    return this.readFileFromEntry(await this.requireReadableSkill(domainId, id, credentials), requestedPath);
   }
-  async readFileFromEntry(skill: SkillEntry, requestedPath: string, locale?: string): Promise<string> {
+  async readFileFromEntry(skill: SkillEntry, requestedPath: string, _locale?: string): Promise<string> {
     const relative = normalizeSkillPackagePath(requestedPath);
     if (!relative) throw new HttpError(400, `Invalid skill file path: ${requestedPath}`, "INVALID_SKILL_FILE_PATH");
-    if (skill.source.kind === "generated") throw new HttpError(404, `Skill file not found: ${relative}`, "SKILL_FILE_NOT_FOUND");
     const source = (await skill.provide()).files.find((file) => file.path === relative)?.content;
     if (source === undefined) throw new HttpError(404, `Skill file not found: ${relative}`, "SKILL_FILE_NOT_FOUND");
-    const translations = publicSkillTranslationsRoot();
-    const translationRelative = skill.source.kind === "public" ? translatedSkillRelativePath(skill.source.path) : null;
-    const translated = skill.source.kind === "public" && translations && translationRelative
-      ? path.join(translations, resolveLocale(locale), translationRelative, relative) : null;
-    if (!translated || !fs.existsSync(translated)) return source;
-    const frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0] ?? "";
-    const overlay = fs.readFileSync(translated, "utf8");
-    const translatedBody = overlay.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)([\s\S]*)$/)?.[1] ?? overlay;
-    return frontmatter + translatedBody;
+    return source;
   }
   async exportSkill(domainId: string, id: string, credentials: AssistantCredentials): Promise<Buffer> {
     const skill = await this.requireReadableSkill(domainId, id, credentials);
@@ -263,7 +271,7 @@ class SkillManager {
   async importSkill(domainId: string, bytes: Buffer, credentials: AssistantCredentials, overwrite = false) {
     return withDomainSkills(domainId, async () => {
       await assertManagement(workbenchManagement.skillLibraryChange, { domainId }, credentials);
-      const { id, manifest, entries, prefix } = openSkillZip(bytes);
+      const { id, manifest, displayTitle, config, entries, prefix } = openSkillZip(bytes);
       const { registry } = await readSkillView(domainId, credentials);
       const existing = registry.getSkillById(id);
       if (!existing && registry.hasRegisteredName(id))
@@ -273,7 +281,7 @@ class SkillManager {
         previousPath = requireWritable(existing).path;
         if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id });
       }
-      return this.replace(domainId, manifest, previousPath, (directory) => {
+      return this.replace(domainId, manifest, displayTitle, config, previousPath, (directory) => {
         // Overwrite replaces the whole package, including removed resources.
         fs.rmSync(directory, { recursive: true });
         fs.mkdirSync(directory);

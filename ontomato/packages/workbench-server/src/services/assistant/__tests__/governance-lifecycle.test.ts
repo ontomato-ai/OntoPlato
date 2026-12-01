@@ -8,7 +8,17 @@ vi.mock("../execution-setting",()=>({resolveAgentExecution:mocks.resolveExecutio
 vi.mock("../store",()=>({assistantStore:{agent:mocks.agent,agents:mocks.agents,session:mocks.session,turn:mocks.turn,turns:mocks.turns,create:mocks.create,reserve:mocks.reserve,admitted:mocks.admitted,settled:mocks.settled,recordRetrievalScope:mocks.scope,governanceWindow:mocks.record,recordGovernanceWindow:mocks.recordWindow,isBuilderRun:async()=>false}}));
 vi.mock("../governance",()=>({closeGovernanceWindow:mocks.close}));
 vi.mock("../authoring",()=>({closeAuthoringRun:mocks.closeAuthoring}));
-vi.mock("../../../core/skills/registry/manager",()=>({skillRegistryManager:{}}));
+vi.mock("../../../core/skills/registry/manager",()=>({
+  skillRegistryManager:{
+    forDomain:vi.fn(async()=>({
+      getSkillByRef:(ref:{name:string})=>{
+        if(ref.name==="ontoplato-knowledge-governance") return {config:{callbacks:["governance"],selectionScope:"all"}};
+        if(ref.name==="ontoplato-query") return {config:{callbacks:["retrieval"],selectionScope:"all"}};
+        return undefined;
+      },
+    })),
+  },
+}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:{},skillReference:vi.fn()}));
 vi.mock("../skills",async original=>({...await original<typeof import("../skills")>(),prepareAssistantSkills:mocks.skills}));
 vi.mock("../context",()=>({assistantOntologyContext:mocks.overview}));
@@ -32,7 +42,7 @@ import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { AgentPrepareRequest } from "@ontomato/contracts/agent-channel";
 configureI18n({defaultLocale:"en",appTextLocale:"en",languageSwitchEnabled:false,packs:{en:{messages:en,...enLocaleMeta}}});
 const owner={domainId:"domain",userId:"user"},sessionId="11111111-1111-4111-8111-111111111111",runId="22222222-2222-4222-8222-222222222222",agentId="33333333-3333-4333-8333-333333333333";
-const skill={namespace:{kind:"provider",provider:"ontology"},name:"knowledge-governance"};
+const skill={namespace:{kind:"provider",provider:"platform"},name:"ontoplato-knowledge-governance"};
 const digest="a".repeat(64);
 beforeEach(()=>{
   vi.clearAllMocks();
@@ -44,7 +54,7 @@ beforeEach(()=>{
   mocks.create.mockResolvedValue({row:session});mocks.reserve.mockResolvedValue({row:turn});
   mocks.agents.mockResolvedValue([{id:agentId,kind:"custom",name:"Agent",enabled:true,description:""}]);
   mocks.createSession.mockResolvedValue(undefined);
-  mocks.query.mockResolvedValue({rows:[{session_id:sessionId}]});mocks.skills.mockResolvedValue({skills:[{skill,digest}],pageControl:false});mocks.overview.mockResolvedValue("overview");
+  mocks.query.mockResolvedValue({rows:[{session_id:sessionId}]});mocks.skills.mockResolvedValue({skills:[{skill,digest}],callbacks:new Set(["governance"]),pageControl:false});mocks.overview.mockResolvedValue("overview");
   mocks.status.mockResolvedValue({resolvedSkills:[{skill}]});mocks.open.mockResolvedValue({id:runId});mocks.links.mockResolvedValue([]);mocks.record.mockResolvedValue(null);
   mocks.callback.mockReturnValue({value:"wbc2.callback"});
   mocks.close.mockResolvedValue(undefined);mocks.admitted.mockResolvedValue(undefined);mocks.settled.mockResolvedValue(undefined);
@@ -83,7 +93,7 @@ it("carries the displayed page placement into human preparation and prompts with
   const [, , request] = mocks.request.mock.calls[1];
   expect(request.context).toEqual({ pageSkillContext });
   const prepare = { ...preparation(), ...request.channel, input: request.input, context: request.context };
-  mocks.skills.mockResolvedValueOnce({ skills: [{ skill, digest }], pageControl: true, currentPage });
+  mocks.skills.mockResolvedValueOnce({ skills: [{ skill, digest }], callbacks: new Set(["governance", "page-control"]), pageControl: true, currentPage });
   const { assistantStore: actualStore } = await vi.importActual<typeof import("../store")>("../store");
   mocks.admitted.mockImplementationOnce(actualStore.admitted);
   mocks.query.mockImplementation(async (sql: string) => sql.includes("UPDATE assistant_turns SET admitted=true")
@@ -138,15 +148,15 @@ it.each([
   else expect(mocks.resolveExecution).toHaveBeenCalledWith({ id: agent.id, execution_user_id: runsAs }, owner, credentials);
 });
 it("the selected query skill opens and records its actual scope regardless of preset kind",async()=>{
-  const querySkill={namespace:{kind:"provider",provider:"ontology"},name:"ontology-query"};
-  const agent=await mocks.agent();mocks.agent.mockResolvedValue({...agent,kind:"knowledge-governance",skills:[querySkill]});mocks.skills.mockResolvedValue({skills:[{skill:querySkill,digest}],pageControl:false});
+  const querySkill={namespace:{kind:"provider",provider:"platform"},name:"ontoplato-query"};
+  const agent=await mocks.agent();mocks.agent.mockResolvedValue({...agent,kind:"knowledge-governance",skills:[querySkill]});mocks.skills.mockResolvedValue({skills:[{skill:querySkill,digest}],callbacks:new Set(["retrieval"]),pageControl:false});
   const prepared=await assistantService.prepare(preparation(),owner,{token:"user"});
   expect(prepared).not.toHaveProperty("environment");
   expect(mocks.overview).toHaveBeenCalled();expect(mocks.scope).toHaveBeenCalledWith(runId,owner,runId);
 });
 it("a failed scope opening never records an opened scope",async()=>{
-  const querySkill={namespace:{kind:"provider",provider:"ontology"},name:"ontology-query"};
-  mocks.skills.mockResolvedValue({skills:[{skill:querySkill,digest}],pageControl:false});mocks.open.mockRejectedValue(new Error("admission failed"));
+  const querySkill={namespace:{kind:"provider",provider:"platform"},name:"ontoplato-query"};
+  mocks.skills.mockResolvedValue({skills:[{skill:querySkill,digest}],callbacks:new Set(["retrieval"]),pageControl:false});mocks.open.mockRejectedValue(new Error("admission failed"));
   await expect(assistantService.prepare(preparation(),owner,{token:"user"})).rejects.toThrow("admission failed");
   expect(mocks.scope).not.toHaveBeenCalled();
 });

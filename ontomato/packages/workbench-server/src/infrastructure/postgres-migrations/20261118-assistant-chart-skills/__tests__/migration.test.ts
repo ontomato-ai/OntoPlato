@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { defaultAssistantSkills } from "../../../../config/assistant-defaults";
-import { runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
+import { platformSkillRef, runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
 import type { QueryableClient } from "../../helpers";
 import shippedPrompts from "../defaults.json" with { type: "json" };
 import { migrateAssistantChartSkills } from "../migration";
@@ -27,8 +27,7 @@ it("upgrades only shipped prompt and skill values across built-in agents and dom
   const [ids, encoded] = query.mock.calls[2][1];
   expect(ids).toEqual(["english", "localized", "code"]);
   const keys = JSON.parse(encoded).map(runtimeSkillKey);
-  for (const name of ["echarts", "leaflet", "admin-choropleth-map"])
-    expect(keys).toContain(runtimeSkillKey({ name, namespace: { kind: "provider", provider: "workbench" } }));
+  expect(keys).toContain(runtimeSkillKey(platformSkillRef("ontoplato-chart")));
 });
 
 it("leaves customized or already upgraded rows untouched", async () => {

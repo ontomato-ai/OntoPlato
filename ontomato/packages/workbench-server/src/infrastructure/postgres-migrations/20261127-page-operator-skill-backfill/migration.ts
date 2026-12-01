@@ -1,15 +1,22 @@
-import { isPageOperatorSkill, PAGE_OPERATOR_SKILL, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { runtimeSkillKey, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { qualifiedTable as t } from "../../postgres";
 import type { QueryableClient } from "../helpers";
 
 export const PAGE_OPERATOR_SKILL_VERSION = "20261127_page_operator_skill_backfill_v1";
 export const PAGE_OPERATOR_SKILL_NAME = "single page operator skill backfill";
 
+// Historical skill identity preserved for replay semantics of this 2026-11-27 migration.
+const HISTORICAL_PAGE_OPERATOR_SKILL: RuntimeSkillRef = {
+  namespace: { kind: "provider", provider: "workbench" },
+  name: "ontomato-page-operator",
+};
+
 const PRESET_KINDS = new Set(["regular", "knowledge-governance", "app-builder", "ops-diagnosis"]);
 const RETIRED_PRESET_KINDS = new Set(["modeling", "product-layer", "admin"]);
 const ANALYSIS_KIND = "analysis";
 const isPrivatePanelSkill = (skill: RuntimeSkillRef) => skill.name.startsWith("pvt-");
-const hasOperator = (skills: readonly RuntimeSkillRef[]) => skills.some(isPageOperatorSkill);
+const hasOperator = (skills: readonly RuntimeSkillRef[]) =>
+  skills.some(skill => runtimeSkillKey(skill) === runtimeSkillKey(HISTORICAL_PAGE_OPERATOR_SKILL));
 
 type Row = { id: string; kind: string; skills: RuntimeSkillRef[] };
 
@@ -32,10 +39,10 @@ export async function migratePageOperatorSkill(client: QueryableClient) {
     let next: RuntimeSkillRef[] | null = hadPrivatePanelSkills ? row.skills.filter(skill => !isPrivatePanelSkill(skill)) : null;
     if (PRESET_KINDS.has(row.kind)) {
       const current = next ?? row.skills;
-      if (!hasOperator(current)) next = [...current, PAGE_OPERATOR_SKILL];
+      if (!hasOperator(current)) next = [...current, HISTORICAL_PAGE_OPERATOR_SKILL];
     } else if (row.kind !== ANALYSIS_KIND && hadPrivatePanelSkills) {
       const current = next ?? row.skills;
-      if (!hasOperator(current)) next = [...current, PAGE_OPERATOR_SKILL];
+      if (!hasOperator(current)) next = [...current, HISTORICAL_PAGE_OPERATOR_SKILL];
     }
     if (!next) continue;
     await client.query(`UPDATE ${t("assistant_agents")} SET skills=$2::jsonb WHERE id=$1`, [row.id, JSON.stringify(next)]);

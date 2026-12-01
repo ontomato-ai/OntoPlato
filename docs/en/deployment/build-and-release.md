@@ -4,7 +4,7 @@ Read this page to understand the monorepo source layout, build locally from sour
 
 ## Repository source layout
 
-OntoPlato keeps the core foundation ([`ontomato/`](../../../ontomato/)) and the platform distribution layer ([`platform/`](../../../platform/)) side by side inside a single repository. Cloning this repository alone is sufficient: `platform/` references the core tree directly through `../ontomato`, with no separate core checkout or pin file required.
+OntoPlato keeps the core foundation ([`ontomato/`](../../../ontomato/)), the platform distribution layer ([`platform/`](../../../platform/)), and all 20 bilingual built-in Agent Skills ([`skills/`](../../../skills/README.md)) side by side inside a single repository. Cloning this repository alone is sufficient: `platform/` references the core tree directly through `../ontomato`, with no separate core checkout or pin file required.
 
 For the core foundation's directory structure and local development tools, see [`ontomato/docs/development.md`](../../../ontomato/docs/development.md).
 

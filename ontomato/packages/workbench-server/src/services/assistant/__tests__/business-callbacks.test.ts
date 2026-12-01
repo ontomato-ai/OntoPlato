@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   skills: vi.fn(),
   open: vi.fn(),
   overview: vi.fn(),
-  hasGovernance: vi.fn(),
+  publishPlatform: vi.fn(),
 }));
 
 
@@ -34,10 +34,9 @@ vi.mock("../../../config/environment", () => ({
 }));
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../skills", () => ({
-  needsRetrievalScope: (skills: unknown[]) => skills.length > 0,
-  needsKnowledgeSubmit: () => false,
-  hasGovernanceSkill: mocks.hasGovernance,
   prepareAssistantSkills: mocks.skills,
+  publishPlatformSkillsForLocale: mocks.publishPlatform,
+  validateCurrentPageContext: async () => null,
 }));
 vi.mock("../context", () => ({ assistantOntologyContext: mocks.overview }));
 vi.mock("../store", () => ({ assistantStore: { turns: async () => [], recordRetrievalScope: mocks.record } }));
@@ -49,10 +48,6 @@ vi.mock("../../../infrastructure/agent-runtime/client", () => ({
 }));
 vi.mock("../ontology-retrieval", () => ({ OntologyRetrievalClient: class { open = mocks.open; } }));
 vi.mock("../../app-builder/sdk", () => ({ currentAppSdk: async () => ({ version: "sdk" }) }));
-vi.mock("../../agent-runtime/skills", () => ({
-  workbenchBuiltinSkillRoot: () => "/skills",
-  publishSkill: async (_root: string, skill: unknown) => ({ skill, digest: "a".repeat(64) }),
-}));
 
 import { prepareAnalystRun, type AssistantPreparation } from "../prepare";
 import { prepareAppBuilderRun } from "../../app-builder/prepare";
@@ -63,7 +58,7 @@ const sessionId = "11111111-1111-4111-8111-111111111111";
 const runId = "22222222-2222-4222-8222-222222222222";
 const workspaceId = "33333333-3333-4333-8333-333333333333";
 const mcpServiceId = "55555555-5555-4555-8555-555555555555";
-const analyst = { name: "analyst", namespace: { kind: "provider" as const, provider: "ontology" } };
+const analyst = { name: "ontoplato-analyst", namespace: { kind: "provider" as const, provider: "platform" } };
 const digest = "a".repeat(64);
 
 let server: Server;
@@ -92,9 +87,17 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.open.mockResolvedValue({ id: runId });
-  mocks.skills.mockResolvedValue({ skills: [{ skill: analyst, digest }], pageControl: true });
+  mocks.skills.mockResolvedValue({
+    skills: [{ skill: analyst, digest }],
+    callbacks: new Set(["retrieval", "page-control"]),
+    pageControl: true,
+    currentPage: null,
+  });
+  mocks.publishPlatform.mockImplementation(async (refs: unknown[]) => ({
+    skills: refs.map((skill) => ({ skill, digest })),
+    callbacks: new Set(["page-control"]),
+  }));
   mocks.overview.mockResolvedValue("Ontology");
-  mocks.hasGovernance.mockReturnValue(false);
 });
 
 function basePreparation(executionUserId: string | null = null): AssistantPreparation {
@@ -191,8 +194,13 @@ it("uses initiator credentials inside businessCallbacks for execution-user runs 
   expect(JSON.stringify(run)).not.toContain("human-secret");
 });
 
-it("adds the governance callback only when a governance skill is loaded", async () => {
-  mocks.hasGovernance.mockReturnValue(true);
+it("adds the governance callback only when a loaded skill declares governance, and ignores host-unsupported diagnosis-evidence", async () => {
+  mocks.skills.mockResolvedValue({
+    skills: [{ skill: analyst, digest }],
+    callbacks: new Set(["retrieval", "page-control", "governance", "diagnosis-evidence"]),
+    pageControl: true,
+    currentPage: null,
+  });
   const run = runtimeStartRunRequestSchema.parse(await prepareAnalystRun(basePreparation(null)));
   expect(run).not.toHaveProperty("environment");
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
@@ -213,7 +221,13 @@ it("declares workbench, ontology, authoring and panel callbacks for app-builder 
   const run = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep));
   expect(run).not.toHaveProperty("environment");
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
-    skill: { namespace: { kind: "provider", provider: "workbench" }, name: "dashboard-pages" },
+    skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-app-builder" },
+  }));
+  expect(run.definition.skills).toContainEqual(expect.objectContaining({
+    skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" },
+  }));
+  expect(run.definition.skills).toContainEqual(expect.objectContaining({
+    skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-page-operator" },
   }));
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
@@ -305,19 +319,19 @@ it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder insi
       ONTOMATO_TK: "session-placeholder-token",
     };
 
-    const pageScript = path.resolve(workbenchServerResourceRoot, "resources/runtime-skills/ontomato-agent-builder/scripts/page.mjs");
+    const pageScript = path.resolve(workbenchServerResourceRoot, "../../../skills/en/ontoplato-agent-builder/scripts/page.mjs");
     await runNodeScript(pageScript, ["list"], sessionEnv);
     await runNodeScript(pageScript, ["skills", "draft"], sessionEnv);
     await runNodeScript(pageScript, ["models"], sessionEnv);
     await runNodeScript(pageScript, ["execution-users"], sessionEnv);
 
-    const dashboardScript = path.resolve(workbenchServerResourceRoot, "skills/pages/dashboard-pages/scripts/dashboard-pages.mjs");
+    const dashboardScript = path.resolve(workbenchServerResourceRoot, "../../../skills/en/ontoplato-dashboard/scripts/dashboard-pages.mjs");
     await runNodeScript(dashboardScript, ["list"], sessionEnv);
     await runNodeScript(dashboardScript, ["read", "--dashboard-id", "d1"], sessionEnv);
 
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../..");
-    const { currentSdkClient } = await import(path.join(repoRoot, "agent-skills/ontomato-app-builder/scripts/current-sdk.mjs"));
-    const { panelRegistrationClient } = await import(path.join(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-registration.mjs"));
+    const { currentSdkClient } = await import(path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/current-sdk.mjs"));
+    const { panelRegistrationClient } = await import(path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-registration.mjs"));
     const sdk = currentSdkClient({ workbenchUrl: sessionEnv.ONTOMATO_WORKBENCH_URL, headers: { tk: sessionEnv.ONTOMATO_TK } });
     await sdk.current();
     await sdk.read({ publicBasePath: "", sdkBasePath: "/apps-sdk/current" }, "sdk.json");

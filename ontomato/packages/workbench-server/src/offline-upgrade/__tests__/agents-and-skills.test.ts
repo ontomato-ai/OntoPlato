@@ -206,22 +206,22 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "You are the 5.0 default business analyst.",
     );
     writeFile(
-      path.join(publicSkills, "executable", "visualization", "echarts", "SKILL.md"),
-      "---\nname: echarts\ndescription: Chart builder\n---\nBody\n",
+      path.join(publicSkills, "en", "ontoplato-chart", "SKILL.md"),
+      "---\nname: ontoplato-chart\ndescription: Chart builder\n---\n# Chart\nBody\n",
     );
     writeFile(
-      path.join(publicSkills, "executable", "visualization", "leaflet", "SKILL.md"),
-      "---\nname: leaflet\ndescription: Point map\n---\nBody\n",
+      path.join(publicSkills, "en", "ontoplato-report", "SKILL.md"),
+      "---\nname: ontoplato-report\ndescription: Report generator\n---\n# Report\nBody\n",
     );
     writeFile(
-      path.join(publicSkills, "executable", "analysis", "growth-rate-calc", "SKILL.md"),
-      "---\nname: growth-rate-calc\ndescription: Growth rate\n---\nBody\n",
+      path.join(publicSkills, "en", "ontoplato-query", "SKILL.md"),
+      "---\nname: ontoplato-query\ndescription: Query ontology\n---\n# Query\nBody\n",
     );
 
     installContentLayout({
       runtimeRoot: tempRoot,
       prompts: [{ from: promptsRoot, to: "." }],
-      publicSkillsRoot: publicSkills,
+      skillsRoot: publicSkills,
       knowledgeRoot: path.join(tempRoot, "knowledge"),
       runtimeResources: [],
     });
@@ -288,10 +288,10 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       Buffer.from([0xff, 0xfe, 0x00, 0x80]),
     );
 
-    // 4. Legacy copy of a 5.0 built-in skill -> superseded & removed.
+    // 4. Legacy copy colliding with a 5.0 built-in skill -> superseded & removed.
     writeFile(
-      path.join(domainDir, "executable", "visualization", "echarts", "SKILL.md"),
-      "---\nname: echarts\ndescription: Old copy\ntype: executable\ncategory: visualization\nentries:\n  - scripts/index.mjs\n---\n",
+      path.join(domainDir, "knowledge", "visualization", "ontoplato-chart", "SKILL.md"),
+      "---\nname: ontoplato-chart\ndescription: Old copy\ntype: knowledge\ncategory: visualization\n---\n",
     );
 
     // 5. Symlink inside domain directory -> removed so 5.0 SkillScanner never crashes.
@@ -320,7 +320,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(bySkill.get("d1:already-v5")?.status).toBe("preserved");
     expect(bySkill.get("d1:custom-calc")).toMatchObject({ status: "skipped", reasonCode: "executable-not-auto-migrated" });
     expect(bySkill.get("d1:binary-skill")).toMatchObject({ status: "skipped", reasonCode: "invalid-package-files" });
-    expect(bySkill.get("d1:echarts")).toMatchObject({ status: "superseded", reasonCode: "builtin-skill-superseded" });
+    expect(bySkill.get("d1:ontoplato-chart")).toMatchObject({ status: "superseded", reasonCode: "builtin-skill-superseded" });
     expect(bySkill.get("d1:bad-link")).toMatchObject({ status: "skipped", reasonCode: "symlink-removed" });
     expect(bySkill.get("ghost-domain:orphan-skill")).toMatchObject({ status: "skipped", reasonCode: "unknown-domain" });
 
@@ -535,8 +535,11 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(analysisPreset.model_selection).toEqual({ modelId: null });
     expect(analysisPreset.system_prompt).toBeNull();
     expect(analysisPreset.model_reference_migrated).toBe(true);
-    // Explicitly enabled network-graph was preserved on matched analysis preset.
-    expect(analysisPreset.skills.some((s) => s.name === "network-graph")).toBe(true);
+    // Explicitly enabled network-graph maps to ontoplato-chart (deduplicated) with an explicit notice.
+    expect(analysisPreset.skills.some((s) => s.name === "ontoplato-chart" && s.namespace.kind === "provider" && s.namespace.provider === "platform")).toBe(true);
+    expect(analysisPreset.skills.some((s) => s.name === "network-graph")).toBe(false);
+    const analysisPresetReport = result.agents.find((a) => a.sourceId === defaultAgentId)!;
+    expect(analysisPresetReport.notices.some((n) => n.includes("network-graph") && n.includes("ontoplato-chart"))).toBe(true);
 
     const diagPreset = db.agents.find((a) => a.domain_id === "d1" && a.kind === "ops-diagnosis")!;
     expect(diagPreset.model_selection).toEqual({ modelId: "diag-special" });
@@ -558,16 +561,15 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(loopRow.class_names).toEqual(["Order", "Customer"]);
     expect(loopRow.enabled_mcp_service_ids).toEqual([mcpUuid]);
     expect(loopRow.system_prompt).toBe("Focus on Q4 sales.");
-    // growth-rate-calc was disabled in skill-states.json; admin-choropleth-map was defaultDisabled & not enabled;
-    // exec-only was executable (archived); report_deliverable_enabled=false so no assistant-report;
-    // leaflet was explicitly enabled in skill-states.json; biz-glossary was converted.
-    expect(loopRow.skills.map((s) => s.name)).toEqual([
-      "ontomato-analyst-assistant",
-      "ontology-query",
-      "knowledge-submit",
-      "biz-glossary",
-      "echarts",
-      "leaflet",
+    // growth-rate-calc was disabled/retired; admin-choropleth-map was defaultDisabled & not enabled;
+    // exec-only was executable (archived); report_deliverable_enabled=false so no ontoplato-report;
+    // echarts + leaflet consolidate and deduplicate into platform:ontoplato-chart; biz-glossary was converted.
+    expect(loopRow.skills).toEqual([
+      { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-analyst", preload: true },
+      { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" },
+      { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-knowledge-submit" },
+      { namespace: { kind: "domain", domainId: "d1" }, name: "biz-glossary" },
+      { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-chart" },
     ]);
     const loopReport = result.agents.find((a) => a.sourceId === loopAgentId)!;
     expect(loopReport.missingMcpNames).toEqual(["broken-mcp", "missing-mcp"]);
@@ -588,7 +590,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(dimRow.system_prompt).toContain("## Custom Analysis Dimensions (migrated from 4.1.9)");
     expect(dimRow.system_prompt).toContain("成本中心");
     expect(dimRow.system_prompt).not.toContain("停用维度");
-    expect(dimRow.skills.some((s) => s.name === "assistant-report")).toBe(false);
+    expect(dimRow.skills.some((s) => s.name === "ontoplato-report")).toBe(false);
     expect(result.agents.find((a) => a.sourceId === dimAgentId)?.mergedDimensionSections).toBe(true);
 
     // #609 strict enabled fidelity: false and NULL both become enabled=false.
@@ -679,11 +681,11 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     }));
     expect(afterStartup).toEqual(beforeStartup);
 
-    // Specifically confirm leaflet, admin-choropleth-map, and assistant-report survived.
+    // Specifically confirm leaflet + admin-choropleth-map consolidated into ontoplato-chart and generate-ppt mapped to ontoplato-report.
     const migrated = db.agents.find((row) => row.id === agentId)!;
-    expect(migrated.skills.map((s) => s.name)).toContain("leaflet");
-    expect(migrated.skills.map((s) => s.name)).toContain("admin-choropleth-map");
-    expect(migrated.skills.map((s) => s.name)).toContain("assistant-report");
+    expect(migrated.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-chart" });
+    expect(migrated.skills).toContainEqual({ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-report" });
+    expect(migrated.skills.filter((s) => s.name === "ontoplato-chart")).toHaveLength(1);
   });
 
   it("is idempotent and never overwrites existing assistant_agents rows on rerun", async () => {

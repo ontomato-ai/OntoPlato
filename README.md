@@ -62,6 +62,24 @@ docker compose restart datarag
 
 See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules.
 
+## Agent Skills
+
+OntoPlato maintains all **20 built-in `ontoplato-*` Agent Skills** centrally under [`skills/`](skills/README.md) (`skills/zh/` and `skills/en/`), using the exact same files for both in-platform agents and external Agents (external skill scripts require **Node.js 24+**):
+
+- **Install Chinese skills**:
+
+```bash
+npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill <ontoplato-*>
+```
+
+- **Install English skills**:
+
+```bash
+npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill <ontoplato-*>
+```
+
+For example, install `ontoplato-query`, `ontoplato-analyst`, `ontoplato-model-builder`, `ontoplato-app-builder`, `ontoplato-workflow-admin`, or `ontoplato-permission`. You can also browse all 20 built-in skills directly in **Ontology manager → Capabilities → Skill** and export any skill as a complete ZIP package (recommended when you need bundled runtime dependencies such as offline PPT rendering). See [`skills/README.md`](skills/README.md) for the full skill catalog and usage guide.
+
 ## Documentation
 
 Full bilingual documentation (oriented to both operators and AI agents) is maintained in [`docs/`](docs/README.md):
@@ -74,7 +92,8 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 OntoPlato is a single monorepo containing both the Ontomato core and the OntoPlato platform distribution side by side (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
 - `ontomato/` — Ontomato core engine (`workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, SDK, and core packages)
-- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapter `m3`, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapter `m3`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `skills/` — Unified built-in Agent Skills (`skills/zh/` and `skills/en/`, 20 `ontoplato-*` skills shared across in-platform and external Agents; see [`skills/README.md`](skills/README.md))
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
 - `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`

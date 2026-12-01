@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
-import { runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
+import { platformSkillRef, runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import {
   platformOntologyCountsResponseSchema,
@@ -60,7 +60,6 @@ import { AuthFailedError, BackendResponseError, backendGet, backendPost } from "
 import { HttpError } from "../../../utils/errors";
 import type { AssistantCredentials } from "../../../platform/agent-runtime/runtime";
 import { countVisibleAgentDefinitions } from "../../assistant/definitions";
-import { PAGE_OPERATOR_SKILL } from "../../assistant/page-operator";
 import { listAgentDefinitionNodes, listAgentExecutionUserRelations, listAgentSkillRelations } from "../../assistant/definition-relations";
 import { assistantSkillCatalog, countAssistantSkills } from "../../assistant/skills";
 import { countPublishedDefinitions, listPublishedDefinitions } from "../../business-definitions/definitions";
@@ -137,7 +136,7 @@ const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok-1", locale: "zh-CN" };
 
 const skillFixtureRoot = await mkdtemp(join(tmpdir(), "ontology-query-skills-"));
-installContentLayout({ runtimeRoot: skillFixtureRoot, publicSkillsRoot: skillFixtureRoot, prompts: [], knowledgeRoot: skillFixtureRoot, runtimeResources: [] });
+installContentLayout({ runtimeRoot: skillFixtureRoot, skillsRoot: skillFixtureRoot, prompts: [], knowledgeRoot: skillFixtureRoot, runtimeResources: [] });
 afterAll(() => rm(skillFixtureRoot, { recursive: true, force: true }));
 configureI18n({
   defaultLocale: "en",
@@ -2568,7 +2567,7 @@ describe("platform-ontology composite query", () => {
     vi.mocked(assistantSkillCatalog).mockResolvedValue({
       skills: [
         {
-          skill: PAGE_OPERATOR_SKILL,
+          skill: platformSkillRef("ontoplato-page-operator"),
           title: "Main Workspace Skill",
           description: "Read and act on Main Workspace",
         },
