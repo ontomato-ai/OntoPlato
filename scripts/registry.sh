@@ -2,8 +2,7 @@
 # Build, smoke-test and publish the OntoPlato images to GHCR. The GitHub workflow
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
-#   scripts/registry.sh build <arch>    build the six final images for one architecture
-#   scripts/registry.sh core_build <arch>  build the four core images (not published)
+#   scripts/registry.sh build <arch>    build the five final images for one architecture
 #   scripts/registry.sh license <arch>  add the OntoPlato LICENSE/NOTICE layer and labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
@@ -26,7 +25,6 @@ IMAGES=(
   "ontomato-agent-runtime ontoplato-agent-runtime"
   "ontomato-gateway ontoplato-gateway"
   "ontomato-praxis ontoplato-praxis"
-  "ontomato-identity-plugin-ldap ontoplato-identity-plugin-ldap"
 )
 
 cd "$(dirname "$0")/.."
@@ -43,16 +41,12 @@ publish_version() {
   fi
 }
 
+# The five published images. The LDAP identity plugin is not built or published here,
+# so platform/Makefile's aggregate build target is not used.
 build() {
-  make -C platform build ARCH="$1"
-}
-
-# The four core images, build only: whether the core edition keeps its own images
-# after the repositories merge is still open.
-core_build() {
   local target
-  for target in workbench data-engine agent-runtime gateway; do
-    make -C ontomato "$target" ARCH="$1"
+  for target in workbench data-engine agent-runtime gateway praxis; do
+    make -C platform "$target" ARCH="$1"
   done
 }
 
@@ -165,7 +159,7 @@ index() {
 }
 
 case "${1:-}" in
-  build | core_build | license | smoke | push) require_arch "${2:-}"; "$1" "$2" ;;
+  build | license | smoke | push) require_arch "${2:-}"; "$1" "$2" ;;
   index) index "${2:-}" ;;
-  *) echo "usage: $0 build|core_build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
+  *) echo "usage: $0 build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
 esac

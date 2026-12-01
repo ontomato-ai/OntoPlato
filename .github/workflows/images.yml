@@ -105,33 +105,6 @@ jobs:
             echo "BUILDS_EOF"
           } >> "$GITHUB_OUTPUT"
 
-  # The four core images, amd64 only, build only: whether the core edition keeps its
-  # own images after the repositories merge is not decided yet, so nothing is published.
-  core-images:
-    if: github.ref_type == 'branch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Prepare the Maven settings
-        run: |
-          {
-            echo "MVNW_REPOURL=$(cat ontomato/.github/maven-wrapper-repo-url)"
-            echo "CI_MAVEN_SETTINGS<<MAVEN_SETTINGS_EOF"
-            cat ontomato/.github/maven-settings.xml
-            echo "MAVEN_SETTINGS_EOF"
-          } >> "$GITHUB_ENV"
-
-      - name: Build the core images
-        run: bash scripts/registry.sh core_build amd64
-
   index:
     needs: [checks, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || github.ref_type == 'tag') && (github.ref_type == 'tag' || needs.checks.result == 'success') }}
