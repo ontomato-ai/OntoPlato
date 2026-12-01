@@ -1,0 +1,95 @@
+# OntoPlato
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+OntoPlato 是基于开源本体底座 [Ontomato](https://github.com/ontomato-ai/Ontomato) 构建的开源企业级本体平台发行版，在 Ontomato 核心之上扩展了多域身份与 RBAC/ABAC 权限治理、组织数据范围、统一认证插件体系、企业级数据适配器、流程执行引擎（Praxis）与 OntoPlato 工作台发行套件。
+
+## 快速开始
+
+宿主机需提前安装 **Docker 26+**（含 Docker Compose v2 插件）、**Python 3.8+** 和 `openssl`。
+
+**1. 克隆仓库并初始化 `.env`**（自动识别本机架构为 `amd64` 或 `arm64`，并随机生成数据库密码与模型运行令牌）：
+
+```bash
+git clone https://github.com/ontomato-ai/OntoPlato.git
+cd OntoPlato/deploy
+cp .env.example .env
+cat >> .env <<EOF
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+ONTOMATO_VERSION=5.0.0-preview
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
+EOF
+```
+
+**2. 在 `.env` 末尾补充访问地址与初始超管密码**（编辑 `.env` 并填入你自己的服务器地址与强密码）：
+
+```dotenv
+PUBLIC_HOST=你的服务器IP或域名
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=你设置的初始超管密码
+```
+
+**3. 生成服务内部密钥、拉取镜像、执行沙箱预检并启动：**
+
+```bash
+python3 prepare-env.py .env
+docker compose pull
+python3 prepare-env.py .env --sandbox-preflight
+docker compose up -d --wait
+```
+
+- `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步命令已自动识别）。
+- PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用 Docker Hub 上游官方镜像（应用镜像默认来自 `ghcr.io/ontomato-ai`）；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
+- `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开浏览器（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
+- 浏览器访问 `http://<PUBLIC_HOST>:3000`，使用账号 `superAdmin` 及第 2 步设置的初始超管密码登录。
+
+### 首次初始化指引
+
+新装的系统是空的，登录后的基本步骤如下：
+
+1. 使用 `superAdmin` 登录，在 **超管控制台 → 域 → 新建域** 创建第一个业务域并设置域管理员账号与密码。
+2. 退出超管，改用刚创建的域管理员账号登录；在 **系统设置 → 模型 → 服务商和模型** 添加模型服务商与模型，再到 **模型用途** 同时选定**域默认对话模型**和**域向量模型**（两项均需选定才能保存；如所用对话服务商不提供向量模型，请另配一个提供向量模型的服务商）。
+3. 进行业务问数前，还需连接数据源并完成本体建模。详见[配置参考](docs/zh/deployment/configuration.md#configure-a-running-domain)、[模型与数据](docs/zh/capabilities/model-and-data.md)与[快速入门](docs/zh/quickstart.md)。
+
+### 可选专有数据库驱动（达梦 / DB2 / Oracle）
+
+OntoPlato 保留**达梦（DM）**、**IBM DB2**、**Oracle** 三款适配器源码与运行支持，但不随镜像分发它们的专有 JDBC 驱动 JAR。如需连接这三种数据库，请自行获取对应官方驱动（如 `DmJdbcDriver18.jar`、`jcc.jar` / `db2jcc4.jar`、`ojdbc8.jar` / `ojdbc11.jar`），放入 `deploy/backend_data/drivers/`（容器内路径 `/deploy/drivers/`），然后重启数据引擎：
+
+```bash
+docker compose restart datarag
+```
+
+## 文档导航
+
+面向运维人员与 AI Agent 的完整中英文文档维护在 [`docs/`](docs/README.md)：
+
+- [简体中文文档](docs/zh/README.md) — [快速开始](docs/zh/quickstart.md) · [系统架构](docs/zh/architecture.md) · [安装部署](docs/zh/deployment/install.md) · [配置参考](docs/zh/deployment/configuration.md) · [运维与更新](docs/zh/deployment/operations.md)
+- [English Documentation](docs/en/README.md) — [Quick Start](docs/en/quickstart.md) · [Architecture](docs/en/architecture.md) · [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md)
+
+## 仓库目录结构
+
+OntoPlato 直接复用相邻目录的公共底座仓库 [`../ontomato`](https://github.com/ontomato-ai/Ontomato)，不复制核心源码；配对的 Ontomato 提交记录在 `scripts/ci-public-pin`。
+
+- `apps/` — 应用组装与运行入口（`workbench`、`data-engine`）
+- `applications/` — 平台内置应用（`data-agent`）
+- `packages/` — 平台身份与权限治理、统一认证插件 SDK、工作台扩展、品牌主题、Praxis 流程执行引擎及扩展数据适配器（`db2`、`dm`、`m3`、`oracle`）
+- `plugins/` 与 `examples/` — 标准 LDAP 认证插件与 CAS 插件参考示例（注：预览版暂未公开预构建的 `identity-plugin-ldap` 镜像，如需使用可从 `plugins/identity-plugin-ldap/` 本地构建）
+- `agent-skills/` — 面向建模、问数、应用构建、权限配置与流程运维的 Agent 技能包
+- `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
+- `docs/` — 平台能力、部署、配置、插件契约与接口文档
+
+## 本地构建与开发
+
+将 `OntoPlato` 与 `ontomato` 并排置于同一父目录（`../ontomato`）：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+```
+
+应用镜像默认发布在 GHCR `ghcr.io/ontomato-ai/ontoplato-*`（可通过 `IMAGE_REGISTRY` 覆盖）。详见[`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md)。
+
+## 开源协议
+
+OntoPlato 采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。上游核心底座 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仍保持标准 Apache License 2.0 协议。

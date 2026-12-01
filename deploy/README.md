@@ -1,10 +1,10 @@
 # OntoPlato Docker Compose 部署参考
 
-本目录提供 OntoPlato 的 Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及可选扩展配置。镜像默认来自 `ghcr.io/ontomato-ai`（可通过 `.env` 中的 `IMAGE_REGISTRY` 覆盖）。
+本目录提供 OntoPlato 的 Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及可选扩展配置。应用镜像默认来自 `ghcr.io/ontomato-ai`（可通过 `.env` 中的 `IMAGE_REGISTRY` 覆盖）；PostgreSQL 与可选 Watchtower 默认使用 Docker Hub 上游官方镜像。
 
 ## 文件说明
 
-- `docker-compose.yml`：主编排文件（PostgreSQL、Data Engine、Agent Runtime、Workbench、Gateway，及可选的 `praxis` / `identity-plugin-ldap` profile）
+- `docker-compose.yml`：主编排文件（PostgreSQL、Data Engine、Agent Runtime、Workbench、Gateway，及可选的 `praxis` profile；注：预览版暂未公开 `identity-plugin-ldap` 预构建镜像）
 - `docker-compose.registry.yml`：镜像仓库覆写编排文件（用于显式指定从镜像仓库拉取各应用镜像）
 - `docker-compose.autoupdate.yml`：可选自动更新编排（Watchtower）
 - `docker-compose.plugins.example.yml` 与 `identity-plugins.example.yaml`：统一认证插件挂载示例
@@ -16,29 +16,41 @@
 
 宿主机需提前安装 **Docker 26+**（含 Docker Compose v2 插件）、**Python 3.8+** 和 `openssl`。
 
+**1. 克隆仓库并初始化 `.env`**（自动识别本机架构并生成随机密码/令牌）：
+
 ```bash
 git clone https://github.com/ontomato-ai/OntoPlato.git
 cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
-ARCH=arm64
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 ONTOMATO_VERSION=5.0.0-preview
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=<自己设的初始超管密码>
-PUBLIC_HOST=<本机 IP 或域名>
 EOF
+```
+
+**2. 编辑 `.env`，在末尾补充访问地址与初始超管密码：**
+
+```dotenv
+PUBLIC_HOST=你的服务器IP或域名
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=你设置的初始超管密码
+```
+
+**3. 生成服务内部密钥、拉取镜像、执行沙箱预检并启动：**
+
+```bash
 python3 prepare-env.py .env
 docker compose pull
 python3 prepare-env.py .env --sandbox-preflight
 docker compose up -d --wait
 ```
 
-- `ARCH` 按服务器架构填写 `amd64` 或 `arm64`。
-- PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用上游官方镜像（应用镜像默认来自 `ghcr.io/ontomato-ai`）；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
+- `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步已自动识别）。
+- PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用上游官方镜像；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
 - `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开页面（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
-- 浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与上方设置的初始超管密码登录。
-- 新装的系统是空的：超管登录后先**新建域**并创建域管理员；域管理员登录后在 **系统设置 → 服务商和模型** 添加服务商与模型，再到 **模型用途** 同时选定域默认对话模型与向量模型（两项都选才能保存；如对话服务商不提供向量模型，需另配一个提供向量模型的服务商）；问数前还需连接数据源并建本体。
+- 浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与第 2 步设置的初始超管密码登录。
+- 新装的系统是空的：超管登录后先**新建域**并创建域管理员；域管理员登录后在 **系统设置 → 模型 → 服务商和模型** 添加服务商与模型，再到 **模型用途** 同时选定域默认对话模型与向量模型（两项都选才能保存；如对话服务商不提供向量模型，需另配一个提供向量模型的服务商）；问数前还需连接数据源并建本体。
 
 ## 可选专有数据库驱动（达梦 / DB2 / Oracle）
 

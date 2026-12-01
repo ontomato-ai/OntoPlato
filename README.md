@@ -1,33 +1,47 @@
 # OntoPlato
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 OntoPlato is an open-source ontology platform distribution built on top of [Ontomato](https://github.com/ontomato-ai/Ontomato). It extends the Ontomato core with multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity & roster plugins, enterprise data adapters, workflow execution (Praxis), and the OntoPlato workbench distribution.
 
 ## Quick Start
 
 Requires **Docker 26+** (with Docker Compose v2), **Python 3.8+**, and `openssl`.
 
+**1. Clone the repository and initialize `.env`** (auto-detects `ARCH` as `amd64` or `arm64`, and generates random database and runtime tokens):
+
 ```bash
 git clone https://github.com/ontomato-ai/OntoPlato.git
 cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
-ARCH=arm64
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 ONTOMATO_VERSION=5.0.0-preview
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=<your-initial-super-admin-password>
-PUBLIC_HOST=<your-host-ip-or-domain>
 EOF
+```
+
+**2. Add your access host and initial `superAdmin` password** to `.env` (edit `.env` and append these two lines with your own values):
+
+```dotenv
+PUBLIC_HOST=your-server-ip-or-domain
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-strong-password
+```
+
+**3. Generate internal secrets, pull images, run sandbox preflight, and start:**
+
+```bash
 python3 prepare-env.py .env
 docker compose pull
 python3 prepare-env.py .env --sandbox-preflight
 docker compose up -d --wait
 ```
 
-- Set `ARCH` to `amd64` or `arm64` matching your server architecture.
-- PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) pull directly from Docker Hub upstream images (whereas OntoPlato application images pull from `ghcr.io/ontomato-ai`). If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
+- `ARCH` should be `amd64` or `arm64` matching your server architecture (automatically detected in Step 1).
+- PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) pull from official upstream Docker Hub images (while OntoPlato application images pull from `ghcr.io/ontomato-ai`). If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
 - Wait about **30 seconds** after `docker compose up -d --wait` completes before opening the browser (the gateway may briefly return `502` for ~10 seconds while the workbench finishes starting).
-- Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set above.
+- Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set in Step 2.
 
 ### First-Time Setup
 
@@ -59,7 +73,7 @@ OntoPlato consumes the sibling [`../ontomato`](https://github.com/ontomato-ai/On
 - `apps/` — Application assembly and entrypoints (`workbench`, `data-engine`)
 - `applications/` — Built-in platform applications (`data-agent`)
 - `packages/` — Platform identity, governance, identity plugin SDK, workbench extensions, brand tokens, Praxis execution engine, and additional data adapters (`db2`, `dm`, `m3`, `oracle`)
-- `plugins/` & `examples/` — Standard LDAP identity plugin and CAS plugin reference example
+- `plugins/` & `examples/` — Standard LDAP identity plugin and CAS plugin reference example (note: a prebuilt `identity-plugin-ldap` image is not yet published in the preview release; build locally from `plugins/identity-plugin-ldap/` if needed)
 - `agent-skills/` — Agent skill packages for modeling, querying, application building, permission management, and workflow operations
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
