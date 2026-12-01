@@ -55,8 +55,8 @@ Use the DSL section of the ontology-query skill.
 You can use the following tools in the process of generating a write function:
 
 1. **Explore the schema**: the ontology-query `schema` command and the ontology-query `relationships` command, used to understand class definitions and relationship definitions.
-2. **Explore production database data**: `queryDistinctAttrValue` (performs a like filter on an attribute of an object class and then a deduplicated query), used to probe the real values of varchar/text attributes in the production database.
-Use `ontology-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
+2. **Explore production database data**: `ontology-query distinct-values <class> <attribute> [--like text] [--limit n]` (performs a like filter on an attribute of an object class and returns deduplicated values), used to probe the real values of varchar/text attributes in the production database.
+3. **Run an ontology DSL query**: `ontology-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
 4. **Sandbox tools** (used to build the test environment and verify the write results):
    - the ontology-generation `prepare` command: persists the object data, relationship data and vector data to be imported into the sandbox to a json file (** prepareTestData only prepares test data; it does not import the test data into the sandbox **).
    - the ontology-generation `reset` command: after clearing the sandbox data, imports the data just persisted by prepareTestData into the sandbox.
@@ -140,7 +140,7 @@ Carefully understand the user requirement and clarify the goal of the write oper
 2. **Input parameters (variable parts)**: which parts of the requirement are "variable"; they will serve as the parameters of the write function (such as "the name of the added employee", "the target department transferred to", etc.).
 3. **Involved object classes**: which object classes the write operation will touch.
 
-Use the the ontology-query `schema` command and the ontology-query `relationships` command tools to understand the attributes of the relevant classes and the relationships between classes. For filter conditions involving varchar/text attributes, you can use `queryDistinctAttrValue` to probe the real values in the production database.
+Use the ontology-query `schema` command and the ontology-query `relationships` command tools to understand the attributes of the relevant classes and the relationships between classes. For filter conditions involving varchar/text attributes, you can use `ontology-query distinct-values` to probe the real values in the production database.
 
 ## Step 2: Build Sandbox Test Data
 All testing and DEBUG of the write function are carried out in the **sandbox environment**; you need to first prepare the test data in the sandbox:

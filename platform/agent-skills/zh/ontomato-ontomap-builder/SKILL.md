@@ -248,7 +248,7 @@ JDBC URL 不要带 `serverTimezone=Asia/Shanghai` 这类地区化参数。
 | 类的 `name` | SQL 表名，或 Elasticsearch/OpenSearch 的索引名。ontomap 内部按完整字符串匹配类名；只有保存的名字本身没有 `/` 时，才接受多写一个前导 `/`。关系型适配器把它原样、不加引号地拼进 `from` 和 `join`，不补 schema 前缀，也不改大小写；schema 写在 JDBC URL 里，例如 PostgreSQL 的 `currentSchema`。Elasticsearch/OpenSearch 由它推导物理索引：去首尾空白、转小写、`/` 和 `a-z0-9_-` 以外的每个字符改为 `_`，若结果以 `-`、`_`、`+` 或 `.` 开头则加前缀 `i`；因此只有名字已经等于该推导结果的现有索引才能被访问。 |
 | 类的 `showName` | 显示名。问题拆分的子图用它替换类名来显示。它不是 SQL 表名，也不是提示词里的类描述。 |
 | 类的 `desc` | 提示词里的类描述。编程器的类列表和 `getSchemaByClassName` 都会给出它。用业务语言写清含义、单位和枚举取值。 |
-| `inStarChart` | `true` 才把该类画进星图。一条关系只有两端的类都是 `true` 才保留。建议填 `true`。 |
+| `inStarChart` | 随类保存并由 `get-ontomap` 返回；星图已退役，现无任何路径读取它。建议填 `true`。 |
 | 属性的 `name` | SQL 列名，或 Elasticsearch/OpenSearch 的文档字段名。关系型适配器把它原样、不加引号地拼进去（`alias.column`）；搜索请求把它当作文档字段名。匹配规则与类名相同。 |
 | 属性的 `showName` | 随 ontomap 保存，`get-ontomap` 会返回。schema 文本和 SQL 用的是 `name` 和 `desc`。 |
 | 属性的 `desc` | 模型读到的字段说明。`getSchemaByClassName` 和问题拆分的 schema 把它放在 “field description” 列。用业务语言写清含义、单位和枚举取值。 |
