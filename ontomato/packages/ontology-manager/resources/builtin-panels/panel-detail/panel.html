@@ -1,0 +1,815 @@
+<!--
+  Panel detail (product layer): full-width view-first detail for a single panel with a single-row `<page-header>`,
+  switching into a full-width `ObjectForm` edit mode on demand, and retaining overview, source, members, usage,
+  grants, inline preview, copy/template dialogs, and unavailable-panel diagnostics.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .pd-detail-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color);
+    container: pd-detail-page / inline-size;
+  }
+
+  .pd-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    min-width: 0;
+  }
+
+  .pd-more-caret {
+    margin-inline-start: 4px;
+    flex-shrink: 0;
+  }
+
+  .pd-dropdown-danger {
+    color: var(--sdk-color-danger);
+  }
+
+  .pd-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-4xl) var(--page-gutter);
+    text-align: center;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .pd-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+  }
+
+  .pd-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-lg);
+    border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+
+  .pd-tab {
+    position: relative;
+    padding: var(--spacing-sm) 0;
+    border: 0;
+    background: none;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  .pd-tab:hover {
+    color: var(--sdk-text-color-primary);
+  }
+
+  .pd-tab.active {
+    color: var(--sdk-color-primary, var(--brand-link));
+  }
+
+  .pd-tab.active::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--sdk-color-primary, var(--brand-link));
+  }
+
+  .pd-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--page-section-padding, var(--spacing-lg));
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+
+  .pd-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .pd-section-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+
+  .pd-section-title {
+    margin: 0;
+    font-size: var(--text-base, var(--text-sm));
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+
+  .pd-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .pd-muted {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+
+  .pd-source-grid {
+    display: grid;
+    grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+    min-height: 24rem;
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .pd-source-tree {
+    min-width: 0;
+    padding: var(--spacing-sm);
+    border-inline-end: 1px solid var(--sdk-border-color, var(--ui-border));
+    overflow: auto;
+  }
+
+  .pd-source-viewer {
+    min-width: 0;
+    padding: var(--spacing-sm) var(--spacing-md);
+    overflow: auto;
+  }
+
+  .pd-share-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+  }
+
+  .pd-share-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pd-share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .pd-form-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pd-form-wrap .sdk-owner-form,
+  .pd-form-wrap .sdk-owner-form-inner {
+    height: auto;
+  }
+
+  .pd-form-wrap .sdk-owner-form-body {
+    overflow: visible;
+  }
+
+  .pd-preview-box {
+    min-width: 0;
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    padding: var(--spacing-sm);
+    overflow: auto;
+  }
+
+  .pd-member-picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-fill-color-blank, var(--sdk-bg-color));
+    min-width: 0;
+  }
+
+  .pd-member-picker-list {
+    max-height: 14rem;
+    overflow: auto;
+    min-width: 0;
+  }
+
+  .pd-member-picker-bar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+
+  .pd-member-picker-inputs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+
+  .pd-member-picker-inputs > :first-child {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .pd-member-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    min-width: 0;
+  }
+
+  .pd-usage-skills {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+
+  .pd-error {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--sdk-color-danger);
+  }
+
+  .pd-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  @container pd-detail-page (max-width: 44rem) {
+    .pd-source-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pd-source-tree {
+      max-height: 12rem;
+      border-inline-end: 0;
+      border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+    }
+  }
+
+  .pd-layout-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+  }
+  .pd-layout-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+  .pd-layout-control {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+  .pd-layout-preview {
+    display: grid;
+    min-width: 0;
+    padding: var(--spacing-sm);
+    border: 1px dashed var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter, var(--sdk-bg-color));
+  }
+  .pd-layout-zone {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-sm);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .pd-layout-zone-title {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-secondary);
+  }
+  .pd-layout-member-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .pd-layout-member-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .pd-layout-member-slot {
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .pd-layout-member-target {
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+    overflow-wrap: anywhere;
+  }
+  .pd-layout-member-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="pd-detail-page">
+    <page-header
+      :back-label="t('action.back')"
+      :draft="headerDraft"
+      :labels="headerDraftLabels"
+      @back="goBack"
+    >
+      <template #title>
+        <projection v-if="selectedKey" slot="headerTitle" :values="{ fallbackTitle: selectedKey }"></projection>
+        <span v-else>{{ t('panel.detailName') }}</span>
+      </template>
+      <template #actions>
+        <template v-if="selectedKey && recordReady">
+          <!-- Edit mode: unified single exit action (clean shows Cancel here; dirty hands off to PageHeader's Cancel/Save) -->
+          <sdk-button
+            v-if="showEditForm && !(headerDraft && headerDraft.dirty)"
+            :disabled="Boolean(headerDraft && headerDraft.saving)"
+            @click="cancelEditGuarded"
+          >
+            {{ t('action.cancel') }}
+          </sdk-button>
+
+          <!-- Unavailable panel view mode: direct danger delete button -->
+          <sdk-button
+            v-else-if="recordUnavailable && canRunDelete"
+            type="danger"
+            plain
+            :loading="deleteRunning"
+            @click="runDeletePanel"
+          >
+            {{ t('action.delete') }}
+          </sdk-button>
+
+          <!-- Available panel view mode: Set as personal home + primary Edit + More menu -->
+          <template v-else-if="!recordUnavailable && !showEditForm">
+            <sdk-button v-if="canSetAsHome" :loading="setAsHomeRunning" @click="runSetAsHome">
+              {{ t('action.setAsHome') }}
+            </sdk-button>
+            <sdk-button v-if="canEdit" type="primary" @click="startEdit">{{ t('action.edit') }}</sdk-button>
+            <sdk-dropdown v-if="hasMoreActions" trigger="click" placement="bottom-end" @command="onMoreCommand">
+              <sdk-button>
+                <span>{{ t('action.more') }}</span>
+                <svg class="pd-more-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </sdk-button>
+              <template #dropdown>
+                <sdk-dropdown-menu>
+                  <sdk-dropdown-item v-if="canEdit" command="copy">{{ t('action.copy') }}</sdk-dropdown-item>
+                  <sdk-dropdown-item v-if="canEdit" command="saveAsTemplate">{{ t('action.saveAsTemplate') }}</sdk-dropdown-item>
+                  <sdk-dropdown-item v-if="isTemplate" command="fromTemplate">{{ t('action.fromTemplate') }}</sdk-dropdown-item>
+                  <sdk-dropdown-item v-if="canGrant" command="grants">{{ t('action.grantsAndSharing') }}</sdk-dropdown-item>
+                  <sdk-dropdown-item
+                    v-if="canRunDelete"
+                    command="delete"
+                    :divided="hasMoreNonDeleteActions"
+                    class="pd-dropdown-danger"
+                  >
+                    {{ t('action.delete') }}
+                  </sdk-dropdown-item>
+                </sdk-dropdown-menu>
+              </template>
+            </sdk-dropdown>
+          </template>
+        </template>
+      </template>
+    </page-header>
+
+    <!-- No selection -->
+    <div v-if="!selectedKey" class="pd-state-box">
+      <span>{{ t('detail.notSelected') }}</span>
+      <div class="pd-state-actions">
+        <sdk-button type="primary" @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div v-else-if="recordStatus === 'loading' || recordStatus === 'awaiting' || recordStatus === null" class="pd-state-box">
+      <span>{{ t('detail.loading') }}</span>
+    </div>
+
+    <!-- Forbidden -->
+    <div v-else-if="recordStatus === 'forbidden'" class="pd-state-box">
+      <span>{{ t('detail.forbidden') }}</span>
+      <div class="pd-state-actions">
+        <sdk-button @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <!-- Error / Missing -->
+    <div v-else-if="recordStatus === 'error' || recordStatus === 'empty'" class="pd-state-box">
+      <span>{{ recordErrorText }}</span>
+      <div class="pd-state-actions">
+        <sdk-button @click="refresh">{{ t('action.retry') }}</sdk-button>
+        <sdk-button @click="goBack">{{ t('action.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <!-- Unavailable panel diagnostics -->
+    <div v-if="selectedKey && recordReady && recordUnavailable" class="pd-detail-body">
+      <section class="pd-section pd-unavailable-detail">
+        <info-banner tone="warning" :text="t('unavailable.detailBanner')"></info-banner>
+        <div class="pd-card">
+          <projection slot="unavailableSummary"></projection>
+        </div>
+        <p v-if="!canDelete || !hasSelectedRevision" class="pd-muted">{{ t('unavailable.cannotDelete') }}</p>
+      </section>
+    </div>
+
+    <!-- Full-width edit mode -->
+    <div v-else-if="selectedKey && recordReady && showEditForm" class="pd-detail-body">
+      <section class="pd-section pd-edit-mode">
+        <!-- Search and add existing projection/panel into /manifest/members -->
+        <section v-if="canPickMembers" class="pd-member-picker">
+          <div class="pd-section-bar">
+            <h2 class="pd-section-title">{{ t('members.addExisting') }}</h2>
+            <sdk-segmented v-model="memberKind" :options="memberKindOptions" size="small"></sdk-segmented>
+          </div>
+          <div class="pd-member-picker-list">
+            <projection v-if="memberKind === 'panel'" slot="memberPanelPicker"></projection>
+            <projection v-else slot="memberProjectionPicker"></projection>
+          </div>
+          <div class="pd-member-picker-bar">
+            <span class="pd-muted">
+              {{ pickedMemberId ? t('members.selectedCandidate', { name: pickedMemberLabel }) : t('members.chooseCandidate') }}
+            </span>
+            <div class="pd-member-picker-inputs">
+              <sdk-input
+                v-model="memberSlotName"
+                size="small"
+                :placeholder="t('members.slotPlaceholder')"
+                :aria-label="t('members.slotPlaceholder')"
+              ></sdk-input>
+              <sdk-select
+                v-if="layoutConfig.mode === 'main-side'"
+                v-model="memberAddZone"
+                size="small"
+                style="width: 6.5rem;"
+              >
+                <sdk-option value="main" :label="t('layout.zoneMain')"></sdk-option>
+                <sdk-option value="side" :label="t('layout.zoneSide')"></sdk-option>
+              </sdk-select>
+              <sdk-button type="primary" size="small" :disabled="!canAddPickedMember" @click="addPickedMember">
+                {{ t('members.addExisting') }}
+              </sdk-button>
+            </div>
+          </div>
+          <p v-if="memberError" class="pd-error" role="alert">{{ memberError }}</p>
+        </section>
+
+        <!-- PN-05: Visual layout controls, member reorder/zone/span/remove, and live layout preview -->
+        <section v-if="canPickMembers" class="pd-layout-section">
+          <div class="pd-section-bar">
+            <h2 class="pd-section-title">{{ t('layout.title') }}</h2>
+            <sdk-button size="small" plain @click="applyVisualLayoutToHtml">
+              {{ t('layout.applyHtml') }}
+            </sdk-button>
+          </div>
+          <div class="pd-layout-controls">
+            <span class="pd-layout-control">
+              <span>{{ t('layout.mode') }}</span>
+              <sdk-segmented v-model="layoutConfig.mode" :options="layoutModeOptions" size="small" @update:model-value="onLayoutSettingChanged"></sdk-segmented>
+            </span>
+            <span v-if="layoutConfig.mode === 'grid'" class="pd-layout-control">
+              <span>{{ t('layout.columns') }}</span>
+              <sdk-select v-model="layoutConfig.columns" size="small" style="width: 5.5rem;" @change="onLayoutSettingChanged">
+                <sdk-option :value="1" label="1"></sdk-option>
+                <sdk-option :value="2" label="2"></sdk-option>
+                <sdk-option :value="3" label="3"></sdk-option>
+                <sdk-option :value="4" label="4"></sdk-option>
+              </sdk-select>
+            </span>
+            <span v-else class="pd-layout-control">
+              <span>{{ t('layout.sideWidth') }}</span>
+              <sdk-select v-model="layoutConfig.sideWidth" size="small" style="width: 6.5rem;" @change="onLayoutSettingChanged">
+                <sdk-option value="280px" label="280px"></sdk-option>
+                <sdk-option value="320px" label="320px"></sdk-option>
+                <sdk-option value="360px" label="360px"></sdk-option>
+                <sdk-option value="400px" label="400px"></sdk-option>
+              </sdk-select>
+            </span>
+            <span class="pd-layout-control">
+              <span>{{ t('layout.gap') }}</span>
+              <sdk-select v-model="layoutConfig.gap" size="small" style="width: 6rem;" @change="onLayoutSettingChanged">
+                <sdk-option :value="8" label="8px"></sdk-option>
+                <sdk-option :value="12" label="12px"></sdk-option>
+                <sdk-option :value="16" label="16px"></sdk-option>
+                <sdk-option :value="24" label="24px"></sdk-option>
+              </sdk-select>
+            </span>
+          </div>
+          <p class="pd-muted">{{ isLayoutManagedHtml ? t('layout.managedHint') : t('layout.customSourceHint') }}</p>
+
+          <p v-if="editableMemberItems.length === 0" class="pd-muted">{{ t('layout.emptyMembers') }}</p>
+          <div v-else-if="layoutConfig.mode === 'main-side'" class="pd-layout-preview" :style="layoutPreviewStyle">
+            <div class="pd-layout-zone">
+              <h3 class="pd-layout-zone-title">{{ t('layout.zoneMain') }}</h3>
+              <div v-for="item in mainZoneMembers" :key="item.slot" class="pd-layout-member-card">
+                <div class="pd-layout-member-meta">
+                  <span class="pd-layout-member-slot">{{ item.slot }}</span>
+                  <span class="pd-layout-member-target">{{ item.targetText }}</span>
+                </div>
+                <div class="pd-layout-member-actions">
+                  <sdk-button size="small" text @click="toggleMemberZone(item.slot)">{{ t('layout.zoneSide') }}</sdk-button>
+                  <sdk-button size="small" text :disabled="item.index === 0" @click="moveDraftMember(item.slot, -1)">{{ t('layout.moveUp') }}</sdk-button>
+                  <sdk-button size="small" text :disabled="item.index === editableMemberItems.length - 1" @click="moveDraftMember(item.slot, 1)">{{ t('layout.moveDown') }}</sdk-button>
+                  <sdk-button size="small" type="danger" text @click="removeDraftMember(item.slot)">{{ t('layout.remove') }}</sdk-button>
+                </div>
+              </div>
+            </div>
+            <div class="pd-layout-zone">
+              <h3 class="pd-layout-zone-title">{{ t('layout.zoneSide') }}</h3>
+              <div v-for="item in sideZoneMembers" :key="item.slot" class="pd-layout-member-card">
+                <div class="pd-layout-member-meta">
+                  <span class="pd-layout-member-slot">{{ item.slot }}</span>
+                  <span class="pd-layout-member-target">{{ item.targetText }}</span>
+                </div>
+                <div class="pd-layout-member-actions">
+                  <sdk-button size="small" text @click="toggleMemberZone(item.slot)">{{ t('layout.zoneMain') }}</sdk-button>
+                  <sdk-button size="small" text :disabled="item.index === 0" @click="moveDraftMember(item.slot, -1)">{{ t('layout.moveUp') }}</sdk-button>
+                  <sdk-button size="small" text :disabled="item.index === editableMemberItems.length - 1" @click="moveDraftMember(item.slot, 1)">{{ t('layout.moveDown') }}</sdk-button>
+                  <sdk-button size="small" type="danger" text @click="removeDraftMember(item.slot)">{{ t('layout.remove') }}</sdk-button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="pd-layout-preview" :style="layoutPreviewStyle">
+            <div
+              v-for="item in editableMemberItems"
+              :key="item.slot"
+              class="pd-layout-member-card"
+              :style="{ gridColumn: 'span ' + Math.min(item.span, layoutConfig.columns) }"
+            >
+              <div class="pd-layout-member-meta">
+                <span class="pd-layout-member-slot">{{ item.slot }}</span>
+                <span class="pd-layout-member-target">{{ item.targetText }}</span>
+              </div>
+              <div class="pd-layout-member-actions">
+                <sdk-select
+                  :model-value="Math.min(item.span, layoutConfig.columns)"
+                  size="small"
+                  style="width: 4.5rem;"
+                  :aria-label="t('layout.span')"
+                  @update:model-value="setMemberSpan(item.slot, $event)"
+                >
+                  <sdk-option v-for="n in layoutConfig.columns" :key="n" :value="n" :label="n + '/' + layoutConfig.columns"></sdk-option>
+                </sdk-select>
+                <sdk-button size="small" text :disabled="item.index === 0" @click="moveDraftMember(item.slot, -1)">{{ t('layout.moveUp') }}</sdk-button>
+                <sdk-button size="small" text :disabled="item.index === editableMemberItems.length - 1" @click="moveDraftMember(item.slot, 1)">{{ t('layout.moveDown') }}</sdk-button>
+                <sdk-button size="small" type="danger" text @click="removeDraftMember(item.slot)">{{ t('layout.remove') }}</sdk-button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="pd-card pd-form-wrap">
+          <projection slot="form" @saved="onSaved"></projection>
+        </div>
+      </section>
+    </div>
+
+    <!-- Full-width view mode (default) -->
+    <div
+      v-show="selectedKey && recordReady && !recordUnavailable && !showEditForm && !pendingAutoEdit"
+      class="pd-detail-body pd-view-mode"
+    >
+      <info-banner v-if="selectedKey && recordReady && !recordUnavailable && !canEdit" tone="info" :text="t('detail.readonly')"></info-banner>
+
+      <div class="pd-tabs" role="tablist">
+        <button
+          v-for="item in tabItems"
+          :key="item.name"
+          type="button"
+          role="tab"
+          class="pd-tab"
+          :class="{ active: tabModel === item.name }"
+          :aria-selected="tabModel === item.name"
+          @click="tabModel = item.name"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
+      <template v-if="selectedKey && recordReady && !recordUnavailable && !showEditForm && !pendingAutoEdit">
+        <!-- Tab 1: Overview -->
+        <section v-if="tabModel === 'overview'" class="pd-section pd-tab-panel" data-tab="overview">
+          <div class="pd-card">
+            <projection slot="overviewSummary"></projection>
+          </div>
+        </section>
+
+        <!-- Tab 2: Source files (ObjectTree + ObjectTextReader) -->
+        <section v-else-if="tabModel === 'source'" class="pd-section pd-tab-panel" data-tab="source">
+          <div class="pd-source-grid">
+            <div class="pd-source-tree">
+              <projection slot="sourceTree"></projection>
+            </div>
+            <div class="pd-source-viewer">
+              <projection slot="sourceViewer"></projection>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: Members -->
+        <section v-else-if="tabModel === 'members'" class="pd-section pd-tab-panel" data-tab="members">
+          <projection slot="membersList" @choose="onChooseMemberRow" @navigate="onNavigateReference"></projection>
+          <div class="pd-member-card">
+            <p v-if="!memberProjectionKey" class="pd-muted">{{ t('members.projectionEmpty') }}</p>
+            <template v-else>
+              <div class="pd-section-bar">
+                <h2 class="pd-section-title">{{ t('members.projectionRecord') }}</h2>
+              </div>
+              <projection slot="memberProjectionHeader" :values="{ fallbackTitle: memberProjectionKey }">
+                <template #actions>
+                  <div class="pd-detail-actions">
+                    <sdk-button size="small" type="primary" plain @click="openMemberProjection">
+                      {{ t('members.openInProjections') }}
+                    </sdk-button>
+                    <sdk-button size="small" text @click="clearMemberProjection">{{ t('action.close') }}</sdk-button>
+                  </div>
+                </template>
+              </projection>
+              <projection slot="memberProjectionSummary" @navigate="onNavigateReference"></projection>
+            </template>
+          </div>
+        </section>
+
+        <!-- Tab 4: Usage & local asset reference graph (PN-03) -->
+        <section v-else-if="tabModel === 'usage'" class="pd-section pd-tab-panel" data-tab="usage">
+          <div class="pd-card">
+            <div class="pd-section-bar">
+              <h2 class="pd-section-title">{{ t('usage.referenceGraph') }}</h2>
+              <sdk-button size="small" @click="openAddress('/ontology/applications')">{{ t('action.allApplications') }}</sdk-button>
+            </div>
+            <projection slot="referenceGraph" @open="onOpenAssetGraph"></projection>
+          </div>
+          <info-banner
+            v-if="hiddenUsedByCount > 0"
+            tone="info"
+            :text="t('usage.hidden', { count: hiddenUsedByCount })"
+          ></info-banner>
+          <projection
+            slot="usedByList"
+            @navigate="onNavigateReference"
+            @row-action="onUsedByRowAction"
+          ></projection>
+          <div class="pd-usage-skills">
+            <h2 class="pd-section-title">{{ t('usage.skills') }}</h2>
+            <info-banner tone="info" :text="t('usage.skillsNote')"></info-banner>
+          </div>
+        </section>
+
+        <!-- Tab 5: Grants & Domain Sharing -->
+        <section v-else-if="canGrant && tabModel === 'grants'" class="pd-section pd-tab-panel" data-tab="grants">
+          <div class="pd-share-bar">
+            <div class="pd-share-left">
+              <strong class="pd-section-title">{{ t('grants.shareTitle') }}</strong>
+              <span class="pd-muted"><projection slot="shareStatusDesc"></projection></span>
+              <span class="pd-muted">{{ t('grants.shareNote') }}</span>
+            </div>
+            <div class="pd-share-actions">
+              <projection v-if="domainShared" slot="shareDisable" @done="onShareDone"></projection>
+              <projection v-else slot="shareEnable" @done="onShareDone"></projection>
+            </div>
+          </div>
+          <div class="pd-share-bar">
+            <div class="pd-share-left">
+              <strong class="pd-section-title">{{ t('grants.title') }}</strong>
+              <span class="pd-muted">{{ t('grants.intro') }}</span>
+            </div>
+            <div class="pd-share-actions">
+              <sdk-button type="primary" size="small" @click="openGrantDialog">{{ t('grants.submit') }}</sdk-button>
+            </div>
+          </div>
+          <projection slot="grantsList"></projection>
+        </section>
+
+        <!-- Tab 6: Live Inline Preview (mounted on demand only while viewing a ready, available panel on Preview tab) -->
+        <section v-else-if="shouldMountPreview" class="pd-section" data-tab="preview">
+          <h2 class="pd-section-title">{{ t('preview.live') }}</h2>
+          <div class="pd-preview-box">
+            <projection slot="preview"></projection>
+          </div>
+        </section>
+      </template>
+    </div>
+
+    <!-- Copy / Save as template / Create from template dialog -->
+    <sdk-dialog
+      v-if="copyEntryAllowed"
+      v-model="copyDialogOpen"
+      :title="copyDialogTitle"
+      width="480px"
+      append-to-body
+      destroy-on-close
+    >
+      <sdk-form label-position="top">
+        <p class="pd-muted" style="margin-bottom: var(--spacing-sm);">{{ copyDialogNote }}</p>
+        <sdk-form-item :label="t('copy.newId')">
+          <sdk-input v-model="copyIdModel" :placeholder="t('copy.idPlaceholder')"></sdk-input>
+        </sdk-form-item>
+        <sdk-form-item :label="t('copy.newName')">
+          <sdk-input v-model="copyNameModel"></sdk-input>
+        </sdk-form-item>
+      </sdk-form>
+      <template #footer>
+        <div class="pd-dialog-footer">
+          <sdk-button @click="copyDialogOpen = false">{{ t('action.cancel') }}</sdk-button>
+          <projection
+            v-if="copyDialogOpen && copyEntryAllowed"
+            slot="copySubmit"
+            :values="{ labelKey: copyActionLabelKey, disabled: !canSubmitCopy }"
+            @done="onCopyDone"
+          ></projection>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Add-to-policy dialog using official ReferencePicker & OperationButton -->
+    <sdk-dialog
+      v-if="grantEntryAllowed"
+      v-model="grantDialogOpen"
+      :title="t('grants.title')"
+      width="480px"
+      append-to-body
+      destroy-on-close
+    >
+      <sdk-form v-if="grantDialogOpen && grantEntryAllowed" label-position="top">
+        <sdk-form-item :label="t('grants.policy')">
+          <projection slot="policyPicker"></projection>
+        </sdk-form-item>
+        <sdk-form-item :label="t('grants.verb')">
+          <sdk-segmented v-model="grantVerbModel" :options="grantVerbOptions" size="default"></sdk-segmented>
+        </sdk-form-item>
+      </sdk-form>
+      <template #footer>
+        <div class="pd-dialog-footer">
+          <sdk-button @click="grantDialogOpen = false">{{ t('action.cancel') }}</sdk-button>
+          <projection
+            v-if="grantDialogOpen && grantEntryAllowed"
+            slot="grantSubmit"
+            :values="{ disabled: !canSubmitGrant }"
+            @done="onGrantAdded"
+          ></projection>
+        </div>
+      </template>
+    </sdk-dialog>
+  </section>
+</div>

@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ontology-graph",
+      "input": {
+        "name": "本体图谱",
+        "description": "探索本体中对象类型、属性与关系的结构"
+      }
+    }
+  ]
+}

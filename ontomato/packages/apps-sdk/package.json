@@ -1,0 +1,47 @@
+{
+  "name": "@ontomato/apps-sdk",
+  "private": true,
+  "version": "1.1.2",
+  "type": "module",
+  "exports": {
+    ".": "./src/edition.ts",
+    "./direct": "./src/direct.ts",
+    "./sdk": "./src/entries/sdk.ts",
+    "./ui": "./src/entries/ui.ts",
+    "./base": "./src/entries/base.ts",
+    "./graph": "./src/entries/graph.ts",
+    "./chart": "./src/entries/chart.ts",
+    "./markdown": "./src/entries/markdown.ts",
+    "./form": "./src/entries/form.ts",
+    "./code": "./src/entries/code.ts",
+    "./preview": "./src/entries/preview.ts",
+    "./chat": "./src/entries/chat.ts",
+    "./echarts": "./src/entries/echarts.js"
+  },
+  "scripts": {
+    "test": "node --test '*.node-test.mjs' 'examples/**/*.node-test.mjs' 'src/**/*.node-test.mjs'",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@ontomato/agent-shell-ui": "workspace:*",
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/design-tokens": "workspace:*",
+    "@ontomato/foundation-ui": "workspace:*",
+    "@ontomato/ontology-manager": "workspace:*",
+    "@ontomato/platform-schedules": "workspace:*",
+    "@ontomato/platform-shell": "workspace:*",
+    "@ontomato/workbench-ui": "workspace:*",
+    "echarts": "6.0.0",
+    "element-plus": "2.13.6",
+    "vue": "3.5.30",
+    "vue-i18n": "10.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "@vitejs/plugin-vue": "5.2.4",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vue-component-meta": "3.2.6",
+    "vue-tsc": "3.2.6"
+  }
+}

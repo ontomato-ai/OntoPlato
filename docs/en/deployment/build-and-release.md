@@ -2,11 +2,11 @@
 
 Read this page to build locally from source, confirm how the two repositories are paired, or find public container images.
 
-## Pairing the source trees
+## Repository source layout
 
-OntoPlato depends on the source of the public Ontomato repository in an adjacent directory. When checking out the code, place the two repositories under the same parent directory so that OntoPlato can reach the public repository through `../ontomato`.
+OntoPlato keeps the core foundation ([`ontomato/`](../../../ontomato/)) and the platform distribution layer ([`platform/`](../../../platform/)) side by side inside a single repository. Cloning this repository alone is sufficient: `platform/` references the core tree directly through `../ontomato`, with no separate core checkout or pin file required.
 
-To keep frontend and backend contracts and skill versions consistent, switch `../ontomato` to the commit specified by the current branch's [public source pin](../../../scripts/ci-public-pin) before building. For the shared foundation's directory structure and local build tools, see the [Ontomato development documentation](https://github.com/ontomato-ai/Ontomato/blob/develop/docs/development.md).
+For the core foundation's directory structure and local development tools, see [`ontomato/docs/development.md`](../../../ontomato/docs/development.md).
 
 If you do not need to compile the source yourself and only want to pull pre-built images to start the services, see [Install](install.md) instead.
 

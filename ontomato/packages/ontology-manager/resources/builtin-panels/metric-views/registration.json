@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ontology-metric-views",
+      "input": {
+        "name": "指标视图",
+        "description": "浏览和搜索指标视图目录，批量修改发布状态，进入详情或新建指标视图"
+      }
+    }
+  ]
+}

@@ -1,15 +1,21 @@
 # AGENTS
 
-This repository owns the OntoPlato platform distribution: multi-domain identity and governance, identity plugin SDK and standard LDAP plugin, application assembly, additional data adapters, Praxis workflow runtime, and Docker Compose deployment definitions. Core ontology capabilities live in the sibling `../ontomato` repository (`ontomato-ai/Ontomato`); do not duplicate core source code or add reverse dependencies into `../ontomato`.
+This repository is the unified OntoPlato monorepo.
 
-## Repository & Workspace Conventions
+## Directory Layout
 
-- Place this repository alongside `../ontomato` in the same parent directory. The paired core commit is recorded in `scripts/ci-public-pin`.
-- Combined builds consume the selected local checkouts of both repositories without implicitly pulling or switching branches.
-- Never commit real credentials, `.env` files (other than `.env.example`), `.secrets/`, or runtime data.
-- Keep `main` and `develop` clean; run relevant typechecks and unit tests before submitting changes.
+| Directory / File | Role |
+| --- | --- |
+| `ontomato/` | Ontomato core engine (Apache 2.0): `workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, Apps SDK, and core UI packages. |
+| `platform/` | OntoPlato platform distribution layer: multi-domain identity & RBAC/ABAC governance, unified identity plugins (`plugins/identity-plugin-ldap`), Praxis workflow engine, brand tokens, extended adapters (`db2`, `dm`, `m3`, `oracle`), agent skills, and final app entrypoints (`apps/workbench`, `apps/data-engine`). References the sibling core via `../ontomato`. |
+| `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sql`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
+| `docs/` | Bilingual documentation for operators, developers, and AI agents. |
+| `Makefile` | Thin root forwarding Makefile delegating image build targets (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`, `identity-plugin-ldap`) to `platform/`. |
+| `.github/` & `scripts/` | Public GitHub Actions workflows, GHCR image build/smoke/publish script (`scripts/registry.sh`), and workflow safety tests. |
 
-## Deployment & Documentation Layout
+## Common Local Commands
 
-- `deploy/` — Docker Compose definitions (`docker-compose.yml`, `docker-compose.registry.yml`, `docker-compose.autoupdate.yml`, `docker-compose.plugins.example.yml`), environment template (`.env.example`), initialization SQL (`initdb.sql`), secret preparation script (`prepare-env.py`), and quick-start (`README.md`).
-- `docs/` — Authoritative bilingual documentation for operators and AI agents (`docs/README.md`).
+- Platform workspace checks: `cd platform && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm test:scripts`
+- Core workspace checks: `cd ontomato && pnpm install --frozen-lockfile && pnpm test:scripts`
+- Java compilation (all 19 modules): `cd platform && ../ontomato/mvnw -B -ntp -pl apps/data-engine -am -DskipTests package`
+- Container image builds: `make build` (from repository root) or `make -C platform <target>`

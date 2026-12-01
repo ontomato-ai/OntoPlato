@@ -27,12 +27,12 @@ If two accounts get different results for the same business data, compare their 
 
 ## Diagnose or configure domain permissions with an Agent
 
-To troubleshoot a permission error, or to have an Agent manage members, organizations, roles, permission policies, and API keys in bulk as required, read this repository's [permission configuration skill](../../../agent-skills/en/ontomato-permission-config/SKILL.md#preparation-and-identity).
+To troubleshoot a permission error, or to have an Agent manage members, organizations, roles, permission policies, and API keys in bulk as required, read this repository's [permission configuration skill](../../../platform/agent-skills/en/ontomato-permission-config/SKILL.md#preparation-and-identity).
 
 Follow three ground rules:
 
 1. Prepare administrative credentials for the target domain in advance, and always identify accounts by login name (`loginCode`) or stable `userId`, never by guessing from display names. The read/write interface contract is defined by the API reference shipped with the skill.
-2. To control which rows are visible by user attribute, read the [user-attribute row permissions reference](../../../agent-skills/en/ontomato-permission-config/references/user-attribute-row-permissions.md) first.
-3. After changing permissions, do not stop at a successful write response. Read back the final effective grants and verify them as described in [Verification and delivery](../../../agent-skills/en/ontomato-permission-config/SKILL.md#verification-and-delivery).
+2. To control which rows are visible by user attribute, read the [user-attribute row permissions reference](../../../platform/agent-skills/en/ontomato-permission-config/references/user-attribute-row-permissions.md) first.
+3. After changing permissions, do not stop at a successful write response. Read back the final effective grants and verify them as described in [Verification and delivery](../../../platform/agent-skills/en/ontomato-permission-config/SKILL.md#verification-and-delivery).
 
-If the work involves process role configuration in a workflow, see this repository's [Process Admin skill](../../../agent-skills/zh/ontomato-process-admin/SKILL.md).
+If the work involves process role configuration in a workflow, see this repository's [Process Admin skill](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md).

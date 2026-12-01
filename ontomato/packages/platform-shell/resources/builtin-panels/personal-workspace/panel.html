@@ -1,0 +1,897 @@
+<style>
+  [v-cloak] { display: none; }
+  .pw-page {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color-page, var(--sdk-bg-color));
+    container: pw-page / inline-size;
+  }
+  .pw-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--spacing-lg, 24px) var(--page-gutter, 24px) calc(var(--spacing-2xl, 40px) + var(--pane-dock-space, 0px));
+    box-sizing: border-box;
+  }
+  .pw-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg, 20px);
+    width: min(100%, 1360px);
+    margin-inline: auto;
+    min-width: 0;
+  }
+  .pw-status-host {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .pw-hero {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md, 16px);
+    padding: var(--spacing-xs, 4px) 0 0;
+    min-width: 0;
+  }
+  .pw-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md, 16px);
+    flex-wrap: wrap;
+  }
+  .pw-greeting {
+    margin: 0;
+    font-size: var(--text-2xl, 24px);
+    font-weight: var(--font-semibold, 600);
+    line-height: var(--spacing-2xl, 32px);
+    color: var(--sdk-text-color-primary);
+    min-width: 0;
+  }
+  .pw-hero-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs, 6px);
+    flex: none;
+  }
+  .pw-icon-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: var(--control-height, 32px);
+    height: var(--control-height, 32px);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    cursor: pointer;
+    transition: background-color var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
+  }
+  .pw-icon-btn:hover {
+    background: var(--sdk-fill-color-light);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-icon-btn:focus-visible {
+    outline: 2px solid var(--sdk-color-primary);
+    outline-offset: -2px;
+  }
+  .pw-icon-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .pw-icon-btn.is-spinning svg {
+    animation: pw-spin 0.6s linear infinite;
+  }
+  @keyframes pw-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .pw-prefs-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--sdk-color-primary-light-9, var(--sdk-fill-color-light));
+    color: var(--sdk-color-primary);
+    font-size: 11px;
+    font-weight: var(--font-semibold, 600);
+    line-height: 1;
+  }
+  .pw-composer-wrap {
+    width: 100%;
+    min-width: 0;
+    --shell-composer-shadow: var(--elevation-composer, 0 6px 20px rgba(0, 0, 0, 0.08));
+  }
+  .pw-app-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--sdk-color-primary);
+    margin-top: 3px;
+  }
+  .pw-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs, 8px);
+  }
+  .pw-quick-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm, 8px);
+    min-height: var(--control-height-sm, 28px);
+    padding: var(--spacing-xs, 4px) var(--spacing-sm, 10px);
+    border: 0;
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-sm, 13px);
+    cursor: pointer;
+    transition: background-color var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
+  }
+  .pw-quick-link:hover {
+    background: var(--sdk-fill-color, var(--sdk-fill-color-light));
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-quick-link:focus-visible {
+    outline: 2px solid var(--sdk-color-primary);
+    outline-offset: -2px;
+  }
+  .pw-quick-link svg {
+    flex: none;
+  }
+  .pw-grid-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .pw-grid-wrap .sdk-grouped-grid-item-header {
+    position: relative;
+  }
+  .pw-grid-wrap .sdk-grouped-grid.is-controls-hover .sdk-grouped-grid-item-handle {
+    position: absolute;
+    inset-inline-start: -22px;
+    top: 0;
+  }
+  .pw-block-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm, 12px);
+    min-width: 0;
+    padding: var(--spacing-xs, 4px) var(--spacing-sm, 12px) var(--spacing-md, 16px);
+  }
+  .pw-block-subsection {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .pw-block-subsection.is-hidden {
+    display: none;
+  }
+  .pw-block-subsection-title {
+    margin: 0;
+    font-size: var(--text-xs, 12px);
+    font-weight: var(--font-semibold, 600);
+    color: var(--sdk-text-color-secondary);
+  }
+  .pw-block-list {
+    height: auto;
+    min-width: 0;
+  }
+  .pw-apps-list .sdk-object-list-cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+    gap: var(--spacing-sm, 12px);
+  }
+  .pw-apps-list .sdk-object-list-card {
+    min-height: 88px;
+  }
+  .pw-item-icon {
+    color: var(--sdk-text-color-secondary);
+    flex-shrink: 0;
+  }
+  .pw-item-icon-accent {
+    color: var(--sdk-color-primary);
+  }
+  .pw-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-xs, 6px);
+    padding-block: var(--spacing-md, 16px);
+    text-align: center;
+    color: var(--sdk-text-color-secondary);
+  }
+  .pw-empty p {
+    margin: 0;
+    font-size: var(--text-sm, 13px);
+    line-height: 1.5;
+  }
+  .pw-header-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .pw-header-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-xs, 12px);
+    font-weight: var(--font-medium, 500);
+    cursor: pointer;
+    transition: background-color var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
+  }
+  .pw-header-link:hover {
+    background: var(--sdk-fill-color-light);
+    color: var(--sdk-color-primary);
+  }
+  .pw-prefs-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg, 20px);
+    padding: 4px 0;
+  }
+  .pw-prefs-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm, 10px);
+  }
+  .pw-prefs-heading {
+    margin: 0;
+    font-size: var(--text-sm, 13px);
+    font-weight: var(--font-semibold, 600);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-xs, 8px);
+  }
+  .pw-preset-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 var(--spacing-sm, 12px);
+    border: 1px solid var(--sdk-border-color);
+    border-radius: var(--radius-md, 8px);
+    background: var(--sdk-bg-color);
+    color: var(--sdk-text-color-primary);
+    font: inherit;
+    font-size: var(--text-sm, 13px);
+    font-weight: var(--font-medium, 500);
+    cursor: pointer;
+    transition: border-color var(--transition-fast, 0.15s ease), background-color var(--transition-fast, 0.15s ease);
+  }
+  .pw-preset-btn:hover {
+    border-color: var(--sdk-color-primary);
+    background: var(--sdk-fill-color-light);
+  }
+  .pw-preset-btn.is-active {
+    border-color: var(--sdk-color-primary);
+    background: var(--sdk-color-primary-light-9, var(--sdk-fill-color-light));
+    color: var(--sdk-color-primary);
+    font-weight: var(--font-semibold, 600);
+  }
+  .pw-hidden-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pw-hidden-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm, 10px);
+    padding: 8px 12px;
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-md, 8px);
+    background: var(--sdk-fill-color-blank, var(--sdk-bg-color));
+    font-size: var(--text-sm, 13px);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-mode-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pw-mode-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm, 12px);
+  }
+  .pw-mode-label {
+    font-size: var(--text-sm, 13px);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-mode-segments {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-md, 8px);
+    background: var(--sdk-fill-color-light);
+  }
+  .pw-mode-btn {
+    min-height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: calc(var(--radius-md, 8px) - 2px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-xs, 12px);
+    font-weight: var(--font-medium, 500);
+    cursor: pointer;
+  }
+  .pw-mode-btn.is-active {
+    background: var(--sdk-bg-color);
+    color: var(--sdk-text-color-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .pw-prefs-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs, 8px);
+    padding-top: var(--spacing-sm, 10px);
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+  .pw-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm, 12px);
+    width: 100%;
+    min-width: 0;
+  }
+  .pw-drawer-title {
+    margin: 0;
+    font-size: var(--text-base, 15px);
+    font-weight: var(--font-semibold, 600);
+    color: var(--sdk-text-color-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pw-drawer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs, 8px);
+    flex: none;
+  }
+  .pw-drawer-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md, 16px);
+    min-width: 0;
+  }
+  .pw-drawer-chart {
+    min-height: 320px;
+  }
+  @container pw-page (max-width: 720px) {
+    .pw-scroll {
+      padding: var(--spacing-md, 16px) var(--spacing-md, 16px) calc(var(--spacing-xl, 28px) + var(--pane-dock-space, 0px));
+    }
+    .pw-grid-wrap .sdk-grouped-grid.is-controls-hover .sdk-grouped-grid-item-handle {
+      position: static;
+    }
+  }
+</style>
+
+<div id="app" v-cloak class="pw-page">
+  <div class="pw-status-host" aria-hidden="true">
+    <projection slot="homeStatus" :ref="bindProjection('homeStatus')"></projection>
+    <projection slot="homeActions"></projection>
+  </div>
+
+  <div class="pw-scroll">
+    <div class="pw-shell">
+      <section class="pw-hero">
+        <div class="pw-hero-top">
+          <h1 class="pw-greeting">{{ greetingText }}</h1>
+          <div class="pw-hero-actions">
+            <button
+              type="button"
+              class="pw-icon-btn"
+              :class="{ 'is-spinning': refreshingAll }"
+              :disabled="refreshingAll"
+              :title="t('hero.refresh')"
+              :aria-label="t('hero.refresh')"
+              data-testid="workspace-refresh-btn"
+              @click="refreshAll"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+                <path d="M21 3v5h-5"></path>
+                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path>
+                <path d="M8 16H3v5"></path>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="pw-icon-btn"
+              :title="t('hero.preferences')"
+              :aria-label="t('hero.preferences')"
+              data-testid="workspace-preferences-btn"
+              @click="preferencesOpen = true"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 7h-9"></path>
+                <path d="M14 17H5"></path>
+                <circle cx="17" cy="17" r="3"></circle>
+                <circle cx="7" cy="7" r="3"></circle>
+              </svg>
+              <span v-if="hiddenCount > 0" class="pw-prefs-badge" data-testid="hidden-blocks-badge">{{ hiddenCount }}</span>
+            </button>
+            <sdk-button
+              v-if="isCustomHome"
+              size="small"
+              type="warning"
+              plain
+              :loading="resettingHome"
+              data-testid="restore-default-workspace-btn"
+              @click="runResetHome"
+            >
+              {{ t("hero.restoreDefault") }}
+            </sdk-button>
+          </div>
+        </div>
+
+        <div class="pw-composer-wrap">
+          <projection slot="askInline">
+            <template #agent-picker="{ agents, agentId, label, select }">
+              <agent-picker variant="home" :agents="agents" :agent-id="agentId" :label="label" @select="select"></agent-picker>
+            </template>
+          </projection>
+        </div>
+
+        <nav class="pw-quick-links" :aria-label="t('hero.quickLinksLabel')">
+          <button
+            type="button"
+            class="pw-quick-link"
+            @click="openPath('/agents/chat')"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
+              <path d="M20 3v4"></path>
+              <path d="M22 5h-4"></path>
+              <path d="M4 17v2"></path>
+              <path d="M5 18H3"></path>
+            </svg>
+            <span>{{ t("hero.startAnalysis") }}</span>
+          </button>
+          <button
+            type="button"
+            class="pw-quick-link"
+            @click="openPath('/applications')"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+              <path d="M10 4v4"></path>
+              <path d="M2 8h20"></path>
+              <path d="M6 4v4"></path>
+            </svg>
+            <span>{{ t("hero.exploreApps") }}</span>
+          </button>
+        </nav>
+      </section>
+
+      <section class="pw-grid-wrap">
+        <projection slot="workspaceGrid">
+          <template #item-header-actions="{ itemId }">
+            <div v-if="blockHeaderLinks(itemId).length > 0" class="pw-header-links">
+              <button
+                v-for="link in blockHeaderLinks(itemId)"
+                :key="link.path"
+                type="button"
+                class="pw-header-link"
+                @click.stop="openPath(link.path)"
+              >
+                <span>{{ t(link.labelKey) }}</span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 7h10v10"></path>
+                  <path d="M7 17 17 7"></path>
+                </svg>
+              </button>
+            </div>
+          </template>
+
+          <template #item="{ itemId }">
+            <div v-if="itemId === 'apps'" class="pw-block-body">
+              <projection
+                slot="favoriteApps"
+                :ref="bindProjection('favoriteApps')"
+                class="pw-block-list pw-apps-list"
+              >
+                <template #item-leading="{ ref, icon }">
+                  <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
+                  <span v-else class="pw-app-icon">
+                    <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
+                  </span>
+                </template>
+                <template #empty>
+                  <div class="pw-empty">
+                    <p>{{ t("empty.apps") }}</p>
+                    <sdk-button size="small" text type="primary" @click="openPath('/applications')">
+                      {{ t("empty.action.apps") }}
+                    </sdk-button>
+                  </div>
+                </template>
+              </projection>
+            </div>
+
+            <div v-else-if="itemId === 'dashboards'" class="pw-block-body">
+              <div class="pw-block-subsection">
+                <h3 v-if="hasFavoriteDashboards" class="pw-block-subsection-title">{{ t("block.dashboardsList") }}</h3>
+                <projection
+                  slot="favoriteDashboards"
+                  :ref="bindProjection('favoriteDashboards')"
+                  class="pw-block-list"
+                >
+                  <template #empty>
+                    <div class="pw-empty">
+                      <p>{{ t("empty.dashboards") }}</p>
+                      <sdk-button size="small" text type="primary" @click="openPath('/dashboards')">
+                        {{ t("empty.action.dashboards") }}
+                      </sdk-button>
+                    </div>
+                  </template>
+                </projection>
+              </div>
+              <div class="pw-block-subsection" :class="{ 'is-hidden': !hasFavoriteDashboards }">
+                <h3 class="pw-block-subsection-title">{{ t("block.dashboardCardsList") }}</h3>
+                <projection
+                  slot="favoriteDashboardCards"
+                  :ref="bindProjection('favoriteDashboardCards')"
+                  class="pw-block-list pw-dashboard-preview-grid"
+                  @select="onSelectCard"
+                >
+                  <template #item="{ row, itemRef, title }">
+                    <div class="pw-preview-card-body" :data-card-kind="rememberPreviewCard(itemRef, row, title)">
+                      <projection
+                        v-if="row.fields && row.fields.kind === 'chart'"
+                        slot="previewChartCard"
+                        :inputs="{ target: itemRef }"
+                        :values="{ title: title || row.label }"
+                      ></projection>
+                      <projection
+                        v-else
+                        slot="previewMetricCard"
+                        :inputs="{ target: itemRef }"
+                      ></projection>
+                    </div>
+                  </template>
+                </projection>
+                <div v-show="missingDashboardCardsCount > 0" class="pw-dashboard-missing">
+                  <projection
+                    slot="favoriteDashboardCardsNotice"
+                    :ref="bindProjection('favoriteDashboardCardsNotice')"
+                  ></projection>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="itemId === 'tasks'" class="pw-block-body">
+              <projection
+                slot="scheduledTasks"
+                :ref="bindProjection('scheduledTasks')"
+                class="pw-block-list"
+                @select="onSelectTask"
+                @resolve="onResolveTask"
+              ></projection>
+            </div>
+
+            <div v-else-if="itemId === 'conversations'" class="pw-block-body">
+              <div class="pw-block-subsection" :class="{ 'is-hidden': !hasPinnedSessions }">
+                <h3 class="pw-block-subsection-title">{{ t("block.pinnedConversations") }}</h3>
+                <projection
+                  slot="pinnedSessions"
+                  :ref="bindProjection('pinnedSessions')"
+                  class="pw-block-list"
+                >
+                  <template #item-leading>
+                    <svg class="pw-item-icon pw-item-icon-accent" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
+                      <path d="M20 3v4"></path>
+                      <path d="M22 5h-4"></path>
+                      <path d="M4 17v2"></path>
+                      <path d="M5 18H3"></path>
+                    </svg>
+                  </template>
+                </projection>
+              </div>
+              <div class="pw-block-subsection">
+                <h3 v-if="hasPinnedSessions" class="pw-block-subsection-title">{{ t("block.recentConversations") }}</h3>
+                <projection
+                  slot="recentConversations"
+                  :ref="bindProjection('recentConversations')"
+                  class="pw-block-list"
+                >
+                  <template #item-leading>
+                    <svg class="pw-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
+                      <path d="M20 3v4"></path>
+                      <path d="M22 5h-4"></path>
+                      <path d="M4 17v2"></path>
+                      <path d="M5 18H3"></path>
+                    </svg>
+                  </template>
+                  <template #empty>
+                    <div class="pw-empty">
+                      <p>{{ t("empty.conversations") }}</p>
+                      <sdk-button size="small" text type="primary" @click="openPath('/agents/chat')">
+                        {{ t("empty.action.conversations") }}
+                      </sdk-button>
+                    </div>
+                  </template>
+                </projection>
+              </div>
+            </div>
+
+            <div v-else-if="itemId === 'objects'" class="pw-block-body">
+              <projection
+                slot="pinnedObjects"
+                :ref="bindProjection('pinnedObjects')"
+                class="pw-block-list"
+                @choose="onChooseObject"
+              >
+                <template #empty>
+                  <div class="pw-empty">
+                    <p>{{ t("empty.objects") }}</p>
+                    <sdk-button size="small" text type="primary" @click="openPath('/browser')">
+                      {{ t("empty.action.objects") }}
+                    </sdk-button>
+                  </div>
+                </template>
+              </projection>
+            </div>
+
+            <div v-else-if="itemId === 'recent'" class="pw-block-body">
+              <projection
+                slot="recentVisits"
+                :ref="bindProjection('recentVisits')"
+                class="pw-block-list"
+              >
+                <template #item-leading>
+                  <svg class="pw-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                </template>
+              </projection>
+            </div>
+          </template>
+        </projection>
+      </section>
+    </div>
+  </div>
+
+  <!-- Layout & Preferences Drawer -->
+  <sdk-drawer
+    v-model="preferencesOpen"
+    :title="t('prefs.title')"
+    size="400px"
+    destroy-on-close
+  >
+    <div class="pw-prefs-panel">
+      <section class="pw-prefs-section">
+        <h3 class="pw-prefs-heading">{{ t("prefs.presets") }}</h3>
+        <div class="pw-preset-grid">
+          <button
+            v-for="preset in presets"
+            :key="preset.id"
+            type="button"
+            class="pw-preset-btn"
+            :class="{ 'is-active': activePresetId === preset.id }"
+            :aria-pressed="activePresetId === preset.id ? 'true' : 'false'"
+            @click="applyPreset(preset.id)"
+          >
+            {{ t(preset.labelKey) }}
+          </button>
+        </div>
+      </section>
+
+      <section v-if="hiddenItems.length > 0" class="pw-prefs-section">
+        <h3 class="pw-prefs-heading">{{ t("prefs.hiddenBlocks") }}</h3>
+        <div class="pw-hidden-list">
+          <div v-for="item in hiddenItems" :key="item.id" class="pw-hidden-row">
+            <span>{{ t(item.titleKey) }}</span>
+            <sdk-button size="small" text type="primary" @click="restoreBlock(item.id)">
+              {{ t("prefs.restoreBlock") }}
+            </sdk-button>
+          </div>
+        </div>
+        <sdk-button size="small" plain @click="restoreAllHidden">
+          {{ t("prefs.restoreAll") }}
+        </sdk-button>
+      </section>
+
+      <section class="pw-prefs-section">
+        <h3 class="pw-prefs-heading">{{ t("prefs.openModes") }}</h3>
+        <div class="pw-mode-list">
+          <div class="pw-mode-row">
+            <span class="pw-mode-label">{{ t("prefs.openObjects") }}</span>
+            <div class="pw-mode-segments">
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeObjects === 'drawer' }"
+                @click="setOpenMode('openModeObjects', 'drawer')"
+              >{{ t("prefs.mode.drawer") }}</button>
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeObjects === 'page' }"
+                @click="setOpenMode('openModeObjects', 'page')"
+              >{{ t("prefs.mode.page") }}</button>
+            </div>
+          </div>
+
+          <div class="pw-mode-row">
+            <span class="pw-mode-label">{{ t("prefs.openMetrics") }}</span>
+            <div class="pw-mode-segments">
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeMetrics === 'drawer' }"
+                @click="setOpenMode('openModeMetrics', 'drawer')"
+              >{{ t("prefs.mode.drawer") }}</button>
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeMetrics === 'page' }"
+                @click="setOpenMode('openModeMetrics', 'page')"
+              >{{ t("prefs.mode.page") }}</button>
+            </div>
+          </div>
+
+          <div class="pw-mode-row">
+            <span class="pw-mode-label">{{ t("prefs.openTasks") }}</span>
+            <div class="pw-mode-segments">
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeTasks === 'drawer' }"
+                @click="setOpenMode('openModeTasks', 'drawer')"
+              >{{ t("prefs.mode.drawer") }}</button>
+              <button
+                type="button"
+                class="pw-mode-btn"
+                :class="{ 'is-active': openModeTasks === 'page' }"
+                @click="setOpenMode('openModeTasks', 'page')"
+              >{{ t("prefs.mode.page") }}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="pw-prefs-footer">
+        <projection slot="customizeWorkspace"></projection>
+        <sdk-button size="small" plain @click="resetDefaultLayout">
+          {{ t("prefs.resetLayout") }}
+        </sdk-button>
+      </div>
+    </div>
+  </sdk-drawer>
+
+  <!-- Object Detail Drawer -->
+  <sdk-drawer
+    v-model="objectDrawerOpen"
+    size="min(920px, 100vw)"
+    destroy-on-close
+  >
+    <template #header>
+      <div class="pw-drawer-header">
+        <object-title
+          tag="h2"
+          class="pw-drawer-title"
+          :target="selectedObject"
+          fallback-key="drawer.objectTitle"
+        ></object-title>
+        <div class="pw-drawer-actions">
+          <projection slot="askObject"></projection>
+          <sdk-button
+            v-if="selectedObjectPath"
+            size="small"
+            plain
+            @click="openPath(selectedObjectPath)"
+          >
+            {{ t("drawer.openFullPage") }}
+          </sdk-button>
+        </div>
+      </div>
+    </template>
+    <div v-if="hasSelectedObject" class="pw-drawer-content">
+      <projection slot="objectDetail"></projection>
+    </div>
+  </sdk-drawer>
+
+  <!-- Metric / Dashboard Card Detail Drawer -->
+  <sdk-drawer
+    v-model="cardDrawerOpen"
+    size="min(680px, 100vw)"
+    destroy-on-close
+  >
+    <template #header>
+      <div class="pw-drawer-header">
+        <object-title
+          tag="h2"
+          class="pw-drawer-title"
+          slot="cardMetricSource"
+          :target="selectedCardTarget"
+          fallback-key="drawer.cardTitle"
+        ></object-title>
+        <div class="pw-drawer-actions">
+          <projection slot="askCard"></projection>
+          <projection slot="explainCard"></projection>
+          <sdk-button
+            v-if="selectedCardPath"
+            size="small"
+            plain
+            @click="openPath(selectedCardPath)"
+          >
+            {{ t("drawer.openFullPage") }}
+          </sdk-button>
+        </div>
+      </div>
+    </template>
+    <div v-if="hasSelectedCard" class="pw-drawer-content">
+      <projection v-if="selectedCardKind === 'chart'" slot="cardChartPreview" class="pw-drawer-chart"></projection>
+      <projection v-else slot="cardMetricPreview"></projection>
+      <projection slot="cardMetricSource"></projection>
+    </div>
+  </sdk-drawer>
+
+  <!-- Scheduled Task Detail Drawer -->
+  <sdk-drawer
+    v-model="taskDrawerOpen"
+    size="min(680px, 100vw)"
+    destroy-on-close
+  >
+    <template #header>
+      <div class="pw-drawer-header">
+        <object-title
+          tag="h2"
+          class="pw-drawer-title"
+          :target="selectedTaskTarget"
+          fallback-key="drawer.taskTitle"
+        ></object-title>
+        <div class="pw-drawer-actions">
+          <projection slot="askTask"></projection>
+          <sdk-button
+            v-if="selectedTaskPath"
+            size="small"
+            plain
+            @click="openPath(selectedTaskPath)"
+          >
+            {{ t("drawer.openFullPage") }}
+          </sdk-button>
+        </div>
+      </div>
+    </template>
+    <div v-if="hasSelectedTask" class="pw-drawer-content">
+      <projection slot="taskSummary"></projection>
+    </div>
+  </sdk-drawer>
+</div>

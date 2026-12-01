@@ -1,0 +1,431 @@
+/* Shared visual treatment for both editions and the embedded Manager. Layout stays with the owning component. */
+
+/* The page's text and background in both modes, for the workbench and for every app built on the apps SDK alike: the
+   one place they are set. The page's height and scrolling stay with the page. */
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--el-text-color-regular);
+  background: var(--el-bg-color-page);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
+.el-overlay {
+  background-color: var(--el-overlay-color-lighter);
+}
+
+/* Match the tooltip surface and motion across pages, including teleported hints. */
+html:root .el-popper.el-tooltip[role="tooltip"]:not(.el-select__popper, .el-dropdown__popper, .el-popover, .el-cascader__dropdown) {
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 0 !important;
+  border-radius: var(--radius-sm);
+  background: var(--el-bg-color-overlay) !important;
+  color: var(--el-text-color-secondary) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 2px 4px rgb(0 0 0 / 2%), 0 0 0 1px var(--el-border-color) !important;
+  backdrop-filter: none !important;
+  font-size: var(--text-xs) !important;
+  line-height: 1.2 !important;
+  overflow-wrap: anywhere;
+  transition-property: opacity;
+}
+html:root .el-popper.el-tooltip:not(.el-select__popper, .el-dropdown__popper, .el-popover, .el-cascader__dropdown) > .el-popper__arrow { display: none; }
+html:root .el-popper.el-tooltip.el-fade-in-linear-enter-active {
+  transition: opacity 160ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+html:root .el-popper.el-tooltip.el-fade-in-linear-leave-active { transition: opacity 100ms ease-in; }
+.el-popper.el-tooltip:is(.el-fade-in-linear-enter-from, .el-fade-in-linear-leave-to) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root .el-popper.el-tooltip:is(.el-fade-in-linear-enter-active, .el-fade-in-linear-leave-active) { transition: none; }
+}
+
+html.dark .el-loading-mask {
+  background-color: transparent;
+}
+
+.el-dialog,
+.el-message-box,
+.el-drawer {
+  border: 1px solid var(--el-border-color-light);
+  background-color: var(--el-bg-color-overlay);
+  box-shadow: var(--elevation-modal) !important;
+}
+
+.el-dialog,
+.el-message-box {
+  border-radius: var(--radius-lg) !important;
+}
+
+.el-dialog {
+  padding: 0;
+}
+
+.el-dialog:not(.is-fullscreen) {
+  --dialog-available-width: calc(100vw - var(--dialog-edge-gap));
+  min-width: min(var(--dialog-min-width), var(--dialog-available-width));
+  max-width: var(--dialog-available-width);
+}
+
+.el-drawer {
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg) !important;
+}
+
+.el-dialog__header,
+.el-drawer__header {
+  padding: var(--dialog-padding) var(--dialog-padding) var(--spacing-md) !important;
+  margin: 0 !important;
+  border-bottom: 1px solid var(--el-border-color-lighter) !important;
+}
+
+.el-dialog__title,
+.el-drawer__title,
+.el-message-box__title {
+  font-size: var(--text-title) !important;
+  line-height: var(--leading-title) !important;
+  font-weight: var(--font-semibold) !important;
+  color: var(--el-text-color-primary) !important;
+}
+
+.el-dialog__body,
+.el-drawer__body {
+  padding: var(--dialog-padding) !important;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.el-dialog__footer,
+.el-drawer__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--component-gap) !important;
+  padding: var(--spacing-md) var(--dialog-padding) !important;
+  border-top: 1px solid var(--el-border-color-lighter) !important;
+}
+
+.el-dialog__footer .el-button,
+.el-drawer__footer .el-button,
+.el-message-box__btns .el-button {
+  margin: 0 !important;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-sm) !important;
+  min-height: var(--control-height);
+  height: auto;
+  padding: 5px var(--spacing-md);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+/* Native dialogs share the same action states as the component-library dialogs. */
+.dialog-action {
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: 5px var(--spacing-md);
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-sm);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.dialog-action:not(:disabled):hover {
+  background: var(--el-fill-color-light);
+  border-color: var(--el-border-color-dark);
+  color: var(--el-text-color-primary);
+}
+.dialog-action:not(:disabled):active { background: var(--el-fill-color); }
+.dialog-action.is-primary { background: var(--el-color-primary); border-color: var(--el-color-primary); color: var(--on-primary); }
+.dialog-action.is-primary:not(:disabled):hover { background: var(--brand-primary-hover); border-color: var(--brand-primary-hover); color: var(--on-primary); }
+.dialog-action.is-primary:not(:disabled):active { background: var(--el-color-primary-dark-2); border-color: var(--el-color-primary-dark-2); }
+.dialog-action:disabled { background: var(--el-fill-color-light); border-color: var(--el-border-color-light); color: var(--el-disabled-text-color); cursor: not-allowed; }
+.dialog-close { display: grid; place-items: center; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--el-text-color-secondary); background: transparent; cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
+.dialog-close:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+.dialog-close:active { background: var(--el-fill-color); }
+
+/* Overlay close icons are neutral controls, including in portaled overlays. */
+:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn) {
+  color: var(--el-text-color-secondary);
+}
+:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn):is(:hover, :focus-visible) {
+  color: var(--el-text-color-primary);
+}
+:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn):focus-visible {
+  outline: 2px solid var(--el-text-color-secondary);
+  outline-offset: -4px;
+}
+html:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn) > .el-icon {
+  color: inherit;
+}
+
+:is(.el-dialog, .el-message-box, .el-drawer) .el-button:not(.el-button--primary, .el-button--danger, .el-button--success, .el-button--warning, .el-button--info, .is-text, .is-link) {
+  --el-button-hover-text-color: var(--el-text-color-primary);
+  --el-button-hover-bg-color: var(--el-fill-color-light);
+  --el-button-hover-border-color: var(--el-border-color-dark);
+  --el-button-active-text-color: var(--el-text-color-primary);
+  --el-button-active-bg-color: var(--el-fill-color);
+  --el-button-active-border-color: var(--el-border-color-dark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-action, .dialog-close { transition: none; }
+}
+
+.el-message-box__btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--component-gap);
+  padding-top: var(--spacing-lg);
+}
+
+.el-button {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+}
+
+/* Element Plus small variants declare local size variables, overriding the root mapping. */
+.el-button--small {
+  --el-button-size: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+/* Element Plus computes 5px for small buttons (base radius minus 1px); one control radius applies at every size. */
+.el-button.el-button--small:not(.is-round, .is-circle) {
+  border-radius: var(--radius-sm);
+}
+.el-input--small {
+  --el-input-height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+.el-select--small {
+  --el-select-input-font-size: var(--text-sm);
+  --el-select-input-font-size-small: var(--text-sm);
+}
+.el-select--small .el-select__wrapper {
+  min-height: var(--control-height-sm);
+}
+
+.el-input,
+.el-select,
+.el-textarea,
+.el-form-item__label,
+.el-table {
+  font-size: var(--text-sm);
+}
+
+.el-form-item__label {
+  font-weight: var(--font-medium);
+}
+
+.el-form-item {
+  margin-bottom: var(--spacing-lg);
+}
+
+.el-form-item__content,
+.el-dialog__header,
+.el-drawer__header {
+  min-width: 0;
+}
+
+.el-alert {
+  --el-alert-border-radius-base: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.el-tabs__nav-wrap {
+  max-width: 100%;
+}
+
+/* Keep Element Plus's trigger-derived minimum width; only the viewport limits wider option panels. */
+.el-popper.el-select__popper {
+  max-width: calc(100vw - 32px);
+}
+.el-select__popper .el-select-dropdown {
+  max-width: calc(100vw - 34px);
+  overflow: hidden;
+}
+.el-select__popper .el-select-dropdown__list {
+  box-sizing: border-box;
+}
+.el-select__popper .el-select-dropdown__item {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.el-select__popper .el-select-dropdown__item > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Wrapping filter groups can also contain a menu for options outside the main row. */
+.filter-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: var(--spacing-xs);
+  border-radius: var(--radius-md);
+  background: var(--el-fill-color-light);
+}
+.filter-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-height: var(--control-height-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.filter-segment:not(.is-active):hover { background: var(--el-color-primary-light-9); }
+.filter-segment.is-active {
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  box-shadow: var(--elevation-panel);
+}
+
+/* Auxiliary filters stay quiet; primary view switches retain the standard filled selection. */
+.el-segmented.secondary-segmented {
+  --el-segmented-bg-color: transparent;
+  --el-segmented-item-selected-bg-color: var(--el-fill-color);
+  --el-segmented-item-selected-color: var(--el-text-color-primary);
+  --el-segmented-item-hover-bg-color: var(--el-fill-color-light);
+  --el-segmented-item-color: var(--el-text-color-secondary);
+}
+.el-segmented.secondary-segmented .el-segmented__item.is-selected {
+  font-weight: var(--font-medium);
+}
+
+/*
+ * The segmented control's thumb is the selected background (a solid primary tone), so its label must use the
+ * on-primary role in both modes. Element Plus inherits the track's ink colour here, which reads white on white.
+ */
+.el-segmented {
+  --el-segmented-item-selected-color: var(--on-primary);
+  --el-segmented-item-selected-bg-color: var(--el-color-primary);
+  --el-segmented-item-selected-disabled-color: var(--el-disabled-text-color);
+  --el-segmented-item-hover-bg-color: var(--el-fill-color);
+  --el-segmented-radius: var(--radius-sm);
+  --el-segmented-item-border-radius: var(--radius-sm);
+  --el-border-radius-base: var(--radius-sm);
+  border-radius: var(--radius-sm);
+}
+.el-segmented .el-segmented__item-selected,
+.el-segmented .el-segmented__item {
+  /* Element Plus derives the thumb from (base radius - 2px); keep the declared control radius. */
+  border-radius: var(--radius-sm);
+}
+.el-segmented__item.is-selected {
+  font-weight: var(--font-medium);
+}
+
+/* Element Plus derives several control radii from a 2px/4px base; shared radii stay on the design scale. */
+.el-pagination {
+  --el-pagination-border-radius: var(--radius-sm);
+  --el-pagination-button-width-small: var(--control-height-sm);
+  --el-pagination-button-height-small: var(--control-height-sm);
+  --el-pagination-item-gap: 0px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm) var(--spacing-xs);
+}
+.el-pagination .el-pagination__rightwrapper {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm) var(--spacing-xs);
+}
+.el-pagination .el-pagination__rightwrapper:empty { display: none; }
+.el-pagination .el-pager {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+.el-pagination.is-background :is(.btn-prev, .btn-next, .el-pager li) { margin-inline: 0; }
+.el-pagination button,
+.el-pagination .el-pager li,
+.el-pager li {
+  border-radius: var(--radius-sm) !important;
+}
+.el-progress-bar__outer,
+.el-progress-bar__inner {
+  border-radius: var(--radius-full);
+}
+.el-switch__core {
+  border-radius: var(--radius-full);
+}
+.el-checkbox__inner,
+.el-radio__inner {
+  border-radius: var(--radius-xs);
+}
+.el-radio__inner {
+  border-radius: var(--radius-full);
+}
+
+.el-tag {
+  border-radius: var(--radius-xs);
+  font-weight: var(--font-medium);
+}
+
+.el-table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Neutral secondary controls change tone, not meaning, on hover. */
+.el-button--default:not(.is-text, .is-link) {
+  --el-button-hover-text-color: var(--el-text-color-primary);
+  --el-button-hover-bg-color: var(--el-fill-color-light);
+  --el-button-hover-border-color: var(--el-border-color-dark);
+}
+
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
+/* Composite dropdowns own their border on the wrapper; an outline on the internal input makes a second rectangle. */
+.el-select .el-select__input:focus-visible,
+.el-cascader .el-input__inner:focus-visible,
+.el-tree-select .el-input__inner:focus-visible {
+  outline: none;
+}
+.el-select .el-select__wrapper:focus-visible {
+  outline: none;
+}
+.el-select .el-select__wrapper:has(.el-select__input:focus-visible),
+.el-select .el-select__wrapper:focus-visible,
+.el-cascader .el-input__wrapper:has(.el-input__inner:focus-visible) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-button,
+  .el-input__wrapper,
+  .el-select__wrapper {
+    transition: none;
+  }
+}

@@ -27,11 +27,11 @@
 
 ## 用 Agent 诊断或配置域权限
 
-需要排查权限报错，或者由 Agent 按要求批量管理成员、组织、角色、权限策略与 API Key 时，读本仓的[权限配置技能](../../../agent-skills/zh/ontomato-permission-config/SKILL.md#准备与身份)。
+需要排查权限报错，或者由 Agent 按要求批量管理成员、组织、角色、权限策略与 API Key 时，读本仓的[权限配置技能](../../../platform/agent-skills/zh/ontomato-permission-config/SKILL.md#准备与身份)。
 
 操作时守住三条底线：
 1. 提前准备目标域的管理凭据，定位账号一律使用登录名（`loginCode`）或稳定的 `userId`，不要靠显示姓名去猜。具体读写接口以技能自带的 API 参考为准。
-2. 需要按用户属性控制可见行范围时，先读[用户属性行权限操作手册](../../../agent-skills/zh/ontomato-permission-config/references/用户属性行权限操作手册.md)。
-3. 改完权限不要只看写入接口返回成功——按[核对与交付](../../../agent-skills/zh/ontomato-permission-config/SKILL.md#核对与交付)把最终生效授权读回来核对一遍。
+2. 需要按用户属性控制可见行范围时，先读[用户属性行权限操作手册](../../../platform/agent-skills/zh/ontomato-permission-config/references/用户属性行权限操作手册.md)。
+3. 改完权限不要只看写入接口返回成功——按[核对与交付](../../../platform/agent-skills/zh/ontomato-permission-config/SKILL.md#核对与交付)把最终生效授权读回来核对一遍。
 
-如果涉及工作流里的流程角色配置，改看本仓的 [Process Admin 技能](../../../agent-skills/zh/ontomato-process-admin/SKILL.md)。
+如果涉及工作流里的流程角色配置，改看本仓的 [Process Admin 技能](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md)。

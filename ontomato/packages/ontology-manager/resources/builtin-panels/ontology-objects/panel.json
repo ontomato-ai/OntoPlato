@@ -1,0 +1,496 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ObjectType"
+        },
+        "deepLink": true
+      },
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "creatingAttribute": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "editingAttribute": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Attribute"
+        }
+      },
+      "expandedAttributes": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "members": {
+      "catalog": {
+        "component": "ObjectList",
+        "type": "platform:ObjectType",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "search": "search"
+        },
+        "config": {
+          "layout": "table",
+          "showChevron": true,
+          "showFooter": false,
+          "searchable": false,
+          "searchFields": [
+            "label",
+            "showName",
+            "className",
+            "classDesc"
+          ],
+          "emptyText": "ot.empty",
+          "noMatchText": "ot.empty",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "className",
+              "labelKey": "ot.colType",
+              "minWidth": 200
+            },
+            {
+              "key": "classDesc",
+              "labelKey": "ot.colDescription",
+              "emptyKey": "ot.dash",
+              "minWidth": 200,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "attributeCount",
+              "labelKey": "ot.colAttributes",
+              "width": 88,
+              "align": "right"
+            },
+            {
+              "key": "businessKeyCount",
+              "labelKey": "ot.colBusinessKeys",
+              "width": 88,
+              "align": "right"
+            }
+          ]
+        },
+        "id": "builtin-product-5e582009-1791-467f-894c-31768838477b"
+      },
+      "detail": {
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "subtitle": ""
+        },
+        "id": "builtin-product-5f0ef5f9-6912-449b-9971-a2af2cf14364"
+      },
+      "summary": {
+        "component": "MetricCard",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "variant": "compact",
+          "surface": "bare",
+          "columns": 4,
+          "items": [
+            {
+              "field": "attributeCount",
+              "labelKey": "ot.attributeCount"
+            },
+            {
+              "field": "businessKeyCount",
+              "labelKey": "ot.businessKeyCount"
+            },
+            {
+              "field": "primaryKeyCount",
+              "labelKey": "ot.primaryKeyCount"
+            },
+            {
+              "field": "relationshipCount",
+              "labelKey": "ot.relationCount"
+            }
+          ]
+        },
+        "id": "builtin-product-6eac5b58-c1eb-42f2-92e1-d4fedbddd333"
+      },
+      "objectForm": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form",
+          "createForm": "createForm"
+        },
+        "operation": "platform:ObjectType.save",
+        "config": {
+          "actions": "create-only"
+        },
+        "id": "builtin-product-7da65587-a6cd-4b74-a438-597258f350a2"
+      },
+      "attributeRowForm": {
+        "component": "ObjectForm",
+        "target": "editingAttribute",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:Attribute.save",
+        "config": {
+          "actions": "footer"
+        },
+        "id": "builtin-product-204bb369-e608-4048-b203-e0b85918fbab"
+      },
+      "attributeForm": {
+        "component": "ObjectForm",
+        "type": "platform:Attribute",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operation": "platform:Attribute.save",
+        "config": {
+          "actions": "create-only",
+          "fixedFields": {
+            "/className": {
+              "state": "selected",
+              "path": "/primaryKey"
+            }
+          }
+        },
+        "id": "builtin-product-a57820c9-42df-4b85-8799-ec5b22efc6a6"
+      },
+      "deleteObject": {
+        "component": "OperationButton",
+        "operation": "objectTypes.delete",
+        "target": "selected",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "ot.delete"
+        },
+        "id": "builtin-product-a9fe30c6-15d7-427c-8e40-caa60f40a1b0"
+      },
+      "attributes": {
+        "component": "ObjectList",
+        "type": "platform:Attribute",
+        "data": {
+          "rows": "list"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "state": {
+          "expandedKeys": "expandedAttributes"
+        },
+        "operations": {
+          "delete": "attributes.delete"
+        },
+        "config": {
+          "layout": "table",
+          "rowActivation": "expand",
+          "rowExpandMode": "single",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "ot.noAttributes",
+          "columns": [
+            {
+              "key": "label",
+              "subtitleKey": "name",
+              "labelKey": "ot.colAttribute",
+              "minWidth": 150
+            },
+            {
+              "key": "type",
+              "labelKey": "ot.colDataType",
+              "width": 96
+            },
+            {
+              "key": "businessKey",
+              "labelKey": "ot.colBusinessKey",
+              "width": 112,
+              "valueMap": {
+                "true": {
+                  "labelKey": "ot.yes"
+                },
+                "false": {
+                  "labelKey": "ot.dash"
+                }
+              },
+              "minContainerWidth": 901
+            },
+            {
+              "key": "primaryKey",
+              "labelKey": "ot.colPrimaryKey",
+              "width": 112,
+              "valueMap": {
+                "true": {
+                  "labelKey": "ot.yes"
+                },
+                "false": {
+                  "labelKey": "ot.dash"
+                }
+              },
+              "minContainerWidth": 901
+            },
+            {
+              "key": "attrDesc",
+              "labelKey": "ot.colAttrDescription",
+              "emptyKey": "ot.dash",
+              "minWidth": 140,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "id": "builtin-product-10dcbc3b-8d8f-4281-9637-59e97f7378cb"
+      },
+      "relations": {
+        "component": "ObjectList",
+        "type": "platform:Relationship",
+        "data": {
+          "rows": "list"
+        },
+        "inputs": {
+          "className": {
+            "output": {
+              "member": "detail",
+              "name": "className"
+            }
+          }
+        },
+        "config": {
+          "layout": "table",
+          "showChevron": false,
+          "showFooter": false,
+          "searchable": false,
+          "emptyText": "ot.noRelations",
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "ot.colRelation",
+              "minWidth": 140
+            },
+            {
+              "key": "fromclassLabel",
+              "labelKey": "ot.colSource",
+              "minWidth": 110
+            },
+            {
+              "key": "toclassLabel",
+              "labelKey": "ot.colTarget",
+              "minWidth": 110
+            },
+            {
+              "key": "desc",
+              "labelKey": "ot.colAttrDescription",
+              "emptyKey": "ot.dash",
+              "minWidth": 140,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "id": "builtin-product-f3b27777-738b-4413-a40f-d80fb86c9ba1"
+      },
+      "detailBinding": {
+        "component": "ObjectSummary",
+        "name": "Current detail panel binding",
+        "description": "Displays the currently configured detail panel status and name for this object type.",
+        "target": "selected",
+        "data": {
+          "record": "detailPanel"
+        },
+        "config": {
+          "showTitle": false,
+          "fields": [
+            "status",
+            "panelName",
+            "unavailableReason"
+          ]
+        },
+        "id": "builtin-product-8e2d0b41-7c3a-4b1e-9a03-000000000001"
+      },
+      "detailPanelForm": {
+        "component": "ObjectForm",
+        "name": "Configure detail panel form",
+        "description": "Selects or clears the custom detail panel bound to this object type.",
+        "target": "selected",
+        "data": {
+          "form": "detailPanelForm"
+        },
+        "operation": "platform:ObjectType.saveDetailPanel",
+        "config": {
+          "actions": "footer"
+        },
+        "id": "builtin-product-8e2d0b41-7c3a-4b1e-9a03-000000000002"
+      },
+      "detailPanelPicker": {
+        "component": "ReferencePicker",
+        "name": "Detail panel picker",
+        "description": "Searches and picks a usable panel to bind as this object type's detail panel.",
+        "type": "platform:ProductPanel",
+        "data": {
+          "options": "options"
+        },
+        "id": "builtin-product-8e2d0b41-7c3a-4b1e-9a03-000000000003"
+      },
+      "clearDetailPanel": {
+        "component": "OperationButton",
+        "name": "Restore default detail",
+        "description": "Clears the custom detail panel binding so the object type falls back to the built-in read-only detail.",
+        "operation": "objectTypes.clearDetailPanel",
+        "target": "selected",
+        "config": {
+          "plain": true,
+          "labelKey": "ot.restoreDefaultDetail"
+        },
+        "id": "builtin-product-8e2d0b41-7c3a-4b1e-9a03-000000000004"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "对象类型",
+        "panel.description": "定义业务对象类型、属性与标识字段",
+        "ot.search": "筛选对象类型",
+        "ot.items": "{count} 项",
+        "ot.colType": "对象类型",
+        "ot.colDescription": "业务说明",
+        "ot.colAttributes": "属性",
+        "ot.colBusinessKeys": "业务键",
+        "ot.colPrimaryKey": "主键",
+        "ot.empty": "未找到对象类型",
+        "ot.loading": "正在读取…",
+        "ot.forbidden": "无权查看此内容。",
+        "ot.back": "返回对象类型",
+        "ot.configureView": "配置呈现",
+        "ot.configureViewTitle": "配置对象呈现",
+        "ot.currentDetailBinding": "当前呈现配置",
+        "ot.restoreDefaultDetail": "恢复默认详情",
+        "ot.manageDetailPanels": "新建 / 管理详情面板",
+        "ot.detailPanelSaved": "对象呈现配置已保存。",
+        "ot.detailPanelCleared": "已恢复默认只读详情。",
+        "ot.delete": "删除",
+        "ot.browseData": "浏览数据",
+        "ot.save": "保存",
+        "ot.discard": "放弃更改",
+        "ot.unsaved": "有 {count} 项未保存更改",
+        "ot.basicInfo": "基本信息",
+        "ot.attributeCount": "属性",
+        "ot.businessKeyCount": "业务键",
+        "ot.primaryKeyCount": "主键",
+        "ot.relationCount": "关联关系",
+        "ot.pkMissing": "当前对象类型未设置主键属性",
+        "ot.pkMultiple": "当前对象类型存在 {count} 个主键属性",
+        "ot.pkMultipleFallback": "当前对象类型存在多个主键属性",
+        "ot.pkDisabled": "当前主键属性已停用",
+        "ot.pkOk": "主键属性：{name}",
+        "ot.pkUnknown": "主键状态：{status}",
+        "ot.attributes": "属性",
+        "ot.createAttribute": "新建属性",
+        "ot.colAttribute": "属性",
+        "ot.colDataType": "数据类型",
+        "ot.colBusinessKey": "业务键",
+        "ot.colAttrDescription": "说明",
+        "ot.yes": "是",
+        "ot.dash": "-",
+        "ot.noAttributes": "当前对象类型暂无属性",
+        "ot.attributeCreator": "新建属性",
+        "ot.relations": "关联关系",
+        "ot.colRelation": "关系类型",
+        "ot.colSource": "来源对象",
+        "ot.colTarget": "目标对象",
+        "ot.noRelations": "暂无关联关系",
+        "ot.missing": "对象类型不存在或已删除",
+        "ot.loadError": "读取失败，请稍后重试",
+        "ot.command.create": "新建对象类型",
+        "ot.create": "新建对象类型"
+      },
+      "en": {
+        "panel.name": "Object types",
+        "panel.description": "Define business object types, attributes, and identifier fields",
+        "ot.search": "Filter object types",
+        "ot.items": "{count} items",
+        "ot.colType": "Object type",
+        "ot.colDescription": "Business description",
+        "ot.colAttributes": "Attributes",
+        "ot.colBusinessKeys": "Business keys",
+        "ot.colPrimaryKey": "Primary key",
+        "ot.empty": "No object types found",
+        "ot.loading": "Loading…",
+        "ot.forbidden": "You cannot view this content.",
+        "ot.back": "Back to object types",
+        "ot.configureView": "Configure presentation",
+        "ot.configureViewTitle": "Configure object presentation",
+        "ot.currentDetailBinding": "Current presentation",
+        "ot.restoreDefaultDetail": "Restore default detail",
+        "ot.manageDetailPanels": "Manage detail panels",
+        "ot.detailPanelSaved": "Object presentation updated.",
+        "ot.detailPanelCleared": "Restored default read-only detail.",
+        "ot.delete": "Delete",
+        "ot.browseData": "Browse data",
+        "ot.save": "Save",
+        "ot.discard": "Discard",
+        "ot.unsaved": "Unsaved changes ({count})",
+        "ot.basicInfo": "Basic information",
+        "ot.attributeCount": "Attributes",
+        "ot.businessKeyCount": "Business keys",
+        "ot.primaryKeyCount": "Primary keys",
+        "ot.relationCount": "Relationships",
+        "ot.pkMissing": "This object type does not have a primary key property yet",
+        "ot.pkMultiple": "This object type has {count} primary key properties",
+        "ot.pkMultipleFallback": "This object type has multiple primary key properties",
+        "ot.pkDisabled": "The current primary key property is disabled",
+        "ot.pkOk": "Primary key property: {name}",
+        "ot.pkUnknown": "Primary key status: {status}",
+        "ot.attributes": "Attributes",
+        "ot.createAttribute": "New attribute",
+        "ot.colAttribute": "Attribute",
+        "ot.colDataType": "Data type",
+        "ot.colBusinessKey": "Business key",
+        "ot.colAttrDescription": "Description",
+        "ot.yes": "Yes",
+        "ot.dash": "-",
+        "ot.noAttributes": "This object type has no attributes yet",
+        "ot.attributeCreator": "New attribute",
+        "ot.relations": "Relationships",
+        "ot.colRelation": "Relationship type",
+        "ot.colSource": "Source object",
+        "ot.colTarget": "Target object",
+        "ot.noRelations": "No related relationships",
+        "ot.missing": "Object type does not exist or has been deleted",
+        "ot.loadError": "Failed to load data. Please try again.",
+        "ot.command.create": "New object type",
+        "ot.create": "New object type"
+      }
+    }
+  }
+}

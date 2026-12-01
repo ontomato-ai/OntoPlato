@@ -1,0 +1,131 @@
+<style>
+  [v-cloak] { display: none; }
+  .strd-root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    min-width: 0;
+    width: 100%;
+  }
+  .strd-overview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    min-width: 0;
+  }
+  .strd-status-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    min-width: 0;
+  }
+  /* The status text reads as the old component did: primary colour, body size, semibold. */
+  .strd-status-row .sdk-object-header-status {
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+  }
+  .strd-trigger {
+    flex: 0 0 auto;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+  }
+  .strd-times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-md);
+    margin: 0;
+    font-size: var(--text-xs);
+  }
+  .strd-times dt {
+    color: var(--sdk-text-color-secondary);
+    margin-bottom: 4px;
+  }
+  .strd-times dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--sdk-text-color-primary);
+  }
+  .strd-result {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .strd-heading {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .strd-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+  .strd-open-result {
+    display: inline-flex;
+    align-items: center;
+  }
+  .strd-open-result:has(.sdk-typed-value-link) .strd-provider-result {
+    display: none;
+  }
+  .strd-open-result .sdk-typed-value-link {
+    color: var(--sdk-color-primary);
+    font-size: var(--text-xs);
+  }
+</style>
+
+<div id="app" v-cloak class="strd-root">
+  <projection slot="pauseNotice"></projection>
+
+  <section class="strd-overview">
+    <div class="strd-status-row">
+      <projection slot="header"></projection>
+      <div class="strd-trigger"><projection slot="trigger"></projection></div>
+    </div>
+    <dl class="strd-times">
+      <div>
+        <dt>{{ t("startedAt") }}</dt>
+        <dd><projection slot="startedAt"></projection></dd>
+      </div>
+      <div>
+        <dt>{{ t("finishedAt") }}</dt>
+        <dd><projection slot="finishedAt"></projection></dd>
+      </div>
+    </dl>
+  </section>
+
+  <projection slot="errorNotice"></projection>
+
+  <section class="strd-result">
+    <h4 class="strd-heading">{{ t("resultTitle") }}</h4>
+    <projection slot="summary"></projection>
+  </section>
+
+  <div class="strd-actions">
+    <span class="strd-open-result">
+      <projection slot="resultObject" @navigate="openResultObject"></projection>
+      <sdk-button
+        v-if="resultPath"
+        class="strd-provider-result"
+        link
+        type="primary"
+        size="small"
+        icon="chevron-right"
+        data-action="run-result"
+        @click="openResult"
+      >{{ t("viewResult") }}</sdk-button>
+    </span>
+    <sdk-button
+      size="small"
+      data-testid="scheduled-task-run-refresh"
+      @click="refreshRun"
+    >
+      {{ t("refresh") }}
+    </sdk-button>
+  </div>
+</div>

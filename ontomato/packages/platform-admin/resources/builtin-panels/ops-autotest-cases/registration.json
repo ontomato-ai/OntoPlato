@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ops-autotest-cases",
+      "input": {
+        "name": "Test cases",
+        "description": "Create, import, edit in a three-pane workbench with live JSON sync, and delete autotest case sets."
+      }
+    }
+  ]
+}

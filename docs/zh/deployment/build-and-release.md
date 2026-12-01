@@ -2,11 +2,11 @@
 
 需要从源码本地构建、确认双仓怎么配对，或查找公开容器镜像时，读本页。
 
-## 双仓源码配对
+## 仓库源码结构
 
-OntoPlato 依赖相邻目录里的公共仓 Ontomato 源码。拉取代码时，把两个仓库放在同一级父目录下，确保 OntoPlato 可以通过 `../ontomato` 访问到公共仓。
+OntoPlato 将核心底座（[`ontomato/`](../../../ontomato/)）与平台发行层（[`platform/`](../../../platform/)）并排保存在同一个仓库中；只需克隆这一个仓库，`platform/` 即可通过 `../ontomato` 直接引用核心底座源码与构建脚本，无需另行检出核心仓或维护跨仓 pin。
 
-为了保证前后端契约和技能版本一致，构建前按当前分支的[公共源码 pin](../../../scripts/ci-public-pin) 把 `../ontomato` 切到对应提交。共享底座的目录结构与本地构建工具见 [Ontomato 开发文档](https://github.com/ontomato-ai/Ontomato/blob/develop/docs/development.md)。
+核心底座的目录结构与本地开发说明见 [`ontomato/docs/development.md`](../../../ontomato/docs/development.md)。
 
 如果你不需要自己编译源码，只想直接拉取预构建镜像启动服务，改看[安装](install.md)。
 

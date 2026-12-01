@@ -1,0 +1,104 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Relationship"
+        },
+        "deepLink": true
+      }
+    },
+    "members": {
+      "headerTitle": {
+        "component": "ObjectHeader",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "subtitle": ""
+        },
+        "id": "builtin-product-d5aa517c-1026-44bc-b278-cf9d79b777a3"
+      },
+      "form": {
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operation": "platform:Relationship.save",
+        "config": {
+          "actions": "none"
+        },
+        "id": "builtin-product-e05469f5-4507-4df0-9aed-61b8c396fe99"
+      },
+      "fromCard": {
+        "component": "ObjectRefCard",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "field": "fromObject",
+          "captionKey": "card.from"
+        },
+        "id": "builtin-product-1aaa68ea-6ded-4fe8-abb7-f8c51b43d8e7"
+      },
+      "toCard": {
+        "component": "ObjectRefCard",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "field": "toObject",
+          "captionKey": "card.to"
+        },
+        "id": "builtin-product-6ca49ecf-1311-4017-a2b1-68e5b29276e3"
+      },
+      "remove": {
+        "component": "OperationButton",
+        "operation": "relationships.delete",
+        "target": "selected",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "labelKey": "rel.delete"
+        },
+        "id": "builtin-product-655a5639-5fd3-4e29-9192-096597b6a77d"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "rel.back": "Back to relationship types",
+        "rel.delete": "Delete",
+        "rel.basicInfo": "Basic information",
+        "rel.connections": "Object connections",
+        "rel.connectionNote": "Relationships connect a source object and a target object; maintain the description and join fields here.",
+        "rel.loading": "Loading relationship type…",
+        "rel.forbidden": "You cannot read this relationship type.",
+        "rel.missing": "Relationship type does not exist or has been deleted",
+        "rel.loadError": "Failed to load relationship type. Please try again.",
+        "card.from": "Source object",
+        "card.to": "Target object"
+      },
+      "zh-CN": {
+        "rel.back": "返回关系类型",
+        "rel.delete": "删除",
+        "rel.basicInfo": "基本信息",
+        "rel.connections": "对象连接",
+        "rel.connectionNote": "关系连接来源对象和目标对象，可维护关系说明及关联字段。",
+        "rel.loading": "正在读取这条关系类型…",
+        "rel.forbidden": "当前账号无权读取这条关系类型。",
+        "rel.missing": "关系类型不存在或已删除",
+        "rel.loadError": "读取关系类型失败，请稍后重试",
+        "card.from": "来源对象",
+        "card.to": "目标对象"
+      }
+    }
+  }
+}

@@ -1,0 +1,512 @@
+/* Admin Module Common Styles - shared styles for the admin module */
+
+/* Toolbar styles */
+.toolbar,
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--component-gap);
+  min-height: var(--control-height);
+  margin-bottom: var(--spacing-lg);
+  padding: var(--spacing-sm) 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.toolbar .el-button,
+.admin-toolbar .el-button {
+  margin-left: 0 !important;
+}
+
+.toolbar .el-input,
+.toolbar .el-select,
+.toolbar .el-date-editor,
+.admin-toolbar .el-input,
+.admin-toolbar .el-select,
+.admin-toolbar .el-date-editor {
+  max-width: 100%;
+}
+
+.toolbar .search-input,
+.admin-toolbar .search-input {
+  width: 240px;
+}
+
+.toolbar .toolbar-actions,
+.admin-toolbar .toolbar-actions,
+.toolbar .toolbar-right,
+.admin-toolbar .toolbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+@media (max-width: 768px) {
+  .toolbar,
+  .admin-toolbar {
+    height: auto;
+    min-height: var(--control-height);
+    align-items: stretch !important;
+  }
+
+  .toolbar .el-input,
+  .toolbar .el-select,
+  .toolbar .el-date-editor,
+  .admin-toolbar .el-input,
+  .admin-toolbar .el-select,
+  .admin-toolbar .el-date-editor {
+    width: 100% !important;
+  }
+
+  .toolbar .toolbar-actions,
+  .admin-toolbar .toolbar-actions,
+  .toolbar .toolbar-right,
+  .admin-toolbar .toolbar-right {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* Pagination styles */
+.admin-pagination {
+  margin-top: var(--spacing-lg);
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Table base wrapper - the .el-table.admin-table rules are at the end of this file */
+.admin-table {
+  width: 100%;
+}
+
+/* Dialog styles */
+.admin-dialog .dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+}
+
+/* Form styles */
+.admin-form .el-form-item {
+  margin-bottom: var(--spacing-lg);
+}
+
+/* Card styles */
+.admin-card {
+  background: var(--el-bg-color);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+  margin-bottom: var(--spacing-lg);
+  border: 1px solid var(--el-border-color);
+}
+
+.admin-card .el-button--primary,
+.admin-dialog .el-button--primary,
+.admin-toolbar .el-button--primary {
+  box-shadow: none;
+}
+
+.admin-card .el-button--primary:hover,
+.admin-card .el-button--primary:focus,
+.admin-card .el-button--primary:active,
+.admin-dialog .el-button--primary:hover,
+.admin-dialog .el-button--primary:focus,
+.admin-dialog .el-button--primary:active,
+.admin-toolbar .el-button--primary:hover,
+.admin-toolbar .el-button--primary:focus,
+.admin-toolbar .el-button--primary:active {
+  box-shadow: none;
+}
+
+/* Empty state styles */
+.admin-empty {
+  padding: var(--spacing-xl) var(--spacing-lg);
+  text-align: center;
+}
+
+/* Loading container */
+.admin-loading {
+  min-height: 200px;
+}
+
+/* Status badge styles */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  font-weight: var(--font-medium);
+}
+
+.status-badge.status-success {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
+}
+
+.status-badge.status-warning {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
+}
+
+.status-badge.status-danger {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+
+.status-badge.status-info {
+  background: var(--el-color-info-light-9);
+  color: var(--el-color-info);
+}
+
+/* Dialog width tiers */
+.dialog-width-sm {
+  width: 500px;
+}
+
+.dialog-width-md {
+  width: 650px;
+}
+
+.dialog-width-lg {
+  width: 800px;
+}
+
+.dialog-width-xl {
+  width: 950px;
+}
+
+/* Multi-select dropdown panel width - ensures proper sizing when trigger is width:100% in dialog */
+.admin-select-popper {
+  min-width: 200px !important;
+  max-width: 400px !important;
+  width: auto !important;
+}
+
+/* Responsive dialog widths */
+@media (max-width: 1024px) {
+  .dialog-width-sm,
+  .dialog-width-md,
+  .dialog-width-lg,
+  .dialog-width-xl {
+    width: 90%;
+    max-width: 100%;
+  }
+}
+
+/* Card grid for table/card mode views */
+.admin-card-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: var(--spacing-md);
+  align-content: start;
+  padding: 2px;
+}
+
+.crud-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--el-bg-color) !important;
+  border: 1px solid var(--el-border-color) !important;
+  border-radius: var(--radius-md);
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+.crud-card .el-card__header {
+  padding: 12px 16px;
+  background: var(--el-bg-color);
+  border-bottom: 1px solid var(--el-border-color);
+}
+
+.crud-card .el-card__body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: initial;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title {
+  flex: 1;
+  font-weight: var(--font-semibold);
+  font-size: var(--text-base);
+  line-height: var(--leading-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-body {
+  padding: 14px 16px 12px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.card-field {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.card-field:last-child {
+  margin-bottom: 0;
+}
+
+.field-label {
+  color: var(--el-text-color-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.field-value {
+  color: var(--el-text-color-regular);
+  word-break: break-word;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.card-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px 16px;
+  background: var(--el-fill-color);
+  border-top: 1px solid var(--el-border-color);
+}
+
+.card-text {
+  font-size: var(--text-sm);
+  color: var(--el-text-color-regular);
+  line-height: var(--leading-sm);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 72px;
+  max-height: 220px;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+  min-height: 0;
+}
+
+@media (max-width: 768px) {
+  .admin-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ========================================
+   Admin Table Styles - DESIGN.md "Table": head 36px on sunken in the label style, rows 40px, 1px line between
+   rows, hover = hover, current = selected with ink; a line border with rounded.md and no shadow.
+   ======================================== */
+
+/* ---- Table container ---- */
+.el-table.admin-table {
+  background: var(--el-bg-color);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--el-border-color);
+  overflow: hidden;
+}
+
+.el-table.admin-table::before,
+.el-table.admin-table .el-table__inner-wrapper::before {
+  display: none;
+}
+
+/* ---- Table header ---- */
+.el-table.admin-table th.el-table__cell {
+  background-color: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+  font-weight: var(--font-semibold);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  border-bottom: 1px solid var(--el-border-color);
+  padding: 0 var(--spacing-md) !important;
+  height: var(--table-head-height);
+}
+
+.el-table.admin-table th.el-table__cell .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Cells ---- */
+.el-table.admin-table td.el-table__cell {
+  background-color: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--el-border-color);
+  transition: background-color var(--transition-fast);
+  padding: 0 var(--spacing-md) !important;
+  height: var(--table-row-height);
+}
+
+/* ---- Last row has no bottom border ---- */
+.el-table.admin-table .el-table__body tr:last-child td.el-table__cell {
+  border-bottom: none;
+}
+
+/* ---- Striped rows ---- */
+.el-table.admin-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background-color: var(--el-fill-color-extra-light) !important;
+}
+
+/* ---- Hover effect ---- */
+.el-table.admin-table .el-table__body tr:hover > td.el-table__cell {
+  background-color: var(--el-fill-color-light) !important;
+}
+
+.el-table.admin-table--striped .el-table__body tr.el-table__row--striped:hover > td.el-table__cell {
+  background-color: var(--el-fill-color) !important;
+}
+
+/* ---- Selected row ---- */
+.el-table.admin-table .el-table__body tr.current-row > td.el-table__cell {
+  background-color: var(--el-color-primary-light-9) !important;
+  color: var(--el-text-color-primary);
+}
+
+/* ---- Fixed column shadow optimization ---- */
+.el-table.admin-table .el-table__fixed::before,
+.el-table.admin-table .el-table__fixed-right::before {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* ---- Empty data state ---- */
+.el-table.admin-table .el-table__empty-block {
+  background-color: var(--el-bg-color);
+}
+
+.el-table.admin-table .el-table__empty-text {
+  color: var(--el-text-color-secondary);
+}
+
+/* ---- Tags in table: a long name wraps inside its own column instead of running past the cell ---- */
+.el-table.admin-table .el-tag {
+  height: auto;
+  min-height: 24px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-right: var(--spacing-xs);
+}
+
+.el-table.admin-table .el-tag--small {
+  min-height: 20px;
+}
+
+/* ---- Button groups in table ---- */
+.el-table.admin-table .el-button-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+}
+
+/* ---- Space component in table ---- */
+.el-table.admin-table .el-space {
+  flex-wrap: nowrap;
+  gap: var(--spacing-xs);
+}
+
+/* ========================================
+   Operation Column - Operation Cell
+   ======================================== */
+
+/* Operation column cell */
+.el-table.admin-table td.el-table__cell.operation-cell {
+  padding: 0 var(--spacing-sm) !important;
+  vertical-align: middle !important;
+}
+
+/* Operation column header */
+.el-table.admin-table th.el-table__cell.operation-cell .cell {
+  display: flex;
+  justify-content: center;
+}
+
+/* Operation column inner cell container - flex layout centering */
+.el-table.admin-table td.el-table__cell.operation-cell .cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  flex-wrap: nowrap;
+}
+
+/* Base styles for operation buttons */
+.el-table.admin-table .operation-cell .el-button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 8px;
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  line-height: var(--leading-xs);
+  font-weight: var(--font-medium);
+  font-size: var(--text-sm);
+  transition: all var(--transition-fast);
+}
+
+/* Link-type button styles in the operation column */
+.el-table.admin-table .operation-cell .el-button.is-link {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.el-table.admin-table .operation-cell .el-button.is-link:hover {
+  background: var(--el-fill-color-light);
+}
+
+.el-table.admin-table .operation-cell .el-button.is-link:active {
+  background: var(--el-fill-color);
+}
+
+/* Reset button selected/focus state */
+.el-table.admin-table .operation-cell .el-button.is-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  background: var(--el-fill-color-light);
+}
+
+/* Button spacing is already controlled uniformly by the cell's gap */
+.el-table.admin-table .operation-cell .el-button + .el-button {
+  margin-left: 0;
+}
+
+/* ========================================
+   Table Cell Content Truncation
+   ======================================== */
+
+.el-table.admin-table .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  line-height: var(--leading-sm);
+}

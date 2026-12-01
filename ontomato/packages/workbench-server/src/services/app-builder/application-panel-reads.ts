@@ -1,0 +1,538 @@
+import { isUtf8 } from "node:buffer";
+import { z } from "zod";
+import { recommendApplicationIcon } from "@ontomato/contracts/application-icons";
+import {
+  panelReadParameterSchemas as paramsSchema,
+  type PanelFormDescription,
+  type PanelFormField,
+  type PanelFormValues,
+  type PanelRecord,
+} from "@ontomato/contracts/panel-projection";
+import {
+  AGENT_SESSION,
+  APPLICATION,
+  APPLICATION_CREATE_DRAFT,
+  APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION_UPDATE_BUILDER_META,
+} from "@ontomato/contracts/platform-object-types";
+import { applicationCatalogSchema, applicationDeclarationSchema } from "@ontomato/contracts/platform-identity";
+import { workspaceNameSchema, workspacePageSchema, type WorkspaceCommit } from "@ontomato/contracts/workspaces";
+import { tForLocale } from "../../i18n";
+import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
+import { cachedZodToRuntimeJsonSchema as jsonSchema } from "../../utils/zod-json-schema";
+import type { AssistantOwner } from "../assistant/store";
+import { APPLICATION_NAVIGATION_READ } from "../product-panels/application-catalogue";
+import { localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import { withReadDirective } from "../product-panels/read-directive";
+import { requireAppBuilderNavigation } from "./access";
+import {
+  builderProjectRowsSchema,
+  builderPublishBlock,
+  fileLanguageForPath,
+  listApplicationBuilderReleases,
+  mergeBuilderProjects,
+  prepareBuilderProjectFacts,
+  prepareBuilderProjectMetadataRead,
+  readBuilderCommitPage,
+  readBuilderProjectDetail,
+  readBuilderProjectStatus,
+  readBuilderSourceCommits,
+  readBuilderSourceDiff,
+  readBuilderSourceFile,
+  readBuilderSourceFiles,
+  type AuthorizedProjectContext,
+  type BuilderProjectDetail,
+  type BuilderProjectSummary,
+} from "./project-service";
+
+const shortCommit = (commit: string) => commit.slice(0, 7);
+
+export const builderDraftFieldsSchema = z.object({
+  name: workspaceNameSchema.shape.name,
+  description: z.string().max(1000).optional(),
+  icon: applicationDeclarationSchema.shape.icon.optional(),
+}).strict();
+
+export const builderPublishFieldsSchema = z.object({
+  name: workspaceNameSchema.shape.name.optional(),
+  icon: applicationDeclarationSchema.shape.icon.optional(),
+  commit: paramsSchema.workspaceCommit,
+}).strict();
+
+function formDescription(
+  fields: PanelFormField[],
+  values: PanelFormValues,
+  operation: string,
+  requestPath: string,
+  bodySchema: PanelFormDescription["save"]["bodySchema"],
+): PanelFormDescription {
+  return { fields, values, errors: [], save: { operation, path: requestPath, method: "POST", bodySchema } };
+}
+
+export class ApplicationBuilderReadAdapter {
+  constructor(
+    readonly owner: AssistantOwner,
+    readonly credentials: AssistantCredentials,
+  ) {}
+
+  text(key: string, params?: Record<string, string | number>) {
+    return tForLocale(this.credentials.locale, `panels.appBuilder.${key}`, params);
+  }
+
+  private fieldLabels(keys: readonly string[]) {
+    return Object.fromEntries(keys.map(key => [key, this.text(`field.${key}`)]));
+  }
+
+  presentBuilderProjects(items: BuilderProjectSummary[]): PanelRecord[] {
+    return items.map(item => ({
+      className: APPLICATION,
+      primaryKey: item.appId,
+      label: item.name,
+      fields: {
+        id: item.appId,
+        appId: item.appId,
+        name: item.name,
+        icon: item.icon,
+        published: item.published,
+        workspaceId: item.workspaceId ?? "",
+        busy: item.busy,
+        activeRunId: item.activeRunId ?? "",
+        updatedAt: item.updatedAt,
+        canMaintain: true,
+        canEditEntries: item.canEditEntries,
+        statusTag: item.busy ? this.text("statusBusy") : (!item.published ? this.text("unpublishedBadge") : ""),
+      },
+      tones: {
+        busy: item.busy ? "warning" : "default",
+        statusTag: item.busy ? "success" : (!item.published ? "info" : "default"),
+      },
+    }));
+  }
+
+  presentBuilderProject(detail: BuilderProjectDetail): PanelRecord {
+    const outputs = {
+      appId: detail.appId,
+      name: detail.name,
+      icon: detail.icon,
+      published: detail.published,
+      workspaceId: detail.workspaceId ?? "",
+      busy: detail.busy,
+      materialized: detail.materialized,
+      sourceKind: detail.sourceKind,
+      headCommit: detail.headCommit ?? "",
+      shortHeadCommit: detail.headCommit ? shortCommit(detail.headCommit) : "",
+      openPath: detail.openPath ?? "",
+      managePath: detail.managePath ?? "",
+      hasDrift: detail.drift.hasDrift,
+      driftCount: detail.drift.items.length,
+      hasConflicts: detail.hasConflicts,
+      conflictCount: detail.conflictFiles.length,
+                      canEditEntries: detail.canEditEntries,
+      currentReleaseId: detail.currentReleaseId ?? "",
+      activeRunId: detail.activeRunId ?? "",
+      driftItemsJson: JSON.stringify(detail.drift.items),
+      conflictFilesJson: JSON.stringify(detail.conflictFiles),
+      previewEntriesJson: JSON.stringify(detail.previewEntries),
+    };
+
+    return {
+      className: APPLICATION,
+      primaryKey: detail.appId,
+      label: detail.name,
+      outputs,
+      fieldLabels: this.fieldLabels([
+        "shortHeadCommit",
+        "busyLabel",
+        "updatedAt",
+      ]),
+      fields: {
+        ...outputs,
+        busyLabel: this.text(detail.busy ? "statusBusy" : "idle"),
+        updatedAt: detail.updatedAt,
+        driftItems: { kind: "json", value: detail.drift.items.map(item => ({ ...item })) },
+        conflictFiles: detail.conflictFiles,
+        previewEntries: { kind: "json", value: detail.previewEntries.map(entry => ({ ...entry })) },
+        foreignPanelIds: detail.foreignPanelIds,
+        foreignProjectionIds: detail.foreignProjectionIds,
+      },
+      tones: {
+        busyLabel: detail.busy ? "warning" : "default",
+      },
+    };
+  }
+
+  async presentBuilderSessions(project: AuthorizedProjectContext["project"], params: Record<string, unknown>) {
+    if (!project) {
+      return { rows: [] as PanelRecord[], hasMore: false };
+    }
+    const cursor = paramsSchema.cursor.optional().parse(params.cursor);
+    const limit = paramsSchema.size.optional().parse(params.size)
+      ?? paramsSchema.limit.optional().parse(params.limit)
+      ?? 10;
+    const { assistantService } = await import("../assistant/service");
+    const page = await assistantService.list(this.owner, { workspaceId: project.workspaceId, cursor, limit });
+    const rows: PanelRecord[] = page.sessions.map(session => {
+      const status = session.latestRun?.status ?? "idle";
+      const running = status === "running";
+      const title = session.title || this.text("untitledSession");
+      return {
+        className: AGENT_SESSION,
+        primaryKey: session.id,
+        label: title,
+        fields: {
+          id: session.id,
+          title,
+          agentId: session.agentId,
+          status,
+          running,
+          runningDot: running ? this.text("statusBusy") : "",
+          statusLabel: this.text(running ? "statusBusy" : `session.${status}`),
+          updatedAt: session.updatedAt,
+        },
+        tones: {
+          runningDot: "success",
+          statusLabel: running ? "warning" : "default",
+        },
+      };
+    });
+    return {
+      rows,
+      hasMore: page.nextCursor !== null,
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    };
+  }
+
+  presentSourceFiles(files: Awaited<ReturnType<typeof readBuilderSourceFiles>>): PanelRecord[] {
+    return files.map(file => {
+      const language = fileLanguageForPath(file.path);
+      const basename = file.path.split("/").pop() || file.path;
+      return {
+        primaryKey: file.path,
+        label: basename,
+        fields: {
+          path: file.path,
+          size: file.size,
+          isText: !!language,
+          language,
+        },
+      };
+    });
+  }
+
+  presentSourceFile(file: Awaited<ReturnType<typeof readBuilderSourceFile>>): PanelRecord {
+    const language = fileLanguageForPath(file.path);
+    const isText = Boolean(language) && isUtf8(file.bytes);
+    return {
+      primaryKey: file.path,
+      label: file.path,
+      fields: {
+        path: file.path,
+        content: isText ? file.bytes.toString("utf8") : "",
+        language,
+        isText,
+        nonTextNotice: isText ? "" : this.text("notText"),
+      },
+    };
+  }
+
+  presentSourceCommits(page: Awaited<ReturnType<typeof readBuilderSourceCommits>>, offset: number) {
+    const nextOffset = offset + page.items.length;
+    return {
+      rows: page.items.map(commit => ({
+        primaryKey: commit.id,
+        label: commit.message,
+        fields: {
+          id: commit.id,
+          shortId: shortCommit(commit.id),
+          parentId: commit.parentIds[0] ?? "",
+          message: commit.message,
+          isHead: commit.id === page.headCommit,
+          isPublishable: commit.parentIds.length > 0,
+          createdAt: commit.createdAt,
+        },
+      })),
+      hasMore: page.hasMore,
+      ...(page.hasMore ? { nextCursor: String(nextOffset) } : {}),
+    };
+  }
+
+  presentSourceDiff(appId: string, result: Awaited<ReturnType<typeof readBuilderSourceDiff>>): PanelRecord {
+    if (!result.materialized) {
+      return {
+        primaryKey: appId,
+        label: this.text("unmaterializedDiffHint"),
+        fieldLabels: this.fieldLabels(["targetLabel", "comparisonLabel"]),
+        fields: {
+          content: "",
+          targetLabel: this.text("unmaterializedDiffHint"),
+          comparisonLabel: "",
+          isEmpty: true,
+          materialized: false,
+        },
+      };
+    }
+    const targetLabel = result.commit
+      ? `${shortCommit(result.commit.id)} · ${result.commit.message}`
+      : this.text("uncommitted");
+    const comparisonLabel = result.from
+      ? this.text(result.commit ? "comparedWith" : "workingComparedWith", { commit: shortCommit(result.from) })
+      : this.text("initialCommit");
+    return {
+      primaryKey: appId,
+      label: targetLabel,
+      fieldLabels: this.fieldLabels(["targetLabel", "comparisonLabel"]),
+      fields: {
+        content: result.patch,
+        targetLabel,
+        comparisonLabel,
+        isEmpty: !result.patch,
+        materialized: true,
+      },
+    };
+  }
+
+  presentSourceReleases(releases: Awaited<ReturnType<typeof listApplicationBuilderReleases>>): PanelRecord[] {
+    return releases.map(release => {
+      const short = shortCommit(release.commitId);
+      return {
+        primaryKey: release.id,
+        label: short,
+        fields: {
+          releaseId: release.id,
+          appId: release.appId,
+          commit: release.commitId,
+          shortCommit: short,
+          publishedBy: release.publishedBy,
+          createdAt: release.createdAt,
+          isCurrent: release.id === releases[0]?.id,
+        },
+      };
+    });
+  }
+
+  presentBuilderCreateForm(values?: PanelFormValues): PanelFormDescription {
+    const fields: PanelFormField[] = [
+      {
+        path: "/name",
+        label: this.text("name"),
+        required: true,
+        readOnly: false,
+        valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
+        control: { kind: "text", maxLength: 200 },
+      },
+      {
+        path: "/description",
+        label: this.text("description"),
+        required: false,
+        readOnly: false,
+        valueSchema: jsonSchema(z.string().max(1000)),
+        control: { kind: "text", multiline: true, maxLength: 1000 },
+      },
+      {
+        path: "/icon",
+        label: this.text("icon"),
+        required: false,
+        readOnly: false,
+        valueSchema: { type: "string" },
+        control: { kind: "application-icon" },
+      },
+    ];
+    return formDescription(
+      fields,
+      { name: "", description: "", icon: recommendApplicationIcon("application"), ...values },
+      APPLICATION_CREATE_DRAFT,
+      "/api/app-builder/projects",
+      jsonSchema(builderDraftFieldsSchema),
+    );
+  }
+
+  presentBuilderMetaForm(appId: string, detail: Awaited<ReturnType<typeof readBuilderProjectStatus>>, values?: PanelFormValues) {
+    const description = detail.descriptions[this.credentials.locale ?? "en"]
+      ?? Object.values(detail.descriptions)[0]
+      ?? "";
+    const fields: PanelFormField[] = [
+      {
+        path: "/name",
+        label: this.text("name"),
+        required: true,
+        readOnly: false,
+        valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
+        control: { kind: "text", maxLength: 200 },
+      },
+      {
+        path: "/description",
+        label: this.text("description"),
+        required: false,
+        readOnly: false,
+        valueSchema: jsonSchema(z.string().max(1000)),
+        control: { kind: "text", multiline: true, maxLength: 1000 },
+      },
+      {
+        path: "/icon",
+        label: this.text("icon"),
+        required: true,
+        readOnly: false,
+        valueSchema: { type: "string" },
+        control: { kind: "application-icon" },
+      },
+    ];
+    return formDescription(
+      fields,
+      { name: detail.name, description, icon: detail.icon, ...values },
+      APPLICATION_UPDATE_BUILDER_META,
+      `/api/app-builder/projects/${encodeURIComponent(appId)}/meta`,
+      jsonSchema(builderDraftFieldsSchema),
+    );
+  }
+
+  presentBuilderPublishForm(
+    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues, defaultCommit?: string,
+  ): PanelFormDescription {
+    const options = commits.map(commit => {
+      const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
+      return {
+        value: commit.id,
+        label: `${shortCommit(commit.id)} · ${commit.message}`,
+        description: null,
+        disabled: disabledReason !== null,
+        disabledReason,
+      };
+    });
+    const preferred = defaultCommit ? options.find(opt => opt.value === defaultCommit && !opt.disabled) : undefined;
+    const selected = preferred ?? options.find(opt => !opt.disabled) ?? options[0];
+
+    const block = builderPublishBlock(detail);
+    const blocked = block && this.text(block);
+
+    const fields: PanelFormField[] = [
+      ...(!detail.published
+        ? [{
+            path: "/name",
+            label: this.text("name"),
+            required: true,
+            readOnly: false,
+            valueSchema: jsonSchema(workspaceNameSchema.shape.name),
+            control: { kind: "text" as const, maxLength: 200 },
+          }]
+        : []),
+      {
+        path: "/icon",
+        label: this.text("icon"),
+        required: true,
+        readOnly: false,
+        valueSchema: { type: "string" },
+        control: { kind: "application-icon" },
+      },
+      {
+        path: "/commit",
+        label: this.text("commit"),
+        required: true,
+        readOnly: false,
+        valueSchema: jsonSchema(builderPublishFieldsSchema.shape.commit),
+        control: { kind: "select", options },
+      },
+    ];
+
+    return formDescription(
+      blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
+      {
+        ...(!detail.published && { name: detail.name }),
+        icon: detail.icon,
+        commit: selected?.value ?? detail.headCommit ?? null,
+        ...values,
+      },
+      APPLICATION_PUBLISH_BUILDER_SOURCE,
+      `/api/app-builder/projects/${encodeURIComponent(detail.appId)}/publish`,
+      jsonSchema(builderPublishFieldsSchema),
+    );
+  }
+}
+
+function builderFormValues(params: Record<string, unknown>) {
+  return paramsSchema.panelFormValues.optional().parse(params.values);
+}
+
+export function sourceCommitPage(params: Record<string, unknown>) {
+  const cursor = paramsSchema.cursor.optional().parse(params.cursor);
+  const parsedCursor = cursor !== undefined && /^\d+$/.test(cursor) ? Number(cursor) : undefined;
+  const requestedSize = paramsSchema.size.optional().parse(params.size);
+  return workspacePageSchema.parse({
+    offset: parsedCursor ?? params.offset,
+    limit: requestedSize ?? params.limit,
+  });
+}
+
+const builderCreateFormRead = localReadRegistration(APPLICATION, "builderCreateForm", {
+  read(owner, _ranges, facts, credentials, _key, params) {
+    requireAppBuilderNavigation(applicationCatalogSchema.parse(facts));
+    return new ApplicationBuilderReadAdapter(owner, credentials).presentBuilderCreateForm(params.values as PanelFormValues | undefined);
+  },
+}, () => APPLICATION_NAVIGATION_READ);
+
+export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadRegistration[] = [
+  {
+    ...builderCreateFormRead,
+    plan: context => builderCreateFormRead.plan({ ...context, params: { values: builderFormValues(context.params) } }),
+  },
+  ownerReadRegistration(APPLICATION, "builderProjects", ({ owner, credentials, params }) => {
+    const search = paramsSchema.keyword.optional().parse(params.search);
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    return {
+      call: { type: APPLICATION, name: "builderProjects", parameters: search === undefined ? {} : { search } },
+      async present(payload: unknown) {
+        const projects = await mergeBuilderProjects(owner, credentials.locale, builderProjectRowsSchema.parse(payload), search);
+        return adapter.presentBuilderProjects(projects);
+      },
+    };
+  }),
+  ownerReadRegistration(APPLICATION, "builderSessions", async ({ owner, credentials, selection, params }) => {
+    const project = await prepareBuilderProjectMetadataRead(owner, selection.primaryKey!);
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    return {
+      call: project.call,
+      async present(payload: unknown) {
+        const page = await adapter.presentBuilderSessions(project.present(payload).project, params);
+        return withReadDirective(page, { sourceObjectTypes: [AGENT_SESSION] });
+      },
+    };
+  }),
+  ownerReadRegistration(APPLICATION, "builderMetaForm", async ({ owner, credentials, selection, params }) => {
+    const project = await prepareBuilderProjectMetadataRead(owner, selection.primaryKey!);
+    const values = builderFormValues(params);
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    return {
+      call: project.call,
+      async present(payload: unknown) {
+        const context = project.present(payload);
+        const detail = await readBuilderProjectStatus(context, credentials.locale);
+        return adapter.presentBuilderMetaForm(context.appId, detail, values);
+      },
+    };
+  }),
+  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection }) => {
+    const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    return {
+      facts: project.facts,
+      async present(_viewer, results) {
+        const context = await project.context(results);
+        return adapter.presentBuilderProject(await readBuilderProjectDetail(owner.domainId, context, credentials.locale));
+      },
+    };
+  }),
+  ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, selection, params }) => {
+    const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
+    const values = builderFormValues(params);
+    const defaultCommit = paramsSchema.workspaceCommit.optional().parse(params.defaultCommit);
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    return {
+      facts: project.facts,
+      async present(_viewer, results) {
+        const context = await project.context(results);
+        const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
+        const { items } = await readBuilderCommitPage(context, 0, 50);
+        return adapter.presentBuilderPublishForm(detail, items, values, defaultCommit);
+      },
+    };
+  }),
+];

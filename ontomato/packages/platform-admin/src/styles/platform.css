@@ -1,0 +1,30 @@
+/*
+ * Document rules of the Ontology Service page. Design tokens come from the page's foundation stylesheet and brand
+ * colours from the host (themeProperties on the document root), so dialogs and popovers teleported to <body> read them
+ * too.
+ */
+.platform-document {
+  color: var(--el-text-color-primary);
+  font-family: var(--font-sans);
+}
+
+.platform-document *,
+.platform-document *::before,
+.platform-document *::after {
+  box-sizing: border-box;
+}
+
+.platform-area {
+  height: 100%;
+  background: var(--el-bg-color-page);
+}
+
+/* Flat button surfaces; keyboard focus is owned by foundation rather than erased here. */
+.platform-document button,
+.platform-document .el-button,
+.platform-document button:hover,
+.platform-document .el-button:hover,
+.platform-document button:active,
+.platform-document .el-button:active {
+  box-shadow: none !important;
+}

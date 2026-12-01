@@ -91,4 +91,4 @@ After `docker compose up -d --wait` returns, the workbench application may still
 
 A newly deployed instance is empty by default and contains no model configuration or business data. Once inside the domain, first configure model providers and data source connections per [Configure a running domain](configuration.md#configure-a-running-domain), then run a read-only query verification with the [Quickstart](../quickstart.md).
 
-To automate domain creation with an Agent, explicitly pass `adminPassword` following the `domain-create` command convention in this repository's [Process Admin skill](../../../agent-skills/zh/ontomato-process-admin/SKILL.md).
+To automate domain creation with an Agent, explicitly pass `adminPassword` following the `domain-create` command convention in this repository's [Process Admin skill](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md).

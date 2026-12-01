@@ -91,4 +91,4 @@ docker compose up -d --wait
 
 新部署的实例默认为空，不含模型配置与业务数据。进域之后，先按[配置运行中的域](configuration.md#configure-a-running-domain)配好模型服务商和数据源连接，再用[快速入门](../quickstart.md)跑通一次只读查询验证。
 
-如果需要用 Agent 自动化建域，按本仓 [Process Admin 技能](../../../agent-skills/zh/ontomato-process-admin/SKILL.md) 中 `domain-create` 命令的约定，显式传入 `adminPassword`。
+如果需要用 Agent 自动化建域，按本仓 [Process Admin 技能](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md) 中 `domain-create` 命令的约定，显式传入 `adminPassword`。

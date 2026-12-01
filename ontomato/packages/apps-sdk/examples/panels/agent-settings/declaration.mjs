@@ -1,0 +1,31 @@
+/*
+ * The agent settings panel's declaration (design 2.1): the state one instance keeps, the projections it places as
+ * members, and its header commands. The candidate's `panel.json` and the registered panel record carry exactly this;
+ * `material.mjs` writes both from it.
+ *
+ * `selectedAgent` is the agent shown; `mode` says whether the instance is choosing one (`list`), creating one (`create`)
+ * or editing the selected one (`edit`). Both may travel in the address. The form's values, its unsaved state and its
+ * errors never do: the `definition` member holds them, and the skill, executor and data scope members edit that same
+ * form through their field ports. The model and its reasoning level are the form's own field.
+ */
+const agent = { kind: "object", objectType: "platform:AgentDefinition" };
+const shown = { agent: { state: "selectedAgent" } };
+
+export default {
+  state: {
+    selectedAgent: { type: agent, deepLink: true },
+    mode: { type: { kind: "scalar", type: "string" }, deepLink: true },
+  },
+  members: {
+    agents: { target: { projectionId: "agent-list" }, outputs: { selected: { state: "selectedAgent" } } },
+    summary: { target: { projectionId: "agent-summary" }, inputs: shown },
+    definition: { target: { projectionId: "agent-definition-form" }, inputs: shown },
+    skills: {
+      target: { projectionId: "agent-skill-choice" },
+      inputs: { agentTarget: { state: "selectedAgent", field: "primaryKey" } },
+    },
+    draftSkills: { target: { projectionId: "draft-agent-skill-choice" } },
+    executor: { target: { projectionId: "agent-executor-choice" } },
+    scope: { target: { projectionId: "agent-data-scope" } },
+  },
+};

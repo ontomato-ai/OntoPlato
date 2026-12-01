@@ -1,0 +1,662 @@
+import { appWorkspaceSlot, appBuilderProjectStore } from "../app-builder/project-store";
+import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-builder/project-service";
+import { requireAgent } from "./authorization";
+import { closeGovernanceWindow } from "./governance";
+import { closeAuthoringRun } from "./authoring";
+import { pageSkillContextSchema } from "@ontomato/contracts/page-context";
+import { agentHostSendResultSchema, type AgentHostCreateSession, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
+import { resolveLocale, t } from "../../i18n";
+import { ChannelProcessClient } from "../agent-host/process";
+import { agentExecutionCredentials, executionActor } from "./execution";
+import { openAgentCaller } from "../agent-host/caller";
+import type { AgentPrepareRequest, AgentRunContext } from "@ontomato/contracts/agent-channel";
+import type { RuntimeSessionSnapshot, RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
+import { prepareAnalystRun } from "./prepare";
+import { prepareAppBuilderRun } from "../app-builder/prepare";
+import { visibilityReader } from "../agent-host/presentation";
+import {isAppBuilderKind} from '../app-builder/definition';
+import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
+import { prepareOpsDiagnosisRun } from "../ops-diagnosis/prepare";
+import type { SessionHistoryQuery } from "@ontomato/contracts/session-history";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import {
+  assistantFeedbackSchema,
+  type AssistantFeedbackWrite,
+} from "@ontomato/contracts/assistant-chat";
+import { agentHostSessionSchema } from "@ontomato/contracts/agent-host";
+import { listAssistantAgents } from "./agents";
+import {
+  runtimeArtifactSchema,
+  type RuntimeArtifact,
+} from "@ontomato/contracts/agent-runtime-artifacts";
+import {
+  storedDataset,
+} from "@ontomato/contracts/data-retrieval";
+import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
+import { withDomainSkills } from "../skills/operations";
+import {
+  getPostgresPool,
+  qualifiedTable as table,
+} from "../../infrastructure/postgres";
+import { readOwnedSessionDirectoryPage } from "./session-directory";
+import { assistantStore, type AssistantOwner, type SessionRow, type TurnRow } from "./store";
+import {
+  answerText,
+  messageText,
+  type AssistantCredentials,
+} from "../../platform/agent-runtime/runtime";
+import { OntologyRetrievalClient } from "./ontology-retrieval";
+import { agentTasksSnapshotSchema, type AgentTasksSnapshot } from "@ontomato/contracts/agent-tasks";
+import { citedDatasetPaths } from "./cited-datasets";
+import { transaction } from "../../infrastructure/postgres-transaction";
+import { HttpError } from "../../utils/errors";
+import { createLogger } from "../../logging/logger";
+const db = () => getPostgresPool(),
+  logger = createLogger("assistant"),
+  // Longer than any start() takes to admit a run, so an unadmitted turn older than this is not still starting.
+  ADMISSION_GRACE_MS = 10 * 60_000,
+  RECONCILE_PAGE = 200;
+export { publicSnapshot } from "../../platform/agent-runtime/projection";
+import { publicHistoryRuns, publicMessages, publicSnapshot, publicRun, runStatusView } from "../../platform/agent-runtime/projection";
+type LatestRun = Parameters<typeof runStatusView>[0];
+const sessionView = (s: SessionRow, latestRun: LatestRun | null) =>
+  agentHostSessionSchema.parse({
+    id: s.id,
+    agentId: s.agent_id,
+    applicationId: s.application_id,
+    title: s.title,
+    workspaceId: s.workspace_id,
+    createdAt: new Date(s.created_at).toISOString(),
+    updatedAt: new Date(s.updated_at).toISOString(),
+    latestRun: latestRun ? runStatusView(latestRun) : null,
+    origin: s.origin,
+  });
+export function assistantSessionSnapshot(row: SessionRow, snapshot: RuntimeSessionSnapshot) {
+  return {
+    session: sessionView(row, snapshot.latestRun?.run ?? null),
+    pendingQuestions: snapshot.pendingQuestions,
+    messages: publicMessages(snapshot.messages),
+    latestRun: snapshot.latestRun ? publicSnapshot(snapshot.latestRun) : null,
+  };
+}
+function requiredBuilderAppId(context: AgentHostCreateSession["context"]) {
+  const parsed = z.string().min(1).max(128).safeParse(context?.appId);
+  if (!parsed.success)
+    throw new HttpError(400, "App Builder requires context.appId", "CONTEXT_REQUIRED");
+  return parsed.data;
+}
+export const assistantService = {
+  presentationHost: "workbench" as const,
+  agents: listAssistantAgents,
+  /** Scheduled tasks start their conversations here too, marked with their origin. */
+  async create(id: string, owner: AssistantOwner, input: AgentHostCreateSession, credentials: AssistantCredentials, origin: SessionRow["origin"] = "user") {
+    const { agent } = await this.admitAgent(input.agentId, owner, credentials);
+    const builder = isAppBuilderKind(agent.kind);
+    if (!builder && input.context !== undefined && Object.keys(input.context).length > 0)
+      throw new HttpError(400, "Invalid session context for this agent", "INVALID_SESSION_CONTEXT");
+    const appId = builder ? requiredBuilderAppId(input.context) : undefined;
+    const project = appId ? await ensureMaterializedWorkspace(owner, credentials, appId) : undefined;
+    if (project && input.workspaceId !== undefined && input.workspaceId !== project.workspaceId)
+      throw new HttpError(409, "Session workspace does not match context.appId", "WORKSPACE_CHANGED");
+    const runtime = new RuntimeClient(owner.domainId, undefined, owner.userId, appId ? appWorkspaceSlot(appId) : owner.userId);
+    const { row, replayed } = await assistantStore.create(id, owner, input.agentId, origin, project?.workspaceId ?? input.workspaceId);
+    try {
+      await runtime.createSession(id, row.workspace_id ?? undefined);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 410) {
+        await db().query(
+          `DELETE FROM ${table("assistant_sessions")} WHERE id=$1`,
+          [id],
+        );
+        throw new HttpError(404, "Conversation not found", "NOT_FOUND");
+      }
+      throw e;
+    }
+    const latestRun = (await runtime.session(id))
+      .latestRun;
+    return { session: sessionView(row, latestRun?.run ?? null), replayed };
+  },
+  async list(
+    owner: AssistantOwner,
+    input: {
+      agentId?: string;
+      workspaceId?: string;
+      limit: number;
+      cursor?: string;
+    },
+  ) {
+    let cursor = null;
+    if (input.cursor) {
+      try {
+        cursor = z
+          .object({
+            updatedAt: z.string().datetime(),
+            id: z.string().uuid(),
+            agentId: z.string().optional(),
+            workspaceId: z.string().optional(),
+          })
+          .strict()
+          .parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString()));
+      } catch {
+        throw new HttpError(400, "Invalid session cursor", "INVALID_REQUEST");
+      }
+    }
+    if (cursor && (cursor.agentId !== input.agentId || cursor.workspaceId !== input.workspaceId))
+      throw new HttpError(400, "Cursor filters differ");
+    const { items, next } = await readOwnedSessionDirectoryPage(owner, {
+      agentId: input.agentId,
+      workspaceId: input.workspaceId,
+      limit: input.limit,
+      paginate: true,
+      after: cursor ? { updatedAt: cursor.updatedAt, id: cursor.id } : undefined,
+    });
+    return {
+      sessions: items.map(({ session, latestRun }) => sessionView(session, latestRun)),
+      nextCursor: next
+        ? Buffer.from(JSON.stringify({
+          updatedAt: new Date(next.updatedAt).toISOString(),
+          id: next.id,
+          agentId: input.agentId,
+          workspaceId: input.workspaceId,
+        })).toString("base64url")
+        : null,
+    };
+  },
+  async readableSessions(owner: AssistantOwner, ids: string[]) {
+    return assistantStore.readableSessions(owner, ids);
+  },
+  async history(id: string, owner: AssistantOwner, query: SessionHistoryQuery) {
+    await assistantStore.session(id, owner);
+    const page = await new RuntimeClient(owner.domainId, undefined, owner.userId).history(id, query);
+    return {
+      ...page,
+      runs: publicHistoryRuns(page.runs),
+      session: sessionView(await assistantStore.session(id, owner), page.session.latestRun),
+    };
+  },
+  async snapshot(id: string, owner: AssistantOwner) {
+    const row = await assistantStore.session(id, owner),
+      s = await new RuntimeClient(owner.domainId, undefined, owner.userId).session(id);
+    return assistantSessionSnapshot(await assistantStore.session(row.id, owner), s);
+  },
+  /** The run belongs to this user's session by the workbench's own turn record; no runtime read is needed. */
+  async ownRun(sessionId: string, id: string, owner: AssistantOwner) {
+    const turn = await assistantStore.turn(id, owner);
+    if (turn.session_id !== sessionId)
+      throw new HttpError(404, "Run not found");
+  },
+  async readRun(sessionId: string, id: string, owner: AssistantOwner) {
+    await this.ownRun(sessionId, id, owner);
+    return new RuntimeClient(owner.domainId, undefined, owner.userId).run(id);
+  },
+  /**
+   * The conversation's work in one projection, shared by the read and the stream: the runtime's delegated executions
+   * under the reply that delegated them, and the ontology service's checks under the reply that cited the checked
+   * outputs. A check and its retriever task share one job ID, so the reply's snapshot and the task's details agree.
+   */
+  async tasks(sessionId:string,owner:AssistantOwner,supplied?:AgentTasksSnapshot) {
+    await assistantStore.session(sessionId,owner);
+    const snapshot=supplied ?? await this.channelTasks(sessionId,owner);
+    const replies=(await assistantStore.turns(sessionId)).filter(turn=>turn.retrieval_scope_id);
+    const checks=await Promise.all(replies.map(async turn=>({turn,...await new OntologyRetrievalClient(owner,turn.retrieval_scope_id!).replyQuality()})));
+    return {snapshot:{...snapshot,
+      tasks:[...snapshot.tasks,...checks.flatMap(({turn,quality})=>quality.map(task=>({...task,root:{sessionId,runId:turn.id}})))],
+      qualityResults:[...snapshot.qualityResults,...checks.flatMap(({qualityResults})=>qualityResults)]},settled:false};
+  },
+  async channelTasks(sessionId: string, owner: AssistantOwner) {
+    return agentTasksSnapshotSchema.parse(await new RuntimeClient(owner.domainId, undefined, owner.userId).request(`/v1/channel/sessions/${sessionId}/tasks`));
+  },
+  /** Check the reader's parent session. The runtime authorizes the selected task under that parent. */
+  async taskProcess(sessionId:string,taskId:string,owner:AssistantOwner) {
+    await assistantStore.session(sessionId, owner);
+    return new ChannelProcessClient(owner, sessionId, taskId);
+  },
+  /**
+   * Parent completion records its own turn only; delegated executions retain their authorization. A reply that ended
+   * normally asks for checks of the datasets its answer cited, before the runtime reads whether the reply settled. A
+   * check that could not be admitted stays a quality failure; it never turns the finished reply into a failed one.
+   */
+  async settleTurn(id: string, owner: AssistantOwner, sessionId: string) {
+    await closeAuthoringRun(id, sessionId, owner, "terminal");
+    await closeGovernanceWindow(id,owner);
+    await this.adoptCited(id, owner, sessionId).catch((error: unknown) => logger.error("Answer quality admission failed", {
+      runId: id, error: error instanceof Error ? error.message : String(error) }));
+    await assistantStore.settled(id);
+  },
+  /**
+   * The datasets a normally finished answer cites: links and images of its own text that name a stored `.dataset.json`,
+   * resolved as the shell resolves them. Code, tool output, drafts and files only downloaded are not cited. Each cited
+   * file must be a formal output; the outputs of one round go to one check.
+   */
+  async adoptCited(id: string, owner: AssistantOwner, sessionId: string) {
+    const turn = await assistantStore.turn(id, owner);
+    if (!turn.retrieval_scope_id) return;
+    const run = await new RuntimeClient(owner.domainId, undefined, owner.userId).run(id);
+    if (run.run.stopReason !== "stop" || !run.run.answerMessageId) return;
+    const paths = citedDatasetPaths(answerText(run));
+    const rounds = new Map<string, { scopeId: string; retrievalId: string; runId: string; outputIds: Set<string> }>();
+    for (const path of paths) {
+      const { artifact } = await this.resolve(sessionId, id, path, owner);
+      const source = artifact ? await this.formalOutput(sessionId, artifact.id, owner) : null;
+      if (!source) continue;
+      const key = `${source.retrievalId}/${source.runId}`;
+      const round = rounds.get(key) ?? { ...source, outputIds: new Set<string>() };
+      round.outputIds.add(source.outputId);
+      rounds.set(key, round);
+    }
+    for (const round of rounds.values())
+      await new OntologyRetrievalClient(owner, round.scopeId).adoptQuality(round.retrievalId, round.runId, id, [...round.outputIds]);
+  },
+  /** The ontology service reports that a reply's checks changed; the reply's run is signalled on this host. */
+  async qualityChanged(id: string, domainId: string) {
+    const turn = await assistantStore.domainTurn(id, domainId);
+    await new RuntimeClient(domainId, undefined, turn.userId).request(`/v1/channel/runs/${id}/changed`, "POST", { kind: "quality" });
+  },
+  /** Whether this reply's checks and their candidate jobs have ended; until then it holds its credential chain. */
+  async qualitySettled(id: string, owner: AssistantOwner) {
+    const turn = await assistantStore.turn(id, owner);
+    return !turn.retrieval_scope_id || (await new OntologyRetrievalClient(owner, turn.retrieval_scope_id).replyQuality()).settled;
+  },
+  async cancelScope(id: string,owner: AssistantOwner,credentials: AssistantCredentials) {
+    const turn=await assistantStore.turn(id,owner);
+    await closeAuthoringRun(id, turn.session_id, owner, "cancelled");
+    await closeGovernanceWindow(id,owner);
+    if (turn.retrieval_scope_id) await new OntologyRetrievalClient(owner,turn.retrieval_scope_id).closeScope(credentials);
+    await assistantStore.settled(id);
+  },
+  async prepare(body: AgentPrepareRequest, owner: AssistantOwner, credentials: AssistantCredentials): Promise<RuntimeStartRunRequest> {
+    const { sessionId, runId: id, input, authority } = body;
+    const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority);
+    // With a logged-in user present the run reads and writes as that user, and `execution_user_id` is only for unattended
+    // automation: this agent's own configuration chooses, for a live run whether it is delegated or not. A preview's run
+    // keeps the execution account the runtime binds it to (`executionActor`, null being the initiator's own), so the
+    // preview carries its identity and permissions down; the runtime refuses a start under any other.
+    const executionUserId = authority.executionKind === "preview" && body.executionActor !== undefined ? body.executionActor?.userId ?? null
+      : isAppBuilderKind(a.kind) || isOpsDiagnosisKind(a.kind) || body.userRecipient != null ? null : a.execution_user_id;
+    const executionCredentials = await agentExecutionCredentials(a.id, executionUserId, owner, credentials);
+    const appId = isAppBuilderKind(a.kind) ? requiredBuilderAppId(body.context) : undefined;
+    const project = appId ? await ensureMaterializedWorkspace(owner, credentials, appId) : undefined;
+    if (project) {
+      const slot = appWorkspaceSlot(project.appId);
+      const runtime = new RuntimeClient(owner.domainId, undefined, owner.userId, slot);
+      await runtime.request(`/v1/channel/sessions/${sessionId}/workspace`, "POST", { workspaceId: project.workspaceId, ownerId: slot });
+    }
+    const { row: session } = await assistantStore.create(sessionId, owner, a.id, "delegated", project?.workspaceId, true);
+    const message = input.content;
+    const { row: turn } = await assistantStore.reserve(sessionId,id,message,owner,a.class_names);
+    const preview = isAppBuilderKind(a.kind) || authority.executionKind === "preview";
+    const request = await withDomainSkills(owner.domainId,async () => {
+      const prepare = isAppBuilderKind(a.kind)
+        ? prepareAppBuilderRun
+        : isOpsDiagnosisKind(a.kind)
+          ? prepareOpsDiagnosisRun
+          : prepareAnalystRun;
+      const variables = z.record(z.unknown()).safeParse(
+        body.context && typeof body.context === "object" ? body.context.variables : undefined,
+      );
+      const reader = visibilityReader(body);
+      const pageSkillContext = reader === "user" && input.role === "user" && body.root.runId === id
+        ? pageSkillContextSchema.optional().parse(body.context?.pageSkillContext) : undefined;
+      return prepare({ a,session,turn,message,input,pageSkillContext,inputId:body.inputId,ontologyContext:null,owner,credentials,executionUserId,executionCredentials,externalVariables:variables.success?variables.data:undefined,reader }, appId);
+    });
+    await assistantStore.admitted(id,message);
+    return { ...request,input,executionActor:executionActor(executionUserId,owner.domainId),authority: { classNames: a.class_names,executionKind: preview ? "preview" : "live" } };
+  },
+  async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"]) {
+    const a = await assistantStore.agent(id,owner);
+    if (!a.enabled) throw new HttpError(409,"Agent disabled","AGENT_DISABLED");
+    if (authority?.classNames.length) {
+      a.class_names = a.class_names.length ? a.class_names.filter(name => authority.classNames.includes(name)) : authority.classNames;
+      if (!a.class_names.length) throw new HttpError(403,"No authorized classes in the delegated scope","FORBIDDEN");
+    }
+    await requireAgent(a, "USE", credentials);
+    return { agent: a };
+  },
+  async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
+    const session = await assistantStore.session(sessionId, owner);
+    const { agent: a } = await this.admitAgent(session.agent_id, owner, credentials);
+    let appId: string | undefined;
+    if (isAppBuilderKind(a.kind)) {
+      const project = session.workspace_id
+        ? await appBuilderProjectStore.findByWorkspaceId(owner.domainId, session.workspace_id)
+        : null;
+      if (!project) throw new HttpError(404, "Application project not found", "NOT_FOUND");
+      await authorizeBuilderProject(owner, credentials, project.appId, { skipLiveRead: true });
+      appId = project.appId;
+    }
+    const client = new RuntimeClient(owner.domainId, undefined, owner.userId, appId ? appWorkspaceSlot(appId) : owner.userId);
+    const actor = await openAgentCaller(owner, credentials), agent = { providerId: "workbench", agentId: session.agent_id };
+    await client.request(`/v1/channel/sessions/${sessionId}/bind`, "POST", { agent, actor });
+    // The host reports only whether this request itself came from a preview; the runtime owns the conversation identity.
+    const preview = credentials.executionKind === "preview";
+    const channel: AgentRunContext = { agent, actor, authority: { classNames: a.class_names, executionKind: preview ? "preview" : "live" }, requestedBy: null, root: { session: { providerId: "workbench", sessionId }, runId: id }, userRecipient: entry === "human" ? {session: {providerId: "workbench",sessionId: sessionId},actor} : null };
+    const context = {
+      ...(appId ? { appId } : {}),
+      ...(input.variables ? { variables: input.variables } : {}),
+      ...(entry === "human" && input.pageSkillContext
+        ? { pageSkillContext: input.pageSkillContext } : {}),
+    };
+    const accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
+      `/v1/channel/sessions/${sessionId}/runs`, "POST", {
+        channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
+        language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
+        replyTo: input.replyTo, selectedOption: input.selectedOption,
+        ...(Object.keys(context).length ? { context } : {}),
+        presentationBinding: entry === "human" ? input.presentationBinding : undefined,
+      }, id));
+    return agentHostSendResultSchema.parse({ ...accepted, snapshot: accepted.delivery.delivery === "run" && accepted.delivery.status === "running" ? publicSnapshot(await client.run(accepted.delivery.runId)) : null });
+
+  },
+  /**
+   * The one place a turn is finished after it ends, and repaired after a lost start response: walks every
+   * unsettled turn, reads the runtime's lifecycle view and leaves running ones for the next pass.
+   * Idempotent across instances.
+   */
+  async reconcile(now = Date.now()) {
+    let after: { createdAt: Date; id: string } | undefined;
+    for (;;) {
+      const page = await assistantStore.unsettled(RECONCILE_PAGE, after);
+      for (const turn of page) await this.reconcileTurn(turn, now);
+      if (page.length < RECONCILE_PAGE) return;
+      after = { createdAt: page.at(-1)!.created_at, id: page.at(-1)!.id };
+    }
+  },
+  async reconcileTurn(turn: TurnRow & AssistantOwner, now: number) {
+    const owner = { domainId: turn.domainId, userId: turn.userId },
+      client = new RuntimeClient(owner.domainId, undefined, owner.userId);
+    try {
+      let view;
+      try {
+        view = await client.status(turn.id);
+      } catch (e) {
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+      }
+      if (!turn.admitted) {
+        // start() may still be admitting it; past the grace period it either reached the runtime or never will.
+        if (now - new Date(turn.created_at).getTime() < ADMISSION_GRACE_MS) return;
+        if (view) {
+          const s = await client.run(turn.id);
+          await assistantStore.admitted(turn.id, messageText(
+            s.messages.find((m) => m.message.role === "user")?.message ?? { content: "" },
+          ));
+        } else {
+          // Blocks a late admission; a runtime that has no such session cannot admit it either.
+          try {
+            await client.request(`/v1/sessions/${turn.session_id}/run-intents/${turn.id}/cancel`, "POST", {});
+          } catch (e) {
+            if (!(e instanceof HttpError && e.status === 404)) throw e;
+          }
+        }
+      }
+      if (!view || view.status === "stopped") await this.settleTurn(turn.id,owner,turn.session_id);
+    } catch (e) {
+      logger.warn("Assistant turn reconciliation failed", {
+        runId: turn.id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  },
+  async cancel(
+    sessionId: string,
+    id: string,
+    owner: AssistantOwner,
+    credentials: AssistantCredentials,
+  ) {
+    await assistantStore.session(sessionId, owner);
+    const existing = (
+      await db().query(
+        `SELECT session_id FROM ${table("assistant_turns")} WHERE id=$1`,
+        [id],
+      )
+    ).rows[0];
+    if (existing) {
+      const turn = await assistantStore.turn(id, owner);
+      if (turn.session_id !== sessionId)
+        throw new HttpError(404, "Run not found");
+    } else {
+      let runtime;
+      try {
+        runtime = await new RuntimeClient(owner.domainId, undefined, owner.userId).run(id);
+      } catch (e) {
+        if (!(e instanceof HttpError && e.status === 404)) throw e;
+      }
+      if (runtime && runtime.run.sessionId !== sessionId)
+        throw new HttpError(404, "Run not found");
+    }
+    const c = new RuntimeClient(owner.domainId, undefined, owner.userId);
+    const preview = credentials.executionKind === "preview";
+    const cancelIntent = () => c.request(
+      `/v1/sessions/${sessionId}/run-intents/${id}/cancel`,
+      "POST",
+      preview ? { executionKind: "preview" } : {},
+    );
+    if (preview) await cancelIntent();
+    if (existing) {
+      await closeAuthoringRun(id, sessionId, owner, "cancelled");
+      await closeGovernanceWindow(id,owner);
+    }
+    if (!preview) await cancelIntent();
+    try {
+      return { run: publicRun((await c.run(id)).run) };
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return { run: null };
+      throw e;
+    }
+  },
+  async deleteWorkspaceSessions(domainId: string, workspaceId: string) {
+    const { rows } = await db().query<{ id: string; owner_id: string }>(
+      `SELECT id,owner_id FROM ${table("assistant_sessions")} WHERE domain_id=$1 AND workspace_id=$2`,
+      [domainId, workspaceId],
+    );
+    for (const row of rows) await this.delete(row.id, { domainId, userId: row.owner_id });
+  },
+  async delete(sessionId: string, owner: AssistantOwner) {
+    await assistantStore.session(sessionId, owner);
+    const c = new RuntimeClient(owner.domainId, undefined, owner.userId);
+    let snapshot;
+    try {
+      snapshot = await c.session(sessionId);
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+    }
+    if (snapshot?.latestRun?.run.status === "running")
+      throw new HttpError(409, "Conversation is running", "SESSION_BUSY");
+    if (snapshot) await c.deleteSession(sessionId);
+    const scopes = (await db().query(`SELECT retrieval_scope_id FROM ${table("assistant_turns")} WHERE session_id=$1 AND retrieval_scope_id IS NOT NULL`, [sessionId])).rows;
+    const removed = new Set<string>();
+    for (const scope of scopes) {
+      const ontology = new OntologyRetrievalClient(owner, scope.retrieval_scope_id);
+      try {
+        await ontology.closeScope();
+        for (const link of await ontology.links()) {
+          if (removed.has(link.retrievalId)) continue;
+          await ontology.delete(link.retrievalId);
+          removed.add(link.retrievalId);
+        }
+      } catch (error) { if (!(error instanceof HttpError && error.status === 404)) throw error; }
+    }
+    await transaction(async (tx) => {
+      await tx.query(
+        `DELETE FROM ${table("assistant_external_threads")} WHERE session_id=$1`,
+        [sessionId],
+      );
+      await tx.query(
+        `DELETE FROM ${table("assistant_sessions")} WHERE id=$1 AND domain_id=$2 AND owner_id=$3`,
+        [sessionId, owner.domainId, owner.userId],
+      );
+    });
+  },
+  async rename(sessionId: string, title: string, owner: AssistantOwner) {
+    await assistantStore.session(sessionId, owner);
+    await db().query(`UPDATE ${table("assistant_sessions")} SET title=$4 WHERE id=$1 AND domain_id=$2 AND owner_id=$3`, [sessionId, owner.domainId, owner.userId, title]);
+  },
+  async artifact(
+    sessionId: string,
+    id: string,
+    owner: AssistantOwner,
+  ): Promise<RuntimeArtifact> {
+    await assistantStore.session(sessionId, owner);
+    const a = runtimeArtifactSchema.parse(
+      await new RuntimeClient(owner.domainId, undefined, owner.userId).request(`/v1/artifacts/${id}`),
+    );
+    if (a.sessionId !== sessionId)
+      throw new HttpError(404, "Artifact not found");
+    return a;
+  },
+  async content(sessionId: string, id: string, owner: AssistantOwner) {
+    await this.artifact(sessionId, id, owner);
+    return new RuntimeClient(owner.domainId, undefined, owner.userId).bytes(
+      `/v1/artifacts/${id}/content`,
+    );
+  },
+  async resolve(
+    sessionId: string,
+    runId: string,
+    path: string,
+    owner: AssistantOwner,
+    checkOtherRuns = false,
+  ) {
+    await this.ownRun(sessionId, runId, owner);
+    const result = z
+      .object({ artifacts: z.array(runtimeArtifactSchema), samePathInAnotherRun: z.literal(true).optional() })
+      .parse(
+        await new RuntimeClient(owner.domainId, undefined, owner.userId).request(
+          `/v1/runs/${runId}/artifacts?path=${encodeURIComponent(path)}${checkOtherRuns ? "&checkOtherRuns=true" : ""}`,
+        ),
+      );
+    return { artifact: result.artifacts.at(-1) ?? null, ...(result.samePathInAnotherRun && { samePathInAnotherRun: true }) };
+  },
+  /**
+   * Which formal output a workspace file is, with the caller scope of the reply that admitted its round. The file's
+   * receipt and bytes decide it; the ontology owns that match, never a path or a file name.
+   */
+  async formalOutput(sessionId: string, id: string, owner: AssistantOwner) {
+    const bytes = (await this.content(sessionId, id, owner)).toString();
+    const receiptId = (JSON.parse(bytes) as { execution?: { receiptId?: string } }).execution?.receiptId;
+    if (!receiptId) return null;
+    for (const turn of await assistantStore.turns(sessionId)) {
+      if (!turn.retrieval_scope_id) continue;
+      const ontology = new OntologyRetrievalClient(owner, turn.retrieval_scope_id);
+      for (const link of await ontology.links()) {
+        const formal = await ontology.datasetSource(link.retrievalId, receiptId, bytes);
+        if (formal) return { scopeId: turn.retrieval_scope_id, retrievalId: link.retrievalId, ...formal };
+      }
+    }
+    return null;
+  },
+  /**
+   * Which formal output a workspace file is. A metric delivery leaves no child run, so its formal output is the
+   * source; a retriever file keeps its accepted artifact as the source of the same round.
+   */
+  async datasetSource(sessionId: string, id: string, owner: AssistantOwner) {
+    const a = await this.artifact(sessionId, id, owner);
+    const formal = await this.formalOutput(sessionId, id, owner);
+    if (formal) return { retrievalId: formal.retrievalId, sourceOutputId: formal.outputId };
+    for (const turn of await assistantStore.turns(sessionId)) {
+      if (!turn.retrieval_scope_id) continue;
+      const ontology = new OntologyRetrievalClient(owner, turn.retrieval_scope_id);
+      for (const link of await ontology.links()) {
+        const evidence = await ontology.evidence(link.retrievalId, link.runId);
+        const sourceSession = evidence.snapshot.runtimeSessionId;
+        if (!sourceSession) continue;
+        for (const artifactId of evidence.snapshot.datasetArtifactIds) {
+          const source = await ontology.artifact(sourceSession, artifactId);
+          if (source.sha256 !== a.sha256) continue;
+          await ontology.dataset(link.retrievalId, artifactId);
+          return { retrievalId: link.retrievalId, sourceArtifactId: artifactId };
+        }
+      }
+    }
+    throw new HttpError(404, t("dashboard.datasetSourceUnavailable"), "DATASET_SOURCE_UNAVAILABLE");
+  },
+  async dataset(sessionId: string, id: string, owner: AssistantOwner) {
+    const source = await this.datasetSource(sessionId, id, owner);
+    return {
+      source,
+      payload: storedDataset(
+        JSON.parse((await this.content(sessionId, id, owner)).toString()),
+      ),
+    };
+  },
+  async feedback(sessionId: string, owner: AssistantOwner, runId?: string) {
+    await assistantStore.session(sessionId, owner);
+    const rows = (
+      await db().query(
+        `SELECT * FROM ${table("assistant_feedback")} WHERE session_id=$1 AND ($2::uuid IS NULL OR run_id=$2) ORDER BY updated_at,id`,
+        [sessionId, runId ?? null],
+      )
+    ).rows;
+    return { feedback: rows.map(feedbackView) };
+  },
+  async saveFeedback(
+    sessionId: string,
+    owner: AssistantOwner,
+    input: AssistantFeedbackWrite,
+  ) {
+    const s = await this.readRun(sessionId, input.runId, owner);
+    if (input.target.kind === "message") {
+      // A message rating is a rating of the run's answer, the one message the runtime named.
+      if (input.target.id !== s.run.answerMessageId)
+        throw new HttpError(404, "Message not found");
+    } else {
+      const a = await this.artifact(sessionId, input.target.id, owner);
+      if (a.runId !== input.runId)
+        throw new HttpError(404, "Artifact not found");
+    }
+    const r = await db().query(
+      `INSERT INTO ${table("assistant_feedback")} (id,session_id,run_id,target_kind,target_id,rating,text) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(session_id,run_id,target_kind,target_id) DO UPDATE SET rating=EXCLUDED.rating,text=EXCLUDED.text,updated_at=now() RETURNING *`,
+      [
+        randomUUID(),
+        sessionId,
+        input.runId,
+        input.target.kind,
+        input.target.id,
+        input.rating,
+        input.text,
+      ],
+    );
+    return feedbackView(r.rows[0]);
+  },
+  async deleteFeedback(sessionId: string, id: string, owner: AssistantOwner) {
+    await assistantStore.session(sessionId, owner);
+    await db().query(
+      `DELETE FROM ${table("assistant_feedback")} WHERE id=$1 AND session_id=$2`,
+      [id, sessionId],
+    );
+  },
+
+};
+function feedbackView(row: Record<string, any>) {
+  return assistantFeedbackSchema.parse({
+    id: row.id,
+    sessionId: row.session_id,
+    runId: row.run_id,
+    target: { kind: row.target_kind, id: row.target_id },
+    rating: row.rating,
+    text: row.text,
+    updatedAt: new Date(row.updated_at).toISOString(),
+  });
+}
+
+const RECONCILE_MS = 30_000;
+let reconcileTimer: ReturnType<typeof setInterval> | null = null;
+let reconciling = false;
+/** Runs the reconciliation once at startup and then every 30 seconds. */
+export function startAssistantReconciliation() {
+  if (reconcileTimer) return;
+  const tick = async () => {
+    if (reconciling) return;
+    reconciling = true;
+    try {
+      await assistantService.reconcile();
+    } catch (error) {
+      logger.error("Assistant reconciliation failed", { error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      reconciling = false;
+    }
+  };
+  void tick();
+  reconcileTimer = setInterval(() => void tick(), RECONCILE_MS);
+  reconcileTimer.unref?.();
+}

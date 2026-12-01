@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-capability-map",
+      "input": {
+        "name": "Capability map",
+        "description": "Four-layer platform capability map: one header to switch between the ontology graph's type half and the object browser's instance half, both read from the platform ontology."
+      }
+    }
+  ]
+}

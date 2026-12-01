@@ -1,0 +1,28 @@
+{
+  "entry": {
+    "path": "/applications/app-student-directory/students",
+    "renderer": "panels"
+  },
+  "initialOpenEntryIds": [
+    "app-student-directory-students"
+  ],
+  "declaration": {
+    "descriptions": {},
+    "groups": [],
+    "names": {
+      "en": "Student directory"
+    },
+    "icon": "graduation-cap"
+  },
+  "panelUses": [
+    {
+      "id": "app-student-directory-students",
+      "pageKey": "app-student-directory-students",
+      "panelId": "template-student-directory",
+      "path": "/applications/app-student-directory/students",
+      "names": {
+        "en": "Students"
+      }
+    }
+  ]
+}

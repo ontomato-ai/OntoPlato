@@ -1,0 +1,56 @@
+[
+  {
+    "id": "contract-update-person",
+    "name": "Contract update person",
+    "origin": "USER",
+    "status": "PUBLISHED",
+    "function": {
+      "id": "contract-update-person-function",
+      "operation": "OPERATION_WRITE",
+      "origin": "USER",
+      "name": "Contract update person",
+      "files": [
+        {
+          "path": "main.py",
+          "content": "# ontomato-python:2\nfrom query_runtime import parameters, update\nupdate(\"contract_person\", {\"age\": parameters[\"age\"]}, {\"field\":\"id\",\"operator\":\"=\",\"value\":parameters[\"id\"]})\n"
+        }
+      ],
+      "parameters": [
+        {
+          "name": "id",
+          "type": "TYPE_STRING",
+          "value": null
+        },
+        {
+          "name": "age",
+          "type": "TYPE_NUMBER",
+          "value": null
+        }
+      ],
+      "returnDef": {
+        "isVoid": true,
+        "classNames": [
+          "contract_person"
+        ]
+      }
+    },
+    "codeHash": "2baa618079e0c99dad245fe74efefa8a49b6c95210f769bd15d17003be35646f",
+    "explanationVersion": 2,
+    "businessMeaning": {
+      "overview": "Update one person's age by ID",
+      "rules": []
+    },
+    "codeSegments": [
+      {
+        "id": "update",
+        "file": "main.py",
+        "kind": "UPDATE_OBJECT",
+        "title": "Update one stable test object",
+        "codeRange": {
+          "start": 3,
+          "end": 3
+        }
+      }
+    ]
+  }
+]

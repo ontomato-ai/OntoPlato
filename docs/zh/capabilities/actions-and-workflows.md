@@ -13,14 +13,14 @@
 
 ## 执行已有动作
 
-发起写入前，先确认目标域和要操作的具体对象。外部 Agent 可以按 [Ontomato Analyst 的 Acting on your own work](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-analyst/SKILL.md#acting-on-your-own-work) 查出当前身份有权执行的动作和提交入口，始终用调用者自己的身份提交，不要借用他人凭据绕过授权。
+发起写入前，先确认目标域和要操作的具体对象。外部 Agent 可以按 [Ontomato Analyst 的 Acting on your own work](../../../ontomato/agent-skills/ontomato-analyst/SKILL.md#acting-on-your-own-work) 查出当前身份有权执行的动作和提交入口，始终用调用者自己的身份提交，不要借用他人凭据绕过授权。
 
 提交成功后，打开 **对象浏览器** 找到目标对象，核对字段或状态是否确实已更新。
 
 ## 定义与办理工作流
 
-- **编排与发布（流程管理员）**：在 **本体管理器 → 能力层 → 工作流** 查看草稿和当前生效版本。需要新建或修改流程时，按本仓 [Process Admin 技能](../../../agent-skills/zh/ontomato-process-admin/SKILL.md) 的 Workflow 阶段定义步骤并激活，再按验收阶段逐项验证角色和步骤授权。
-- **日常办理（业务经办人）**：经办人使用自己的账号登录，按本仓 [Process Operator 技能](../../../agent-skills/zh/ontomato-process-operator/SKILL.md) 打开待办列表或查看正在运行的流程实例。
+- **编排与发布（流程管理员）**：在 **本体管理器 → 能力层 → 工作流** 查看草稿和当前生效版本。需要新建或修改流程时，按本仓 [Process Admin 技能](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md) 的 Workflow 阶段定义步骤并激活，再按验收阶段逐项验证角色和步骤授权。
+- **日常办理（业务经办人）**：经办人使用自己的账号登录，按本仓 [Process Operator 技能](../../../platform/agent-skills/zh/ontomato-process-operator/SKILL.md) 打开待办列表或查看正在运行的流程实例。
 - **端到端验证前提**：要跑通真实流程执行，所选实例必须已启用流程执行面（Praxis）并完成域开通。
 
 <a name="schedule-work"></a>

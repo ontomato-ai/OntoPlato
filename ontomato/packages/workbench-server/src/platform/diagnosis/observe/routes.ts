@@ -1,0 +1,622 @@
+import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
+import { requireManagement } from "../../../identity/management";
+import type {
+  HttpResponse,
+  HttpAcknowledgement,
+} from "@ontomato/contracts/http";
+import type {
+  ArtifactFilePreview,
+  ArtifactFileTreeNode,
+  ErrorSummary,
+  Flowchart,
+  LogParseResult,
+  LogSource,
+  LogSourceConfig,
+  LogSourceProbeResult,
+  ParsedLogRecord,
+  RetainedWorkspaceManifest,
+  TimelineEvent,
+  WorkspaceManifest,
+  LogSourceType,
+} from "@ontomato/contracts/observe";
+import {
+  requireDomainId,
+  type AuthenticatedRequest,
+} from "../../../utils/request-identity";
+import { assistantEvidenceReader } from "./workspaces/assistant-source";
+import { parseTurnKey } from "../../../logging/log-context";
+import { HttpError } from "../../../utils/errors";
+import type {
+  BackendLogQueryParams,
+} from "./types";
+/**
+ * Observe API routes.
+ *
+ * Mounted at /api/observe in server.ts.
+ */
+
+import { Request, Response, NextFunction, Router } from "express";
+import { createLogger } from "../../../logging/logger";
+
+import { getLogSourceConfig, setLogSourceConfig } from "./config";
+import { listLogSources, probeLogSource } from "./log-sources/manager";
+import {
+  queryAppLogs,
+  queryBackendLogs,
+  getErrorSummary,
+} from "./query";
+import { buildTurnWorkspace } from "./workspaces/builder";
+import {
+  listWorkspaces,
+  loadManifest,
+  deleteWorkspace,
+} from "./workspaces/store";
+import {
+  getFileTree,
+  readWorkspaceFile,
+  readWorkspaceFilePreview,
+  createWorkspaceZip,
+} from "./workspaces/artifact-file";
+import { refreshLiveLogSources } from "./live-logs";
+import {
+  clearArtifactRetentionBestEffort,
+  getArtifactRetentionSnapshot,
+} from "./artifact-retention/store";
+import { hasArtifactRetention } from "./artifact-retention/types";
+import { WORKSPACE_DIRS } from "./workspaces/store";
+import { tApp } from "../../../i18n";
+
+const router: ReturnType<typeof Router> = Router();
+const logger = createLogger("observe:routes");
+
+async function verifyTurnAccess(req: Request, turnKey: string): Promise<void> {
+  const turn = parseTurnKey(turnKey);
+  if (!turn) throw new HttpError(400, "Invalid turnKey");
+  const identity = req as AuthenticatedRequest;
+  const domainId = requireDomainId(identity);
+  const manifest = loadManifest(turnKey);
+  if (manifest) {
+    if (manifest.domainId !== domainId)
+      throw new HttpError(403, "Workspace access denied");
+    if (req.method !== "POST") return;
+  }
+  await assistantEvidenceReader().verifyDomain(turn.threadId, domainId);
+}
+
+function verifyTurnRequest(req: Request, _res: Response, next: NextFunction): void {
+  const turnKeys = [req.params.turnKey, req.query.turnKey, req.body?.turnKey]
+    .filter(key => key !== undefined);
+  void Promise.all(turnKeys.map(key => verifyTurnAccess(req, String(key))))
+    .then(() => next(), next);
+}
+
+function admit(operation: WorkbenchManagementOperation | ((req: Request) => WorkbenchManagementOperation)) {
+  return [requireManagement(operation), verifyTurnRequest];
+}
+
+const readLogs = admit(workbenchManagement.opsLogsRead);
+const readLogSources = admit(workbenchManagement.opsLogSourcesRead);
+const readTurn = admit(workbenchManagement.opsTurnEvidenceRead);
+
+
+/* ================================================================== */
+/*  Log Sources                                                       */
+/* ================================================================== */
+
+/**
+ * GET /log-sources - List all log sources with availability status.
+ */
+router.get(
+  "/log-sources",
+  ...readLogSources,
+  (_req: Request, res: Response<HttpResponse<LogSource[]>>) => {
+    try {
+      const sources = listLogSources();
+      res.json({ success: true, data: sources });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      logger.error("Failed to list log sources", { error: msg });
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /log-source-config - Get current log source configuration.
+ */
+router.get(
+  "/log-source-config",
+  ...readLogSources,
+  (_req: Request, res: Response<HttpResponse<LogSourceConfig>>) => {
+    try {
+      const config = getLogSourceConfig();
+      res.json({ success: true, data: config });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * PUT /log-source-config - Save log source configuration (runtime override).
+ */
+router.put(
+  "/log-source-config",
+  ...admit(workbenchManagement.opsLogSourcesChange),
+  (req: Request, res: Response<HttpResponse<LogSourceConfig>>) => {
+    try {
+      const body = req.body as Partial<LogSourceConfig>;
+
+      const config: LogSourceConfig = {
+        backendNodes: Array.isArray(body.backendNodes)
+          ? body.backendNodes
+              .map((item) => ({
+                nodeId: String(
+                  (item as { nodeId?: unknown }).nodeId || "",
+                ).trim(),
+                baseUrl: String(
+                  (item as { baseUrl?: unknown }).baseUrl || "",
+                ).trim(),
+              }))
+              .filter((item) => item.nodeId && item.baseUrl)
+          : [],
+      };
+
+      setLogSourceConfig(config);
+      refreshLiveLogSources();
+      logger.info("Log source config updated", {
+        backendNodeCount: config.backendNodes.length,
+      });
+
+      res.json({ success: true, data: config });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * POST /log-sources/probe - Test connectivity of a specific log source.
+ *
+ * Body: { sourceType: "data-agent-app" | "ontomato-app" | "agent-runtime" | "backend-node-api" }
+ */
+router.post(
+  "/log-sources/probe",
+  ...admit(workbenchManagement.opsLogSourcesProbe),
+  async (req: Request, res: Response<HttpResponse<LogSourceProbeResult>>) => {
+    try {
+      const { sourceType } = req.body as { sourceType?: LogSourceType };
+
+      if (!sourceType) {
+        res
+          .status(400)
+          .json({ success: false, error: "sourceType is required" });
+        return;
+      }
+
+      const result = await probeLogSource(sourceType, {
+        token: (req as AuthenticatedRequest).token,
+      });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      logger.error("Probe failed", { error: msg });
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/* ================================================================== */
+/*  Parse & Errors                                                    */
+/* ================================================================== */
+
+/**
+ * POST /parse - Trigger parsing by time range.
+ *
+ * Body: { startTime?: string, endTime?: string }
+ */
+router.post(
+  "/parse",
+  ...readLogs,
+  async (req: Request, res: Response<HttpResponse<LogParseResult>>) => {
+    try {
+      const { startTime, endTime } = req.body as {
+        startTime?: string;
+        endTime?: string;
+      };
+
+      if (!startTime) {
+        res.status(400).json({
+          success: false,
+          error: "startTime is required",
+        });
+        return;
+      }
+
+      // Logs are environment-level evidence and their content is not filtered by domain; callers must still carry a business domain.
+      requireDomainId(req as AuthenticatedRequest);
+      const appLogs = await queryAppLogs({ startTime, endTime });
+      res.json({
+        success: true,
+        data: { appLogCount: appLogs.length, llmLogCount: 0 },
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      logger.error("Parse failed", { error: msg });
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /errors - Error summary across all log sources.
+ */
+router.get(
+  "/errors",
+  ...readLogs,
+  async (req: Request, res: Response<HttpResponse<ErrorSummary>>) => {
+    try {
+      const turnKey = req.query.turnKey as string | undefined;
+      const startTime = req.query.startTime as string | undefined;
+      const endTime = req.query.endTime as string | undefined;
+      const limit = req.query.limit
+        ? parseInt(req.query.limit as string, 10)
+        : undefined;
+
+      // Logs are environment-level evidence and their content is not filtered by domain; callers must still carry a business domain.
+      requireDomainId(req as AuthenticatedRequest);
+      const summary = await getErrorSummary(
+        {
+          turnKey,
+          startTime,
+          endTime,
+          limit,
+        },
+        { token: (req as AuthenticatedRequest).token },
+      );
+      res.json({ success: true, data: summary });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/* ================================================================== */
+/*  Turns                                                             */
+/* ================================================================== */
+
+/**
+ * POST /turns - Create or on-demand build a Turn workspace.
+ *
+ * Body: { turnKey: string, force?: boolean }
+ */
+router.post(
+  "/turns",
+  ...admit(req => {
+    const force: unknown = req.body?.force;
+    if (force !== undefined && typeof force !== "boolean")
+      throw new HttpError(400, "force must be a boolean", "INVALID_REQUEST");
+    return force ? workbenchManagement.opsTurnEvidenceRefresh : workbenchManagement.opsTurnEvidenceBuild;
+  }),
+  async (req: Request, res: Response<HttpResponse<WorkspaceManifest>>) => {
+    try {
+      const { turnKey, force } = req.body as {
+        turnKey?: string;
+        force?: boolean;
+      };
+
+      if (!turnKey) {
+        res.status(400).json({ success: false, error: "turnKey is required" });
+        return;
+      }
+
+      const sourceTurn = parseTurnKey(turnKey);
+      if (!sourceTurn) throw new Error("Invalid turnKey");
+      const domainId = requireDomainId(req as AuthenticatedRequest);
+      await assistantEvidenceReader().verifyDomain(sourceTurn.threadId, domainId);
+      const saved = loadManifest(turnKey);
+      if (saved && saved.domainId !== domainId) throw new Error("Turn not found");
+      if (force) {
+        deleteWorkspace(turnKey);
+      } else {
+        const existing = loadManifest(turnKey);
+        if (existing) {
+          res.json({ success: true, data: existing });
+          return;
+        }
+      }
+
+      const manifest = await buildTurnWorkspace({
+        turnKey,
+        domainId: requireDomainId(req as AuthenticatedRequest),
+        token: (req as AuthenticatedRequest).token,
+        apiKey: (req as AuthenticatedRequest).apiKey,
+        userId: (req as AuthenticatedRequest).userId,
+      });
+      res.status(201).json({ success: true, data: manifest });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      logger.error("Failed to create turn workspace", { error: msg });
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns - List all Turn workspaces.
+ */
+router.get(
+  "/turns",
+  ...readTurn,
+  async (
+    req: Request,
+    res: Response<HttpResponse<RetainedWorkspaceManifest[]>>,
+  ) => {
+    try {
+      const keptKeys = await getArtifactRetentionSnapshot();
+      const domainId = requireDomainId(req as AuthenticatedRequest);
+      const turns = listWorkspaces()
+        .filter((manifest) => manifest.domainId === domainId)
+        .filter((manifest) => manifest.turnKey)
+        .map((manifest) => ({
+          ...manifest,
+          kept: hasArtifactRetention(
+            keptKeys,
+            "turn-workspace",
+            manifest.turnKey || manifest.workspaceId,
+          ),
+        }));
+      res.json({ success: true, data: turns });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns/:turnKey - Get stored Turn manifest only.
+ */
+router.get(
+  "/turns/:turnKey",
+  ...readTurn,
+  async (
+    req: Request,
+    res: Response<HttpResponse<RetainedWorkspaceManifest>>,
+  ) => {
+    try {
+      const manifest = loadManifest(req.params.turnKey);
+
+      if (!manifest) {
+        res
+          .status(404)
+          .json({ success: false, error: "Turn workspace not found" });
+        return;
+      }
+
+      const keptKeys = await getArtifactRetentionSnapshot();
+      res.json({
+        success: true,
+        data: {
+          ...manifest,
+          kept: hasArtifactRetention(
+            keptKeys,
+            "turn-workspace",
+            req.params.turnKey,
+          ),
+        },
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * DELETE /turns/:turnKey - Delete a Turn workspace.
+ */
+router.delete(
+  "/turns/:turnKey",
+  ...admit(workbenchManagement.opsTurnEvidenceDelete),
+  async (req: Request, res: Response<HttpAcknowledgement>) => {
+    try {
+      const deleted = deleteWorkspace(req.params.turnKey);
+      if (!deleted) {
+        res
+          .status(404)
+          .json({ success: false, error: "Turn workspace not found" });
+        return;
+      }
+      await clearArtifactRetentionBestEffort(
+        "turn-workspace",
+        req.params.turnKey,
+      );
+      res.json({ success: true });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns/:turnKey/tree - File tree of Turn workspace.
+ */
+router.get(
+  "/turns/:turnKey/tree",
+  ...readTurn,
+  (req: Request, res: Response<HttpResponse<ArtifactFileTreeNode>>) => {
+    try {
+      const tree = getFileTree(req.params.turnKey);
+      if (!tree) {
+        res
+          .status(404)
+          .json({ success: false, error: "Turn workspace not found" });
+        return;
+      }
+      res.json({ success: true, data: tree });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns/:turnKey/files/* - Preview a file from Turn workspace.
+ */
+router.get(
+  "/turns/:turnKey/files/*",
+  ...readTurn,
+  async (req: Request, res: Response<HttpResponse<ArtifactFilePreview>>) => {
+    try {
+      const turnKey = req.params.turnKey;
+      const relativePath = req.params[0] || "";
+
+      if (!relativePath) {
+        res
+          .status(400)
+          .json({ success: false, error: "File path is required" });
+        return;
+      }
+
+      const preview = await readWorkspaceFilePreview(turnKey, relativePath);
+      if (preview === null) {
+        res.status(404).json({ success: false, error: "File not found" });
+        return;
+      }
+      res.json({ success: true, data: preview });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns/:turnKey/download - Download Turn workspace as zip.
+ */
+router.get("/turns/:turnKey/download", ...readTurn, (req: Request, res: Response) => {
+  try {
+    const turnKey = req.params.turnKey;
+    const zipBuffer = createWorkspaceZip(turnKey);
+
+    if (!zipBuffer) {
+      res
+        .status(404)
+        .json({ success: false, error: "Turn workspace not found" });
+      return;
+    }
+
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="turn-${turnKey}.zip"`,
+    );
+    res.send(zipBuffer);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ success: false, error: msg });
+  }
+});
+
+/**
+ * GET /turns/:turnKey/timeline - Get Turn timeline.
+ */
+router.get(
+  "/turns/:turnKey/timeline",
+  ...readTurn,
+  (req: Request, res: Response<HttpResponse<TimelineEvent[]>>) => {
+    try {
+      const stored = readWorkspaceFile(
+        req.params.turnKey,
+        `${WORKSPACE_DIRS.DIAGNOSTICS}/timeline.json`,
+      );
+      if (!stored) {
+        res
+          .status(404)
+          .json({ success: false, error: "Stored timeline not found" });
+        return;
+      }
+
+      res.json({ success: true, data: JSON.parse(stored) });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/**
+ * GET /turns/:turnKey/flowchart - Get Turn flowchart.
+ */
+router.get(
+  "/turns/:turnKey/flowchart",
+  ...readTurn,
+  (req: Request, res: Response<HttpResponse<Flowchart>>) => {
+    try {
+      const stored = readWorkspaceFile(
+        req.params.turnKey,
+        `${WORKSPACE_DIRS.DIAGNOSTICS}/flowchart.json`,
+      );
+      if (!stored) {
+        res
+          .status(404)
+          .json({ success: false, error: "Stored flowchart not found" });
+        return;
+      }
+
+      res.json({ success: true, data: JSON.parse(stored) });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+/* ================================================================== */
+/*  Log Queries                                                       */
+/* ================================================================== */
+
+/**
+ * GET /backend-logs - Query backend logs through turnKey -> query run -> sessions -> node windows.
+ */
+router.get(
+  "/backend-logs",
+  ...readLogs,
+  async (req: Request, res: Response<HttpResponse<ParsedLogRecord[]>>) => {
+    try {
+      // Backend logs are environment-level evidence and their content is not filtered by domain; callers must still carry a business domain.
+      requireDomainId(req as AuthenticatedRequest);
+      const params: BackendLogQueryParams = {
+        turnKey: req.query.turnKey as string | undefined,
+        keyword: req.query.keyword as string | undefined,
+        limit: req.query.limit
+          ? parseInt(req.query.limit as string, 10)
+          : undefined,
+        offset: req.query.offset
+          ? parseInt(req.query.offset as string, 10)
+          : undefined,
+      };
+
+      if (!params.turnKey) {
+        res.status(400).json({ success: false, error: "turnKey is required" });
+        return;
+      }
+
+      const logs = await queryBackendLogs(params, {
+        token: (req as AuthenticatedRequest).token,
+      });
+      res.json({ success: true, data: logs });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      res.status(500).json({ success: false, error: msg });
+    }
+  },
+);
+
+export default router;
