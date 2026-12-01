@@ -1,9 +1,10 @@
 OntoPlato
 Copyright 2026 OntoPlato
 
-Prior versions of the Ontomato core released before 2026-12-01 were published
-under the Apache License, Version 2.0, and remain available in the archived
-Ontomato repository (https://github.com/ontomato-ai/Ontomato).
+The core portion (`ontomato/`) was previously developed and published under the
+Apache License, Version 2.0 in the Ontomato repository
+(https://github.com/ontomato-ai/Ontomato); versions published there remain
+available under that license.
 
 This repository includes the following third-party files:
 
