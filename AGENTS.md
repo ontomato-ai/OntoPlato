@@ -12,6 +12,13 @@ This repository is the unified OntoPlato monorepo.
 | `docs/` | Bilingual documentation for operators, developers, and AI agents. |
 | `Makefile` | Thin root forwarding Makefile delegating image build targets (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`. |
 | `.github/` & `scripts/` | Public GitHub Actions workflows, GHCR image build/smoke/publish script (`scripts/registry.sh`), and workflow safety tests. |
+| `CONTRIBUTING.md` & `SECURITY.md` | Contribution guidelines (including test writing rules and contributor license terms) and private security disclosure policy. |
+
+## Engineering Conventions
+
+- Write commit messages (`type: description`) and new or changed source-code comments in English.
+- Follow the testing principles in [`CONTRIBUTING.md`](CONTRIBUTING.md#tests); do not run unfiltered database/model Java tests locally.
+- Spring's Jackson converter binds nested JSON request objects/arrays as `Map` and `List` (never fastjson `JSONObject`/`JSONArray`); HTTP boundary tests must exercise the real message converter.
 
 ## Common Local Commands
 

@@ -92,4 +92,4 @@ To build container images locally from the repository root, run `make build` (or
 
 ## License
 
-The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. Prior versions of the Ontomato core released before 2026-12-01 were published under the standard Apache License 2.0 and remain available in the archived [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) repository.
+The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The core portion (`ontomato/`) was previously developed and published under the Apache License 2.0 in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato); versions published there remain available under that license.

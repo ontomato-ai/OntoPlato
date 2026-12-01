@@ -92,4 +92,4 @@ pnpm test
 
 ## 开源协议
 
-本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。2026-12-01 之前发布的 Ontomato 核心版本曾按标准 Apache License 2.0 协议发布，保留在归档的 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库中。
+本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。核心部分（`ontomato/`）此前在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库按 Apache License 2.0 开发和发布，在那里发布过的版本仍按该协议提供。
