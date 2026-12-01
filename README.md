@@ -2,12 +2,54 @@
 
 OntoPlato is an open-source ontology platform distribution built on top of [Ontomato](https://github.com/ontomato-ai/Ontomato). It extends the Ontomato core with multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity & roster plugins, enterprise data adapters, workflow execution (Praxis), and the OntoPlato workbench distribution.
 
+## Quick Start
+
+Requires **Docker 26+** (with Docker Compose v2), **Python 3.8+**, and `openssl`.
+
+```bash
+git clone https://github.com/ontomato-ai/OntoPlato.git
+cd OntoPlato/deploy
+cp .env.example .env
+cat >> .env <<EOF
+ARCH=arm64
+ONTOMATO_VERSION=5.0.0-preview
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=<your-initial-super-admin-password>
+PUBLIC_HOST=<your-host-ip-or-domain>
+EOF
+python3 prepare-env.py .env
+docker compose pull
+python3 prepare-env.py .env --sandbox-preflight
+docker compose up -d --wait
+```
+
+- Set `ARCH` to `amd64` or `arm64` matching your server architecture.
+- Wait about **30 seconds** after `docker compose up -d --wait` completes before opening the browser (the gateway may briefly return `502` for ~10 seconds while the workbench finishes starting).
+- Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set above.
+
+### First-Time Setup
+
+A freshly installed instance starts empty:
+
+1. Sign in as `superAdmin` and create your first business domain together with its domain administrator (**Super Admin Console → Domains → Create Domain**).
+2. Sign out and sign in as the domain administrator. Under **System Settings → Models → Providers and Models**, add your model provider(s) and models, then select **both** the domain default chat model and embedding model under **Model Usage** (both must be selected to save; if your chat provider does not offer an embedding model, add a provider that does).
+3. Before running data queries, connect a data source and build an ontology. See [Configuration](docs/en/deployment/configuration.md#configure-a-running-domain), [Model and Data](docs/en/capabilities/model-and-data.md), and [Quick Start Guide](docs/en/quickstart.md) ([中文快速开始](docs/zh/quickstart.md)).
+
+### Optional Proprietary Database Drivers (Dameng / DB2 / Oracle)
+
+OntoPlato includes the adapters for **Dameng (DM)**, **IBM DB2**, and **Oracle**, but does **not** redistribute their proprietary JDBC driver JARs. To connect to one of these databases, obtain the official driver JAR (`DmJdbcDriver18.jar`, `jcc.jar` / `db2jcc4.jar`, or `ojdbc8.jar` / `ojdbc11.jar`), place it into `deploy/backend_data/drivers/` (mounted at `/deploy/drivers/` inside the container), and restart the data engine:
+
+```bash
+docker compose restart datarag
+```
+
 ## Documentation
 
 Full bilingual documentation (oriented to both operators and AI agents) is maintained in [`docs/`](docs/README.md):
 
-- [简体中文文档](docs/zh/README.md) — [快速开始](docs/zh/quickstart.md) · [系统架构](docs/zh/architecture.md) · [安装部署](docs/zh/deployment/install.md) · [配置参考](docs/zh/deployment/configuration.md) · [运维与升级](docs/zh/deployment/operations.md)
-- [English Documentation](docs/en/README.md) — [Quick Start](docs/en/quickstart.md) · [Architecture](docs/en/architecture.md) · [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations & Upgrade](docs/en/deployment/operations.md)
+- [简体中文文档](docs/zh/README.md) — [快速开始](docs/zh/quickstart.md) · [系统架构](docs/zh/architecture.md) · [安装部署](docs/zh/deployment/install.md) · [配置参考](docs/zh/deployment/configuration.md) · [运维与更新](docs/zh/deployment/operations.md)
+- [English Documentation](docs/en/README.md) — [Quick Start](docs/en/quickstart.md) · [Architecture](docs/en/architecture.md) · [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md)
 
 ## Repository Layout
 
@@ -18,7 +60,7 @@ OntoPlato consumes the sibling [`../ontomato`](https://github.com/ontomato-ai/On
 - `packages/` — Platform identity, governance, identity plugin SDK, workbench extensions, brand tokens, Praxis execution engine, and additional data adapters (`db2`, `dm`, `m3`, `oracle`)
 - `plugins/` & `examples/` — Standard LDAP identity plugin and CAS plugin reference example
 - `agent-skills/` — Agent skill packages for modeling, querying, application building, permission management, and workflow operations
-- `deploy/` — Docker Compose definitions, environment templates, database init SQL, and plugin examples (see [`deploy/README.md`](deploy/README.md))
+- `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
 
 ## Local Build & Development
@@ -31,7 +73,7 @@ pnpm typecheck
 pnpm test
 ```
 
-Container images are published to GHCR under `ghcr.io/ontomato-ai/ontoplato-*` (configurable via `IMAGE_REGISTRY`). See [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) / [`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md) for build targets and deployment details.
+Container images are published to GHCR under `ghcr.io/ontomato-ai/ontoplato-*` (configurable via `IMAGE_REGISTRY`). See [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) / [`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md) for build details.
 
 ## License
 
