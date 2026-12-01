@@ -37,7 +37,8 @@ require_arch() {
 publish_version() {
   if [ "${GITHUB_REF_TYPE:-}" = tag ]; then echo "${GITHUB_REF_NAME#v}"
   elif [ "${GITHUB_REF_NAME:-}" = develop ]; then echo edge
-  else echo "only develop and v* tags publish" >&2; return 1
+  elif [[ "${GITHUB_REF_NAME:-}" == ci/* ]]; then echo ""  # rehearsal: build tags only
+  else echo "only develop, ci/** and v* tags publish" >&2; return 1
   fi
 }
 
@@ -151,7 +152,8 @@ index() {
     # annotations; source and licenses come from each image's labels (license layer).
     "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
-  moving=("$version")
+  moving=()
+  [ -z "$version" ] || moving+=("$version")
   if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
     moving+=(latest)
     # A numbered prerelease (v5.0.0-preview.1) also moves its unnumbered alias (5.0.0-preview):
@@ -160,10 +162,11 @@ index() {
   fi
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue
-    for tag in "${moving[@]}"; do
+    for tag in ${moving[@]+"${moving[@]}"}; do
       "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$tag" "$REGISTRY/$image:$build"
     done
-    echo "CI_PUBLISH_RESULT=published image=$image tags=$(IFS=,; echo "${moving[*]}"),$build"
+    if [ "${#moving[@]}" -eq 0 ]; then echo "CI_PUBLISH_RESULT=rehearsed image=$image tags=$build"
+    else echo "CI_PUBLISH_RESULT=published image=$image tags=$(IFS=,; echo "${moving[*]}"),$build"; fi
   done < "$builds"
 }
 

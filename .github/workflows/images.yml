@@ -2,7 +2,9 @@ name: Images
 
 # develop pushes publish the edge images; v* tags publish <version> and latest
 # (a numbered prerelease such as v5.0.0-preview.1 also moves 5.0.0-preview).
-# ci/** branch pushes build and smoke-test both architectures without publishing.
+# ci/** branch pushes build, smoke-test and rehearse the publish: they push the per-build
+# tags (which contain "-", so mirrors skipping "*-*" ignore them) and assemble the
+# multi-architecture <build> tag, but never move edge, latest or a version.
 # One checkout: the platform builds in platform/ on top of the core in ontomato/.
 # Steps live in scripts/registry.sh; this file only decides when and where they run.
 #
@@ -95,7 +97,7 @@ jobs:
 
       - name: Push the images of this architecture
         id: push
-        if: github.ref == 'refs/heads/develop' || github.ref_type == 'tag'
+        if: github.ref == 'refs/heads/develop' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           builds=$(bash scripts/registry.sh push "$ARCH")
@@ -108,7 +110,7 @@ jobs:
 
   index:
     needs: [checks, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || github.ref_type == 'tag') && (github.ref_type == 'tag' || needs.checks.result == 'success') }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')) && (github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/') || needs.checks.result == 'success') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
