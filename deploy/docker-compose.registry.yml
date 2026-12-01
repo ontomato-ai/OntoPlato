@@ -9,8 +9,5 @@ services:
   praxis:
     profiles: [praxis]
     image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
-  identity-plugin-ldap:
-    profiles: [identity-plugin-ldap]
-    image: ${IDENTITY_PLUGIN_LDAP_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-identity-plugin-ldap:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
   gateway:
     image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}

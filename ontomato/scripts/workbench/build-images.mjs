@@ -1,6 +1,6 @@
 // Host builder for the workbench final image.
 // The app entry owns only its product name, sources and workspace selection.
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -38,8 +38,10 @@ function baseBuild(arch) {
 }
 
 function copyLicenses(app, context) {
-  for (const name of ["LICENSE", "NOTICE"])
-    cpSync(join(app.publicRoot, name), join(context, name));
+  for (const name of ["LICENSE", "NOTICE"]) {
+    const local = join(app.publicRoot, name);
+    cpSync(existsSync(local) ? local : join(app.publicRoot, "..", name), join(context, name));
+  }
 }
 
 async function copyTools(app, context) {

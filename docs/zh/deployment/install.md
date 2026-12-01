@@ -66,8 +66,8 @@ docker compose up -d --wait
 
 需要以下扩展能力时，在 `.env` 中开启对应配置后重新执行 `docker compose pull` 与 `docker compose up -d`：
 
-- **流程执行面（`praxis`）与标准 LDAP 身份插件（`identity-plugin-ldap`）**：在 `.env` 中通过 `COMPOSE_PROFILES` 开启对应 profile（例如 `COMPOSE_PROFILES=praxis`），并按[配置示例](../../../deploy/.env.example)补齐对应环境变量。注意：预览版暂未公开 `identity-plugin-ldap` 预构建镜像，如需使用标准 LDAP 插件请按[构建与发布](build-and-release.md)自行从源码构建镜像。
-- **自定义统一认证与目录同步插件**：参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件开发与部署手册](../identity-plugins/fde-guide.md)。
+- **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，并按[配置示例](../../../deploy/.env.example)补齐对应环境变量。
+- **自定义统一认证与目录同步插件**：平台支持通过 HTTP 契约接入外部身份插件，官方身份插件目前不随开源版提供；接入方式参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件契约](../identity-plugins/contract-v1.md)。
 - **可选自动更新（仅建议开发/测试环境）**：参考[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)与[更新部署](operations.md#update-deployment)。
 - **达梦、IBM DB2、Oracle 数据库驱动**：公开镜像不内置这三种数据库的专有 JDBC 驱动；如需连接，请自行将对应官方驱动 JAR 放入 `deploy/backend_data/drivers/`（容器内 `/deploy/drivers/`）并执行 `docker compose restart datarag`，详见[配置运行中的域](configuration.md#configure-a-running-domain)。
 

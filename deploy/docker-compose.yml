@@ -199,41 +199,6 @@ services:
     networks:
       - data-agent-network
 
-  identity-plugin-ldap:
-    profiles: [identity-plugin-ldap]
-    image: ${IDENTITY_PLUGIN_LDAP_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-identity-plugin-ldap:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
-    platform: linux/${ARCH:?ARCH not set}
-    pull_policy: missing
-    restart: unless-stopped
-    expose:
-      - "8090"
-    environment:
-      PLUGIN_ID: ${LDAP_PLUGIN_ID:-standard-ldap}
-      PLUGIN_SHARED_SECRET: ${LDAP_PLUGIN_SHARED_SECRET:-}
-      LDAP_URL: ${LDAP_PLUGIN_URL:-}
-      LDAP_USER_DN: ${LDAP_PLUGIN_USER_DN:-}
-      LDAP_SEARCH_BASE: ${LDAP_PLUGIN_SEARCH_BASE:-}
-      LDAP_SEARCH_FILTER: ${LDAP_PLUGIN_SEARCH_FILTER:-}
-      LDAP_BIND_DN: ${LDAP_PLUGIN_BIND_DN:-}
-      LDAP_BIND_PASSWORD: ${LDAP_PLUGIN_BIND_PASSWORD:-}
-      LDAP_DISPLAY_NAME_ATTR: ${LDAP_PLUGIN_DISPLAY_NAME_ATTR:-cn}
-      LDAP_EMAIL_ATTR: ${LDAP_PLUGIN_EMAIL_ATTR:-mail}
-      LDAP_TIMEOUT_MS: ${LDAP_PLUGIN_TIMEOUT_MS:-5000}
-      LDAP_TLS_REJECT_UNAUTHORIZED: ${LDAP_PLUGIN_TLS_REJECT_UNAUTHORIZED:-true}
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    logging:
-      driver: json-file
-      options:
-        max-size: "50m"
-        max-file: "5"
-    networks:
-      - data-agent-network
-
   gateway:
     image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
     platform: linux/${ARCH:?ARCH not set}
