@@ -1,6 +1,7 @@
 name: Images
 
-# develop pushes publish the edge images; v* tags publish <version> and latest.
+# develop pushes publish the edge images; v* tags publish <version> and latest
+# (a numbered prerelease such as v5.0.0-preview.1 also moves 5.0.0-preview).
 # ci/** branch pushes build and smoke-test both architectures without publishing.
 # One checkout: the platform builds in platform/ on top of the core in ontomato/.
 # Steps live in scripts/registry.sh; this file only decides when and where they run.

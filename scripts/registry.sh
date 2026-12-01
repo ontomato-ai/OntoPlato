@@ -153,7 +153,12 @@ index() {
       -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
   moving=("$version")
-  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then moving+=(latest); fi
+  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+    moving+=(latest)
+    # A numbered prerelease (v5.0.0-preview.1) also moves its unnumbered alias (5.0.0-preview):
+    # git tags in this public repo never move, the image alias does.
+    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+-[A-Za-z]+)\.[0-9]+$ ]]; then moving+=("${BASH_REMATCH[1]}"); fi
+  fi
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue
     for tag in "${moving[@]}"; do
