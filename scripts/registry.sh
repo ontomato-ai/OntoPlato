@@ -147,10 +147,9 @@ index() {
     [ -n "$image" ] || continue
     sources=()
     for arch in "${ARCHES[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
-    "${RETRY[@]}" docker buildx imagetools create \
-      --annotation "index:org.opencontainers.image.source=$SOURCE_URL" \
-      --annotation "index:org.opencontainers.image.licenses=$LICENSE_ID" \
-      -t "$REGISTRY/$image:$build" "${sources[@]}"
+    # The per-architecture images are Docker manifests, so the list cannot carry OCI
+    # annotations; source and licenses come from each image's labels (license layer).
+    "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
   moving=("$version")
   if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
