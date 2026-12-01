@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="OntoPlato">
+        <title id="brand-title">OntoPlato，弧线智者横向品牌组合</title>
+        <defs>
+          <linearGradient id="brand-gradient" x1="32" y1="160" x2="224" y2="80" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#0869ed"/>
+            <stop offset=".55" stop-color="#0aaeb2"/>
+            <stop offset="1" stop-color="#28bd70"/>
+          </linearGradient>
+        </defs>
+        <g>
+          <g fill="none" stroke="url(#brand-gradient)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21.2675 107.3886 A110 110 0 0 1 101.3886 27.2675" stroke-width="9"/>
+        <path d="M154.6114 27.2675 A110 110 0 0 1 234.7325 107.3886" stroke-width="9"/>
+        <path d="M64 154 A24 24 0 0 1 64 106 A60 60 0 0 1 120 74 A40 40 0 0 0 152 58 A128 128 0 0 0 192 106 A24 24 0 0 1 192 154" stroke-width="14"/>
+        <path d="M68 150 A50 50 0 0 0 92 211" stroke-width="14"/>
+        <path d="M188 150 A50 50 0 0 1 164 211" stroke-width="14"/>
+        <path d="M117.6472 233.977 A40 40 0 1 1 166.637 184.9872" stroke-width="14"/>
+        <path d="M87 132 A17 17 0 0 1 117 132" stroke-width="10"/>
+        <path d="M139 132 A17 17 0 0 1 169 132" stroke-width="10"/>
+        <circle cx="18" cy="134" r="10" fill="url(#brand-gradient)" stroke="none"/>
+        <circle cx="128" cy="24" r="14" fill="url(#brand-gradient)" stroke="none"/>
+        <circle cx="238" cy="134" r="10" fill="url(#brand-gradient)" stroke="none"/>
+          </g>
+        </g>
+        
+      </svg>

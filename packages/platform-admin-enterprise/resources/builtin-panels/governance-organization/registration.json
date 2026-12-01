@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-organization",
+      "input": {
+        "name": "Organization",
+        "description": "Manage organization hierarchy, direct members, positions, role grants, inherited grants, and shared data scopes."
+      }
+    }
+  ]
+}

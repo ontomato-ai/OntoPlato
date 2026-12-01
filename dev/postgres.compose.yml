@@ -1,0 +1,33 @@
+# 本机开发用 PostgreSQL。只由产品根 `pnpm dev:up` 的整栈工具以显式 -p/-f 调用；账号密码仅本机示例。
+services:
+  gateway:
+    environment:
+      LEGACY_API_PREFIX: data-agent
+  postgres:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: data_agent
+      POSTGRES_USER: ${POSTGRES_USER:-data_agent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-data_agent}
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql
+      # 复用企业部署的 SQL：创建 datarag，只在空卷首次初始化时执行。
+      - ../deploy/initdb.sql:/docker-entrypoint-initdb.d/create-databases.sql:ro
+    labels:
+      dev.stack.root: "${DEV_STACK_ROOT:?DEV_STACK_ROOT not set}"
+      dev.stack.product: "${DEV_STACK_PRODUCT:?DEV_STACK_PRODUCT not set}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-data_agent} -d data_agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+    labels:
+      dev.stack.root: "${DEV_STACK_ROOT:?DEV_STACK_ROOT not set}"
+      dev.stack.product: "${DEV_STACK_PRODUCT:?DEV_STACK_PRODUCT not set}"

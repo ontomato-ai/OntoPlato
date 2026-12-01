@@ -1,0 +1,9 @@
+OntoPlato
+Copyright 2026 OntoPlato
+
+This product is built upon the open-source Ontomato core repository
+(https://github.com/ontomato-ai/Ontomato), which is licensed under the
+Apache License, Version 2.0.
+
+Third-party runtime and library licenses bundled into built container images
+are collected in `/licenses/THIRD_PARTY_NOTICES.txt` during image assembly.

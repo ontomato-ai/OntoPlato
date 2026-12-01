@@ -1,0 +1,25 @@
+{
+  "id": "data-governance",
+  "kind": "link",
+  "rail": "apps",
+  "category": "build",
+  "sort": 40,
+  "entry": {
+    "path": "/__external/data-governance",
+    "renderer": "data-governance",
+    "entryKey": "main"
+  },
+  "scheduleAdapter": null,
+  "declaration": {
+    "names": {
+      "en": "Data Governance",
+      "zh-CN": "数据治理平台"
+    },
+    "descriptions": {
+      "en": "Manage data assets and standards in the external governance platform",
+      "zh-CN": "在外部治理平台管理数据资产与标准"
+    },
+    "icon": "governance",
+    "groups": []
+  }
+}

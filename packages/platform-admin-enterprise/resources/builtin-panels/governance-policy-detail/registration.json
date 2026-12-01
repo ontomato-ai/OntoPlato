@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-policy-detail",
+      "input": {
+        "name": "Permission policy detail",
+        "description": "Inspect and edit one permission policy: management operations by owner with view and change columns, business data row and field rules, or entry-and-object grants in three tabs (entries, product-layer objects, capability-layer objects)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "entry": {
+    "path": "/applications/app-data-agent-workbench/workbench",
+    "renderer": "panels"
+  },
+  "declaration": {
+    "names": {
+      "zh-CN": "DataAgent",
+      "en": "DataAgent"
+    },
+    "descriptions": {
+      "zh-CN": "智能数据分析平台",
+      "en": "Intelligent Data Analysis Platform"
+    },
+    "icon": "app-window",
+    "groups": []
+  },
+  "framePanelId": "data-agent-frame",
+  "panelUses": [
+    {
+      "id": "data-agent-workbench-use",
+      "pageKey": "app-data-agent-workbench-main",
+      "panelId": "data-agent-workbench",
+      "path": "/applications/app-data-agent-workbench/workbench",
+      "names": {
+        "zh-CN": "DataAgent",
+        "en": "DataAgent"
+      },
+      "pageComposer": "none"
+    },
+    {
+      "id": "data-agent-agents-use",
+      "pageKey": "app-data-agent-workbench-agents",
+      "panelId": "builtin-product-agent-settings",
+      "path": "/applications/app-data-agent-workbench/agents",
+      "names": {
+        "zh-CN": "智能体设置",
+        "en": "Agent settings"
+      },
+      "pageComposer": "none"
+    },
+    {
+      "id": "data-agent-dashboards-use",
+      "pageKey": "app-data-agent-workbench-dashboards",
+      "panelId": "builtin-product-dashboards",
+      "path": "/applications/app-data-agent-workbench/dashboards",
+      "names": {
+        "zh-CN": "仪表盘",
+        "en": "Dashboards"
+      },
+      "pageComposer": "none"
+    }
+  ],
+  "initialOpenEntryIds": [
+    "data-agent-workbench-use",
+    "data-agent-agents-use",
+    "data-agent-dashboards-use"
+  ],
+  "theme": {
+    "light": {
+      "--sdk-color-primary": "#781cff",
+      "--brand-link": "#781cff"
+    },
+    "dark": {
+      "--sdk-color-primary": "#a377ff",
+      "--brand-link": "#a377ff"
+    }
+  }
+}

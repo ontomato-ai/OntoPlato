@@ -1,0 +1,12 @@
+<原始问题>
+{{question}}
+</原始问题>
+<判定要求>
+{{judgment}}
+</判定要求>
+{{expectedAnswerBlock}}
+<自动测试结果快照>
+{{finalAnswerSnapshot}}
+</自动测试结果快照>
+{{expectedLogicBlock}}
+{{actualLogicBlock}}

@@ -1,0 +1,36 @@
+{
+  "groups": [
+    {
+      "key": "identity",
+      "names": {
+        "en": "Identity",
+        "zh-CN": "身份管理",
+        "zh-TW": "身分管理",
+        "ja": "ID 管理",
+        "ar": "إدارة الهوية",
+        "fr": "Identités",
+        "de": "Identitäten",
+        "it": "Identità"
+      },
+      "sort": 2
+    }
+  ],
+  "names": {
+    "zh-CN": "权限管理",
+    "en": "Permissions",
+    "ja": "権限管理",
+    "ar": "الأذونات",
+    "zh-TW": "權限管理",
+    "fr": "Autorisations",
+    "de": "Berechtigungen",
+    "it": "Autorizzazioni"
+  },
+  "descriptions": {
+    "ja": "メンバー、ロール、権限ポリシーと組織",
+    "ar": "الأعضاء والأدوار وسياسات الأذونات والمؤسسة",
+    "zh-TW": "成員、角色、權限策略與組織架構",
+    "fr": "Membres, rôles, politiques d’autorisation et organisation",
+    "de": "Mitglieder, Rollen, Berechtigungsrichtlinien und Organisation",
+    "it": "Membri, ruoli, criteri di autorizzazione e organizzazione"
+  }
+}

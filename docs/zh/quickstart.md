@@ -1,0 +1,40 @@
+# 快速入门
+
+手里已经有一套运行中的 OntoPlato 实例，想确认 Agent 能连上平台、读到本体结构并查出业务数据时，按本页跑通一次只读验证。
+
+<a name="before-you-start"></a>
+
+## 准备技能包与访问凭据
+
+1. **找部署或实施人员确认三件事**：带部署路径前缀的网关访问地址、要访问的目标域（域里需已配好本体和数据源），以及当前 OntoPlato 版本配对的 Ontomato 标签或提交号。如果还没有实例，先按[安装](deployment/install.md)部署一套。
+2. **获取配对版本的技能包**：打开 [Ontomato 仓库的 Ontology Query 技能目录](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontology-query/SKILL.md)，切到与当前实例配对的版本标签或提交，在仓库根目录点 **Code → Download ZIP** 下载，或直接检出对应版本的源码。把整个 `agent-skills/ontology-query/` 目录完整留下来（不要只拷单个脚本），将其绝对路径设为环境变量 `ONTOLOGY_QUERY_SKILL_DIR`。本机需要 Node.js 18 或更高版本，下面的命令都在 Agent 的工作区根目录执行。
+3. **准备目标域凭据和网关地址**：请目标域的域管理员打开 **权限管理 → 成员**，找一个对目标类和字段有读取权限的成员。如果该成员还没有 API Key，点进成员详情，在 **更多 → 生成 API 密钥** 里签发一个，把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（注意：安装时填的 `--public-host` 只是浏览器访问的 IP 或域名，而 `ONTOMATO_URL` 须带完整协议和部署前缀）。需要绕过网关单独指定本体服务地址时，见 [Ontology Query 配置说明](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontology-query/SKILL.md#configuration)。
+
+<a name="discover-a-class-and-read-a-value"></a>
+
+## 查出对象类并读取样例值
+
+先列出当前身份在目标域里有权查询的对象类：
+
+```sh
+node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" classes
+```
+
+命令会返回一个 JSON 数组，每一项对应一个对象类。从中挑一个你想查的类，把它的 `name` 设为环境变量 `CLASS_NAME`，再查这个类的结构：
+
+```sh
+node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" schema "$CLASS_NAME"
+```
+
+返回结果包含 `classes`（类与属性定义）和 `relationships`（关系定义）。从该类的 `attrs` 列表里，看 `type` 挑一个当前账号有权读取的标量属性，把它的 `name` 设为环境变量 `FIELD_NAME`，读取最多 5 个不重复的样例值：
+
+```sh
+node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" distinct-values "$CLASS_NAME" "$FIELD_NAME" --limit 5
+```
+
+## 确认结果与排错
+
+- **正常结果**：三条命令的退出码都是 `0`。最后一步会返回 `values`（样例值列表，可以为空，说明在当前权限范围内暂无匹配记录）、`displayedCount`（返回条数）和 `truncation`（是否被截断）。对外交付结果时，要明确说明这是采样值，并保留响应里的截断标记，不要把样例当全量。
+- **报错排查**：先看命令的错误输出。连不上或认证失败，检查 `ONTOMATO_URL` 是否漏了部署前缀、凭据是否过期以及是否属于目标域；提示找不到类或字段，核对当前域是否选对、本体结构是否已配置好，以及所用成员有没有对应类和字段的读取权限。
+
+验证跑通后，要写条件查询、自然语言问数或复用已发布指标，继续看[查询与指标](capabilities/query-and-metrics.md)。

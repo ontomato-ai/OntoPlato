@@ -1,0 +1,46 @@
+# Ontomato 5.0 身份认证与花名册同步插件登记清单样例
+# 部署时复制到 ./backend_data/identity-plugins.yaml（datarag 容器内路径 /deploy/identity-plugins.yaml）。
+# 支持使用 ${ENV_VAR} 引用 .env 中的环境变量，避免在 YAML 明文保存密钥。
+
+contractVersion: v1
+
+plugins:
+  # 示例 1：随产品提供的标准 LDAP 账密插件（v1 最多启用 1 个 password 插件）
+  - id: standard-ldap
+    enabled: false
+    baseUrl: http://identity-plugin-ldap:8090
+    sharedSecret: "${LDAP_PLUGIN_SHARED_SECRET}"
+    order: 10
+    allowedCapabilities:
+      - password
+    timeoutsMs:
+      manifest: 3000
+      password: 5000
+      directory: 60000
+    authPolicy:
+      autoProvision: false
+      provisionDomainIds: []
+      provisionRoleNames: []
+      allowedDomains: []
+
+  # 示例 2：FDE 自建的外部 SSO / 花名册同步插件容器（通过 docker-compose.plugins.yml 挂入 data-agent-network）
+  - id: campus-cas
+    enabled: false
+    baseUrl: http://identity-plugin-cas:8091
+    sharedSecret: "${CAS_PLUGIN_SHARED_SECRET}"
+    order: 20
+    allowedCapabilities:
+      - redirect
+      - directory
+    timeoutsMs:
+      manifest: 3000
+      password: 5000
+      directory: 60000
+    authPolicy:
+      autoProvision: false
+      allowedDomains: []
+    directoryPolicy:
+      cron: "-"
+      targetDomainIds: []
+      allowGlobalAccountDelete: false
+      allowDomainMembershipRevoke: false

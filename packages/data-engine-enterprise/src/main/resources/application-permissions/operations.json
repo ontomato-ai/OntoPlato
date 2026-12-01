@@ -1,0 +1,30 @@
+{
+  "groups": [
+    {
+      "key": "operations",
+      "names": {
+        "en": "Capabilities",
+        "zh-CN": "能力"
+      },
+      "sort": 0
+    }
+  ],
+  "names": {
+    "zh-CN": "运维诊断",
+    "en": "Operations diagnosis",
+    "ja": "運用診断",
+    "ar": "تشخيص العمليات",
+    "zh-TW": "維運診斷",
+    "fr": "Diagnostic d'exploitation",
+    "de": "Betriebsdiagnose",
+    "it": "Diagnosi operativa"
+  },
+  "descriptions": {
+    "ja": "エージェントとサービスの障害を診断",
+    "ar": "تشخيص أعطال الوكلاء والخدمات",
+    "zh-TW": "診斷智能體與服務故障",
+    "fr": "Diagnostiquer les pannes des agents et des services",
+    "de": "Agenten- und Dienstfehler diagnostizieren",
+    "it": "Diagnostica i guasti di agenti e servizi"
+  }
+}

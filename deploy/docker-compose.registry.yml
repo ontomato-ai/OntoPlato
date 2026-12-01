@@ -1,0 +1,16 @@
+# Pull final images from the publication registry.
+services:
+  data-agent:
+    image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  datarag:
+    image: ${DATA_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  agent-runtime:
+    image: ${AGENT_RUNTIME_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-agent-runtime:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  praxis:
+    profiles: [praxis]
+    image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  identity-plugin-ldap:
+    profiles: [identity-plugin-ldap]
+    image: ${IDENTITY_PLUGIN_LDAP_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-identity-plugin-ldap:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  gateway:
+    image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}

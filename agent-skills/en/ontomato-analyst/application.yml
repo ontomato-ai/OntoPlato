@@ -1,0 +1,12 @@
+# Frontend deployment base URL, without an API path or browser route
+envUrl: http://host:3000
+# Login name; leave empty to call the API without logging in
+user:
+# Login password
+password:
+# Domain id when the account can access more than one domain
+domainId:
+
+# Optional separate service URLs (include proxy prefixes)
+# ontologyUrl: http://host:3000/api/data-query
+# workbenchUrl: http://host:3000

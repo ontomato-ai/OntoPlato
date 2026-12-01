@@ -1,0 +1,19 @@
+{
+  "groups": [],
+  "names": {
+    "ja": "パーソナルワークスペース",
+    "ar": "مساحة العمل الشخصية",
+    "zh-TW": "個人工作台",
+    "fr": "Espace personnel",
+    "de": "Persönlicher Arbeitsbereich",
+    "it": "Area di lavoro personale"
+  },
+  "descriptions": {
+    "ja": "よく使うアプリ、エージェント、マイダッシュボード",
+    "ar": "تطبيقاتك ووكلاؤك ولوحات معلوماتك",
+    "zh-TW": "常用應用、智能體與我的儀表板",
+    "fr": "Vos applications, agents et tableaux de bord",
+    "de": "Ihre Anwendungen, Agenten und Dashboards",
+    "it": "Le tue applicazioni, agenti e dashboard"
+  }
+}

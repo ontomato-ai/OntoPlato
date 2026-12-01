@@ -1,0 +1,26 @@
+{
+  "growth-rate-calc": {
+    "title": "同比环比计算",
+    "description": "计算时间序列数据的同比和环比增长率，帮助分析指标变化趋势。"
+  },
+  "admin-choropleth-map": {
+    "title": "省级设色图文件",
+    "description": "按中国省级行政区名称或代码制作可复用的填色图文件，边界由平台图表资源提供。"
+  },
+  "echarts": {
+    "title": "图表文件制作",
+    "description": "将查询结果制作成可复用的图表文件，可加入看板、对象视图和指标组件。"
+  },
+  "leaflet": {
+    "title": "点位图文件",
+    "description": "按 WGS-84 经纬度制作可复用的地图点位图文件，底图为平台内置的中国省界。"
+  },
+  "network-graph": {
+    "title": "关系网络图",
+    "description": "将实体及其关系绘制为可交互的网络图，支持分组、筛选和重点节点高亮。"
+  },
+  "quality-trace-graph": {
+    "title": "质量溯源图",
+    "description": "展示批次、工序与产品之间的溯源关系，突出风险批次、召回影响和证据缺口。"
+  }
+}

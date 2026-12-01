@@ -1,0 +1,53 @@
+{
+  "name": "@enterprise/workbench",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build:web": "vite build --config web/vite.config.ts",
+    "build:sdk": "node node_modules/@ontomato/apps-sdk/build.mjs web/src/sdk-edition.ts ../../dist/apps-sdk",
+    "typecheck:web": "vue-tsc --noEmit -p web/tsconfig.json",
+    "test:web": "vitest run --root web"
+  },
+  "dependencies": {
+    "@enterprise/brand-enterprise": "workspace:*",
+    "@enterprise/workbench-server": "workspace:*",
+    "@ontomato/workbench-server": "workspace:*",
+    "dotenv": "16.6.1",
+    "tsx": "4.21.0",
+    "@ontomato/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@enterprise/platform-admin-enterprise": "workspace:*",
+    "@enterprise/platform-auth-enterprise": "workspace:*",
+    "@enterprise/workbench-ui-enterprise": "workspace:*",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "@ontomato/apps-sdk": "workspace:*",
+    "@ontomato/design-tokens": "workspace:*",
+    "@ontomato/ontology-manager": "workspace:*",
+    "@ontomato/platform-admin": "workspace:*",
+    "@ontomato/platform-shell": "workspace:*",
+    "@ontomato/platform-web": "workspace:*",
+    "@ontomato/workbench-ui": "workspace:*",
+    "@types/express": "4.17.25",
+    "@types/node": "22.19.15",
+    "@vitejs/plugin-vue": "5.2.4",
+    "@vue/test-utils": "2.5.1",
+    "element-plus": "2.13.6",
+    "express": "4.22.1",
+    "pinia": "3.0.4",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vitest": "1.6.0",
+    "vue": "3.5.30",
+    "vue-i18n": "10.0.8",
+    "vue-router": "5.0.4",
+    "vue-tsc": "3.2.6"
+  }
+}

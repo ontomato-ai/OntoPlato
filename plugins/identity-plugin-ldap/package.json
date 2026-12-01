@@ -1,0 +1,21 @@
+{
+  "name": "@enterprise/identity-plugin-ldap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ontomato 5.0 standard LDAP/LDAPS password identity plugin built on @ontomato/identity-plugin-sdk.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@ontomato/identity-plugin-sdk": "workspace:*"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

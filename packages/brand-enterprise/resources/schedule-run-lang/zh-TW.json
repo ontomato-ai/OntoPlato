@@ -1,0 +1,33 @@
+{
+  "duration": {
+    "seconds": "{n} 秒",
+    "minutes": "{m} 分 {s} 秒",
+    "hours": "{h} 小時 {m} 分"
+  },
+  "runStatus": {
+    "running": "執行中",
+    "completed": "完成",
+    "workflowStarted": "已啟動流程",
+    "failed": "失敗",
+    "skipped": "已略過"
+  },
+  "runError": {
+    "credential_invalid": "背景憑證已失效",
+    "creator_unavailable": "建立者已停用或不在目前域中",
+    "permission_denied": "建立者缺少所需權限",
+    "target_unavailable": "執行目標已不可用",
+    "definition_changed": "執行目標已變更，需要檢查",
+    "application_unavailable": "該應用未安裝",
+    "dependency_unavailable": "所依賴的服務暫時不可用",
+    "start_failed": "無法啟動執行",
+    "run_failed": "執行發生錯誤而結束",
+    "cancelled": "執行已取消",
+    "interrupted": "執行已中斷，再次執行前請先檢查已完成的部分",
+    "autotest_busy": "上一批測試仍在執行中",
+    "prior_run_active": "此任務的上一次執行尚未結束",
+    "legacy_failure": "升級前已失敗"
+  },
+  "card": {
+    "viewResult": "檢視結果"
+  }
+}

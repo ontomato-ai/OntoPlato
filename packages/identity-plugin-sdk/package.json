@@ -1,0 +1,28 @@
+{
+  "name": "@ontomato/identity-plugin-sdk",
+  "version": "1.0.0",
+  "description": "Shared Node.js/TypeScript contract v1 SDK and self-test CLI for Ontomato 5.0 identity and directory plugins.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "bin": {
+    "ontomato-identity-plugin": "./bin/ontomato-identity-plugin.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

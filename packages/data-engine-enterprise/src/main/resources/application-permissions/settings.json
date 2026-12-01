@@ -1,0 +1,36 @@
+{
+  "groups": [
+    {
+      "key": "system",
+      "names": {
+        "en": "System Management",
+        "zh-CN": "系统管理",
+        "zh-TW": "系統管理",
+        "ja": "システム管理",
+        "ar": "إدارة النظام",
+        "fr": "Gestion du système",
+        "de": "Systemverwaltung",
+        "it": "Gestione del sistema"
+      },
+      "sort": 3
+    }
+  ],
+  "names": {
+    "zh-CN": "系统设置",
+    "en": "System settings",
+    "ja": "システム設定",
+    "ar": "إعدادات النظام",
+    "zh-TW": "系統設定",
+    "fr": "Paramètres système",
+    "de": "Systemeinstellungen",
+    "it": "Impostazioni di sistema"
+  },
+  "descriptions": {
+    "ja": "モデル、一般設定、接続、ログと監視",
+    "ar": "النماذج والإعدادات العامة والاتصالات والسجلات والمراقبة",
+    "zh-TW": "模型、一般設定、連線、日誌與監控",
+    "fr": "Modèles, paramètres généraux, connexions, journaux et supervision",
+    "de": "Modelle, allgemeine Einstellungen, Verbindungen, Protokolle und Überwachung",
+    "it": "Modelli, impostazioni generali, connessioni, log e monitoraggio"
+  }
+}

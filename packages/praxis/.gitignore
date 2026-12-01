@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.log
+
+# Credentials and per-domain grant secrets (the repository root also ignores .env).
+.env
+.env.local
+
+# Pre-change snapshots of the domain's ontomap and business config.
+backup/
+
+# Proposal artifacts produced by the ontology skill.
+proposals/

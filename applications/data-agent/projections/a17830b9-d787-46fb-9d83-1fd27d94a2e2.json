@@ -1,0 +1,51 @@
+{
+  "name": "DataAgent schedules",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "agentId": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:Trigger"
+    }
+  },
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Trigger"
+        }
+      },
+      "read": "catalogue",
+      "params": {
+        "scope": {
+          "literal": "agents"
+        },
+        "workspace": {
+          "literal": "agent"
+        },
+        "workspaceAgent": {
+          "input": "agentId"
+        }
+      }
+    }
+  },
+  "config": {
+    "layout": "list",
+    "showHeader": false,
+    "showFooter": false,
+    "showChevron": false,
+    "searchable": false,
+    "emptyText": "暂无定时任务",
+    "emptyHint": "",
+    "subtitleField": "frequency",
+    "statusField": "stateLabel"
+  }
+}

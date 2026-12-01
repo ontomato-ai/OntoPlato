@@ -1,0 +1,54 @@
+<div id="app" class="data-agent-app">
+  <aside class="data-agent-rail">
+    <header class="data-agent-brand">
+      <img class="data-agent-light" src="app-asset:assets/data-agent-logo.png" alt="" /><img class="data-agent-dark" src="app-asset:assets/data-agent-logo-dark.png" alt="" />
+      <div><strong>Data Agent</strong><small>智能数据分析平台</small></div>
+    </header>
+    <div class="data-agent-rail-body">
+      <h2>智能体</h2>
+      <projection slot="agents" @choose="selectAgent">
+        <template #item-leading="{ icon }"><span class="data-agent-avatar"><component :is="appIcon('bot')" :size="21" /></span></template>
+      </projection>
+    </div>
+    <footer class="data-agent-rail-footer">
+      <button type="button" :class="{ active: allTasks }" @click="showAll"><component :is="appIcon('clipboard-list')" :size="17" /><span>全部任务</span></button>
+      <button type="button" @click="openDashboards"><component :is="appIcon('dashboards')" :size="17" /><span>仪表盘</span><span class="data-agent-chevron">›</span></button>
+      <button type="button" @click="openAgents"><component :is="appIcon('settings')" :size="17" /><span>智能体设置</span></button>
+      <div class="data-agent-account"><i></i>{{ accountName }}</div>
+    </footer>
+  </aside>
+
+  <section class="data-agent-tasks">
+    <header class="data-agent-task-header">
+      <span class="data-agent-avatar"><component :is="appIcon(allTasks ? 'clipboard-list' : 'agents')" :size="24" /></span>
+      <div><h1>{{ allTasks ? '全部任务' : selectedName }}</h1><p>{{ allTasks ? '查看定时任务和已完成的会话' : '开始问数与分析，探索你的数据' }}</p></div>
+    </header>
+    <div class="data-agent-new"><button type="button" class="data-agent-primary" @click="newConversation"><component :is="appIcon('message-square')" :size="16" />新建会话</button></div>
+    <div class="data-agent-task-scroll">
+      <div class="data-agent-section-heading"><h2><i class="data-agent-dot scheduled"></i>定时任务</h2><button type="button" aria-label="新建定时任务" title="新建定时任务" @click="newSchedule"><component :is="appIcon('plus')" :size="18" /></button></div>
+      <projection slot="schedules" @choose="openSchedule"></projection>
+      <div v-if="!allTasks" class="data-agent-section-heading"><h2><i class="data-agent-dot"></i>历史会话</h2></div>
+      <div v-else class="data-agent-task-separator"></div>
+      <projection slot="tasks" @choose="openSession"></projection>
+    </div>
+  </section>
+
+  <main class="data-agent-content">
+    <template v-if="mode === 'schedule'">
+      <div class="data-agent-backbar"><button type="button" @click="backToChat"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14" /></svg>返回会话</button><h2>{{ scheduleTitle }}</h2></div>
+      <div class="data-agent-schedule"><projection slot="scheduleDetail"></projection></div>
+    </template>
+    <template v-else>
+      <div v-if="returnToSchedule" class="data-agent-backbar"><button type="button" @click="backToSchedule"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14" /></svg>返回定时任务</button></div>
+      <div class="data-agent-chat-layout" :class="{ 'has-preview': artifact }">
+        <section class="data-agent-chat-column">
+          <projection ref="chat" slot="chat" @run-complete="refreshTasks">
+            <template #header-actions="conversation"><button v-if="conversation.hasInitialInstruction" type="button" class="data-agent-text-button" @click="scheduleConversation(conversation)"><component :is="appIcon('schedule')" :size="15" />设为定时任务</button></template>
+            <template #welcome="{ agent: welcomeAgent }"><div class="data-agent-welcome"><video class="data-agent-light" src="app-asset:assets/robot-animation.webm" autoplay loop muted playsinline aria-hidden="true"></video><video class="data-agent-dark" src="app-asset:assets/robot-animation-dark.webm" autoplay loop muted playsinline aria-hidden="true"></video><h2>{{ welcomeAgent?.name || '你好，我是你的智能助手' }}</h2><p>有什么可以帮你？</p></div></template>
+          </projection>
+        </section>
+        <section v-if="artifact" class="data-agent-preview"><projection slot="preview"></projection></section>
+      </div>
+    </template>
+  </main>
+</div>

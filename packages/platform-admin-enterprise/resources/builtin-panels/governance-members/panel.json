@@ -1,0 +1,779 @@
+{
+  "manifest": {
+    "state": {
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "inspectPolicy": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "detailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "roleDetailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "checked": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "object",
+            "objectType": "platform:User"
+          }
+        }
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "addingMember": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "addAccount": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:User"
+        }
+      },
+      "addLoginCode": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "addRoles": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "object",
+            "objectType": "platform:Role"
+          }
+        }
+      },
+      "addRoleIds": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
+      "batchApiKeyDialog": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "batchApiKeyScope": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "batchApiKeyUserIds": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        }
+      },
+      "batchApiKeyRegenerate": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "assigningMember": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:User"
+        }
+      },
+      "assigningRoles": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      }
+    },
+    "members": {
+      "list": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000001",
+        "component": "ObjectList",
+        "type": "platform:User",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "search": "search",
+          "checked": "checked"
+        },
+        "operations": {
+          "resetPassword": {
+            "operation": "users.resetPassword",
+            "target": "row"
+          },
+          "generateApiKey": {
+            "operation": "users.generateApiKey",
+            "target": "row"
+          },
+          "regenerateApiKey": {
+            "operation": "users.regenerateApiKey",
+            "target": "row"
+          },
+          "revokeApiKey": {
+            "operation": "users.revokeApiKey",
+            "target": "row"
+          },
+          "remove": {
+            "operation": "users.remove",
+            "target": "row"
+          }
+        },
+        "config": {
+          "layout": "table",
+          "pageSize": 20,
+          "searchPlaceholder": "panel.searchPlaceholder",
+          "emptyText": "panel.empty",
+          "noMatchText": "panel.noMatch",
+          "columns": [
+            {
+              "key": "loginCode",
+              "labelKey": "col.loginCode",
+              "minWidth": 110
+            },
+            {
+              "key": "userName",
+              "labelKey": "col.userName",
+              "minWidth": 100
+            },
+            {
+              "key": "roles",
+              "labelKey": "col.roles",
+              "kind": "tags",
+              "minWidth": 150,
+              "emptyKey": "panel.none",
+              "wrap": true
+            },
+            {
+              "key": "mobileNumber",
+              "labelKey": "col.mobileNumber",
+              "minWidth": 110,
+              "emptyKey": "panel.dash"
+            },
+            {
+              "key": "email",
+              "labelKey": "col.email",
+              "minWidth": 140,
+              "emptyKey": "panel.dash"
+            },
+            {
+              "key": "apiKeyStatus",
+              "labelKey": "col.apiKey",
+              "kind": "tag",
+              "width": 96
+            }
+          ],
+          "rowActions": {
+            "maxVisible": 1,
+            "fixed": "right",
+            "items": [
+              {
+                "kind": "local",
+                "id": "assignRoles",
+                "labelKey": "row.assignRoles",
+                "icon": "user-cog",
+                "tone": "primary"
+              },
+              {
+                "kind": "operation",
+                "operation": "resetPassword"
+              },
+              {
+                "kind": "operation",
+                "operation": "generateApiKey",
+                "hideWhenUnavailable": true
+              },
+              {
+                "kind": "operation",
+                "operation": "regenerateApiKey",
+                "hideWhenUnavailable": true
+              },
+              {
+                "kind": "operation",
+                "operation": "revokeApiKey",
+                "tone": "danger",
+                "hideWhenUnavailable": true
+              },
+              {
+                "kind": "operation",
+                "operation": "remove",
+                "tone": "danger"
+              }
+            ],
+            "width": 120
+          },
+          "searchable": false
+        }
+      },
+      "batchRemove": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000002",
+        "component": "OperationButton",
+        "target": "checked",
+        "operation": "users.remove",
+        "config": {
+          "type": "danger",
+          "plain": true,
+          "icon": "trash",
+          "size": "small",
+          "showBatchCount": false
+        }
+      },
+      "createForm": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000003",
+        "component": "ObjectForm",
+        "type": "platform:User",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operations": {
+          "save": "platform:User.save"
+        },
+        "config": {
+          "actions": "none"
+        }
+      },
+      "addAccountPicker": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000004",
+        "component": "ReferencePicker",
+        "type": "platform:User",
+        "data": {
+          "options": "lookupAccount"
+        },
+        "state": {
+          "selected": "addAccount"
+        },
+        "config": {
+          "placeholderKey": "addMember.accountPlaceholder",
+          "size": "default"
+        }
+      },
+      "addRolePicker": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000005",
+        "component": "ObjectList",
+        "type": "platform:Role",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "checked": "addRoles"
+        },
+        "config": {
+          "layout": "compact",
+          "pageSize": 100,
+          "searchPlaceholder": "addMember.roleSearchPlaceholder",
+          "emptyText": "addMember.rolesEmpty",
+          "noMatchText": "addMember.rolesNoMatch",
+          "searchable": true,
+          "showFooter": false
+        }
+      },
+      "addMemberSubmit": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000006",
+        "component": "OperationButton",
+        "type": "platform:User",
+        "inputs": {
+          "userId": {
+            "state": "addAccount",
+            "field": "primaryKey"
+          }
+        },
+        "operation": "users.addMember",
+        "operationParams": {
+          "userId": {
+            "input": "userId"
+          },
+          "loginCode": {
+            "state": "addLoginCode"
+          },
+          "roleIds": {
+            "state": "addRoleIds"
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "addMember.submit"
+        }
+      },
+      "batchApiKeySubmit": {
+        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000007",
+        "component": "OperationButton",
+        "type": "platform:User",
+        "operation": "users.issueApiKeyBatch",
+        "operationParams": {
+          "scope": {
+            "state": "batchApiKeyScope"
+          },
+          "userIds": {
+            "state": "batchApiKeyUserIds"
+          },
+          "regenerate": {
+            "state": "batchApiKeyRegenerate"
+          }
+        },
+        "config": {
+          "type": "primary",
+          "labelKey": "batchApiKey.submit"
+        }
+      },
+      "assignRolesForm": {
+        "id": "builtin-product-59dd8d11-0000-4000-8000-300000000101",
+        "component": "ObjectForm",
+        "target": "assigningMember",
+        "data": {
+          "form": "form"
+        },
+        "operations": {
+          "save": "platform:User.save"
+        },
+        "config": {
+          "actions": "none",
+          "groups": [
+            {
+              "key": "roles",
+              "fields": [
+                "/roleIds"
+              ]
+            }
+          ],
+          "unassignedFields": "omit"
+        },
+        "name": "Assign member roles form",
+        "description": "Edit only the member role assignments"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.title": "Members",
+        "panel.description": "Member accounts, roles, and API keys in this domain",
+        "panel.searchPlaceholder": "Search by login account or name",
+        "panel.empty": "No members in this domain yet",
+        "panel.noMatch": "No matching members",
+        "panel.none": "None",
+        "panel.dash": "—",
+        "action.addExisting": "Add existing account",
+        "action.create": "Create user",
+        "action.batchApiKey": "Batch generate & export API keys",
+        "action.cancel": "Cancel",
+        "action.save": "Create",
+        "col.loginCode": "Login account",
+        "col.userName": "Name",
+        "col.roles": "Roles",
+        "col.mobileNumber": "Mobile",
+        "col.email": "Email",
+        "col.apiKey": "API Key",
+        "row.detail": "Edit",
+        "row.permissions": "Permissions",
+        "create.title": "Create user",
+        "create.saved": "Member created",
+        "addMember.title": "Add existing account",
+        "addMember.intro": "Add an account that already exists on the platform to the current domain and assign roles.",
+        "addMember.accountLabel": "Account",
+        "addMember.accountHint": "Enter the exact login account to look up an existing platform account.",
+        "addMember.accountPlaceholder": "Type login account to look up",
+        "addMember.rolesLabel": "Assign roles (optional)",
+        "addMember.roleSearchPlaceholder": "Search roles in this domain",
+        "addMember.rolesEmpty": "No roles available in this domain",
+        "addMember.rolesNoMatch": "No matching roles",
+        "addMember.submit": "Add to domain",
+        "addMember.added": "Account added to this domain",
+        "batchApiKey.title": "Batch generate and export API keys",
+        "batchApiKey.intro": "Generate API keys in bulk and download a one-time CSV file. Plaintext keys are shown once and cannot be retrieved again.",
+        "batchApiKey.scopeLabel": "Target scope",
+        "batchApiKey.scopeSelected": "Selected members ({count})",
+        "batchApiKey.scopeSelectedEmpty": "Selected members (select rows in the table first)",
+        "batchApiKey.scopeAll": "All members in this domain",
+        "batchApiKey.existingLabel": "Existing API keys",
+        "batchApiKey.skipExisting": "Skip members who already have an API key",
+        "batchApiKey.regenerateExisting": "Regenerate and overwrite existing API keys",
+        "batchApiKey.regenerateHint": "Overwriting replaces existing keys immediately; clients using old keys will stop working.",
+        "batchApiKey.submit": "Generate and export",
+        "action.query": "Query",
+        "action.batchRemove": "Batch remove from domain",
+        "row.assignRoles": "Assign roles"
+      },
+      "zh-CN": {
+        "panel.title": "成员",
+        "panel.description": "本域的成员账号、角色与 API Key",
+        "panel.searchPlaceholder": "按登录账号或姓名搜索",
+        "panel.empty": "本域暂无成员",
+        "panel.noMatch": "未找到匹配的成员",
+        "panel.none": "无",
+        "panel.dash": "—",
+        "action.addExisting": "添加已有账号",
+        "action.create": "创建用户",
+        "action.batchApiKey": "批量生成并导出 API Key",
+        "action.cancel": "取消",
+        "action.save": "创建",
+        "col.loginCode": "登录账号",
+        "col.userName": "名称",
+        "col.roles": "角色",
+        "col.mobileNumber": "手机号",
+        "col.email": "邮箱",
+        "col.apiKey": "API Key",
+        "row.detail": "编辑",
+        "row.permissions": "权限",
+        "create.title": "创建用户",
+        "create.saved": "成员已创建",
+        "addMember.title": "添加已有账号",
+        "addMember.intro": "将全平台已存在的账号加入当前域并分配角色。",
+        "addMember.accountLabel": "查找账号",
+        "addMember.accountHint": "输入完整登录账号以查找平台已有账号。",
+        "addMember.accountPlaceholder": "输入登录账号查找",
+        "addMember.rolesLabel": "分配角色（选填）",
+        "addMember.roleSearchPlaceholder": "搜索本域角色",
+        "addMember.rolesEmpty": "本域暂无可分配角色",
+        "addMember.rolesNoMatch": "未找到匹配的角色",
+        "addMember.submit": "加入本域",
+        "addMember.added": "已将该账号加入本域",
+        "batchApiKey.title": "批量生成并导出 API Key",
+        "batchApiKey.intro": "批量签发 API Key 并提供一次性 CSV 下载。明文密钥仅在本次回执中展示一次，关闭后无法再次找回。",
+        "batchApiKey.scopeLabel": "目标范围",
+        "batchApiKey.scopeSelected": "当前已选成员（{count} 人）",
+        "batchApiKey.scopeSelectedEmpty": "当前已选成员（请先在列表中勾选成员）",
+        "batchApiKey.scopeAll": "本域全部成员",
+        "batchApiKey.existingLabel": "已有 Key 处理",
+        "batchApiKey.skipExisting": "跳过已有 API Key 的成员",
+        "batchApiKey.regenerateExisting": "重新生成并覆盖已有 API Key",
+        "batchApiKey.regenerateHint": "覆盖后旧 API Key 将立即失效，正在使用旧密钥的调用方需要同步更换。",
+        "batchApiKey.submit": "生成并导出",
+        "action.query": "查询",
+        "action.batchRemove": "批量移出本域",
+        "row.assignRoles": "分配角色"
+      },
+      "zh-TW": {
+        "panel.title": "成員",
+        "panel.description": "本域的成員帳號、角色與 API Key",
+        "panel.searchPlaceholder": "依登入帳號或姓名搜尋",
+        "panel.empty": "本域尚無成員",
+        "panel.noMatch": "找不到符合的成員",
+        "panel.none": "無",
+        "panel.dash": "—",
+        "action.addExisting": "加入已有帳號",
+        "action.create": "建立使用者",
+        "action.batchApiKey": "批次產生並匯出 API Key",
+        "action.cancel": "取消",
+        "action.save": "建立",
+        "col.loginCode": "登入帳號",
+        "col.userName": "名稱",
+        "col.roles": "角色",
+        "col.mobileNumber": "手機號碼",
+        "col.email": "電子郵件",
+        "col.apiKey": "API Key",
+        "row.detail": "編輯",
+        "row.permissions": "權限",
+        "create.title": "建立使用者",
+        "create.saved": "成員已建立",
+        "addMember.title": "加入已有帳號",
+        "addMember.intro": "將全平台已存在的帳號加入目前域並指派角色。",
+        "addMember.accountLabel": "查詢帳號",
+        "addMember.accountHint": "輸入完整登入帳號以查詢平台已有帳號。",
+        "addMember.accountPlaceholder": "輸入登入帳號查詢",
+        "addMember.rolesLabel": "指派角色（選填）",
+        "addMember.roleSearchPlaceholder": "搜尋本域角色",
+        "addMember.rolesEmpty": "本域尚無可指派角色",
+        "addMember.rolesNoMatch": "找不到符合的角色",
+        "addMember.submit": "加入本域",
+        "addMember.added": "已將該帳號加入本域",
+        "batchApiKey.title": "批次產生並匯出 API Key",
+        "batchApiKey.intro": "批次核發 API Key 並提供一次性 CSV 下載。明文金鑰僅於本次回執顯示一次，關閉後無法再次取得。",
+        "batchApiKey.scopeLabel": "目標範圍",
+        "batchApiKey.scopeSelected": "目前已選成員（{count} 人）",
+        "batchApiKey.scopeSelectedEmpty": "目前已選成員（請先於清單勾選成員）",
+        "batchApiKey.scopeAll": "本域全部成員",
+        "batchApiKey.existingLabel": "已有 Key 處理",
+        "batchApiKey.skipExisting": "略過已有 API Key 的成員",
+        "batchApiKey.regenerateExisting": "重新產生並覆蓋已有 API Key",
+        "batchApiKey.regenerateHint": "覆蓋後舊 API Key 將立即失效，使用舊金鑰的呼叫端須同步更換。",
+        "batchApiKey.submit": "產生並匯出",
+        "action.query": "查詢",
+        "action.batchRemove": "批次移出本域",
+        "row.assignRoles": "指派角色"
+      },
+      "ja": {
+        "panel.title": "メンバー",
+        "panel.description": "このドメインのメンバーアカウント、ロール、API キー",
+        "panel.searchPlaceholder": "ログインアカウントまたは名前で検索",
+        "panel.empty": "このドメインにはまだメンバーがいません",
+        "panel.noMatch": "一致するメンバーが見つかりません",
+        "panel.none": "なし",
+        "panel.dash": "—",
+        "action.addExisting": "既存アカウントを追加",
+        "action.create": "ユーザーを作成",
+        "action.batchApiKey": "API キーを一括生成・エクスポート",
+        "action.cancel": "キャンセル",
+        "action.save": "作成",
+        "col.loginCode": "ログインアカウント",
+        "col.userName": "名前",
+        "col.roles": "ロール",
+        "col.mobileNumber": "携帯電話",
+        "col.email": "メール",
+        "col.apiKey": "API キー",
+        "row.detail": "編集",
+        "row.permissions": "権限",
+        "create.title": "ユーザーを作成",
+        "create.saved": "メンバーを作成しました",
+        "addMember.title": "既存アカウントを追加",
+        "addMember.intro": "プラットフォーム上に既存のアカウントを現在のドメインに追加し、ロールを割り当てます。",
+        "addMember.accountLabel": "アカウント検索",
+        "addMember.accountHint": "既存のプラットフォームアカウントを検索するにはログインアカウントを正確に入力してください。",
+        "addMember.accountPlaceholder": "ログインアカウントを入力して検索",
+        "addMember.rolesLabel": "ロールを割り当て（任意）",
+        "addMember.roleSearchPlaceholder": "ドメイン内のロールを検索",
+        "addMember.rolesEmpty": "このドメインに割り当て可能なロールがありません",
+        "addMember.rolesNoMatch": "一致するロールが見つかりません",
+        "addMember.submit": "ドメインに追加",
+        "addMember.added": "アカウントをこのドメインに追加しました",
+        "batchApiKey.title": "API キーの一括生成とエクスポート",
+        "batchApiKey.intro": "API キーを一括発行し、一度限りの CSV ファイルをダウンロードします。平文のキーは一度だけ表示され、後で再取得できません。",
+        "batchApiKey.scopeLabel": "対象範囲",
+        "batchApiKey.scopeSelected": "選択中のメンバー（{count} 名）",
+        "batchApiKey.scopeSelectedEmpty": "選択中のメンバー（先に一覧で行を選択してください）",
+        "batchApiKey.scopeAll": "このドメインの全メンバー",
+        "batchApiKey.existingLabel": "既存キーの処理",
+        "batchApiKey.skipExisting": "すでに API キーを持つメンバーをスキップ",
+        "batchApiKey.regenerateExisting": "既存の API キーを再生成して上書き",
+        "batchApiKey.regenerateHint": "上書きすると古い API キーは直ちに無効になり、使用中のクライアントの更新が必要です。",
+        "batchApiKey.submit": "生成してエクスポート",
+        "action.query": "検索",
+        "action.batchRemove": "ドメインから一括削除",
+        "row.assignRoles": "ロールを割り当て"
+      },
+      "ar": {
+        "panel.title": "الأعضاء",
+        "panel.description": "حسابات الأعضاء والأدوار ومفاتيح API في هذا النطاق",
+        "panel.searchPlaceholder": "ابحث باسم تسجيل الدخول أو الاسم",
+        "panel.empty": "لا يوجد أعضاء في هذا النطاق بعد",
+        "panel.noMatch": "لم يتم العثور على أعضاء مطابقين",
+        "panel.none": "لا يوجد",
+        "panel.dash": "—",
+        "action.addExisting": "إضافة حساب موجود",
+        "action.create": "إنشاء مستخدم",
+        "action.batchApiKey": "إنشاء مفاتيح API وتصديرها دفعة واحدة",
+        "action.cancel": "إلغاء",
+        "action.save": "إنشاء",
+        "col.loginCode": "حساب الدخول",
+        "col.userName": "الاسم",
+        "col.roles": "الأدوار",
+        "col.mobileNumber": "الهاتف",
+        "col.email": "البريد الإلكتروني",
+        "col.apiKey": "مفتاح API",
+        "row.detail": "تعديل",
+        "row.permissions": "الصلاحيات",
+        "create.title": "إنشاء مستخدم",
+        "create.saved": "تم إنشاء العضو",
+        "addMember.title": "إضافة حساب موجود",
+        "addMember.intro": "أضف حسابًا موجودًا على المنصة إلى النطاق الحالي وعيّن له الأدوار.",
+        "addMember.accountLabel": "الحساب",
+        "addMember.accountHint": "أدخل اسم حساب الدخول الكامل للبحث عن حساب موجود في المنصة.",
+        "addMember.accountPlaceholder": "أدخل حساب الدخول للبحث",
+        "addMember.rolesLabel": "تعيين الأدوار (اختياري)",
+        "addMember.roleSearchPlaceholder": "ابحث في أدوار هذا النطاق",
+        "addMember.rolesEmpty": "لا توجد أدوار متاحة في هذا النطاق",
+        "addMember.rolesNoMatch": "لم يتم العثور على أدوار مطابقة",
+        "addMember.submit": "إضافة إلى النطاق",
+        "addMember.added": "تمت إضافة الحساب إلى هذا النطاق",
+        "batchApiKey.title": "إنشاء مفاتيح API وتصديرها دفعة واحدة",
+        "batchApiKey.intro": "أنشئ مفاتيح API بالجملة ونزّل ملف CSV لمرة واحدة. تُعرض المفاتيح النصية مرة واحدة فقط ولا يمكن استرجاعها لاحقًا.",
+        "batchApiKey.scopeLabel": "النطاق المستهدف",
+        "batchApiKey.scopeSelected": "الأعضاء المحددون ({count})",
+        "batchApiKey.scopeSelectedEmpty": "الأعضاء المحددون (حدّد صفوفًا في الجدول أولًا)",
+        "batchApiKey.scopeAll": "جميع أعضاء هذا النطاق",
+        "batchApiKey.existingLabel": "المفاتيح الحالية",
+        "batchApiKey.skipExisting": "تخطي الأعضاء الذين لديهم مفتاح API بالفعل",
+        "batchApiKey.regenerateExisting": "إعادة إنشاء مفاتيح API الحالية واستبدالها",
+        "batchApiKey.regenerateHint": "يؤدي الاستبدال إلى إبطال المفاتيح القديمة فورًا وسيتوقف العملاء المستخدمون لها عن العمل.",
+        "batchApiKey.submit": "إنشاء وتصدير",
+        "action.query": "بحث",
+        "action.batchRemove": "إزالة جماعية من النطاق",
+        "row.assignRoles": "تعيين الأدوار"
+      },
+      "fr": {
+        "panel.title": "Membres",
+        "panel.description": "Comptes membres, rôles et clés API de ce domaine",
+        "panel.searchPlaceholder": "Rechercher par identifiant ou nom",
+        "panel.empty": "Aucun membre dans ce domaine pour le moment",
+        "panel.noMatch": "Aucun membre correspondant",
+        "panel.none": "Aucun",
+        "panel.dash": "—",
+        "action.addExisting": "Ajouter un compte existant",
+        "action.create": "Créer un utilisateur",
+        "action.batchApiKey": "Générer et exporter les clés API en lot",
+        "action.cancel": "Annuler",
+        "action.save": "Créer",
+        "col.loginCode": "Identifiant",
+        "col.userName": "Nom",
+        "col.roles": "Rôles",
+        "col.mobileNumber": "Mobile",
+        "col.email": "E-mail",
+        "col.apiKey": "Clé API",
+        "row.detail": "Modifier",
+        "row.permissions": "Autorisations",
+        "create.title": "Créer un utilisateur",
+        "create.saved": "Membre créé",
+        "addMember.title": "Ajouter un compte existant",
+        "addMember.intro": "Ajoutez un compte déjà existant sur la plateforme au domaine actuel et attribuez-lui des rôles.",
+        "addMember.accountLabel": "Compte",
+        "addMember.accountHint": "Saisissez l'identifiant exact pour rechercher un compte existant sur la plateforme.",
+        "addMember.accountPlaceholder": "Saisir l'identifiant à rechercher",
+        "addMember.rolesLabel": "Attribuer des rôles (facultatif)",
+        "addMember.roleSearchPlaceholder": "Rechercher des rôles dans ce domaine",
+        "addMember.rolesEmpty": "Aucun rôle disponible dans ce domaine",
+        "addMember.rolesNoMatch": "Aucun rôle correspondant",
+        "addMember.submit": "Ajouter au domaine",
+        "addMember.added": "Compte ajouté à ce domaine",
+        "batchApiKey.title": "Générer et exporter les clés API en lot",
+        "batchApiKey.intro": "Émettez des clés API en lot et téléchargez un fichier CSV unique. Les clés en clair ne s'affichent qu'une seule fois.",
+        "batchApiKey.scopeLabel": "Portée cible",
+        "batchApiKey.scopeSelected": "Membres sélectionnés ({count})",
+        "batchApiKey.scopeSelectedEmpty": "Membres sélectionnés (sélectionnez d'abord des lignes)",
+        "batchApiKey.scopeAll": "Tous les membres de ce domaine",
+        "batchApiKey.existingLabel": "Clés API existantes",
+        "batchApiKey.skipExisting": "Ignorer les membres ayant déjà une clé API",
+        "batchApiKey.regenerateExisting": "Régénérer et remplacer les clés API existantes",
+        "batchApiKey.regenerateHint": "Le remplacement invalide immédiatement les anciennes clés ; les clients devront être mis à jour.",
+        "batchApiKey.submit": "Générer et exporter",
+        "action.query": "Rechercher",
+        "action.batchRemove": "Retirer du domaine en lot",
+        "row.assignRoles": "Attribuer des rôles"
+      },
+      "de": {
+        "panel.title": "Mitglieder",
+        "panel.description": "Mitgliedskonten, Rollen und API-Schlüssel in dieser Domäne",
+        "panel.searchPlaceholder": "Nach Anmeldekonto oder Name suchen",
+        "panel.empty": "Noch keine Mitglieder in dieser Domäne",
+        "panel.noMatch": "Keine passenden Mitglieder",
+        "panel.none": "Keine",
+        "panel.dash": "—",
+        "action.addExisting": "Vorhandenes Konto hinzufügen",
+        "action.create": "Benutzer erstellen",
+        "action.batchApiKey": "API-Schlüssel gesammelt erstellen & exportieren",
+        "action.cancel": "Abbrechen",
+        "action.save": "Erstellen",
+        "col.loginCode": "Anmeldekonto",
+        "col.userName": "Name",
+        "col.roles": "Rollen",
+        "col.mobileNumber": "Mobiltelefon",
+        "col.email": "E-Mail",
+        "col.apiKey": "API-Schlüssel",
+        "row.detail": "Bearbeiten",
+        "row.permissions": "Berechtigungen",
+        "create.title": "Benutzer erstellen",
+        "create.saved": "Mitglied erstellt",
+        "addMember.title": "Vorhandenes Konto hinzufügen",
+        "addMember.intro": "Fügen Sie ein bereits auf der Plattform vorhandenes Konto zur aktuellen Domäne hinzu und weisen Sie Rollen zu.",
+        "addMember.accountLabel": "Konto",
+        "addMember.accountHint": "Geben Sie das genaue Anmeldekonto ein, um ein vorhandenes Plattformkonto zu finden.",
+        "addMember.accountPlaceholder": "Anmeldekonto zur Suche eingeben",
+        "addMember.rolesLabel": "Rollen zuweisen (optional)",
+        "addMember.roleSearchPlaceholder": "Rollen in dieser Domäne suchen",
+        "addMember.rolesEmpty": "Keine Rollen in dieser Domäne verfügbar",
+        "addMember.rolesNoMatch": "Keine passenden Rollen",
+        "addMember.submit": "Zur Domäne hinzufügen",
+        "addMember.added": "Konto zur Domäne hinzugefügt",
+        "batchApiKey.title": "API-Schlüssel gesammelt erstellen und exportieren",
+        "batchApiKey.intro": "Erstellen Sie API-Schlüssel in einem Durchgang und laden Sie eine einmalige CSV-Datei herunter. Klartextschlüssel werden nur einmal angezeigt.",
+        "batchApiKey.scopeLabel": "Zielumfang",
+        "batchApiKey.scopeSelected": "Ausgewählte Mitglieder ({count})",
+        "batchApiKey.scopeSelectedEmpty": "Ausgewählte Mitglieder (zuerst Zeilen in der Tabelle wählen)",
+        "batchApiKey.scopeAll": "Alle Mitglieder dieser Domäne",
+        "batchApiKey.existingLabel": "Vorhandene API-Schlüssel",
+        "batchApiKey.skipExisting": "Mitglieder mit vorhandenem API-Schlüssel überspringen",
+        "batchApiKey.regenerateExisting": "Vorhandene API-Schlüssel neu generieren und überschreiben",
+        "batchApiKey.regenerateHint": "Beim Überschreiben werden alte Schlüssel sofort ungültig und Clients müssen aktualisiert werden.",
+        "batchApiKey.submit": "Erstellen und exportieren",
+        "action.query": "Abfragen",
+        "action.batchRemove": "Sammelweise aus Domäne entfernen",
+        "row.assignRoles": "Rollen zuweisen"
+      },
+      "it": {
+        "panel.title": "Membri",
+        "panel.description": "Account dei membri, ruoli e chiavi API di questo dominio",
+        "panel.searchPlaceholder": "Cerca per account di accesso o nome",
+        "panel.empty": "Nessun membro in questo dominio",
+        "panel.noMatch": "Nessun membro corrispondente",
+        "panel.none": "Nessuno",
+        "panel.dash": "—",
+        "action.addExisting": "Aggiungi account esistente",
+        "action.create": "Crea utente",
+        "action.batchApiKey": "Genera ed esporta chiavi API in blocco",
+        "action.cancel": "Annulla",
+        "action.save": "Crea",
+        "col.loginCode": "Account di accesso",
+        "col.userName": "Nome",
+        "col.roles": "Ruoli",
+        "col.mobileNumber": "Cellulare",
+        "col.email": "Email",
+        "col.apiKey": "Chiave API",
+        "row.detail": "Modifica",
+        "row.permissions": "Permessi",
+        "create.title": "Crea utente",
+        "create.saved": "Membro creato",
+        "addMember.title": "Aggiungi account esistente",
+        "addMember.intro": "Aggiungi un account già esistente sulla piattaforma al dominio corrente e assegna i ruoli.",
+        "addMember.accountLabel": "Account",
+        "addMember.accountHint": "Inserisci l'account di accesso esatto per cercare un account esistente sulla piattaforma.",
+        "addMember.accountPlaceholder": "Inserisci l'account di accesso da cercare",
+        "addMember.rolesLabel": "Assegna ruoli (opzionale)",
+        "addMember.roleSearchPlaceholder": "Cerca ruoli in questo dominio",
+        "addMember.rolesEmpty": "Nessun ruolo disponibile in questo dominio",
+        "addMember.rolesNoMatch": "Nessun ruolo corrispondente",
+        "addMember.submit": "Aggiungi al dominio",
+        "addMember.added": "Account aggiunto a questo dominio",
+        "batchApiKey.title": "Genera ed esporta chiavi API in blocco",
+        "batchApiKey.intro": "Genera chiavi API in blocco e scarica un file CSV monouso. Le chiavi in chiaro vengono mostrate una sola volta.",
+        "batchApiKey.scopeLabel": "Ambito di destinazione",
+        "batchApiKey.scopeSelected": "Membri selezionati ({count})",
+        "batchApiKey.scopeSelectedEmpty": "Membri selezionati (seleziona prima le righe nella tabella)",
+        "batchApiKey.scopeAll": "Tutti i membri di questo dominio",
+        "batchApiKey.existingLabel": "Chiavi API esistenti",
+        "batchApiKey.skipExisting": "Salta i membri che hanno già una chiave API",
+        "batchApiKey.regenerateExisting": "Rigenera e sovrascrivi le chiavi API esistenti",
+        "batchApiKey.regenerateHint": "La sovrascrittura invalida immediatamente le vecchie chiavi; i client dovranno essere aggiornati.",
+        "batchApiKey.submit": "Genera ed esporta",
+        "action.query": "Cerca",
+        "action.batchRemove": "Rimuovi dal dominio in blocco",
+        "row.assignRoles": "Assegna ruoli"
+      }
+    }
+  }
+}

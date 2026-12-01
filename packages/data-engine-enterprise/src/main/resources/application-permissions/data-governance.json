@@ -1,0 +1,21 @@
+{
+  "groups": [],
+  "names": {
+    "zh-TW": "資料治理平台",
+    "de": "Data-Governance-Plattform",
+    "zh-CN": "数据治理平台",
+    "ar": "منصة حوكمة البيانات",
+    "it": "Piattaforma di governance dei dati",
+    "en": "Data Governance Platform",
+    "fr": "Plateforme de gouvernance des données",
+    "ja": "データガバナンスプラットフォーム"
+  },
+  "descriptions": {
+    "ja": "外部ガバナンスプラットフォームでデータ資産と標準を管理",
+    "ar": "إدارة أصول البيانات ومعاييرها في منصة الحوكمة الخارجية",
+    "zh-TW": "在外部治理平台管理資料資產與標準",
+    "fr": "Gérez les actifs et normes de données dans la plateforme de gouvernance externe",
+    "de": "Datenbestände und Standards in der externen Governance-Plattform verwalten",
+    "it": "Gestisci asset e standard dei dati nella piattaforma di governance esterna"
+  }
+}

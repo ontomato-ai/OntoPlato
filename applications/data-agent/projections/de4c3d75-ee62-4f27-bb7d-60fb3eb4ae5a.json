@@ -1,0 +1,21 @@
+{
+  "name": "DataAgent preview",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:AgentArtifactPreview",
+  "inputs": {
+    "artifact": {
+      "kind": "json"
+    }
+  },
+  "outputs": {
+    "artifact": {
+      "kind": "json"
+    }
+  },
+  "data": {},
+  "config": {
+    "showHeader": true,
+    "inline": true
+  }
+}

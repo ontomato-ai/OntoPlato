@@ -1,0 +1,283 @@
+package io.ontomato.dataengine.controller.sys;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.core.bean.Page;
+import io.ontomato.dataengine.dao.sys.SysDomainMembership;
+import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
+import io.ontomato.dataengine.dao.sys.SysUser;
+import io.ontomato.dataengine.dao.sys.SysUserDao;
+import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.sys.RoleSvc;
+import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.bean.UserInfo;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
+import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.web.server.ResponseStatusException;
+
+class UserPanelReadsTest {
+    private final AuthorizationService authorization = mock(AuthorizationService.class);
+    private final UserSvc userSvc = mock(UserSvc.class);
+    private final RoleSvc roleSvc = mock(RoleSvc.class);
+    private final SysUserDao users = mock(SysUserDao.class);
+    private final SysDomainMembershipDao memberships = mock(SysDomainMembershipDao.class);
+    private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
+    private final UserGovernancePanelSvc owner = new UserGovernancePanelSvc(
+            userSvc, roleSvc, null, policies, null, users, null, null, memberships, null);
+    private final UserPanelReads panel = new UserPanelReads(owner, authorization);
+    private final SubjectContext subject = administrator(true);
+
+    private static SubjectContext administrator(boolean direct) {
+        return caller(true, direct);
+    }
+
+    private static SubjectContext caller(boolean administrator, boolean direct) {
+        var effectiveRoles = administrator ? Set.of("admin-role") : Set.<String>of();
+        var roles = new RoleResolution(effectiveRoles, direct ? effectiveRoles : Set.of(),
+                List.of(), Set.of(), Map.of(), administrator);
+        return new SubjectContext(new VerifiedIdentity("d1", "admin", CredentialLimit.UNRESTRICTED),
+                roles, Map.of(), Set.of(), Set.of());
+    }
+
+    private static UserInfo member(String id, boolean builtInAdmin, boolean hasKey) {
+        var user = new UserInfo();
+        user.setId(id);
+        user.setUserName("Alice " + id);
+        user.setLoginCode("login-" + id);
+        user.setIsAdmin(builtInAdmin ? 1 : 0);
+        user.setHasApiKey(hasKey);
+        return user;
+    }
+
+    @Test
+    void queryKeepsThePublicOwnersPagingAndListFieldProjection() {
+        allow("members.read");
+        var user = member("u1", true, true);
+        user.setLoginPasswd("stored-password");
+        user.setPermissionAttributes(Map.of("costCenter", List.of("test")));
+        when(userSvc.getUserInfoPage(2, 100, null, "d1")).thenReturn(new Page<>(2, 100, 101, List.of(user)));
+
+        var parameters = Map.<String, Object>of("page", Map.of("number", 2, "size", 150), "domainId", "another-domain");
+        JSONObject result;
+        LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
+        try {
+            result = (JSONObject) panel.memberQuery().handler().read(subject, parameters);
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        var copy = GovernancePanelCopy.of("zh-CN");
+        assertEquals(owner.query("d1", null, 2, 150, copy), result);
+        assertEquals(101, result.getLongValue("total"));
+        var row = result.getJSONArray("rows").getJSONObject(0);
+        assertEquals("u1", row.getString("primaryKey"));
+        assertFalse(row.getJSONObject("fields").containsKey("permissionAttributes"));
+        assertFalse(row.getJSONObject("fields").containsKey("loginPasswd"));
+        assertEquals(true, row.getJSONObject("fields").getBooleanValue("isBuiltInAccount"));
+        verify(authorization, never()).decide(subject, new Management(UserController.Operations.API_KEYS_INSPECT));
+    }
+
+    @Test
+    void memberQueryCarriesOnlyRequestedConclusionsBesideThePlainQuery() {
+        allow("members.read");
+        allow(UserController.Operations.API_KEYS_INSPECT);
+        when(userSvc.getUserInfoPage(1, 20, null, "d1"))
+                .thenReturn(new Page<>(1, 20, 2, List.of(member("u1", true, true), member("u2", false, false))));
+        var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
+
+        var answer = (WorkbenchPanelRead.RowOperationsResult) handler.read(subject, Map.of(),
+                List.of("users.remove", "users.revokeApiKey"));
+
+        var payload = (JSONObject) answer.payload();
+        assertEquals(2, payload.getLongValue("total"));
+        assertEquals(List.of("u1", "u2"), payload.getJSONArray("rows").stream()
+                .map(row -> ((JSONObject) row).getString("primaryKey")).toList());
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        var byUser = answer.rowOperations().get("platform:User");
+        assertEquals(Set.of("users.remove", "users.revokeApiKey"), byUser.get("u1").keySet());
+        assertFalse(byUser.get("u1").get("users.remove").available());
+        assertEquals(copy.get("user.unavailable.builtinAdminRemove"),
+                byUser.get("u1").get("users.remove").unavailable().reason());
+        assertTrue(byUser.get("u1").get("users.revokeApiKey").available());
+        assertTrue(byUser.get("u2").get("users.remove").available());
+        assertFalse(byUser.get("u2").get("users.revokeApiKey").available());
+        assertEquals(copy.get("user.unavailable.apiKeyMissing"),
+                byUser.get("u2").get("users.revokeApiKey").unavailable().reason());
+        verify(authorization).decide(subject, new Management(UserController.Operations.API_KEYS_INSPECT));
+    }
+
+    @Test
+    void memberQueryChecksApiKeyInspectOnlyForKeyOperationsOnANonEmptyPage() {
+        allow("members.read");
+        when(userSvc.getUserInfoPage(1, 20, null, "d1"))
+                .thenReturn(new Page<>(1, 20, 1, List.of(member("u1", false, false))))
+                .thenReturn(new Page<>(1, 20, 0, List.of()));
+        var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
+
+        var removeOnly = (WorkbenchPanelRead.RowOperationsResult) handler.read(subject, Map.of(), List.of("users.remove"));
+        assertTrue(removeOnly.rowOperations().get("platform:User").get("u1").get("users.remove").available());
+        var emptyPage = (JSONObject) handler.read(subject, Map.of(), List.of("users.generateApiKey"));
+        assertEquals(0, emptyPage.getJSONArray("rows").size());
+        verify(authorization, never()).decide(subject, new Management(UserController.Operations.API_KEYS_INSPECT));
+    }
+
+    @Test
+    void memberQueryMakesApiKeyInspectLossForbiddenBeforeConclusions() {
+        allow("members.read");
+        when(authorization.decide(subject, new Management(UserController.Operations.API_KEYS_INSPECT)))
+                .thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
+        when(userSvc.getUserInfoPage(1, 20, null, "d1"))
+                .thenReturn(new Page<>(1, 20, 1, List.of(member("u1", false, false))));
+        var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
+
+        var refused = assertThrows(ResponseStatusException.class,
+                () -> handler.read(subject, Map.of(), List.of("users.remove", "users.generateApiKey")));
+        assertEquals(403, refused.getStatusCode().value());
+    }
+
+    @Test
+    void memberQueryRejectsAnUnsupportedRowOperation() {
+        allow("members.read");
+        var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
+
+        var refused = assertThrows(OwnerRefusal.class,
+                () -> handler.read(subject, Map.of(), List.of("users.unknown")));
+        assertEquals("PANEL_OPERATION_READ_UNAVAILABLE", refused.code());
+        var batch = assertThrows(OwnerRefusal.class,
+                () -> handler.read(subject, Map.of(), List.of("users.issueApiKeyBatch")));
+        assertEquals("PANEL_OPERATION_READ_UNAVAILABLE", batch.code());
+        verifyNoInteractions(userSvc);
+    }
+
+    @Test
+    void memberOperationRefusalsKeepsNonAdminBeforeMissingMemberSemantics() {
+        var ordinary = caller(false, false);
+        allow(ordinary, UserController.Operations.API_KEYS_INSPECT);
+        allow(subject, UserController.Operations.API_KEYS_INSPECT);
+        when(memberships.queryList(any())).thenReturn(List.of());
+        var parameters = Map.<String, Object>of("inspections", List.of(Map.of(
+                "name", "generate", "operation", "users.generateApiKey", "ids", List.of("missing"))));
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+
+        var inspected = (JSONObject) panel.memberOperationRefusals().handler().read(ordinary, parameters);
+        assertEquals(List.of(copy.get("user.unavailable.apiKeyAdminOnly")), inspected.get("generate"));
+        var missing = assertThrows(GovernancePanelRefusal.class,
+                () -> panel.memberOperationRefusals().handler().read(subject, parameters));
+        assertEquals("USER_NOT_FOUND", missing.code());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,false"})
+    void effectiveAdministratorsCanInspectMemberApiKeysRegardlessOfRoleSource(boolean administrator, boolean direct) {
+        var caller = caller(administrator, direct);
+        allow(caller, "members.read");
+        allow(caller, UserController.Operations.API_KEYS_INSPECT);
+        var member = member("u1", false, false);
+        when(userSvc.getUserInfoPage(1, 20, null, "d1")).thenReturn(new Page<>(1, 20, 1, List.of(member)));
+        var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
+
+        var answer = (WorkbenchPanelRead.RowOperationsResult) handler.read(caller, Map.of(), List.of("users.generateApiKey"));
+        var availability = answer.rowOperations().get("platform:User").get("u1").get("users.generateApiKey");
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        if (administrator) {
+            assertTrue(availability.available());
+        } else {
+            assertFalse(availability.available());
+            assertEquals(copy.get("user.unavailable.apiKeyAdminOnly"), availability.unavailable().reason());
+        }
+
+        var reason = administrator ? null : copy.get("user.unavailable.apiKeyAdminOnly");
+        var inspected = (JSONObject) panel.memberOperationRefusals().handler().read(caller, Map.of("inspections",
+                List.of(Map.of("name", "issue", "operation", "users.issueApiKeyBatch"))));
+        assertEquals(java.util.Collections.singletonList(reason), inspected.get("issue"));
+        verifyNoInteractions(memberships);
+    }
+
+    @Test
+    void effectiveManagementOperationsReadsTheSelectedMembersGrantsForAnOrganizationAdministrator() {
+        var caller = administrator(false);
+        allow(caller, "members.effective-permissions.read");
+        var user = new SysUser();
+        user.setId("u1");
+        user.setActive(1);
+        when(users.getById("u1")).thenReturn(user);
+        when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
+        var operation = new ManagementOperations.Operation("members.remove", "Remove a member", ManagementOperations.Access.CHANGE);
+        when(policies.subjectPolicyGrants("d1", "u1"))
+                .thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(List.of(operation), List.of()));
+
+        var read = panel.memberEffectiveManagementOperations();
+        assertEquals("platform:User", read.type());
+        assertEquals("effectiveManagementOperations", read.name());
+        var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        assertEquals(owner.effectiveManagementOperations("d1", "u1", copy),
+                read.handler().read(caller, Map.of("primaryKey", "u1")));
+    }
+
+    @Test
+    void ordinaryMemberReadDoesNotAdmitEffectivePermissionsOrAccountLookup() {
+        allow("members.read");
+        deny("members.effective-permissions.read");
+        deny("members.accounts.lookup");
+        var effective = assertThrows(ResponseStatusException.class,
+                () -> panel.memberEffectivePermissions().handler().read(subject, Map.of("primaryKey", "u1")));
+        assertEquals(403, effective.getStatusCode().value());
+        var management = assertThrows(ResponseStatusException.class,
+                () -> panel.memberEffectiveManagementOperations().handler().read(subject, Map.of("primaryKey", "u1")));
+        assertEquals(403, management.getStatusCode().value());
+        verifyNoInteractions(memberships, policies);
+        var lookup = assertThrows(ResponseStatusException.class,
+                () -> panel.memberLookupAccount().handler().read(subject, Map.of("keyword", "alice")));
+        assertEquals(403, lookup.getStatusCode().value());
+    }
+
+    @Test
+    void recordDoesNotReturnAnAccountThatIsNotAMemberAndKeepsTheOwnerRefusal() {
+        allow("members.read");
+        when(memberships.queryList(any())).thenReturn(List.of());
+        var refused = assertThrows(GovernancePanelRefusal.class,
+                () -> panel.memberRecord().handler().read(subject, Map.of("primaryKey", "other-user")));
+        assertEquals("USER_NOT_FOUND", refused.code());
+    }
+
+    private void allow(String operation) {
+        allow(subject, operation);
+    }
+
+    private void allow(SubjectContext caller, String operation) {
+        when(authorization.decide(caller, new Management(operation))).thenReturn(new Decision(true, null, null));
+    }
+
+    private void deny(String operation) {
+        when(authorization.decide(subject, new Management(operation)))
+                .thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
+    }
+}

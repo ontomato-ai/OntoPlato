@@ -1,0 +1,634 @@
+<!--
+  Governance member detail panel: full-width detail view with page-header actions (password reset,
+  API key lifecycle, domain removal, and form draft Save/Discard with unsaved-leave confirmation),
+  profile/roles/permission-attributes editor, and complete effective permissions inspector.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .member-detail-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 100%;
+    background: var(--sdk-bg-color);
+    container: member-detail-page / inline-size;
+  }
+  .member-detail-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--component-gap);
+  }
+  .member-more-chevron {
+    margin-inline-start: 4px;
+    flex-shrink: 0;
+  }
+  .member-detail-more-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .member-detail-more-menu .sdk-operation-button {
+    width: 100%;
+  }
+  .member-detail-more-menu .sdk-operation-button > button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .member-detail-more-divider {
+    height: 1px;
+    margin: var(--spacing-xs) 0;
+    background: var(--sdk-border-color, var(--ui-border));
+  }
+  .member-detail-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-2xl) var(--page-gutter);
+    text-align: center;
+  }
+  .member-detail-note {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+  }
+  .member-detail-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--spacing-sm);
+  }
+  .member-detail-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .member-tablist {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-lg);
+    border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .member-tab {
+    position: relative;
+    padding: var(--spacing-sm) 0;
+    border: 0;
+    background: none;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+  .member-tab:hover {
+    color: var(--sdk-text-color-primary);
+  }
+  .member-tab.active {
+    color: var(--sdk-color-primary, var(--brand-link));
+  }
+  .member-tab.active::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--sdk-color-primary, var(--brand-link));
+  }
+  .member-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-lg);
+    min-width: 0;
+  }
+  .member-form-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+  .member-section-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    padding: var(--spacing-lg);
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-md);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .member-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm) var(--spacing-md);
+  }
+  .member-section-title-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .member-section-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .member-section-subtitle {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--sdk-text-color-primary);
+  }
+  .member-section-hint {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .member-access-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+  .member-access-entry {
+    min-width: 16rem;
+    max-width: 32rem;
+  }
+  .member-access-targets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+  }
+  .member-access-target-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+  .member-access-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .member-access-row-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+  }
+  .member-access-row-title {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .member-access-sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .member-access-notice {
+    margin: 0;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-light, var(--ui-fill-tertiary));
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+  }
+  .member-access-fill {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    padding-top: var(--spacing-sm);
+  }
+  .member-section-count {
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+  @container member-detail-page (max-width: 40rem) {
+    .member-detail-body {
+      padding: var(--spacing-sm) var(--spacing-md) calc(var(--spacing-md) + var(--pane-dock-space, 0px));
+      gap: var(--spacing-md);
+    }
+    .member-section-card {
+      padding: var(--spacing-md);
+    }
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="member-detail-page">
+    <page-header
+      :back-label="t('panel.back')"
+      :draft="formTab || editDraft?.dirty ? editDraft : null"
+      @back="requestGoBack"
+    >
+      <template #title>
+        <projection v-if="selectedKey" slot="headerTitle" :values="{ fallbackTitle: selectedKey }"></projection>
+        <h1 v-else>{{ t('panel.detailTitle') }}</h1>
+      </template>
+      <template #actions>
+        <div v-if="selectedKey" v-show="detailReady" class="member-detail-actions">
+          <sdk-popover
+            v-model:visible="moreActionsOpen"
+            trigger="click"
+            placement="bottom-end"
+            :width="208"
+          >
+            <template #reference>
+              <sdk-button>
+                <span>{{ t('action.more') }}</span>
+                <svg class="member-more-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </sdk-button>
+            </template>
+            <div class="member-detail-more-menu" @click="closeMoreActions">
+              <projection slot="resetPasswordBtn"></projection>
+              <projection slot="generateApiKeyBtn"></projection>
+              <projection slot="regenerateApiKeyBtn"></projection>
+              <projection slot="revokeApiKeyBtn"></projection>
+              <div class="member-detail-more-divider"></div>
+              <projection slot="removeBtn" @done="onRemoveDone"></projection>
+            </div>
+          </sdk-popover>
+        </div>
+      </template>
+    </page-header>
+
+    <div v-if="!selectedKey" class="member-detail-state">
+      <sdk-empty :description="t('panel.notFound')"></sdk-empty>
+      <div class="member-detail-state-actions">
+        <sdk-button type="primary" @click="requestGoBack">{{ t('panel.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="detailStatus === 'loading' || detailStatus === 'awaiting'" class="member-detail-state" role="status">
+      <p class="member-detail-note">{{ t('panel.loading') }}</p>
+    </div>
+    <div v-else-if="detailStatus === 'forbidden'" class="member-detail-state" role="alert">
+      <sdk-empty :description="t('panel.forbidden')"></sdk-empty>
+      <div class="member-detail-state-actions">
+        <sdk-button @click="requestGoBack">{{ t('panel.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="detailStatus === 'error'" class="member-detail-state" role="alert">
+      <sdk-empty :description="detailErrorText"></sdk-empty>
+      <div class="member-detail-state-actions">
+        <sdk-button @click="retry">{{ t('panel.retry') }}</sdk-button>
+        <sdk-button type="primary" @click="requestGoBack">{{ t('panel.back') }}</sdk-button>
+      </div>
+    </div>
+    <div v-else-if="!detailReady" class="member-detail-state">
+      <sdk-empty :description="t('panel.notFound')"></sdk-empty>
+      <div class="member-detail-state-actions">
+        <sdk-button type="primary" @click="requestGoBack">{{ t('panel.back') }}</sdk-button>
+      </div>
+    </div>
+
+    <div v-if="selectedKey && detailReady" class="member-detail-body">
+      <div class="member-tablist" role="tablist" :aria-label="t('tabs.ariaLabel')">
+        <button
+          v-for="tab in ['profile', 'roles', 'permissions']"
+          :key="tab"
+          type="button"
+          role="tab"
+          class="member-tab"
+          :class="{ active: activeTab === tab }"
+          :aria-selected="activeTab === tab"
+          @click="setTab(tab)"
+        >
+          {{ t(`tabs.${tab}`) }}
+        </button>
+      </div>
+
+      <!-- Basic information: the account fields every domain of this account shares. -->
+      <div v-show="activeTab === 'profile'" class="member-tab-panel" role="tabpanel">
+        <info-banner tone="warning" compact :text="t('profile.globalWarning')"></info-banner>
+      </div>
+
+      <!-- Roles and organization: what the member holds by role, and the organization he belongs to. -->
+      <div v-show="activeTab === 'roles'" class="member-tab-panel" role="tabpanel">
+        <section class="member-section-card">
+          <div class="member-section-head">
+            <h2 class="member-section-title">{{ t('permissions.overviewTitle') }}</h2>
+          </div>
+          <projection slot="effectiveSummary" @navigate="onAccessNavigate"></projection>
+        </section>
+      </div>
+
+      <!-- One owner form, sliced by tab: account fields above, roles and permission attributes here. Both slices share
+           one draft, validation and Save/Discard in the page header. -->
+      <div v-show="formTab" class="member-tab-panel member-form-wrap">
+        <projection slot="editForm" @saved="onEditSaved">
+          <template #default>
+            <div v-show="activeTab === 'profile'">
+              <object-form-fields section="account"></object-form-fields>
+            </div>
+            <div v-show="activeTab === 'roles'">
+              <object-form-fields section="domainAccess"></object-form-fields>
+            </div>
+          </template>
+        </projection>
+      </div>
+
+      <!-- Effective permissions: the access check first, then what he holds, one category at a time. -->
+      <div v-if="activeTab === 'permissions'" class="member-tab-panel" role="tabpanel">
+        <projection slot="accessInspect"></projection>
+
+        <section class="member-section-card">
+          <div class="member-section-head">
+            <h2 class="member-section-title">{{ t('access.title') }}</h2>
+            <sdk-button
+              type="primary"
+              size="small"
+              :loading="accessLoading"
+              data-action="run-access-inspect"
+              @click="runAccessInspect"
+            >
+              {{ accessLoading ? t('access.running') : t('access.run') }}
+            </sdk-button>
+          </div>
+          <p class="member-section-hint">{{ t('access.hint') }}</p>
+          <p v-if="accessPreselectNotice" class="member-access-notice" data-access-preselect-notice>
+            {{ accessPreselectNotice }}
+          </p>
+          <div class="member-access-controls">
+            <sdk-select
+              v-model="accessEntryId"
+              class="member-access-entry"
+              size="small"
+              filterable
+              :placeholder="t('access.entryPlaceholder')"
+              data-access-entry-select
+            >
+              <sdk-option
+                v-for="opt in accessEntryOptions"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              ></sdk-option>
+            </sdk-select>
+            <sdk-button
+              size="small"
+              plain
+              data-action="toggle-access-targets"
+              @click="accessTargetsOpen = !accessTargetsOpen"
+            >
+              {{ t('access.targetsToggle', { count: accessActionTargets.length }) }}
+            </sdk-button>
+          </div>
+          <div v-if="accessTargetsOpen" class="member-access-targets">
+            <div v-for="(row, idx) in accessActionTargets" :key="idx" class="member-access-target-row">
+              <sdk-input v-model="row.actionId" size="small" :placeholder="t('access.actionIdPlaceholder')"></sdk-input>
+              <sdk-input v-model="row.className" size="small" :placeholder="t('access.targetClassPlaceholder')"></sdk-input>
+              <sdk-input v-model="row.objectId" size="small" :placeholder="t('access.targetObjectPlaceholder')"></sdk-input>
+              <sdk-input
+                v-model="row.fieldsText"
+                class="member-access-entry"
+                size="small"
+                :placeholder="t('access.targetFieldsPlaceholder')"
+              ></sdk-input>
+              <sdk-button size="small" plain type="danger" @click="removeAccessActionTarget(idx)">
+                {{ t('access.removeTarget') }}
+              </sdk-button>
+            </div>
+            <div>
+              <sdk-button size="small" plain @click="addAccessActionTarget">
+                {{ t('access.addTarget') }}
+              </sdk-button>
+            </div>
+          </div>
+          <sdk-alert
+            v-if="accessError"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="accessError"
+          ></sdk-alert>
+        </section>
+
+        <section v-if="accessResult" class="member-section-card" data-access-result>
+          <div class="member-section-head">
+            <div class="member-section-title-group">
+              <h2 class="member-section-title">{{ t('access.entryTitle') }}</h2>
+              <span v-if="accessResult.entry.label">{{ accessResult.entry.label }}</span>
+            </div>
+            <sdk-tag size="small" :type="accessResult.entry.allowed ? 'success' : 'danger'" effect="plain">
+              {{ accessResult.entry.allowed ? t('access.allowed') : t('access.denied') }}
+            </sdk-tag>
+          </div>
+          <p v-if="accessResult.entry.reason || accessResult.entry.code" class="member-section-hint">
+            {{ formatDecisionReason(accessResult.entry) }}
+          </p>
+          <div class="member-access-sources">
+            <sdk-tag
+              v-for="(src, sIdx) in accessResult.entry.sources || []"
+              :key="sIdx"
+              size="small"
+              type="info"
+              effect="plain"
+            >
+              {{ formatAccessSource(src) }}
+            </sdk-tag>
+            <span v-if="!accessResult.entry.sources || accessResult.entry.sources.length === 0" class="member-section-hint">
+              {{ t('access.noSources') }}
+            </span>
+          </div>
+
+          <div class="member-section-head">
+            <h3 class="member-section-subtitle">{{ t('access.objectsTitle') }}</h3>
+          </div>
+          <sdk-empty
+            v-if="!accessResult.items || accessResult.items.length === 0"
+            :description="t('access.objectsEmpty')"
+          ></sdk-empty>
+          <div
+            v-for="item in accessResult.items || []"
+            :key="candidateKey(item)"
+            class="member-access-row"
+            :data-access-item="candidateKey(item)"
+          >
+            <div class="member-access-row-main">
+              <div class="member-access-row-title">
+                <sdk-tag size="small" type="info" effect="plain">{{ item.kind }}</sdk-tag>
+                <sdk-tag size="small" effect="plain">{{ item.verb }}</sdk-tag>
+                <strong>{{ item.label || item.id }}</strong>
+              </div>
+              <sdk-tag size="small" :type="item.allowed ? 'success' : 'danger'" effect="plain">
+                {{ item.allowed ? t('access.allowed') : t('access.denied') }}
+              </sdk-tag>
+            </div>
+            <p v-if="item.reason || item.code" class="member-section-hint">{{ formatDecisionReason(item) }}</p>
+            <div class="member-access-sources">
+              <sdk-tag
+                v-for="(src, sIdx) in item.sources || []"
+                :key="sIdx"
+                size="small"
+                type="info"
+                effect="plain"
+              >
+                {{ formatAccessSource(src) }}
+              </sdk-tag>
+              <span v-if="!item.sources || item.sources.length === 0" class="member-section-hint">
+                {{ t('access.noSources') }}
+              </span>
+            </div>
+            <div v-if="item.effectiveScopes && item.effectiveScopes.length > 0" class="member-access-sources">
+              <span class="member-section-hint">{{ t('access.effectiveScopes') }}:</span>
+              <sdk-tag v-for="(sc, scIdx) in item.effectiveScopes" :key="scIdx" size="small" effect="plain">
+                {{ formatGrantScope(sc) }}
+              </sdk-tag>
+            </div>
+            <div v-if="item.targetDecisions && item.targetDecisions.length > 0" class="member-access-sources">
+              <span class="member-section-hint">{{ t('access.targetDecisions') }}:</span>
+              <sdk-tag
+                v-for="(td, tdIdx) in item.targetDecisions"
+                :key="tdIdx"
+                size="small"
+                :type="td.allowed ? 'success' : 'danger'"
+                effect="plain"
+              >
+                {{ td.className }}/{{ td.objectId }} · {{ td.allowed ? t('access.allowed') : (formatDecisionReason(td) || t('access.denied')) }}
+              </sdk-tag>
+            </div>
+          </div>
+
+          <div class="member-section-head">
+            <h3 class="member-section-subtitle">{{ t('access.missingTitle') }}</h3>
+          </div>
+          <p v-if="accessMissingItems.length === 0" class="member-section-hint">{{ t('access.missingEmpty') }}</p>
+          <div v-for="missing in accessMissingItems" :key="candidateKey(missing)" class="member-access-row">
+            <div class="member-access-row-title">
+              <sdk-tag size="small" type="warning" effect="plain">{{ missing.kind }}</sdk-tag>
+              <sdk-tag size="small" effect="plain">{{ missing.verb }}</sdk-tag>
+              <span>{{ missing.label || missing.id }}</span>
+            </div>
+            <div v-if="missing.requiresScope && accessFillScopes[candidateKey(missing)]" class="member-access-controls">
+              <sdk-select
+                class="member-access-entry"
+                size="small"
+                :model-value="accessFillScopes[candidateKey(missing)].kind"
+                @update:model-value="(val) => setAccessFillScopeField(missing, 'kind', val)"
+              >
+                <sdk-option v-for="opt in scopeKindOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
+              </sdk-select>
+              <template v-if="isRelativeScope(accessFillScopes[candidateKey(missing)].kind)">
+                <sdk-input
+                  size="small"
+                  :model-value="accessFillScopes[candidateKey(missing)].className"
+                  :placeholder="t('access.scopeClassPlaceholder')"
+                  @update:model-value="(val) => setAccessFillScopeField(missing, 'className', val)"
+                ></sdk-input>
+                <sdk-input
+                  size="small"
+                  :model-value="accessFillScopes[candidateKey(missing)].field"
+                  :placeholder="t('access.scopeFieldPlaceholder')"
+                  @update:model-value="(val) => setAccessFillScopeField(missing, 'field', val)"
+                ></sdk-input>
+              </template>
+            </div>
+          </div>
+
+          <template v-if="accessHasShortfall">
+            <div v-if="accessCanFill" class="member-access-fill" data-access-fill>
+              <span class="member-section-hint">{{ t('access.fillTitle') }}</span>
+              <div class="member-access-controls">
+                <span class="member-section-hint">{{ t('access.fillPolicyLabel') }}</span>
+                <sdk-select
+                  v-model="accessFillPolicyId"
+                  class="member-access-entry"
+                  size="small"
+                  filterable
+                  :placeholder="t('access.fillPolicyPlaceholder')"
+                  data-access-fill-policy
+                >
+                  <sdk-option
+                    v-for="policy in accessFillPolicies"
+                    :key="policy.policyId"
+                    :label="policy.label"
+                    :value="policy.policyId"
+                  ></sdk-option>
+                </sdk-select>
+              </div>
+              <p v-if="accessFillImpact" class="member-section-hint" data-access-fill-impact>{{ accessFillImpact }}</p>
+              <p v-else class="member-section-hint">{{ t('access.fillImpactEmpty') }}</p>
+              <div>
+                <sdk-button
+                  type="primary"
+                  size="small"
+                  :loading="accessFilling"
+                  data-action="run-access-fill"
+                  @click="runAccessFill"
+                >
+                  {{ accessFilling ? t('access.filling') : t('access.fillButton') }}
+                </sdk-button>
+              </div>
+            </div>
+            <p v-else-if="accessFillPolicies.length === 0" class="member-section-hint" data-access-fill-unavailable>
+              {{ t('access.fillNoPolicy') }}
+            </p>
+            <p v-else class="member-section-hint" data-access-fill-readonly>
+              {{ t('access.fillNoPermission') }}
+            </p>
+          </template>
+        </section>
+
+        <projection slot="effectiveSourceBanner">
+          <template #actions>
+            <sdk-button size="small" @click="goToPolicies">{{ t('permissions.goToPolicies') }}</sdk-button>
+          </template>
+        </projection>
+
+        <section class="member-section-card">
+          <div class="member-section-head">
+            <div class="member-section-title-group">
+              <h2 class="member-section-title">{{ t('permissions.categoryFilter') }}</h2>
+              <span class="member-section-count">
+                <projection slot="effectiveAccessCounts"></projection>
+              </span>
+            </div>
+            <sdk-select
+              :model-value="accessCategory"
+              class="member-access-entry"
+              size="small"
+              data-test="access-category-select"
+              :aria-label="t('permissions.categoryFilter')"
+              @update:model-value="setAccessCategory"
+            >
+              <sdk-option
+                v-for="option in categoryOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              ></sdk-option>
+            </sdk-select>
+          </div>
+
+          <projection slot="effectiveAccessList" @navigate="onAccessNavigate"></projection>
+        </section>
+
+        <section class="member-section-card">
+          <div class="member-section-head">
+            <h2 class="member-section-title">{{ t('permissions.orgSharesTitle') }}</h2>
+          </div>
+          <projection slot="effectiveOrgShares"></projection>
+        </section>
+      </div>
+    </div>
+  </section>
+</div>

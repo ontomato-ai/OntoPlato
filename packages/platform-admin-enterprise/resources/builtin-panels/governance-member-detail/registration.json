@@ -1,0 +1,13 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-member-detail",
+      "mode": "create",
+      "input": {
+        "name": "Member Detail",
+        "description": "Edit a domain member's profile, roles, permission attributes, and inspect effective permissions",
+        "visibility": "domain"
+      }
+    }
+  ]
+}

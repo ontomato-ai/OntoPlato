@@ -1,0 +1,33 @@
+{
+  "duration": {
+    "seconds": "{n} Sek.",
+    "minutes": "{m} Min. {s} Sek.",
+    "hours": "{h} Std. {m} Min."
+  },
+  "runStatus": {
+    "running": "Läuft",
+    "completed": "Abgeschlossen",
+    "workflowStarted": "Workflow gestartet",
+    "failed": "Fehlgeschlagen",
+    "skipped": "Übersprungen"
+  },
+  "runError": {
+    "credential_invalid": "Die Hintergrund-Anmeldedaten sind nicht mehr gültig",
+    "creator_unavailable": "Der Ersteller ist deaktiviert oder nicht mehr in dieser Domäne",
+    "permission_denied": "Dem Ersteller fehlt eine erforderliche Berechtigung",
+    "target_unavailable": "Das Ausführungsziel ist nicht mehr verfügbar",
+    "definition_changed": "Das Ausführungsziel hat sich geändert und muss geprüft werden",
+    "application_unavailable": "Die Anwendung ist nicht installiert",
+    "dependency_unavailable": "Ein abhängiger Dienst war nicht verfügbar",
+    "start_failed": "Konnte nicht gestartet werden",
+    "run_failed": "Mit einem Fehler beendet",
+    "cancelled": "Wurde abgebrochen",
+    "interrupted": "Wurde unterbrochen; prüfen Sie den bisherigen Stand vor einem erneuten Start",
+    "autotest_busy": "Der vorherige Testlauf war noch aktiv",
+    "prior_run_active": "Die vorherige Ausführung dieser Aufgabe lief noch",
+    "legacy_failure": "Vor dem Upgrade fehlgeschlagen"
+  },
+  "card": {
+    "viewResult": "Ergebnis anzeigen"
+  }
+}

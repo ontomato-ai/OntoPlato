@@ -1,0 +1,57 @@
+{
+  "name": "DataAgent tasks",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "agentId": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
+    }
+  },
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:AgentSession"
+        }
+      },
+      "read": "tasks",
+      "params": {
+        "agentId": {
+          "input": "agentId"
+        },
+        "origins": {
+          "literal": [
+            "user",
+            "scheduled"
+          ]
+        },
+        "limit": {
+          "literal": 20
+        },
+        "workspaceId": {
+          "literal": "none"
+        }
+      }
+    }
+  },
+  "config": {
+    "layout": "list",
+    "showHeader": false,
+    "showChevron": false,
+    "searchable": false,
+    "pagination": "load-more",
+    "pageSize": 20,
+    "emptyText": "还没有对话",
+    "emptyHint": "",
+    "statusField": "runningStatus"
+  }
+}

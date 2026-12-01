@@ -1,0 +1,18 @@
+{
+  "name": "DataAgent 应用框架",
+  "description": "DataAgent 应用入口容器",
+  "visibility": "domain",
+  "manifest": {
+    "state": {},
+    "members": {
+      "content": {
+        "target": {
+          "fromPlatform": "currentEntry",
+          "candidates": {
+            "rule": "applicationEntry"
+          }
+        }
+      }
+    }
+  }
+}

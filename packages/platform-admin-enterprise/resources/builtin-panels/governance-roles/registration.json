@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-roles",
+      "input": {
+        "name": "Roles",
+        "description": "Combine permission policies into roles and assign them to domain members."
+      }
+    }
+  ]
+}

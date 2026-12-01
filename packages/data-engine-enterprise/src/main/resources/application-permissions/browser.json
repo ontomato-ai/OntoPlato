@@ -1,0 +1,36 @@
+{
+  "groups": [
+    {
+      "key": "ontology",
+      "names": {
+        "en": "Ontology",
+        "zh-CN": "本体",
+        "zh-TW": "本體",
+        "ja": "オントロジー",
+        "ar": "الأنطولوجيا",
+        "fr": "Ontologie",
+        "de": "Ontologie",
+        "it": "Ontologia"
+      },
+      "sort": 0
+    }
+  ],
+  "names": {
+    "zh-CN": "对象浏览器",
+    "en": "Object browser",
+    "ja": "オブジェクトブラウザ",
+    "ar": "مستعرض الكائنات",
+    "zh-TW": "物件瀏覽器",
+    "fr": "Navigateur d'objets",
+    "de": "Objektbrowser",
+    "it": "Browser oggetti"
+  },
+  "descriptions": {
+    "ja": "オブジェクトのレコードを閲覧し、インスタンス間の関係を確認",
+    "ar": "تصفح سجلات الكائنات واستكشف العلاقات بين المثيلات",
+    "zh-TW": "瀏覽物件紀錄，檢視實例之間的關係",
+    "fr": "Parcourez les enregistrements d’objets et explorez les relations entre instances",
+    "de": "Objektdatensätze durchsuchen und Beziehungen zwischen Instanzen erkunden",
+    "it": "Sfoglia i record degli oggetti ed esplora le relazioni tra istanze"
+  }
+}

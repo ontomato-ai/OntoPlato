@@ -1,0 +1,253 @@
+{
+  "name": "DataAgent 工作台",
+  "description": "问数、分析、定时任务和历史会话",
+  "visibility": "domain",
+  "manifest": {
+    "state": {
+      "agentId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "sessionId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "agent": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:AgentDefinition"
+        }
+      },
+      "session": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:AgentSession"
+        }
+      },
+      "selectedTask": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Trigger"
+        }
+      },
+      "artifact": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "draft": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": ""
+      },
+      "mode": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "chat"
+      },
+      "allTasks": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "compose": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "scheduleValues": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "createdTask": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Trigger"
+        }
+      },
+      "createCancelled": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "filterAgent": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "resultTaskId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "scheduleChatPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      }
+    },
+    "members": {
+      "agents": {
+        "target": {
+          "projectionId": "b406db90-9160-4d0a-87b4-9ae0eb166dd1"
+        },
+        "outputs": {
+          "selected": {
+            "state": "agent"
+          }
+        }
+      },
+      "tasks": {
+        "target": {
+          "projectionId": "eb57d5b9-c14f-4363-9f23-54e302386245"
+        },
+        "inputs": {
+          "agentId": {
+            "state": "filterAgent"
+          }
+        },
+        "outputs": {
+          "selected": {
+            "state": "session"
+          }
+        }
+      },
+      "schedules": {
+        "target": {
+          "projectionId": "a17830b9-d787-46fb-9d83-1fd27d94a2e2"
+        },
+        "inputs": {
+          "agentId": {
+            "state": "filterAgent"
+          }
+        },
+        "outputs": {
+          "selected": {
+            "state": "selectedTask"
+          }
+        }
+      },
+      "chat": {
+        "target": {
+          "projectionId": "5cc5f7a7-96d7-4728-8ca9-b3edbf92b464"
+        },
+        "inputs": {
+          "agentTarget": {
+            "state": "agent"
+          },
+          "sessionTarget": {
+            "state": "session"
+          },
+          "agentId": {
+            "state": "agentId"
+          },
+          "sessionId": {
+            "state": "sessionId"
+          },
+          "artifact": {
+            "state": "artifact"
+          },
+          "draft": {
+            "state": "draft"
+          }
+        },
+        "outputs": {
+          "agentTarget": {
+            "state": "agent"
+          },
+          "sessionTarget": {
+            "state": "session"
+          },
+          "agentId": {
+            "state": "agentId"
+          },
+          "sessionId": {
+            "state": "sessionId"
+          },
+          "artifact": {
+            "state": "artifact"
+          },
+          "draft": {
+            "state": "draft"
+          }
+        }
+      },
+      "preview": {
+        "target": {
+          "projectionId": "de4c3d75-ee62-4f27-bb7d-60fb3eb4ae5a"
+        },
+        "inputs": {
+          "artifact": {
+            "state": "artifact"
+          }
+        },
+        "outputs": {
+          "artifact": {
+            "state": "artifact"
+          }
+        }
+      },
+      "scheduleDetail": {
+        "target": {
+          "panelId": "builtin-product-scheduled-tasks"
+        },
+        "inputs": {
+          "workspace": {
+            "literal": "agent"
+          },
+          "app": {
+            "literal": "agents"
+          },
+          "workspaceAgent": {
+            "state": "agentId"
+          },
+          "selectedTask": {
+            "state": "selectedTask"
+          },
+          "workspaceCompose": {
+            "state": "compose"
+          },
+          "initialValues": {
+            "state": "scheduleValues"
+          },
+          "chatPath": {
+            "state": "scheduleChatPath"
+          }
+        },
+        "outputs": {
+          "selectedTask": {
+            "state": "selectedTask"
+          },
+          "workspaceCompose": {
+            "state": "compose"
+          },
+          "createdTask": {
+            "state": "createdTask"
+          },
+          "createCancelled": {
+            "state": "createCancelled"
+          }
+        }
+      }
+    }
+  }
+}

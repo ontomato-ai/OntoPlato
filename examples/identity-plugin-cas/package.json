@@ -1,0 +1,18 @@
+{
+  "name": "ontomato-example-identity-plugin-cas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reference FDE example: CAS 2.0/3.0 redirect login + sample subtree directory snapshot plugin built on @ontomato/identity-plugin-sdk.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@ontomato/identity-plugin-sdk": "1.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

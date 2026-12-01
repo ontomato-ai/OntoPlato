@@ -1,0 +1,21 @@
+{
+  "groups": [],
+  "names": {
+    "zh-CN": "仪表盘",
+    "en": "Dashboards",
+    "ja": "ダッシュボード",
+    "ar": "لوحات المعلومات",
+    "zh-TW": "儀表板",
+    "fr": "Tableaux de bord",
+    "de": "Dashboards",
+    "it": "Dashboard"
+  },
+  "descriptions": {
+    "ja": "グラフと指標で構成するダッシュボードを作成・閲覧",
+    "ar": "أنشئ لوحات معلومات من مخططاتك ومؤشراتك واستعرضها",
+    "zh-TW": "製作與檢視由圖表、指標組成的儀表板",
+    "fr": "Créez et consultez des tableaux de bord de graphiques et de mesures",
+    "de": "Dashboards aus Diagrammen und Kennzahlen erstellen und ansehen",
+    "it": "Crea e consulta dashboard di grafici e metriche"
+  }
+}

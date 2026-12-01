@@ -1,0 +1,13 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-members",
+      "mode": "create",
+      "input": {
+        "name": "Members",
+        "description": "Manage domain member accounts, roles, passwords, and API keys",
+        "visibility": "domain"
+      }
+    }
+  ]
+}

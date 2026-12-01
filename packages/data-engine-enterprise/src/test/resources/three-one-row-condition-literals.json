@@ -1,0 +1,22 @@
+[
+  {
+    "source": "{\"operator\":\"logic\",\"and\":[{\"field\":\"region\",\"operator\":\"=\",\"value\":\"华东\"}]}",
+    "final": "{\"operator\":\"logic\",\"and\":[{\"field\":\"region\",\"operator\":\"=\",\"value\":\"华东\"}]}"
+  },
+  {
+    "source": "{\"operator\":\"logic\",\"and\":[{\"field\":\"owner\",\"operator\":\"=\",\"value\":\"{{account.userName}}\"}]}",
+    "final": "{\"operator\":\"logic\",\"and\":[{\"field\":\"owner\",\"operator\":\"=\",\"value\":\"\\\\{{account.userName}}\"}]}"
+  },
+  {
+    "source": "{\"operator\":\"logic\",\"or\":[{\"field\":\"supporters\",\"operator\":\"like\",\"value\":\"%\\\\{x}%\"},{\"field\":\"owner\",\"operator\":\"=\",\"value\":\"a\\\\b\"}]}",
+    "final": "{\"operator\":\"logic\",\"or\":[{\"field\":\"supporters\",\"operator\":\"like\",\"value\":\"%\\\\\\\\{x}%\"},{\"field\":\"owner\",\"operator\":\"=\",\"value\":\"a\\\\b\"}]}"
+  },
+  {
+    "source": "{\"operator\":\"logic\",\"and\":[{\"field\":\"region\",\"operator\":\"in\",\"value\":[\"{{a\",\"b\\\\\\\\\",\"c}}\"]}]}",
+    "final": "{\"operator\":\"logic\",\"and\":[{\"field\":\"region\",\"operator\":\"in\",\"value\":[\"\\\\{{a\",\"b\\\\\\\\\\\\\",\"c}}\"]}]}"
+  },
+  {
+    "source": "{\"operator\":\"logic\",\"not\":[{\"operator\":\"logic\",\"and\":[{\"field\":\"supporters\",\"operator\":\"like\",\"value\":\"%a!_b%\",\"escape\":\"!\"}]}]}",
+    "final": "{\"operator\":\"logic\",\"not\":[{\"operator\":\"logic\",\"and\":[{\"field\":\"supporters\",\"operator\":\"like\",\"value\":\"%a!_b%\"}]}]}"
+  }
+]

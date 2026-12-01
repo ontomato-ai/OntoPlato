@@ -1,0 +1,13 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-role-detail",
+      "mode": "create",
+      "input": {
+        "name": "Role Detail",
+        "description": "Inspect and manage a role's permission policies, members, and workflow steps",
+        "visibility": "domain"
+      }
+    }
+  ]
+}

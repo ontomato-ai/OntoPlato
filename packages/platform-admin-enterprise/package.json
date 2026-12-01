@@ -1,0 +1,39 @@
+{
+  "name": "@enterprise/platform-admin-enterprise",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enterprise/platform-auth-enterprise": "workspace:*",
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/foundation-ui": "workspace:*",
+    "@ontomato/platform-admin": "workspace:*",
+    "@ontomato/platform-shell": "workspace:*",
+    "element-plus": "2.13.6",
+    "jsencrypt": "3.5.4",
+    "lucide-vue-next": "1.0.0",
+    "qrcode": "1.5.4",
+    "vue": "3.5.30",
+    "vue-i18n": "10.0.8",
+    "vue-router": "5.0.4",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "@types/qrcode": "1.5.6",
+    "@vitejs/plugin-vue": "5.2.4",
+    "@vue/test-utils": "2.5.1",
+    "happy-dom": "20.14.3",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vitest": "1.6.0",
+    "vue-tsc": "3.2.6"
+  }
+}

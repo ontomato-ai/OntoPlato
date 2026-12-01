@@ -1,0 +1,323 @@
+{
+  "manifest": {
+    "state": {
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "",
+        "deepLink": true
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "detailPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      }
+    },
+    "members": {
+      "rolesList": {
+        "id": "builtin-product-8b3d5e21-4c9a-4f17-9d24-200000000001",
+        "component": "ObjectList",
+        "type": "platform:Role",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "search": "search"
+        },
+        "operations": {
+          "deleteRole": {
+            "operation": "roles.delete",
+            "target": "row"
+          }
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "pageSize": 20,
+          "fallbackToFirst": false,
+          "emptyText": "roles.empty",
+          "noMatchText": "roles.noMatch",
+          "columns": [
+            {
+              "key": "roleName",
+              "labelKey": "roles.colName",
+              "width": 180,
+              "minWidth": 150
+            },
+            {
+              "key": "roleId",
+              "labelKey": "roles.colId",
+              "width": 220
+            },
+            {
+              "key": "roleDesc",
+              "labelKey": "roles.colDesc",
+              "minWidth": 160,
+              "emptyKey": "common.emptyValue"
+            },
+            {
+              "key": "roleType",
+              "labelKey": "roles.colType",
+              "kind": "tag",
+              "width": 148
+            },
+            {
+              "key": "memberCount",
+              "labelKey": "roles.colMemberCount",
+              "kind": "number",
+              "width": 100
+            },
+            {
+              "key": "policyCount",
+              "labelKey": "roles.colPolicyCount",
+              "kind": "number",
+              "width": 100
+            }
+          ],
+          "rowActions": {
+            "labelKey": "common.operation",
+            "width": 76,
+            "align": "right",
+            "fixed": "right",
+            "maxVisible": 0,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "deleteRole",
+                "labelKey": "common.delete",
+                "icon": "trash-2",
+                "tone": "danger"
+              }
+            ]
+          }
+        },
+        "name": "Roles list",
+        "description": "Paginated list of domain roles that opens role detail on row click, with keyword search, copyable IDs, type tags, counts, and overflow delete"
+      },
+      "createRoleForm": {
+        "id": "builtin-product-8b3d5e21-4c9a-4f17-9d24-200000000002",
+        "component": "ObjectForm",
+        "type": "platform:Role",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operations": {
+          "save": "platform:Role.save"
+        },
+        "config": {
+          "actions": "none"
+        },
+        "name": "Create role form",
+        "description": "Create-only form capturing role name and description before opening the new role's detail page"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "Roles",
+        "panel.description": "Combine permission policies into roles and assign them to members",
+        "roles.create": "Create role",
+        "roles.searchPlaceholder": "Search by role name",
+        "roles.colName": "Role name",
+        "roles.colId": "ID",
+        "roles.colDesc": "Description",
+        "roles.colType": "Type",
+        "roles.colMemberCount": "Members",
+        "roles.colPolicyCount": "Policies",
+        "roles.empty": "No roles yet",
+        "roles.noMatch": "No matching roles",
+        "roles.copyId": "Copy role ID",
+        "roles.copied": "Copied",
+        "roles.copiedToast": "Role ID copied to clipboard",
+        "roles.copyFailedToast": "Copy failed. Please select and copy manually.",
+        "common.query": "Query",
+        "common.operation": "Actions",
+        "common.delete": "Delete",
+        "common.cancel": "Cancel",
+        "common.confirm": "Create",
+        "common.emptyValue": "—"
+      },
+      "zh-CN": {
+        "panel.name": "角色",
+        "panel.description": "将权限策略组合为角色并分配给成员",
+        "roles.create": "创建角色",
+        "roles.searchPlaceholder": "搜索角色名",
+        "roles.colName": "角色名称",
+        "roles.colId": "ID",
+        "roles.colDesc": "描述",
+        "roles.colType": "类型",
+        "roles.colMemberCount": "成员数",
+        "roles.colPolicyCount": "策略数",
+        "roles.empty": "暂无角色",
+        "roles.noMatch": "没有匹配的角色",
+        "roles.copyId": "复制角色 ID",
+        "roles.copied": "已复制",
+        "roles.copiedToast": "已复制角色 ID",
+        "roles.copyFailedToast": "复制失败，请手动选中复制",
+        "common.query": "查询",
+        "common.operation": "操作",
+        "common.delete": "删除",
+        "common.cancel": "取消",
+        "common.confirm": "创建",
+        "common.emptyValue": "—"
+      },
+      "zh-TW": {
+        "panel.name": "角色",
+        "panel.description": "將權限策略組合為角色並分配給成員",
+        "roles.create": "建立角色",
+        "roles.searchPlaceholder": "搜尋角色名稱",
+        "roles.colName": "角色名稱",
+        "roles.colId": "ID",
+        "roles.colDesc": "描述",
+        "roles.colType": "類型",
+        "roles.colMemberCount": "成員數",
+        "roles.colPolicyCount": "策略數",
+        "roles.empty": "尚無角色",
+        "roles.noMatch": "找不到符合的角色",
+        "roles.copyId": "複製角色 ID",
+        "roles.copied": "已複製",
+        "roles.copiedToast": "已複製角色 ID",
+        "roles.copyFailedToast": "複製失敗，請手動選取複製",
+        "common.query": "查詢",
+        "common.operation": "操作",
+        "common.delete": "刪除",
+        "common.cancel": "取消",
+        "common.confirm": "建立",
+        "common.emptyValue": "—"
+      },
+      "ja": {
+        "panel.name": "ロール",
+        "panel.description": "権限ポリシーをロールにまとめてメンバーへ割り当てます",
+        "roles.create": "ロールを作成",
+        "roles.searchPlaceholder": "ロール名で検索",
+        "roles.colName": "ロール名",
+        "roles.colId": "ID",
+        "roles.colDesc": "説明",
+        "roles.colType": "種別",
+        "roles.colMemberCount": "メンバー数",
+        "roles.colPolicyCount": "ポリシー数",
+        "roles.empty": "ロールがまだありません",
+        "roles.noMatch": "一致するロールがありません",
+        "roles.copyId": "ロール ID をコピー",
+        "roles.copied": "コピー済み",
+        "roles.copiedToast": "ロール ID をコピーしました",
+        "roles.copyFailedToast": "コピーに失敗しました。手動で選択してコピーしてください。",
+        "common.query": "検索",
+        "common.operation": "操作",
+        "common.delete": "削除",
+        "common.cancel": "キャンセル",
+        "common.confirm": "作成",
+        "common.emptyValue": "—"
+      },
+      "de": {
+        "panel.name": "Rollen",
+        "panel.description": "Berechtigungsrichtlinien zu Rollen bündeln und Mitgliedern zuweisen",
+        "roles.create": "Rolle erstellen",
+        "roles.searchPlaceholder": "Nach Rollenname suchen",
+        "roles.colName": "Rollenname",
+        "roles.colId": "ID",
+        "roles.colDesc": "Beschreibung",
+        "roles.colType": "Typ",
+        "roles.colMemberCount": "Mitglieder",
+        "roles.colPolicyCount": "Richtlinien",
+        "roles.empty": "Noch keine Rollen vorhanden",
+        "roles.noMatch": "Keine passenden Rollen gefunden",
+        "roles.copyId": "Rollen-ID kopieren",
+        "roles.copied": "Kopiert",
+        "roles.copiedToast": "Rollen-ID in die Zwischenablage kopiert",
+        "roles.copyFailedToast": "Kopieren fehlgeschlagen. Bitte manuell auswählen und kopieren.",
+        "common.query": "Suchen",
+        "common.operation": "Aktionen",
+        "common.delete": "Löschen",
+        "common.cancel": "Abbrechen",
+        "common.confirm": "Erstellen",
+        "common.emptyValue": "—"
+      },
+      "fr": {
+        "panel.name": "Rôles",
+        "panel.description": "Regrouper les politiques d'autorisation en rôles et les attribuer aux membres",
+        "roles.create": "Créer un rôle",
+        "roles.searchPlaceholder": "Rechercher par nom de rôle",
+        "roles.colName": "Nom du rôle",
+        "roles.colId": "ID",
+        "roles.colDesc": "Description",
+        "roles.colType": "Type",
+        "roles.colMemberCount": "Membres",
+        "roles.colPolicyCount": "Politiques",
+        "roles.empty": "Aucun rôle pour le moment",
+        "roles.noMatch": "Aucun rôle correspondant",
+        "roles.copyId": "Copier l'ID du rôle",
+        "roles.copied": "Copié",
+        "roles.copiedToast": "ID du rôle copié dans le presse-papiers",
+        "roles.copyFailedToast": "Échec de la copie. Veuillez sélectionner et copier manuellement.",
+        "common.query": "Rechercher",
+        "common.operation": "Actions",
+        "common.delete": "Supprimer",
+        "common.cancel": "Annuler",
+        "common.confirm": "Créer",
+        "common.emptyValue": "—"
+      },
+      "it": {
+        "panel.name": "Ruoli",
+        "panel.description": "Combina le policy di autorizzazione in ruoli e assegnale ai membri",
+        "roles.create": "Crea ruolo",
+        "roles.searchPlaceholder": "Cerca per nome ruolo",
+        "roles.colName": "Nome ruolo",
+        "roles.colId": "ID",
+        "roles.colDesc": "Descrizione",
+        "roles.colType": "Tipo",
+        "roles.colMemberCount": "Membri",
+        "roles.colPolicyCount": "Policy",
+        "roles.empty": "Nessun ruolo presente",
+        "roles.noMatch": "Nessun ruolo corrispondente",
+        "roles.copyId": "Copia ID ruolo",
+        "roles.copied": "Copiato",
+        "roles.copiedToast": "ID ruolo copiato negli appunti",
+        "roles.copyFailedToast": "Copia non riuscita. Seleziona e copia manualmente.",
+        "common.query": "Cerca",
+        "common.operation": "Azioni",
+        "common.delete": "Elimina",
+        "common.cancel": "Annulla",
+        "common.confirm": "Crea",
+        "common.emptyValue": "—"
+      },
+      "ar": {
+        "panel.name": "الأدوار",
+        "panel.description": "تجميع سياسات الصلاحيات في أدوار وتعيينها للأعضاء",
+        "roles.create": "إنشاء دور",
+        "roles.searchPlaceholder": "ابحث باسم الدور",
+        "roles.colName": "اسم الدور",
+        "roles.colId": "المعرّف",
+        "roles.colDesc": "الوصف",
+        "roles.colType": "النوع",
+        "roles.colMemberCount": "الأعضاء",
+        "roles.colPolicyCount": "السياسات",
+        "roles.empty": "لا توجد أدوار بعد",
+        "roles.noMatch": "لا توجد أدوار مطابقة",
+        "roles.copyId": "نسخ معرّف الدور",
+        "roles.copied": "تم النسخ",
+        "roles.copiedToast": "تم نسخ معرّف الدور إلى الحافظة",
+        "roles.copyFailedToast": "فشل النسخ. يرجى التحديد والنسخ يدويًا.",
+        "common.query": "بحث",
+        "common.operation": "الإجراءات",
+        "common.delete": "حذف",
+        "common.cancel": "إلغاء",
+        "common.confirm": "إنشاء",
+        "common.emptyValue": "—"
+      }
+    }
+  }
+}

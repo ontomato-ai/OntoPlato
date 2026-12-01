@@ -1,0 +1,19 @@
+{
+  "groups": [],
+  "names": {
+    "ja": "アプリギャラリー",
+    "ar": "معرض التطبيقات",
+    "zh-TW": "應用程式廣場",
+    "fr": "Galerie d’applications",
+    "de": "Anwendungsgalerie",
+    "it": "Galleria applicazioni"
+  },
+  "descriptions": {
+    "ja": "アプリを見つけ、よく使う入口をパーソナルワークスペースに固定",
+    "ar": "اكتشف التطبيقات وثبّت الاختصارات في مساحة العمل الشخصية",
+    "zh-TW": "探索應用程式，並將常用入口固定到個人工作台",
+    "fr": "Découvrez des applications et épinglez des raccourcis sur votre espace personnel",
+    "de": "Anwendungen entdecken und Verknüpfungen im persönlichen Arbeitsbereich anheften",
+    "it": "Scopri applicazioni e fissa le scorciatoie nella tua area di lavoro personale"
+  }
+}
