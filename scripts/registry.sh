@@ -137,19 +137,29 @@ push() {
 }
 
 index() {
-  local builds=${1:?needs the image=build lines from push} version image build tags arch sources
+  # Two passes so a partial publish never leaves a mixed set: first every image gets its
+  # immutable <build> multi-arch tag (contains "-", so registry mirrors that skip "*-*"
+  # ignore it); only then the moving tags (edge, or <version> and latest) move for all
+  # five images within seconds.
+  local builds=${1:?needs the image=build lines from push} version image build arch tag sources moving
   version=$(publish_version)
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue
-    tags=(-t "$REGISTRY/$image:$version" -t "$REGISTRY/$image:$build")
-    if [ "${GITHUB_REF_TYPE:-}" = tag ]; then tags+=(-t "$REGISTRY/$image:latest"); fi
     sources=()
     for arch in "${ARCHES[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
     "${RETRY[@]}" docker buildx imagetools create \
       --annotation "index:org.opencontainers.image.source=$SOURCE_URL" \
       --annotation "index:org.opencontainers.image.licenses=$LICENSE_ID" \
-      "${tags[@]}" "${sources[@]}"
-    echo "CI_PUBLISH_RESULT=published image=$image tags=$version,$build"
+      -t "$REGISTRY/$image:$build" "${sources[@]}"
+  done < "$builds"
+  moving=("$version")
+  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then moving+=(latest); fi
+  while IFS='=' read -r image build; do
+    [ -n "$image" ] || continue
+    for tag in "${moving[@]}"; do
+      "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$tag" "$REGISTRY/$image:$build"
+    done
+    echo "CI_PUBLISH_RESULT=published image=$image tags=$(IFS=,; echo "${moving[*]}"),$build"
   done < "$builds"
 }
 
