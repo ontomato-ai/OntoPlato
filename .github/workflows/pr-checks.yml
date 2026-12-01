@@ -58,7 +58,7 @@ jobs:
           } >> .env
           python3 prepare-env.py .env
           docker compose config --quiet
-          COMPOSE_PROFILES=praxis,identity-plugin-ldap docker compose config --quiet
+          COMPOSE_PROFILES=praxis docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.autoupdate.yml config --quiet
           rm .env
 

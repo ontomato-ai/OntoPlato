@@ -41,13 +41,8 @@ publish_version() {
   fi
 }
 
-# The five published images. The LDAP identity plugin is not built or published here,
-# so platform/Makefile's aggregate build target is not used.
 build() {
-  local target
-  for target in workbench data-engine agent-runtime gateway praxis; do
-    make -C platform "$target" ARCH="$1"
-  done
+  make -C platform build ARCH="$1"
 }
 
 # A one-line layer so every image carries this distribution's license and points GHCR at
