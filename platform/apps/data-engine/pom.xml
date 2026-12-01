@@ -46,17 +46,7 @@
         </dependency>
         <dependency>
             <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-oracle</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
             <artifactId>data-adapter-sqlserver</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-db2</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -72,11 +62,6 @@
         <dependency>
             <groupId>io.ontomato</groupId>
             <artifactId>data-adapter-neo4j</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-dm</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

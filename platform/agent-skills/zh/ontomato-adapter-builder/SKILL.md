@@ -35,101 +35,97 @@ Ontomato 是本体平台：它描述一个业务领域，并用这套共同语�
 1. **绝不静默丢弃、忽略或截断任何 DSL 构造。** 要么忠实渲染，要么抛出带位置的 `DslContractViolationException`。一个漏掉了无法渲染条件的查询，是一个看起来正确的错误答案。
 2. **规划器对适配器保持无感。** 不要把适配器能力写进提示词。差异在适配器里强制执行（抛异常），或声明给测试套件（能力）。
 3. **能编译不算完成。** 共享契约套件必须对真实引擎跑通，并记录运行计数。跳过的引擎不算通过。
-4. **应用 pom 决定装什么。** 只在根 pom 里的模块只是能构建；`apps/data-engine/pom.xml` 里的依赖才让该类型出现在部署中。
+4. **交付独立插件子目录，不改产品仓模块清单。** 新适配器作为独立插件打包成一个子目录（`<name>/`，内含适配器插件 JAR 与对应 JDBC 驱动 JAR），放入 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `datarag` 生效；不要修改产品根 `pom.xml`、`apps/data-engine/pom.xml` 或 `apps/data-engine/build.mjs`。
 5. **每个引擎只有一种边表示。** 一侧的键字段，或一条真实关系。绝不能让读路径与写路径各说各话。
 6. **不做逐适配器的前端代码。** 配置页面由提供者的元数据驱动。如果你发现自己在为某个适配器改 Vue，那是提供者契约错了。
-7. **一个模块只负责一个引擎家族。** 复制最接近的适配器模块；不要跨模块抽公共基类。泄漏进公共基类的方言差异，早晚会弄坏一个不相关的引擎。
+7. **一个插件子目录只负责一个引擎家族。** 复制最接近的适配器实现；不要跨适配器抽公共基类，各引擎的 JDBC 驱动 JAR 各自留在自己的插件子目录内。
 
 ## 1. 契约地图
 
 | 文件 | 作用 |
 | --- | --- |
 | `packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapter.java` | 每个适配器都要实现的接口 |
-| `.../dataAdapter/DataAdapterProvider.java` | 一个已安装类型：元数据 + 工厂 |
-| `.../dataAdapter/DataAdapterRegistry.java` | 按 `type()` 收集提供者，拒绝重复 |
-| `.../dataAdapter/DataAdapterConnection.java` | 已保存的连接：`url`、`company`、`user`、`password` |
+| `.../dataAdapter/DataAdapterProvider.java` | 一个适配器类型：元数据 + 工厂 |
+| `.../dataAdapter/DataAdapterPluginApi.java` | 唯一适配器接口版本号 `VERSION`、清单头 `OntoPlato-Adapter-Api-Version` 与 SPI 路径定义 |
+| `.../dataAdapter/DataAdapterPluginLoader.java` | 扫描 `backend_data/adapters/<name>/`，先校验清单接口版本再建每子目录独立类加载器 |
+| `.../dataAdapter/DataAdapterRegistry.java` | 通过统一 Java SPI 收集内置与外置提供者，按 `type()` 建键 |
+| `.../dataAdapter/DataAdapterConnection.java` | 已保存的连接映射（`url`、`user`、`password` 或提供者声明的任意键） |
 | `.../dataAdapter/DslContractViolationException.java` | 带位置、机器可读的拒绝 |
 | `.../dataAdapter/DslRowLimit.java` | 默认行上限与截断上报 |
 | `.../dataAdapter/UnsupportedDataAdapterOperationException.java` | 只读/不支持的操作 |
 | `.../dataAdapter/ConfigurationProblem.java` | 带位置的 ontomap/配置问题 |
 | `packages/data-adapter-test-support/.../AbstractDataAdapterTest.java` | 共享契约套件 |
 | `.../DataAdapterCapability.java` | 套件的能力开关 |
-| `packages/data-adapters/<engine>/` | 适配器模块 |
-| `apps/data-engine/pom.xml` | 已安装适配器清单 |
+| `backend_data/adapters/<name>/` | 运行期插件子目录，放置适配器插件 JAR 与对应 JDBC 驱动 JAR |
 | `packages/workbench-ui/src/features/system/components/business-config/DataAdapterConfigCard.vue` | 元数据驱动的配置卡片 |
 
-## 2. 模块与注册
+## 2. 独立插件工程与目录打包
 
-创建 `packages/data-adapters/<engine>/`：
+新适配器应当建成**独立于产品仓的 Maven 插件工程**，最终交付一个独立的插件子目录 `<name>/`（详细契约见 `docs/zh/capabilities/data-adapter-plugins.md`）：
 
 ```text
-pom.xml
-src/main/java/io/ontomato/dataengine/dataAdapter/
-  <Engine>Adapter.java
-  <Engine>AdapterProvider.java
-src/test/java/io/ontomato/dataengine/dataAdapter/
-  <Engine>AdapterTest.java
-  <Engine>AdapterProviderTest.java
+adapter-<name>/
+├── pom.xml
+└── src/
+    ├── main/
+    │   ├── java/io/ontomato/dataengine/dataAdapter/
+    │   │   ├── <Engine>Adapter.java
+    │   │   └── <Engine>AdapterProvider.java
+    │   └── resources/META-INF/services/
+    │       └── io.ontomato.dataengine.dataAdapter.DataAdapterProvider
+    └── test/java/io/ontomato/dataengine/dataAdapter/
+        ├── <Engine>AdapterTest.java
+        └── <Engine>AdapterProviderTest.java
 ```
 
-复制 `packages/data-adapters/postgresql/pom.xml`，只改 `artifactId` 为 `data-adapter-<engine>`。保留：
+独立插件 `pom.xml` 要点：
 
-- parent：仓库根目录，`<relativePath>../../../pom.xml</relativePath>`，版本 `${revision}`；
-- `data-engine-core` 编译依赖；
-- `data-adapter-test-support` 测试依赖；
-- 引擎驱动，版本在根 pom 里管理；
-- 该引擎的 Testcontainers 模块，外加 `testcontainers:junit-jupiter`。
+- 以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（在目标产品源码目录运行一次 `./mvnw -pl packages/data-engine-core -am -DskipTests install` 装入本地 Maven 仓即可；不要把 `data-engine-core`、`fastjson2` 或 `slf4j` 打进插件目录）；
+- 需要运行共享契约套件 `AbstractDataAdapterTest` 时，以 `<scope>test</scope>` 依赖 `io.ontomato:data-adapter-test-support`；
+- 通过 `maven-jar-plugin` 在插件 JAR 的 `META-INF/MANIFEST.MF` 写入目标接口版本号（与产品 `DataAdapterPluginApi.VERSION` 一致，当前为 `1`）：
 
-根 pom：加入 `<module>packages/data-adapters/<engine></module>`。应用 pom：加入 `data-adapter-<engine>` 依赖。不在应用 pom 里的模块能构建，但永远不会被安装（开源构建里的 `gaussdb` 目前就是这种状态）。
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-jar-plugin</artifactId>
+  <configuration>
+    <archive>
+      <manifestEntries>
+        <OntoPlato-Adapter-Api-Version>1</OntoPlato-Adapter-Api-Version>
+      </manifestEntries>
+    </archive>
+  </configuration>
+</plugin>
+```
 
-根 pom 中已做版本管理的驱动：
+### 运行期插件子目录与安装
 
-| 引擎 | 坐标 | 版本 |
-| --- | --- | --- |
-| PostgreSQL | `org.postgresql:postgresql` | 42.7.3 |
-| SQL Server | `com.microsoft.sqlserver:mssql-jdbc` | 12.8.1.jre11 |
-| DuckDB | `org.duckdb:duckdb_jdbc` | 1.5.5.1 |
-| Neo4j | `org.neo4j.driver:neo4j-java-driver` | 5.26.3 |
-| Elasticsearch REST | `org.elasticsearch.client:elasticsearch-rest-client` | 9.5.5 |
+每个插件独占 `backend_data/adapters/` 下的一个子目录（容器内 `/deploy/adapters/<name>/`），里面放置该适配器插件 JAR 和它自己的 JDBC 驱动 JAR（以及产品运行期未提供的私有第三方依赖）：
 
-MySQL 使用模块/根 pom 中声明的 MySQL 连接器；若不在上表中，就在那里维护其版本。
+```text
+backend_data/adapters/<name>/
+├── ontoplato-adapter-<name>-api1.jar
+└── <vendor-jdbc-driver>.jar
+```
 
-### 构建装配
+- 厂商自带签名的 JDBC 驱动保持独立 JAR 放在同子目录下，不要重打包（shade）进适配器 JAR。
+- `DataAdapterPluginLoader` 为每个子目录建独立 `URLClassLoader`，在加载任何字节码前先校验 `OntoPlato-Adapter-Api-Version`，自动初始化该子目录里的 `java.sql.Driver`（适配器内直接调标准 `DriverManager.getConnection(...)` 即可，各子目录互不干扰），版本不匹配或损坏的插件会打清晰日志并跳过，不带挂后端。
+- 安装只需拷入 `<name>/` 并重启 `datarag`；卸载只需删除 `<name>/` 并重启 `datarag`。
 
-两个 pom 是必要条件，但不是容器镜像的充分条件。镜像构建只暂存 `apps/data-engine/build.mjs`
-列出的路径，而不是整仓：`scripts/data-engine/build-images.mjs` 的 `stageContext()` 按
-`contextTrees` 逐条复制。漏登记时，即使两个 pom 都正确，镜像构建也会失败。
+## 2b. 内置与外部插件边界
 
-企业构建脚本引用公共构建脚本导出的 `PUBLIC_ADAPTER_MODULES`，用 `ENTERPRISE_ADAPTERS`
-声明本仓适配器。两份清单分别提供应用模块、制品排除和暂存路径。公共适配器在公共仓登记，
-企业适配器登记到 `ENTERPRISE_ADAPTERS`。同时在企业根 POM 加入模块，在企业应用 POM 加入依赖。
-
-根 pom 引用了某个模块，但它的目录不在暂存上下文里时，reactor 会在编译任何适配器代码之前报
-“Child module ... does not exist”。
-
-## 2b. 企业版说明
-
-企业版在 `packages/data-adapters/` 下额外安装四个适配器：`m3`、`oracle`、`db2` 和 `dm`。企业版 `apps/data-engine/pom.xml` 全部列出；开源版应用 pom 不列。模块、提供者与测试的规则完全相同。
-
-- **M3** 是专有存储。它非 JDBC，下面有单独一节。除边的 CRUD 外写路径完整；测试能力如实反映这一点。
-- **Oracle、DB2 和 DM** 当前是只读关系型适配器：声明 `READ_ONLY` 能力，把 DSL 翻译成 SQL，并对每个写方法抛 `UnsupportedDataAdapterOperationException`。不要声明 `FULL`。
-- 企业仓**没有 Maven wrapper**。用公共 wrapper 加 `-f` 指向企业 pom：
-
-  ```bash
-  cd ../ontomato
-  ./mvnw -f ../ontomato_enterprise/pom.xml \
-    -pl packages/data-adapters/<engine> -am test \
-    -Dtest=<Engine>AdapterTest -Dsurefire.failIfNoSpecifiedTests=false
-  ```
-
-- 许可证 profile 与授权不改变适配器代码。把许可证/授权检查留在 `packages/data-adapters/` 之外；它们属于应用层。
+- 产品仓仅内置开源通用适配器及 `m3`（`packages/data-adapters/m3/`），并同样通过标准 Java SPI 发现；
+- 达梦、DB2、Oracle 及客户自定义数据源均作为外部插件在独立仓维护与构建，交付上述 `<name>/` 插件子目录，不改产品仓 POM 或镜像构建脚本。
 
 ## 3. 提供者：元数据 + 工厂
 
-提供者是一个 Spring `@Component`。`DataAdapterRegistry` 注入所有提供者并按 `type()` 建键。遇到重复类型，注册表立即失败。没有单独的注册清单。
+通过标准 Java SPI 登记提供者——**不要标注 Spring `@Component`**，也不要注入 Spring Bean。在 `src/main/resources/META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 中写入提供者全限定名：
+
+```text
+io.ontomato.dataengine.dataAdapter.FooAdapterProvider
+```
 
 ```java
-@Component
 public class FooAdapterProvider implements DataAdapterProvider {
 
     @Override public String type() { return "foo"; }
@@ -966,8 +962,9 @@ UI 检查清单：
 
 ## 11. 评审门禁
 
-- [ ] 模块同时在根 pom、应用 pom，以及对应的 `apps/data-engine/build.mjs` 中
-      （引用的 `PUBLIC_ADAPTER_MODULES` 或本仓的 `ENTERPRISE_ADAPTERS`）。
+- [ ] 打包为独立插件子目录 `<name>/`（适配器 JAR + 对应 JDBC 驱动 JAR）以放入 `backend_data/adapters/<name>/`，不改动产品仓 POM 或镜像构建脚本。
+- [ ] 提供者通过 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 登记（无 `@Component`），且 `META-INF/MANIFEST.MF` 声明与 `DataAdapterPluginApi.VERSION` 一致的 `OntoPlato-Adapter-Api-Version`。
+- [ ] 仅以 `provided` 范围依赖产品声明的适配器公开契约类及运行期提供的 `fastjson2`/`slf4j`，不依赖内部 Service/Controller 或 Spring Bean。
 - [ ] `type()` 稳定；提供者测试断言 type/label/join-fields/fields/examples。
 - [ ] 提供者 `create` 转发真实的 `jsonRule`。
 - [ ] 每个 `DataAdapter` 方法已实现，或抛出带类型的不支持错误。

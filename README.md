@@ -52,13 +52,15 @@ A freshly installed instance starts empty:
 2. Sign out and sign in as the domain administrator. Under **System Settings → Models → Providers and Models**, add your model provider(s) and models, then select **both** the domain default chat model and embedding model under **Model Usage** (both must be selected to save; if your chat provider does not offer an embedding model, add a provider that does).
 3. Before running data queries, connect a data source and build an ontology. See [Configuration](docs/en/deployment/configuration.md#configure-a-running-domain), [Model and Data](docs/en/capabilities/model-and-data.md), and [Quick Start Guide](docs/en/quickstart.md) ([中文快速开始](docs/zh/quickstart.md)).
 
-### Optional Proprietary Database Drivers (Dameng / DB2 / Oracle)
+### Optional External Data Adapter Plugins
 
-OntoPlato includes the adapters for **Dameng (DM)**, **IBM DB2**, and **Oracle**, but does **not** redistribute their proprietary JDBC driver JARs. To connect to one of these databases, obtain the official driver JAR (`DmJdbcDriver18.jar`, `jcc.jar` / `db2jcc4.jar`, or `ojdbc8.jar` / `ojdbc11.jar`), place it into `deploy/backend_data/drivers/` (mounted at `/deploy/drivers/` inside the container), and restart the data engine:
+OntoPlato ships with built-in open data adapters and supports loading additional external data adapters via Java SPI without modifying product images. To install a custom or third-party adapter plugin, place its plugin subdirectory (containing the plugin JAR and any vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (mounted at `/deploy/adapters/` inside the container), and restart the data engine:
 
 ```bash
 docker compose restart datarag
 ```
+
+See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules.
 
 ## Documentation
 
@@ -72,7 +74,7 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 OntoPlato is a single monorepo containing both the Ontomato core and the OntoPlato platform distribution side by side (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
 - `ontomato/` — Ontomato core engine (`workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, SDK, and core packages)
-- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapters `db2`/`dm`/`m3`/`oracle`, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapter `m3`, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
 - `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`

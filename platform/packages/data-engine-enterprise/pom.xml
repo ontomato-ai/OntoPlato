@@ -48,25 +48,6 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- The proprietary SQL adapters' generated read queries are executed on H2 in each engine's mode. -->
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-oracle</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-db2</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-adapter-dm</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
         <!-- In-memory LDAP server speaking the real protocol, for the directory client's paging and failure tests. -->
         <dependency>
             <groupId>com.unboundid</groupId>

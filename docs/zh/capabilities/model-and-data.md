@@ -27,4 +27,4 @@
 ## 排错与扩展
 
 - **查不到字段或关系**：先回本体管理器核对模型定义和字段映射是否完整，再按[身份与访问](identity-and-access.md)排查当前账号有没有对应类和字段的读取权限。
-- **需要接入平台尚未支持的数据源类型**：参考本仓 [Adapter Builder 技能](../../../platform/agent-skills/zh/ontomato-adapter-builder/SKILL.md) 开发数据适配器。
+- **需要接入平台尚未支持的数据源类型**：先看[数据适配器插件](data-adapter-plugins.md)了解插件目录、SPI 发现与接口版本约定，再按本仓 [Adapter Builder 技能](../../../platform/agent-skills/zh/ontomato-adapter-builder/SKILL.md) 开发独立数据适配器插件。

@@ -52,13 +52,15 @@ docker compose up -d --wait
 - 浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与第 2 步设置的初始超管密码登录。
 - 新装的系统是空的：超管登录后先**新建域**并创建域管理员；域管理员登录后在 **系统设置 → 模型 → 服务商和模型** 添加服务商与模型，再到 **模型用途** 同时选定域默认对话模型与向量模型（两项都选才能保存；如对话服务商不提供向量模型，需另配一个提供向量模型的服务商）；问数前还需连接数据源并建本体。
 
-## 可选专有数据库驱动（达梦 / DB2 / Oracle）
+## 可选外部数据适配器插件
 
-OntoPlato 保留达梦、IBM DB2、Oracle 适配器，但不随镜像分发这三份专有 JDBC 驱动 JAR。如需连接上述数据库，请自行获取对应驱动（如 `DmJdbcDriver18.jar`、`jcc.jar` / `db2jcc4.jar`、`ojdbc8.jar` / `ojdbc11.jar`）并放入 `deploy/backend_data/drivers/`（容器内 `/deploy/drivers/`），随后重启数据引擎：
+如需接入平台未内置的数据源，可将独立的数据适配器插件子目录（含插件 JAR 及对应厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`），随后重启数据引擎：
 
 ```bash
 docker compose restart datarag
 ```
+
+目录结构、SPI 发现与接口版本约定见[`docs/zh/capabilities/data-adapter-plugins.md`](../docs/zh/capabilities/data-adapter-plugins.md) / [`docs/en/capabilities/data-adapter-plugins.md`](../docs/en/capabilities/data-adapter-plugins.md)。
 
 ## 同发布线更新
 
