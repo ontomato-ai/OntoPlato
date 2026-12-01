@@ -165,6 +165,26 @@ describe("ObjectList Pack 2C features", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it("opens compact list rows with openOutput without a selection binding", async () => {
+    const manifest = definePanel({ state: {}, members: { list: { target: { projectionId: "list" } } } });
+    const navigate = vi.fn(async () => {});
+    const openPath = "/conversation/conv-1";
+    const { element } = mountDirectList(manifest, {
+      list: buildListProjection("list", { layout: "list", openOutput: "openPath" }),
+    }, () => ({
+      status: "ready",
+      value: { total: 1, fieldLabels: {}, rows: [
+        { className: BUSINESS_KNOWLEDGE, primaryKey: "conv-1", label: "Recent conversation", fields: {}, outputs: { openPath } },
+      ] },
+    }), { navigate });
+    await vi.waitFor(() => expect(element.querySelector(".sdk-object-list-item-btn")).not.toBeNull());
+    const item = element.querySelector<HTMLElement>(".sdk-object-list-item-btn")!;
+    expect(item.tagName).toBe("BUTTON");
+    expect(item.classList.contains("is-non-selectable")).toBe(false);
+    item.click();
+    expect(navigate).toHaveBeenCalledWith(openPath);
+  });
+
   it("renders value-carried tag tones/icons in kind:tags, resolves per-item valueMap, ignores row.tones on tag arrays, and supports tagEffect='plain'", async () => {
     const manifest = definePanel({
       state: {},
