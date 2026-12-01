@@ -98,7 +98,8 @@ node ontomato.mjs set-ontomap @ontomap.json
 node ontomato.mjs get-knowledge
 node ontomato.mjs save-knowledge @knowledge.json
 node ontomato.mjs delete-knowledge <id>
-node ontomato.mjs db-sql @ddl.sql
+node ontomato.mjs db-sql @data-fix.sql
+node ontomato.mjs propose-schema @proposal.json
 node ontomato.mjs db-import public.paragraph @paragraph.csv
 node ontomato.mjs import-test-data test-data.zip
 # Standalone data delegation is described in Natural-language questions outside the product.

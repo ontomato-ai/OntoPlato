@@ -3,7 +3,7 @@
 This page edits the domain's general settings (`platform:GeneralSettings`, primary key `general`):
 
 - `knowledgeMaxResult`: maximum number of business knowledge entries recalled per query.
-- `dslCookerTimeoutSeconds`: DSL execution timeout in seconds (stored in milliseconds by the data engine).
+- `dslCookerTimeoutSeconds`: DSL generator timeout in seconds (stored in milliseconds by the data engine).
 - `lang`: backend data engine language, restricted to languages shipped by the current edition.
 
 Typical flows:
