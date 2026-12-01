@@ -76,7 +76,8 @@ smoke() {
   local arch=$1 path url attempt
   smoke_cleanup "$arch"
   mkdir -p "$SMOKE_DIR"
-  trap 'smoke_cleanup "$arch"' EXIT
+  # Expand the architecture now: the EXIT trap runs after this function's locals are gone.
+  trap "smoke_cleanup $arch" EXIT
   cp -RL deploy/docker-compose.yml deploy/initdb.sql deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
   cp deploy/.env.example "$SMOKE_DIR/.env"
   cat >> "$SMOKE_DIR/.env" << EOF
