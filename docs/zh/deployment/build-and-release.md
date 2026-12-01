@@ -21,7 +21,7 @@ OntoPlato 预构建的多架构（`amd64`、`arm64`）容器镜像统一发布�
 | Agent 运行时（`agent-runtime`） | `ghcr.io/ontomato-ai/ontoplato-agent-runtime` | 模型调用与沙箱工具执行运行时 |
 | 网关（`gateway`） | `ghcr.io/ontomato-ai/ontoplato-gateway` | 整套部署对外的唯一 HTTP 入口 |
 | 流程执行面（`praxis`，可选） | `ghcr.io/ontomato-ai/ontoplato-praxis` | 启用 `COMPOSE_PROFILES=praxis` 时使用 |
-| 标准 LDAP 插件（`identity-plugin-ldap`，可选） | `ghcr.io/ontomato-ai/ontoplato-identity-plugin-ldap` | 启用 `COMPOSE_PROFILES=identity-plugin-ldap` 时使用（预览版暂未公开预构建镜像，可本地构建） |
+| 标准 LDAP 插件（`identity-plugin-ldap`，可选） | `ghcr.io/ontomato-ai/ontoplato-identity-plugin-ldap` | 启用 `COMPOSE_PROFILES=identity-plugin-ldap` 时使用（预览版暂未公开预构建镜像，可本地用 `make identity-plugin-ldap` 构建） |
 
 `IMAGE_REGISTRY`（默认 `ghcr.io/ontomato-ai`）仅控制以上 6 张 OntoPlato 应用镜像。PostgreSQL（`pgvector/pgvector:pg18`）和可选的 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像；国内网络拉不动时请自行配置 Docker 镜像加速，或通过 `.env` 中的 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 覆盖镜像地址。
 

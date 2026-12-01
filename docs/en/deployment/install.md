@@ -15,7 +15,7 @@ Confirm that the target server meets the following requirements:
 
 ## Deploy with Docker Compose
 
-**1. Clone the repository and initialize `.env`** (auto-detects `ARCH` as `amd64` or `arm64`, and generates random database and runtime tokens):
+**1. Clone the repository and initialize `.env`** (automatically detects `ARCH` as `amd64` or `arm64` and generates random database and model runtime tokens):
 
 ```bash
 git clone https://github.com/ontomato-ai/OntoPlato.git
@@ -29,14 +29,14 @@ ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
 ```
 
-**2. Edit `.env` and append your access host and initial `superAdmin` password:**
+**2. Edit `.env` and append your access host and initial `superAdmin` password** (replace with your own server address and strong password):
 
 ```dotenv
 PUBLIC_HOST=your-server-ip-or-domain
 ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-strong-password
 ```
 
-**3. Generate internal secrets, pull images, run sandbox preflight, and start:**
+**3. Generate runtime and authentication secrets, pull images, run sandbox preflight, and start the full stack:**
 
 ```bash
 python3 prepare-env.py .env
@@ -49,9 +49,9 @@ Required entries and command notes (for more configuration, see [Configuration](
 
 | Variable | Description |
 | --- | --- |
-| `ARCH` | Server CPU architecture; set it to `amd64` (`x86_64`) or `arm64` (`aarch64`) per `uname -m` |
+| `ARCH` | Server CPU architecture, `amd64` (`x86_64`) or `arm64` (`aarch64`), automatically detected in Step 1 |
 | `ONTOMATO_VERSION` | Image tag to pull (such as `5.0.0-preview`, `latest`, or a specific version number) |
-| `POSTGRES_PASSWORD` | Random PostgreSQL password; use only the characters `A-Za-z0-9._-` (the `openssl rand -hex 16` in the example already satisfies this) |
+| `POSTGRES_PASSWORD` | Random PostgreSQL password; use only the characters `A-Za-z0-9._-` (`openssl rand -hex 16` in Step 1 already satisfies this) |
 | `ONTOMATO_MODEL_RUNTIME_TOKEN` | Encryption key for model API keys; generate a separate random value for each deployment (such as `openssl rand -hex 24`) |
 | `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | Plaintext initial password set for `superAdmin` on the first start of an empty database (takes effect only for the first initialization of an empty database) |
 | `PUBLIC_HOST` | IP address or domain name that browsers use to reach this server |
@@ -66,7 +66,7 @@ Required entries and command notes (for more configuration, see [Configuration](
 
 To use the following extension capabilities, turn on the corresponding setting in `.env`, then rerun `docker compose pull` and `docker compose up -d`:
 
-- **Workflow execution plane (`praxis`)**: set `COMPOSE_PROFILES=praxis` in `.env` and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example) (note: a prebuilt image for the optional `identity-plugin-ldap` profile is not yet published in the preview release; build locally from `plugins/identity-plugin-ldap/` if needed).
+- **Workflow execution plane (`praxis`) and the standard LDAP identity plugin (`identity-plugin-ldap`)**: enable the matching profile via `COMPOSE_PROFILES` in `.env` (for example `COMPOSE_PROFILES=praxis`), and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example). Note: the preview release does not publish a pre-built `identity-plugin-ldap` image yet; to use the standard LDAP plugin, build the image locally from source per [Build and release](build-and-release.md).
 - **Custom unified authentication and directory sync plugins**: see the [plugin orchestration example](../../../deploy/docker-compose.plugins.example.yml), the [plugin registry manifest example](../../../deploy/identity-plugins.example.yaml), and the [unified authentication plugin development and deployment guide](../identity-plugins/fde-guide.md).
 - **Optional automatic updates (recommended for development and test environments only)**: see the [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml) and [Update deployment](operations.md#update-deployment).
 - **Dameng, IBM DB2, and Oracle database drivers**: public images do not bundle the proprietary JDBC drivers for these three databases. To connect, place the corresponding official driver JAR in `deploy/backend_data/drivers/` (inside the container, `/deploy/drivers/`) and run `docker compose restart datarag`. For details, see [Configure a running domain](configuration.md#configure-a-running-domain).

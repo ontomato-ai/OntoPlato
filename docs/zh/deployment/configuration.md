@@ -10,7 +10,7 @@
 - **启用高级或可选功能**：从 `.env.example` 找到对应项，复制到实际 `.env` 中取消注释并赋值，再按需重建受影响的容器。常用可选项包括：
   - **访问入口与反代**：`PORT`（默认 `3000`，网关对外端口）、`PUBLIC_BASE_PATH`（统一路径前缀，默认为空）、`TRUSTED_PROXY_CIDR`（外层反代来源网段）。
   - **镜像仓库覆盖**：`IMAGE_REGISTRY`（默认 `ghcr.io/ontomato-ai`）仅控制 OntoPlato 自己的应用镜像（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis` 以及可选的 `identity-plugin-ldap`）。PostgreSQL（`pgvector/pgvector:pg18`）和 Watchtower（`nickfedor/watchtower:1.23.1`）为上游官方镜像；国内网络拉不动或需切换私有镜像仓库时，请自行配置 Docker 镜像加速，或在 `.env` 中通过 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 等单项 `*_IMAGE` 变量覆盖镜像地址。
-  - **可选 Profile 与插件**：通过 `COMPOSE_PROFILES` 开启流程执行面（`praxis`）或标准 LDAP 插件（`identity-plugin-ldap`）；接入自定义身份认证或花名册同步插件时，参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件开发与部署手册](../identity-plugins/fde-guide.md)。
+  - **可选 Profile 与插件**：通过 `COMPOSE_PROFILES` 开启流程执行面（`praxis`）或标准 LDAP 插件（`identity-plugin-ldap`，预览版暂未公开其预构建镜像，需按[构建与发布](build-and-release.md)从源码构建）；接入自定义身份认证或花名册同步插件时，参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件开发与部署手册](../identity-plugins/fde-guide.md)。
 - **更新已有部署**：**不要用新版模板直接覆盖现场的 `.env`**；只按对应版本说明增改发生变化的项，保留原有的配置、密钥和数据目录，见[更新部署](operations.md#update-deployment)。
 
 <a name="back-up-authentication-secrets"></a>

@@ -21,7 +21,7 @@ OntoPlato's pre-built multi-architecture (`amd64`, `arm64`) container images are
 | Agent runtime (`agent-runtime`) | `ghcr.io/ontomato-ai/ontoplato-agent-runtime` | Runtime for model calls and sandboxed tool execution |
 | Gateway (`gateway`) | `ghcr.io/ontomato-ai/ontoplato-gateway` | The single external HTTP entry point for the entire deployment |
 | Workflow execution plane (`praxis`, optional) | `ghcr.io/ontomato-ai/ontoplato-praxis` | Used when `COMPOSE_PROFILES=praxis` is enabled |
-| Standard LDAP plugin (`identity-plugin-ldap`, optional) | `ghcr.io/ontomato-ai/ontoplato-identity-plugin-ldap` | Used when `COMPOSE_PROFILES=identity-plugin-ldap` is enabled (prebuilt image not yet published in preview; build locally if needed) |
+| Standard LDAP plugin (`identity-plugin-ldap`, optional) | `ghcr.io/ontomato-ai/ontoplato-identity-plugin-ldap` | Used when `COMPOSE_PROFILES=identity-plugin-ldap` is enabled (no pre-built image is published in the preview release yet; build locally with `make identity-plugin-ldap`) |
 
 `IMAGE_REGISTRY` (default `ghcr.io/ontomato-ai`) applies only to these six OntoPlato application images. PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images by default; if pulling them directly is slow or blocked on your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` and `WATCHTOWER_IMAGE` in `.env`.
 
