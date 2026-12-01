@@ -1,14 +1,13 @@
 # Operations
 
-Read this page to check the running version, inspect service and run logs, publish or restore configuration between domains, or plan deployment updates and cross-version upgrades.
+Read this page to check the running version, inspect service and run logs, back up data, publish or restore configuration between domains, or update an existing deployment.
 
-## Check the version and diagnose faults
+## Check the version, logs, and backups
 
 - **Check the current version**: as `superAdmin`, open **Super Admin Console → System monitoring** to view the running version number. You can also read `ONTOMATO_VERSION` from `.env` in the deployment directory.
 - **Investigate a data question or agent run**: open **Operations diagnosis → Turn evidence**, and provide the turn number, run ID (or correlation number), and approximate time of the problematic round. Pull up the messages, logs, and artifacts first, and identify the first failure point with clear evidence. See [Run diagnosis](../capabilities/agents-and-skills.md#diagnose-a-run).
-- **Check logs by time and service**: open **Operations diagnosis → Live logs** in the UI. If the service itself does not start, or you need to check container status from the host, go to the deployment directory and run `sudo docker compose ps` and `sudo docker compose logs --tail 100`.
-
-<!-- Draft: fill in service-level health, log, backup, and same-release-line update commands per the public release assets. -->
+- **Check logs by time and service**: open **Operations diagnosis → Live logs** in the UI. If the service itself does not start, or you need to check container status from the host, go to the deployment directory and run `docker compose ps` and `docker compose logs --tail 100`.
+- **Routine backup scope**: a complete instance backup must cover, at the same point in time, the PostgreSQL databases (the `data_agent` and `datarag` databases), the `.env` that contains the original salt and runtime secrets (see [Safeguard and back up authentication secrets](configuration.md#back-up-authentication-secrets)), the persistent mount directories under the deployment directory (`./backend_data`, `./frontend_data`, `./agent_runtime_data`), and the Compose files actually in use.
 
 <a name="publish-and-restore-domain-configuration"></a>
 
@@ -30,14 +29,35 @@ The package covers only the ontology, actions, functions, published metric views
 
 When restoring, you must use a backup file generated from the **same domain** (a backup from another service or domain is rejected), and give the new backup that is generated automatically before the restore an unused file name. A same-domain restore keeps the original object IDs and aligns policies, roles, and grants to the backup point in time (grants present in the backup but missing from the current database are restored; grants added after the backup are removed; if a grant in the backup that points to a retained asset is no longer valid because the target asset has been deleted, that item is skipped and listed individually in the report's `skippedGrants`). When it finishes, first review the grant changes and skipped items in the report, then recheck the target domain's effective permissions. If the submission times out or its state is unknown, **stop immediately and read the target domain's actual state first**; do not retry blindly and do not automatically re-import the backup. See [Results and recovery](../../../agent-skills/standalone/ontomato-domain-config/SKILL.md#结果与恢复).
 
-<a name="upgrade"></a>
+<a name="update-deployment"></a>
 
-## Update and upgrade
+## Update the deployment
 
-### Update within the same release line
+### Update by pulling new images manually (recommended for production)
 
-Before updating, back up the database and the `.env` that contains the original salt (see [Safeguard and back up authentication secrets](configuration.md#back-up-authentication-secrets)):
+1. **Back up the site**: first back up the PostgreSQL databases, the `.env` containing `ONTOMATO_AUTH_SALT` (see [Safeguard and back up authentication secrets](configuration.md#back-up-authentication-secrets)), the Compose files in use, and the persistent mount directories; also note the current image digests of each application container in case you need to roll back.
+2. **Review configuration and orchestration changes**: compare against the target version's release notes and check whether `docker-compose.yml` and `.env.example` have new or adjusted configuration entries. **Do not overwrite the existing `.env` with the new `.env.example`**; in the original `.env`, change only `ONTOMATO_VERSION` (and the individual `*_IMAGE` variables if you pinned them manually) to the target version, and add the new configuration entries that version requires.
+3. **Generate secrets, pull images, and restart**: in the deployment directory, run in order:
 
-- If automatic updates are disabled, update the application image tags and `ONTOMATO_VERSION` in `.env` in the original deployment directory per the release notes, then run `sudo docker compose pull && sudo docker compose up -d`.
+```bash
+python3 prepare-env.py .env
+docker compose pull
+python3 prepare-env.py .env --sandbox-preflight
+docker compose up -d --wait
+```
 
-After the update completes, open the original access address and confirm under **Super Admin Console → System monitoring** that the version number has changed.
+   - `prepare-env.py .env` only generates values for runtime secrets newly added by the new version; it does not overwrite existing secrets in `.env`.
+   - `agent-runtime` checks the host sandbox policy on every start; after an image update or a host policy change, be sure to run `--sandbox-preflight` to refresh the policy files before `up`.
+4. **Verify**: about half a minute after `docker compose up -d --wait` returns, once the workbench is ready, open the original access address, confirm as `superAdmin` under **Super Admin Console → System monitoring** that the version number has switched, then sign in with a business account to verify sign-in and common queries.
+
+### Optional automatic updates (recommended for development and test environments only)
+
+To have a development or test instance automatically follow a moving image tag (such as `edge` or `latest`), overlay the repository's [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml):
+
+1. In the deployment directory's `.env`, set `ONTOMATO_VERSION` to `edge` (development build) or `latest` (latest stable release), and make sure no individual `*_IMAGE` variable is pinned to an old version number.
+2. In `.env`, set `COMPOSE_FILE` to append `docker-compose.autoupdate.yml` (for example `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`), then run `docker compose up -d`.
+
+Notes:
+
+- This orchestration starts a Watchtower container scoped to this Compose project name (`COMPOSE_PROJECT_NAME`) using the upstream official image `nickfedor/watchtower:1.23.1` by default (if pulling it directly is slow or blocked on your network, configure a Docker registry mirror or override `WATCHTOWER_IMAGE` in `.env`). It periodically checks whether the application image tags point to a new digest; when an update is available, it pulls automatically, recreates the application containers with the original configuration, and cleans up old images; **it does not touch `postgres`**.
+- Application containers are recreated independently, so an instantaneous, synchronized switch is not guaranteed; new services in the Compose templates, environment variable changes, or host sandbox policy updates are not handled automatically by Watchtower and must be processed with the manual update steps above. In production, always update manually with fixed version numbers.

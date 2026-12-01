@@ -15,12 +15,12 @@
 | 打开现有应用和仪表盘，或找应用搭建与 SDK 参考 | [应用与工作台](capabilities/apps-and-workbench.md) |
 | 配置智能体、技能和 MCP，或排查某次运行的日志与产物 | [智能体与技能](capabilities/agents-and-skills.md) |
 | 给平台内或外部 Agent 选接入方式，定位接口契约 | [接入接口](reference/interfaces.md) |
-| 从安装包全新部署实例、首次登录并创建业务域 | [安装](deployment/install.md) |
-| 配置访问地址、初始超管、认证密钥、模型或数据连接 | [配置](deployment/configuration.md) |
-| 查当前版本、看服务日志并定位故障 | [运维](deployment/operations.md) |
+| 使用 Docker Compose 与 GHCR 镜像部署全新实例、首次登录并创建业务域 | [安装](deployment/install.md) |
+| 配置访问地址、初始超管、认证密钥、模型、数据源或可选扩展 | [配置](deployment/configuration.md) |
+| 查当前版本、看服务日志、备份数据并定位故障 | [运维](deployment/operations.md) |
 | 在同实例不同域之间发布配置包，或从备份恢复 | [域配置](deployment/operations.md#publish-and-restore-domain-configuration) |
-| 更新现有部署，或规划跨大版本升级 | [升级](deployment/operations.md#upgrade) |
-| 配对双仓源码、本地构建或查找发布制品 | [构建与发布](deployment/build-and-release.md) |
+| 拉取新镜像更新现有部署，或配置可选自动更新 | [更新部署](deployment/operations.md#update-deployment) |
+| 配对双仓源码、本地构建或查找公开镜像 | [构建与发布](deployment/build-and-release.md) |
 
 ## 常用产品术语
 

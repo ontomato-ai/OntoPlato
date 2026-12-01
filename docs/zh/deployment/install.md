@@ -1,55 +1,84 @@
 # 安装 OntoPlato
 
-需要从安装包部署一套全新实例、完成首次登录并建好第一个业务域时，按本页操作。
+需要通过 Docker Compose 部署一套全新实例、完成首次登录并建好第一个业务域时，按本页操作。
 
 ## 安装前准备
 
-先确认目标服务器的 CPU 架构（`amd64` 或 `arm64`）和镜像仓库连通性。宿主机需要提前安装 **Docker 26+**（含 Docker Compose v2 插件）和 **Python 3.8+**。
+确认目标服务器满足以下条件：
 
-<!-- 草稿：公开仓按 Docker Compose 编排文件加少量命令的部署写法正由文档线更新，当前编排与配置模板见 deploy/README.md。 -->
+- **CPU 架构**：`amd64`（`x86_64`）或 `arm64`（`aarch64`），可执行 `uname -m` 确认。
+- **运行环境**：已安装 **Docker Engine 26+**、**Docker Compose v2** 插件、**Python 3.8+** 以及 `openssl`。
+- **镜像来源**：OntoPlato 应用镜像默认从 GitHub Container Registry（`ghcr.io/ontomato-ai`）拉取；PostgreSQL（`pgvector/pgvector:pg18`）和可选 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像。整套默认编排包含 `gateway`、`data-agent`（工作台应用）、`datarag`（本体服务 / 数据引擎）、`agent-runtime`（Agent 运行时）和 `postgres`（数据库）五个服务。
+- **宿主机沙箱策略权限（按需）**：若宿主机启用了 AppArmor 或 SELinux，`prepare-env.py --sandbox-preflight` 需要对应工具（`apparmor_parser` 或 `semodule`）及管理员权限来加载 `agent-runtime` 宿主策略。
 
-<a name="run-the-installer"></a>
+<a name="deploy-with-docker-compose"></a>
 
-## 执行全新安装
+## 使用 Docker Compose 部署
 
-解压安装包并进入解压目录，执行交互式安装脚本：
-
-```bash
-tar -xf <安装包文件名>.tar
-cd <解压后的目录>
-sudo ./install.sh
-```
-
-按终端提示依次填写两项核心输入，其余选项直接按回车使用默认值即可：
-1. **浏览器访问地址（`--public-host`）**：填写浏览器实际访问这台服务器的 IP 或域名。
-2. **初始超管密码**：全新安装时，脚本会要求为 `superAdmin` 设置登录密码，并将明文写入权限为 `0600` 的 `.env` 文件中的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD`。
-
-注意事项：
-- **不必预先编辑 `.env.example`**：数据库密码、服务内部密钥、登录令牌签名密钥和口令盐都会由安装脚本自动生成。
-- **失败重跑会自动带出输入**：安装中途报错时，按提示解决环境或网络问题后直接重跑原命令即可，脚本会记住上次未完成时的选择。如果要在同一台机器部署第二套独立实例，需要换一个新的部署目录并指定不同的 `--project` 名称。
-
-### 非交互安装
-
-不想在终端逐项回答时，可以加上 `-y` 并通过参数与环境变量一次性传入：
+**1. 克隆仓库并初始化 `.env`**（自动识别本机架构为 `amd64` 或 `arm64`，并随机生成数据库密码与模型运行令牌）：
 
 ```bash
-sudo ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD='<初始密码>' ./install.sh -y --public-host <访问IP或域名>
+git clone https://github.com/ontomato-ai/OntoPlato.git
+cd OntoPlato/deploy
+cp .env.example .env
+cat >> .env <<EOF
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+ONTOMATO_VERSION=5.0.0-preview
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
+EOF
 ```
 
-- 交互问题里的 `--参数` 与命令行选项含义完全一致，常用选项（如 `--deploy-dir`、`--frontend-port`、`--project`、`--version` 等）可通过 `./install.sh --help` 查看。
-- 全新非交互安装（`-y`）**必须**提前通过环境变量传入 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD`，缺少时会直接报错中止，不会等待输入。
-- 已有 `superAdmin` 账号的数据库在重跑或更新时，不会读取也不会覆盖原有超管密码。详情见[配置初始超管](configuration.md#configure-the-initial-super-administrator)。
+**2. 编辑 `.env`，在末尾补充访问地址与初始超管密码：**
 
-如果服务启动失败，进入部署目录执行 `sudo docker compose ps` 和 `sudo docker compose logs --tail 100` 查看容器状态与日志，处理完原因后再重跑安装命令；更多排障入口见[运维](operations.md)。
+```dotenv
+PUBLIC_HOST=你的服务器IP或域名
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=你设置的初始超管密码
+```
+
+**3. 生成服务内部密钥、拉取镜像、执行沙箱预检并启动：**
+
+```bash
+python3 prepare-env.py .env
+docker compose pull
+python3 prepare-env.py .env --sandbox-preflight
+docker compose up -d --wait
+```
+
+必填项与命令说明（更多配置见[配置](configuration.md)与[配置示例](../../../deploy/.env.example)）：
+
+| 变量 | 说明 |
+| --- | --- |
+| `ARCH` | 服务器 CPU 架构，按 `uname -m` 填 `amd64`（`x86_64`）或 `arm64`（`aarch64`） |
+| `ONTOMATO_VERSION` | 要拉取的镜像标签（如 `5.0.0-preview`、`latest` 或具体版本号） |
+| `POSTGRES_PASSWORD` | PostgreSQL 随机密码，仅使用 `A-Za-z0-9._-` 字符（示例中的 `openssl rand -hex 16` 已满足要求） |
+| `ONTOMATO_MODEL_RUNTIME_TOKEN` | 模型 API Key 加密密钥，每套部署独立随机生成（如 `openssl rand -hex 24`） |
+| `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | 空库首次启动时为 `superAdmin` 设置的明文初始密码（仅空库首次初始化生效） |
+| `PUBLIC_HOST` | 浏览器访问这台服务器使用的本机 IP 或域名 |
+
+- `python3 prepare-env.py .env` 会自动生成缺失的内部服务令牌、`SA_TOKEN_JWT_SECRET` 和 `ONTOMATO_AUTH_SALT`，保留已有非空密钥，并将 `.env` 权限收紧为 `0600`。
+- `docker compose pull` 默认从 `ghcr.io/ontomato-ai` 拉取 OntoPlato 应用镜像（可通过 `.env` 的 `IMAGE_REGISTRY` 覆盖应用镜像仓库）。PostgreSQL（`pgvector/pgvector:pg18`）和 Watchtower（`nickfedor/watchtower:1.23.1`）为上游官方镜像，国内网络拉不动时请自行配置 Docker 镜像加速，或在 `.env` 中通过 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 覆盖镜像地址。
+- `python3 prepare-env.py .env --sandbox-preflight` 从 `agent-runtime` 镜像解出 `./sandbox-policy/` 策略文件（含 `seccomp.json`）并校验宿主沙箱策略，必须在拉取镜像后、首次 `up` 之前执行。
+- 如果要在同一台机器部署多套独立实例，请使用独立部署目录，并在 `.env` 中分别设置不同的 `COMPOSE_PROJECT_NAME`、`PORT`（默认 `3000`）和 `POSTGRES_PORT`（默认 `5432`，仅绑定 `127.0.0.1`）。
+- 若服务启动失败，在 `deploy/` 目录执行 `docker compose ps` 和 `docker compose logs --tail 100` 排查容器状态与日志；更多排障与日常运维见[运维](operations.md)。
+
+### 按需启用可选组件
+
+需要以下扩展能力时，在 `.env` 中开启对应配置后重新执行 `docker compose pull` 与 `docker compose up -d`：
+
+- **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，并按[配置示例](../../../deploy/.env.example)补齐对应环境变量（注：标准 LDAP 身份插件 `identity-plugin-ldap` 在预览版暂未公开预构建镜像，如需使用可从 `plugins/identity-plugin-ldap/` 本地构建后再启用）。
+- **自定义统一认证与目录同步插件**：参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件开发与部署手册](../identity-plugins/fde-guide.md)。
+- **可选自动更新（仅建议开发/测试环境）**：参考[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)与[更新部署](operations.md#update-deployment)。
+- **达梦、IBM DB2、Oracle 数据库驱动**：公开镜像不内置这三种数据库的专有 JDBC 驱动；如需连接，请自行将对应官方驱动 JAR 放入 `deploy/backend_data/drivers/`（容器内 `/deploy/drivers/`）并执行 `docker compose restart datarag`，详见[配置运行中的域](configuration.md#configure-a-running-domain)。
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 
 ## 首次登录与超管权限边界
 
-安装完成后，打开脚本最后打印的访问地址，用账号 `superAdmin` 和刚才设置的初始密码登录。
+`docker compose up -d --wait` 返回后，工作台应用可能还需要十几秒完成启动（期间网关可能短暂返回 `502`）。**等待约半分钟后**，在浏览器打开 `http://<PUBLIC_HOST>:3000`（如修改了 `PORT` 或 `PUBLIC_BASE_PATH`，请按实际端口和路径前缀访问），使用账号 `superAdmin` 和 `.env` 中设置的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 登录。
 
-- **超管没有业务域**：`superAdmin` 登录后只会进入 **超管控制台**，只能管理业务域、管理全局账号、设置页签外观，以及在 **系统监控** 里核对当前运行版本。配置模型、连接数据源、建本体或查业务数据，都必须改用有相应权限的域管理员或域内成员账号登录。
-- **及时修改初始密码**：可在页面右上角打开 **修改我的密码** 改密。改密后使用新密码登录，`.env` 里的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 只在空库第一次创建 `superAdmin` 时生效；重跑或更新已有部署时，实例会继续沿用库里现有的账号和凭据。详见[配置初始超管](configuration.md#configure-the-initial-super-administrator)。
+- **超管没有业务域**：`superAdmin` 登录后只会进入 **超管控制台**，只能管理业务域、管理全局账号、管理身份插件、设置页签外观，以及在 **系统监控** 里核对当前运行版本。配置模型、连接数据源、建本体或查业务数据，都必须改用有相应权限的域管理员或域内成员账号登录。
+- **及时修改初始密码**：可在页面右上角打开 **修改我的密码** 改密。改密后使用新密码登录，`.env` 里的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 只在空库第一次创建 `superAdmin` 时生效；后续重启或更新已有部署时，实例会继续沿用库里现有的账号和凭据。详见[配置初始超管](configuration.md#configure-the-initial-super-administrator)。
 
 <a name="create-a-domain"></a>
 
@@ -60,6 +89,6 @@ sudo ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD='<初始密码>' ./install.sh -y --pu
 3. 在 **域管理员密码** 栏手动输入一个非空密码并提交（平台不再给域管理员设置默认密码）。
 4. 退出超管，改用刚创建的域管理员账号和密码登录，确认能够正常进入新域。
 
-进域之后，先按[配置运行中的域](configuration.md#configure-a-running-domain)配好模型服务商和数据源连接，再用[快速入门](../quickstart.md)跑通一次只读查询验证。
+新部署的实例默认为空，不含模型配置与业务数据。进域之后，先按[配置运行中的域](configuration.md#configure-a-running-domain)配好模型服务商和数据源连接，再用[快速入门](../quickstart.md)跑通一次只读查询验证。
 
 如果需要用 Agent 自动化建域，按本仓 [Process Admin 技能](../../../agent-skills/zh/ontomato-process-admin/SKILL.md) 中 `domain-create` 命令的约定，显式传入 `adminPassword`。

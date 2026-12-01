@@ -15,12 +15,12 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Open an existing application or dashboard, or find app-building and SDK references | [Apps and workbench](capabilities/apps-and-workbench.md) |
 | Configure agents, skills, and MCP, or investigate the logs and artifacts of a run | [Agents and skills](capabilities/agents-and-skills.md) |
 | Choose how to connect an in-platform or external Agent, and locate interface contracts | [Interfaces](reference/interfaces.md) |
-| Deploy a new instance from an installation package, sign in for the first time, and create a business domain | [Install](deployment/install.md) |
-| Configure the access address, initial super administrator, authentication secrets, models, or data connections | [Configuration](deployment/configuration.md) |
-| Check the current version, read service logs, and diagnose faults | [Operations](deployment/operations.md) |
+| Deploy a new instance with Docker Compose and GHCR images, sign in for the first time, and create a business domain | [Install](deployment/install.md) |
+| Configure the access address, initial super administrator, authentication secrets, models, data connections, or optional extensions | [Configuration](deployment/configuration.md) |
+| Check the current version, read service logs, back up data, and diagnose faults | [Operations](deployment/operations.md) |
 | Publish a configuration package between domains on the same instance, or restore from a backup | [Domain configuration](deployment/operations.md#publish-and-restore-domain-configuration) |
-| Update an existing deployment, or plan a cross-major-version upgrade | [Upgrade](deployment/operations.md#upgrade) |
-| Pair the source trees of both repositories, build locally, or find release artifacts | [Build and release](deployment/build-and-release.md) |
+| Update an existing deployment by pulling new images, or configure optional automatic updates | [Update deployment](deployment/operations.md#update-deployment) |
+| Pair the source trees of both repositories, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
 
 ## Common product terms
 

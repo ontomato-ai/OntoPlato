@@ -1,14 +1,13 @@
 # 运维
 
-需要核对运行版本、查看服务与运行日志、在域之间发布或恢复配置，或者安排部署更新与跨版本升级时，读本页。
+需要核对运行版本、查看服务与运行日志、备份数据、在域之间发布或恢复配置，或者更新现有部署时，读本页。
 
-## 查版本与排查故障
+## 查版本、日志与备份
 
 - **核对当前版本**：用 `superAdmin` 打开 **超管控制台 → 系统监控** 查看运行版本号，也可以直接看部署目录 `.env` 里的 `ONTOMATO_VERSION`。
 - **排查某次问数或智能体运行**：打开 **运维诊断 → Turn 取证**，带上出问题那一轮的轮次号、运行 ID（或关联号）和大致时间，先调出消息、日志和产物，锁定第一处有明确证据的失败点，详见[运行排查](../capabilities/agents-and-skills.md#diagnose-a-run)。
-- **按时间和服务查日志**：在界面打开 **运维诊断 → 实时日志**。如果服务本身起不来，或者需要从宿主机侧查看容器状态，切到部署目录执行 `sudo docker compose ps` 和 `sudo docker compose logs --tail 100`。
-
-<!-- 草稿：按公开发布资产补齐服务级健康、日志、备份与同线更新命令。 -->
+- **按时间和服务查日志**：在界面打开 **运维诊断 → 实时日志**。如果服务本身起不来，或者需要从宿主机侧查看容器状态，切到部署目录执行 `docker compose ps` 和 `docker compose logs --tail 100`。
+- **日常备份范围**：完整实例备份必须同时覆盖同一时间点的 PostgreSQL 数据库（`data_agent` 与 `datarag` 两库）、包含原盐和运行密钥的 `.env`（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)），以及部署目录下的持久化挂载目录（`./backend_data`、`./frontend_data`、`./agent_runtime_data`）和实际使用的 Compose 文件。
 
 <a name="publish-and-restore-domain-configuration"></a>
 
@@ -30,14 +29,34 @@
 
 恢复时必须选用**同一个域**生成的备份文件（跨服务或跨域会被拒绝），并为恢复前自动生成的新备份指定一个未用过的文件名。同域恢复会保留对象原编号，并按备份时点对齐策略、角色与授权（备份中有而现库缺失的授权会恢复，备份后新增的授权会移除；若备份里指向保留资产的授权因目标资产已删除而失效，会跳过该条并在报告的 `skippedGrants` 中逐条列出）。完成后先看报告中的授权变更与跳过项，再复核目标域生效权限。如果提交时发生超时或状态不明，**立刻停止并先读取目标域实际状态**，不要盲目重试，也不要自动重导备份，见[结果与恢复](../../../agent-skills/standalone/ontomato-domain-config/SKILL.md#结果与恢复)。
 
-<a name="upgrade"></a>
+<a name="update-deployment"></a>
 
-## 更新与升级
+## 更新部署
 
-### 同发布线内更新
+### 手工拉取新镜像更新（推荐用于生产环境）
 
-更新前先做好数据库与包含原盐的 `.env` 备份（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)）：
+1. **备份现场**：先备份 PostgreSQL 数据库、包含 `ONTOMATO_AUTH_SALT` 的 `.env`（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)）、现用 Compose 文件与持久化挂载目录，并记下当前各应用容器的镜像摘要以便必要时回滚。
+2. **核对配置与编排变更**：对照目标版本变更说明检查 `docker-compose.yml` 和 `.env.example` 是否有新增或调整的配置项。**不要用新版 `.env.example` 覆盖现有 `.env`**；只在原 `.env` 中将 `ONTOMATO_VERSION`（以及如手动固定过的单项 `*_IMAGE` 变量）改成目标版本，并补齐该版本要求的新配置项。
+3. **补齐密钥、拉取镜像并重启**：进入部署目录依次执行：
 
-- 未开启自动更新时，在原部署目录按版本说明更新 `.env` 中的应用镜像标签与 `ONTOMATO_VERSION`，然后执行 `sudo docker compose pull && sudo docker compose up -d`。
+```bash
+python3 prepare-env.py .env
+docker compose pull
+python3 prepare-env.py .env --sandbox-preflight
+docker compose up -d --wait
+```
 
-更新完成后，打开原访问地址并在 **超管控制台 → 系统监控** 确认版本号已切换。
+   - `prepare-env.py .env` 只会为新版本新增的运行密钥生成值，不会覆盖 `.env` 中已有密钥。
+   - `agent-runtime` 每次启动都会检查宿主沙箱策略；镜像更新或宿主策略变化后，务必执行 `--sandbox-preflight` 刷新策略文件后再 `up`。
+4. **验收**：`docker compose up -d --wait` 返回后稍候约半分钟待工作台就绪，打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号已切换，再以业务账号验证登录和常用查询。
+
+### 可选自动更新（仅建议开发与测试环境）
+
+需要让开发或测试实例自动跟随某个流动镜像标签（如 `edge` 或 `latest`）时，可叠加仓库内的[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)：
+
+1. 在部署目录 `.env` 中将 `ONTOMATO_VERSION` 设为 `edge`（开发版）或 `latest`（最新正式版），并确保未把单项 `*_IMAGE` 固定在旧版本号上。
+2. 在 `.env` 中设置 `COMPOSE_FILE` 追加 `docker-compose.autoupdate.yml`（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`），然后执行 `docker compose up -d`。
+
+注意事项：
+- 该编排启动一个作用域限定在本 Compose 项目名（`COMPOSE_PROJECT_NAME`）的 Watchtower 容器（默认使用上游官方镜像 `nickfedor/watchtower:1.23.1`，国内网络拉不动时可配置 Docker 镜像加速或通过 `.env` 的 `WATCHTOWER_IMAGE` 覆盖），定期检查应用镜像标签是否指向新摘要；有更新时自动拉取、按原配置重建应用容器并清理旧镜像，**不触碰 `postgres`**。
+- 各个应用镜像独立重建，不保证瞬时同步切换；Compose 模板本身的新增服务、环境变量变化或宿主沙箱策略更新不会由 Watchtower 自动处理，需按上文手工更新步骤处理。生产环境建议始终使用固定版本号手工更新。

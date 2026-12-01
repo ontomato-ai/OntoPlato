@@ -8,7 +8,7 @@
 
 1. **找部署或实施人员确认三件事**：带部署路径前缀的网关访问地址、要访问的目标域（域里需已配好本体和数据源），以及当前 OntoPlato 版本配对的 Ontomato 标签或提交号。如果还没有实例，先按[安装](deployment/install.md)部署一套。
 2. **获取配对版本的技能包**：打开 [Ontomato 仓库的 Ontology Query 技能目录](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontology-query/SKILL.md)，切到与当前实例配对的版本标签或提交，在仓库根目录点 **Code → Download ZIP** 下载，或直接检出对应版本的源码。把整个 `agent-skills/ontology-query/` 目录完整留下来（不要只拷单个脚本），将其绝对路径设为环境变量 `ONTOLOGY_QUERY_SKILL_DIR`。本机需要 Node.js 18 或更高版本，下面的命令都在 Agent 的工作区根目录执行。
-3. **准备目标域凭据和网关地址**：请目标域的域管理员打开 **权限管理 → 成员**，找一个对目标类和字段有读取权限的成员。如果该成员还没有 API Key，点进成员详情，在 **更多 → 生成 API 密钥** 里签发一个，把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（注意：安装时填的 `--public-host` 只是浏览器访问的 IP 或域名，而 `ONTOMATO_URL` 须带完整协议和部署前缀）。需要绕过网关单独指定本体服务地址时，见 [Ontology Query 配置说明](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontology-query/SKILL.md#configuration)。
+3. **准备目标域凭据和网关地址**：请目标域的域管理员打开 **权限管理 → 成员**，找一个对目标类和字段有读取权限的成员。如果该成员还没有 API Key，点进成员详情，在 **更多 → 生成 API 密钥** 里签发一个，把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（须包含完整协议、端口以及 `.env` 中的 `PUBLIC_BASE_PATH` 部署前缀，例如 `http://<服务器地址>:3000`）。需要绕过网关单独指定本体服务地址时，见 [Ontology Query 配置说明](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontology-query/SKILL.md#configuration)。
 
 <a name="discover-a-class-and-read-a-value"></a>
 
