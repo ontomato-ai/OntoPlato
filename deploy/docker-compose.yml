@@ -11,7 +11,7 @@ x-database-environment: &database-environment
 services:
   postgres:
     container_name: ${POSTGRES_CONTAINER_NAME:-data-agent-postgres-v4}
-    image: ${POSTGRES_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-postgres:pg18}
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped

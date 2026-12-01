@@ -26,7 +26,7 @@ services:
     labels: *autoupdate-scope
 
   watchtower:
-    image: ${WATCHTOWER_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-watchtower:1.23.1}
+    image: ${WATCHTOWER_IMAGE:-nickfedor/watchtower:1.23.1}
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
