@@ -117,6 +117,7 @@ export function inspectImage(image, platform) {
 }
 export function sourceIdentity(root) {
   const revision = output("git", ["-C", root, "rev-parse", "HEAD"]);
+  const gitRoot = output("git", ["-C", root, "rev-parse", "--show-toplevel"]);
   const dirty =
     output("git", [
       "-C",
@@ -127,7 +128,7 @@ export function sourceIdentity(root) {
       "--",
       ".",
     ]) !== "";
-  return { revision, dirty };
+  return { revision, dirty, gitRoot };
 }
 export function imageLabelValues(component, version, build) {
   return {
@@ -172,6 +173,23 @@ export function sampleSources(app) {
     root: source.root,
     ...sourceIdentity(source.root),
   }));
+}
+
+// Deduplicate sampled source entries by Git repository root so a monorepo
+// with multiple workspace trees reports one source revision instead of two
+// identical entries. When all entries share one repository and monorepoId is
+// provided, that single entry uses monorepoId.
+export function buildInfoSources(entries, { monorepoId } = {}) {
+  const byRepo = new Map();
+  for (const entry of entries) {
+    const key = entry.gitRoot ?? entry.root;
+    if (!byRepo.has(key)) byRepo.set(key, { id: entry.id, revision: entry.revision });
+  }
+  const unique = [...byRepo.values()];
+  if (unique.length === 1 && monorepoId) {
+    return [{ id: monorepoId, revision: unique[0].revision }];
+  }
+  return unique;
 }
 
 export function buildStamp(version, appRoot, entries) {
