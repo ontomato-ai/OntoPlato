@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ontology-objects",
+      "input": {
+        "name": "对象类型",
+        "description": "定义业务对象类型、属性与标识字段"
+      }
+    }
+  ]
+}

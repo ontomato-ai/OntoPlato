@@ -1,0 +1,217 @@
+import { agentChainStatusSchema } from "@ontomato/contracts/agent-channel";
+import { panelFormRequestSchema } from "@ontomato/contracts/panel-projection";
+import { validateBody } from "../middleware/validate";
+import { asyncHandler } from "../utils/http";
+import { describeAgentDefinitionForm } from "../../services/assistant/definition-form";
+import { AgentDefinitionFieldError } from "../../services/assistant/definition-form-schema";
+import { assistantAgentsQuerySchema } from "@ontomato/contracts/page-context";
+import { assistantSkillCatalog } from "../../services/assistant/skills";
+import { readAnalysisScope } from "../../services/assistant/analysis-scope";
+import {
+  readAgentDefinition,
+  requireAgentSkillSelection,
+  listAgentDefinitions,
+  deleteAgentDefinition,
+  saveAgentDefinition,
+  createAgentDefinition,
+  validateAgentDefinition,
+} from "../../services/assistant/definitions";
+import { Router, type Request, type RequestHandler, type Response } from "express";
+import { platformService } from "../middleware/platform-service";
+import { initializeDomainPresetAgents } from "../../services/assistant/preset-initialization";
+import { z } from "zod";
+import { agentSkillTargetSchema } from "@ontomato/contracts/skills";
+import {
+  assistantAgentDefinitionPageQuerySchema,
+  assistantAgentInputSchema,
+  assistantAgentUpdateInputSchema,
+  assistantAgentValidationSchema,
+  assistantFeedbackWriteSchema,
+} from "@ontomato/contracts/assistant-chat";
+import { assistantService } from "../../services/assistant/service";
+import { authoringKindSchema, authoringTestRecordSchema } from "@ontomato/contracts/authoring";
+import { executeAuthoring } from "../../services/assistant/authoring";
+import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
+const router: ReturnType<typeof Router> = Router(),
+  uuid = z.string().uuid();
+
+import { context, id, wrap } from "../utils/agent-host";
+import { getRequestId } from "../../logging/log-context";
+import { createAgentHostRouter } from "./agent-host";
+
+function wrapDefinitionWrite(write: (req: Request, res: Response) => Promise<void>): RequestHandler {
+  return wrap(async (req, res) => {
+    try {
+      await write(req, res);
+    } catch (error) {
+      if (!(error instanceof AgentDefinitionFieldError)) throw error;
+      res.status(error.status).json({
+        error: { code: error.code, message: error.message },
+        correlationId: getRequestId() ?? "assistant",
+        errors: error.errors,
+      });
+    }
+  });
+}
+router.get("/agents", wrap(async (req, res) => {
+  const c = context(req);
+  res.json(await assistantService.agents(c.owner, c.credentials, assistantAgentsQuerySchema.parse(req.query)));
+}));
+router.use(createAgentHostRouter(assistantService, true));
+router.get("/sessions/:sessionId/runs/:runId/chain", wrap(async (req, res) => {
+  const { owner } = context(req), sessionId = id(req, "sessionId"), runId = id(req, "runId");
+  await assistantService.ownRun(sessionId, runId, owner);
+  const client = new RuntimeClient(owner.domainId, undefined, owner.userId);
+  res.json(agentChainStatusSchema.parse(await client.request(`/v1/channel/sessions/${sessionId}/runs/${runId}/chain`)));
+}));
+router.post("/sessions/:sessionId/runs/:runId/chain/cancel", wrap(async (req, res) => {
+  const { owner } = context(req), sessionId = id(req, "sessionId"), runId = id(req, "runId");
+  await assistantService.ownRun(sessionId, runId, owner);
+  const client = new RuntimeClient(owner.domainId, undefined, owner.userId);
+  res.json(await client.request(`/v1/channel/sessions/${sessionId}/runs/${runId}/chain/cancel`, "POST", {}));
+}));
+router.get("/sessions/:sessionId/runs/:runId/authoring/:kind/tests/:executionId", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  const kind = authoringKindSchema.parse(req.params.kind);
+  const result = await executeAuthoring(owner, credentials, id(req, "runId"), kind, "read-test",
+    { executionId: id(req, "executionId") }, id(req, "sessionId"));
+  res.json(authoringTestRecordSchema.parse(result));
+}));
+router.get("/sessions/:sessionId/artifacts/:artifactId/analysis-scope", wrap(async (req, res) => {
+  res.json(await readAnalysisScope(id(req, "sessionId"), id(req, "artifactId"), context(req).owner, z.string().max(35).optional().parse(req.query.locale)));
+}));
+const agentSkillsQuery = z.object({ agentTarget: agentSkillTargetSchema }).strict();
+router.get("/agent-skills", wrap(async (req, res) => {
+  const c = context(req);
+  await requireAgentSkillSelection(c.owner, c.credentials, agentSkillsQuery.parse(req.query).agentTarget);
+  res.json(await assistantSkillCatalog(c.owner.domainId, c.credentials));
+}));
+export const assistantInternalRouter = Router();
+assistantInternalRouter.post("/domains/:domainId/initialize-presets", platformService, wrap(async (req, res) => {
+  await initializeDomainPresetAgents(z.string().trim().min(1).parse(req.params.domainId));
+  res.sendStatus(204);
+}));
+
+/** The ontology service names a reply whose checks changed; the reply's own host signals its run. */
+export const assistantQualityRouter = Router();
+assistantQualityRouter.post("/runs/:runId/quality-changed", platformService, wrap(async (req, res) => {
+  await assistantService.qualityChanged(id(req, "runId"), z.string().min(1).parse(req.header("X-Domain-Id")));
+  res.sendStatus(204);
+}));
+/** The conversation's work, read whole: delegated rounds under the reply that delegated them, checks under the reply that cited the checked outputs. */
+router.get("/sessions/:sessionId/tasks", wrap(async (req, res) => {
+  res.json((await assistantService.tasks(id(req, "sessionId"), context(req).owner)).snapshot);
+}));
+router.get(
+  "/agent-definitions",
+  wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    res.json(await listAgentDefinitions(owner, credentials, assistantAgentDefinitionPageQuerySchema.parse(req.query)));
+  }),
+);
+router.delete(
+  "/agent-definitions/:agentId",
+  wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    await deleteAgentDefinition(id(req, "agentId"), owner, credentials);
+    res.sendStatus(204);
+  }),
+);
+router.get(
+  "/agent-definitions/:agentId",
+  wrap(async (req, res) => {
+    res.json(await readAgentDefinition(id(req, "agentId"), context(req).owner, context(req).credentials));
+  }),
+);
+router.post(
+  "/agent-definitions",
+  wrapDefinitionWrite(async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await createAgentDefinition(
+          uuid.parse(req.header("Idempotency-Key")),
+          assistantAgentInputSchema.parse(req.body),
+          context(req).owner,
+          context(req).credentials,
+        ),
+      );
+  }),
+);
+router.post(
+  "/agent-definitions/form",
+  validateBody(panelFormRequestSchema),
+  asyncHandler(async (req, res) => {
+    const { owner, credentials } = context(req);
+    res.json(await describeAgentDefinitionForm(req.body, owner, credentials));
+  }),
+);
+router.post(
+  "/agent-definitions/validate",
+  wrap(async (req, res) => {
+    const c = context(req);
+    await validateAgentDefinition(assistantAgentValidationSchema.parse(req.body), c.owner, c.credentials);
+    res.sendStatus(204);
+  }),
+);
+router.put(
+  "/agent-definitions/:agentId",
+  wrapDefinitionWrite(async (req, res) => {
+    res.json(
+      await saveAgentDefinition(
+        id(req, "agentId"),
+        assistantAgentUpdateInputSchema.parse(req.body),
+        context(req).owner,
+        context(req).credentials,
+      ),
+    );
+  }),
+);
+router.get(
+  "/sessions/:sessionId/artifacts/:artifactId/dataset-source",
+  wrap(async (req, res) => {
+    res.json(
+      await assistantService.datasetSource(
+        id(req, "sessionId"),
+        id(req, "artifactId"),
+        context(req).owner,
+      ),
+    );
+  }),
+);
+router.get(
+  "/sessions/:sessionId/feedback",
+  wrap(async (req, res) => {
+    res.json(
+      await assistantService.feedback(
+        id(req, "sessionId"),
+        context(req).owner,
+        req.query.runId ? uuid.parse(req.query.runId) : undefined,
+      ),
+    );
+  }),
+);
+router.put(
+  "/sessions/:sessionId/feedback",
+  wrap(async (req, res) => {
+    res.json(
+      await assistantService.saveFeedback(
+        id(req, "sessionId"),
+        context(req).owner,
+        assistantFeedbackWriteSchema.parse(req.body),
+      ),
+    );
+  }),
+);
+router.delete(
+  "/sessions/:sessionId/feedback/:feedbackId",
+  wrap(async (req, res) => {
+    await assistantService.deleteFeedback(
+      id(req, "sessionId"),
+      id(req, "feedbackId"),
+      context(req).owner,
+    );
+    res.sendStatus(204);
+  }),
+);
+export default router;

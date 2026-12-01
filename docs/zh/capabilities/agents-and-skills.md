@@ -15,7 +15,7 @@
 ## 读取运行结果与产物
 
 - **平台内对话**：在 **智能体平台** 打开对应会话，查看最终回复和附带的产物链接。
-- **外部派活**：保留派活时拿到的任务 ID，按 [Ontomato Analyst 的派活与结果](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-analyst/SKILL.md#standalone-delegation-and-results) 拉取最终输出。
+- **外部派活**：保留派活时拿到的任务 ID，按 [Ontomato Analyst 的派活与结果](../../../ontomato/agent-skills/ontomato-analyst/SKILL.md#standalone-delegation-and-results) 拉取最终输出。
 
 把结果交出去之前，别只看某一步工具返回成功——对照原始任务要求核对生成的产物和数据集回执是否齐全、口径是否一致。
 

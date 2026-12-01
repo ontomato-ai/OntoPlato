@@ -1,0 +1,165 @@
+{
+  "manifest": {
+    "state": {
+      "mode": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "instance"
+      },
+      "view": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "graph"
+      },
+      "start": {
+        "type": {
+          "kind": "object",
+          "objectType": "@any"
+        },
+        "deepLink": true
+      },
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "@any"
+        },
+        "deepLink": true
+      },
+      "selectedType": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "selectedTypeRef": {
+        "type": {
+          "kind": "object-union",
+          "objectTypes": [
+            "platform:ObjectType",
+            "platform:OntologyType"
+          ]
+        }
+      },
+      "selectedRelation": {
+        "type": {
+          "kind": "object-union",
+          "objectTypes": [
+            "platform:Relationship",
+            "platform:OntologyRelationKind"
+          ]
+        },
+        "deepLink": true
+      },
+      "selectedClass": {
+        "type": {
+          "kind": "object-union",
+          "objectTypes": [
+            "platform:ObjectType",
+            "platform:OntologyType"
+          ]
+        }
+      },
+      "exploreTypeRequest": {
+        "type": {
+          "kind": "object-union",
+          "objectTypes": [
+            "platform:ObjectType",
+            "platform:OntologyType"
+          ]
+        }
+      }
+    },
+    "members": {
+      "types": {
+        "target": {
+          "panelId": "builtin-product-ontology-graph"
+        },
+        "inputs": {
+          "dataSource": {
+            "literal": "platform"
+          },
+          "objectType": {
+            "state": "selectedTypeRef"
+          },
+          "relation": {
+            "state": "selectedRelation"
+          }
+        },
+        "outputs": {
+          "objectType": {
+            "state": "selectedTypeRef"
+          },
+          "relation": {
+            "state": "selectedRelation"
+          },
+          "exploreTypeRequest": {
+            "state": "exploreTypeRequest"
+          }
+        }
+      },
+      "instances": {
+        "target": {
+          "panelId": "builtin-product-data-browser"
+        },
+        "inputs": {
+          "dataSource": {
+            "literal": "platform"
+          },
+          "viewMode": {
+            "state": "view"
+          },
+          "graphStart": {
+            "state": "start"
+          },
+          "selectedNode": {
+            "state": "selected"
+          },
+          "selectedClass": {
+            "state": "selectedClass"
+          }
+        },
+        "outputs": {
+          "viewMode": {
+            "state": "view"
+          },
+          "graphStart": {
+            "state": "start"
+          },
+          "selectedNode": {
+            "state": "selected"
+          },
+          "selectedClass": {
+            "state": "selectedClass"
+          }
+        }
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "能力图谱",
+        "cm.pageDescription": "浏览平台四层能力模型与对象实例关系",
+        "cm.refresh": "刷新",
+        "cm.modeLabel": "显示模式",
+        "cm.modeType": "类型模式",
+        "cm.modeInstance": "实例模式"
+      },
+      "en": {
+        "panel.name": "Capability map",
+        "cm.pageDescription": "Explore the four-layer platform capability model and object instance relations",
+        "cm.refresh": "Refresh",
+        "cm.modeLabel": "Display mode",
+        "cm.modeType": "Type mode",
+        "cm.modeInstance": "Instance mode"
+      }
+    }
+  }
+}

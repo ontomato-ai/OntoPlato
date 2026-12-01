@@ -66,8 +66,8 @@ Required entries and command notes (for more configuration, see [Configuration](
 
 To use the following extension capabilities, turn on the corresponding setting in `.env`, then rerun `docker compose pull` and `docker compose up -d`:
 
-- **Workflow execution plane (`praxis`) and the standard LDAP identity plugin (`identity-plugin-ldap`)**: enable the matching profile via `COMPOSE_PROFILES` in `.env` (for example `COMPOSE_PROFILES=praxis`), and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example). Note: the preview release does not publish a pre-built `identity-plugin-ldap` image yet; to use the standard LDAP plugin, build the image locally from source per [Build and release](build-and-release.md).
-- **Custom unified authentication and directory sync plugins**: see the [plugin orchestration example](../../../deploy/docker-compose.plugins.example.yml), the [plugin registry manifest example](../../../deploy/identity-plugins.example.yaml), and the [unified authentication plugin development and deployment guide](../identity-plugins/fde-guide.md).
+- **Workflow execution plane (`praxis`)**: set `COMPOSE_PROFILES=praxis` in `.env`, and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example).
+- **External unified authentication and directory sync plugins**: OntoPlato supports integrating external identity plugins over its HTTP contract; official identity plugins are not bundled with the open-source distribution at this time. See the [plugin orchestration example](../../../deploy/docker-compose.plugins.example.yml), the [plugin registry manifest example](../../../deploy/identity-plugins.example.yaml), and the [identity plugin HTTP contract](../identity-plugins/contract-v1.md).
 - **Optional automatic updates (recommended for development and test environments only)**: see the [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml) and [Update deployment](operations.md#update-deployment).
 - **Dameng, IBM DB2, and Oracle database drivers**: public images do not bundle the proprietary JDBC drivers for these three databases. To connect, place the corresponding official driver JAR in `deploy/backend_data/drivers/` (inside the container, `/deploy/drivers/`) and run `docker compose restart datarag`. For details, see [Configure a running domain](configuration.md#configure-a-running-domain).
 
@@ -91,4 +91,4 @@ After `docker compose up -d --wait` returns, the workbench application may still
 
 A newly deployed instance is empty by default and contains no model configuration or business data. Once inside the domain, first configure model providers and data source connections per [Configure a running domain](configuration.md#configure-a-running-domain), then run a read-only query verification with the [Quickstart](../quickstart.md).
 
-To automate domain creation with an Agent, explicitly pass `adminPassword` following the `domain-create` command convention in this repository's [Process Admin skill](../../../agent-skills/zh/ontomato-process-admin/SKILL.md).
+To automate domain creation with an Agent, explicitly pass `adminPassword` following the `domain-create` command convention in this repository's [Process Admin skill](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md).

@@ -18,8 +18,8 @@ Application development details and the component list are maintained by the com
 
 | What you want to do | Where to look |
 | --- | --- |
-| Create an application, migrate old pages, or review the preview and publishing flow | [App Builder skill](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-app-builder/SKILL.md) |
-| Choose a base component, or check which property configurations a component supports | Follow the [App Builder guide](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-app-builder/GUIDE.md) to read the component reference generated from the installed SDK |
-| Bind a query, metric, or business action to a projection on a panel | Use the target domain's author identity to find available capabilities via [business capability discovery](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-app-builder/GUIDE.md#discover-and-save-business-capabilities) in the guide |
+| Create an application, migrate old pages, or review the preview and publishing flow | [App Builder skill](../../../ontomato/agent-skills/ontomato-app-builder/SKILL.md) |
+| Choose a base component, or check which property configurations a component supports | Follow the [App Builder guide](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md) to read the component reference generated from the installed SDK |
+| Bind a query, metric, or business action to a projection on a panel | Use the target domain's author identity to find available capabilities via [business capability discovery](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md#discover-and-save-business-capabilities) in the guide |
 
-After publishing the application per [check, preview, and publish](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-app-builder/GUIDE.md#check-preview-and-publish) in the guide, do not check it only with the author account. Open the entry from the **Application gallery** as a real target reader and confirm that the data display and permission boundaries match expectations.
+After publishing the application per [check, preview, and publish](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md#check-preview-and-publish) in the guide, do not check it only with the author account. Open the entry from the **Application gallery** as a real target reader and confirm that the data display and permission boundaries match expectations.

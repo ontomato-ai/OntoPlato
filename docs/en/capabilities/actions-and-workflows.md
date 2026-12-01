@@ -13,14 +13,14 @@ Read this page to write to business objects, orchestrate approvals or business p
 
 ## Run an existing action
 
-Before starting a write, confirm the target domain and the specific object to operate on. An external Agent can use [Acting on your own work](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-analyst/SKILL.md#acting-on-your-own-work) in the Ontomato Analyst skill to find the actions the current identity may run and the submission entry point. Always submit as the caller's own identity; never borrow someone else's credentials to bypass authorization.
+Before starting a write, confirm the target domain and the specific object to operate on. An external Agent can use [Acting on your own work](../../../ontomato/agent-skills/ontomato-analyst/SKILL.md#acting-on-your-own-work) in the Ontomato Analyst skill to find the actions the current identity may run and the submission entry point. Always submit as the caller's own identity; never borrow someone else's credentials to bypass authorization.
 
 After a successful submission, open the **Object browser**, find the target object, and verify that the field or status was actually updated.
 
 ## Define and handle workflows
 
-- **Orchestration and publishing (process administrator)**: review drafts and the active version under **Ontology manager → Capabilities → Workflows**. To create or change a process, define steps and activate it per the Workflow stage in this repository's [Process Admin skill](../../../agent-skills/zh/ontomato-process-admin/SKILL.md), then verify role and step authorization item by item in the acceptance stage.
-- **Day-to-day handling (business operator)**: operators sign in with their own accounts and use this repository's [Process Operator skill](../../../agent-skills/zh/ontomato-process-operator/SKILL.md) to open the to-do list or view running process instances.
+- **Orchestration and publishing (process administrator)**: review drafts and the active version under **Ontology manager → Capabilities → Workflows**. To create or change a process, define steps and activate it per the Workflow stage in this repository's [Process Admin skill](../../../platform/agent-skills/zh/ontomato-process-admin/SKILL.md), then verify role and step authorization item by item in the acceptance stage.
+- **Day-to-day handling (business operator)**: operators sign in with their own accounts and use this repository's [Process Operator skill](../../../platform/agent-skills/zh/ontomato-process-operator/SKILL.md) to open the to-do list or view running process instances.
 - **End-to-end verification prerequisite**: to run a real process, the selected instance must have the process execution plane (Praxis) enabled and the domain provisioned.
 
 <a name="schedule-work"></a>

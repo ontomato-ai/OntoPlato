@@ -1,0 +1,203 @@
+{
+  "manifest": {
+    "state": {
+      "checked": {
+        "type": {
+          "kind": "list",
+          "items": {
+            "kind": "object",
+            "objectType": "platform:Action"
+          }
+        },
+        "default": []
+      },
+      "keyword": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": ""
+      },
+      "batchStatus": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "PUBLISHED"
+      }
+    },
+    "members": {
+      "sandboxCapability": {
+        "component": "ObjectSummary",
+        "type": "platform:Action",
+        "data": {
+          "record": "sandboxCapability"
+        },
+        "config": {
+          "showTitle": false,
+          "fields": [
+            "sandboxStatus",
+            "sandboxDetail"
+          ]
+        },
+        "id": "builtin-product-33d188b3-70cc-45ce-8607-ea43b4e0b7ea"
+      },
+      "checkSandboxPermission": {
+        "component": "OperationButton",
+        "type": "platform:Action",
+        "operation": "actions.checkSandboxPermission",
+        "config": {
+          "size": "small",
+          "notifySuccess": false
+        },
+        "id": "builtin-product-402f0e44-57be-4243-b6d8-82dcbc9f5302"
+      },
+      "catalog": {
+        "component": "ObjectList",
+        "type": "platform:Action",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "checked": "checked",
+          "search": "keyword"
+        },
+        "config": {
+          "layout": "table",
+          "searchable": true,
+          "searchFields": [
+            "label",
+            "subtitle"
+          ],
+          "searchPlaceholder": "keywordPlaceholder",
+          "emptyText": "empty",
+          "noMatchText": "noMatch",
+          "showChevron": true,
+          "fallbackToFirst": false,
+          "columns": [
+            {
+              "key": "label",
+              "labelKey": "name",
+              "subtitleKey": "subtitle",
+              "subtitleEmptyKey": "noDescription",
+              "minWidth": 220
+            },
+            {
+              "key": "function",
+              "minWidth": 150,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "origin",
+              "width": 100,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "status",
+              "kind": "tag",
+              "width": 110
+            },
+            {
+              "key": "createdBy",
+              "width": 120,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "reviewedBy",
+              "width": 120,
+              "minContainerWidth": 901
+            },
+            {
+              "key": "updatedAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 160,
+              "minContainerWidth": 901
+            }
+          ]
+        },
+        "id": "builtin-product-0c9c3eb1-1944-4245-8a87-41306719978f"
+      },
+      "setStatus": {
+        "component": "OperationButton",
+        "target": "checked",
+        "operation": "actions.setStatus",
+        "operationParams": {
+          "status": {
+            "state": "batchStatus"
+          }
+        },
+        "config": {
+          "type": "primary",
+          "size": "small",
+          "showBatchCount": false,
+          "labelKey": "batchApply"
+        },
+        "id": "builtin-product-39ff2e7f-6122-4362-8558-7b206ca3606d"
+      },
+      "newAction": {
+        "component": "ConversationEntry",
+        "agent": "page-default",
+        "prefillKey": "newActionPrefill",
+        "config": {
+          "type": "primary",
+          "labelKey": "newAction"
+        },
+        "name": "New action",
+        "description": "Open this page's agent input with an opening line, without sending it.",
+        "id": "builtin-product-7001c601-ae24-400e-9097-ae661589c402"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "pageTitle": "Actions",
+        "pageDescription": "Define operations on business objects and how they are executed",
+        "keywordPlaceholder": "Filter by name or description",
+        "itemCount": "{count} items",
+        "noDescription": "No description",
+        "name": "Name",
+        "empty": "This domain has no actions yet.",
+        "noMatch": "No action matches that keyword.",
+        "newAction": "New action",
+        "newActionPrefill": "Help me create an action: ",
+        "batchStatus": "Status",
+        "batchApply": "Update status",
+        "status.PENDING_REVIEW": "Pending review",
+        "status.PUBLISHED": "Published",
+        "status.UNUSED": "Unused",
+        "sandbox.probeNote": "Checking creates and immediately deletes one empty probe table or its equivalent in the business data source.",
+        "sandbox.check": "Check permission",
+        "sandbox.recheck": "Re-check permission",
+        "sandbox.passed": "The probe table was created and deleted successfully.",
+        "sandbox.failed": "Action trials cannot run and actions cannot be published until create and drop permission is granted. {reason}",
+        "sandbox.unsupported": "This data source type does not support write actions. No probe object is created for a read-only source."
+      },
+      "zh-CN": {
+        "pageTitle": "动作",
+        "pageDescription": "定义对业务对象的操作以及执行方式",
+        "keywordPlaceholder": "按名称或描述筛选",
+        "itemCount": "{count} 项",
+        "noDescription": "未填写说明",
+        "name": "名称",
+        "empty": "本域还没有动作。",
+        "noMatch": "没有名称或描述匹配这个关键字的动作。",
+        "newAction": "新建动作",
+        "newActionPrefill": "帮我新建一个动作：",
+        "batchStatus": "状态",
+        "batchApply": "批量修改状态",
+        "status.PENDING_REVIEW": "待审核",
+        "status.PUBLISHED": "已发布",
+        "status.UNUSED": "未使用",
+        "sandbox.probeNote": "检查会在业务数据源中创建一张空的探测表或等效对象，并立即删除。",
+        "sandbox.check": "检查权限",
+        "sandbox.recheck": "重新检查",
+        "sandbox.passed": "已成功创建并删除探测表。",
+        "sandbox.failed": "获得建表和删表权限后才能试跑或发布动作。{reason}",
+        "sandbox.unsupported": "当前数据源类型不支持写动作。只读数据源不会创建探测对象。"
+      }
+    }
+  }
+}

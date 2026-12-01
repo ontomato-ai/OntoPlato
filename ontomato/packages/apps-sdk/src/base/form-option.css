@@ -1,0 +1,63 @@
+/*
+ * A described choice takes two lines in the list: its name, then what it does, as wide as the field (the list never
+ * spreads past it over the page); a longer description ends in an ellipsis and is read whole in its title.
+ */
+.sdk-reference-option-described {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: auto;
+  min-height: var(--control-height);
+  padding-block: var(--spacing-xs);
+  line-height: var(--leading-sm);
+}
+.sdk-reference-option-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  width: 100%;
+}
+.sdk-reference-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sdk-reference-option-meta {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sdk-reference-option-description {
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Long-path options in fixed-width (multiple) dropdowns wrap instead of clipping. */
+.sdk-form-select-option-wrap {
+  height: auto;
+  min-height: var(--control-height);
+  padding-block: 6px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.sdk-form-select-option-label {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Plain single-select dropdowns grow to fit their option labels on one line instead of wrapping mid-word. */
+.sdk-form-select-option-single {
+  white-space: nowrap;
+}
+.sdk-form-select-option-single-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

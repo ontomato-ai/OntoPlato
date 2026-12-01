@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+/**
+ * `data` of GET /businessConfig/getConfigAndDesc: the data engine's diagnosis view of its running configuration and
+ * the notes on how changes take effect. Only these named non-secret fields cross into the workbench server; z.object
+ * drops every other key, so an unexpected key/header/parameter in a response never reaches a diagnosis output.
+ * Shapes follow the data engine's JSON as served (nulls written, durations as ISO-8601 text).
+ */
+
+export const diagnosticConfigSchema = z.object({
+  server: z.object({
+    port: z.number(),
+    "max-http-post-size": z.string().nullable(),
+  }),
+  spring: z.object({
+    servlet: z.object({
+      multipart: z.object({
+        "max-file-size": z.string().nullable(),
+        "max-request-size": z.string().nullable(),
+      }),
+    }),
+  }),
+  ontomato: z.object({
+    "data-engine": z.object({
+      dataAdapter: z.string(),
+      knowledgeMaxResult: z.number(),
+      dslCookerTimeout: z.number().nullable(),
+    }),
+  }),
+  subQueryCacheDir: z.string(),
+});
+
+export type DiagnosticConfig = z.infer<typeof diagnosticConfigSchema>;
+
+/** The whole response; a failure keeps no message, so nothing the data engine echoes reaches a diagnosis output. */
+export const diagnosticConfigResponseSchema = z.discriminatedUnion("success", [
+  z.object({
+    success: z.literal(true),
+    data: z.object({ config: diagnosticConfigSchema, desc: z.string() }),
+  }),
+  z.object({ success: z.literal(false) }),
+]);

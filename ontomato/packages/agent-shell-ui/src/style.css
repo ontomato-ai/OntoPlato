@@ -1,0 +1,116 @@
+/*
+ * The room the shell's floating composer covers at the foot of a full page, kept by a page that scrolls itself: the
+ * shell measures it once (`--pane-dock-space`, on the pane and in an app's frame) and a page only says where its content
+ * ends. One rule, two forms:
+ *
+ * - `.shell-dock-room` on a vertical scroll area whose content runs to the page's foot: the room follows the content and
+ *   scrolls away with it;
+ * - `ShellDockRoom` (`shell-dock-room-end`) where a class cannot reach: the last item of a container that spaces its
+ *   children with `gap`, an `el-table`'s `append` slot, or under a bar fixed to the page's foot, which the room lifts
+ *   clear of the composer.
+ *
+ * Both read the same measured height, 0 beside the conversation, and 0 leaves no gap: the pseudo-element of the class
+ * collapses, and the component is not rendered at all.
+ */
+.shell-dock-room::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--pane-dock-space, 0px);
+}
+.shell-dock-room-end {
+  flex: none;
+  width: 100%;
+  height: var(--pane-dock-space, 0px);
+}
+
+/*
+ * Message rhythm. The foundation MarkdownView draws the text, its typography and its theme; in a conversation the
+ * renderer slots own the spacing between blocks, artifacts included (DESIGN.md "Conversation").
+ */
+.agent-shell .shell-markdown {
+  /* Block slots own vertical rhythm, including renderers with an extra internal wrapper. */
+  --ms-flow-table-y: 0px;
+  --ms-flow-codeblock-y: 0px;
+  --ms-flow-diagram-y: 0px;
+  --ms-flow-admonition-y: 0px;
+  --ms-flow-hr-y: 0px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--conversation-block-gap);
+}
+.agent-shell .shell-markdown > .node-slot {
+  min-width: 0;
+}
+/* Renderer slots own top-level spacing, so nested margins cannot accumulate across wrappers. */
+.agent-shell .shell-markdown > .node-slot > .node-content > :is(p, ul, ol, blockquote, pre, table, div, hr, h1, h2, h3, h4, h5, h6) {
+  margin-block: 0;
+}
+.agent-shell .shell-markdown > .node-slot:not(:first-child):has(> .node-content > :is(h1, h2, h3, h4, h5, h6)) {
+  margin-top: calc(var(--spacing-xl) - var(--conversation-block-gap));
+}
+.agent-shell .shell-markdown > .node-slot:has(> .node-content > :is(h1, h2, h3, h4, h5, h6)) + .node-slot {
+  margin-top: calc(var(--spacing-sm) - var(--conversation-block-gap));
+}
+/* Embedded datasets and process details retain their own internal spacing. */
+.agent-shell .shell-markdown .table-renderer :is(table, .filters),
+.agent-shell .shell-markdown .step-body pre {
+  margin-block: 0;
+}
+/* Markdown paragraphs own artifact spacing; block previews must not add margins or an inline baseline. */
+.agent-shell .shell-markdown p:has(> .inline-artifact):not(:has(> :not(.inline-artifact, br))) {
+  line-height: 0;
+}
+.agent-shell .shell-markdown .inline-artifact + .inline-artifact,
+.agent-shell .shell-markdown .inline-artifact + br + .inline-artifact {
+  margin-top: var(--conversation-block-gap);
+}
+.agent-shell .shell-markdown p > .text-node ~ .inline-artifact {
+  margin-top: var(--conversation-block-gap);
+}
+/* A file link becomes a block card even when the model puts it in the same paragraph as its introduction. */
+.agent-shell .shell-markdown .artifact-card {
+  margin-block: var(--conversation-process-gap) 0;
+}
+.agent-shell .shell-markdown p > .artifact-card:first-child {
+  margin-top: 0;
+}
+.agent-shell .shell-markdown li > :is(p, ul, ol) {
+  margin-block: var(--spacing-xs);
+}
+.agent-shell .shell-markdown .list-item > p:first-child {
+  margin-top: 0;
+}
+.agent-shell .shell-markdown .list-item > p:last-child {
+  margin-bottom: 0;
+}
+.agent-shell .shell-markdown .list-item + .list-item {
+  margin-top: var(--spacing-xs);
+}
+/* Report sections have a reading hierarchy independent of the compact conversation process. */
+.agent-shell .report-reading .shell-markdown h1 {
+  font-size: var(--text-report-title);
+  line-height: var(--leading-report-title);
+}
+.agent-shell .report-reading .shell-markdown h2 {
+  font-size: var(--text-report-section);
+  line-height: var(--leading-report-section);
+}
+.agent-shell .report-reading .shell-markdown h3 {
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+}
+.agent-shell .markdown-renderer-file .shell-markdown > .node-slot:not(:first-child):has(> .node-content > :is(h3, h4, h5, h6)) {
+  margin-top: calc(var(--spacing-lg-xl) - var(--conversation-block-gap));
+}
+.agent-shell .markdown-renderer-file .shell-markdown > .node-slot:has(> .node-content > h1) + .node-slot {
+  margin-top: calc(var(--spacing-lg) - var(--conversation-block-gap));
+}
+.agent-shell .markdown-renderer-file .shell-markdown .table-node {
+  margin-block: 0;
+  line-height: var(--leading-sm);
+  box-shadow: none;
+}
+.agent-shell .markdown-renderer-file .shell-markdown .table-node :is(th, td) {
+  padding: var(--spacing-sm) var(--spacing-md);
+}

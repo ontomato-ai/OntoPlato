@@ -15,7 +15,7 @@ Read this page to configure agents, choose skills and MCP tools, or investigate 
 ## Read run results and artifacts
 
 - **In-platform conversations**: open the corresponding session in the **Agent platform** to view the final reply and links to attached artifacts.
-- **External delegation**: keep the task ID returned when you delegated the work, and retrieve the final output per [Ontomato Analyst delegation and results](https://github.com/ontomato-ai/Ontomato/blob/develop/agent-skills/ontomato-analyst/SKILL.md#standalone-delegation-and-results).
+- **External delegation**: keep the task ID returned when you delegated the work, and retrieve the final output per [Ontomato Analyst delegation and results](../../../ontomato/agent-skills/ontomato-analyst/SKILL.md#standalone-delegation-and-results).
 
 Before handing results over, do not rely on a single tool step returning success. Check against the original task requirements that the generated artifacts and dataset receipts are complete and that definitions are consistent.
 

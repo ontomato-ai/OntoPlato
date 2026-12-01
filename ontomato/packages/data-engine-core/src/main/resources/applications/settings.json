@@ -1,0 +1,277 @@
+{
+  "id": "settings",
+  "kind": "native",
+  "rail": "bottom",
+  "category": "admin",
+  "sort": 20,
+  "entry": {
+    "entryKey": "settings",
+    "path": "/settings",
+    "renderer": "settings"
+  },
+  "scheduleAdapter": null,
+  "framePanelId": "builtin-product-platform-frame",
+  "allowStandalone": false,
+  "declaration": {
+    "names": {
+      "en": "System settings",
+      "zh-CN": "系统设置"
+    },
+    "descriptions": {
+      "en": "Models, general settings, connections, logs and monitoring",
+      "zh-CN": "模型、通用设置、连接、日志与监控"
+    },
+    "icon": "settings",
+    "groups": [
+      {
+        "key": "models",
+        "names": {
+          "en": "Models",
+          "zh-CN": "模型",
+          "zh-TW": "模型",
+          "ja": "モデル",
+          "ar": "النماذج",
+          "fr": "Modèles",
+          "de": "Modelle",
+          "it": "Modelli"
+        },
+        "sort": 0
+      },
+      {
+        "key": "system-settings",
+        "names": {
+          "en": "System",
+          "zh-CN": "系统",
+          "zh-TW": "系統",
+          "ja": "システム",
+          "ar": "النظام",
+          "fr": "Système",
+          "de": "System",
+          "it": "Sistema"
+        },
+        "sort": 1
+      },
+      {
+        "key": "connections",
+        "names": {
+          "en": "Connections",
+          "zh-CN": "连接",
+          "zh-TW": "連線",
+          "ja": "接続",
+          "ar": "الاتصالات",
+          "fr": "Connexions",
+          "de": "Verbindungen",
+          "it": "Connessioni"
+        },
+        "sort": 2
+      },
+      {
+        "key": "records",
+        "names": {
+          "en": "Logs and monitoring",
+          "zh-CN": "日志与监控",
+          "zh-TW": "日誌與監控",
+          "ja": "ログと監視",
+          "ar": "السجلات والمراقبة",
+          "fr": "Journaux et surveillance",
+          "de": "Protokolle und Überwachung",
+          "it": "Log e monitoraggio"
+        },
+        "sort": 3
+      }
+    ],
+    "panelUses": [
+      {
+        "id": "model-usage",
+        "pageKey": "model-usage",
+        "panelId": "builtin-product-model-usage",
+        "path": "/settings/model-config/usage",
+        "icon": "cpu",
+        "groupKey": "models",
+        "inputs": {
+          "domain": { "literal": { "className": "platform:ModelUsage", "primaryKey": "domain" } }
+        },
+        "names": {
+          "en": "Model usage",
+          "zh-CN": "模型用途",
+          "zh-TW": "模型用途",
+          "ja": "モデル用途",
+          "de": "Modellverwendung",
+          "fr": "Utilisation des modèles",
+          "it": "Utilizzo dei modelli",
+          "ar": "استخدام النماذج"
+        },
+        "descriptions": {
+          "en": "Configure domain default chat and embedding models, vector rebuilds, and background task models",
+          "zh-CN": "配置域默认对话模型、向量模型、向量索引重建及系统后台工序模型"
+        }
+      },
+      {
+        "id": "model-connections",
+        "pageKey": "model-connections",
+        "panelId": "builtin-product-model-connections",
+        "path": "/settings/model-config/providers",
+        "icon": "server",
+        "groupKey": "models",
+        "names": {
+          "en": "Providers & models",
+          "zh-CN": "服务商和模型",
+          "zh-TW": "服務商與模型",
+          "ja": "プロバイダーとモデル",
+          "de": "Anbieter & Modelle",
+          "fr": "Fournisseurs et modèles",
+          "it": "Provider e modelli",
+          "ar": "المزودون والنماذج"
+        },
+        "descriptions": {
+          "en": "Manage domain model providers and public chat or embedding models",
+          "zh-CN": "维护域内模型服务商及公开对话、向量模型"
+        }
+      },
+      {
+        "id": "general-settings",
+        "pageKey": "general-settings",
+        "panelId": "builtin-product-general-settings",
+        "path": "/settings/system-config/general",
+        "icon": "sliders-horizontal",
+        "groupKey": "system-settings",
+        "inputs": {
+          "settings": { "literal": { "className": "platform:GeneralSettings", "primaryKey": "general" } }
+        },
+        "names": {
+          "en": "General",
+          "zh-CN": "通用",
+          "zh-TW": "通用",
+          "ja": "一般",
+          "de": "Allgemein",
+          "fr": "Général",
+          "it": "Generale",
+          "ar": "عام"
+        },
+        "descriptions": {
+          "en": "Knowledge recall, the DSL time limit and the data engine's language",
+          "zh-CN": "知识召回条数、DSL 时限与数据引擎的语言"
+        }
+      },
+      {
+        "id": "data-adapters",
+        "pageKey": "data-adapters",
+        "panelId": "builtin-product-data-adapters",
+        "path": "/settings/system-config/data-adapters",
+        "icon": "database",
+        "groupKey": "connections",
+        "inputs": {
+          "domain": { "literal": { "className": "platform:DataAdapterConfig", "primaryKey": "domain" } }
+        },
+        "names": {
+          "en": "Data adapters",
+          "zh-CN": "数据适配器",
+          "zh-TW": "資料轉接器",
+          "ja": "データアダプター",
+          "de": "Datenadapter",
+          "fr": "Adaptateurs de données",
+          "it": "Adattatori dati",
+          "ar": "محولات البيانات"
+        },
+        "descriptions": {
+          "en": "Configure the domain data adapter, multi-source routing, and connection tests",
+          "zh-CN": "配置域数据适配器、多源路由规则及连接测试"
+        }
+      },
+      {
+        "id": "external-mcp",
+        "pageKey": "external-mcp",
+        "panelId": "builtin-product-external-mcp",
+        "path": "/settings/external-mcp",
+        "icon": "cable",
+        "groupKey": "connections",
+        "names": {
+          "en": "External MCP services",
+          "zh-CN": "外部 MCP 服务",
+          "zh-TW": "外部 MCP 服務",
+          "ja": "外部 MCP サービス",
+          "de": "Externe MCP-Dienste",
+          "fr": "Services MCP externes",
+          "it": "Servizi MCP esterni",
+          "ar": "خدمات MCP الخارجية"
+        },
+        "descriptions": {
+          "en": "Register external MCP services that agents can call and check available tools on demand",
+          "zh-CN": "登记智能体可调用的外部 MCP 服务并按需检查连通性与工具"
+        }
+      },
+      {
+        "id": "published-mcp",
+        "pageKey": "published-mcp",
+        "panelId": "builtin-product-published-mcp",
+        "path": "/settings/mcp-services",
+        "icon": "plug",
+        "groupKey": "connections",
+        "names": {
+          "en": "Published MCP services",
+          "zh-CN": "对外 MCP 服务",
+          "zh-TW": "對外 MCP 服務",
+          "ja": "公開 MCP サービス",
+          "de": "Veröffentlichte MCP-Dienste",
+          "fr": "Services MCP publiés",
+          "it": "Servizi MCP pubblicati",
+          "ar": "خدمات MCP المنشورة"
+        },
+        "descriptions": {
+          "en": "View MCP services published by the platform, copy endpoints, and inspect available tools",
+          "zh-CN": "查看平台对外开放的 MCP 服务端点、鉴权说明与可用工具"
+        }
+      },
+      {
+        "id": "audit-log",
+        "pageKey": "audit-log",
+        "panelId": "builtin-product-audit-log",
+        "path": "/settings/records/audit-log",
+        "icon": "scroll-text",
+        "groupKey": "records",
+        "names": {
+          "en": "Audit log",
+          "zh-CN": "审计日志",
+          "zh-TW": "稽核日誌",
+          "ja": "監査ログ",
+          "de": "Audit-Protokolle",
+          "fr": "Journaux d'audit",
+          "it": "Log audit",
+          "ar": "سجلات التدقيق"
+        },
+        "descriptions": {
+          "en": "Sign-ins and changes recorded across the platform",
+          "zh-CN": "平台内的登录与变更记录"
+        }
+      },
+      {
+        "id": "system-monitor",
+        "pageKey": "system-monitor",
+        "kind": "native",
+        "path": "/settings/records/system-monitor",
+        "icon": "activity",
+        "groupKey": "records",
+        "names": {
+          "en": "System monitoring",
+          "zh-CN": "系统监控",
+          "zh-TW": "系統監控",
+          "ja": "システム監視",
+          "ar": "مراقبة النظام",
+          "fr": "Surveillance système",
+          "de": "Systemüberwachung",
+          "it": "Monitoraggio sistema"
+        },
+        "descriptions": {
+          "en": "Service status and resource usage of the data engine",
+          "zh-CN": "数据引擎的服务状态与资源用量",
+          "zh-TW": "資料引擎的服務狀態與資源用量",
+          "ja": "データエンジンのサービス状態とリソース使用量",
+          "ar": "حالة خدمة محرك البيانات واستخدام الموارد",
+          "fr": "État du service et ressources du moteur de données",
+          "de": "Dienststatus und Ressourcennutzung der Datenengine",
+          "it": "Stato del servizio e uso delle risorse del motore dati"
+        }
+      }
+    ]
+  }
+}

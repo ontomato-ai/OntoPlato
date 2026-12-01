@@ -1,0 +1,16 @@
+/* The one stylesheet of an SDK version: Element Plus with its dark variables, the platform's design foundation (with the
+   page's text and background) and the conversation's styles. The edition's brand colours are installed by
+   createAppContext(). */
+@import "element-plus/dist/index.css";
+@import "element-plus/theme-chalk/dark/css-vars.css";
+@import "@ontomato/design-tokens/foundation.css";
+@import "@ontomato/agent-shell-ui/style.css";
+
+/* The room the platform's own controls cover at the foot of the frame (createAppContext() sets it on the document root,
+   the same value the shell's pages read): the page scrolls as one document, so its last element is the room. */
+body::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--pane-dock-space, 0px);
+}

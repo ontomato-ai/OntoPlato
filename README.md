@@ -39,6 +39,7 @@ docker compose up -d --wait
 ```
 
 - `ARCH` should be `amd64` or `arm64` matching your server architecture (automatically detected in Step 1).
+- `5.0.0-preview` is a preview tag whose contents may be updated as fixes land.
 - PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) pull from official upstream Docker Hub images (while OntoPlato application images pull from `ghcr.io/ontomato-ai`). If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
 - Wait about **30 seconds** after `docker compose up -d --wait` completes before opening the browser (the gateway may briefly return `502` for ~10 seconds while the workbench finishes starting).
 - Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set in Step 2.
@@ -68,28 +69,27 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 
 ## Repository Layout
 
-OntoPlato consumes the sibling [`../ontomato`](https://github.com/ontomato-ai/Ontomato) repository directly without duplicating core source code. The paired Ontomato commit is pinned in `scripts/ci-public-pin`.
+OntoPlato is a single monorepo containing both the Ontomato core and the OntoPlato platform distribution side by side (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
-- `apps/` — Application assembly and entrypoints (`workbench`, `data-engine`)
-- `applications/` — Built-in platform applications (`data-agent`)
-- `packages/` — Platform identity, governance, identity plugin SDK, workbench extensions, brand tokens, Praxis execution engine, and additional data adapters (`db2`, `dm`, `m3`, `oracle`)
-- `plugins/` & `examples/` — Standard LDAP identity plugin and CAS plugin reference example (note: a prebuilt `identity-plugin-ldap` image is not yet published in the preview release; build locally from `plugins/identity-plugin-ldap/` if needed)
-- `agent-skills/` — Agent skill packages for modeling, querying, application building, permission management, and workflow operations
+- `ontomato/` — Ontomato core engine (`workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, SDK, and core packages)
+- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapters `db2`/`dm`/`m3`/`oracle`, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)); official identity plugins are not bundled with the open-source distribution at this time.
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
+- `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`
 
 ## Local Build & Development
 
-Place `OntoPlato` and `ontomato` side by side in the same parent directory (`../ontomato`):
+Clone this single repository — no separate core checkout is required:
 
 ```bash
+cd platform
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 ```
 
-Container images are published to GHCR under `ghcr.io/ontomato-ai/ontoplato-*` (configurable via `IMAGE_REGISTRY`). See [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) / [`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md) for build details.
+To build container images locally from the repository root, run `make build` (or individual targets such as `make workbench`, `make data-engine`). Container images are published to GHCR under `ghcr.io/ontomato-ai/ontoplato-*` (configurable via `IMAGE_REGISTRY`). See [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) / [`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md) for build details.
 
 ## License
 
-OntoPlato is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The upstream [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) core repository remains licensed under the standard Apache License 2.0.
+The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The core portion (`ontomato/`) was previously developed and published under the Apache License 2.0 in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato); versions published there remain available under that license.

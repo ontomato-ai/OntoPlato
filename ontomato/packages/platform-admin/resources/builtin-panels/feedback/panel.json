@@ -1,0 +1,189 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:FeedbackRecord"
+        },
+        "deepLink": true
+      },
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "sourceType": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "all",
+        "deepLink": true
+      },
+      "rating": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "all",
+        "deepLink": true
+      }
+    },
+    "members": {
+      "list": {
+        "component": "ObjectList",
+        "type": "platform:FeedbackRecord",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "search": "search",
+          "sourceType": "sourceType",
+          "rating": "rating"
+        },
+        "config": {
+          "searchable": false,
+          "pageSize": 20,
+          "pagination": "pages",
+          "columns": [
+            {
+              "key": "updatedAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 160
+            },
+            {
+              "key": "sourceType",
+              "width": 80,
+              "minContainerWidth": 561
+            },
+            {
+              "key": "rating",
+              "kind": "tag",
+              "width": 72
+            },
+            {
+              "key": "userId",
+              "width": 96,
+              "minContainerWidth": 721
+            },
+            {
+              "key": "turnKey",
+              "minWidth": 180,
+              "wrap": true
+            },
+            {
+              "key": "userInputPreview",
+              "minWidth": 220,
+              "minContainerWidth": 961
+            },
+            {
+              "key": "assistantOutputPreview",
+              "minWidth": 240,
+              "minContainerWidth": 1401
+            },
+            {
+              "key": "feedbackTextPreview",
+              "minWidth": 220,
+              "minContainerWidth": 1201
+            }
+          ],
+          "rowActions": {
+            "labelKey": "panel.detail",
+            "width": 72,
+            "fixed": "right",
+            "items": [
+              {
+                "kind": "local",
+                "id": "detail",
+                "labelKey": "panel.detail",
+                "tone": "primary"
+              }
+            ]
+          }
+        },
+        "name": "Feedback records",
+        "description": "Server-paged list of user feedback records with explicit filter submission",
+        "id": "builtin-product-7e7cfb2c-21fd-4811-a538-086ab691c190"
+      },
+      "detail": {
+        "component": "ObjectSummary",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "density": "compact",
+          "bordered": true,
+          "fields": [
+            "userId",
+            "sourceType",
+            "rating",
+            "turnKey",
+            "userInput",
+            "assistantOutput",
+            "feedbackText",
+            "relatedId"
+          ]
+        },
+        "name": "Feedback detail",
+        "description": "Full content of the selected feedback record",
+        "id": "builtin-product-0696fd21-f950-4fe2-bb40-394a1e986755"
+      },
+      "exportCsv": {
+        "component": "PanelData",
+        "type": "platform:FeedbackRecord",
+        "operation": "feedback.export",
+        "name": "Export feedback CSV",
+        "description": "Export every feedback record matching the current filters as a CSV file",
+        "id": "builtin-product-3af8a57a-c5f5-4dee-b787-ebe81f95bbc3"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "用户反馈",
+        "panel.filterSource": "来源",
+        "panel.filterRating": "评价",
+        "panel.source.qa": "问答",
+        "panel.source.analysis_task": "分析任务",
+        "panel.rating.like": "点赞",
+        "panel.rating.dislike": "点踩",
+        "panel.searchPlaceholder": "搜索用户、提问、回答或反馈内容",
+        "panel.query": "查询",
+        "panel.refresh": "刷新",
+        "panel.export": "导出 CSV",
+        "panel.exporting": "正在导出…",
+        "panel.exportDone": "反馈记录已导出",
+        "panel.exportEmpty": "当前筛选条件下没有可导出的反馈记录",
+        "panel.exportFailed": "导出失败",
+        "panel.detail": "详情",
+        "panel.detailTitle": "反馈详情"
+      },
+      "en": {
+        "panel.name": "User feedback",
+        "panel.filterSource": "Source",
+        "panel.filterRating": "Rating",
+        "panel.source.qa": "Query",
+        "panel.source.analysis_task": "Analysis task",
+        "panel.rating.like": "Like",
+        "panel.rating.dislike": "Dislike",
+        "panel.searchPlaceholder": "Search user, question, answer, or comment",
+        "panel.query": "Query",
+        "panel.refresh": "Refresh",
+        "panel.export": "Export CSV",
+        "panel.exporting": "Exporting…",
+        "panel.exportDone": "Feedback records exported",
+        "panel.exportEmpty": "No feedback records match the current filters",
+        "panel.exportFailed": "Export failed",
+        "panel.detail": "Detail",
+        "panel.detailTitle": "Feedback detail"
+      }
+    }
+  }
+}

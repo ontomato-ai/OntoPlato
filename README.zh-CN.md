@@ -39,6 +39,7 @@ docker compose up -d --wait
 ```
 
 - `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步命令已自动识别）。
+- `5.0.0-preview` 为预览标签，其镜像内容会随问题修复持续更新。
 - PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用 Docker Hub 上游官方镜像（应用镜像默认来自 `ghcr.io/ontomato-ai`）；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
 - `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开浏览器（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
 - 浏览器访问 `http://<PUBLIC_HOST>:3000`，使用账号 `superAdmin` 及第 2 步设置的初始超管密码登录。
@@ -68,28 +69,27 @@ docker compose restart datarag
 
 ## 仓库目录结构
 
-OntoPlato 直接复用相邻目录的公共底座仓库 [`../ontomato`](https://github.com/ontomato-ai/Ontomato)，不复制核心源码；配对的 Ontomato 提交记录在 `scripts/ci-public-pin`。
+OntoPlato 为单一合并仓库，将 Ontomato 核心底座与 OntoPlato 平台发行层并排放在同一仓库中（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
-- `apps/` — 应用组装与运行入口（`workbench`、`data-engine`）
-- `applications/` — 平台内置应用（`data-agent`）
-- `packages/` — 平台身份与权限治理、统一认证插件 SDK、工作台扩展、品牌主题、Praxis 流程执行引擎及扩展数据适配器（`db2`、`dm`、`m3`、`oracle`）
-- `plugins/` 与 `examples/` — 标准 LDAP 认证插件与 CAS 插件参考示例（注：预览版暂未公开预构建的 `identity-plugin-ldap` 镜像，如需使用可从 `plugins/identity-plugin-ldap/` 本地构建）
-- `agent-skills/` — 面向建模、问数、应用构建、权限配置与流程运维的 Agent 技能包
+- `ontomato/` — Ontomato 核心引擎（`workbench-server`、`agent-runtime`、`data-engine-core`、`gateway`、开放数据适配器、SDK 及核心包）
+- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `db2`/`dm`/`m3`/`oracle`、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）；官方身份插件目前不随开源版提供。
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
 - `docs/` — 平台能力、部署、配置、插件契约与接口文档
+- `Makefile` — 仓根薄转发入口，将 `make build` 及各服务镜像目标转发至 `platform/`
 
 ## 本地构建与开发
 
-将 `OntoPlato` 与 `ontomato` 并排置于同一父目录（`../ontomato`）：
+仅需克隆本仓库即可完成全部依赖安装、测试与构建，无需另行检出核心仓：
 
 ```bash
+cd platform
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 ```
 
-应用镜像默认发布在 GHCR `ghcr.io/ontomato-ai/ontoplato-*`（可通过 `IMAGE_REGISTRY` 覆盖）。详见[`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md)。
+在仓库根目录执行 `make build`（或单服务目标 `make workbench`、`make data-engine` 等）即可本地构建容器镜像。应用镜像默认发布在 GHCR `ghcr.io/ontomato-ai/ontoplato-*`（可通过 `IMAGE_REGISTRY` 覆盖）。详见[`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md)。
 
 ## 开源协议
 
-OntoPlato 采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。上游核心底座 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仍保持标准 Apache License 2.0 协议。
+本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。核心部分（`ontomato/`）此前在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库按 Apache License 2.0 开发和发布，在那里发布过的版本仍按该协议提供。

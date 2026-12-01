@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Build, smoke-test and publish the OntoPlato images to GHCR. The GitHub workflow
+# (.github/workflows/images.yml) only decides when and on which runner each step runs.
+#
+#   scripts/registry.sh build <arch>    build the five final images for one architecture
+#   scripts/registry.sh license <arch>  add the OntoPlato LICENSE/NOTICE layer and labels
+#   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
+#   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
+#   scripts/registry.sh index <file>    combine both architectures into <version> and <build> tags
+#                                       (<file> holds the image=build lines printed by push)
+#
+# Versions: v<version> tag -> <version> plus latest; develop -> edge.
+# Runs from the repository root: the platform builds in platform/, the core it builds on
+# is ontomato/, and the public quick-start files are deploy/.
+set -euo pipefail
+
+REGISTRY=${REGISTRY:-ghcr.io/ontomato-ai}
+SOURCE_URL=https://github.com/ontomato-ai/OntoPlato
+LICENSE_ID=LicenseRef-OntoPlato
+ARCHES=(amd64 arm64)
+# local build name -> published image name
+IMAGES=(
+  "data-agent ontoplato-workbench"
+  "datarag ontoplato-data-engine"
+  "ontomato-agent-runtime ontoplato-agent-runtime"
+  "ontomato-gateway ontoplato-gateway"
+  "ontomato-praxis ontoplato-praxis"
+)
+
+cd "$(dirname "$0")/.."
+RETRY=(bash ontomato/scripts/ci-retry-ghcr.sh)
+
+require_arch() {
+  case "${1:-}" in amd64 | arm64) ;; *) echo "architecture must be amd64 or arm64" >&2; exit 2 ;; esac
+}
+
+publish_version() {
+  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then echo "${GITHUB_REF_NAME#v}"
+  elif [ "${GITHUB_REF_NAME:-}" = develop ]; then echo edge
+  else echo "only develop and v* tags publish" >&2; return 1
+  fi
+}
+
+build() {
+  make -C platform build ARCH="$1"
+}
+
+# A one-line layer so every image carries this distribution's license and points GHCR at
+# this repository from its very first push.
+license() {
+  local arch=$1 pair local_name context
+  context=$(mktemp -d)
+  trap 'rm -rf "$context"' RETURN
+  cp LICENSE NOTICE "$context/"
+  for pair in "${IMAGES[@]}"; do
+    read -r local_name _ <<< "$pair"
+    printf 'FROM %s\nCOPY LICENSE NOTICE /licenses/\nLABEL org.opencontainers.image.licenses="%s" org.opencontainers.image.source="%s"\n' \
+      "$local_name:deploy-$arch" "$LICENSE_ID" "$SOURCE_URL" |
+      docker build --quiet --platform "linux/$arch" -t "$local_name:deploy-$arch" -f - "$context" > /dev/null
+  done
+}
+
+SMOKE_DIR=.build/registry-smoke
+SMOKE_PORT=3990
+
+smoke_cleanup() {
+  [ -d "$SMOKE_DIR" ] || return 0
+  (cd "$SMOKE_DIR" && docker compose down -v --remove-orphans) || true
+  # Containers write the mounted data directories as root.
+  docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "data-agent:deploy-$1" \
+    -c 'rm -rf /w/backend_data /w/frontend_data /w/agent_runtime_data' || true
+  rm -rf "$SMOKE_DIR"
+}
+
+smoke() {
+  local arch=$1 path url attempt
+  smoke_cleanup "$arch"
+  mkdir -p "$SMOKE_DIR"
+  # Expand the architecture now: the EXIT trap runs after this function's locals are gone.
+  trap "smoke_cleanup $arch" EXIT
+  cp -RL deploy/docker-compose.yml deploy/initdb.sql deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
+  cp deploy/.env.example "$SMOKE_DIR/.env"
+  cat >> "$SMOKE_DIR/.env" << EOF
+ARCH=$arch
+ONTOMATO_VERSION=deploy-$arch
+POSTGRES_PASSWORD=registry-smoke-password
+ONTOMATO_MODEL_RUNTIME_TOKEN=registry-smoke-runtime-token
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=registry-smoke-superadmin-password
+PUBLIC_HOST=127.0.0.1
+WORKBENCH_IMAGE=data-agent:deploy-$arch
+DATA_ENGINE_IMAGE=datarag:deploy-$arch
+AGENT_RUNTIME_IMAGE=ontomato-agent-runtime:deploy-$arch
+GATEWAY_IMAGE=ontomato-gateway:deploy-$arch
+PRAXIS_IMAGE=ontomato-praxis:deploy-$arch
+COMPOSE_PROFILES=praxis
+PRAXIS_DOMAIN_ID=registry-smoke
+COMPOSE_PROJECT_NAME=ontoplato-registry-smoke
+PORT=$SMOKE_PORT
+POSTGRES_PORT=5990
+PRAXIS_PORT=18690
+APP_CONTAINER_NAME=ontoplato-registry-smoke-app
+POSTGRES_CONTAINER_NAME=ontoplato-registry-smoke-postgres
+DATARAG_CONTAINER_NAME=ontoplato-registry-smoke-datarag
+EOF
+  (cd "$SMOKE_DIR" && python3 prepare-env.py .env)
+  (cd "$SMOKE_DIR" && docker compose pull postgres)
+  (cd "$SMOKE_DIR" && python3 -B prepare-env.py .env --sandbox-preflight)
+  if ! (cd "$SMOKE_DIR" && docker compose up -d --wait --wait-timeout 600); then
+    (cd "$SMOKE_DIR" && docker compose ps -a && docker compose logs --tail 200) || true
+    exit 1
+  fi
+  (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "fetch('http://127.0.0.1:18600/runs').then(async r=>{if(!r.ok)throw new Error(await r.text());console.log(await r.text())})")
+  for path in / /ontology-manager/ /api/data-query/health; do
+    url="http://127.0.0.1:$SMOKE_PORT$path"
+    for attempt in $(seq 40); do
+      if curl --fail --silent --show-error --output /dev/null "$url"; then break; fi
+      if [ "$attempt" -eq 40 ]; then
+        echo "entry point $url did not answer within two minutes" >&2
+        (cd "$SMOKE_DIR" && docker compose logs --tail 80) || true
+        exit 1
+      fi
+      sleep 3
+    done
+  done
+  echo "CI_SMOKE_RESULT=passed arch=$arch"
+}
+
+push() {
+  local arch=$1 pair local_name image build
+  for pair in "${IMAGES[@]}"; do
+    read -r local_name image <<< "$pair"
+    build=$(docker image inspect --format '{{index .Config.Labels "io.ontomato.build"}}' "$local_name:deploy-$arch")
+    docker tag "$local_name:deploy-$arch" "$REGISTRY/$image:$build-$arch"
+    "${RETRY[@]}" docker push --quiet "$REGISTRY/$image:$build-$arch" > /dev/null
+    echo "$image=$build"
+  done
+}
+
+index() {
+  # Two passes so a partial publish never leaves a mixed set: first every image gets its
+  # immutable <build> multi-arch tag (contains "-", so registry mirrors that skip "*-*"
+  # ignore it); only then the moving tags (edge, or <version> and latest) move for all
+  # five images within seconds.
+  local builds=${1:?needs the image=build lines from push} version image build arch tag sources moving
+  version=$(publish_version)
+  while IFS='=' read -r image build; do
+    [ -n "$image" ] || continue
+    sources=()
+    for arch in "${ARCHES[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
+    "${RETRY[@]}" docker buildx imagetools create \
+      --annotation "index:org.opencontainers.image.source=$SOURCE_URL" \
+      --annotation "index:org.opencontainers.image.licenses=$LICENSE_ID" \
+      -t "$REGISTRY/$image:$build" "${sources[@]}"
+  done < "$builds"
+  moving=("$version")
+  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+    moving+=(latest)
+    # A numbered prerelease (v5.0.0-preview.1) also moves its unnumbered alias (5.0.0-preview):
+    # git tags in this public repo never move, the image alias does.
+    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+-[A-Za-z]+)\.[0-9]+$ ]]; then moving+=("${BASH_REMATCH[1]}"); fi
+  fi
+  while IFS='=' read -r image build; do
+    [ -n "$image" ] || continue
+    for tag in "${moving[@]}"; do
+      "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$tag" "$REGISTRY/$image:$build"
+    done
+    echo "CI_PUBLISH_RESULT=published image=$image tags=$(IFS=,; echo "${moving[*]}"),$build"
+  done < "$builds"
+}
+
+case "${1:-}" in
+  build | license | smoke | push) require_arch "${2:-}"; "$1" "$2" ;;
+  index) index "${2:-}" ;;
+  *) echo "usage: $0 build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
+esac

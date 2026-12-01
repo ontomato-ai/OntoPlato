@@ -1,0 +1,2674 @@
+[
+  {
+    "key": "panels.modelSettings.modelCount",
+    "value": "{count} models"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.ready",
+    "value": "Ready"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.incomplete",
+    "value": "Incomplete"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.draft",
+    "value": "Draft"
+  },
+  {
+    "key": "panels.modelSettings.providers.openai",
+    "value": "OpenAI / OpenAI Compatible (Responses)"
+  },
+  {
+    "key": "panels.modelSettings.providers.azure",
+    "value": "Azure OpenAI"
+  },
+  {
+    "key": "panels.modelSettings.providers.bigmodel",
+    "value": "Zhipu AI (BigModel)"
+  },
+  {
+    "key": "panels.modelSettings.providers.volcengine",
+    "value": "Volcengine Ark"
+  },
+  {
+    "key": "panels.modelSettings.providers.deepseek",
+    "value": "DeepSeek"
+  },
+  {
+    "key": "panels.modelSettings.providers.dashscope",
+    "value": "Alibaba DashScope"
+  },
+  {
+    "key": "panels.modelSettings.providers.moonshot",
+    "value": "Moonshot (Kimi)"
+  },
+  {
+    "key": "panels.modelSettings.providers.custom_openai",
+    "value": "OpenAI Compatible (Chat Completions)"
+  },
+  {
+    "key": "panels.modelSettings.providers.anthropic",
+    "value": "Anthropic"
+  },
+  {
+    "key": "panels.modelSettings.providers.gemini",
+    "value": "Google Gemini"
+  },
+  {
+    "key": "panels.modelSettings.types.chat",
+    "value": "Chat"
+  },
+  {
+    "key": "panels.modelSettings.types.embedding",
+    "value": "Embedding"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultChat",
+    "value": "Default chat"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultEmbedding",
+    "value": "Embedding"
+  },
+  {
+    "key": "panels.modelSettings.fields.connectionName",
+    "value": "Provider name"
+  },
+  {
+    "key": "panels.modelSettings.fields.provider",
+    "value": "Provider type"
+  },
+  {
+    "key": "panels.modelSettings.fields.apiBase",
+    "value": "API base URL"
+  },
+  {
+    "key": "panels.modelSettings.capability.vision",
+    "value": "Image input"
+  },
+  {
+    "key": "panels.modelSettings.capability.reasoning",
+    "value": "Reasoning"
+  },
+  {
+    "key": "panels.modelSettings.capability.toolUse",
+    "value": "Tool use"
+  },
+  {
+    "key": "panels.modelSettings.fields.status",
+    "value": "Status"
+  },
+  {
+    "key": "panels.modelSettings.fields.models",
+    "value": "Models"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelType",
+    "value": "Model type"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelName",
+    "value": "Public model name"
+  },
+  {
+    "key": "panels.modelSettings.fields.upstreamModel",
+    "value": "Upstream model ID"
+  },
+  {
+    "key": "panels.modelSettings.fields.specs",
+    "value": "Specifications"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultRole",
+    "value": "Default role"
+  },
+  {
+    "key": "panels.agentDefinition.retrievalName",
+    "value": "Data retrieval"
+  },
+  {
+    "key": "panels.agentDefinition.actionCreationName",
+    "value": "Action creation conversation"
+  },
+  {
+    "key": "panels.agentDefinition.actionName",
+    "value": "Action code generation"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.default",
+    "value": "Default"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.none",
+    "value": "Off"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.minimal",
+    "value": "Minimal"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.low",
+    "value": "Low"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.medium",
+    "value": "Medium"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.high",
+    "value": "High"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.xhigh",
+    "value": "Extra high"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.max",
+    "value": "Maximum"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModel",
+    "value": "Domain default chat model"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModelHelp",
+    "value": "Used by agents that follow the domain default."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModel",
+    "value": "Domain embedding model"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModelHelp",
+    "value": "Used for semantic search and vector indexing."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingRebuildHint",
+    "value": "Changing the embedding model or its dimensions requires rebuilding domain vectors."
+  },
+  {
+    "key": "panels.modelSettings.specs.dimensions",
+    "value": "{n} dim"
+  },
+  {
+    "key": "panels.modelSettings.usages.where",
+    "value": "Used by"
+  },
+  {
+    "key": "panels.modelSettings.usages.model",
+    "value": "Model"
+  },
+  {
+    "key": "panels.modelSettings.usage.noDefaultChat",
+    "value": "No default chat model"
+  },
+  {
+    "key": "panels.modelSettings.usage.noEmbedding",
+    "value": "No embedding model"
+  },
+  {
+    "key": "panels.modelSettings.usage.defaultChatUnset",
+    "value": "No default chat model is set. Agents following the domain default cannot run until one is selected."
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailable",
+    "value": "{name} (unavailable)"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailableReason",
+    "value": "This model is no longer configured."
+  },
+  {
+    "key": "panels.modelSettings.usage.missingWarning",
+    "value": "Model \"{name}\" is no longer configured. Select an available model."
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefault",
+    "value": "Follow domain default"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultCurrent",
+    "value": "Follow domain default ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningDefault",
+    "value": "Default (omit)"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningUnavailable",
+    "value": "This reasoning level is unavailable for the selected model. Choose another level."
+  },
+  {
+    "key": "panels.modelSettings.usage.followLevelUnavailable",
+    "value": "Following the domain default takes its reasoning level too. Choose a model to set a level."
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.ontologyAgents",
+    "value": "Ontology service agents"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.defaults",
+    "value": "Domain defaults"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasks",
+    "value": "System background tasks"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasksHint",
+    "value": "Tasks left on the domain default follow the domain default chat model."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.label",
+    "value": "Question quality check"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.help",
+    "value": "Reviews question quality and suggests clarifications before data retrieval."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.label",
+    "value": "Program description"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.help",
+    "value": "Summarizes generated query and metric programs in natural language."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.label",
+    "value": "Action code explanation"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.help",
+    "value": "Explains function and action code. When left unset, ad-hoc query explanations use the model's lowest reasoning level for speed while saved function explanations use the model default; if summary columns are wrongly masked after switching models, raise the level here."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.label",
+    "value": "Dashboard metric crystallization"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.help",
+    "value": "Extracts reusable metric views from dashboard analysis results."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.state",
+    "value": "Rebuild status"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.progress",
+    "value": "Progress"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.detail",
+    "value": "Detail"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.unconfigured",
+    "value": "No embedding model is configured for vector indexing."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.UNCONFIGURED",
+    "value": "Not configured"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.READY",
+    "value": "Ready"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PENDING",
+    "value": "Rebuild needed"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.RUNNING",
+    "value": "Rebuilding"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSING",
+    "value": "Pausing"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSED",
+    "value": "Paused"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.INTERRUPTED",
+    "value": "Interrupted"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.FAILED",
+    "value": "Failed"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.READY",
+    "value": "All domain vectors are up to date ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PENDING",
+    "value": "Embedding configuration changed; rebuild vectors to enable vector search ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.RUNNING",
+    "value": "Rebuilding domain vectors ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSING",
+    "value": "Pausing vector rebuild after the current item ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSED",
+    "value": "Vector rebuild is paused ({done}/{total}). Resume to finish."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.INTERRUPTED",
+    "value": "Vector rebuild was interrupted ({done}/{total}). Resume to continue."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.failed",
+    "value": "Vector rebuild failed at {step} ({done}/{total}): {reason}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.CLEAR",
+    "value": "clearing existing vectors"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.READ",
+    "value": "reading {type}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.EMBED",
+    "value": "embedding {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.SAVE",
+    "value": "saving {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.KNOWLEDGE",
+    "value": "knowledge"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.EXAMPLE",
+    "value": "example"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.SPLIT_EXAMPLE",
+    "value": "split example"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.ACTION",
+    "value": "action"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.METRIC_VIEW",
+    "value": "metric view"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.RESOURCE",
+    "value": "resource"
+  },
+  {
+    "key": "panels.objectDetail.graphUnavailable",
+    "value": "The instance graph is unavailable."
+  },
+  {
+    "key": "panels.objectDetail.graphVersionChanged",
+    "value": "The ontology has changed. Reload the overview."
+  },
+  {
+    "key": "panels.objectDetail.graphSampleExpired",
+    "value": "The graph sample expired. Reload the overview."
+  },
+  {
+    "key": "panels.objectDetail.graphReadFailed",
+    "value": "Unable to read instance graph data. Please try again later."
+  },
+  {
+    "key": "panels.objectDetail.relationMissingJoinFields",
+    "value": "This relationship does not declare join fields; add them to read it."
+  },
+  {
+    "key": "panels.objectDetail.relationGraphTypeUnsupported",
+    "value": "This relationship is declared as a graph type, which this key-column source cannot traverse; configure join fields or a link table to read it."
+  },
+  {
+    "key": "panels.objectDetail.relationCrossSourceUnsupported",
+    "value": "This relationship spans different data sources, which cannot be traversed across sources."
+  },
+  {
+    "key": "panels.objectDetail.relationSourceUnsupported",
+    "value": "The current data source cannot traverse this relationship; check its definition and data source."
+  },
+  {
+    "key": "panels.objectDetail.relationForbidden",
+    "value": "You do not have permission to read this relationship."
+  },
+  {
+    "key": "panels.objectDetail.relationReadFailed",
+    "value": "Failed to read this relationship. Please try again later."
+  },
+  {
+    "key": "panels.objectDetail.className",
+    "value": "Class name"
+  },
+  {
+    "key": "panels.objectDetail.classLabel",
+    "value": "Class label"
+  },
+  {
+    "key": "panels.objectDetail.primaryKey",
+    "value": "Primary key"
+  },
+  {
+    "key": "panels.objectDetail.instanceCount",
+    "value": "Instances"
+  },
+  {
+    "key": "panels.objectDetail.sampleCount",
+    "value": "Sampled"
+  },
+  {
+    "key": "panels.ontologyModel.objectTypeUnavailable",
+    "value": "This object type no longer exists."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeUnavailable",
+    "value": "This attribute is unavailable."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.alreadyPrimaryKey",
+    "value": "This attribute is already a primary key."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.primaryKeyInvalid",
+    "value": "Only enabled text (varchar) attributes can become primary keys."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.cannotDeletePrimaryKey",
+    "value": "A primary key attribute cannot be deleted."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeInUse",
+    "value": "This attribute is used by these relationships: {relationships}."
+  },
+  {
+    "key": "panels.agentOptions.executionOwn",
+    "value": "The reader's own permissions"
+  },
+  {
+    "key": "panels.agentOptions.unavailable",
+    "value": "This option is no longer available."
+  },
+  {
+    "key": "panels.agentOptions.disabled",
+    "value": "This user is disabled."
+  },
+  {
+    "key": "panels.agentOptions.deleted",
+    "value": "This user has been deleted."
+  },
+  {
+    "key": "panels.agentOptions.not-member",
+    "value": "This user no longer belongs to this domain."
+  },
+  {
+    "key": "GeneralSettings.title",
+    "value": "General settings"
+  },
+  {
+    "key": "GeneralSettings.invalidValue",
+    "value": "Enter a valid setting value."
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResult",
+    "value": "Knowledge Max Results"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResultHint",
+    "value": "How many knowledge entries one search returns at most."
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSeconds",
+    "value": "DSL generator timeout (s)"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSecondsHint",
+    "value": "How long one DSL generation may take before it is abandoned."
+  },
+  {
+    "key": "GeneralSettings.lang",
+    "value": "Backend Language"
+  },
+  {
+    "key": "GeneralSettings.langHint",
+    "value": "The language the data engine answers in; the interface language is set here too."
+  },
+  {
+    "key": "Action.unsupportedFunction",
+    "value": "Action requires an OPERATION_WRITE Function with a valid file bundle; use MetricView for read-only queries."
+  },
+  {
+    "key": "platformSchedules.form.memberUnavailable",
+    "value": "Selected member is no longer available"
+  },
+  {
+    "key": "scheduledTasks.mail.completedSubject",
+    "value": "Task trigger completed: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.failedSubject",
+    "value": "Task trigger failed: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.completedStatus",
+    "value": "Task trigger completed"
+  },
+  {
+    "key": "scheduledTasks.mail.failedStatus",
+    "value": "Task trigger failed"
+  },
+  {
+    "key": "scheduledTasks.mail.agent",
+    "value": "Agent"
+  },
+  {
+    "key": "scheduledTasks.mail.prompt",
+    "value": "Task"
+  },
+  {
+    "key": "scheduledTasks.mail.error",
+    "value": "Error"
+  },
+  {
+    "key": "scheduledTasks.mail.noAnswer",
+    "value": "The run finished without a text answer."
+  },
+  {
+    "key": "scheduledTasks.mail.openHint",
+    "value": "The full conversation is in the Agent Platform, under Task triggers."
+  },
+  {
+    "key": "scheduledTasks.mail.footer",
+    "value": "This email was sent automatically by Agent Platform"
+  },
+  {
+    "key": "scheduledTasks.error.credential_invalid",
+    "value": "The background credential no longer works. Open Task triggers while signed in to renew it."
+  },
+  {
+    "key": "scheduledTasks.error.target_unavailable",
+    "value": "The selected target is disabled, missing or no longer supported."
+  },
+  {
+    "key": "scheduledTasks.error.creator_unavailable",
+    "value": "The creator is no longer an active member of this domain."
+  },
+  {
+    "key": "scheduledTasks.error.permission_denied",
+    "value": "The creator no longer has permission to execute this task."
+  },
+  {
+    "key": "scheduledTasks.error.definition_changed",
+    "value": "The execution definition changed. Review and save the task again."
+  },
+  {
+    "key": "scheduledTasks.error.application_unavailable",
+    "value": "The task's application is no longer installed."
+  },
+  {
+    "key": "scheduledTasks.error.cancelled",
+    "value": "The run was cancelled."
+  },
+  {
+    "key": "scheduledTasks.error.legacy_failure",
+    "value": "A legacy execution failed. See its recorded error for details."
+  },
+  {
+    "key": "scheduledTasks.error.dependency_unavailable",
+    "value": "A required service was unavailable."
+  },
+  {
+    "key": "scheduledTasks.error.start_failed",
+    "value": "The conversation could not start."
+  },
+  {
+    "key": "scheduledTasks.error.run_failed",
+    "value": "The run ended with an error."
+  },
+  {
+    "key": "scheduledTasks.error.interrupted",
+    "value": "The run was interrupted."
+  },
+  {
+    "key": "lang",
+    "value": "English"
+  },
+  {
+    "key": "Abc.notInService",
+    "value": "ABC is temporarily unavailable"
+  },
+  {
+    "key": "Data.query.error",
+    "value": "Failed to query the data source"
+  },
+  {
+    "key": "Data.dataPermission.noPermission",
+    "value": "You do not have data permission"
+  },
+  {
+    "key": "Data.object.notExist",
+    "value": "Object not found"
+  },
+  {
+    "key": "Dashboard.data.error",
+    "value": "Failed to retrieve data"
+  },
+  {
+    "key": "Dashboard.param.error",
+    "value": "Invalid custom parameters"
+  },
+  {
+    "key": "Admin.relationship.nameError",
+    "value": "Invalid relationship name format"
+  },
+  {
+    "key": "Admin.relationship.fromClassNotFound",
+    "value": "Source class not found"
+  },
+  {
+    "key": "Admin.relationship.toClassNotFound",
+    "value": "Target class not found"
+  },
+  {
+    "key": "Admin.relationship.exist",
+    "value": "Relationship already exists"
+  },
+  {
+    "key": "Admin.class.exist",
+    "value": "Class already exists"
+  },
+  {
+    "key": "Admin.class.notFound",
+    "value": "Class not found"
+  },
+  {
+    "key": "Admin.attr.formatError",
+    "value": "Invalid attribute format"
+  },
+  {
+    "key": "Admin.class.nameRequired",
+    "value": "The object class name and display name are required"
+  },
+  {
+    "key": "Admin.knowledge.textRequired",
+    "value": "Business knowledge content is required"
+  },
+  {
+    "key": "Admin.knowledge.idRequired",
+    "value": "Business knowledge ID is required"
+  },
+  {
+    "key": "Admin.knowledge.form.id",
+    "value": "Knowledge ID"
+  },
+  {
+    "key": "Admin.knowledge.form.title",
+    "value": "Knowledge title"
+  },
+  {
+    "key": "Admin.knowledge.form.titlePlaceholder",
+    "value": "Enter a knowledge title"
+  },
+  {
+    "key": "Admin.knowledge.form.content",
+    "value": "Knowledge content"
+  },
+  {
+    "key": "Admin.knowledge.form.contentPlaceholder",
+    "value": "Enter knowledge content"
+  },
+  {
+    "key": "Admin.knowledge.form.tags",
+    "value": "Tags"
+  },
+  {
+    "key": "Admin.knowledge.form.tagsPlaceholder",
+    "value": "Select or enter tags"
+  },
+  {
+    "key": "Admin.knowledge.form.status",
+    "value": "Status"
+  },
+  {
+    "key": "Admin.knowledge.form.pending",
+    "value": "Pending review"
+  },
+  {
+    "key": "Admin.knowledge.form.approved",
+    "value": "Approved"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidTarget",
+    "value": "Invalid business knowledge form target"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidValues",
+    "value": "Invalid business knowledge form values"
+  },
+  {
+    "key": "Admin.knowledge.panel.statusAll",
+    "value": "All"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionConversation",
+    "value": "Conversation"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionQuote",
+    "value": "User wording"
+  },
+  {
+    "key": "Admin.knowledge.tag.general",
+    "value": "General"
+  },
+  {
+    "key": "Admin.knowledge.tag.business",
+    "value": "Business"
+  },
+  {
+    "key": "Admin.knowledge.tag.tech",
+    "value": "Tech"
+  },
+  {
+    "key": "Admin.class.primaryKeyRequired",
+    "value": "A new object class needs a primary key field name"
+  },
+  {
+    "key": "Admin.attr.primaryKeyLocked",
+    "value": "The current primary key cannot be deleted or disabled; switch the primary key to another field first"
+  },
+  {
+    "key": "Admin.attr.primaryKeyInvalid",
+    "value": "The primary key must be an enabled varchar field"
+  },
+  {
+    "key": "Admin.attr.typeError",
+    "value": "Invalid attribute type"
+  },
+  {
+    "key": "Admin.attr.exist",
+    "value": "Attribute already exists"
+  },
+  {
+    "key": "Admin.attr.notFound",
+    "value": "Attribute not found"
+  },
+  {
+    "key": "Admin.indicator.exist",
+    "value": "Indicator already exists"
+  },
+  {
+    "key": "Admin.relationship.notFound",
+    "value": "Relationship not found"
+  },
+  {
+    "key": "Admin.relationship.nameRequired",
+    "value": "A relationship name is required"
+  },
+  {
+    "key": "Admin.relationship.fromClassRequired",
+    "value": "A source object class is required"
+  },
+  {
+    "key": "Admin.relationship.toClassRequired",
+    "value": "A target object class is required"
+  },
+  {
+    "key": "Admin.relationship.descRequired",
+    "value": "A relationship description is required"
+  },
+  {
+    "key": "Admin.relationship.fromFieldRequired",
+    "value": "A source join field is required by this data source"
+  },
+  {
+    "key": "Admin.relationship.toFieldRequired",
+    "value": "A target join field is required by this data source"
+  },
+  {
+    "key": "Admin.relationship.fromFieldInvalid",
+    "value": "The source join field must be an attribute of the source object class"
+  },
+  {
+    "key": "Admin.relationship.toFieldInvalid",
+    "value": "The target join field must be an attribute of the target object class"
+  },
+  {
+    "key": "Admin.attr.nameRequired",
+    "value": "An attribute name is required"
+  },
+  {
+    "key": "Admin.attr.showNameRequired",
+    "value": "An attribute display name is required"
+  },
+  {
+    "key": "Admin.attr.typeRequired",
+    "value": "An attribute type is required"
+  },
+  {
+    "key": "Admin.field.booleanRequired",
+    "value": "A true or false value is required"
+  },
+  {
+    "key": "Admin.attr.inUse",
+    "value": "The attribute is used as a join field by these relationships"
+  },
+  {
+    "key": "Admin.validation.failed",
+    "value": "Some fields are invalid"
+  },
+  {
+    "key": "Admin.form.className",
+    "value": "API name"
+  },
+  {
+    "key": "Admin.form.primaryKeyName",
+    "value": "Primary key name"
+  },
+  {
+    "key": "Admin.form.showName",
+    "value": "Display name"
+  },
+  {
+    "key": "Admin.form.desc",
+    "value": "Description"
+  },
+  {
+    "key": "Admin.form.options",
+    "value": "Options"
+  },
+  {
+    "key": "Admin.form.optionValue",
+    "value": "Value"
+  },
+  {
+    "key": "Admin.form.optionLabel",
+    "value": "Display name"
+  },
+  {
+    "key": "Admin.form.optionTone",
+    "value": "Tone"
+  },
+  {
+    "key": "Admin.tone.default",
+    "value": "Default"
+  },
+  {
+    "key": "Admin.tone.info",
+    "value": "Info"
+  },
+  {
+    "key": "Admin.tone.success",
+    "value": "Success"
+  },
+  {
+    "key": "Admin.tone.warning",
+    "value": "Warning"
+  },
+  {
+    "key": "Admin.tone.danger",
+    "value": "Danger"
+  },
+  {
+    "key": "Admin.form.ownerType",
+    "value": "Owner type"
+  },
+  {
+    "key": "Admin.form.name",
+    "value": "API name"
+  },
+  {
+    "key": "Admin.form.type",
+    "value": "Data type"
+  },
+  {
+    "key": "Admin.form.enable",
+    "value": "Enabled"
+  },
+  {
+    "key": "Admin.form.businessKey",
+    "value": "Business key"
+  },
+  {
+    "key": "Admin.form.primaryKey",
+    "value": "Primary key"
+  },
+  {
+    "key": "Admin.form.relationship",
+    "value": "Relationship name"
+  },
+  {
+    "key": "Admin.form.fromclass",
+    "value": "Source type"
+  },
+  {
+    "key": "Admin.form.fromField",
+    "value": "Source field"
+  },
+  {
+    "key": "Admin.form.toclass",
+    "value": "Target type"
+  },
+  {
+    "key": "Admin.form.toField",
+    "value": "Target field"
+  },
+  {
+    "key": "Admin.form.apiName",
+    "value": "API name"
+  },
+  {
+    "key": "Admin.form.relationDesc",
+    "value": "Relation description"
+  },
+  {
+    "key": "Admin.form.selectFromclass",
+    "value": "Select source object type"
+  },
+  {
+    "key": "Admin.form.enterFromField",
+    "value": "Select source field"
+  },
+  {
+    "key": "Admin.form.selectToclass",
+    "value": "Select target object type"
+  },
+  {
+    "key": "Admin.form.enterToField",
+    "value": "Select target field"
+  },
+  {
+    "key": "Admin.form.businessDesc",
+    "value": "Business description"
+  },
+  {
+    "key": "Admin.form.exampleClassName",
+    "value": "e.g. equipment"
+  },
+  {
+    "key": "Admin.form.examplePrimaryKey",
+    "value": "e.g. code; M3 data sources use id"
+  },
+  {
+    "key": "Admin.form.exampleShowName",
+    "value": "e.g. Equipment"
+  },
+  {
+    "key": "Admin.form.objectDescPlaceholder",
+    "value": "Describe what this business object represents"
+  },
+  {
+    "key": "Admin.form.selectOwnerType",
+    "value": "Select owner object type"
+  },
+  {
+    "key": "Admin.form.exampleAttrName",
+    "value": "e.g. serial_number"
+  },
+  {
+    "key": "Admin.form.exampleAttrShowName",
+    "value": "e.g. Serial number"
+  },
+  {
+    "key": "Admin.form.primaryKeyEnableLocked",
+    "value": "The primary key attribute cannot be disabled"
+  },
+  {
+    "key": "Admin.form.primaryKeySwitchHint",
+    "value": "Switch the primary key with the 'Set as primary key' action"
+  },
+  {
+    "key": "PythonExecutor.execute.timeout",
+    "value": "Python execution timeout (minutes)"
+  },
+  {
+    "key": "QuestionCard.originCondition",
+    "value": "Original condition"
+  },
+  {
+    "key": "QuestionCard.replaceTo",
+    "value": "Replaced with"
+  },
+  {
+    "key": "QuestionCard.totalNum",
+    "value": "Total records"
+  },
+  {
+    "key": "QuestionCard.showNum",
+    "value": "Showing records"
+  },
+  {
+    "key": "QuestionCard.canGetByUrl",
+    "value": "All data can be accessed via query link"
+  },
+  {
+    "key": "AuditLog.datasetDesc.upd",
+    "value": "Modified dataset description"
+  },
+  {
+    "key": "AuditLog.relationship.add",
+    "value": "Added relationship type"
+  },
+  {
+    "key": "AuditLog.relationship.del",
+    "value": "Deleted relationship type"
+  },
+  {
+    "key": "AuditLog.relationship.upd",
+    "value": "Modified relationship type"
+  },
+  {
+    "key": "AuditLog.class.add",
+    "value": "Added object class"
+  },
+  {
+    "key": "AuditLog.class.del",
+    "value": "Deleted object class"
+  },
+  {
+    "key": "AuditLog.class.upd",
+    "value": "Modified object class"
+  },
+  {
+    "key": "AuditLog.class",
+    "value": "Object class"
+  },
+  {
+    "key": "AuditLog.attr.add",
+    "value": "Added attribute"
+  },
+  {
+    "key": "AuditLog.attr.del",
+    "value": "Deleted attribute"
+  },
+  {
+    "key": "AuditLog.attr.upd",
+    "value": "Modified attribute"
+  },
+  {
+    "key": "AuditLog.attr",
+    "value": "Attribute"
+  },
+  {
+    "key": "AuditLog.indicator.add",
+    "value": "Added indicator"
+  },
+  {
+    "key": "AuditLog.indicator.del",
+    "value": "Deleted indicator"
+  },
+  {
+    "key": "AuditLog.indicator.upd",
+    "value": "Modified indicator"
+  },
+  {
+    "key": "AuditLog.businessExample.add",
+    "value": "Added business example"
+  },
+  {
+    "key": "AuditLog.businessExample.upd",
+    "value": "Modified business example"
+  },
+  {
+    "key": "AuditLog.businessExample.del",
+    "value": "Deleted business example"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.add",
+    "value": "Added business knowledge"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.upd",
+    "value": "Modified business knowledge"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.del",
+    "value": "Deleted business knowledge"
+  },
+  {
+    "key": "AuditLog.business.analysis",
+    "value": "Analysis Mgmt"
+  },
+  {
+    "key": "AuditLog.business.example",
+    "value": "Example Base"
+  },
+  {
+    "key": "AuditLog.business.glossary",
+    "value": "Glossary"
+  },
+  {
+    "key": "AuditLog.business.knowledge",
+    "value": "Knowledge Base"
+  },
+  {
+    "key": "AuditLog.field.business",
+    "value": "Business category"
+  },
+  {
+    "key": "AuditLog.field.byAi",
+    "value": "AI operation"
+  },
+  {
+    "key": "AuditLog.field.description",
+    "value": "Description"
+  },
+  {
+    "key": "AuditLog.field.operateTime",
+    "value": "Operation time"
+  },
+  {
+    "key": "AuditLog.field.operation",
+    "value": "Operation"
+  },
+  {
+    "key": "AuditLog.field.parameters",
+    "value": "Parameters"
+  },
+  {
+    "key": "AuditLog.field.userId",
+    "value": "User ID"
+  },
+  {
+    "key": "AuditLog.field.userName",
+    "value": "Operator"
+  },
+  {
+    "key": "AuditLog.operation.add",
+    "value": "Add"
+  },
+  {
+    "key": "AuditLog.operation.delete",
+    "value": "Delete"
+  },
+  {
+    "key": "AuditLog.operation.modify",
+    "value": "Modify"
+  },
+  {
+    "key": "Action.notGenerated",
+    "value": "Action not generated"
+  },
+  {
+    "key": "Action.notFound",
+    "value": "Action does not exist"
+  },
+  {
+    "key": "Action.cannotModifySystem",
+    "value": "System action cannot be modified"
+  },
+  {
+    "key": "Action.cannotDeleteSystem",
+    "value": "System action cannot be deleted"
+  },
+  {
+    "key": "Action.domainMismatch",
+    "value": "Action domain mismatch"
+  },
+  {
+    "key": "Action.notPublished",
+    "value": "Action not published"
+  },
+  {
+    "key": "Action.preconditionFailed",
+    "value": "Action preconditions are not met"
+  },
+  {
+    "key": "Action.targetOutsideScope",
+    "value": "Target is not readable or is outside the granted scope"
+  },
+  {
+    "key": "Action.notGranted",
+    "value": "No role grants this action to the current subject"
+  },
+  {
+    "key": "Action.publishedIsFrozen",
+    "value": "A published action cannot be changed; publish a new one instead"
+  },
+  {
+    "key": "Action.explanationMissing",
+    "value": "Explanation not generated"
+  },
+  {
+    "key": "Action.explanationRequired",
+    "value": "Generate an explanation for the current action code before publishing."
+  },
+  {
+    "key": "Action.trialRequired",
+    "value": "Run a successful sandbox trial for this action before publishing."
+  },
+  {
+    "key": "Action.trialFailed",
+    "value": "The latest sandbox trial failed. Fix the issue and run the trial again before publishing."
+  },
+  {
+    "key": "Action.trialSandboxUnavailable",
+    "value": "The sandbox for this action trial is unavailable"
+  },
+  {
+    "key": "panels.action.fields.status",
+    "value": "Status"
+  },
+  {
+    "key": "panels.action.fields.origin",
+    "value": "Origin"
+  },
+  {
+    "key": "panels.action.fields.createdBy",
+    "value": "Created by"
+  },
+  {
+    "key": "panels.action.fields.reviewedBy",
+    "value": "Last published by"
+  },
+  {
+    "key": "panels.action.fields.function",
+    "value": "Linked function"
+  },
+  {
+    "key": "panels.action.fields.updatedAt",
+    "value": "Last updated"
+  },
+  {
+    "key": "panels.action.derived.fields.derivationStatus",
+    "value": "Verification"
+  },
+  {
+    "key": "panels.action.derived.fields.declaredTarget",
+    "value": "Declared target"
+  },
+  {
+    "key": "panels.action.derived.fields.affects",
+    "value": "Changes these object types"
+  },
+  {
+    "key": "panels.action.derived.fields.group",
+    "value": "Category"
+  },
+  {
+    "key": "panels.action.derived.fields.kind",
+    "value": "Kind"
+  },
+  {
+    "key": "panels.action.derived.fields.target",
+    "value": "Target"
+  },
+  {
+    "key": "panels.action.derived.fields.locate",
+    "value": "Locate"
+  },
+  {
+    "key": "panels.action.derived.fields.fields",
+    "value": "Fields"
+  },
+  {
+    "key": "panels.action.derived.fields.guards",
+    "value": "Checks"
+  },
+  {
+    "key": "panels.action.derived.fields.paramType",
+    "value": "Type"
+  },
+  {
+    "key": "panels.action.derived.fields.required",
+    "value": "Required"
+  },
+  {
+    "key": "panels.action.derived.fields.objectTypes",
+    "value": "Object types"
+  },
+  {
+    "key": "panels.action.derived.fields.sample",
+    "value": "Sample"
+  },
+  {
+    "key": "panels.action.derived.fields.constraints",
+    "value": "Constraints"
+  },
+  {
+    "key": "panels.action.derived.fields.codeLocations",
+    "value": "Used in code"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionKind",
+    "value": "Type"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionJoin",
+    "value": "Combination"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionExpression",
+    "value": "Condition"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionDetail",
+    "value": "Details"
+  },
+  {
+    "key": "panels.action.derived.unverified",
+    "value": "Derived · unverified"
+  },
+  {
+    "key": "panels.action.derived.noTarget",
+    "value": "No target: the action runs on parameters alone"
+  },
+  {
+    "key": "panels.action.derived.noAffects",
+    "value": "None"
+  },
+  {
+    "key": "panels.action.derived.groups.create",
+    "value": "Creates"
+  },
+  {
+    "key": "panels.action.derived.groups.update",
+    "value": "Updates"
+  },
+  {
+    "key": "panels.action.derived.groups.delete",
+    "value": "Deletes"
+  },
+  {
+    "key": "panels.action.derived.groups.link",
+    "value": "Relations"
+  },
+  {
+    "key": "panels.action.derived.groups.vector",
+    "value": "Vector fields"
+  },
+  {
+    "key": "panels.action.derived.groups.other",
+    "value": "Other effects"
+  },
+  {
+    "key": "panels.action.derived.targetObject",
+    "value": "Object"
+  },
+  {
+    "key": "panels.action.derived.targetSource",
+    "value": "Source"
+  },
+  {
+    "key": "panels.action.derived.targetTarget",
+    "value": "Target"
+  },
+  {
+    "key": "panels.action.derived.targetText",
+    "value": "Text"
+  },
+  {
+    "key": "panels.action.derived.targetFile",
+    "value": "File"
+  },
+  {
+    "key": "panels.action.derived.and",
+    "value": "AND"
+  },
+  {
+    "key": "panels.action.derived.or",
+    "value": "OR"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.rule",
+    "value": "Rule"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.custom",
+    "value": "Custom check"
+  },
+  {
+    "key": "panels.action.derived.yes",
+    "value": "Yes"
+  },
+  {
+    "key": "panels.action.derived.no",
+    "value": "No"
+  },
+  {
+    "key": "panels.action.explanation.details.class",
+    "value": "Class"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceClass",
+    "value": "Source class"
+  },
+  {
+    "key": "panels.action.explanation.details.targetClass",
+    "value": "Target class"
+  },
+  {
+    "key": "panels.action.explanation.details.relation",
+    "value": "Relation"
+  },
+  {
+    "key": "panels.action.explanation.details.fields",
+    "value": "Fields"
+  },
+  {
+    "key": "panels.action.explanation.details.checks",
+    "value": "Checks"
+  },
+  {
+    "key": "panels.action.explanation.details.objectFrom",
+    "value": "Object from"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceFrom",
+    "value": "Source id from"
+  },
+  {
+    "key": "panels.action.explanation.details.targetFrom",
+    "value": "Target id from"
+  },
+  {
+    "key": "panels.action.explanation.details.textFrom",
+    "value": "Text from"
+  },
+  {
+    "key": "panels.action.explanation.details.fileFrom",
+    "value": "File from"
+  },
+  {
+    "key": "panels.action.explanation.details.objects",
+    "value": "Objects read"
+  },
+  {
+    "key": "panels.action.explanation.details.outputFields",
+    "value": "Output fields"
+  },
+  {
+    "key": "panels.action.explanation.details.groupBy",
+    "value": "Group by"
+  },
+  {
+    "key": "panels.action.explanation.details.sortBy",
+    "value": "Sort"
+  },
+  {
+    "key": "panels.action.explanation.details.limit",
+    "value": "Limit"
+  },
+  {
+    "key": "panels.action.explanation.summary.operations",
+    "value": "What it does"
+  },
+  {
+    "key": "panels.action.explanation.summary.negativeEffect",
+    "value": "What can go wrong"
+  },
+  {
+    "key": "panels.action.trial.fields.status",
+    "value": "Sandbox trial"
+  },
+  {
+    "key": "panels.action.trial.fields.testedAt",
+    "value": "Last trial"
+  },
+  {
+    "key": "panels.action.trial.fields.detail",
+    "value": "Details"
+  },
+  {
+    "key": "panels.action.trial.readyToPublish",
+    "value": "Ready to publish."
+  },
+  {
+    "key": "panels.action.trial.alreadyPublished",
+    "value": "Action already published."
+  },
+  {
+    "key": "Action.sandboxTrial.notRun",
+    "value": "Sandbox trial: not run for this definition"
+  },
+  {
+    "key": "Action.sandboxTrial.passed",
+    "value": "Sandbox trial: passed"
+  },
+  {
+    "key": "Action.sandboxTrial.failed",
+    "value": "Sandbox trial: failed"
+  },
+  {
+    "key": "Action.sandboxTrial.incomplete",
+    "value": "Sandbox trial: no completed result"
+  },
+  {
+    "key": "Action.parseCodeExplainFailed",
+    "value": "Failed to parse code explanation result"
+  },
+  {
+    "key": "panels.function.fields.operation",
+    "value": "Operation"
+  },
+  {
+    "key": "Function.notFound",
+    "value": "Function does not exist"
+  },
+  {
+    "key": "Function.cannotBeEmpty",
+    "value": "Function cannot be empty"
+  },
+  {
+    "key": "Function.notWrite",
+    "value": "Function is not a write function"
+  },
+  {
+    "key": "Function.notRead",
+    "value": "Function is not a read function"
+  },
+  {
+    "key": "Function.cannotModifySystem",
+    "value": "System function cannot be modified"
+  },
+  {
+    "key": "Function.cannotDeleteSystem",
+    "value": "System function cannot be deleted"
+  },
+  {
+    "key": "Function.cannotDeleteProduct",
+    "value": "A published product function is kept by its release records and cannot be deleted"
+  },
+  {
+    "key": "Function.domainMismatch",
+    "value": "Function domain mismatch"
+  },
+  {
+    "key": "Function.referencedByMetricView",
+    "value": "Function referenced by MetricView cannot be modified or deleted"
+  },
+  {
+    "key": "Function.referencedByAction",
+    "value": "Function referenced by Action cannot be modified or deleted"
+  },
+  {
+    "key": "Function.referencedByWriteTask",
+    "value": "Function referenced by WriteTask cannot be modified or deleted"
+  },
+  {
+    "key": "Function.explanationRequired",
+    "value": "This function has not been explained for its current files and cannot be executed."
+  },
+  {
+    "key": "Function.publishedNeedsExplanation",
+    "value": "Published functions and metrics require a verified code explanation before saving."
+  },
+  {
+    "key": "MetricView.notGenerated",
+    "value": "MetricView not generated"
+  },
+  {
+    "key": "panels.metricView.fields.function",
+    "value": "Function"
+  },
+  {
+    "key": "panels.metricView.fields.origin",
+    "value": "Origin"
+  },
+  {
+    "key": "panels.metricView.fields.status",
+    "value": "Status"
+  },
+  {
+    "key": "panels.metricView.fields.createdBy",
+    "value": "Created by"
+  },
+  {
+    "key": "panels.metricView.fields.reviewedBy",
+    "value": "Reviewed by"
+  },
+  {
+    "key": "panels.metricView.fields.modified",
+    "value": "Updated"
+  },
+  {
+    "key": "MetricView.notFound",
+    "value": "MetricView does not exist"
+  },
+  {
+    "key": "MetricView.cannotModifySystem",
+    "value": "System MetricView cannot be modified"
+  },
+  {
+    "key": "MetricView.cannotDeleteSystem",
+    "value": "System MetricView cannot be deleted"
+  },
+  {
+    "key": "MetricView.domainMismatch",
+    "value": "MetricView domain mismatch"
+  },
+  {
+    "key": "MetricView.notPublished",
+    "value": "MetricView not published"
+  },
+  {
+    "key": "MetricView.snapshotNotFound",
+    "value": "Hot data result snapshot does not exist or has expired"
+  },
+  {
+    "key": "MetricView.snapshotUnreadable",
+    "value": "Failed to read hot data result snapshot"
+  },
+  {
+    "key": "PanelForm.name",
+    "value": "Name"
+  },
+  {
+    "key": "PanelForm.description",
+    "value": "Description"
+  },
+  {
+    "key": "PanelForm.status",
+    "value": "Status"
+  },
+  {
+    "key": "PanelForm.status.pendingReview",
+    "value": "Pending review"
+  },
+  {
+    "key": "PanelForm.status.published",
+    "value": "Published"
+  },
+  {
+    "key": "PanelForm.status.unused",
+    "value": "Unused"
+  },
+  {
+    "key": "PanelForm.matchQuestions",
+    "value": "Match questions"
+  },
+  {
+    "key": "PanelForm.functionName",
+    "value": "Function name"
+  },
+  {
+    "key": "PanelForm.files",
+    "value": "Files"
+  },
+  {
+    "key": "PanelForm.columnLabels",
+    "value": "Column labels"
+  },
+  {
+    "key": "PanelForm.logic",
+    "value": "Logic description"
+  },
+  {
+    "key": "PanelForm.metricBindingsHelp",
+    "value": "Bindings share this metric's calculation and publication status; a definition change applies to every binding. Enter parameter values as JSON, such as \"text\", 12, null or [1, 2]; samples are hints only."
+  },
+  {
+    "key": "PanelForm.bindings",
+    "value": "Bindings"
+  },
+  {
+    "key": "PanelForm.bindingId",
+    "value": "Binding ID"
+  },
+  {
+    "key": "PanelForm.operation",
+    "value": "Operation"
+  },
+  {
+    "key": "PanelForm.operation.read",
+    "value": "Read"
+  },
+  {
+    "key": "PanelForm.operation.write",
+    "value": "Write"
+  },
+  {
+    "key": "PanelForm.parameters",
+    "value": "Parameters"
+  },
+  {
+    "key": "PanelForm.parameter.type",
+    "value": "Type"
+  },
+  {
+    "key": "PanelForm.parameter.type.string",
+    "value": "String"
+  },
+  {
+    "key": "PanelForm.parameter.type.number",
+    "value": "Number"
+  },
+  {
+    "key": "PanelForm.parameter.type.time",
+    "value": "Time"
+  },
+  {
+    "key": "PanelForm.parameter.type.stringArray",
+    "value": "String array"
+  },
+  {
+    "key": "PanelForm.parameter.type.numberArray",
+    "value": "Number array"
+  },
+  {
+    "key": "PanelForm.parameter.type.timeArray",
+    "value": "Time array"
+  },
+  {
+    "key": "PanelForm.parameter.type.file",
+    "value": "File"
+  },
+  {
+    "key": "PanelForm.parameter.description",
+    "value": "Description"
+  },
+  {
+    "key": "PanelForm.parameter.sample",
+    "value": "Sample"
+  },
+  {
+    "key": "PanelForm.parameter.classNames",
+    "value": "Classes"
+  },
+  {
+    "key": "PanelForm.returnClassNames",
+    "value": "Return classes"
+  },
+  {
+    "key": "PanelForm.action.target",
+    "value": "Target object"
+  },
+  {
+    "key": "PanelForm.action.targetHelp",
+    "value": "The action changes one existing object of this class, identified by the primary key given in a string parameter."
+  },
+  {
+    "key": "PanelForm.action.targetClass",
+    "value": "Target class"
+  },
+  {
+    "key": "PanelForm.action.targetKey",
+    "value": "Primary key parameter"
+  },
+  {
+    "key": "PanelForm.code",
+    "value": "Python code"
+  },
+  {
+    "key": "PanelForm.readOnly.workflowPending",
+    "value": "Edit the workflow to change its pending query"
+  },
+  {
+    "key": "PanelForm.readOnly.operation",
+    "value": "The operation type of a saved function cannot change"
+  },
+  {
+    "key": "PanelForm.readOnly.product",
+    "value": "A published product function cannot be changed"
+  },
+  {
+    "key": "PanelForm.origin.system",
+    "value": "System"
+  },
+  {
+    "key": "PanelForm.origin.user",
+    "value": "User"
+  },
+  {
+    "key": "PanelForm.operation.product",
+    "value": "Product"
+  },
+  {
+    "key": "PanelForm.sourceArtifact",
+    "value": "Product artifact"
+  },
+  {
+    "key": "WriteFunctionOperation.classNotExist",
+    "value": "Class does not exist"
+  },
+  {
+    "key": "WriteFunctionOperation.relationNotExist",
+    "value": "Relation does not exist"
+  },
+  {
+    "key": "WriteFunctionOperation.vectorAttrNotAllowed",
+    "value": "Vector attribute cannot be written through this interface"
+  },
+  {
+    "key": "Vector.rebuildRequired",
+    "value": "Vector search of this domain is paused until every vector is rebuilt for the current embedding configuration. Start or resume the rebuild in Model Configuration."
+  },
+  {
+    "key": "Vector.saveRefusedWhileRebuilding",
+    "value": "A vector rebuild of this domain is running; pause it before modifying the embedding configuration."
+  },
+  {
+    "key": "Vector.rebuildNotNeeded",
+    "value": "The vectors of this domain do not need rebuilding."
+  },
+  {
+    "key": "Vector.rebuildAlreadyRunning",
+    "value": "A vector rebuild of this domain is already running."
+  },
+  {
+    "key": "Vector.rebuildNotRunning",
+    "value": "No vector rebuild of this domain is running."
+  },
+  {
+    "key": "AgentRole.notConfigured",
+    "value": "No model is configured for role \"{0}\". Choose one in Model Configuration."
+  },
+  {
+    "key": "AgentRole.query",
+    "value": "Query"
+  },
+  {
+    "key": "AgentRole.coding",
+    "value": "Coding and Computing"
+  },
+  {
+    "key": "AgentRole.general",
+    "value": "General"
+  },
+  {
+    "key": "AgentRole.diagnosis",
+    "value": "Operations Agent"
+  },
+  {
+    "key": "AgentRole.knowledgeGovernance",
+    "value": "Knowledge Governance Agent"
+  },
+  {
+    "key": "OntologyAgent.retrieval.name",
+    "value": "Data retrieval"
+  },
+  {
+    "key": "OntologyAgent.retrieval.description",
+    "value": "Answer a data question using the ontology"
+  },
+  {
+    "key": "OntologyAgent.governance.name",
+    "value": "Knowledge governance"
+  },
+  {
+    "key": "OntologyAgent.governance.description",
+    "value": "Review business knowledge and save recommendations"
+  },
+  {
+    "key": "OntologyAgent.action.name",
+    "value": "Action creation"
+  },
+  {
+    "key": "OntologyAgent.action.description",
+    "value": "Describe a write action in conversation; the agent drafts and tests it"
+  },
+  {
+    "key": "KnowledgeGovernance.source.currentMessage",
+    "value": "Current user message"
+  },
+  {
+    "key": "KnowledgeGovernance.source.externalMaterial",
+    "value": "External governance material"
+  },
+  {
+    "key": "ActionSegment.kind.QUERY",
+    "value": "Query"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_OBJECT",
+    "value": "Create object"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_OBJECT",
+    "value": "Update object"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_OBJECT",
+    "value": "Delete object"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_EDGE",
+    "value": "Create relation"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_EDGE",
+    "value": "Delete relation"
+  },
+  {
+    "key": "ActionSegment.kind.APPEND_VECTOR",
+    "value": "Append vector file"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_VECTOR",
+    "value": "Update vector file"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_VECTOR",
+    "value": "Delete vector file"
+  },
+  {
+    "key": "ActionSegment.kind.COMPUTE",
+    "value": "Compute"
+  },
+  {
+    "key": "ActionSegment.kind.EXTERNAL_CALL",
+    "value": "External call"
+  },
+  {
+    "key": "ActionSegment.kind.BRANCH",
+    "value": "Branch"
+  },
+  {
+    "key": "ActionSegment.kind.LOOP",
+    "value": "Loop"
+  },
+  {
+    "key": "ActionSegment.kind.TRY_CATCH",
+    "value": "Try / catch"
+  },
+  {
+    "key": "ActionSegment.kind.ERROR_HANDLING",
+    "value": "Error handling"
+  },
+  {
+    "key": "ActionSegment.kind.CUSTOM",
+    "value": "Other"
+  },
+  {
+    "key": "Authoring.writeSandboxActionOnly",
+    "value": "Only Action generation has a write sandbox"
+  },
+  {
+    "key": "Authoring.sampleOutsideScope",
+    "value": "Sample class is outside the authoring scope: {className}"
+  },
+  {
+    "key": "Authoring.prepareFirst",
+    "value": "Prepare test data first"
+  },
+  {
+    "key": "Authoring.resetFailed",
+    "value": "Reset failed: {reason}"
+  },
+  {
+    "key": "Authoring.parameterDefsRequired",
+    "value": "parameterDefs are required"
+  },
+  {
+    "key": "Authoring.businessTestRequired",
+    "value": "The exact source and parameters must pass a business test"
+  },
+  {
+    "key": "Action.functionMissing",
+    "value": "This action's function no longer exists, so it cannot run"
+  },
+  {
+    "key": "Admin.class.formatError",
+    "value": "An object class name starts with a letter or underscore and holds only letters, digits and underscores"
+  },
+  {
+    "key": "PanelForm.trigger.namePlaceholder",
+    "value": "e.g. Nightly inventory check"
+  },
+  {
+    "key": "PanelForm.trigger.frequency",
+    "value": "Schedule frequency"
+  },
+  {
+    "key": "PanelForm.trigger.timeZone",
+    "value": "Time zone"
+  },
+  {
+    "key": "PanelForm.trigger.effectKind",
+    "value": "Effect"
+  },
+  {
+    "key": "PanelForm.trigger.action",
+    "value": "Target action"
+  },
+  {
+    "key": "PanelForm.trigger.workflow",
+    "value": "Target workflow"
+  },
+  {
+    "key": "PanelForm.trigger.parameters",
+    "value": "Action parameters (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.parametersHelp",
+    "value": "Optional JSON object passed as parameters when the action runs"
+  },
+  {
+    "key": "PanelForm.trigger.inputs",
+    "value": "Workflow inputs (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.inputsHelp",
+    "value": "Optional JSON object passed as initial inputs when the workflow starts"
+  },
+  {
+    "key": "PanelForm.trigger.executor",
+    "value": "Executor"
+  },
+  {
+    "key": "PanelForm.trigger.executorPlaceholder",
+    "value": "Leave blank to run as creator, or enter principal:<id>"
+  },
+  {
+    "key": "PanelForm.trigger.executorHelp",
+    "value": "Principal used to authorize and run the triggered effect"
+  },
+  {
+    "key": "PanelForm.trigger.targetMissing",
+    "value": "Target no longer exists in this domain"
+  },
+  {
+    "key": "Trigger.notFound",
+    "value": "Trigger not found"
+  },
+  {
+    "key": "Trigger.statusInvalid",
+    "value": "Trigger status must be PENDING_REVIEW, PUBLISHED or UNUSED"
+  },
+  {
+    "key": "Trigger.condition.time",
+    "value": "Schedule"
+  },
+  {
+    "key": "Trigger.condition.unsupported",
+    "value": "Only time-based triggers are supported"
+  },
+  {
+    "key": "Trigger.effect.action",
+    "value": "Action"
+  },
+  {
+    "key": "Trigger.effect.workflow",
+    "value": "Workflow"
+  },
+  {
+    "key": "platformSchedules.panelFields.allApplications",
+    "value": "All"
+  },
+  {
+    "key": "platformSchedules.targetKind.application",
+    "value": "Application"
+  },
+  {
+    "key": "platformSchedules.targetKind.workflow",
+    "value": "Workflow"
+  },
+  {
+    "key": "platformSchedules.attention.issues",
+    "value": "Needs attention"
+  },
+  {
+    "key": "platformSchedules.attention.results",
+    "value": "Recent results"
+  },
+  {
+    "key": "platformSchedules.attention.running",
+    "value": "Running"
+  },
+  {
+    "key": "platformSchedules.frequency.aboveMaximum",
+    "value": "Number must be less than or equal to {limit}"
+  },
+  {
+    "key": "platformSchedules.frequency.belowMinimum",
+    "value": "Number must be greater than or equal to {limit}"
+  },
+  {
+    "key": "Trigger.effect.unsupported",
+    "value": "Only action and workflow effects are supported"
+  },
+  {
+    "key": "Trigger.cadence.interval",
+    "value": "Every {every} {unit}"
+  },
+  {
+    "key": "Trigger.cadence.daily",
+    "value": "Daily at {time}"
+  },
+  {
+    "key": "Trigger.cadence.weekly",
+    "value": "Every {weekday} at {time}"
+  },
+  {
+    "key": "Trigger.cadence.monthly",
+    "value": "Monthly on day {day} at {time}"
+  },
+  {
+    "key": "Trigger.unit.minute",
+    "value": "min"
+  },
+  {
+    "key": "Trigger.unit.hour",
+    "value": "hr"
+  },
+  {
+    "key": "Trigger.unit.day",
+    "value": "day"
+  },
+  {
+    "key": "Trigger.weekday.1",
+    "value": "Mon"
+  },
+  {
+    "key": "Trigger.weekday.2",
+    "value": "Tue"
+  },
+  {
+    "key": "Trigger.weekday.3",
+    "value": "Wed"
+  },
+  {
+    "key": "Trigger.weekday.4",
+    "value": "Thu"
+  },
+  {
+    "key": "Trigger.weekday.5",
+    "value": "Fri"
+  },
+  {
+    "key": "Trigger.weekday.6",
+    "value": "Sat"
+  },
+  {
+    "key": "Trigger.weekday.7",
+    "value": "Sun"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.title",
+    "value": "Action trial & sandbox permission"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.status",
+    "value": "Status"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.detail",
+    "value": "Details"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passed",
+    "value": "Passed"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failed",
+    "value": "Failed"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupported",
+    "value": "Read-only"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unchecked",
+    "value": "Not checked yet"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passedDetail",
+    "value": "The probe table was created and deleted successfully."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failedDetail",
+    "value": "Action trials cannot run and actions cannot be published until create and drop permission is granted. {reason}"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupportedDetail",
+    "value": "This data source type does not support write actions. No probe object is created for a read-only source."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.uncheckedDetail",
+    "value": "Sandbox permissions have not been checked for this connection."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unconfiguredDetail",
+    "value": "Configure a business data source before checking permissions."
+  },
+  {
+    "key": "panels.dataAdapters.multiSourceNoSources",
+    "value": "No data sources configured yet."
+  },
+  {
+    "key": "panels.dataAdapters.record.adapterType",
+    "value": "Adapter type"
+  },
+  {
+    "key": "panels.dataAdapters.record.displayName",
+    "value": "Adapter"
+  },
+  {
+    "key": "panels.dataAdapters.record.mode",
+    "value": "Mode"
+  },
+  {
+    "key": "panels.dataAdapters.record.summary",
+    "value": "Summary"
+  },
+  {
+    "key": "panels.dataAdapters.record.unconfigured",
+    "value": "Not configured"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeSingle",
+    "value": "Single source"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeMulti",
+    "value": "Multi-source"
+  },
+  {
+    "key": "panels.dataAdapters.record.multiSummary",
+    "value": "{count} source(s): {sources}"
+  },
+  {
+    "key": "panels.dataAdapters.record.singleSummaryWithEndpoint",
+    "value": "{name} · {endpoint}"
+  },
+  {
+    "key": "panels.productCatalog.grantView",
+    "value": "View"
+  },
+  {
+    "key": "panels.productCatalog.application.grantDomain",
+    "value": "Domain members"
+  },
+  {
+    "key": "panels.productCatalog.application.grantVerb",
+    "value": "Permission"
+  },
+  {
+    "key": "panels.productCatalog.application.grantUse",
+    "value": "Use"
+  },
+  {
+    "key": "panels.productCatalog.application.grantEdit",
+    "value": "Maintain"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantDomain",
+    "value": "Domain members"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantVerb",
+    "value": "Permission"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantUse",
+    "value": "Use"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantEdit",
+    "value": "Edit"
+  },
+  {
+    "key": "panels.workflow.fields.name",
+    "value": "Workflow name"
+  },
+  {
+    "key": "panels.workflow.fields.description",
+    "value": "Description"
+  },
+  {
+    "key": "panels.workflow.fields.runContract",
+    "value": "Case object mapping"
+  },
+  {
+    "key": "panels.workflow.fields.className",
+    "value": "Case object class"
+  },
+  {
+    "key": "panels.workflow.fields.idField",
+    "value": "Primary key field"
+  },
+  {
+    "key": "panels.workflow.fields.stepField",
+    "value": "Current step field"
+  },
+  {
+    "key": "panels.workflow.fields.statusField",
+    "value": "Status field"
+  },
+  {
+    "key": "panels.workflow.fields.orgField",
+    "value": "Organization code field"
+  },
+  {
+    "key": "panels.workflow.fields.initiatorField",
+    "value": "Initiator field"
+  },
+  {
+    "key": "panels.workflow.fields.assigneeField",
+    "value": "Current assignee field"
+  },
+  {
+    "key": "panels.workflow.fields.workflowRefField",
+    "value": "Workflow ID field (shared case class)"
+  },
+  {
+    "key": "panels.workflow.fields.statusOpen",
+    "value": "Open status values"
+  },
+  {
+    "key": "panels.workflow.fields.steps",
+    "value": "Steps"
+  },
+  {
+    "key": "panels.workflow.fields.stepName",
+    "value": "Step name"
+  },
+  {
+    "key": "panels.workflow.fields.roleCode",
+    "value": "Role code"
+  },
+  {
+    "key": "panels.workflow.fields.actionName",
+    "value": "Action"
+  },
+  {
+    "key": "panels.workflow.fields.scope",
+    "value": "Grant scope"
+  },
+  {
+    "key": "panels.workflow.fields.invocationChoice",
+    "value": "Invocation"
+  },
+  {
+    "key": "panels.workflow.fields.caseScoped",
+    "value": "Per-case authorization"
+  },
+  {
+    "key": "panels.workflow.fields.actorPolicy",
+    "value": "Actor selection policy"
+  },
+  {
+    "key": "panels.workflow.fields.policyMode",
+    "value": "Policy mode"
+  },
+  {
+    "key": "panels.workflow.fields.metricViewId",
+    "value": "MetricView ID"
+  },
+  {
+    "key": "panels.workflow.fields.metricRevision",
+    "value": "MetricView version"
+  },
+  {
+    "key": "panels.workflow.fields.principalField",
+    "value": "Principal field"
+  },
+  {
+    "key": "panels.workflow.fields.executionPrincipalId",
+    "value": "Policy execution principal"
+  },
+  {
+    "key": "panels.workflow.fields.parameters",
+    "value": "Metric parameters (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.parameterBindings",
+    "value": "Dynamic parameter bindings (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.valueMap",
+    "value": "Value mapping (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.agentId",
+    "value": "Agent ID"
+  },
+  {
+    "key": "panels.workflow.fields.instruction",
+    "value": "Assignment instructions"
+  },
+  {
+    "key": "panels.workflow.fields.capabilities",
+    "value": "Capabilities"
+  },
+  {
+    "key": "panels.workflow.scope.all",
+    "value": "All readable objects"
+  },
+  {
+    "key": "panels.workflow.scope.self_organization",
+    "value": "My organization"
+  },
+  {
+    "key": "panels.workflow.scope.self_subtree",
+    "value": "My organization and its subunits"
+  },
+  {
+    "key": "panels.workflow.scope.self_descendants",
+    "value": "Subunits of my organization"
+  },
+  {
+    "key": "panels.workflow.scope.initiated_by_self",
+    "value": "Initiated by me"
+  },
+  {
+    "key": "panels.workflow.scope.assigned_to_self",
+    "value": "Assigned to me"
+  },
+  {
+    "key": "panels.workflow.invocation.manual",
+    "value": "Manual"
+  },
+  {
+    "key": "panels.workflow.invocation.automatic",
+    "value": "Automatic"
+  },
+  {
+    "key": "panels.workflow.invocation.fixed",
+    "value": "Fixed logic"
+  },
+  {
+    "key": "panels.workflow.policy.none",
+    "value": "None (role pool)"
+  },
+  {
+    "key": "panels.workflow.policy.rule",
+    "value": "Rule (deterministic)"
+  },
+  {
+    "key": "panels.workflow.policy.agent",
+    "value": "Agent (decision)"
+  },
+  {
+    "key": "panels.workflow.namePlaceholder",
+    "value": "For example, Purchase approval"
+  },
+  {
+    "key": "panels.workflow.systemPrincipal",
+    "value": "Praxis system principal"
+  },
+  {
+    "key": "panels.workflow.executionPrincipalHelp",
+    "value": "The policy runs with this principal’s permissions. Leave empty to use the Praxis system principal."
+  },
+  {
+    "key": "panels.workflow.automaticReserved",
+    "value": "Automatic invocation is reserved for future use."
+  },
+  {
+    "key": "panels.workflow.fields.status",
+    "value": "Status"
+  },
+  {
+    "key": "panels.workflow.fields.statusBadges",
+    "value": "Status"
+  },
+  {
+    "key": "panels.workflow.fields.version",
+    "value": "Version"
+  },
+  {
+    "key": "panels.workflow.fields.activeGrantVersion",
+    "value": "Active grant revision"
+  },
+  {
+    "key": "panels.workflow.fields.statusCode",
+    "value": "Status code"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraft",
+    "value": "Has draft"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraftLabel",
+    "value": "Draft"
+  },
+  {
+    "key": "panels.workflow.fields.stepsSummary",
+    "value": "Steps"
+  },
+  {
+    "key": "panels.workflow.fields.grantsSummary",
+    "value": "Grants"
+  },
+  {
+    "key": "panels.workflow.fields.createdBy",
+    "value": "Created by"
+  },
+  {
+    "key": "panels.workflow.fields.reviewedBy",
+    "value": "Last activated by"
+  },
+  {
+    "key": "panels.workflow.fields.canActivate",
+    "value": "Can activate"
+  },
+  {
+    "key": "panels.workflow.fields.canDeactivate",
+    "value": "Can deactivate"
+  },
+  {
+    "key": "panels.workflow.status.ACTIVE",
+    "value": "Active"
+  },
+  {
+    "key": "panels.workflow.status.INACTIVE",
+    "value": "Inactive"
+  },
+  {
+    "key": "panels.workflow.status.DRAFT",
+    "value": "Draft"
+  },
+  {
+    "key": "panels.workflow.noSteps",
+    "value": "No steps defined"
+  },
+  {
+    "key": "panels.workflow.noGrants",
+    "value": "No grants"
+  },
+  {
+    "key": "panels.workflow.grantsSummary",
+    "value": "{capabilities} capabilities granted to {roles} roles"
+  },
+  {
+    "key": "panels.workflow.caseScopedSummary",
+    "value": "{steps} steps use per-case authorization"
+  },
+  {
+    "key": "panels.workflow.grantsUnavailable",
+    "value": "Could not read grants"
+  },
+  {
+    "key": "panels.workflow.unspecified",
+    "value": "Unspecified"
+  },
+  {
+    "key": "panels.workflow.unavailable.alreadyActive",
+    "value": "This workflow is already active and has no draft."
+  },
+  {
+    "key": "panels.workflow.unavailable.notActive",
+    "value": "Only an active workflow can be deactivated."
+  },
+  {
+    "key": "panels.workflow.unavailable.activeCannotDelete",
+    "value": "Deactivate this workflow before deleting it."
+  },
+  {
+    "key": "platformSchedules.runFields.status",
+    "value": "Status"
+  },
+  {
+    "key": "platformSchedules.runFields.trigger",
+    "value": "Trigger"
+  },
+  {
+    "key": "platformSchedules.runFields.startedAt",
+    "value": "Started"
+  },
+  {
+    "key": "platformSchedules.runFields.scheduledAt",
+    "value": "Planned for"
+  },
+  {
+    "key": "platformSchedules.runFields.duration",
+    "value": "Duration"
+  },
+  {
+    "key": "platformSchedules.runFields.error",
+    "value": "Error"
+  },
+  {
+    "key": "platformSchedules.runFields.resultSummary",
+    "value": "Summary"
+  },
+  {
+    "key": "platformSchedules.runFields.snapshotSummary",
+    "value": "Settings when it ran"
+  },
+  {
+    "key": "platformSchedules.runFields.result",
+    "value": "Result"
+  },
+  {
+    "key": "platformSchedules.runFields.executionDetails",
+    "value": "Execution details"
+  },
+  {
+    "key": "platformSchedules.runFields.resultPath",
+    "value": "Result link"
+  },
+  {
+    "key": "platformSchedules.runFields.timeZone",
+    "value": "Time zone"
+  },
+  {
+    "key": "platformSchedules.runFields.executorId",
+    "value": "Executor"
+  },
+  {
+    "key": "platformSchedules.runFields.unknownExecutor",
+    "value": "Unknown executor"
+  },
+  {
+    "key": "platformSchedules.runFields.version",
+    "value": "Version"
+  },
+  {
+    "key": "platformSchedules.runFields.workflowRunId",
+    "value": "Workflow run ID"
+  },
+  {
+    "key": "platformSchedules.trigger.manual",
+    "value": "Manual"
+  },
+  {
+    "key": "platformSchedules.trigger.schedule",
+    "value": "Scheduled"
+  },
+  {
+    "key": "platformSchedules.trigger.unknown",
+    "value": "Unknown trigger"
+  }
+]

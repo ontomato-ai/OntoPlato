@@ -1,0 +1,32 @@
+# DataEngine product default configuration. This file is the only source template and is not placed inside the jar.
+# Environment placeholders below read the shared .env inputs.
+# If conf/application.yml is missing, startup copies this template; an existing site file is kept and read on restart.
+server:
+  port: 18087
+  max-http-post-size: 10MB
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 16MB
+      max-request-size: 64MB
+
+ontomato:
+  data-engine:
+    service-id: ${SERVICE_ID:}
+    node-id: ${NODE_ID:}
+    cardBase-url: ${CARD_BASE_URL:}
+    knowledge_maxResult: 10
+    data-adapter: ${DATA_ADAPTER:postgresql}
+    production-env-url: ${PRODUCTION_ENV_URL:}
+    production-env-user: ${PRODUCTION_ENV_USER:}
+    production-env-pwd: ${PRODUCTION_ENV_PASSWORD:}
+    jdbc:
+      url: ${DATA_ENGINE_JDBC_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/datarag}
+      username: ${POSTGRES_USER:}
+      password: ${POSTGRES_PASSWORD:}
+      driver-class-name: ${DATA_ENGINE_JDBC_DRIVER:org.postgresql.Driver}
+
+logging:
+  level:
+    org.springframework: WARN
