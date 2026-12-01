@@ -21,7 +21,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Check the current version, read service logs, back up data, and diagnose faults | [Operations](deployment/operations.md) |
 | Publish a configuration package between domains on the same instance, or restore from a backup | [Domain configuration](deployment/operations.md#publish-and-restore-domain-configuration) |
 | Update an existing deployment by pulling new images, or configure optional automatic updates | [Update deployment](deployment/operations.md#update-deployment) |
-| Pair the source trees of both repositories, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
+| Understand the monorepo layout, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
 
 ## Common product terms
 

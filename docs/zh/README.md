@@ -21,7 +21,7 @@
 | 查当前版本、看服务日志、备份数据并定位故障 | [运维](deployment/operations.md) |
 | 在同实例不同域之间发布配置包，或从备份恢复 | [域配置](deployment/operations.md#publish-and-restore-domain-configuration) |
 | 拉取新镜像更新现有部署，或配置可选自动更新 | [更新部署](deployment/operations.md#update-deployment) |
-| 配对双仓源码、本地构建或查找公开镜像 | [构建与发布](deployment/build-and-release.md) |
+| 了解单仓源码结构、本地构建或查找公开镜像 | [构建与发布](deployment/build-and-release.md) |
 
 ## 常用产品术语
 
