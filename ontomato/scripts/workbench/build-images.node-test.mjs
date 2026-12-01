@@ -277,6 +277,58 @@ test("buildWorkbenchImage builds the final image and tags deploy alias for publi
   }
 });
 
+test("monorepo workbench build collapses build-info.json sources to one ontoplato entry", async (t) => {
+  const mono = mkdtempSync(join(tmpdir(), "p4-wb-mono-"));
+  t.after(() => rmSync(mono, { recursive: true, force: true }));
+  const git = (args) => execFileSync("git", ["-C", mono, ...args], { stdio: "pipe" });
+  git(["init"]);
+  writeFileSync(join(mono, ".gitignore"), "platform/.build/\n");
+  writeFileSync(join(mono, "LICENSE"), "monorepo license\n");
+  writeFileSync(join(mono, "NOTICE"), "monorepo notice\n");
+
+  const core = join(mono, "ontomato");
+  const plat = join(mono, "platform");
+  for (const [dir, appName] of [[core, "@ontomato/workbench"], [plat, "@enterprise/workbench"]]) {
+    mkdirSync(join(dir, "apps/workbench"), { recursive: true });
+    writeFileSync(join(dir, "package.json"), '{"name":"fixture","private":true}\n');
+    writeFileSync(join(dir, "pnpm-workspace.yaml"), "packages:\n  - 'apps/*'\n");
+    writeFileSync(
+      join(dir, "pnpm-lock.yaml"),
+      `lockfileVersion: '9.0'
+importers:
+  apps/workbench:
+    dependencies: {}
+snapshots: {}
+packages: {}
+`,
+    );
+    writeFileSync(join(dir, "apps/workbench/package.json"), `${JSON.stringify({ name: appName })}\n`);
+  }
+  writeFileSync(join(core, "pom.xml"), `<project><properties><revision>${VERSION}</revision></properties></project>\n`);
+  mkdirSync(join(core, "docker/workbench"), { recursive: true });
+  writeFileSync(join(core, "docker/workbench/Dockerfile"), "ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.21.0-slim\n");
+  writeFileSync(join(core, "docker/workbench/requirements.txt"), "numpy==1.26.4\n");
+  writeFileSync(join(core, "docker/workbench/launch.sh"), "#!/bin/sh\nexec node app\n");
+  mkdirSync(join(core, "agent-skills/ontomato-app-builder"), { recursive: true });
+  writeFileSync(join(core, "agent-skills/ontomato-app-builder/SKILL.md"), "@ontomato/workbench");
+
+  git(["add", "."]);
+  git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init monorepo"]);
+
+  const monoDocker = fakeDocker(t, plat);
+  await withDocker({ ...monoDocker, mode: "ok" }, async () => {
+    await buildWorkbenchImage(
+      { ...enterpriseDescriptor(core, plat), buildSourceId: "ontoplato" },
+      ["--arch", "amd64"],
+    );
+  });
+
+  const info = JSON.parse(readFileSync(join(plat, ".build/contexts/workbench/amd64/image/build-info.json"), "utf8"));
+  assert.deepEqual(info.sources, [{ id: "ontoplato", revision: head(mono) }]);
+  assert.equal(existsSync(join(plat, ".build/contexts/workbench/amd64/image/sources/ontomato/package.json")), true);
+  assert.equal(existsSync(join(plat, ".build/contexts/workbench/amd64/image/sources/enterprise/package.json")), true);
+});
+
 test("an early Docker failure rejects without writing output", async (t) => {
   const root = repo(t, "@ontomato/workbench");
   const docker = fakeDocker(t, root);

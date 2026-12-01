@@ -12,6 +12,7 @@ export const app = {
   component: "data-agent",
   workspaceId: "enterprise",
   appImporter: "apps/workbench",
+  buildSourceId: "ontoplato",
   sources: [
     { id: "ontomato", root: publicRoot },
     { id: "enterprise", root: repoRoot },

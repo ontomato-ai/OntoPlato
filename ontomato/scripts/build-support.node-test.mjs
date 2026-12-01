@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  buildInfoSources,
   buildStamp,
   imageCacheArgs,
   output,
@@ -161,4 +162,27 @@ test("CI components share one build identity and a rerun gets a new identity", (
     delete process.env.GITHUB_RUN_ATTEMPT;
     delete process.env.CI_PIPELINE_ID;
   }
+});
+
+test("buildInfoSources collapses monorepo workspace trees into one source entry", () => {
+  const rev = "c".repeat(40);
+  const monorepoEntries = [
+    { id: "ontomato", root: "/repos/ontoplato/ontomato", gitRoot: "/repos/ontoplato", revision: rev, dirty: false },
+    { id: "enterprise", root: "/repos/ontoplato/platform", gitRoot: "/repos/ontoplato", revision: rev, dirty: false },
+  ];
+  assert.deepEqual(buildInfoSources(monorepoEntries, { monorepoId: "ontoplato" }), [
+    { id: "ontoplato", revision: rev },
+  ]);
+  assert.deepEqual(buildInfoSources(monorepoEntries), [
+    { id: "ontomato", revision: rev },
+  ]);
+
+  const dualRepoEntries = [
+    { id: "ontomato", root: "/repos/ontomato", gitRoot: "/repos/ontomato", revision: "a".repeat(40), dirty: false },
+    { id: "enterprise", root: "/repos/enterprise", gitRoot: "/repos/enterprise", revision: "b".repeat(40), dirty: false },
+  ];
+  assert.deepEqual(buildInfoSources(dualRepoEntries, { monorepoId: "ontoplato" }), [
+    { id: "ontomato", revision: "a".repeat(40) },
+    { id: "enterprise", revision: "b".repeat(40) },
+  ]);
 });

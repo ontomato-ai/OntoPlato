@@ -4,6 +4,7 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  buildInfoSources,
   buildStamp,
   docker,
   imageBuildArgs,
@@ -94,7 +95,7 @@ export async function buildWorkbenchImage(app, args) {
   });
   writeFileSync(join(context, "build-info.json"), `${JSON.stringify({
     version: stamp,
-    sources: entries.map(({ id, revision }) => ({ id, revision })),
+    sources: buildInfoSources(entries, { monorepoId: app.buildSourceId }),
   })}\n`);
   copyWorkspaceWithInstallMetadata(app, context, record);
   const sharedSource = app.sources.find((source) => source.root === app.publicRoot);
