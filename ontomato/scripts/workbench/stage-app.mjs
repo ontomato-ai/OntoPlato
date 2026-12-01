@@ -141,15 +141,15 @@ async function main() {
   const root = join(SOURCES, record.workspaceId);
   process.chdir(root);
   const members = projects(root);
-  const shared = members.find(member => member.name === "@ontomato/workbench-server");
-  const sharedRoot = resolve(shared.absolute, "../..");
-  const skillsDir = resolve(sharedRoot, "..", "skills");
   if (record.web !== false) {
+    const shared = members.find(member => member.name === "@ontomato/workbench-server");
+    const sharedRoot = resolve(shared.absolute, "../..");
+    const skillsDir = resolve(sharedRoot, "..", "skills");
     const { prepareBuiltinPanels } = await import("./builtin-panels.mjs");
     const javaApplications = JSON.parse(readFileSync(new URL("java-applications.json", import.meta.url), "utf8"));
     await prepareBuiltinPanels(root, sharedRoot, members, javaApplications);
+    cpSync(skillsDir, join(STAGE, "skills"), { recursive: true });
   }
-  cpSync(skillsDir, join(STAGE, "skills"), { recursive: true });
   const provider = record.yamlProvider || "@ontomato/workbench-server";
   const server = members.find((member) => member.name === provider);
   if (!server) throw new Error(`workspace has no ${provider} member`);
