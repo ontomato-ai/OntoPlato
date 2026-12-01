@@ -3,8 +3,8 @@
 // (docker/data-engine/Dockerfile) owns the stages, the layer order and the
 // runtime layout. One image is built per invocation: there is no separate
 // runtime or app artifact, no compatibility lock and nothing to assemble later.
-import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildStamp,
@@ -100,7 +100,7 @@ function stageContext(app, arch, lang) {
       copyFrom(tree.root, path, join(context, tree.dest, path));
   stageResources(app, context, lang);
   for (const [root, source, dest] of app.bin) copyFrom(root, source, join(context, dest));
-  for (const name of ["LICENSE", "NOTICE"]) copyFrom(PUBLIC_ROOT, name, join(context, name));
+  for (const name of ["LICENSE", "NOTICE"]) copyFrom(existsSync(join(PUBLIC_ROOT, name)) ? PUBLIC_ROOT : resolve(PUBLIC_ROOT, ".."), name, join(context, name));
   copyFrom(PUBLIC_ROOT, "scripts/third_party_notices.py", join(context, "tools/third_party_notices.py"));
   copyFrom(PUBLIC_ROOT, "scripts/data-engine/verify-image.py", join(context, "tools/verify-image.py"));
   return context;

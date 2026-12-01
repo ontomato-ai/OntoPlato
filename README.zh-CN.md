@@ -72,7 +72,7 @@ docker compose restart datarag
 OntoPlato 为单一合并仓库，将 Ontomato 核心底座与 OntoPlato 平台发行层并排放在同一仓库中（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
 - `ontomato/` — Ontomato 核心引擎（`workbench-server`、`agent-runtime`、`data-engine-core`、`gateway`、开放数据适配器、SDK 及核心包）
-- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/统一认证插件 SDK/品牌主题/Praxis 流程执行面/扩展适配器 `db2`/`dm`/`m3`/`oracle`、`plugins/` 标准 LDAP 插件与 `examples/` CAS 参考示例、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座（注：预览版暂未公开预构建的 `identity-plugin-ldap` 镜像，如需使用可从 `platform/plugins/identity-plugin-ldap/` 本地构建）
+- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `db2`/`dm`/`m3`/`oracle`、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）；官方身份插件目前不随开源版提供。
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
 - `docs/` — 平台能力、部署、配置、插件契约与接口文档
 - `Makefile` — 仓根薄转发入口，将 `make build` 及各服务镜像目标转发至 `platform/`
@@ -92,4 +92,4 @@ pnpm test
 
 ## 开源协议
 
-OntoPlato 采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。上游核心底座 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仍保持标准 Apache License 2.0 协议。
+本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。2026-12-01 之前发布的 Ontomato 核心版本曾按标准 Apache License 2.0 协议发布，保留在归档的 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库中。

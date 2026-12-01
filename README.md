@@ -72,10 +72,10 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 OntoPlato is a single monorepo containing both the Ontomato core and the OntoPlato platform distribution side by side (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
 - `ontomato/` — Ontomato core engine (`workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, SDK, and core packages)
-- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapters `db2`/`dm`/`m3`/`oracle`, `plugins/` standard LDAP plugin & `examples/` CAS plugin, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato` (note: a prebuilt `identity-plugin-ldap` image is not yet published in the preview release; build locally from `platform/plugins/identity-plugin-ldap/` if needed)
+- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapters `db2`/`dm`/`m3`/`oracle`, `agent-skills/`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)); official identity plugins are not bundled with the open-source distribution at this time.
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
-- `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`, `identity-plugin-ldap`) to `platform/`
+- `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`
 
 ## Local Build & Development
 
@@ -92,4 +92,4 @@ To build container images locally from the repository root, run `make build` (or
 
 ## License
 
-OntoPlato is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The upstream [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) core repository remains licensed under the standard Apache License 2.0.
+The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. Prior versions of the Ontomato core released before 2026-12-01 were published under the standard Apache License 2.0 and remain available in the archived [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) repository.

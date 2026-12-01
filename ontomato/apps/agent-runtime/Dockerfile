@@ -135,7 +135,8 @@ RUN sha256sum /usr/local/sbin/nsjail /usr/bin/socat /usr/sbin/ip > /app/licenses
  && cp /usr/share/doc/iproute2/copyright /app/licenses/iproute2.txt
 COPY tools/workbench/runtime-layout.mjs /tmp/runtime-layout.mjs
 RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir /data
-LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/Ontomato"
+LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/OntoPlato" \
+      org.opencontainers.image.licenses="LicenseRef-OntoPlato"
 WORKDIR /app/apps/agent-runtime
 # Import the assembled production graph without starting the service or contacting PostgreSQL.
 RUN node --import tsx --input-type=module -e 'await import("@ontomato/agent-runtime"); await import("@ontomato/agent-runtime/model-reasoning"); await import("@ontomato/agent-runtime/offline-upgrade")' \

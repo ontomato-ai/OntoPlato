@@ -5,14 +5,11 @@ PROMPT_LANG ?= zh
 
 include ../ontomato/scripts/product-targets.mk
 
-.PHONY: praxis identity-plugin-ldap workbench data-engine agent-runtime gateway
-build: praxis identity-plugin-ldap
+.PHONY: praxis workbench data-engine agent-runtime gateway
+build: praxis
 
 praxis:
 	$(NODE) packages/praxis/build.mjs --arch $(ARCH)
-
-identity-plugin-ldap:
-	$(NODE) plugins/identity-plugin-ldap/build.mjs --arch $(ARCH)
 
 workbench:
 	$(NODE) apps/workbench/build.mjs --arch $(ARCH)

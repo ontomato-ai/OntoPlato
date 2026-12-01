@@ -4,7 +4,7 @@
 
 ## 文件说明
 
-- `docker-compose.yml`：主编排文件（PostgreSQL、Data Engine、Agent Runtime、Workbench、Gateway，及可选的 `praxis` profile；注：预览版暂未公开 `identity-plugin-ldap` 预构建镜像）
+- `docker-compose.yml`：主编排文件（PostgreSQL、Data Engine、Agent Runtime、Workbench、Gateway，及可选的 `praxis` profile）
 - `docker-compose.registry.yml`：镜像仓库覆写编排文件（用于显式指定从镜像仓库拉取各应用镜像）
 - `docker-compose.autoupdate.yml`：可选自动更新编排（Watchtower）
 - `docker-compose.plugins.example.yml` 与 `identity-plugins.example.yaml`：统一认证插件挂载示例
@@ -75,4 +75,4 @@ docker compose up -d --wait
 - 安装与首次初始化：[`docs/zh/deployment/install.md`](../docs/zh/deployment/install.md) / [`docs/en/deployment/install.md`](../docs/en/deployment/install.md)
 - 环境变量与密钥保管：[`docs/zh/deployment/configuration.md`](../docs/zh/deployment/configuration.md) / [`docs/en/deployment/configuration.md`](../docs/en/deployment/configuration.md)
 - 日常运维与更新：[`docs/zh/deployment/operations.md`](../docs/zh/deployment/operations.md) / [`docs/en/deployment/operations.md`](../docs/en/deployment/operations.md)
-- 统一认证插件接入：[`docs/zh/identity-plugins/fde-guide.md`](../docs/zh/identity-plugins/fde-guide.md) / [`docs/en/identity-plugins/fde-guide.md`](../docs/en/identity-plugins/fde-guide.md)
+- 统一认证插件契约：[`docs/zh/identity-plugins/contract-v1.md`](../docs/zh/identity-plugins/contract-v1.md) / [`docs/en/identity-plugins/contract-v1.md`](../docs/en/identity-plugins/contract-v1.md)（平台支持通过 HTTP 契约接入外部身份插件；官方身份插件目前不随开源版提供）

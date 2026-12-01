@@ -69,8 +69,10 @@ export function prepareContext(destination) {
     mkdirSync(dirname(join(destination, "tools", file)), { recursive: true });
     cpSync(join(root, "scripts", file), join(destination, "tools", file));
   }
-  for (const file of ["LICENSE", "NOTICE"])
-    cpSync(join(root, file), join(destination, file));
+  for (const file of ["LICENSE", "NOTICE"]) {
+    const local = join(root, file);
+    cpSync(existsSync(local) ? local : join(root, "..", file), join(destination, file));
+  }
 }
 export function build(args) {
   if (args.includes("--help")) {
@@ -97,7 +99,9 @@ export function build(args) {
     "--label",
     `org.opencontainers.image.revision=${sources[0].revision}`,
     "--label",
-    "org.opencontainers.image.source=https://github.com/ontomato-ai/Ontomato",
+    "org.opencontainers.image.source=https://github.com/ontomato-ai/OntoPlato",
+    "--label",
+    "org.opencontainers.image.licenses=LicenseRef-OntoPlato",
     "-t",
     tag,
     "-t",

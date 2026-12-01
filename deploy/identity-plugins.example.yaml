@@ -5,11 +5,11 @@
 contractVersion: v1
 
 plugins:
-  # 示例 1：随产品提供的标准 LDAP 账密插件（v1 最多启用 1 个 password 插件）
-  - id: standard-ldap
+  # 示例 1：外部账密校验插件（v1 最多启用 1 个 password 插件，通过 docker-compose.plugins.yml 挂入 data-agent-network）
+  - id: custom-password
     enabled: false
-    baseUrl: http://identity-plugin-ldap:8090
-    sharedSecret: "${LDAP_PLUGIN_SHARED_SECRET}"
+    baseUrl: http://my-password-plugin:8090
+    sharedSecret: "${PASSWORD_PLUGIN_SHARED_SECRET}"
     order: 10
     allowedCapabilities:
       - password
