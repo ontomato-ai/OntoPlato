@@ -27,6 +27,8 @@ const props = withDefaults(
     formats?: ChartDisplay["formats"];
     /** Optional saved display sort specification (`ChartDisplay["sort"]`). */
     sort?: ChartDisplay["sort"];
+    /** Enable interactive column sorting and value filtering controls in the table header (default `true`). */
+    allowArrange?: boolean;
     /** Allow opening the table in a centered fullscreen zoom modal via the internal toolbar. */
     allowZoom?: boolean;
     /** Optional controlled open state for the fullscreen zoom modal. */
@@ -45,6 +47,7 @@ const props = withDefaults(
     metricOverride: undefined,
     formats: undefined,
     sort: undefined,
+    allowArrange: true,
     allowZoom: false,
     zoomed: undefined,
     tableMaxRows: 500,
@@ -61,7 +64,7 @@ const emit = defineEmits<{
   "truncation-change": [hint: string | null];
 }>();
 
-defineSlots<{
+const slots = defineSlots<{
   /** Optional actions rendered on the right side of the table footer bar (for example a "View metric" button). */
   "table-footer-actions"?(scope: { rowCount: number; displayedRowCount: number; truncationHint: string | null }): unknown;
 }>();
@@ -168,12 +171,15 @@ function formatCell(value: unknown, format: NonNullable<ChartDisplay["formats"]>
   return chartValueText(value, undefined);
 }
 
-const arrange = computed<TableArrangeLabels>(() => ({
+const arrangeLabels = computed<TableArrangeLabels>(() => ({
   filter: (column: string) => (isZh.value ? `筛选 ${column}` : `Filter ${column}`),
   search: isZh.value ? "搜索选项" : "Search values",
   all: isZh.value ? "全选" : "All",
   empty: isZh.value ? "空" : "(empty)",
 }));
+const inlineArrange = computed<TableArrangeLabels | undefined>(() =>
+  props.allowArrange ? arrangeLabels.value : undefined,
+);
 
 const tableSummary = computed<{
   table: TableData;
@@ -225,6 +231,23 @@ const tableFooterText = computed(() => {
     : (isZh.value ? `共 ${displayedRows} 行` : `${displayedRows} rows`);
   return truncationHint.value ? `${countText} · ${truncationHint.value}` : countText;
 });
+
+const hasTablePager = computed(() =>
+  Boolean(props.pageSize && tableSummary.value.displayedRows > props.pageSize),
+);
+const showCountInFooter = computed(() =>
+  !hasTablePager.value || tableSummary.value.capped || Boolean(truncationHint.value),
+);
+const showFooter = computed(() =>
+  showCountInFooter.value || Boolean(slots["table-footer-actions"]),
+);
+const hasZoomPager = computed(() => tableSummary.value.displayedRows > 50);
+const showCountInZoomFooter = computed(() =>
+  !hasZoomPager.value || tableSummary.value.capped || Boolean(truncationHint.value),
+);
+const showZoomFooter = computed(() =>
+  showCountInZoomFooter.value || Boolean(slots["table-footer-actions"]),
+);
 
 const showInternalToolbar = computed(() =>
   Boolean(props.allowZoom || (props.truncationDisplay === "icon" && truncationHint.value)),
@@ -294,12 +317,12 @@ defineExpose({
             <TablePreview
               :table="tableSummary.table"
               :page-size="pageSize"
-              :arrange="arrange"
+              :arrange="inlineArrange"
               :empty-text="isZh ? '暂无数据' : 'No data'"
             />
           </div>
-          <footer class="sdk-metric-table-footer">
-            <span class="sdk-metric-table-count">{{ tableFooterText }}</span>
+          <footer v-if="showFooter" class="sdk-metric-table-footer" :class="{ 'is-actions-only': !showCountInFooter }">
+            <span v-if="showCountInFooter" class="sdk-metric-table-count">{{ tableFooterText }}</span>
             <div v-if="$slots['table-footer-actions']" class="sdk-metric-table-actions">
               <slot
                 name="table-footer-actions"
@@ -364,13 +387,13 @@ defineExpose({
           <TablePreview
             :table="tableSummary.table"
             :page-size="50"
-            :arrange="arrange"
+            :arrange="arrangeLabels"
             :empty-text="isZh ? '暂无数据' : 'No data'"
             wrap
           />
         </div>
-        <footer class="sdk-metric-table-footer">
-          <span class="sdk-metric-table-count">{{ tableFooterText }}</span>
+        <footer v-if="showZoomFooter" class="sdk-metric-table-footer" :class="{ 'is-actions-only': !showCountInZoomFooter }">
+          <span v-if="showCountInZoomFooter" class="sdk-metric-table-count">{{ tableFooterText }}</span>
           <div v-if="$slots['table-footer-actions']" class="sdk-metric-table-actions">
             <slot
               name="table-footer-actions"
@@ -459,11 +482,35 @@ defineExpose({
 }
 
 .sdk-metric-table-body {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  container-type: inline-size;
   padding: var(--spacing-xs, 8px) var(--spacing-sm, 12px) 0;
+}
+
+/* Keep columns visible inside narrow cards (personal workspace / half-width dashboard slots)
+   without forcing horizontal scroll when one column holds long text. */
+.sdk-metric-table-body :deep(.table-preview-table:not(.is-single):not(.is-wrap) .table-preview-cell) {
+  max-width: clamp(110px, 38cqw, 320px);
+}
+
+.sdk-metric-table-body :deep(.table-preview-table.is-two:not(.is-wrap) .table-preview-cell) {
+  max-width: clamp(100px, 46cqw, 480px);
+}
+
+.sdk-metric-table-body :deep(.table-preview-table:not(.is-single):not(.is-wrap) .table-preview-heading),
+.sdk-metric-table-body :deep(.table-preview-table:not(.is-single):not(.is-wrap) .table-preview-heading-button) {
+  max-width: clamp(90px, 38cqw, 280px);
+}
+
+.sdk-metric-table-body :deep(.table-preview-table.is-two:not(.is-wrap) .table-preview-heading),
+.sdk-metric-table-body :deep(.table-preview-table.is-two:not(.is-wrap) .table-preview-heading-button) {
+  max-width: clamp(90px, 46cqw, 280px);
 }
 
 .sdk-metric-table-footer {
@@ -477,6 +524,10 @@ defineExpose({
   background: var(--el-fill-color-blank, var(--el-bg-color));
   font-size: var(--text-xs, 12px);
   color: var(--el-text-color-secondary);
+}
+
+.sdk-metric-table-footer.is-actions-only {
+  justify-content: flex-end;
 }
 
 .sdk-metric-table-count {
