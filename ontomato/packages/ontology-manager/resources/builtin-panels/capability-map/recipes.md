@@ -1,6 +1,6 @@
 # 能力图谱（`builtin-product-capability-map`）
 
-挂在应用 `ontology` 的 `/ontology/capability-map`。这一页自己不读任何属主读法，只是把平台四层本体的两半接在一起：类型半用本体图谱（`builtin-product-ontology-graph`），实例半用对象浏览器（`builtin-product-data-browser`），两半都以 `dataSource: "platform"`（四层平台本体）运行。
+挂在应用 `ontology` 的 `/ontology/assets/capability-map`。这一页自己不读任何属主读法，只是把平台四层本体的两半接在一起：类型半用本体图谱（`builtin-product-ontology-graph`），实例半用对象浏览器（`builtin-product-data-browser`），两半都以 `dataSource: "platform"`（四层平台本体）运行。
 
 类型半的画布由 `OntologyTypeGraph` 绘制。实例半的画布由 `InstanceGraph` 绘制，表格由对象浏览器的 `ObjectList` 读取实例行。
 

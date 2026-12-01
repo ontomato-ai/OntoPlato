@@ -63,17 +63,17 @@ Ontomato 负责定义、发布和授权能力；Ontopraxis 把生效的 Workflow
   ├── 成员（sys_role_user_rlt）
   └── 岗位（sys_role_post_rlt）
 
-岗位（sys_post）
-  ├── 管理操作（接口策略，分查看和更改）
-  ├── 具体入口与对象授权（对象策略）
-  └── 数据权限（sys_data_permission：行/字段）
+权限策略（sys_post）
+  ├── 管理操作策略（postType=1，分查看和更改）
+  ├── 业务数据策略（postType=2，sys_data_permission：行/字段权限）
+  └── 入口与对象策略（postType=3，具体入口及入口带出的面板/投影/组件/智能体/动作/指标）
 ```
 
 要点：
 
-- 角色关联权限策略，用户通过有效角色获得策略里的管理操作、入口和对象授权。
+- 角色关联权限策略，用户通过有效角色获得策略里的管理操作、业务数据以及入口和对象授权。
 - **组织授权是“把角色授予某个组织范围”**，不是把权限授予人。它决定谁在哪些组织里“有效持有”这些角色。
-- **权限策略有两种**。 `postType=1` 是接口策略，授予管理操作。 `postType=2` 是对象策略，包含具体入口、对象和行列权限（`fullData=1` 表示全部业务数据权限）。管理员角色按发行规则固定拥有全部管理操作。
+- **权限策略有三种**（见 `PolicyTypes`）：`postType=1` 是管理操作策略，逐项授予平台管理操作的查看/更改；`postType=2` 是业务数据策略，配置域内对象类的行/字段权限（`fullData=1` 表示全部业务数据权限）；`postType=3` 是入口与对象策略，授予具体入口及入口带出的面板、投影、组件、智能体、动作和指标。管理员角色按发行规则固定拥有全部管理操作。
 - **角色 `roleType`**：`1` 是管理角色（域创建时的 `admin`），普通业务角色用 `0`。不要随手建管理角色。
 - **一个域只有一棵组织树**（`Each domain can maintain only one organization tree!`），第一个单位是根，其余必须挂在根下面。
 - **单位 `code` 缺省时由平台生成 `org-<uuid>`**；`unit/save` 会忽略传入的 `code`（实测），不要依赖自造 code。
@@ -212,7 +212,7 @@ node client.mjs post-save '{
 }'
 ```
 
-- `postType=1` 是接口策略，`postType=2` 是对象策略。
+- `postType=1` 是管理操作策略，`postType=2` 是业务数据策略，`postType=3` 是入口与对象策略。
 - `fullData=1`：全部数据权限；否则用数据权限项逐类配置。
 - 岗位建好后，才能给角色挂岗位、给岗位配权限。
 
@@ -261,7 +261,7 @@ node client.mjs data-permission-save '{
 node client.mjs data-permission-delete <dataPermissionId>
 ```
 
-- `management-catalog` 返回管理操作 ID 及查看或更改类型。把所需操作 ID 提交给接口策略。
+- `management-catalog` 返回管理操作 ID 及查看或更改类型。把所需操作 ID 提交给管理操作策略（`postType=1`）。
 - 数据权限的 `permission` 是**字符串化的 JSON**：行权限是 DSL 条件；字段权限是 `{"字段名":0|1|2}`（0 不可见 / 1 可见 / 2 仅分组）。
 - 修改是替换语义：先 `post-management <policyId>` 读出全部，再提交完整集合。
 

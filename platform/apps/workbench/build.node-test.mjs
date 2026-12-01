@@ -1,11 +1,12 @@
 // The private workbench entry's delivery identity; build mechanics are covered by
 // the public builder's fake-Docker tests. Nothing here runs Docker.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { buildInfoSources, sampleSources } from "../../../ontomato/scripts/build-support.mjs";
 import { app } from "./build.mjs";
 import { workbenchBrowserPlugins } from "./node_modules/@ontomato/apps-sdk/workbench-web-plugins.mjs";
 
@@ -38,4 +39,14 @@ test("enterprise web consumes the shared browser plugin chain", async () => {
   const edition = fileURLToPath(new URL("./web/src/sdk-edition.ts", import.meta.url));
   const plugins = (await workbenchBrowserPlugins(edition)).flat(Infinity);
   assert.ok(plugins.some((plugin) => plugin?.name === "vite-plugin-static-copy:build"));
+});
+
+test("monorepo workbench build reports a single ontoplato source revision", () => {
+  const head = execFileSync("git", ["-C", app.repoRoot, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const sources = buildInfoSources(sampleSources(app), {
+    monorepoId: app.buildSourceId,
+  });
+  assert.deepEqual(sources, [{ id: "ontoplato", revision: head }]);
 });

@@ -18,7 +18,7 @@
 - `kind`：枚举值之一：`QUERY`、`CREATE_OBJECT`、`UPDATE_OBJECT`、`DELETE_OBJECT`、`CREATE_EDGE`、`DELETE_EDGE`、`APPEND_VECTOR`、`UPDATE_VECTOR`、`DELETE_VECTOR`、`COMPUTE`、`EXTERNAL_CALL`、`BRANCH`、`LOOP`、`TRY_CATCH`、`ERROR_HANDLING`、`CUSTOM`
 - `title`：简洁标题
 - `narrative`：自然语言解释
-- `codeRange`：`{"start": <1起始行号>, "end": <1起始结束行号>}`（对应 `file` 中的行号范围）
+- `codeRange`：`{"start": <从1开始的起始行号>, "end": <从1开始的结束行号>}`（对应 `file` 中的行号范围，含首尾行）
 
 按段类型补充下列精确结构字段（供动作推导定义与面板展示直接消费，键名勿改）：
 - `QUERY`（`query_runtime.query(dsl)` 或 DSL 文件）：可选 `class`、`conditions`、`filters`（`{"objects": [{"alias", "class", "conditions"}], "relationship": [{"from", "to", "type"}]}`）、`output`（`{"fields": [...], "group_by": [...], "sort": [...], "limit": {"offset", "count"}}`）

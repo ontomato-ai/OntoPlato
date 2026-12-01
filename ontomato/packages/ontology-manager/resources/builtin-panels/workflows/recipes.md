@@ -7,7 +7,7 @@ This panel manages domain workflows (`platform:Workflow`): searching the catalog
 1. **Existing workflows are read-only in the UI.** Open an existing workflow via `viewing` to inspect its definition, case object mapping (`runContract`), and steps (`steps`). Do not attempt to edit an existing workflow through `viewForm`.
 2. **Creating a workflow saves a draft.** A draft grants no permissions until it is activated.
    - `name` is required.
-   - Steps without either `roleCode` or `actionId` are dropped on save.
+   - Every step requires a unique positive `stepNo`, a `scope`, a `roleCode`, and an `actionId`; saving is rejected when any step omits `roleCode` or `actionId`.
    - For steps with `actorPolicy.mode === "rule"`, `parameters`, `parameterBindings`, and `valueMap` must be valid JSON objects.
 3. **Lifecycle operations:**
    - `catalog.activate` (`workflows.activate`): available when `canActivate` is true (inactive/draft workflows, or active workflows with an unpublished draft). Activation freezes a numbered revision and grants the step roles permission to run their actions.

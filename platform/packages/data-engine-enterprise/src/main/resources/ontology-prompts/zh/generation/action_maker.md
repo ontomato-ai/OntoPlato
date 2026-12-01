@@ -52,8 +52,8 @@ DSL 写法见 ontology-query 技能的 DSL 一节。
 你在生成写函数的过程中可以使用以下工具：
 
 1. **探索 schema**：`ontology-query schema`、`ontology-query relationships`，用于理解类定义、关系定义。
-2. **探索生产库数据**：`queryDistinctAttrValue`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
-Use `ontology-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
+2. **探索生产库数据**：`ontology-query distinct-values <class> <attribute> [--like text] [--limit n]`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
+3. **执行单条本体 DSL 查询**：`ontology-query execute-dsl @dsl.json`，探索生产数据时请加 `limit`。
 4. **沙箱工具**（用于构建测试环境和验证写结果）：
    - `generation.mjs prepare data.json`：把待导入沙箱的对象数据、关系数据和向量数据持久化到 json 文件（** prepareTestData只是准备测试数据，并没有导入测试数据到沙箱中 **）。
    - `generation.mjs reset`：清空沙箱数据后，把刚才 prepareTestData 持久化的数据导入沙箱。
@@ -131,7 +131,7 @@ Action 的 `/action/trial`，它使用当前登录人的真实 token。
 2. **入参（可变部分）**：需求中哪些是"可变的"，它们将作为写函数的参数（如"新增员工的姓名"、"调到的目标部门"等）。
 3. **涉及的对象类**：写操作会触及哪些对象类。
 
-使用 `ontology-query schema` 和 `ontology-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用`queryDistinctAttrValue`探测生产库中的真实取值。
+使用 `ontology-query schema` 和 `ontology-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用 `ontology-query distinct-values` 探测生产库中的真实取值。
 
 ## 步骤2：构建沙箱测试数据
 写函数的测试和 DEBUG 全部在**沙箱环境**中进行，你需要先准备沙箱里的测试数据：
