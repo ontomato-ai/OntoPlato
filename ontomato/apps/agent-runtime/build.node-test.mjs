@@ -10,6 +10,7 @@ import { productionGraph } from "../../scripts/workbench/production-graph.mjs";
 test("build prepares an empty context before adding Python requirements and invoking Docker", async (t) => {
   const {
     cpSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     realpathSync,
@@ -55,7 +56,8 @@ test("build prepares an empty context before adding Python requirements and invo
   ];
   for (const file of files) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
-    cpSync(join(app.repoRoot, file), join(root, file), { recursive: true });
+    const local = join(app.repoRoot, file);
+    cpSync(existsSync(local) ? local : join(app.repoRoot, "..", file), join(root, file), { recursive: true });
   }
   writeFileSync(join(root, ".gitignore"), ".build/\n");
   const git = (...args) =>

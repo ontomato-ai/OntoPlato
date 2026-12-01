@@ -30,17 +30,20 @@ pnpm_version=$(sed -n 's/^ARG PNPM_VERSION=//p' "$dockerfile" | head -1)
 ci_root="$repo_root/.build/ci-test"
 mkdir -p "$ci_root/home" "$ci_root/store"
 
-# 测试会调用 git。本机 worktree 的 .git 只是指针，单仓合并布局下 .git 在上层工作树根；
-# 按原路径去重挂进容器，并把涉及的 Git 顶层目录一并登记为 safe.directory。
-git_mount_paths=()
-git_mounts=()
-append_git_mount() {
+# 测试会调用 git。按涉及的 Git 顶层目录去重挂载（合并单仓下整仓只挂一次，避免分子目录挂载产生
+# 跨文件系统边界触发 git 拒绝向上查找）；worktree 额外挂载其 common .git 目录；涉及的 Git
+# 顶层目录一并登记为 safe.directory。
+mount_paths=()
+container_mounts=()
+append_mount() {
   local target=$1 existing
-  for existing in ${git_mount_paths[@]+"${git_mount_paths[@]}"}; do
-    [ "$existing" = "$target" ] && return 0
+  for existing in ${mount_paths[@]+"${mount_paths[@]}"}; do
+    case "$target" in
+      "$existing"|"$existing"/*) return 0 ;;
+    esac
   done
-  git_mount_paths+=("$target")
-  git_mounts+=(--volume "$target:$target")
+  mount_paths+=("$target")
+  container_mounts+=(--volume "$target:$target")
 }
 
 safe_dirs=()
@@ -54,12 +57,19 @@ append_safe_dir() {
 
 append_safe_dir "$repo_root"
 append_safe_dir "$public_root"
+common_dirs=()
 for root in "$repo_root" "$public_root"; do
   top=$(cd "$root" && realpath "$(git rev-parse --show-toplevel)")
   common=$(cd "$root" && realpath "$(git rev-parse --git-common-dir)")
   append_safe_dir "$top"
-  [ "$top" = "$root" ] || append_git_mount "$top/.git"
-  [ "$common" = "$root/.git" ] || append_git_mount "$common"
+  append_mount "$top"
+  common_dirs+=("$common")
+done
+append_mount "$repo_root"
+append_mount "$public_root"
+append_mount "$ci_root"
+for common in "${common_dirs[@]}"; do
+  append_mount "$common"
 done
 
 git_safe_env=(--env "GIT_CONFIG_COUNT=${#safe_dirs[@]}")
@@ -86,10 +96,7 @@ docker run --rm --label "$container_owner_label" \
   --env CI_TEST_PHASE_FILE \
   --env npm_config_store_dir="$ci_root/store" \
   "${git_safe_env[@]}" \
-  --volume "$repo_root:$repo_root" \
-  --volume "$public_root:$public_root" \
-  --volume "$ci_root:$ci_root" \
-  ${git_mounts[@]+"${git_mounts[@]}"} \
+  "${container_mounts[@]}" \
   --workdir "$repo_root" \
   --entrypoint bash \
   "$node_image" -c "$(declare -f time_phase)"'
