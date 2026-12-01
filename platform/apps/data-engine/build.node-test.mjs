@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { app as publicApp } from "../../../ontomato/apps/data-engine/build.mjs";
-import { describe, publicSkillPaths } from "./build.mjs";
+import { bakeDefinition, describe, publicSkillPaths } from "./build.mjs";
 
 const buildOptions = { "--arch": "amd64" };
 
@@ -105,4 +105,22 @@ test("enterprise staging reuses the public skill list and tracks additions, remo
     withEnterpriseSkill.contextTrees.find((tree) => tree.dest === "ontomato").paths.includes(enterpriseSkill),
     false,
   );
+});
+
+test("enterprise bake definition forwards MVNW_REPOURL to the export stage when set", () => {
+  const app = describe({ parsed: buildOptions });
+  const image = {
+    recipe: "/tmp/recipe.Dockerfile",
+    context: "/tmp/context",
+    platform: "linux/amd64",
+    tags: ["datarag:deploy-amd64"],
+    labels: {},
+    args: { ONTOMATO_PRODUCT_VERSION: "5.0.0", ONTOMATO_PRODUCT_BUILD: "5.0.0" },
+    reactor: { REACTOR_DIR: "enterprise", APP_MODULE: "apps/data-engine" },
+  };
+  const withRepoUrl = bakeDefinition(app, image, { MVNW_REPOURL: "https://repository.apache.org/content/repositories/releases" });
+  assert.equal(withRepoUrl.target.export.args.MVNW_REPOURL, "https://repository.apache.org/content/repositories/releases");
+
+  const withoutRepoUrl = bakeDefinition(app, image, {});
+  assert.equal("MVNW_REPOURL" in withoutRepoUrl.target.export.args, false);
 });

@@ -118,10 +118,15 @@ export function describe({ publicApp: publicSource = publicApp, enterpriseSkills
   };
 }
 
-function buildEnterpriseImage(app, { recipe, context, platform, tags, labels, args, reactor }) {
+/**
+ * 生成 Buildx bake 配置；当调用方提供 MVNW_REPOURL 时透传给 export 阶段，与公共镜像构建保持同一 Maven Wrapper 下载源。
+ */
+export function bakeDefinition(app, { recipe, context, platform, tags, labels, args, reactor }, env = process.env) {
   const { mavenSettings } = app.secretExport;
   const common = { context, platforms: [platform] };
-  const definition = {
+  const exportArgs = { ...reactor };
+  if (env.MVNW_REPOURL) exportArgs.MVNW_REPOURL = env.MVNW_REPOURL;
+  return {
     target: {
       recipe: { ...common, dockerfile: recipe, target: "recipe" },
       export: {
@@ -129,7 +134,7 @@ function buildEnterpriseImage(app, { recipe, context, platform, tags, labels, ar
         dockerfile: join(repoRoot, "docker/data-engine/Dockerfile"),
         contexts: { "java-recipe": "target:recipe" },
         secret: [`id=maven-settings,src=${mavenSettings}`],
-        args: { ...reactor },
+        args: exportArgs,
       },
       image: {
         ...common,
@@ -143,6 +148,12 @@ function buildEnterpriseImage(app, { recipe, context, platform, tags, labels, ar
       },
     },
   };
+}
+
+function buildEnterpriseImage(app, image) {
+  const { mavenSettings } = app.secretExport;
+  const { recipe, context } = image;
+  const definition = bakeDefinition(app, image);
   const file = join(dirname(context), "docker-bake.json");
   writeFileSync(file, JSON.stringify(definition));
   const cache = imageCacheArgs();
