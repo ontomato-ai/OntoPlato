@@ -1,0 +1,97 @@
+# 业务库与 Praxis 账本 multiSource
+
+流程的业务对象留在业务库，Praxis 的 Run/Step/Decision 留在 `ledger_<domainId>`。Ontomato 通过 `multiSource` 同时读取两类对象；不要让账本写回业务库，也不要假设一张 DSL 能跨源 JOIN。
+
+## 最新只读视图
+
+域开通后，Praxis 为当前域授权这些账本视图：
+
+```text
+workflow_run
+workflow_case
+assignment_request
+step_run
+approval_decision
+model_decision
+context_assembly
+```
+
+其中 `workflow_case` 的主键就是 Run id，`assignment_request` 承载异步派单请求。它们都是只读视图；写入真值仍由 Praxis 自己的迁移和账本逻辑完成。
+
+本体的对象类名必须与视图名一致，主键 `id` 为字符串。Praxis 开通 schema 和 reader 权限，不自动创建 Ontomato 的本体类。
+
+## 保存配置
+
+先确认域已开通：
+
+```bash
+node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
+```
+
+再保存双源。`businessClasses` 必须是当前域里已经存在的业务对象类：
+
+```bash
+node <this-skill>/scripts/client.mjs praxis-multisource-save '{
+  "business": {
+    "label":"业务库",
+    "adapterType":"postgresql",
+    "connection":{
+      "url":"jdbc:postgresql://127.0.0.1:5432/business?currentSchema=public",
+      "user":"data_agent",
+      "password":"<业务库密码>"
+    }
+  },
+  "ledger": {
+    "label":"Praxis 账本（只读）",
+    "adapterType":"postgresql",
+    "connection":{
+      "url":"jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>",
+      "user":"ontopraxis_reader_<domainId>",
+      "password":"<reader 密码>"
+    }
+  },
+  "businessClasses":[
+    "leave_request",
+    "employee"
+  ],
+  "relationships":[]
+}'
+```
+
+客户端会固定生成：
+
+- `business`：`readOnly=false`，业务类都路由到它；
+- `ledger`：`readOnly=true`，默认路由到上文 7 个 Praxis 视图；
+- 一个类只路由到一个源；两个源不能嵌套 `multi`。
+
+如果现场还有第三个源或需要特定类集合，可直接使用底层命令：
+
+```bash
+node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json
+```
+
+底层请求体必须包含 `dataSources`、`classes` 和 `relationships`。`forOntoMap` 用本体 `className`，不是数据库表名；`sourceId` 必须存在。
+
+## 验证
+
+```bash
+node <this-skill>/scripts/client.mjs praxis-multisource-check
+```
+
+它检查 `dataAdapter=multi`、`business` 源可写、`ledger` 源只读，以及 7 个账本视图是否全部路由到 `ledger`。历史部署只路由 5 个类时，这里会明确列出缺少的 `workflow_case` 和 `assignment_request`。
+
+保存后用对象浏览器或 DSL 分开验证：
+
+1. 查业务对象，确认仍由 `business` 源返回；
+2. 查 `workflow_run`，确认由 `ledger` 源返回；
+3. 查 `workflow_case` 与 `assignment_request`，确认新视图可读；
+4. 以业务单 id 和 `workflow_run.acts_on_id` 做两步关联，不写跨源 JOIN。
+
+## 运行注意
+
+- 保存时会先用新定义校验完整 ontomap；失败不落库。
+- 运行中的数据引擎持有启动时建立的 adapter/connection，保存配置后必须重启数据引擎才能使用新连接。
+- `readOnly=true` 只跳过 namespace 写入尝试；真正的写保护来自 Praxis reader 角色只授予视图 `SELECT`。
+- 连接密码可以掩码回填，不要把真实密码写进技能、日志或报告。
+- 账本视图里的 JSON 字段通常是文本，不要按结构化 JSON 直接过滤。
+

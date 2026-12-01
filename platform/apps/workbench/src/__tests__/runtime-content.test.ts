@@ -96,32 +96,34 @@ describe("enterprise runtime default resources", () => {
       expect(() => renderPrompt(key), `prompt key not assembled: ${key}`).not.toThrow();
   });
 
-  it("attaches private labels to the shared skill catalog", async () => {
+  it("loads all 20 unified platform skills with localized titles and descriptions", async () => {
     mockSkillLibraryRead();
-    const layout = enterpriseContentLayout(runtimeRoot);
-    const { readSkillLabels } = await import("@ontomato/workbench-server/core/skills/manifest");
-    const labels = readSkillLabels(layout.publicSkillLabelsPath!);
     const { skillManager } = await import("@ontomato/workbench-server/services/skills/skill-manager");
     const { skills: localized } = await skillManager.getAllSkills("unicode-data", { token: "runtime-content-caller", locale: "zh-CN" });
     const { skills: canonical } = await skillManager.getAllSkills("unicode-data", { token: "runtime-content-caller", locale: "en" });
-    for (const [id, label] of Object.entries(labels)) {
-      expect(localized.find((skill) => skill.id === id)).toMatchObject(label);
-      expect(canonical.find((skill) => skill.id === id)?.skill).toEqual({
-        namespace: { kind: "provider", provider: "workbench" }, name: id,
-      });
+    expect(localized.length).toBe(20);
+    expect(canonical.length).toBe(20);
+    for (const id of ["ontoplato-query", "ontoplato-chart", "ontoplato-report", "ontoplato-page-operator"]) {
+      const zh = localized.find((skill) => skill.id === id);
+      const en = canonical.find((skill) => skill.id === id);
+      expect(zh?.title).toMatch(/[\u4e00-\u9fff]/);
+      expect(zh?.description).toMatch(/[\u4e00-\u9fff]/);
+      expect(zh?.skill).toEqual({ namespace: { kind: "provider", provider: "platform" }, name: id });
+      expect(en?.skill).toEqual({ namespace: { kind: "provider", provider: "platform" }, name: id });
+      expect(en?.title).not.toBe(zh?.title);
     }
   });
 
-  it("serves Chinese skill instructions while preserving the English source and portable commands", async () => {
+  it("serves Chinese and English skill files directly from the unified bilingual skills root", async () => {
     mockSkillLibraryRead();
     const { skillManager } = await import("@ontomato/workbench-server/services/skills/skill-manager");
-    for (const id of ["growth-rate-calc", "echarts"]) {
+    for (const id of ["ontoplato-query", "ontoplato-chart"]) {
       const chinese = await skillManager.readSkillFile("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "zh-CN" });
       const english = await skillManager.readSkillFile("unicode-data", id, "SKILL.md", { token: "runtime-content-caller", locale: "en" });
       expect(chinese).toMatch(/[\u4e00-\u9fff]/);
       expect(chinese).not.toEqual(english);
-      // The translated instructions sit under the package's own frontmatter, not the translation's.
-      expect(chinese.split("---")[1]).toBe(english.split("---")[1]);
+      expect(chinese).toContain(`name: ${id}`);
+      expect(english).toContain(`name: ${id}`);
     }
   });
 
@@ -138,9 +140,10 @@ describe("enterprise runtime default resources", () => {
     expect(assistantName({ kind: "regular", name: "Custom" }, "zh-CN")).toBe("Custom");
   });
 
-  it("publishes Chinese references with enterprise skills without replacing the English package", async () => {
+  it("publishes the locale skill package verbatim without runtime-side overlays", async () => {
     const { publishSkill } = await import("@ontomato/workbench-server/services/agent-runtime/skills");
-    const skill = { namespace: { kind: "provider" as const, provider: "workbench" }, name: "echarts" };
+    const layout = enterpriseContentLayout(runtimeRoot);
+    const skill = { namespace: { kind: "provider" as const, provider: "platform" }, name: "ontoplato-chart" };
     let published: { files: { path: string; content: string }[] } | undefined;
     vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "synthetic-host");
     vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
@@ -148,11 +151,11 @@ describe("enterprise runtime default resources", () => {
       return Response.json({ skill, digest: "a".repeat(64), description: "Chart rendering" }, { status: 201 });
     }));
     try {
-      await publishSkill(path.join(workbenchServerResourceRoot, "skills/executable/visualization/echarts"), skill);
-      // 中文参考随企业技能发布，英文包本身不被替换。
-      expect(published?.files.map((file) => file.path)).toEqual(
-        expect.arrayContaining(["references/zh-CN.md", "SKILL.md"])
-      );
+      await publishSkill(path.join(layout.skillsRoot!, "zh/ontoplato-chart"), skill);
+      const paths = published?.files.map((file) => file.path) ?? [];
+      expect(paths).toContain("SKILL.md");
+      expect(paths).toContain("scripts/index.mjs");
+      expect(paths).not.toContain("references/zh-CN.md");
     } finally {
       vi.unstubAllGlobals();
     }

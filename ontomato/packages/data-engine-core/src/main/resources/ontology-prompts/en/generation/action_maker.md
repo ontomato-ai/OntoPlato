@@ -36,10 +36,10 @@ that does not decide whether the action is delivered.
 
 ### Tools for Exploring Definitions
 You can use the following tools multiple times to obtain the attribute definitions and relationship definitions you want to know
-- Tool for getting object class attribute definitions: the ontology-query `schema` command (attribute definitions for the specified classes)
-- Tool for getting relationship definitions: the ontology-query `relationships` command (direct relationships involving the specified classes)
+- Tool for getting object class attribute definitions: the ontoplato-query `schema` command (attribute definitions for the specified classes)
+- Tool for getting relationship definitions: the ontoplato-query `relationships` command (direct relationships involving the specified classes)
 
-Use the DSL section of the ontology-query skill.
+Use the DSL section of the ontoplato-query skill.
 
 ---
 
@@ -54,12 +54,12 @@ Use the DSL section of the ontology-query skill.
 
 You can use the following tools in the process of generating a write function:
 
-1. **Explore the schema**: the ontology-query `schema` command and the ontology-query `relationships` command, used to understand class definitions and relationship definitions.
-2. **Explore production database data**: `ontology-query distinct-values <class> <attribute> [--like text] [--limit n]` (performs a like filter on an attribute of an object class and returns deduplicated values), used to probe the real values of varchar/text attributes in the production database.
-3. **Run an ontology DSL query**: `ontology-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
+1. **Explore the schema**: the ontoplato-query `schema` command and the ontoplato-query `relationships` command, used to understand class definitions and relationship definitions.
+2. **Explore production database data**: `ontoplato-query distinct-values <class> <attribute> [--like text] [--limit n]` (performs a like filter on an attribute of an object class and returns deduplicated values), used to probe the real values of varchar/text attributes in the production database.
+3. **Run an ontology DSL query**: `ontoplato-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
 4. **Sandbox tools** (used to build the test environment and verify the write results):
-   - the ontology-generation `prepare` command: persists the object data, relationship data and vector data to be imported into the sandbox to a json file (** prepareTestData only prepares test data; it does not import the test data into the sandbox **).
-   - the ontology-generation `reset` command: after clearing the sandbox data, imports the data just persisted by prepareTestData into the sandbox.
+   - the ontoplato-capability-builder `prepare` command: persists the object data, relationship data and vector data to be imported into the sandbox to a json file (** prepareTestData only prepares test data; it does not import the test data into the sandbox **).
+   - the ontoplato-capability-builder `reset` command: after clearing the sandbox data, imports the data just persisted by prepareTestData into the sandbox.
    - `generation.mjs query dsl.json`: executes the DSL file in the current workspace in the **sandbox**, used to view the data in the sandbox (only accepts a file relative path).
 Test with `generation.mjs test outputs/main.py --parameters @parameters.json`; `parameters.json` is an array of definitions. Use `[]` for a parameterless function. List any supporting source files after `outputs/main.py` and before the parameter option. Retest after changing execution inputs.
 
@@ -140,13 +140,13 @@ Carefully understand the user requirement and clarify the goal of the write oper
 2. **Input parameters (variable parts)**: which parts of the requirement are "variable"; they will serve as the parameters of the write function (such as "the name of the added employee", "the target department transferred to", etc.).
 3. **Involved object classes**: which object classes the write operation will touch.
 
-Use the ontology-query `schema` command and the ontology-query `relationships` command tools to understand the attributes of the relevant classes and the relationships between classes. For filter conditions involving varchar/text attributes, you can use `ontology-query distinct-values` to probe the real values in the production database.
+Use the ontoplato-query `schema` command and the ontoplato-query `relationships` command tools to understand the attributes of the relevant classes and the relationships between classes. For filter conditions involving varchar/text attributes, you can use `ontoplato-query distinct-values` to probe the real values in the production database.
 
 ## Step 2: Build Sandbox Test Data
 All testing and DEBUG of the write function are carried out in the **sandbox environment**; you need to first prepare the test data in the sandbox:
 
-1. Use the `ontology-query execute-dsl @dsl.json` tool to query a small batch of data for each object class related to the write operation from the **production database** (** about 20 rows for each related class ** is enough; be careful to control the data volume to avoid it being too large).
-2. Use the ontology-generation `prepare` command tool to persist this data to a json file; its input parameter format is as follows:
+1. Use the `ontoplato-query execute-dsl @dsl.json` tool to query a small batch of data for each object class related to the write operation from the **production database** (** about 20 rows for each related class ** is enough; be careful to control the data volume to avoid it being too large).
+2. Use the ontoplato-capability-builder `prepare` command tool to persist this data to a json file; its input parameter format is as follows:
    - Object data (`objDatas`): an array, each element contains `className` and `rows`; `rows` is a group of records of that class, each record must contain `id` (and the `id` must be globally unique and non-empty across all classes), and the fields of a record can only be the enabled attributes of that class. For example:
      ```json
      [
@@ -166,15 +166,15 @@ All testing and DEBUG of the write function are carried out in the **sandbox env
        {"className": "/hospital/room", "objectId": "1001", "attrName": "photo", "text": "a bright ward", "fileId": "ward1001.jpg"}
      ]
      ```
-3. Use the ontology-generation `reset` command tool to import the persisted data into the sandbox (the sandbox is cleared first and then imported).
+3. Use the ontoplato-capability-builder `reset` command tool to import the persisted data into the sandbox (the sandbox is cleared first and then imported).
 4. Use the `generation.mjs query dsl.json` tool (sandbox) to view the data in the sandbox and confirm that the test data meets expectations.
 
 ## Step 3: Determine the Parameter Definitions
-For each input parameter identified in step 1, form a parameter definition (used by the ontology-generation `generation.mjs test outputs/main.py --parameters @parameters.json` command and the result file described in the ontology-generation skills, passed in as structured parameters). If the write function has no parameters, an empty array `[]` is enough. Each parameter definition contains:
+For each input parameter identified in step 1, form a parameter definition (used by the ontoplato-capability-builder `generation.mjs test outputs/main.py --parameters @parameters.json` command and the result file described in the ontoplato-capability-builder skill, passed in as structured parameters). If the write function has no parameters, an empty array `[]` is enough. Each parameter definition contains:
 - `name`: the parameter key name
 - `type`: use an exact canonical parameter type returned by `generation.mjs helpers`; the platform owns the supported type list.
 - `description`: the parameter explanation
-- `value`: the sample value of the parameter, used to fill in the parameter during the ontology-generation `generation.mjs test outputs/main.py --parameters @parameters.json` command; for "association/query" type parameters, take a value that really exists in the sandbox test data you prepared, and for "add" type parameters it can be a reasonable sample value
+- `value`: the sample value of the parameter, used to fill in the parameter during the ontoplato-capability-builder `generation.mjs test outputs/main.py --parameters @parameters.json` command; for "association/query" type parameters, take a value that really exists in the sandbox test data you prepared, and for "add" type parameters it can be a reasonable sample value
 - `classNames`: the full names of the object classes associated with this parameter. Omit it when no classes apply.
 For a `TYPE_FILE` parameter, the panel user uploads a file at execution time (up to 10MB per file). In the runtime workspace, the host places the uploaded file at `_uploads/<param>/<filename>` and populates `params["<name>"]` with:
 ```json
@@ -207,7 +207,7 @@ The host supplies authorization and business parameters; do not accept user/doma
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
                            createEdge, deleteEdge, appendVector, updateVector, deleteVector)
-# Run the ontology-generation skill's `helpers` command for exact signatures.
+# Run the ontoplato-capability-builder skill's `helpers` command for exact signatures.
 # query(dsl) takes one DSL object, not a class name; `where` belongs only to update/delete.
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.
@@ -223,10 +223,10 @@ Vector helper arguments carry text or fileBase64; they do not reference Java hos
 
 ### Testing and DEBUG (performed in a loop)
 1. Write the entrypoint to `outputs/main.py` and place any supporting files under `outputs/`. Run `generation.mjs test outputs/main.py --parameters @parameters.json`, listing all supporting source files before the parameter option.
-2. After executing the ontology-generation `generation.mjs test outputs/main.py --parameters @parameters.json` command, use the sandbox tool `generation.mjs query dsl.json` to view the data in the sandbox, and verify whether the data was written correctly according to the intended logic.
-3. If the write result does not meet expectations, modify the code and run the ontology-generation `generation.mjs test outputs/main.py --parameters @parameters.json` command again. **Before each new the ontology-generation `generation.mjs test outputs/main.py --parameters @parameters.json` command, you can first call the ontology-generation `reset` command to reset the sandbox test data**, to avoid the write result of the previous test affecting this verification.
+2. After executing the ontoplato-capability-builder `generation.mjs test outputs/main.py --parameters @parameters.json` command, use the sandbox tool `generation.mjs query dsl.json` to view the data in the sandbox, and verify whether the data was written correctly according to the intended logic.
+3. If the write result does not meet expectations, modify the code and run the ontoplato-capability-builder `generation.mjs test outputs/main.py --parameters @parameters.json` command again. **Before each new ontoplato-capability-builder `generation.mjs test outputs/main.py --parameters @parameters.json` command, you can first call the ontoplato-capability-builder `reset` command to reset the sandbox test data**, to avoid the write result of the previous test affecting this verification.
 4. This process may need to be repeated many times (just as human programmers also DEBUG repeatedly); dynamically adjust the code until the write result is correct.
-5. If during debugging you find that the data initially prepared by the ontology-generation `prepare` command is not enough (for example, the data of a certain class or a certain relationship is missing), you can go back to step 2 to supplement the test data.
+5. If during debugging you find that the data initially prepared by the ontoplato-capability-builder `prepare` command is not enough (for example, the data of a certain class or a certain relationship is missing), you can go back to step 2 to supplement the test data.
 
 ---
 

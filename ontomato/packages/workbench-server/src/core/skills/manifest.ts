@@ -1,14 +1,22 @@
 import fs from "node:fs";
+import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { z } from "zod";
 import {
+  ontoplatoSkillConfigSchema,
   runtimeSkillRefSchema,
   standardSkillFrontmatterSchema,
+  type OntoplatoSkillConfig,
   type StandardSkillFrontmatter,
 } from "@ontomato/contracts/agent-runtime-skills";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 
 export const SkillIdSchema = runtimeSkillRefSchema.shape.name;
+export const ONTOPLATO_SKILL_CONFIG_FILE = "ontoplato.json";
+
+export const DEFAULT_ONTOPLATO_SKILL_CONFIG: OntoplatoSkillConfig = {
+  callbacks: [],
+  selectionScope: "all",
+};
 
 export class InvalidSkillPackageError extends Error {
   readonly code = "INVALID_SKILL_PACKAGE";
@@ -58,10 +66,45 @@ export function readSkillMarkdown(skillMdPath: string): ParsedSkillMarkdown | nu
   return parseSkillMarkdown(fs.readFileSync(skillMdPath, "utf8"));
 }
 
-/** An edition's names and descriptions of the built-in skills, in its own language, keyed by skill name. */
-export function readSkillLabels(file: string) {
-  return z.record(SkillIdSchema, z.object({
-    title: z.string().trim().min(1),
-    description: z.string().trim().min(1),
-  }).strict()).parse(JSON.parse(fs.readFileSync(file, "utf8")));
+/** Extract the first top-level `# Heading` from a SKILL.md body as the display title. */
+export function extractSkillHeading(markdownBody: string): string | undefined {
+  let inFence = false;
+  for (const rawLine of markdownBody.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const match = rawLine.match(/^#\s+(.+?)\s*#*\s*$/);
+    if (match) {
+      const title = match[1]!.trim();
+      if (title) return title;
+    }
+  }
+  return undefined;
+}
+
+/** Parse and strictly validate an optional `ontoplato.json` skill declaration. */
+export function parseOntoplatoConfig(jsonText: string): OntoplatoSkillConfig {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(jsonText);
+  } catch (error) {
+    throw new InvalidSkillPackageError(`Invalid ${ONTOPLATO_SKILL_CONFIG_FILE} JSON: ${String(error)}`);
+  }
+  try {
+    return ontoplatoSkillConfigSchema.parse(raw);
+  } catch (error) {
+    throw new InvalidSkillPackageError(`Invalid ${ONTOPLATO_SKILL_CONFIG_FILE}: ${String(error)}`);
+  }
+}
+
+/** Read optional `ontoplato.json` from a skill directory, returning defaults when absent. */
+export function readOntoplatoConfig(skillDir: string): OntoplatoSkillConfig {
+  const filePath = path.join(skillDir, ONTOPLATO_SKILL_CONFIG_FILE);
+  if (!fs.statSync(filePath, { throwIfNoEntry: false })) {
+    return { callbacks: [], selectionScope: "all" };
+  }
+  return parseOntoplatoConfig(fs.readFileSync(filePath, "utf8"));
 }

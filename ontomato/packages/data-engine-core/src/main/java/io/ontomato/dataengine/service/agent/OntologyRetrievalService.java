@@ -347,7 +347,7 @@ public class OntologyRetrievalService {
     long deadline=Instant.parse(row.getString("deadline")).toEpochMilli();
     var classes = input.getList("classNames", String.class);
     String grant=access.exploration(context,id,id,runId,deadline,classes);
-    var skills = definitions.publish();
+    var skills = definitions.publish(context.language());
     var definition=definitions.definition(context.owner().domainId(),context.language(),deadline-System.currentTimeMillis(),skills);
     definition.put("context",modelContext(id,runId,context,OntologyAgentDefinitions.RETRIEVAL_OPENING_KNOWLEDGE_LIMIT));
     store.transaction(() -> store.gate(id,runId,context.owner()));

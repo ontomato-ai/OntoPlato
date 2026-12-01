@@ -11,9 +11,7 @@ import { runtimeEnvironment, startDockerRuntime, waitForRuntime } from "./dev-ru
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WINDOWS = process.platform === "win32";
 const SKILL_BUILDERS = [
-  "packages/workbench-server/report-skill/build.mjs",
-  "packages/workbench-server/chart-skill/build.mjs",
-  "packages/workbench-server/dashboard-skill/build.mjs",
+  "packages/skill-scripts/build.mjs",
 ];
 
 /** Build generated workbench skill bundles before local dev server startup. */

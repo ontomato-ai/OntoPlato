@@ -1,0 +1,247 @@
+// Unified platform connection and authentication module for all OntoPlato skill scripts.
+// Priority: 1. In-platform execution callback -> 2. External env vars -> 3. application.yml (incl. RSA SSO login).
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+export const CHANNEL_CALLBACK_ENV = {
+  workbench: "ONTOMATO_WORKBENCH_URL",
+  ontology: "ONTOMATO_ONTOLOGY_URL",
+  "diagnosis-evidence": "ONTOMATO_WORKBENCH_URL",
+  agent: "ONTOMATO_AGENT_COMMAND_URL",
+  retrieval: "ONTOMATO_RETRIEVAL_CALLBACK_URL",
+  governance: "ONTOMATO_GOVERNANCE_WINDOW_URL",
+  "knowledge-submit": "ONTOMATO_KNOWLEDGE_SUBMIT_URL",
+  "page-control": "ONTOMATO_PANEL_OPERATIONS_URL",
+  generation: "ONTOMATO_GENERATION_URL",
+  authoring: "ONTOMATO_AUTHORING_URL",
+};
+
+const PLATFORM_ONLY_ERRORS = {
+  "knowledge-submit":
+    "knowledge-submit is only available inside platform-managed conversations; outside the platform, use ontoplato-knowledge-governance.",
+  "page-control":
+    "page-control is only available inside a live platform page context.",
+  generation:
+    "generation sandbox commands require an active platform generation session; outside the platform, use the public action/metricView APIs.",
+  authoring:
+    "authoring sandbox commands require an active platform authoring session.",
+};
+
+function trimSlash(value) {
+  return String(value ?? "").trim().replace(/\/+$/u, "");
+}
+
+export function parseApplicationYml(text) {
+  const cfg = {};
+  for (const line of text.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const colon = trimmed.indexOf(":");
+    if (colon < 0) throw new Error(`application.yml line is not key: value: ${trimmed}`);
+    const key = trimmed.slice(0, colon).trim();
+    let value = trimmed.slice(colon + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    cfg[key] = value;
+  }
+  return cfg;
+}
+
+export function loadApplicationYml({ cwd = process.cwd(), skillDir } = {}) {
+  const candidates = [];
+  if (cwd) candidates.push(path.join(cwd, "application.yml"));
+  if (skillDir) {
+    const skillCfg = path.join(skillDir, "application.yml");
+    if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+  }
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      return parseApplicationYml(fs.readFileSync(file, "utf8"));
+    }
+  }
+  return {};
+}
+
+export function toPublicKeyPem(key) {
+  const trimmed = String(key || "").trim();
+  return trimmed.includes("BEGIN PUBLIC KEY")
+    ? trimmed
+    : `-----BEGIN PUBLIC KEY-----\n${trimmed}\n-----END PUBLIC KEY-----`;
+}
+
+// Hutool RSA and JSEncrypt use PKCS#1 v1.5; Node's default is OAEP.
+export function encryptRsaPkcs1(plain, publicKeyPem) {
+  return crypto
+    .publicEncrypt(
+      { key: publicKeyPem, padding: crypto.constants.RSA_PKCS1_PADDING },
+      Buffer.from(plain, "utf8"),
+    )
+    .toString("base64");
+}
+
+export async function authenticateWithSso(cfg, { language = "zh-CN", fetchImpl = fetch } = {}) {
+  const ontologyBase = trimSlash(cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : ""));
+  if (!ontologyBase) {
+    throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
+  }
+  if (!cfg.user) {
+    throw new Error("Configure ONTOMATO_API_KEY, ONTOMATO_TK, or user/password in application.yml.");
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const keyRes = await fetchImpl(`${ontologyBase}/sso/publicKey`, {
+      method: "GET",
+      headers: { "Accept-Language": language },
+      redirect: "error",
+    });
+    const keyText = await keyRes.text();
+    const keyJson = keyText ? JSON.parse(keyText) : {};
+    const rawKey = keyJson?.data?.publicKey;
+    if (!keyRes.ok || keyJson.success === false || !rawKey) {
+      throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
+    }
+    const publicKeyPem = toPublicKeyPem(rawKey);
+    const body = {
+      loginCode: encryptRsaPkcs1(cfg.user, publicKeyPem),
+      password: encryptRsaPkcs1(cfg.password ?? "", publicKeyPem),
+      ...(cfg.domainId ? { domainId: cfg.domainId } : {}),
+    };
+    const loginRes = await fetchImpl(`${ontologyBase}/sso/doLogin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept-Language": language },
+      body: JSON.stringify(body),
+      redirect: "error",
+    });
+    const loginText = await loginRes.text();
+    const loginJson = loginText ? JSON.parse(loginText) : {};
+    if (loginJson.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
+      continue;
+    }
+    if (!loginRes.ok || loginJson.success === false) {
+      throw new Error(loginJson?.message ?? `Login failed (HTTP ${loginRes.status})`);
+    }
+    if (loginJson.data?.requiresDomainSelection) {
+      throw new Error(`Set domainId in application.yml: ${JSON.stringify(loginJson.data.domains)}`);
+    }
+    if (!loginJson.data?.tk) {
+      throw new Error("Login returned no token.");
+    }
+    return { tk: loginJson.data.tk };
+  }
+  throw new Error("Login failed after refreshing public key.");
+}
+
+export function isPlatformCallbackMode(channel, env = process.env) {
+  if (channel === "agent") {
+    return Boolean(env.ONTOMATO_AGENT_COMMAND_URL && env.ONTOMATO_AGENT_CALLBACK);
+  }
+  const urlEnv = CHANNEL_CALLBACK_ENV[channel];
+  if (!urlEnv) throw new Error(`Unknown OntoPlato callback channel: ${channel}`);
+  const callbackUrl = env[urlEnv] || (channel === "workbench" ? env.ONTOMATO_URL : undefined);
+  return Boolean(env.ONTOMATO_EXECUTION_CALLBACK && env.ONTOMATO_RUN_ID && callbackUrl);
+}
+
+/**
+ * Resolve endpoint baseUrl and request headers for one logical channel.
+ * Strictly follows: 1) in-platform callback -> 2) external env vars -> 3) application.yml (+ SSO login).
+ */
+export async function resolveConnection(channel, {
+  env = process.env,
+  cwd = process.cwd(),
+  skillDir,
+  defaultLanguage = "zh-CN",
+  requireAuth = true,
+  fetchImpl = fetch,
+} = {}) {
+  const language = env.ONTOMATO_LANGUAGE || defaultLanguage;
+
+  // 1. In-platform managed callback mode (never reads external tokens or application.yml).
+  if (isPlatformCallbackMode(channel, env)) {
+    const urlEnv = CHANNEL_CALLBACK_ENV[channel];
+    const baseUrl = trimSlash(
+      env[urlEnv] || (channel === "workbench" ? env.ONTOMATO_URL : ""),
+    );
+    const credential = channel === "agent"
+      ? env.ONTOMATO_AGENT_CALLBACK
+      : env.ONTOMATO_EXECUTION_CALLBACK;
+    const headers = {
+      "X-Ontomato-Callback-Credential": credential,
+      "Accept-Language": language,
+      ...(env.ONTOMATO_RUN_ID && channel !== "agent" ? { "X-Ontomato-Run-Id": env.ONTOMATO_RUN_ID } : {}),
+      ...(env.ONTOMATO_SESSION_ID && channel !== "agent" ? { "X-Ontomato-Session-Id": env.ONTOMATO_SESSION_ID } : {}),
+      ...(env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": env.ONTOMATO_CORRELATION_ID } : {}),
+    };
+    return { mode: "callback", channel, baseUrl, headers, language };
+  }
+
+  if (PLATFORM_ONLY_ERRORS[channel]) {
+    throw new Error(PLATFORM_ONLY_ERRORS[channel]);
+  }
+
+  // 2. External environment variables + 3. fallback application.yml
+  const fileCfg = loadApplicationYml({ cwd, skillDir });
+  const envUrl = trimSlash(env.ONTOMATO_URL || fileCfg.envUrl || "");
+  const ontologyUrl = trimSlash(
+    env.ONTOMATO_ONTOLOGY_URL || fileCfg.ontologyUrl || (envUrl ? `${envUrl}/api/data-query` : ""),
+  );
+
+  let baseUrl;
+  switch (channel) {
+    case "workbench":
+      baseUrl = envUrl;
+      break;
+    case "ontology":
+      baseUrl = ontologyUrl;
+      break;
+    case "diagnosis-evidence":
+      baseUrl = envUrl ? `${envUrl}/api/observe/evidence` : "";
+      break;
+    case "agent":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/platform/agent-channel/commands` : "";
+      break;
+    case "retrieval":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/ontology/query` : "";
+      break;
+    case "governance":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/ontology/ai/knowledge-governance` : "";
+      break;
+    default:
+      throw new Error(`Unknown OntoPlato callback channel: ${channel}`);
+  }
+
+  if (!baseUrl) {
+    throw new Error(
+      `Missing OntoPlato server URL for channel "${channel}": set ONTOMATO_URL (or envUrl in application.yml).`,
+    );
+  }
+
+  const headers = {
+    "Accept-Language": language,
+    ...(env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": env.ONTOMATO_CORRELATION_ID } : {}),
+  };
+
+  // Credential priority: ONTOMATO_API_KEY > ONTOMATO_TK > application.yml (apiKey > tk > user/password SSO)
+  const apiKey = env.ONTOMATO_API_KEY || fileCfg.apiKey;
+  const tk = env.ONTOMATO_TK || fileCfg.tk;
+  if (apiKey) {
+    headers["X-API-Key"] = apiKey;
+  } else if (tk) {
+    headers.tk = tk;
+  } else if (fileCfg.user) {
+    const auth = await authenticateWithSso(
+      { ...fileCfg, envUrl, ontologyUrl },
+      { language, fetchImpl },
+    );
+    headers.tk = auth.tk;
+  } else if (requireAuth) {
+    throw new Error(
+      "Missing OntoPlato credentials: set ONTOMATO_API_KEY, ONTOMATO_TK, or configure apiKey/tk/user in application.yml.",
+    );
+  }
+
+  return { mode: "external", channel, baseUrl, headers, language };
+}

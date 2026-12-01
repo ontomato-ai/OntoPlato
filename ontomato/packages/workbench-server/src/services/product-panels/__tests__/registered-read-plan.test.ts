@@ -94,7 +94,7 @@ let readPanelOwnerData: typeof import("../registered-read-plan").readPanelOwnerD
 let runPreparedDataReads: typeof import("../registered-read-plan").runPreparedDataReads;
 let continuousRegistrationFor: typeof import("../registered-read-plan").continuousRegistrationFor;
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   configureI18n({
     defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
     packs: {
@@ -111,11 +111,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function generatedSkillEntry(skill: RuntimeSkillRef, description = "Generated skill") {
+function publicSkillEntry(skill: RuntimeSkillRef, description = "Platform skill") {
   return {
     skill,
     manifest: { name: skill.name, description },
-    source: { kind: "generated" as const },
+    config: { callbacks: [] as const, selectionScope: "all" as const },
+    source: { kind: "public" as const, path: `/fixture/${skill.name}` },
     provide: async () => ({ skill, files: [{ path: "SKILL.md", content: `---\nname: ${skill.name}\ndescription: ${description}\n---\n` }] }),
   };
 }
@@ -1433,8 +1434,8 @@ it("describes agent deletion with the admitted EDIT decision and the existing sy
 
 it("reads AgentDefinition form and createForm from one admitted second batch", async () => {
   const { assistantStore } = await import("../../assistant/store");
-  const visible = { namespace: { kind: "provider", provider: "ontology" }, name: "ontomato-analyst-assistant" } as const;
-  const analystEntry = generatedSkillEntry(visible);
+  const visible = { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-analyst" } as const;
+  const analystEntry = publicSkillEntry(visible);
   mocks.skills.mockResolvedValue({ registry: { getSkills: () => [analystEntry] } });
   const hidden = { namespace: { kind: "domain", domainId: viewer.domainId }, name: "removed-skill" } as const;
   const primaryKey = "20000000-0000-4000-8000-000000000009";
@@ -1731,26 +1732,29 @@ it("keeps four skill library reads and describes fixed and row deletion from the
   const remove = { operation: { kind: "PlatformOperation", id: DELETE_SKILL } };
   const exportOperation = { operation: { kind: "PlatformOperation", id: EXPORT_SKILL } };
   const fixedProjection = { inputs: {}, data: {}, operations: {
-    remove: { ...remove, target: { literal: { className: SKILL, primaryKey: "knowledge-governance" } } },
-    export: { ...exportOperation, target: { literal: { className: SKILL, primaryKey: "knowledge-governance" } } },
+    remove: { ...remove, target: { literal: { className: SKILL, primaryKey: "ontoplato-knowledge-governance" } } },
+    export: { ...exportOperation, target: { literal: { className: SKILL, primaryKey: "ontoplato-knowledge-governance" } } },
   } };
   const queryProjection = { inputs: {}, data: { rows: { source: { type: { kind: "PlatformObjectType", id: SKILL } }, read: "query" } }, operations: {
     remove: { ...remove, target: { row: true } },
     export: { ...exportOperation, target: { row: true } },
   } };
   const readonlySkill = {
-    skill: { name: "knowledge-governance", namespace: { kind: "provider", provider: "ontology" } },
-    source: { kind: "generated" }, manifest: { description: "Generated package" },
+    skill: { name: "ontoplato-knowledge-governance", namespace: { kind: "provider", provider: "platform" } },
+    source: { kind: "public", path: "/fixture/ontoplato-knowledge-governance" },
+    manifest: { name: "ontoplato-knowledge-governance", description: "Platform package" },
+    config: { callbacks: ["governance"], selectionScope: "all" },
   };
   const domainSkill = {
     skill: { name: "local", namespace: { kind: "domain", domainId: viewer.domainId } },
-    source: { kind: "domain", path: "/fixture/local" }, manifest: { description: "Domain package" },
+    source: { kind: "domain", path: "/fixture/local" }, manifest: { name: "local", description: "Domain package" },
+    config: { callbacks: [], selectionScope: "all" },
     provide: vi.fn().mockResolvedValue({ files: [{ path: "SKILL.md", content: "Skill instructions" }] }),
   };
   const catalogue = {
     registry: {
       getSkills: () => [readonlySkill, domainSkill],
-      getSkillById: (id: string) => id === "knowledge-governance" ? readonlySkill : domainSkill,
+      getSkillById: (id: string) => id === "ontoplato-knowledge-governance" ? readonlySkill : domainSkill,
     },
     requireSkillById: () => domainSkill,
   };
@@ -1781,12 +1785,11 @@ it("keeps four skill library reads and describes fixed and row deletion from the
     expect(mocks.skills).not.toHaveBeenCalled();
     const output = await runPreparedDataReads(credentials, prepared);
     const readOnly = tForLocale("en", "panels.skill.readOnlyPublic");
-    const noExport = tForLocale("en", "panels.skill.generatedExportUnavailable");
     const key = (id: string) => `${SKILL}:${id}`;
     expect(output).toMatchObject([
       { status: "ready", value: { total: 2 }, rowOperations: {
-        [key("knowledge-governance")]: {
-          export: { available: false, unavailable: { reason: noExport } },
+        [key("ontoplato-knowledge-governance")]: {
+          export: { available: true },
           remove: { available: false, unavailable: { reason: readOnly } },
         },
         [key("local")]: { export: { available: true }, remove: { available: true } },
@@ -1795,11 +1798,11 @@ it("keeps four skill library reads and describes fixed and row deletion from the
       { status: "ready", value: [{ primaryKey: "SKILL.md" }] },
       { status: "ready", value: { fields: { content: "Skill instructions" } } },
       { status: "ready", value: { total: 2 }, rowOperations: {
-        [key("knowledge-governance")]: { export: { available: false, unavailable: { reason: noExport } } },
+        [key("ontoplato-knowledge-governance")]: { export: { available: true } },
         [key("local")]: { export: { available: true }, remove: { available: false, unavailable: { reason: "CHANGE required" } } },
       } },
       { status: "ready", value: {
-        export: { unavailable: { reason: noExport } },
+        export: { available: true },
         remove: { unavailable: { reason: readOnly } },
       } },
       { status: "ready", value: { remove: { unavailable: { reason: "CHANGE required" } } } },
@@ -2387,7 +2390,7 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
 
 it("uses the matching batch management approval for ops reads and preserves file errors and active refresh", async () => {
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-ops-read-"));
-  const layout = { publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const writeFixture = (relativePath: string, content: unknown) => {
     const file = join(runtimeRoot, relativePath);
     mkdirSync(dirname(file), { recursive: true });
@@ -2517,7 +2520,7 @@ it("renders the registered ops DSL draft only after its read approval, keeping t
 
 it("describes registered ops evidence buttons from the read gate and local evidence without writing retention", async () => {
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-ops-buttons-"));
-  const layout = { publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const retentionFile = join(runtimeRoot, "retention.json");
   const turn = "turn.current.1";
   const foreign = "turn.foreign.1";
@@ -2653,7 +2656,7 @@ it("describes registered ops evidence buttons from the read gate and local evide
 it("presents registered autotest list operations only for admitted rows, including active artifact writes", async () => {
   const { withRunArtifactWrite } = await import("../../../platform/diagnosis/autotest/results/store");
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-autotest-list-"));
-  const layout = { publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const retentionFile = join(runtimeRoot, "retention.json");
   const date = "2026-11-27T00:00:00Z";
   const writeRun = (runId: string, status: string, domainId = viewer.domainId) => {
@@ -5436,7 +5439,7 @@ it("uses the exact Trigger detail and the P1 library gate for platform browser r
   });
   const skill = {
     declaration: { result: "panelRecordQuery" }, selection: { kind: "platform", typeId: ONTOLOGY_TYPE, method: "instances" },
-    params: { className: SKILL, search: "ontomato-analyst-assistant" },
+    params: { className: SKILL, search: "ontoplato-analyst" },
   };
   const reads = [trigger(triggerFixture.id), trigger("missing"), skill, skill];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
@@ -5451,8 +5454,8 @@ it("uses the exact Trigger detail and the P1 library gate for platform browser r
     admitted, { status: "forbidden", error: "Skill library denied" },
     admitted, { status: "ready", payload: true },
   ] });
-  const analyst = { namespace: { kind: "provider" as const, provider: "ontology" }, name: "ontomato-analyst-assistant" };
-  mocks.skills.mockResolvedValueOnce({ registry: { getSkills: () => [generatedSkillEntry(analyst)] } });
+  const analyst = { namespace: { kind: "provider" as const, provider: "platform" }, name: "ontoplato-analyst" };
+  mocks.skills.mockResolvedValueOnce({ registry: { getSkills: () => [publicSkillEntry(analyst)] } });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));

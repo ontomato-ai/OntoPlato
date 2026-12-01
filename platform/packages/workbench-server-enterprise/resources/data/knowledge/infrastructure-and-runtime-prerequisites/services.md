@@ -1,7 +1,7 @@
 # 服务
 
 - **适用范围**：诊断常依赖的浏览器、工作台 Node 服务、本体服务、agent 运行时、PostgreSQL、外部数据源和日志证据；不描述任何部署的拓扑或当前状态。
-- **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`、`packages/workbench-server/resources/runtime-skills/ops-diagnosis/SKILL.md`。
+- **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`、`skills/zh/ontoplato-ops-diagnosis/SKILL.md`。
 
 ## 运行模型
 

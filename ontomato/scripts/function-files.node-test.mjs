@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, mkdir, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectFunctionFiles } from "../packages/agent-skill-scripts/src/shared/function-files.mjs";
-import { generationCommand } from "../agent-skills/ontology-generation/scripts/generation.mjs";
-import { metricViewCommand } from "../agent-skills/metricview-generation/scripts/generation.mjs";
+import { collectFunctionFiles } from "../packages/skill-scripts/src/shared/function-files.mjs";
+import { generationCommand, metricViewCommand } from "../../skills/en/ontoplato-capability-builder/scripts/generation.mjs";
 
 const files = [
   { path: "helpers/calc.py", content: "total = 2\n" },

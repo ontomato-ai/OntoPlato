@@ -10,7 +10,10 @@ import { directPanelPortTypeSchema, panelChildObjectIdentitySchema, panelStateFi
 import { panelModuleSpecifiers } from "../src/panel-module.ts";
 import { SDK_COMPONENT } from "../src/platform-object-types.ts";
 
-const destination = new URL("../../../agent-skills/ontomato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url);
+const destinations = [
+  new URL("../../../../skills/zh/ontoplato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url),
+  new URL("../../../../skills/en/ontoplato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url),
+];
 const root = fileURLToPath(new URL("../../apps-sdk/", import.meta.url));
 const tsconfig = fileURLToPath(new URL("../../apps-sdk/tsconfig.json", import.meta.url));
 const source = fileURLToPath(new URL("../../apps-sdk/src/catalogue.ts", import.meta.url));
@@ -425,7 +428,11 @@ const contents = [
 ].join("\n");
 
 if (process.argv.includes("--check")) {
-  assert.equal(await readFile(destination, "utf8"), contents, "Regenerate the panel runtime reference");
+  for (const destination of destinations) {
+    assert.equal(await readFile(destination, "utf8"), contents, "Regenerate the panel runtime reference");
+  }
 } else {
-  await writeFile(destination, contents);
+  for (const destination of destinations) {
+    await writeFile(destination, contents);
+  }
 }

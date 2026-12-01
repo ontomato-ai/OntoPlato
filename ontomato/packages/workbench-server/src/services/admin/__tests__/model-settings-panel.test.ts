@@ -632,7 +632,7 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
 describe("built-in model panels validation", () => {
   it("passes checkBuiltinPanelSource, projection expansion, reference checks, settings.json uses, and avoids usePanelData", async () => {
     const repoRoot = resolve(__dirname, "../../../../../..");
-    const { checkBuiltinPanelSource } = await import(resolve(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs"));
+    const { checkBuiltinPanelSource } = await import(resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
     const { components } = await import(resolve(repoRoot, "packages/apps-sdk/src/catalogue.ts"));
 
     const typeMap = platformTypeEntries();

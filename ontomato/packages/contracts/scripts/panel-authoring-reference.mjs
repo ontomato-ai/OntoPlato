@@ -4,7 +4,10 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { panelAuthoringManifestSchema, panelAuthoringMemberSchema } from "../src/panel-authoring.ts";
 import { panelDefinitionContentSchema, registerProductPanelRequestSchema } from "../src/product-panels.ts";
 
-const guide = new URL("../../../agent-skills/ontomato-app-builder/references/panel-authoring/FIELDS.md", import.meta.url);
+const guides = [
+  new URL("../../../../skills/zh/ontoplato-app-builder/references/panel-authoring/FIELDS.md", import.meta.url),
+  new URL("../../../../skills/en/ontoplato-app-builder/references/panel-authoring/FIELDS.md", import.meta.url),
+];
 const descriptorKeys = new Set(Object.keys(panelDefinitionContentSchema.shape));
 const appPanelKeys = new Set(Object.keys(registerProductPanelRequestSchema.shape));
 const manifestKeys = new Set(Object.keys(panelAuthoringManifestSchema.shape));
@@ -118,7 +121,11 @@ const contents = [
 ].join("\n");
 
 if (process.argv.includes("--check")) {
-  assert.equal(await readFile(guide, "utf8"), contents, "Regenerate the panel authoring field reference");
+  for (const guide of guides) {
+    assert.equal(await readFile(guide, "utf8"), contents, "Regenerate the panel authoring field reference");
+  }
 } else {
-  await writeFile(guide, contents);
+  for (const guide of guides) {
+    await writeFile(guide, contents);
+  }
 }

@@ -1,11 +1,10 @@
 import { skillRegistryManager } from "../../core/skills/registry/manager";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { builtinSkillEntries } from "./builtin-catalog";
 import { HttpError } from "../../utils/errors";
 
-/** The current skill catalogue: platform packages, generated platform skills, plus the domain's own packages. */
-export async function readSkillView(domainId: string, _initiatorCredentials: AssistantCredentials, _userId?: string) {
-  const registry = await skillRegistryManager.forDomain(domainId, builtinSkillEntries());
+/** The current skill catalogue: localized platform packages plus the domain's own packages. */
+export async function readSkillView(domainId: string, initiatorCredentials: AssistantCredentials, _userId?: string) {
+  const registry = await skillRegistryManager.forDomain(domainId, initiatorCredentials.locale);
   return {
     registry,
     requireSkillById(id: string) {

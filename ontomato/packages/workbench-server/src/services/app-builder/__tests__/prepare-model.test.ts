@@ -2,7 +2,13 @@ import {expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({definition:vi.fn((..._args:unknown[])=>({})),callback:vi.fn(()=>({value:'wbc1.sealed'}))}));
 vi.mock('../sdk',()=>({currentAppSdk:async()=>({version:'sdk'})}));
 vi.mock('../../../platform/agent-runtime/runtime',()=>({runDefinition:mocks.definition}));
-vi.mock('../../agent-runtime/skills',()=>({workbenchBuiltinSkillRoot:()=>'/skills',publishSkill:async(_root:string,skill:unknown)=>({skill,digest:'a'.repeat(64)})}));
+vi.mock('../../assistant/skills',()=>({
+  publishPlatformSkillsForLocale:async(refs:unknown[])=>({
+    skills:refs.map(skill=>({skill,digest:'a'.repeat(64)})),
+    callbacks:new Set(['page-control']),
+  }),
+  validateCurrentPageContext:async()=>null,
+}));
 vi.mock('../../assistant/prompts',()=>({effectiveSystemPrompt:()=>''}));
 vi.mock('../../../config/environment',()=>({environment:{agentRuntime:()=>({callbackUrl:'http://workbench.test'})}}));
 vi.mock('../../agent-runtime/callback-credential',()=>({callbackCredential:mocks.callback}));

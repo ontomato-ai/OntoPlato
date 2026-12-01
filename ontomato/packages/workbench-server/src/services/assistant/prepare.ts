@@ -4,7 +4,7 @@ import type { AgentInput } from "@ontomato/contracts/agent-channel";
 import type { RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
 import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { ASSISTANT_INTERACTION_CONTEXT } from "./interaction-context";
-import { prepareAssistantSkills, needsRetrievalScope, needsKnowledgeSubmit, hasGovernanceSkill } from "./skills";
+import { prepareAssistantSkills } from "./skills";
 import { assistantStore, type AgentRow, type AssistantOwner, type SessionRow, type TurnRow } from "./store";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { runDefinition, type AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -44,10 +44,10 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
   const client = new RuntimeClient(owner.domainId, undefined, owner.userId);
   const prepared = await prepareAssistantSkills(owner.domainId, a, credentials, pageSkillContext, owner.userId);
   mark("skills");
-  const { skills, currentPage, pageControl } = prepared;
-  const skillRefs=skills.map(({skill})=>skill);
-  const retrieval=needsRetrievalScope(skillRefs);
-  const knowledgeSubmit=needsKnowledgeSubmit(skillRefs);
+  const { skills, currentPage, callbacks, pageControl } = prepared;
+  const retrieval = callbacks.has("retrieval");
+  const knowledgeSubmit = callbacks.has("knowledge-submit");
+  const governance = callbacks.has("governance");
   const continuationIds=new Set<string>();
   if(retrieval)for(const previous of await assistantStore.turns(sessionId)) {
     if(previous.id===id || !previous.retrieval_scope_id)continue;
@@ -78,7 +78,6 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
   const instructions = effectiveSystemPrompt(a, resolveLocale(credentials.locale))
     + (retrieval ? "\n\nInitial ontology context:\n" + ontologyContext : "")
     + dataScopeContext + externalContext + pageContext;
-  const governance=hasGovernanceSkill(skillRefs);
   const artifactInstructions = [
     ARTIFACT_MARKDOWN_PROMPT,
     reader ? agentVisibilityPrompt(reader) : "",

@@ -19,6 +19,9 @@ let registry: DomainSkillRegistryManager;
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "enterprise-skills-auth-"));
   registry = new DomainSkillRegistryManager(path.join(root, "public"), path.join(root, "domains"));
+  const builtinPkg = path.join(root, "public", "zh", "ontoplato-analyst", "SKILL.md");
+  await fs.mkdir(path.dirname(builtinPkg), { recursive: true });
+  await fs.writeFile(builtinPkg, "---\nname: ontoplato-analyst\ndescription: Analyst\n---\n# OntoPlato 分析师\n");
   pkg = path.join(registry.getDomainSkillsRoot("domain-a"), "example", "SKILL.md");
   await fs.mkdir(path.dirname(pkg), { recursive: true });
   await fs.writeFile(pkg, "---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n");
@@ -74,8 +77,7 @@ it.each(["token", "api-key"])("uses the verified %s and domain for skill library
   expect(payload.success).toBe(true);
   expect(payload.skills).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: "example" }),
-    expect.objectContaining({ id: "ontomato-page-operator" }),
-    expect.objectContaining({ id: "ontomato-analyst-assistant" }),
+    expect.objectContaining({ id: "ontoplato-analyst" }),
   ]));
   const deletion = await realFetch(`${baseUrl}/api/skills/example`, { method: "DELETE", headers });
   expect(deletion.status).toBe(403);

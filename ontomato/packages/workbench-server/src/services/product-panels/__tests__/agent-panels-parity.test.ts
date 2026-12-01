@@ -9,7 +9,7 @@ const panelsRoot = path.join(repoRoot, "packages/ontology-manager/resources/buil
 describe("agent-settings and agent-detail builtin panels", () => {
   it("pass builtin panel source checks without authoring violations", async () => {
     const { checkBuiltinPanelSource } = await import(
-      path.join(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const settingsResult = await checkBuiltinPanelSource(
       path.join(panelsRoot, "agent-settings"),

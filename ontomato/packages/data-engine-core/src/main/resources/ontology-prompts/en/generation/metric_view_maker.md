@@ -3,9 +3,9 @@
 Generate one reusable, read-only query logic package for this complete business
 question: {{USER_QUESTION}}
 
-Read the metricview-generation skill and its Function files reference. Investigate
+Read the ontoplato-capability-builder skill and its Function files reference. Investigate
 schema, declared relationships, exact values and relevant business knowledge
-through ontology-query. Do not invent joins, filters, field types or data values.
+through ontoplato-query. Do not invent joins, filters, field types or data values.
 Ask for a material missing business decision instead of choosing it silently.
 
 Dataset: {{DATASET_DESC}}
@@ -17,7 +17,7 @@ Business knowledge:
 {{BUSSINESS_KNOWLEDGE}}
 
 DSL rules:
-Use the DSL section of the ontology-query skill.
+Use the DSL section of the ontoplato-query skill.
 
 Use DSL for filtering, joins, aggregation, grouping, deduplication and sorting
 where supported. A parameterless query can be delivered as one DSL JSON file.

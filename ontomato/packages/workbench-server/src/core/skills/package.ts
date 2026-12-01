@@ -1,7 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { runtimeRegisterSkillRequestSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { InvalidSkillPackageError, parseSkillMarkdown } from "./manifest";
+import {
+  InvalidSkillPackageError,
+  ONTOPLATO_SKILL_CONFIG_FILE,
+  parseOntoplatoConfig,
+  parseSkillMarkdown,
+} from "./manifest";
 
 /** A standard package is its transport schema plus a SKILL.md that declares the same name, wherever it came from. */
 export function parseSkillPackage(files: { path: string; content: string }[], skill: RuntimeSkillRef) {
@@ -9,6 +14,8 @@ export function parseSkillPackage(files: { path: string; content: string }[], sk
   const parsed = parseSkillMarkdown(files.find((file) => file.path === "SKILL.md")!.content);
   if (!parsed || parsed.manifest.name !== skill.name)
     throw new InvalidSkillPackageError("SKILL.md must declare the package name");
+  const configFile = files.find((file) => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
+  if (configFile) parseOntoplatoConfig(configFile.content);
   return request;
 }
 

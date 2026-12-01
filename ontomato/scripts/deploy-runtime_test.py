@@ -91,6 +91,11 @@ class RuntimeDeployment(unittest.TestCase):
             settings = runtime["environment"]
             hosts = json.loads(settings["AGENT_RUNTIME_HOSTS"])
             self.assertEqual(hosts[0]["token"], services[workbench]["environment"]["AGENT_RUNTIME_SERVICE_TOKEN"])
+            for host in hosts:
+                self.assertEqual(host["providers"], ["platform"])
+                self.assertEqual(host["publishProviders"], ["platform"])
+            self.assertEqual(services["datarag"]["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
+            self.assertEqual(services[workbench]["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
             self.assertEqual(settings["AGENT_RUNTIME_DATABASE"], database)
             self.assertEqual(settings["AGENT_RUNTIME_SCHEMA"], "agent_runtime")
             self.assertNotIn("ports", runtime)

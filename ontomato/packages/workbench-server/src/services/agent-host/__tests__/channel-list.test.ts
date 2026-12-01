@@ -6,7 +6,7 @@ import { restoreAgentCaller } from "../caller";
 import { assistantStore } from "../../assistant/store";
 import { diagnosisService } from "../../ops-diagnosis/service";
 const assertManagement = vi.hoisted(() => vi.fn());
-vi.mock("../../assistant/skills",()=>({needsRetrievalScope:()=>false}));
+vi.mock("../../assistant/skills",()=>({skillsDeclareCallback:async()=>false}));
 vi.mock("../caller",() => ({ restoreAgentCaller: vi.fn() }));
 vi.mock("../../assistant/authorization",() => ({ allowedAgents: async (agents: unknown[]) => agents }));
 vi.mock("../../assistant/store",() => ({ assistantStore: { channelAgents: vi.fn() } }));

@@ -1,0 +1,6 @@
+{
+  "callbacks": [
+    "knowledge-submit"
+  ],
+  "selectionScope": "all"
+}

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { app as publicApp } from "../../../ontomato/apps/data-engine/build.mjs";
-import { bakeDefinition, describe, publicSkillPaths } from "./build.mjs";
+import { bakeDefinition, describe } from "./build.mjs";
 
 const buildOptions = { "--arch": "amd64" };
 
@@ -44,67 +44,15 @@ test("enterprise staging includes every ontology contract resource declared by t
   assertStagedFromSource(source, contracts, "contract");
 });
 
-test("enterprise staging includes every ontology skill resource declared by the public POM", () => {
+test("enterprise staging inherits unified payload/skills from public app and POM omits classpath ontology-skills", () => {
   const app = describe({ parsed: buildOptions });
   const source = app.contextTrees.find((tree) => tree.dest === "ontomato");
   const pom = readFileSync(resolve(source.root, "packages/data-engine-core/pom.xml"), "utf8");
-  const skills = pomResources(pom, "ontology-skills").map(({ directory }) => {
-    assert.ok(directory?.startsWith("../../agent-skills/"), `Unexpected skill resource directory: ${directory}`);
-    return resolve(source.root, "packages/data-engine-core", directory);
-  });
-  assertStagedFromSource(source, skills, "skill");
-});
-
-test("enterprise staging reuses the public skill list and tracks additions, removals, and enterprise additions", () => {
-  const baselinePublicSkills = publicSkillPaths(publicApp);
-  assert.ok(baselinePublicSkills.length > 0);
-
-  const baselineApp = describe({ parsed: buildOptions });
-  const baselineOntomato = baselineApp.contextTrees.find((tree) => tree.dest === "ontomato");
-  assert.deepEqual(
-    baselineOntomato.paths.filter((entry) => entry.startsWith("agent-skills/")),
-    baselinePublicSkills,
-  );
-
-  const addedSkill = "agent-skills/synthetic-new-skill";
-  const extendedPublicApp = {
-    ...publicApp,
-    contextTrees: publicApp.contextTrees.map((tree) =>
-      tree.dest === "ontomato" ? { ...tree, paths: [...tree.paths, addedSkill] } : tree,
-    ),
-  };
-  const extendedOntomato = describe({ parsed: buildOptions, publicApp: extendedPublicApp })
-    .contextTrees.find((tree) => tree.dest === "ontomato");
-  assert.ok(extendedOntomato.paths.includes(addedSkill));
-
-  const removedSkill = baselinePublicSkills[0];
-  const reducedPublicApp = {
-    ...publicApp,
-    contextTrees: publicApp.contextTrees.map((tree) =>
-      tree.dest === "ontomato"
-        ? { ...tree, paths: tree.paths.filter((entry) => entry !== removedSkill) }
-        : tree,
-    ),
-  };
-  const reducedOntomato = describe({ parsed: buildOptions, publicApp: reducedPublicApp })
-    .contextTrees.find((tree) => tree.dest === "ontomato");
-  assert.equal(reducedOntomato.paths.includes(removedSkill), false);
-  assert.deepEqual(
-    reducedOntomato.paths.filter((entry) => entry.startsWith("agent-skills/")),
-    baselinePublicSkills.slice(1),
-  );
-
-  const enterpriseSkill = "agent-skills/enterprise-only-skill";
-  const withEnterpriseSkill = describe({
-    parsed: buildOptions,
-    enterpriseSkills: [enterpriseSkill],
-  });
-  const enterpriseTree = withEnterpriseSkill.contextTrees.find((tree) => tree.dest === "enterprise");
-  assert.ok(enterpriseTree.paths.includes(enterpriseSkill));
-  assert.equal(
-    withEnterpriseSkill.contextTrees.find((tree) => tree.dest === "ontomato").paths.includes(enterpriseSkill),
-    false,
-  );
+  assert.deepEqual(pomResources(pom, "ontology-skills"), []);
+  const skillsResource = app.resources.find(([, src, dest]) => src === "skills" && dest === "payload/skills");
+  assert.ok(skillsResource, "Enterprise data-engine resources must include unified payload/skills");
+  const publicSkillsResource = publicApp.resources.find(([, src, dest]) => src === "skills" && dest === "payload/skills");
+  assert.deepEqual(skillsResource, publicSkillsResource);
 });
 
 test("enterprise bake definition forwards MVNW_REPOURL to the export stage when set", () => {

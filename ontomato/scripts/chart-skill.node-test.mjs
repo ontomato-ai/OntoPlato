@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const server = path.join(root, "packages/workbench-server");
-const visualization = path.join(server, "skills/executable/visualization");
+const monorepoRoot = path.resolve(root, "..");
+const chartScript = path.join(monorepoRoot, "skills/en/ontoplato-chart/scripts/index.mjs");
 const run = promisify(execFile);
 
 async function workspace(t) {
@@ -18,9 +18,9 @@ async function workspace(t) {
   return directory;
 }
 
-async function cli(directory, skill, input) {
+async function cli(directory, _skill, input) {
   await writeFile(path.join(directory, "input.json"), JSON.stringify(input));
-  return run(process.execPath, [path.join(visualization, skill, "scripts/index.mjs"), "input.json"], { cwd: directory });
+  return run(process.execPath, [chartScript, "input.json"], { cwd: directory });
 }
 
 async function chart(directory, name) {
@@ -28,7 +28,7 @@ async function chart(directory, name) {
 }
 
 before(async () => {
-  await run(process.execPath, [path.join(server, "chart-skill/build.mjs")], { cwd: root });
+  await run(process.execPath, [path.join(root, "packages/skill-scripts/build.mjs"), "--no-binaries"], { cwd: root });
 });
 
 test("echarts writes a chart file with the used columns and a MetricView reference", async (t) => {

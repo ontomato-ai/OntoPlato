@@ -2,15 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-// The generated chart skill ships with the shared service package's skills/ resources, outside the package export surface; located from the package root and loaded directly.
-const serverRoot = dirname(dirname(createRequire(import.meta.url).resolve("@ontomato/workbench-server")));
-const chartSkillEntry = join(serverRoot, "skills/executable/visualization/echarts/scripts/index.mjs");
+const monorepoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
+const chartSkillEntry = join(monorepoRoot, "skills/en/ontoplato-chart/scripts/index.mjs");
 if (!existsSync(chartSkillEntry)) {
-  execFileSync(process.execPath, [join(serverRoot, "chart-skill/build.mjs")], { stdio: "inherit" });
+  execFileSync(process.execPath, [join(monorepoRoot, "ontomato/packages/skill-scripts/build.mjs"), "--no-binaries"], { stdio: "inherit" });
 }
 const { chartFile } = await import(pathToFileURL(chartSkillEntry).href);
 

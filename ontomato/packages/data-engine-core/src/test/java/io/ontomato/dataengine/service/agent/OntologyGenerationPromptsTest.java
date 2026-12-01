@@ -30,6 +30,8 @@ class OntologyGenerationPromptsTest {
     String blind = OntologyGenerationPrompts.getABCProgramDescriberUserMessage(program, "en", lang, List.of(), rule);
     assertTrue(blind.contains("helper.py")); assertTrue(blind.contains("helper_value = 7"));
     assertTrue(blind.contains("queries/employees.json")); assertTrue(blind.contains("main.py"));
+    assertTrue(blind.contains("ontoplato-query"));
+    assertFalse(blind.contains("ontology-query"));
     assertFalse(blind.contains("AUTHOR_HINT")); assertFalse(blind.contains("USER_WORDS"));
   }
 
@@ -44,6 +46,7 @@ class OntologyGenerationPromptsTest {
     assertTrue(prompt.contains(Function.OPERATION_READ));
     assertTrue(prompt.contains("entire package"));
     assertFalse(prompt.contains("ontology-generation source"));
+    assertFalse(prompt.contains("ontoplato-capability-builder source"));
     assertFalse(prompt.contains("outputs/result.json"));
     assertTrue(prompt.contains("Invoice"));
     assertTrue(prompt.contains("total"));

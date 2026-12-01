@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { legacyChartToFile, type ChartFile } from "@ontomato/contracts/chart-data";
-import { reportChartOption } from "../../../../../report-skill/chart-option.mjs";
+import { reportChartOption } from "../../../../../../skill-scripts/src/report/chart-option.mjs";
 
 const theme = { color: ["#123456"], textStyle: { color: "#111111" } };
 

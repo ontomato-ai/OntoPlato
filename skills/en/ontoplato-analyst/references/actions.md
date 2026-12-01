@@ -1,0 +1,70 @@
+# Acting on a case
+
+`run` performs one step of one process. `pending` shows what is waiting for you. Neither can be
+persuaded to do more than the platform allows, and that is the point: a refusal names the layer that
+refused it, so the caller knows whether to ask an administrator, wait, or fix the case.
+
+## The order the executor checks
+
+| # | Layer | Refusal reads | What it means | What to do |
+|---|---|---|---|---|
+| 1 | Action execution grant | `No role grants this action` | Your roles hold no effective direct or active-workflow grant | Check the role and active workflow version |
+| 2 | Declared target | Target not readable or outside granted scope | A declared object must be visible under the row rules and match your grant scope | Check the object key, role, and scope |
+| 3 | Business preconditions | `Action preconditions are not met: <reasons>` | Stored business state fails the action's condition | Read the author's reason |
+
+A draft or inactive process confers nothing: activating a revision is what writes the grants.
+
+## `pending`
+
+Read-only. Select the published pending metric of an active workflow by its recorded source.
+The server matches the current step and its grants, then applies your row permissions.
+The client does not build a substitute query or take an identity parameter.
+
+```bash
+node <this-skill>/scripts/ontomato.mjs pending
+node <this-skill>/scripts/ontomato.mjs pending --flow vm-approval --limit 50
+```
+
+Output shape:
+
+```json
+{"source":"metric","metric":"My Pending · vm-approval","revision":"3","count":1,
+ "rows":[{"id":"VM-1","current_node":"Department Approval","status":"pending"}]}
+```
+
+`source` is `metric`. For multiple workflows, `items` groups the results by workflow ID. Zero rows is a real answer; a missing query is an error, and
+it says so instead of returning an empty list.
+
+## `run`
+
+```bash
+node <this-skill>/scripts/ontomato.mjs run act_vm_dept_approve @params.json
+node <this-skill>/scripts/ontomato.mjs run act_vm_dept_approve '{"run_id":"VM-1","result":"approved"}'
+```
+
+Output on success:
+
+```json
+{"ok":true,"actionId":"act_vm_dept_approve","result":{"completed":true},"spendTimeMs":812}
+```
+
+A write action's program output is replaced by `{"completed":true}`; the case itself is the record.
+Read the case back with `pending` or a query to confirm what changed.
+
+Output on refusal (exit code 1):
+
+```json
+{"ok":false,"actionId":"act_vm_dept_approve",
+ "error":"Business precondition failed: Not your turn yet",
+ "raw":"Action preconditions are not met: Not your turn yet"}
+```
+
+## Do not work around a refusal
+
+- **Do not pass an identity.** There is no identity parameter; the executor reads the authenticated
+  subject. Supplying a subject id in the parameters changes what the program sees, not who you are.
+- **Do not retry with different parameters** when the refusal is "not your turn". The state moved on
+  or never reached you; retrying cannot change either.
+- **Do not treat a refusal as an empty result.** "Not granted" means you cannot act; "no rows" means
+  there is nothing to act on. They lead to different next steps.
+- **Do not use `run` to check whether a step exists.** Use `pending` or a query; `run` writes.

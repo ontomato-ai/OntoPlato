@@ -62,6 +62,24 @@ docker compose restart datarag
 
 目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)。
 
+## Agent 技能
+
+OntoPlato 将全部 **20 个内置 `ontoplato-*` 技能**统一维护在仓根 [`skills/`](skills/README.md)（`skills/zh/` 与 `skills/en/`），平台内智能体与外部 Agent 共用完全同一份技能源（外部执行技能脚本需 **Node.js 24+**）：
+
+- **安装中文版技能**：
+
+```bash
+npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill <ontoplato-*>
+```
+
+- **安装英文版技能**：
+
+```bash
+npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill <ontoplato-*>
+```
+
+例如安装 `ontoplato-query`、`ontoplato-analyst`、`ontoplato-model-builder`、`ontoplato-app-builder`、`ontoplato-workflow-admin` 或 `ontoplato-permission`。也可以直接在运行实例的 **本体管理器 → 能力层 → 技能** 页面浏览全部 20 个内置技能并导出完整技能 ZIP（需要离线渲染 PPT 等完整运行依赖时推荐使用）。完整技能清单与使用说明见 [`skills/README.md`](skills/README.md)。
+
 ## 文档导航
 
 面向运维人员与 AI Agent 的完整中英文文档维护在 [`docs/`](docs/README.md)：
@@ -74,7 +92,8 @@ docker compose restart datarag
 OntoPlato 为单一合并仓库，将 Ontomato 核心底座与 OntoPlato 平台发行层并排放在同一仓库中（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
 - `ontomato/` — Ontomato 核心引擎（`workbench-server`、`agent-runtime`、`data-engine-core`、`gateway`、开放数据适配器、SDK 及核心包）
-- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `m3`、`agent-skills/`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `m3`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `skills/` — 统一内置技能目录（`skills/zh/` 与 `skills/en/`，20 个 `ontoplato-*` 技能对内对外同源；见 [`skills/README.md`](skills/README.md)）
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
 - `docs/` — 平台能力、部署、配置、插件契约与接口文档
 - `Makefile` — 仓根薄转发入口，将 `make build` 及各服务镜像目标转发至 `platform/`

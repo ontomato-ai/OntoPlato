@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { analystCommand, sendAgentCommand } from "../agent-skills/ontomato-analyst/client.mjs";
+import { analystCommand, sendAgentCommand } from "../../skills/en/ontoplato-analyst/scripts/client.mjs";
 
 test("the shared channel preserves references, streams snapshots and downloads original bytes", async () => {
   const received=[],logs=[],taskId=randomUUID(),sessionId=randomUUID(),questionId=randomUUID(),fileId=randomUUID();

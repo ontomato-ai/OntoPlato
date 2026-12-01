@@ -9,7 +9,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 const run=promisify(execFile);
 const root=fileURLToPath(new URL("../",import.meta.url));
-const skill=path.join(root,"packages/workbench-server/skills/pages/dashboard-pages");
+const skill=path.resolve(root,"../skills/en/ontoplato-dashboard");
 const cli=path.join(skill,"scripts/dashboard-pages.mjs");
 const sessionId="00000000-0000-4000-8000-000000000001",runId="00000000-0000-4000-8000-000000000002";
 async function workspace(t){const dir=await mkdtemp(path.join(tmpdir(),"dashboard-pages-"));t.after(()=>rm(dir,{recursive:true,force:true}));return dir;}
@@ -21,7 +21,7 @@ async function server(t,reply={success:true,data:{rows:[{value:0},{value:null}],
 }
 function invoke(dir,base,args,extraEnv={}){return run(process.execPath,[cli,...args],{cwd:dir,env:{...process.env,ONTOMATO_WORKBENCH_URL:base,ONTOMATO_TK:"fixture-reader",ONTOMATO_API_KEY:"",ONTOMATO_EXECUTION_CALLBACK:"",ONTOMATO_SESSION_ID:sessionId,ONTOMATO_RUN_ID:runId,ONTOMATO_SKILL_SCENARIO:"platform",...extraEnv}});}
 
-before(async()=>{await run(process.execPath,[path.join(root,"packages/workbench-server/dashboard-skill/build.mjs")],{cwd:root});});
+before(async()=>{await run(process.execPath,[path.join(root,"packages/skill-scripts/build.mjs"),"--no-binaries"],{cwd:root});});
 test("link addresses the saved dashboard and optionally its selected card",async t=>{
   const dir=await workspace(t);
   const dashboard={id:"board:1",name:"教职工 & 规模"};

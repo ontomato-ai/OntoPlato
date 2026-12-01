@@ -35,7 +35,7 @@ const PERMISSIONS_APP_FILE = path.join(
 beforeAll(() => {
   installContentLayout({
     runtimeRoot: process.cwd(),
-    publicSkillsRoot: process.cwd(),
+    skillsRoot: process.cwd(),
     prompts: [],
     knowledgeRoot: process.cwd(),
     runtimeResources: [],
@@ -67,7 +67,7 @@ describe("governance members built-in panels", () => {
       "../../../../../ontomato/packages/workbench-server/src/services/product-panels/type-table"
     );
     const { checkBuiltinPanelSource } = await import(
-      path.join(PUBLIC_ROOT, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      path.resolve(PUBLIC_ROOT, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const typeMap = platformTypeEntries();
     const draftReadOperationIds = [...typeMap.values()].flatMap(({ operations = [] }) =>

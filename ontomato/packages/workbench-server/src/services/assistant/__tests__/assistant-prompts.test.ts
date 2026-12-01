@@ -38,7 +38,7 @@ describe("default assistant prompts", () => {
 
   it.each(["regular", "analysis"])("%s delegates through the skill without obsolete transport instructions", (kind) => {
     const template=getPromptTemplate(`assistant.${kind}.system`);
-    expect(template).toContain("ontomato-analyst-assistant/SKILL.md");
+    expect(template).toContain("ontoplato-analyst/SKILL.md");
     expect(template).not.toMatch(/ontomato-analyst-assistant\s+ask|\bask\s+--|--resume|cancel-retriever|resume (?:that|the same|that same) retrieval/i);
     expect(template).toMatch(/only when the user requests them/i);
     expect(template).toMatch(/only the files used as evidence/i);
@@ -50,7 +50,7 @@ describe("default assistant prompts", () => {
 
   it("distinguishes substantive analysis reports from direct answers and preserves evidence inside the report", () => {
     const analysis = getPromptTemplate("assistant.analysis.system");
-    expect(analysis).toContain("create a report with `assistant-report` by default");
+    expect(analysis).toContain("create a report with `ontoplato-report` by default");
     expect(analysis).toContain("simple figures, definitions and short follow-ups directly");
     expect(analysis).toContain("current population");
     expect(analysis).toContain("Do not append all retrieved datasets to the chat");
@@ -58,8 +58,8 @@ describe("default assistant prompts", () => {
     expect(getPromptTemplate("assistant.regular.system")).toMatch(/only when the user requests them/i);
   });
 
-  it("the product analyst skill delegates through the native agent tool and uses ontology-query for metrics and definitions", () => {
-    const skill=readFileSync(path.resolve("../../agent-skills/ontomato-analyst-assistant/SKILL.md"),"utf8");
+  it("the product analyst skill delegates through the native agent tool and uses ontoplato-query for metrics and definitions", () => {
+    const skill=readFileSync(path.resolve("../../../skills/en/ontoplato-analyst/SKILL.md"),"utf8");
     expect(skill).toContain('op: "start"');
     expect(skill).toContain('op: "send"');
     expect(skill).toContain("dd3b91b9-9214-4aa6-9937-fb07fd37b232");
@@ -69,9 +69,10 @@ describe("default assistant prompts", () => {
     expect(skill).not.toMatch(/start-retrieval|retriever-ref|assistant\.mjs/);
     expect(skill).toContain('op: "wait"');
     expect(skill).toContain('op: "read"');
-    expect(skill).toContain("The host supplies the ontology URL");
+    expect(skill).toContain("the host supplies service URLs");
     expect(skill).toContain('op: "cancel"');
-    expect(skill).not.toMatch(/--follow|--reply-to|retriever-cancel/);
+    const inPlatformSection = skill.split("## Standalone CLI")[0] ?? skill;
+    expect(inPlatformSection).not.toMatch(/--follow|--reply-to|retriever-cancel/);
   });
 
   it("stores NULL when a built-in agent still equals the current template", () => {

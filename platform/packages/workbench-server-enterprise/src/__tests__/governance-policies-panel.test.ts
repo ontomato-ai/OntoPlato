@@ -74,7 +74,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
   beforeAll(() => {
     installContentLayout({
       runtimeRoot: publicRoot,
-      publicSkillsRoot: publicRoot,
+      skillsRoot: publicRoot,
       prompts: [],
       knowledgeRoot: publicRoot,
       runtimeResources: [],
@@ -83,7 +83,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
 
   it("passes checkBuiltinPanelSource, readBuiltinProducts, 8-locale parity, permissions.json wiring, and avoids usePanelData", async () => {
     const { checkBuiltinPanelSource } = await import(
-      resolve(publicRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      resolve(publicRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const { platformTypeEntries } = await import(
       resolve(publicRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")

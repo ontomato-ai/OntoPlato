@@ -21,10 +21,10 @@ When modeling and connecting data, align these five things:
 ## Connect a data source, import, and verify
 
 1. **Check or configure the data source connection**: open **System settings → Connections → Data adapters** to review existing data sources or test connectivity.
-2. **Connect and model**: to create a data source connection, import an ontology, or adjust physical mappings, find the matching procedure in this repository's [Ontomap Builder task selection](../../../platform/agent-skills/en/ontomato-ontomap-builder/SKILL.md#choose-the-ontology-task).
+2. **Connect and model**: to create a data source connection, import an ontology, or adjust physical mappings, find the matching procedure in this repository's [`ontoplato-model-builder` skill](../../../skills/en/ontoplato-model-builder/SKILL.md).
 3. **Verify the model and the data path**: after the import, check class, attribute, and relationship definitions under **Ontology manager → Facts**, then spot-check sample records in the **Object browser**. To confirm that an Agent can also read the data, run the [Quickstart](../quickstart.md) with the target identity.
 
 ## Troubleshoot and extend
 
 - **Fields or relationships not found**: check the model definitions and field mappings in the Ontology manager first, then use [Identity and access](identity-and-access.md) to check whether the current account has read access to the corresponding classes and fields.
-- **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use this repository's [Adapter Builder skill](../../../platform/agent-skills/en/ontomato-adapter-builder/SKILL.md) to develop a standalone data adapter plugin.
+- **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use this repository's [`ontoplato-adapter-builder` skill](../../../skills/en/ontoplato-adapter-builder/SKILL.md) to develop a standalone data adapter plugin.

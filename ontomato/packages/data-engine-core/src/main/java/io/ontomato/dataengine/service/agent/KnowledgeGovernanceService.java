@@ -117,7 +117,7 @@ public class KnowledgeGovernanceService {
         run_id uuid PRIMARY KEY, work jsonb NOT NULL, revision bigint NOT NULL DEFAULT 0);
       ALTER TABLE ontology_governance_work DROP CONSTRAINT IF EXISTS ontology_governance_work_run_id_fkey;
       """);
-    var input = JSON.parseObject(definitions.resource("ontology-skills/knowledge-governance/references/inputs.json"));
+    var input = JSON.parseObject(definitions.resource("knowledge-governance/inputs.json"));
     for (String key : input.keySet()) {
       schemas.put(key,JSONSchema.of(input.getJSONObject(key)));
       rawSchemas.put(key,input.getJSONObject(key));

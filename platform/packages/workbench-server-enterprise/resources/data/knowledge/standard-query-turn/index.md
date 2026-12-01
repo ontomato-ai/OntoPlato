@@ -8,7 +8,7 @@
 2. 取数员探索本体、业务知识和数据，然后提交正式输出配方。现行配方可引用查询逻辑包、指标、直接 DSL 或 Python 协议输出。本体服务按适用用户权限执行配方，并记录执行回执。
 3. 本体服务只接受字节内容符合已受理输出摘要和回执的数据集产物。取数结束后，运行时把已接受数据集只读映射到智能助手会话的 `outputs/agents/<taskId>/` 下，并用取数员最终回复唤醒智能助手。智能助手按该回复作答，并展示自己所依赖的数据集。
 
-实现入口包括 `agent-skills/ontomato-analyst-assistant/SKILL.md`、`agent-skills/ontology-query/scripts/ontomato.mjs`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`、`service/QueryOutputService.java`。
+实现入口包括 `skills/zh/ontoplato-analyst/SKILL.md`、`skills/zh/ontoplato-query/scripts/ontomato.mjs`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`、`service/QueryOutputService.java`。
 
 ## 证据去哪里看
 

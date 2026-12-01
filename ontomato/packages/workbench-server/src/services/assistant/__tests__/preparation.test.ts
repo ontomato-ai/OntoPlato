@@ -6,7 +6,7 @@ vi.mock('../../../config/application',()=>({config:{dataQuery:{baseUrl:'http://o
 vi.mock('../prompts',()=>({effectiveSystemPrompt:()=> 'Instructions'}));
 vi.mock('../../../i18n',()=>({resolveLocale:(locale:string)=>locale}));
 vi.mock('../../../config/environment',()=>({environment:{agentRuntime:()=>({callbackUrl:'http://workbench.test'})}}));
-vi.mock('../skills',()=>({needsRetrievalScope:(skills:unknown[])=>skills.length>0,needsKnowledgeSubmit:(skills:{name:string}[])=>skills.some(skill=>skill.name==="knowledge-submit"),hasGovernanceSkill:()=>false,prepareAssistantSkills:mocks.skills}));
+vi.mock('../skills',()=>({prepareAssistantSkills:mocks.skills}));
 vi.mock('../context',()=>({assistantOntologyContext:mocks.overview}));
 vi.mock('../store',()=>({assistantStore:{turns:mocks.turns,recordRetrievalScope:mocks.record}}));
 vi.mock('../../../infrastructure/agent-runtime/client',()=>({RuntimeClient:class{session=mocks.session;request=mocks.identities;}}));
@@ -14,13 +14,13 @@ vi.mock('../../../platform/agent-runtime/runtime',()=>({messageText:(message:{co
 vi.mock('../ontology-retrieval',()=>({OntologyRetrievalClient:class{constructor(_owner:unknown,readonly scope:string){} open=mocks.open; links=()=>mocks.links(this.scope);}}));
 vi.mock('../../agent-runtime/callback-credential',()=>({callbackCredential:mocks.callback}));
 import {prepareAnalystRun,type AssistantPreparation} from '../prepare';
-const analyst = {name:'analyst',namespace:{kind:'provider' as const,provider:'ontology'}};
+const analyst = {name:'ontoplato-analyst',namespace:{kind:'provider' as const,provider:'platform'}};
 const digest = 'a'.repeat(64);
 function request(executionUserId:string|null=null):AssistantPreparation {
  return {a:{id:'agent',kind:'regular',skills:[analyst],enabled_mcp_service_ids:['external'],model_selection:{modelId:null}},session:{id:'session',agent_id:'agent'},turn:{id:'run',created_at:new Date(),retrieval_scope_id:'run',class_names:['Person']},message:'Question',inputId:'input',input:{role:'user',content:'Question',timestamp:1},ontologyContext:null,owner:{domainId:'domain',userId:'human'},credentials:{token:'human-secret',locale:'en'},executionUserId,executionCredentials:executionUserId===null?{token:'human-secret',locale:'en'}:{apiKey:'executor-key',locale:'en',executionUserId}} as unknown as AssistantPreparation;
 }
 beforeEach(()=>{vi.resetAllMocks();mocks.open.mockResolvedValue({id:"run"});mocks.turns.mockResolvedValue([]);mocks.identities.mockResolvedValue({runs:[]});
- mocks.session.mockResolvedValue({messages:[{id:'input',runId:null,messageSeq:1,message:{role:'user',content:'Question',timestamp:1}}]});mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],pageControl:true});mocks.callback.mockReturnValue({value:'wbc2.sealed-callback'});mocks.overview.mockResolvedValue('Ontology');});
+ mocks.session.mockResolvedValue({messages:[{id:'input',runId:null,messageSeq:1,message:{role:'user',content:'Question',timestamp:1}}]});mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],callbacks:new Set(['retrieval','page-control']),pageControl:true,currentPage:null});mocks.callback.mockReturnValue({value:'wbc2.sealed-callback'});mocks.overview.mockResolvedValue('Ontology');});
 it('injects stored delegation targets for analyst assistants',async()=>{
  const targets=[{providerId:'workbench',agentId:'target-agent'},{providerId:'ontology',agentId:'dd3b91b9-9214-4aa6-9937-fb07fd37b232'}];
  const input=request();input.a.delegation_targets=targets;
@@ -72,17 +72,15 @@ it('exposes structured external variables only in the system prompt as untrusted
 
 it.each(['regular','analysis'])('prepares the default %s with reusable chart producers and their shared instruction',async(kind)=>{
  const input=request();input.a.kind=kind;input.a.skills=defaultAssistantSkills;
- mocks.skills.mockResolvedValue({skills:input.a.skills.map(skill=>({skill,digest})),pageControl:false});mocks.environment.mockReturnValue({values:{},secrets:{}});
+ mocks.skills.mockResolvedValue({skills:input.a.skills.map(skill=>({skill,digest})),callbacks:new Set(['retrieval','knowledge-submit']),pageControl:false,currentPage:null});mocks.environment.mockReturnValue({values:{},secrets:{}});
  const run=await prepareAnalystRun(input);
- for(const name of ['echarts','leaflet','admin-choropleth-map']){
-   expect(run.definition.skills).toContainEqual({skill:{name,namespace:{kind:'provider',provider:'workbench'}},digest});
-   expect(run.definition.systemPrompt).toContain(name);
- }
+ expect(run.definition.skills).toContainEqual({skill:{name:'ontoplato-chart',namespace:{kind:'provider',provider:'platform'}},digest});
+ expect(run.definition.systemPrompt).toContain('ontoplato-chart');
  expect(run.definition.systemPrompt).toContain('Do not hand-write ECharts options');
  expect(run.definition.systemPrompt).not.toContain('containing an ECharts option object as plain JSON');
 });
 it('opens a retrieval caller even when the run carries only the page operator',async()=>{
- const input=request();input.a.skills=[];mocks.skills.mockResolvedValue({skills:[],pageControl:true});
+ const input=request();input.a.skills=[];mocks.skills.mockResolvedValue({skills:[],callbacks:new Set(['page-control']),pageControl:true,currentPage:null});
  await prepareAnalystRun(input);
  expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({classNames:['Person'],executionUserId:null}),input.credentials);
  expect(mocks.record).toHaveBeenCalledWith('run',input.owner,'run');
@@ -97,22 +95,22 @@ it('states the configured class scope only when the agent has one',async()=>{
  expect(unscoped.definition.systemPrompt).not.toContain('Configured data scope for this run');
 });
 
-it('adds the knowledge submission callback only when that skill is selected',async()=>{
- const input=request();const submit={name:'knowledge-submit',namespace:{kind:'provider' as const,provider:'ontology'}};
- mocks.skills.mockResolvedValue({skills:[{skill:submit,digest}],pageControl:false});
+it('adds the knowledge submission callback only when a selected skill declares knowledge-submit',async()=>{
+ const input=request();const submit={name:'ontoplato-knowledge-submit',namespace:{kind:'provider' as const,provider:'platform'}};
+ mocks.skills.mockResolvedValue({skills:[{skill:submit,digest}],callbacks:new Set(['knowledge-submit']),pageControl:false,currentPage:null});
  const run=await prepareAnalystRun(input);
  expect(run.businessCallbacks?.knowledgeSubmit?.baseUrl).toBe('http://workbench.test/api/assistant/executions/run/knowledge-submit');
- input.a.skills=[analyst];mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],pageControl:false});
+ input.a.skills=[analyst];mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],callbacks:new Set(['retrieval']),pageControl:false,currentPage:null});
  const without=await prepareAnalystRun(input);
  expect(without.businessCallbacks).not.toHaveProperty('knowledgeSubmit');
 });
 
-it('withholds page tools and panel callbacks when the assistant does not carry the page operator',async()=>{
+it('withholds page tools and panel callbacks when no selected skill declares page-control',async()=>{
  const input=request();input.a.kind='analysis';input.a.skills=[analyst];
- mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],pageControl:false});
+ mocks.skills.mockResolvedValue({skills:[{skill:analyst,digest}],callbacks:new Set(['retrieval']),pageControl:false,currentPage:null});
  const run=await prepareAnalystRun(input);
  expect(run.definition.skills).toEqual([{skill:analyst,digest}]);
- expect(run.definition.systemPrompt).not.toContain('ontomato-page-operator');
+ expect(run.definition.systemPrompt).not.toContain('ontoplato-page-operator');
  expect(run.businessCallbacks).not.toHaveProperty('panelOperations');
 });
 it('tells a run for the user that the page line only locates, so attributes are read rather than guessed',async()=>{

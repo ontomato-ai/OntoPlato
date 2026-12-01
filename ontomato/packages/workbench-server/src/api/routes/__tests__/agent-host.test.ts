@@ -104,7 +104,7 @@ const writeRuntimeFrame = (response: ServerResponse, frame: unknown) =>
 
 beforeAll(async () => {
   installWorkbenchIdentity(identity);
-  installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   const { default: assistantRouter } = await import("../assistant");
   fake = fakeService();
   runtimeServer = createServer(async (req, res) => {

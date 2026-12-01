@@ -1,15 +1,13 @@
 import path from "node:path";
-import { runtimeSkillKey, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { domainSkillsRoot, publicSkillsRoot } from "../../../content/layout";
+import { platformSkillRef, runtimeSkillKey, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { domainSkillsRoot, resolveSkillsRootForLocale, skillsRoot } from "../../../content/layout";
 import { SkillScanner } from "../discovery/scanner";
 import { readSkillPackage } from "../package";
 import type { SkillEntry, SkillMeta } from "../types";
 
-
 export function skillSourceLabel(source: SkillEntry["source"]): string {
   if (source.kind === "public") return `public skill ${source.path}`;
-  if (source.kind === "domain") return `domain skill ${source.path}`;
-  return "generated platform skill";
+  return `domain skill ${source.path}`;
 }
 
 export class SkillRegistryManager {
@@ -20,9 +18,17 @@ export class SkillRegistryManager {
 
   private fileEntry(meta: SkillMeta, source: { kind: "public" | "domain"; path: string }): SkillEntry {
     const skill: RuntimeSkillRef = source.kind === "public"
-      ? { namespace: { kind: "provider", provider: "workbench" }, name: meta.id }
+      ? platformSkillRef(meta.id)
       : { namespace: { kind: "domain", domainId: this.domainId }, name: meta.id };
-    return { skill, manifest: meta.manifest, source, provide: () => readSkillPackage(source.path, skill) };
+    return {
+      skill,
+      manifest: meta.manifest,
+      ...(meta.displayTitle ? { displayTitle: meta.displayTitle } : {}),
+      config: meta.config,
+      source,
+      ...(meta.config.selectionScope === "system-only" ? { selectionRestricted: true } : {}),
+      provide: () => readSkillPackage(source.path, skill),
+    };
   }
 
   async initialize(additionalEntries: readonly SkillEntry[] = []) {
@@ -51,23 +57,38 @@ export class SkillRegistryManager {
 }
 
 export class DomainSkillRegistryManager {
-  private readonly publicScanner: SkillScanner;
-  constructor(skillsRoot = publicSkillsRoot(), private readonly domainsRoot = domainSkillsRoot()) {
-    this.publicScanner = new SkillScanner(skillsRoot, true);
+  constructor(
+    private readonly configuredSkillsRoot?: string,
+    private readonly configuredDomainsRoot?: string,
+  ) {}
+
+  private resolvePublicRoot(locale?: string): string {
+    return resolveSkillsRootForLocale(this.configuredSkillsRoot ?? skillsRoot(), locale);
   }
+
+  private resolveDomainsRoot(): string {
+    return this.configuredDomainsRoot ?? domainSkillsRoot();
+  }
+
   getDomainSkillsRoot(domainId: string) {
     if (!domainId.trim()) throw new Error("domainId is required");
-    return path.join(this.domainsRoot, encodeURIComponent(domainId).replace(/\./g, "%2E"));
+    return path.join(this.resolveDomainsRoot(), encodeURIComponent(domainId).replace(/\./g, "%2E"));
   }
+
   async registeredDomainSkillIds(domainId: string, ids: readonly string[]): Promise<string[]> {
     const requested = new Set(ids);
     return (await new SkillScanner(this.getDomainSkillsRoot(domainId)).scan())
       .map(skill => skill.id).filter(id => requested.has(id));
   }
-  async publicSkills() { return this.publicScanner.scan(); }
-  async forDomain(domainId: string, additionalEntries: readonly SkillEntry[] = []) {
-    const registry = new SkillRegistryManager(this.getDomainSkillsRoot(domainId), this.publicScanner, domainId);
-    await registry.initialize(additionalEntries);
+
+  async publicSkills(locale?: string) {
+    return new SkillScanner(this.resolvePublicRoot(locale), true).scan();
+  }
+
+  async forDomain(domainId: string, locale?: string) {
+    const scanner = new SkillScanner(this.resolvePublicRoot(locale), true);
+    const registry = new SkillRegistryManager(this.getDomainSkillsRoot(domainId), scanner, domainId);
+    await registry.initialize();
     return registry;
   }
 }

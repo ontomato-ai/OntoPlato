@@ -6,12 +6,13 @@ import re
 from pathlib import Path
 
 
-TARGET = (
-    Path(__file__).resolve().parents[1]
-    / "agent-skills/ontomato-app-builder/references/app-standard/references/standard.md"
-)
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TARGETS = {
+    "zh": REPO_ROOT / "skills/zh/ontoplato-app-builder/references/standard.md",
+    "en": REPO_ROOT / "skills/en/ontoplato-app-builder/references/standard.md",
+}
 
-TITLE = "# Ontomato 产品层与应用组装标准\n\n"
+TITLE = "# OntoPlato 产品层与应用组装标准\n\n"
 
 
 def render_standard(text):
@@ -37,8 +38,19 @@ def render_standard(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Path to the standard Markdown file")
-    source = parser.parse_args().source
-    TARGET.write_text(render_standard(source.read_text(encoding="utf-8")), encoding="utf-8")
+    parser.add_argument(
+        "--lang",
+        choices=("zh", "en", "all"),
+        default="zh",
+        help="Target skill language directory to update (default: zh; use all to write both zh and en)",
+    )
+    args = parser.parse_args()
+    rendered = render_standard(args.source.read_text(encoding="utf-8"))
+    langs = ("zh", "en") if args.lang == "all" else (args.lang,)
+    for lang in langs:
+        target = TARGETS[lang]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered, encoding="utf-8")
 
 
 if __name__ == "__main__":

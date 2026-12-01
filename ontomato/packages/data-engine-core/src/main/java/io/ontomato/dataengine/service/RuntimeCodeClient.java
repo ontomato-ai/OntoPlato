@@ -2,39 +2,31 @@ package io.ontomato.dataengine.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient.SkillVersion;
+import io.ontomato.dataengine.service.agent.PlatformSkillLibrary;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** HTTP-only connection from the ontology host to the platform runtime. */
 @Service
 public class RuntimeCodeClient {
-  public static final Map<String, Object> SKILL = skillRef("ontology-query");
-  private static final Map<String, List<String>> SKILL_FILES =
-      Map.of(
-          "ontology-query",
-              List.of("SKILL.md", "scripts/ontomato.mjs", "application.yml"),
-          "ontomato-analyst-assistant", List.of("SKILL.md"),
-          "knowledge-submit", List.of("SKILL.md", "scripts/submit.mjs"),
-          "knowledge-governance",
-              List.of(
-                  "SKILL.md",
-                  "scripts/governance.mjs",
-                  "references/commands.md",
-                  "references/extraction.md"));
+  public static final Map<String, Object> SKILL = PlatformSkillLibrary.skillRef("ontoplato-query");
 
-  private static Map<String, Object> skillRef(String name) {
-    return Map.of("namespace", Map.of("kind", "provider", "provider", "ontology"), "name", name);
-  }
   private final AgentRuntimeClient runtime;
+  private final PlatformSkillLibrary skills;
+
+  @Autowired
+  public RuntimeCodeClient(AgentRuntimeClient runtime, PlatformSkillLibrary skills) {
+    this.runtime = runtime;
+    this.skills = skills;
+  }
 
   public RuntimeCodeClient(AgentRuntimeClient runtime) {
-    this.runtime = runtime;
+    this(runtime, new PlatformSkillLibrary());
   }
 
   @org.springframework.context.event.EventListener(
@@ -42,18 +34,20 @@ public class RuntimeCodeClient {
   public void publishAtStartup() {
     Thread.ofPlatform()
         .daemon()
-        .name("ontology-skill-publication")
+        .name("platform-skill-publication")
         .start(
             () -> {
+              String skillName = (String) SKILL.get("name");
               for (int attempt = 0; attempt < 30; attempt++) {
                 try {
-                  registerSkill();
+                  registerSkill(skillName, "zh");
+                  registerSkill(skillName, "en");
                   return;
                 } catch (Exception error) {
                   if (attempt == 29)
                     org.slf4j.LoggerFactory.getLogger(RuntimeCodeClient.class)
                         .warn(
-                            "Ontology skill publication failed; query admission will retry"
+                            "Platform skill publication failed; query admission will retry"
                                 + " publication",
                             error);
                   try {
@@ -77,30 +71,29 @@ public class RuntimeCodeClient {
     return runtime.text(domain, correlation, path, method, body, key);
   }
 
-  private String skillResource(String path) throws java.io.IOException {
+  private String classpathResource(String path) throws java.io.IOException {
     try (var in = getClass().getResourceAsStream("/" + path)) {
-      if (in == null) throw new IllegalStateException("Ontology skill resource is missing: " + path);
+      if (in == null) throw new IllegalStateException("Classpath resource is missing: " + path);
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
 
   public String pythonHelper() throws java.io.IOException {
-    return skillResource("python/query_runtime.py");
+    return classpathResource("python/query_runtime.py");
   }
 
   public SkillVersion registerSkill() throws Exception {
-    return registerSkill((String) SKILL.get("name"));
+    return registerSkill((String) SKILL.get("name"), "en");
   }
 
-  /** Publish one ontology-owned skill package; callers name the skill, never its files. */
   public SkillVersion registerSkill(String name) throws Exception {
-    var paths = SKILL_FILES.get(name);
-    if (paths == null) throw AgentHttpException.missing();
-    List<Map<String, String>> files = new ArrayList<>();
-    for (String file : paths)
-      files.add(
-          Map.of("path", file, "content", skillResource("ontology-skills/" + name + "/" + file)));
-    return runtime.publishSkill("ontology-skill-registration", skillRef(name), files);
+    return registerSkill(name, "en");
+  }
+
+  /** Publish one platform skill package from disk; callers name the skill and locale, never its files. */
+  public SkillVersion registerSkill(String name, String language) throws Exception {
+    List<Map<String, String>> files = skills.readSkillFiles(name, language);
+    return runtime.publishSkill("platform-skill-registration", PlatformSkillLibrary.skillRef(name), files);
   }
 
   public JSONObject execution(String domain, String id) throws Exception {

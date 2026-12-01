@@ -1,26 +1,42 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { publishOntologySkill } from "../skills";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { publishSkill } from "../skills";
+
+const tempDirs: string[] = [];
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-it("publishes an ontology skill as JSON with the workbench service headers", async () => {
-  vi.stubEnv("DATA_QUERY_BASE_URL", "http://ontology.test");
-  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
-  const skill = { namespace: { kind: "provider", provider: "ontology" }, name: "ontomato-analyst-assistant" };
-  const version = { skill, digest: "a".repeat(64) };
+it("publishes a platform skill package verbatim without injecting overlays or chart themes", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-skill-test-"));
+  tempDirs.push(dir);
+  const skillDir = path.join(dir, "ontoplato-report");
+  fs.mkdirSync(skillDir, { recursive: true });
+  const skillMd = "---\nname: ontoplato-report\ndescription: Report generator\n---\n# Report\n";
+  fs.writeFileSync(path.join(skillDir, "SKILL.md"), skillMd, "utf8");
+
+  vi.stubEnv("AGENT_RUNTIME_URL", "http://runtime.test");
+  vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "runtime-token");
+  const skill = platformSkillRef("ontoplato-report");
   const fetchRequest = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>(
-    async () => Response.json(version),
+    async () => Response.json({ skill, digest: "a".repeat(64), description: "Report generator" }),
   );
   vi.stubGlobal("fetch", fetchRequest);
 
-  await publishOntologySkill("domain-1", skill.name);
+  const published = await publishSkill(skillDir, skill);
 
+  expect(published).toEqual({ skill, digest: "a".repeat(64), description: "Report generator" });
   const request = new Request(...fetchRequest.mock.calls[0]);
-  expect(request.headers.get("content-type")).toBe("application/json");
-  expect(request.headers.get("x-ontomato-query-service-token")).toBe("test-service-token");
-  expect(request.headers.get("x-domain-id")).toBe("domain-1");
-  expect(await request.json()).toEqual({ name: skill.name });
+  expect(await request.json()).toEqual({
+    skill,
+    files: [{ path: "SKILL.md", content: skillMd }],
+  });
 });

@@ -53,7 +53,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
         // The runtime owns conversation model settings: a complete LLM_* seed is the first
         // model library and assigns every role, which is what this fixture needs.
         LLM_BASE_URL: modelUrl + "/v1", LLM_API_KEY: "fixture-key", LLM_MODEL: "deepseek-chat",
-        AGENT_RUNTIME_HOSTS: JSON.stringify([{ id: "workbench", token: "ops-runtime-fixture", providers: ["workbench"], publishProviders: ["workbench"] }]),
+        AGENT_RUNTIME_HOSTS: JSON.stringify([{ id: "workbench", token: "ops-runtime-fixture", providers: ["platform"], publishProviders: ["platform"] }]),
         ONTOMATO_QUERY_SERVICE_TOKEN: queryServiceToken,
         AGENT_CHANNEL_PROVIDERS: JSON.stringify([{ id: "observe", hostId: "workbench", url: hostUrl + "/internal/agent-channel", token: queryServiceToken }]),
         AGENT_RUNTIME_URL: runtimeUrl, AGENT_RUNTIME_SERVICE_TOKEN: "ops-runtime-fixture", AGENT_RUNTIME_CALLBACK_URL: hostUrl,
@@ -196,7 +196,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
           const user = [...input.messages].reverse().find((m: any) => m.role === "user");
           const userText = typeof user.content === "string" ? user.content
             : user.content.map((part: { text?: string }) => part.text ?? "").join("");
-          const command = userText.includes("hold") ? "sleep 30" : `node skills/ops-diagnosis/scripts/ops.mjs logs '{"service":"workbench","limit":2}'`;
+          const command = userText.includes("hold") ? "sleep 30" : `node skills/ontoplato-ops-diagnosis/scripts/ops.mjs logs '{"service":"workbench","limit":2}'`;
           frame({ role: "assistant", tool_calls: [{ index: 0, id: "call-" + modelCalls, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] }); frame({}, "tool_calls");
         }
         res.end("data: [DONE]\n\n"); return;
@@ -231,7 +231,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     expect(toolText).not.toContain("PERMISSION_DENIED");
     expect(approvedManagement.has(`alice:a/${workbenchManagement.opsEvidenceLogsRead.id}`)).toBe(true);
     expect(final.messages.some((m) => m.message.role === "system")).toBe(false);
-    expect(JSON.stringify(final)).not.toContain("ops-runtime-fixture"); expect(final.run.resolvedSkills.map((s) => s.skill.name)).toContain("ops-diagnosis");
+    expect(JSON.stringify(final)).not.toContain("ops-runtime-fixture"); expect(final.run.resolvedSkills.map((s) => s.skill.name)).toContain("ontoplato-ops-diagnosis");
     expect((await api(`/api/observe/agent/sessions/${session}/runs`, { message: "changed" }, "alice:a", run)).status).toBe(409);
     const count = modelCalls;
     await settling;

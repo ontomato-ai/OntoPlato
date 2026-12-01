@@ -1,0 +1,188 @@
+---
+name: ontoplato-query
+description: 查询 OntoPlato 本体结构、DSL 语法、字段枚举值、业务知识与已发布指标视图。
+compatibility: 需要 Node.js 24 或更高版本，以及已授权的 OntoPlato 本体服务凭据。
+---
+
+# 本体查询
+
+从工作区根目录执行 `node <this-skill>/scripts/ontomato.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在的技能目录。`@file` 参数路径相对于工作区根目录。
+
+## 配置
+
+脚本优先读取环境变量，缺省时回退读取当前工作目录或技能目录下的 `application.yml`。外部直连使用 `ONTOMATO_ONTOLOGY_URL`（含本体网关前缀，或由 `ONTOMATO_URL` 推导）、`ONTOMATO_API_KEY`（请求头 `X-API-Key`）或 `ONTOMATO_TK`（请求头 `tk`）。对应 YAML 键为 `ontologyUrl`、`envUrl`、`apiKey`、`tk`。设置 `ONTOMATO_LANGUAGE` 与 `ONTOMATO_CORRELATION_ID` 时会一并透传。平台内托管运行时，宿主注入 `ONTOMATO_EXECUTION_CALLBACK` 与 `ONTOMATO_RUN_ID`；运行指标时自动使用宿主注入的 `ONTOMATO_RETRIEVAL_CALLBACK_URL`。
+
+## 命令一览
+
+| 命令 | 接口与输出 |
+| --- | --- |
+| `dataset-desc` | `POST /ontology/query/overview`；输出本体数据集总览说明 |
+| `classes` | `POST /ontology/query/overview`；输出类名与说明 |
+| `schema <class>...` | `POST /ontology/query/schema`；输出已启用字段与直接关系 |
+| `relationships <class>...` | `POST /ontology/query/schema`；输出直接关系 |
+| `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`；输出枚举值与完整性标记 |
+| `execute-dsl <json\|@file>` | `POST /ontology/query/execute-dsl`；输出单条 DSL 查询的数据行与执行元信息 |
+| `knowledge <question> [--limit n]` | `POST /ontology/query/knowledge/search`；输出匹配的业务知识条目 |
+| `metrics <question> [--cursor id] [--limit n]` | `POST /ontology/query/metrics/search`；输出已发布指标匹配列表、版本号与游标 |
+| `execute-metric <id> --revision <revision> [@parameters.json] [--binding id]` | `POST /ontology/query/metrics/execute`；输出指标执行结果 |
+| `recall-metrics <question>` | `POST /ontology/query/metrics/recall`；输出指标召回结果，超过 3 秒超时失败 |
+| `run-metric <id> --revision <revision> --question <question> [--binding id \| --params @file]` | 发起一次取数指标运行，等待完成后写出 `outputs/metrics/<key>.dataset.json` 并输出 `{path,title,rowCount,columns,truncation,receiptId}` |
+
+`--binding` 指定已有预设参数组；`--params` 传入参数 JSON 对象，两者互斥。
+
+命令成功时在 stdout 输出结果并退出码为 0；失败时仅在 stderr 输出服务端原始错误信息、stdout 为空且退出码为 1（例如 `limit must be between 1 and 100`）。解析脚本应先检查退出码，成功后再解析 stdout；不要把 stderr 混入待解析文件（禁止 `2>&1`）。解析 JSON 请使用 `node` 或 `python3`（环境未安装 `jq`）。
+
+## 本体 DSL 规范
+
+请求体为单个 JSON 对象，包含 `problem`（问题描述）和 `answer.steps`（有序查询步骤数组；单步查询也必须放在 `steps` 数组中）。类、字段、类型和关系名以 `schema` 返回为准，按声明原样填写，不要加前导斜杠。
+
+### 图模式与过滤条件
+
+- 每一步包含 `graph` 和 `output`。`graph.patterns` 为图模式列表，`graph.pattern_logic`（`and` 或 `or`）用于组合多个模式。
+- 每个模式包含 `objects`。每个对象需有模式内唯一整数 `idx`、供字段引用的 `variable`、类名 `class` 以及可选 `conditions`。
+- 关系 `relationship` 与所属对象放在同一模式内。每条边通过 `from` 和 `to` 指向关系声明的源对象与目标对象 `idx`。请从 `schema` 读取 `fromclass`/`fromField` 与 `toclass`/`toField`：边将 `from` 对象的 `fromField` 连接到 `to` 对象的 `toField`（自关联如 `id` → `parent_id` 时，父节点为 `from`、子节点为 `to`）。`type` 填写已声明关系名数组（`["*"]` 表示全部），`min_hops: 1`，关系型外键列 `max_hops: 1`；支持多跳遍历的数据源中 `-1` 表示不限跳数。多对象模式中边必须连通全部对象；单对象可省略 `relationship`；无关联对象请分开查询。
+- 对象的 `conditions` 可包含 `properties`、`text`、`vector`、`timeseries`，不同类型条件之间按 AND 组合，省略的类型不加约束。
+- 属性条件包含 `field`、`operator`、`value`，类型须与字段声明一致。支持操作符：`=`、`!=`、`>`、`>=`、`<`、`<=`、`between`（两值数组）、`like`、`not like`、`in`（数组）、`is` 与 `is not`（搭配 JSON `null`）。列表排除请用 `not` 包裹 `in`。复合逻辑使用 `operator: "logic"` 及 `and`、`or`、`not` 数组（`not` 中只放 1 条子条件，否定多条时在内部套单个 `and`/`or`）。文本按字典序比较（`'100' < '45'`），以文本存储的数字如需数值比较或 `avg`/`sum`，请改用 Python 包转换。`null` 不匹配 `=`、`!=`、`like`、`not like`、`in`（即使在 `not` 下）；需保留空值行时用 `or` 显式加 `is null`。
+- 全文条件 `text` 接受 `fields`（字段数组）、`query`、`operator`（`match`、`phrase` 或 `fuzzy`）和 `boost`（权重）。
+- 向量条件 `vector.properties` 使用 `operator: "logic"` 与 `and`/`or` 数组；每项指定向量字段 `field`、文本 `query` 与可选 `topK`（1–50，默认 20）。它在全类范围找到最接近 `query` 的 `topK` 份文件并保留其所属对象（同一对象拥有多份命中文件只计一次，返回对象数可能少于 `topK`）。向量检索无相关性阈值也不返回分值，即使没有直接相关的文件仍会返回最近邻。
+- 时序条件 `timeseries.properties` 使用 `operator: "logic"` 与 `and`/`or` 数组；每项指定桶字段 `field`、`time_range`、`conditions` 与非空 `asserts` 数组。`time_range` 的 `start`/`end` 格式为 `yyyy-MM-dd HH:mm:ss`（`end` 为空表示当前时间）。指标条件按 AND 组合，每项含 `metric`、`operator`、`value`（`name` 支持 `=`、`like`、`in`；`value` 支持 `=`、`>`、`>=`、`<`、`<=`）。每条断言含 `function`（`avg`/`sum`/`max`/`min`）、`interval`（正整数加 `m`/`h`/`d`/`w`/`M`/`y`）、数值比较 `operator` 与 `value`，多条断言按 AND 作用于过滤后的时序。
+
+### 输出、聚合与临时表
+
+- `output.fields` 为投影列表，常规投影指定 `variable`、`field`、`as`（输出别名）。`to_user: true` 表示返回该步结果。
+- **只有单对象且无关系的步骤才能做聚合、分组或去重。** 包含两个及以上对象的步骤严禁使用 `function`、`distinct` 或 `group_by`（哪怕只做总数统计或快查）：必须先在第一步连接并投影明细列，设 `to_user: false` 与 `save_table`，再在下一步从该临时表计算。仅需返回连接明细而不做计算时可单步返回。临时表名以字母开头（如 `temp01`），后续步骤以该表名作为 `class`、以投影的 `as` 名作为字段名。临时表仅在本次 DSL 执行期间存活，对象过滤条件应写在保存临时表的步骤中。
+- 聚合使用 `function`：`count`、`sum`、`avg`、`min`、`max`；`distinct: true` 用于输出或聚合去重。`group_by.fields` 列出分组键的 `variable` 与 `field`；投影、算术表达式或排序中所有非聚合输入字段均须在分组键内。`group_by.having` 使用 `variable`、`field`、`function`、可选 `distinct`、`operator`（`=`/`!=`/`>`/`>=`/`<`/`<=`）与 `value` 过滤分组。
+- 数值算术运算需读取临时表，在投影中只写 `expr` 与 `as`（支持字段引用、数字、括号与 `+` `-` `*` `/`）；聚合放在 `function` 字段中。算术、分组和排序均按字段声明类型执行。
+- 返回向量字段或时序桶字段时，须先投影到临时表。向量字段后续投影可带 `query` 与可选 `topK` 返回匹配文件（每项含 `path`、`text` 及可选 `name`），无 `query` 时返回全部文件；带 `query` 且未指定排序时按相似度排序。时序桶投影可带 `time_range`、指标 `conditions` 及可选 `function`/`interval` 桶内聚合，输出时间戳、指标名、数值与标签。向量和时序桶字段不可用于分组键、HAVING 或排序键。
+- `sort.fields` 列出 `variable`、`field`、`order`（`asc` 或 `desc`）；按计算结果排序时直接写输出别名并省略 `variable`。`limit` 含 `count` 和 `offset`，仅放在最终步骤（可与排序、分组同步骤）。省略 `limit` 时默认上限为 20,000 行；需要完整结果请显式分页或聚合。
+
+数据源适配器会拒绝其不支持的语法结构。请参照下方完整示例并替换为实际 `schema` 中的类名、字段名和关系名。
+
+### 完整示例
+
+```json
+{
+  "problem": "Summarize matching records by category and bounds",
+  "answer": {
+    "steps": [
+      {
+        "graph": {
+          "patterns": [
+            {
+              "objects": [
+                {
+                  "idx": 0,
+                  "variable": "record",
+                  "class": "record",
+                  "conditions": {
+                    "properties": {
+                      "operator": "logic",
+                      "and": [
+                        {"field": "status", "operator": "=", "value": "active"},
+                        {"field": "reading", "operator": "between", "value": [20, 30]},
+                        {"field": "length", "operator": ">", "value": 10},
+                        {"field": "name", "operator": "in", "value": ["Example A", "Example B"]},
+                        {"field": "label", "operator": "like", "value": "sample"},
+                        {"field": "owner", "operator": "is not", "value": null},
+                        {"field": "upper_bound", "operator": ">", "value": 0}
+                      ]
+                    },
+                    "text": {"fields": ["description"], "query": "example terms", "operator": "match", "boost": 1.0},
+                    "vector": {
+                      "properties": {
+                        "operator": "logic",
+                        "and": [{"field": "feature_vector", "query": "example terms", "topK": 10}]
+                      }
+                    },
+                    "timeseries": {
+                      "properties": {
+                        "operator": "logic",
+                        "and": [
+                          {
+                            "field": "metrics",
+                            "time_range": {"start": "2024-01-01 00:00:00", "end": "2024-01-31 23:59:59"},
+                            "conditions": [
+                              {"metric": "name", "operator": "=", "value": "example_metric"},
+                              {"metric": "value", "operator": ">", "value": 80}
+                            ],
+                            "asserts": [
+                              {"function": "avg", "interval": "1h", "operator": ">", "value": 80},
+                              {"function": "max", "interval": "1m", "operator": "<", "value": 80}
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {"idx": 1, "variable": "collection", "class": "collection"}
+              ],
+              "relationship": [{"from": 0, "to": 1, "type": ["record_collection"], "min_hops": 1, "max_hops": 1}]
+            }
+          ],
+          "pattern_logic": "and"
+        },
+        "output": {
+          "to_user": false,
+          "save_table": "temp01",
+          "fields": [
+            {"variable": "record", "field": "id", "as": "record_id"},
+            {"variable": "record", "field": "category", "as": "category"},
+            {"variable": "record", "field": "lower_bound", "as": "lower_bound"},
+            {"variable": "record", "field": "upper_bound", "as": "upper_bound"}
+          ]
+        }
+      },
+      {
+        "graph": {"patterns": [{"objects": [{"class": "temp01", "variable": "temp01", "idx": 0}]}], "pattern_logic": "and"},
+        "output": {
+          "to_user": true,
+          "fields": [
+            {"variable": "temp01", "field": "category", "as": "category"},
+            {"variable": "temp01", "field": "lower_bound", "as": "lower_bound"},
+            {"variable": "temp01", "field": "upper_bound", "as": "upper_bound"},
+            {
+              "variable": "temp01",
+              "field": "record_id",
+              "function": "count",
+              "distinct": true,
+              "as": "record_count"
+            },
+            {"expr": "(temp01.lower_bound / temp01.upper_bound) * 100", "as": "bound_percent"}
+          ],
+          "sort": {
+            "fields": [
+              {"field": "record_count", "order": "desc"},
+              {"variable": "temp01", "field": "category", "order": "asc"},
+              {"variable": "temp01", "field": "lower_bound", "order": "asc"},
+              {"variable": "temp01", "field": "upper_bound", "order": "asc"}
+            ]
+          },
+          "limit": {"count": 100, "offset": 0},
+          "group_by": {
+            "fields": [
+              {"variable": "temp01", "field": "category"},
+              {"variable": "temp01", "field": "lower_bound"},
+              {"variable": "temp01", "field": "upper_bound"}
+            ],
+            "having": [
+              {
+                "variable": "temp01",
+                "field": "record_id",
+                "function": "count",
+                "distinct": true,
+                "operator": ">",
+                "value": 5
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+### 执行结果
+
+执行 `execute-dsl @query.json`。后端接口接收单个 DSL 对象并从凭据识别身份与域。数据行位于 `data[0].answer`，每行以输出 `as` 别名作为键。Python 函数调用 `query_runtime.query(dsl)` 返回同样的行数组。请保留空值与数据源上限信息；被截断的响应会在 `data[0]` 中包含 `truncated: true`、`rowLimit` 与 `truncationHint`。空的部分结果不能证明不存在匹配对象。

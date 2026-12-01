@@ -36,7 +36,7 @@ vi.mock("../../platform-home/service", async original => ({
   readFavorites: mocks.favorites,
 }));
 
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], publicSkillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
+installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
 const { registeredDataReads } = await import("../registered-data-reads");
 const { agentDefinitionOperations } = await import("../agent-definition-operations");

@@ -39,7 +39,7 @@ vi.mock("../../../content/layout", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../content/layout")>();
   return {
     ...actual,
-    publicSkillsRoot: () => os.tmpdir(),
+    skillsRoot: () => os.tmpdir(),
     domainSkillsRoot: () => os.tmpdir(),
     runtimeRoot: () => os.tmpdir(),
   };
@@ -429,7 +429,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
   it("validates ops-autotest-cases builtin panel source with TestcaseWorkbench, local draft persistence, and 8-locale parity", async () => {
     const repoRoot = path.resolve(__dirname, "../../../../../..");
     const { checkBuiltinPanelSource } = await import(
-      path.resolve(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-autotest-cases");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds: [] });

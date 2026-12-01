@@ -86,7 +86,7 @@ beforeAll(async () => {
     defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
     packs: { en: { ...enLocaleMeta, messages: en } },
   });
-  installContentLayout({ runtimeRoot: tmpdir(), publicSkillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
+  installContentLayout({ runtimeRoot: tmpdir(), skillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
   router = (await import("../product-panel-data")).createProductPanelReadRouter(authenticate);
 });
 

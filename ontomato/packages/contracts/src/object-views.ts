@@ -30,7 +30,7 @@ export const nonChartViewWidgetSchema = z.object({
   binding: viewBindingSchema.optional(),
   visibleWhen: viewConditionSchema.optional(),
   resourceId: z.string().max(200).default(""),
-  skillId: z.string().max(200).default("echarts"),
+  skillId: z.string().max(200).default("ontoplato-chart"),
   parameters: z.record(z.string().max(200), viewBindingSchema).default({}),
   resultPath: z.string().max(200).default(""),
   resultIndex: z.number().int().nonnegative().max(10000).default(0),

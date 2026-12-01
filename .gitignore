@@ -9,3 +9,8 @@ coverage/
 .secrets/
 .private/
 .DS_Store
+
+# Generated ontoplato-report runtime binaries (built by ontomato/packages/skill-scripts/build.mjs)
+skills/*/ontoplato-report/scripts/render.cjs
+skills/*/ontoplato-report/vendor/
+skills/*/ontoplato-report/licenses/

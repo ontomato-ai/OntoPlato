@@ -46,7 +46,7 @@ import { entryDependencyCompiler } from "../entry-dependency-compiler";
 import { readBoundEntryDependencies, saveBoundEntryDependencies } from "../entry-dependency-store";
 import { readNestedPanel } from "../member-path";
 
-installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
 const { generatePanelPageDescription } = await import("../skill-package");
 
 const owner = { domainId: "domain", userId: "author" }, credentials = { token: "caller", locale: "en" };
@@ -142,7 +142,7 @@ beforeAll(async () => {
   } });
   runtimeRoot = await mkdtemp(path.join(os.tmpdir(), "current-product-"));
   await writeBundledAppSdkFixture(runtimeRoot);
-  installContentLayout({ runtimeRoot, publicSkillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
 });
 afterAll(() => rm(runtimeRoot, { recursive: true }));
 

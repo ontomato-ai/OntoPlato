@@ -63,7 +63,7 @@ describe("企业版 DSL MQL 结果段提供者", () => {
 
   it("注册后在有 mqls 时生成 MQL 代码段且位于数据表与原始响应之间", async () => {
     unregister = registerEnterpriseDslMqlSection();
-    installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+    installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
     const { describeServerOperation } = await import("@ontomato/workbench-server/services/product-panels/server-operations");
     for (const [locale, label, emptyText] of [
       ["zh-CN", "MQL 语句", "暂无 MQL"],

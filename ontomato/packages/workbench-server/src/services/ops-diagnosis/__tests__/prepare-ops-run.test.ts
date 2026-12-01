@@ -4,16 +4,14 @@ import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
 import type { AgentRow, SessionRow, TurnRow } from "../../assistant/store";
 
 const mocks = vi.hoisted(() => ({
-  publicSkills: vi.fn(),
-  publishSkill: vi.fn(),
+  publishPlatformSkillsForLocale: vi.fn(),
   validateCurrentPageContext: vi.fn(),
 }));
 
-vi.mock("../../../core/skills/registry/manager", () => ({
-  skillRegistryManager: { publicSkills: mocks.publicSkills },
+vi.mock("../../assistant/skills", () => ({
+  publishPlatformSkillsForLocale: mocks.publishPlatformSkillsForLocale,
+  validateCurrentPageContext: mocks.validateCurrentPageContext,
 }));
-vi.mock("../../agent-runtime/skills", () => ({ publishSkill: mocks.publishSkill, workbenchBuiltinSkillRoot: (skill: { name: string }) => `/builtin/${skill.name}` }));
-vi.mock("../../assistant/skills", () => ({ validateCurrentPageContext: mocks.validateCurrentPageContext }));
 vi.mock("../../../config/environment", () => ({
   environment: {
     agentRuntime: () => ({ token: "test-callback-secret", callbackUrl: "http://workbench.test" }),
@@ -43,7 +41,7 @@ const agent: AgentRow = {
   owner_id: null, execution_user_id: null,
   system_prompt: null,
   model_selection: { modelId: "diagnosis-model" },
-  skills: [{ namespace: { kind: "provider", provider: "workbench" }, name: "ops-diagnosis" }],
+  skills: [{ namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-ops-diagnosis" }],
   class_names: [],
   enabled_mcp_service_ids: [],
   sort_order: 3,
@@ -79,14 +77,9 @@ const turn: TurnRow = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.publicSkills.mockResolvedValue([
-    { id: "echarts", path: "/skills/echarts" },
-    { id: "leaflet", path: "/skills/leaflet" },
-    { id: "admin-choropleth-map", path: "/skills/admin-choropleth-map" },
-  ]);
-  mocks.publishSkill.mockImplementation(async (_root: string, skill: unknown) => ({
-    skill,
-    digest: "a".repeat(64),
+  mocks.publishPlatformSkillsForLocale.mockImplementation(async (refs: unknown[]) => ({
+    skills: refs.map((skill) => ({ skill, digest: "a".repeat(64) })),
+    callbacks: new Set(["diagnosis-evidence", "page-control"]),
   }));
   mocks.validateCurrentPageContext.mockResolvedValue(null);
 });
@@ -142,7 +135,11 @@ it("validates and narrates the current placement when invoked from an operations
   }));
 
   expect(prepared.definition.systemPrompt).toContain("Page operations:");
-  expect(prepared.definition.skills.map(({ skill }) => skill.name)).toContain("ontomato-page-operator");
+  expect(prepared.definition.skills.map(({ skill }) => skill.name)).toEqual([
+    "ontoplato-ops-diagnosis",
+    "ontoplato-chart",
+    "ontoplato-page-operator",
+  ]);
   expect(prepared.definition.systemPrompt).toContain("builtin-product-ops-turn-evidence");
   expect(prepared.businessCallbacks?.panelOperations).toMatchObject({
     baseUrl: `http://workbench.test/api/assistant/executions/${runId}/panels`,

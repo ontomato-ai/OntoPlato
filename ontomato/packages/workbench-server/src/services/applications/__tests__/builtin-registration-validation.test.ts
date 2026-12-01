@@ -25,7 +25,7 @@ vi.mock("../../app-builder/sdk", () => ({
 
 installContentLayout({
   runtimeRoot: process.cwd(),
-  publicSkillsRoot: process.cwd(),
+  skillsRoot: process.cwd(),
   prompts: [],
   knowledgeRoot: process.cwd(),
   runtimeResources: [],

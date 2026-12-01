@@ -75,7 +75,7 @@ vi.mock("../../../utils/backend-client", async original => ({
 
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../catalog-reads";
 
-installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
 configureI18n({
   defaultLocale: "en",
   appTextLocale: "en",

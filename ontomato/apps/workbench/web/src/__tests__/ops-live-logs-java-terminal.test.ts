@@ -58,7 +58,7 @@ beforeAll(async () => {
     packs: { en: { ...enLocaleMeta, messages: { ...en, ...appTextEn } } },
   });
   runtimeRoot = await mkdtemp(join(tmpdir(), "live-log-terminal-"));
-  installContentLayout({ runtimeRoot, publicSkillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
   await writeBundledAppSdkFixture(runtimeRoot);
   await warmPanelComponents("ServiceLogColumn");
 });
