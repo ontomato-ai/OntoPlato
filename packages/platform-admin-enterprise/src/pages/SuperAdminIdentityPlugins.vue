@@ -14,6 +14,11 @@ import CopyableId from "../components/CopyableId.vue";
 import { localizedText } from "../localized-text";
 
 const { t, locale } = useI18n();
+const props = withDefaults(defineProps<{
+  domainNames?: Record<string, string>;
+}>(), {
+  domainNames: () => ({}),
+});
 const adminApi = useEnterpriseApi();
 
 const loading = ref(false);
@@ -83,14 +88,40 @@ function capabilityLabel(capability: string): string {
   return keys[capability] ? t(keys[capability]) : capability;
 }
 
+function pluginStatusLabel(status: string): string {
+  const keys: Record<string, string> = {
+    READY: "superAdmin.identityPlugins.statusReady",
+    DEGRADED: "superAdmin.identityPlugins.statusDegraded",
+    UNREACHABLE: "superAdmin.identityPlugins.statusUnreachable",
+    MISCONFIGURED: "superAdmin.identityPlugins.statusMisconfigured",
+    DISABLED: "superAdmin.identityPlugins.statusDisabled",
+    UNCHECKED: "superAdmin.identityPlugins.statusUnchecked",
+    UNAVAILABLE: "superAdmin.identityPlugins.statusUnavailable",
+    INCOMPATIBLE: "superAdmin.identityPlugins.statusIncompatible",
+  };
+  return t(keys[status] ?? "superAdmin.identityPlugins.statusUnknown");
+}
+
+function syncStatusLabel(status: string): string {
+  const keys: Record<string, string> = {
+    SUCCESS: "superAdmin.identityPlugins.syncStatusSuccess",
+    PARTIAL: "superAdmin.identityPlugins.syncStatusPartial",
+    FAILED: "superAdmin.identityPlugins.syncStatusFailed",
+  };
+  return t(keys[status] ?? "superAdmin.identityPlugins.statusUnknown");
+}
+
 function statusTagType(status: string): "success" | "warning" | "danger" | "info" {
   switch (status) {
     case "READY":
     case "SUCCESS":
       return "success";
+    case "DEGRADED":
+    case "UNREACHABLE":
     case "UNAVAILABLE":
     case "PARTIAL":
       return "warning";
+    case "MISCONFIGURED":
     case "INCOMPATIBLE":
     case "FAILED":
       return "danger";
@@ -114,6 +145,16 @@ function formatTime(value: string | number | null | undefined): string {
 
 function formatOrgPath(path: string[]): string {
   return path.length ? path.join(" / ") : t("superAdmin.identityPlugins.orgTreeRoot");
+}
+
+function domainDisplayName(domainId: string): string {
+  const name = props.domainNames[domainId]?.trim();
+  return name || domainId;
+}
+
+function hasDomainName(domainId: string): boolean {
+  const name = props.domainNames[domainId]?.trim();
+  return !!name && name !== domainId;
 }
 
 function runError(run: IdentityPluginSyncRun): string {
@@ -224,7 +265,7 @@ onMounted(loadPlugins);
       <el-table-column :label="t('superAdmin.identityPlugins.status')" width="130">
         <template #default="{ row }">
           <div class="status-cell">
-            <el-tag :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
+            <el-tag :type="statusTagType(row.status)" size="small">{{ pluginStatusLabel(row.status) }}</el-tag>
             <span v-if="row.lastError" class="cell-error" :title="row.lastError">{{ row.lastError }}</span>
           </div>
         </template>
@@ -247,7 +288,7 @@ onMounted(loadPlugins);
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('superAdmin.identityPlugins.policy')" min-width="250">
+      <el-table-column :label="t('superAdmin.identityPlugins.policy')" min-width="250" class-name="policy-cell">
         <template #default="{ row }">
           <div class="policy-summary">
             <span>{{ t("superAdmin.identityPlugins.version", { version: row.pluginVersion || "—" }) }}</span>
@@ -261,7 +302,7 @@ onMounted(loadPlugins);
       <el-table-column :label="t('superAdmin.identityPlugins.latestSync')" min-width="170">
         <template #default="{ row }">
           <div v-if="row.latestRun" class="latest-sync">
-            <el-tag :type="statusTagType(row.latestRun.status)" size="small">{{ row.latestRun.status }}</el-tag>
+            <el-tag :type="statusTagType(row.latestRun.status)" size="small">{{ syncStatusLabel(row.latestRun.status) }}</el-tag>
             <span>{{ formatTime(row.latestRun.finishedAtEpochMs || row.latestRun.startedAtEpochMs) }}</span>
           </div>
           <span v-else class="cell-placeholder">{{ t("superAdmin.identityPlugins.noLatestSync") }}</span>
@@ -323,7 +364,7 @@ onMounted(loadPlugins);
         :title="t('superAdmin.identityPlugins.previewReadonly')"
       />
       <div class="report-overview">
-        <el-tag :type="statusTagType(report.status)">{{ report.status }}</el-tag>
+        <el-tag :type="statusTagType(report.status)">{{ syncStatusLabel(report.status) }}</el-tag>
         <span><strong>{{ t("superAdmin.identityPlugins.mode") }}</strong>{{ modeLabel(report.mode) }}</span>
         <span><strong>{{ t("superAdmin.identityPlugins.snapshot") }}</strong><span class="mono-value">{{ report.snapshotId || "—" }}</span></span>
         <span><strong>{{ t("superAdmin.identityPlugins.startedAt") }}</strong>{{ formatTime(report.startedAt) }}</span>
@@ -362,8 +403,11 @@ onMounted(loadPlugins);
       <div class="sync-domain-list">
         <section v-for="domain in report.domains" :key="domain.domainId" class="sync-domain-card">
           <header class="sync-domain-header">
-            <strong>{{ domain.domainId }}</strong>
-            <el-tag :type="statusTagType(domain.status)" size="small">{{ domain.status }}</el-tag>
+            <div class="sync-domain-title">
+              <strong>{{ domainDisplayName(domain.domainId) }}</strong>
+              <span v-if="hasDomainName(domain.domainId)" class="sync-domain-id">{{ domain.domainId }}</span>
+            </div>
+            <el-tag :type="statusTagType(domain.status)" size="small">{{ syncStatusLabel(domain.status) }}</el-tag>
           </header>
 
           <dl class="sync-metrics">
@@ -465,7 +509,7 @@ onMounted(loadPlugins);
       </el-table-column>
       <el-table-column :label="t('superAdmin.identityPlugins.status')" width="100">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)" size="small">{{ row.status }}</el-tag>
+          <el-tag :type="statusTagType(row.status)" size="small">{{ syncStatusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column :label="t('superAdmin.identityPlugins.trigger')" min-width="130">
@@ -519,13 +563,27 @@ onMounted(loadPlugins);
   margin-left: var(--spacing-xs);
 }
 
+.identity-plugins-table :deep(td.el-table__cell.policy-cell) {
+  height: auto;
+  vertical-align: top;
+}
+
+.identity-plugins-table :deep(td.el-table__cell.policy-cell .cell) {
+  padding: 12px 14px;
+  line-height: 1.55;
+}
+
 .policy-summary {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   color: var(--el-text-color-secondary);
   font-size: var(--text-xs);
-  line-height: var(--leading-normal);
+  line-height: 1.55;
+}
+
+.policy-summary > span {
+  line-height: 1.55;
 }
 
 .cell-placeholder {
@@ -582,6 +640,25 @@ onMounted(loadPlugins);
   gap: var(--spacing-md);
   margin-bottom: var(--spacing-md);
   color: var(--el-text-color-primary);
+}
+
+.sync-domain-title {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+.sync-domain-title strong {
+  overflow-wrap: anywhere;
+}
+
+.sync-domain-id {
+  color: var(--el-text-color-secondary);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .sync-metrics {

@@ -7,12 +7,14 @@ export default {
     "dashboard": "创建仪表盘",
     "ppt": "制作 PPT",
     "pdf": "下载 PDF",
-    "openDashboard": "打开仪表盘",
+    "openDashboard": "查看仪表盘",
     "dashboardName": "分析仪表盘",
     "submitting": "正在提交…",
     "requestFailed": "操作未能发起，请重试。",
-    "dashboardRequest": "请基于这条结果中已核实的数据和图表创建并保存仪表盘，保持原有范围和数据来源，并返回已保存仪表盘的链接。结果：{source}",
-    "pptRequest": "请将这份报告转换为可下载的 PowerPoint 演示文稿，保留原有证据和分析范围，并返回生成的 .pptx 文件链接。报告：{source}"
+    "pptRequest": "请将这份报告转换为可下载的 PowerPoint 演示文稿，保留原有证据和分析范围，并返回生成的 .pptx 文件链接。报告：{source}",
+    "dashboardSaved": "已保存到仪表盘，可在仪表盘页面查看。",
+    "dashboardNeedsData": "当前回复没有可保存的数据，请先查询数据。",
+    "openDashboardFailed": "仪表盘已保存，但打开失败，请前往仪表盘页面查看。",
 },
   ops: {"diagnosis": "诊断对话", "title": "自运维工作台", "turns": "Turn 取证", "logs": "实时日志", "tests": "自动测试", "results": "测试结果", "cases": "测试用例", "dsl": "DSL 执行", "knowledge": "运维知识", "feedback": "用户反馈", "back": "返回对话", "references": "证据引用", "referenceHint": "下载内容是引用清单，不包含日志原文；读取仍受来源权限和保留期限制。", "legacy": "旧工作区尚无运行时引用，请刷新以解析当前证据。", "diagnose": "诊断", "refresh": "刷新引用", "greeting": "要诊断什么问题？", "placeholder": "描述现象，或贴上 Turn Key…", "context": "（当前页面：{page}）", "contextTurn": "Turn {key}", "contextRun": "测试批次 {run}", "contextCase": "测试批次 {run} 的用例 {case}"},
   "common": {

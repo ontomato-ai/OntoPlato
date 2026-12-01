@@ -8,4 +8,4 @@
 
 取数和应用构建 Skill 的正文、脚本和参考只维护在相邻公共仓 `../ontomato/agent-skills/` 的同名目录，ontomap-builder 的 `client.mjs` 也取自公共取数 Skill；智能体配置 Skill 的脚本和参考取自公共仓 `../ontomato/packages/workbench-server/resources/runtime-skills/ontomato-agent-builder/`。取用清单在 `package.py` 的 `assembly()`，打包时组装。本仓语言目录只放企业补充：登录配置、README 和语言入口（取数只有 zh 入口，只给标题和一句说明，正文接公共版）；登录助手 `analyst-login.mjs`、身份适配 `app-builder-identity.mjs` 各一份。不要向语言目录复制公共文件。
 
-本目录是 develop 的开发源码，`release.json` 与 `compatibility.json` 记录已发布套件的版本和支持范围。本次只加入智能体配置 Skill 的开发源码，不占新版本号；它的套件版本、5.0 兼容范围和是否随下一次正式交付发布，都在正式套件交付时确定。
+本目录是 develop 的开发源码，`release.json` 与 `compatibility.json` 记录当前候选套件的版本和支持范围。`1.4.0` 对齐 5.0 平台契约中的概念组件维护、Praxis 产品入口和双源账本配置；候选包不代表已发布制品或已打发布标签。

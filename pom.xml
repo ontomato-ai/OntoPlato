@@ -34,20 +34,4 @@
         <module>packages/data-engine-enterprise</module>
         <module>apps/data-engine</module>
     </modules>
-
-    <dependencyManagement>
-        <dependencies>
-            <!-- Overrides the Spring Boot dependency management (23.7 for ojdbc8, 12.1 for jcc) for these adapters and any app installing them. -->
-            <dependency>
-                <groupId>com.oracle.database.jdbc</groupId>
-                <artifactId>ojdbc8</artifactId>
-                <version>21.15.0.0</version>
-            </dependency>
-            <dependency>
-                <groupId>com.ibm.db2</groupId>
-                <artifactId>jcc</artifactId>
-                <version>11.5.9.0</version>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 </project>

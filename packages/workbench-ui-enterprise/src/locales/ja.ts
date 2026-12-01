@@ -7,12 +7,14 @@ export default {
     "dashboard": "ダッシュボードを作成",
     "ppt": "PPT を作成",
     "pdf": "PDF をダウンロード",
-    "openDashboard": "ダッシュボードを開く",
+    "openDashboard": "ダッシュボードを表示",
     "dashboardName": "分析ダッシュボード",
     "submitting": "送信中…",
     "requestFailed": "操作を開始できませんでした。再試行してください。",
-    "dashboardRequest": "この結果の検証済みデータとチャートからダッシュボードを作成して保存してください。範囲と出典を維持し、保存したダッシュボードへのリンクを返してください：{source}",
-    "pptRequest": "このレポートをダウンロード可能な PowerPoint に変換してください。根拠と分析範囲を維持し、生成した .pptx へのリンクを返してください：{source}"
+    "pptRequest": "このレポートをダウンロード可能な PowerPoint に変換してください。根拠と分析範囲を維持し、生成した .pptx へのリンクを返してください：{source}",
+    "dashboardSaved": "ダッシュボードに保存しました。ダッシュボードページから確認できます。",
+    "dashboardNeedsData": "この返信には保存できるデータがありません。先にデータを取得してください。",
+    "openDashboardFailed": "保存しましたが開けませんでした。ダッシュボードページから確認してください。",
 },
   ops: {"diagnosis": "診断チャット", "title": "セルフ運用ワークベンチ", "turns": "ターン証跡", "logs": "リアルタイムログ", "tests": "自動テスト", "results": "テスト結果", "cases": "テストケース", "dsl": "DSL 実行", "knowledge": "運用ナレッジ", "feedback": "ユーザーフィードバック", "back": "チャットに戻る", "references": "証跡参照", "referenceHint": "ダウンロードは参照一覧でログ本文は含みません。閲覧は取得元の権限と保存期間に制限されます。", "legacy": "旧ワークスペースにはまだ実行時参照がありません。更新して現在の証跡を解決してください。", "diagnose": "診断", "refresh": "参照を更新", "greeting": "何を診断しますか？", "placeholder": "現象を説明するか、Turn Key を貼り付けてください…", "context": "（現在のページ：{page}）", "contextTurn": "Turn {key}", "contextRun": "テストバッチ {run}", "contextCase": "テストバッチ {run} のケース {case}"},
   "common": {

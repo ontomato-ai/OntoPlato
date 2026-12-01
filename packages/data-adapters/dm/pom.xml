@@ -19,11 +19,7 @@
             <artifactId>data-engine-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.dameng</groupId>
-            <artifactId>DmJdbcDriver18</artifactId>
-            <version>8.1.3.140</version>
-        </dependency>
+        <!-- Dameng JDBC driver (DmJdbcDriver18.jar) is intentionally not bundled; users provide it under backend_data/drivers/ (/deploy/drivers/). -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

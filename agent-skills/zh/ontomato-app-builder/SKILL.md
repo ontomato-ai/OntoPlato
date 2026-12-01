@@ -67,6 +67,8 @@ panel register <dir>
 - **把已经写好的页面搬进产品层：** 先读[把已经写好的页面搬进产品层](references/migrate-existing-page.md)与[应用拆解技能](references/app-standard/SKILL.md)。
 - **命令行、登记、客户动作与指标：** 读[技术说明](GUIDE.md)（`scripts/ontomato.mjs`）和[完整规范](references/app-standard/references/standard.md)。当平台提供 `application-design` 时，设计或打磨面板前先读它。
 
+回复结果要提供 PDF、看板或 PPT 后续动作时，优先在 `AgentChat` 配置里启用 `resultActions: true`。选中会话的投影声明了 `downloadReportPdf` / `createReportDashboard` 时，内置按钮调用这些属主操作；未声明时，同样按钮通过会话 `send` 发起新 Run。应用自有按钮可调用投影 ref 的 `component.requestArtifactAction(message)`，它遵循同一套会话、忙碌状态、拒绝和“已接受新 Run”判定。`AgentChat` 与 `AgentArtifactPreview` 在没有自定义 `#artifact-actions` 插槽时会保留宿主提供的 artifact actions；自定义插槽会替换它，不要重复画同一组按钮。详见[会话结果动作](references/panel-authoring/recipes/conversation-workbench.md#conversation-result-actions)。
+
 运行 `panel check`，再登记并打开应用入口。工作区和企业连接方式（`application.yml`）见技术说明。需要新建动作时，按 `action save` → `action trial`（`POST /action/trial` 沙箱试跑）→ `action publish`（`POST /action/setStatus`）三步闭环完成；需要新建指标视图时，先读属主上下文并编写定义，用 `metric-view generate` 试跑并采纳；委派取数见[智能体委派](GUIDE.md#agent-delegation)。用中文向用户说明结果。
 
 Action 要启动或推进 Praxis 时，用 `query_runtime` 的 `praxis_*` 脚手架和平台注入的 `ONTOMATO_PRAXIS_URL` / `ONTOMATO_CALLER_TK`。不要把 caller token 声明成业务参数、打印到页面或写进本体对象；沙箱试跑使用真实调用人的 token，外部流程副作用需要按业务 id 做幂等和事后核对。写 Action 前读 [Praxis 脚手架契约](references/praxis-helpers.md)；精确函数签名以运行时 `helpers` 输出为准。

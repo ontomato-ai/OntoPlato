@@ -19,10 +19,7 @@
             <artifactId>data-engine-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.ibm.db2</groupId>
-            <artifactId>jcc</artifactId>
-        </dependency>
+        <!-- IBM DB2 JDBC driver (jcc.jar) is intentionally not bundled; users provide it under backend_data/drivers/ (/deploy/drivers/). -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

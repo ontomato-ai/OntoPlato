@@ -7,12 +7,14 @@ export default {
     "dashboard": "建立儀表板",
     "ppt": "製作 PPT",
     "pdf": "下載 PDF",
-    "openDashboard": "開啟儀表板",
+    "openDashboard": "查看儀表板",
     "dashboardName": "分析儀表板",
     "submitting": "正在提交…",
     "requestFailed": "無法開始操作，請重試。",
-    "dashboardRequest": "請根據這則結果中已驗證的資料及圖表建立並儲存儀表板，保留原有範圍和來源，並傳回已儲存儀表板的連結。結果：{source}",
-    "pptRequest": "請將這份報告轉換為可下載的 PowerPoint 簡報，保留原有證據及分析範圍，並傳回產生的 .pptx 檔案連結。報告：{source}"
+    "pptRequest": "請將這份報告轉換為可下載的 PowerPoint 簡報，保留原有證據及分析範圍，並傳回產生的 .pptx 檔案連結。報告：{source}",
+    "dashboardSaved": "已儲存至儀表板，可在儀表板頁面查看。",
+    "dashboardNeedsData": "目前回覆沒有可儲存的資料，請先查詢資料。",
+    "openDashboardFailed": "儀表板已儲存，但無法開啟，請前往儀表板頁面查看。",
 },
   ops: {"diagnosis": "診斷對話", "title": "自運維工作台", "turns": "Turn 取證", "logs": "即時日誌", "tests": "自動測試", "results": "測試結果", "cases": "測試案例", "dsl": "DSL 執行", "knowledge": "運維知識", "feedback": "使用者回饋", "back": "返回對話", "references": "證據引用", "referenceHint": "下載內容是引用清單，不包含日誌原文；讀取仍受來源權限與保留期限制。", "legacy": "舊工作區尚無執行階段引用，請重新整理以解析目前證據。", "diagnose": "診斷", "refresh": "重新整理引用", "greeting": "要診斷什麼問題？", "placeholder": "描述現象，或貼上 Turn Key…", "context": "（目前頁面：{page}）", "contextTurn": "Turn {key}", "contextRun": "測試批次 {run}", "contextCase": "測試批次 {run} 的用例 {case}"},
   "common": {

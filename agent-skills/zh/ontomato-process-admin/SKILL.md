@@ -1,11 +1,11 @@
 ---
 name: ontomato-process-admin
-description: 以域管理员身份在 Ontomato 上把公司业务流程固化下来：组织架构、成员、岗位、角色与角色的管理操作、入口、对象和数据权限、组织授权、Action、Workflow 与 runContract、任务触发、激活授权和可用性验收。用于「建组织/角色/权限」「把这条公司流程固化」「发布流程并授权」「新建任务触发」这类任务。
+description: 以域管理员身份维护 Ontomato 域内概念组件并固化业务流程：对象类型、属性、关系、业务知识、指标、函数、Action、Workflow、任务触发、技能、能力图谱，以及组织、角色、权限、multiSource（业务库 + Praxis 账本）、激活授权和可用性验收。用于「维护模型或能力」「建组织/角色/权限」「把这条公司流程固化」「配置 Praxis 账本数据源」「发布流程并授权」「新建任务触发」这类任务。
 ---
 
 # Ontomato 固定业务流程管理
 
-这个技能只做一件事：**把一条公司流程定义成可发布、可授权的固定流程，并证明它真的能跑。**
+这个技能负责域内的**概念组件维护与固定流程交付**：先维护事实层、能力层和治理层，再把一条公司流程定义成可发布、可授权的固定流程，并证明它真的能跑。
 
 它不负责发起一次运行，也不负责日常审批；那是 `ontomato-process-operator` 的事。
 
@@ -28,6 +28,21 @@ Ontomato 负责定义、发布和授权能力；Ontopraxis 把生效的 Workflow
   `ledger_<domainId>` schema 并热加载；不要新增域环境变量，也不要重启 Praxis。
 
 当前工作流管理页对**已有流程只提供“查看”**。修改定义必须用本技能的 `wf-save` 客户端接口；不要把页面“编辑”当成可用的写入路径。
+
+---
+
+## 0.1 概念组件维护范围
+
+“除应用层以外的概念组件”指对象类型、属性、关系、业务知识、可视化建模、指标、函数、动作、工作流、任务触发、技能和能力图谱。应用、面板、投影以及产品层智能体定义不在本技能的维护范围内。
+
+| 层级 | 维护入口 |
+| --- | --- |
+| 事实层 | `/ontology/objects`、`/ontology/attributes`、`/ontology/relations`、`/ontology/knowledge`、`/ontology/visual-modeling` |
+| 能力层 | `/ontology/assets/metrics`、`/ontology/assets/functions`、`/ontology/assets/actions`、`/ontology/assets/workflows`、`/ontology/assets/triggers`、`/ontology/skills` |
+| 跨层只读核对 | `/ontology/assets/capability-map` |
+| 治理层 | `/permissions/members`、`/permissions/roles`、`/permissions/policies`、`/permissions/organization` |
+
+命令、字段和保存后回读顺序见 [概念组件维护](references/concept-components.md)。可视化共享同一组对象/属性/关系定义；业务知识写入走 `knowledge-governance`，不要绕过实时表单和证据记录。
 
 ---
 
@@ -73,6 +88,7 @@ Ontomato 负责定义、发布和授权能力；Ontopraxis 把生效的 Workflow
 - 平台入口默认 `http://localhost:8080/api/data-query`；登录默认 `http://localhost:8080/api/auth`。
 - Praxis 产品入口默认由平台地址派生为 `/api/praxis`。普通域用户不手工传域；superAdmin
   跨域核对时传 `domainId`。
+- Workbench 入口默认由平台地址派生为 `/api`；可用 `ONTOMATO_WORKBENCH_URL` 覆盖。
 
 ## 认证（三选一，没有默认账号）
 
@@ -126,6 +142,26 @@ node client.mjs subjects
 ```
 
 `ping` 连不上就停：这是环境问题，不是流程定义问题。
+
+---
+
+## 2.1 业务库 + Praxis 账本 multiSource
+
+Ontomato 的 `multi` adapter 让业务对象走业务库，让 Run/Step/Decision 走 Praxis 账本库。保存前先确认域已开通：
+
+```bash
+node client.mjs domain-praxis-check <domainId>
+node client.mjs praxis-multisource-save @praxis-multisource.json
+node client.mjs praxis-multisource-check
+```
+
+完整请求、7 个只读视图、连接约束和跨源验收见 [业务库与 Praxis 账本 multiSource](references/praxis-multisource.md)。要点：
+
+- `business` 源可写；`ledger` 源必须 `readOnly=true`。
+- 最新 Praxis reader 授权涉及 `workflow_run / workflow_case / assignment_request / step_run / approval_decision / model_decision / context_assembly` 7 个视图。
+- 一个本体类只能路由到一个源；业务类与账本类不能重名或重复路由。
+- 跨源不能 JOIN；先按 `workflow_run.acts_on_class/acts_on_id` 找 Run，再查业务对象。
+- 保存后运行中的数据引擎必须重启才会建立新连接。
 
 ---
 
@@ -596,6 +632,12 @@ node client.mjs trigger-run <triggerId>
 | `login / me / ping` | 环境与身份 |
 | `domains / domain-create` | 域列表/建域（superAdmin） |
 | `domain-praxis-check [domainId]` | 核对域 ledger 是否已自动开通 |
+| `schema-overview / capability-map` | 读本体概览 / 概念能力图谱 |
+| `object-type-* / attribute-* / relationship-*` | 维护对象类型、属性和关系 |
+| `knowledge-search` | 查业务知识；写入走 `knowledge-governance` |
+| `metric-* / function-*` | 维护指标视图和函数 |
+| `skills / skill-files / skill-import / skill-export / skill-delete` | 维护域技能包 |
+| `business-config / praxis-multisource-save / praxis-multisource-check` | 读配置 / 保存和核对业务库 + Praxis 账本双源 |
 | `subjects / users` | 主体与用户 |
 | `org-tree` | 组织快照 |
 | `org-unit-save / org-unit-delete` | 组织单位 |
@@ -652,6 +694,10 @@ node client.mjs trigger-run <triggerId>
 28. Case 专属 Action 不得靠角色级直接授权开放；只能在 Praxis 当前 `waiting` step 通过 `decide` 执行。
 29. 创建型 Action 没有返回 `targetClass + run_id/id` 时，Workflow 虽然可能显示第一步成功，但 Run 不会绑定业务对象；必须视为未完成并修复 Action 输出契约。
 30. `actorPolicy` 只作用于 human 步骤；fixed 步骤不会派单。rule/agent 的候选角色映射读取 in-force grants，caseScoped 本身不产生该映射。
+31. `multi` 不是普通单连接 adapter；它只通过 `/businessConfig/useMultiDataSource` 保存，不能嵌套另一个 `multi` 源。
+32. 最新 Praxis ledger reader 包含 7 个只读视图；新增 `workflow_case` 与 `assignment_request`，不要继续按旧的 5 类清单接入。
+33. 账本连接必须使用 reader 角色；`readOnly=true` 只是路由提示，真正的写保护来自数据库角色授权。
+34. 保存 `multiSource` 后不要假设运行进程已切换连接；必须重启数据引擎并重新走跨源读取验收。
 
 ---
 
@@ -660,4 +706,5 @@ node client.mjs trigger-run <triggerId>
 - 组织/角色/授权/流程都是**真实域数据**；删除和失效前先确认。
 - 不要为了“跑通”把管理员永久塞进业务角色；验收后恢复。
 - 不要把密码、token、API Key 写进 skill 文件或对话；用环境变量。
+- `datasource-multi` / `praxis-multisource-save` 的 dry-run 会遮蔽常见 connection secret 字段；生产回执和日志仍按敏感信息处理。
 - 生产环境和测试环境分开；`import-schema` 会清空当前域，绝不要指向有业务数据的域（本技能不包含该命令）。

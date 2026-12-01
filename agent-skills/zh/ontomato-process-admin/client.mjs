@@ -15,6 +15,7 @@
  * 端点：ONTOMATO_ONTOLOGY_URL（平台注入）或 OA_BASE（默认 http://localhost:8080/api/data-query）
  *       OA_AUTH（用户名+密码模式，默认 http://localhost:8080/api/auth）
  *       PRAXIS_BASE（默认由平台地址派生为 /api/praxis）
+ *       ONTOMATO_WORKBENCH_URL（可选，默认由平台地址派生为 /api）
  *
  * 所有写命令都支持 --dry-run：只在本地打印方法/路径/请求体，不登录、不访问服务端、不落库。
  */
@@ -24,6 +25,7 @@ import crypto from 'node:crypto';
 const BASE = (process.env.OA_BASE || process.env.ONTOMATO_ONTOLOGY_URL || 'http://localhost:8080/api/data-query').replace(/\/+$/, '');
 const AUTH = process.env.OA_AUTH || 'http://localhost:8080/api/auth';
 const PRAXIS = (process.env.PRAXIS_BASE || `${BASE.replace(/\/api\/data-query$/, '')}/api/praxis`).replace(/\/+$/, '');
+const WORKBENCH = (process.env.ONTOMATO_WORKBENCH_URL || `${BASE.replace(/\/api\/data-query$/, '')}/api`).replace(/\/+$/, '');
 let DOMAIN = process.env.OA_DOMAIN || '';
 let CODE = process.env.OA_CODE || '';
 let PASS = process.env.OA_PASS || '';
@@ -176,7 +178,8 @@ async function login() {
 
 async function post(backendPath, body) {
   if (DRY) {
-    console.log(JSON.stringify({ dryRun: true, method: 'POST', path: backendPath, body }, null, 2));
+    const dryBody = backendPath === '/businessConfig/useMultiDataSource' ? redactConnectionSecrets(body) : body;
+    console.log(JSON.stringify({ dryRun: true, method: 'POST', path: backendPath, body: dryBody }, null, 2));
     return { dryRun: true };
   }
   await login();
@@ -227,6 +230,81 @@ async function get(backendPath) {
   return json.data !== undefined ? json.data : json;
 }
 
+async function workbenchRequest(method, backendPath, body) {
+  if (DRY) {
+    console.log(JSON.stringify({ dryRun: true, method, workbench: WORKBENCH + backendPath, body }, null, 2));
+    return { dryRun: true };
+  }
+  await login();
+  const response = await fetch(`${WORKBENCH}${backendPath}`, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...authHeaders(),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
+  const text = await response.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    die(`${backendPath} 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+  }
+  if (!response.ok || json.success === false) {
+    die(`${backendPath} 失败（HTTP ${response.status}）`, json.message || json.error || json);
+  }
+  return json.data !== undefined ? json.data : json;
+}
+
+async function workbenchUpload(file, overwrite) {
+  if (DRY) {
+    console.log(JSON.stringify({
+      dryRun: true,
+      method: 'POST',
+      workbench: `${WORKBENCH}/skills/import${overwrite ? '?overwrite=true' : ''}`,
+      multipart: { file },
+    }, null, 2));
+    return { dryRun: true };
+  }
+  if (!fs.existsSync(file)) die(`技能包不存在: ${file}`);
+  await login();
+  const form = new FormData();
+  form.append('file', new Blob([fs.readFileSync(file)], { type: 'application/zip' }), file.split('/').at(-1));
+  const response = await fetch(`${WORKBENCH}/skills/import${overwrite ? '?overwrite=true' : ''}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  }).catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
+  const text = await response.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    die(`/skills/import 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+  }
+  if (!response.ok || json.success === false) die('/skills/import 失败', json.message || json.error || json);
+  return json;
+}
+
+async function workbenchDownload(backendPath, output) {
+  if (DRY) {
+    console.log(JSON.stringify({
+      dryRun: true,
+      method: 'GET',
+      workbench: WORKBENCH + backendPath,
+      output,
+    }, null, 2));
+    return { dryRun: true };
+  }
+  await login();
+  const response = await fetch(`${WORKBENCH}${backendPath}`, { headers: authHeaders() })
+    .catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
+  if (!response.ok) die(`${backendPath} 失败（HTTP ${response.status}）`, await response.text());
+  fs.writeFileSync(output, Buffer.from(await response.arrayBuffer()));
+  return { output, bytes: fs.statSync(output).size };
+}
+
 async function praxisGet(path, domainId = DOMAIN) {
   if (DRY) {
     console.log(JSON.stringify({ dryRun: true, method: 'GET', praxis: PRAXIS + path, domainId }, null, 2));
@@ -252,6 +330,95 @@ async function praxisGet(path, domainId = DOMAIN) {
 }
 
 const page = { pageNum: 1, pageSize: 200, cdt: '' };
+const PRAXIS_LEDGER_CLASSES = [
+  'workflow_run',
+  'workflow_case',
+  'assignment_request',
+  'step_run',
+  'approval_decision',
+  'model_decision',
+  'context_assembly',
+];
+
+function queryString(params) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') query.set(name, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+}
+
+function requireObject(value, usage) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) die(`${usage} 需要一个 JSON 对象`);
+  return value;
+}
+
+function redactConnectionSecrets(body) {
+  const copy = structuredClone(body);
+  for (const source of copy?.dataSources || []) {
+    if (!source.connection || typeof source.connection !== 'object') continue;
+    for (const name of ['password', 'secret', 'token', 'apiKey']) {
+      if (source.connection[name]) source.connection[name] = '***';
+    }
+  }
+  return copy;
+}
+
+function praxisMultiSourceDefinition(input) {
+  const body = requireObject(input, 'praxis-multisource-save');
+  const rawSources = Array.isArray(body.dataSources) ? body.dataSources : null;
+  const business = body.business ?? rawSources?.find((source) => source.id === 'business');
+  const ledger = body.ledger ?? rawSources?.find((source) => source.id === 'ledger');
+  if (!business || !ledger) {
+    die('praxis-multisource-save 需要 business 和 ledger 两个源；也可直接提交含 id=business/ledger 的 dataSources');
+  }
+  for (const [id, source] of [['business', business], ['ledger', ledger]]) {
+    if (!source.adapterType || String(source.adapterType).trim() === '' || source.adapterType === 'multi') {
+      die(`${id} 源必须指定已安装的非 multi adapterType`);
+    }
+    if (!source.connection || typeof source.connection !== 'object' || Array.isArray(source.connection)) {
+      die(`${id} 源必须提供 connection 对象`);
+    }
+  }
+  const businessClasses = body.businessClasses
+    ?? body.classes?.filter((route) => route.sourceId === 'business').map((route) => route.forOntoMap)
+    ?? [];
+  if (!Array.isArray(businessClasses) || businessClasses.length === 0) {
+    die('praxis-multisource-save 需要 businessClasses，至少包含一个业务对象类');
+  }
+  const ledgerClasses = body.ledgerClasses ?? PRAXIS_LEDGER_CLASSES;
+  if (!Array.isArray(ledgerClasses) || ledgerClasses.length === 0) {
+    die('ledgerClasses 不能为空');
+  }
+  const classes = [
+    ...businessClasses.map((forOntoMap) => ({ forOntoMap, sourceId: 'business' })),
+    ...ledgerClasses.map((forOntoMap) => ({ forOntoMap, sourceId: 'ledger' })),
+  ];
+  if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
+    die('businessClasses 与 ledgerClasses 含重复类名；一个类只能路由到一个源');
+  }
+  return {
+    dataSources: [
+      {
+        id: 'business',
+        label: business.label || '业务库',
+        adapterType: business.adapterType,
+        readOnly: false,
+        connection: business.connection,
+      },
+      {
+        id: 'ledger',
+        label: ledger.label || 'Praxis 账本（只读）',
+        adapterType: ledger.adapterType,
+        readOnly: true,
+        connection: ledger.connection,
+      },
+    ],
+    classes,
+    relationships: Array.isArray(body.relationships) ? body.relationships : [],
+  };
+}
 
 async function saveActions(jsonArg) {
   const input = readJsonArg(jsonArg);
@@ -387,6 +554,58 @@ if (cmd === 'login') {
   if (!domainId) die('domain-praxis-check 需要 domainId（superAdmin 跨域检查时必须显式传入）');
   const runs = await praxisGet('/runs?limit=1', domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : undefined }, null, 2));
+} else if (cmd === 'schema-overview') {
+  console.log(JSON.stringify(await get('/ontology/query/overview'), null, 2));
+} else if (cmd === 'object-types') {
+  console.log(JSON.stringify(await get('/ontology/model/object-types'), null, 2));
+} else if (cmd === 'object-type') {
+  const className = requireArg(args, 0, 'object-type <className>');
+  console.log(JSON.stringify(await get(`/ontology/model/object-type${queryString({ className })}`), null, 2));
+} else if (cmd === 'object-type-create') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'object-type-create <json>{className,primaryKeyName,showName,classDesc}')), 'object-type-create');
+  console.log(JSON.stringify(await post('/ontology/model/object-type/create', body), null, 2));
+} else if (cmd === 'object-type-update') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'object-type-update <json>{className,showName,classDesc}')), 'object-type-update');
+  console.log(JSON.stringify(await post('/ontology/model/object-type/update', body), null, 2));
+} else if (cmd === 'object-type-delete') {
+  const className = requireArg(args, 0, 'object-type-delete <className>');
+  console.log(JSON.stringify(await post('/ontology/model/object-type/delete', { className }), null, 2));
+} else if (cmd === 'attributes') {
+  const className = args[0];
+  console.log(JSON.stringify(await get(`/ontology/model/attributes${queryString({ className })}`), null, 2));
+} else if (cmd === 'attribute-create') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-create <json>{className,name,showName,type,attrDesc,enable,businessKey,primaryKey,options?}')), 'attribute-create');
+  console.log(JSON.stringify(await post('/ontology/model/attribute/create', body), null, 2));
+} else if (cmd === 'attribute-update') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-update <json>{className,name,showName,attrDesc,enable,businessKey,primaryKey?,options?}')), 'attribute-update');
+  if (Object.hasOwn(body, 'type')) die('attribute-update 不能直接改 type；新建同义属性并迁移数据，或按平台模型升级流程处理');
+  console.log(JSON.stringify(await post('/ontology/model/attribute/update', body), null, 2));
+} else if (cmd === 'attribute-primary-key') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-primary-key <json>{className,name}')), 'attribute-primary-key');
+  console.log(JSON.stringify(await post('/ontology/model/attribute/primary-key', body), null, 2));
+} else if (cmd === 'attribute-delete') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-delete <json>{className,name}')), 'attribute-delete');
+  console.log(JSON.stringify(await post('/ontology/model/attribute/delete', body), null, 2));
+} else if (cmd === 'relationships') {
+  const className = args[0];
+  console.log(JSON.stringify(await get(`/ontology/model/relationships${queryString({ className })}`), null, 2));
+} else if (cmd === 'relationship') {
+  const relationship = requireArg(args, 0, 'relationship <relationship>');
+  console.log(JSON.stringify(await get(`/ontology/model/relationship${queryString({ relationship })}`), null, 2));
+} else if (cmd === 'relationship-create') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'relationship-create <json>{relationship,fromclass,toclass,desc,fromField,toField}')), 'relationship-create');
+  console.log(JSON.stringify(await post('/ontology/model/relationship/create', body), null, 2));
+} else if (cmd === 'relationship-update') {
+  const body = requireObject(readJsonArg(requireArg(args, 0, 'relationship-update <json>{relationship,desc,fromField,toField}')), 'relationship-update');
+  console.log(JSON.stringify(await post('/ontology/model/relationship/update', body), null, 2));
+} else if (cmd === 'relationship-delete') {
+  const relationship = requireArg(args, 0, 'relationship-delete <relationship>');
+  console.log(JSON.stringify(await post('/ontology/model/relationship/delete', { relationship }), null, 2));
+} else if (cmd === 'knowledge-search') {
+  const body = readJsonArg(requireArg(args, 0, 'knowledge-search <json>'));
+  console.log(JSON.stringify(await post('/ontology/query/knowledge/search', body), null, 2));
+} else if (cmd === 'capability-map') {
+  console.log(JSON.stringify(await workbenchRequest('GET', '/platform-ontology/schema'), null, 2));
 } else if (cmd === 'subjects') {
   console.log(JSON.stringify(await post('/workflow/subjects', {}), null, 2));
 } else if (cmd === 'roles') {
@@ -489,6 +708,29 @@ if (cmd === 'login') {
   const body = readJsonArg(requireArg(args, 0, 'datasource-multi <json>{dataSources,classes,relationships}'));
   await post('/businessConfig/useMultiDataSource', body);
   console.log(JSON.stringify({ ok: true, note: 'multiSource 已保存；运行中的数据引擎可能需要重启才会换连接' }, null, 2));
+} else if (cmd === 'praxis-multisource-save') {
+  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, 'praxis-multisource-save <json> 或 reference 示例')));
+  await post('/businessConfig/useMultiDataSource', definition);
+  console.log(JSON.stringify({
+    ok: true,
+    businessClasses: definition.classes.filter((route) => route.sourceId === 'business').map((route) => route.forOntoMap),
+    ledgerClasses: definition.classes.filter((route) => route.sourceId === 'ledger').map((route) => route.forOntoMap),
+    note: 'multiSource 已保存；运行中的数据引擎必须重启后才会建立新连接',
+  }, null, 2));
+} else if (cmd === 'praxis-multisource-check') {
+  const config = await get('/businessConfig/getConfig');
+  const definition = config?.multiDataSource;
+  const checks = [];
+  const sources = new Map((definition?.dataSources || []).map((source) => [source.id, source]));
+  const routes = new Map((definition?.classes || []).map((route) => [route.forOntoMap.replace(/^\/+/, ''), route.sourceId]));
+  checks.push({ check: 'dataAdapter=multi', ok: config?.dataAdapter === 'multi', value: config?.dataAdapter });
+  checks.push({ check: 'business source', ok: sources.has('business') && sources.get('business')?.readOnly !== true, value: sources.get('business')?.label });
+  checks.push({ check: 'ledger source readOnly', ok: sources.has('ledger') && sources.get('ledger')?.readOnly === true, value: sources.get('ledger')?.label });
+  const missingLedger = PRAXIS_LEDGER_CLASSES.filter((className) => routes.get(className) !== 'ledger');
+  checks.push({ check: 'Praxis ledger routes', ok: missingLedger.length === 0, value: { missing: missingLedger } });
+  const ok = checks.every((check) => check.ok);
+  console.log(JSON.stringify({ ok, checks }, null, 2));
+  if (!ok) process.exitCode = 2;
 } else if (cmd === 'org-tree') {
   console.log(JSON.stringify(await get('/organization/snapshot'), null, 2));
 } else if (cmd === 'org-unit-save') {
@@ -564,6 +806,49 @@ if (cmd === 'login') {
   const id = requireArg(args, 0, 'data-permission-delete <id>');
   await post('/platform/governance/policy-configuration/data/delete', { id });
   console.log(JSON.stringify({ ok: true, id }, null, 2));
+} else if (cmd === 'metric-list') {
+  const body = { status: args[0] || null, className: args[1] || null };
+  console.log(JSON.stringify(await post('/metricView/queryList', body), null, 2));
+} else if (cmd === 'metric-get') {
+  const id = requireArg(args, 0, 'metric-get <metricId>');
+  console.log(JSON.stringify(await post('/metricView/queryById', { id }), null, 2));
+} else if (cmd === 'metric-save') {
+  const body = readJsonArg(requireArg(args, 0, 'metric-save <json|@json>'));
+  console.log(JSON.stringify(await post('/metricView/save', body), null, 2));
+} else if (cmd === 'metric-set-status') {
+  const id = requireArg(args, 0, 'metric-set-status <metricId> <status>');
+  const status = requireArg(args, 1, 'metric-set-status <metricId> <status>');
+  console.log(JSON.stringify(await post('/metricView/setStatus', { ids: [id], status }), null, 2));
+} else if (cmd === 'metric-delete') {
+  const id = requireArg(args, 0, 'metric-delete <metricId>');
+  console.log(JSON.stringify(await post('/metricView/delete', { id }), null, 2));
+} else if (cmd === 'function-list') {
+  const body = { operation: args[0] || null, className: args[1] || null };
+  console.log(JSON.stringify(await post('/function/queryList', body), null, 2));
+} else if (cmd === 'function-get') {
+  const id = requireArg(args, 0, 'function-get <functionId>');
+  console.log(JSON.stringify(await post('/function/queryById', { id }), null, 2));
+} else if (cmd === 'function-save') {
+  const body = readJsonArg(requireArg(args, 0, 'function-save <json|@json>'));
+  console.log(JSON.stringify(await post('/function/save', body), null, 2));
+} else if (cmd === 'function-delete') {
+  const id = requireArg(args, 0, 'function-delete <functionId>');
+  console.log(JSON.stringify(await post('/function/delete', { id }), null, 2));
+} else if (cmd === 'skills') {
+  console.log(JSON.stringify(await workbenchRequest('GET', '/skills'), null, 2));
+} else if (cmd === 'skill-files') {
+  const id = requireArg(args, 0, 'skill-files <skillId>');
+  console.log(JSON.stringify(await workbenchRequest('GET', `/skills/${encodeURIComponent(id)}/files`), null, 2));
+} else if (cmd === 'skill-import') {
+  const file = requireArg(args, 0, 'skill-import <file.zip> [--overwrite]');
+  console.log(JSON.stringify(await workbenchUpload(file, args.includes('--overwrite')), null, 2));
+} else if (cmd === 'skill-export') {
+  const id = requireArg(args, 0, 'skill-export <skillId> <output.zip>');
+  const output = requireArg(args, 1, 'skill-export <skillId> <output.zip>');
+  console.log(JSON.stringify(await workbenchDownload(`/skills/${encodeURIComponent(id)}/export`, output), null, 2));
+} else if (cmd === 'skill-delete') {
+  const id = requireArg(args, 0, 'skill-delete <skillId>');
+  console.log(JSON.stringify(await workbenchRequest('DELETE', `/skills/${encodeURIComponent(id)}`), null, 2));
 } else if (cmd === 'actions') {
   const data = await post('/action/queryList', { status: args[0] || null });
   console.log(JSON.stringify(rowsOf(data).map((a) => ({ id: a.id, name: a.name, status: a.status, trialStatus: a.trialStatus, approvalMode: a.approvalMode, operation: a.function && a.function.operation })), null, 2));
@@ -702,7 +987,8 @@ if (cmd === 'login') {
   ONTOMATO_API_KEY / OA_API_KEY   Ontomato API Key
   优先级：--token > --api-key > 用户名+密码；也可用 --user/--password/--domain。
 
-环境变量：ONTOMATO_ONTOLOGY_URL 或 OA_BASE / OA_AUTH；PRAXIS_BASE 可覆盖产品 Praxis 入口
+环境变量：ONTOMATO_ONTOLOGY_URL 或 OA_BASE / OA_AUTH；PRAXIS_BASE 可覆盖产品 Praxis 入口；
+          ONTOMATO_WORKBENCH_URL 可覆盖平台 /api 入口
 写命令都支持 --dry-run（纯本地，不登录、不访问服务端、不落库）。
 
 身份与环境
@@ -722,6 +1008,8 @@ if (cmd === 'login') {
   user-apikey <userId>             生成 Ontomato API Key（明文只返回一次）
   business-config                  当前业务配置
   datasource-multi <json>          配置 multiSource（业务 + 账本）
+  praxis-multisource-save <json>   用 business/ledger 双源模板保存 multiSource
+  praxis-multisource-check         核对双源与 7 个 Praxis ledger 视图路由
   org-tree                         组织快照（单位/岗位/成员/授权）
   org-unit-save <json>             建/改组织单位
   org-unit-delete <id>             删组织单位
@@ -746,6 +1034,18 @@ if (cmd === 'login') {
   post-data <postId>               看岗位数据权限
   data-permission-save <json>      建/改数据权限（dataType 1 行 / 2 字段）
   data-permission-delete <id>      删数据权限
+
+概念组件
+  schema-overview                  本体对象与关系统计
+  capability-map                   平台概念能力图谱
+  object-types / object-type <class> / object-type-create|update|delete
+  attributes [class] / attribute-create|update|delete|primary-key
+  relationships [class] / relationship <name> / relationship-create|update|delete
+  knowledge-search <json>          查业务知识
+  metric-list|get|save|set-status|delete
+  function-list|get|save|delete
+  skills / skill-files <id>        技能目录 / 包内文件
+  skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
 
 能力与流程
   actions [status]                 动作列表

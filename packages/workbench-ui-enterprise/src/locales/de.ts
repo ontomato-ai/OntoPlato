@@ -7,12 +7,14 @@ export default {
     "dashboard": "Dashboard erstellen",
     "ppt": "PPT erstellen",
     "pdf": "PDF herunterladen",
-    "openDashboard": "Dashboard öffnen",
+    "openDashboard": "Dashboard ansehen",
     "dashboardName": "Analyse-Dashboard",
     "submitting": "Wird gesendet…",
     "requestFailed": "Die Aktion konnte nicht gestartet werden. Bitte erneut versuchen.",
-    "dashboardRequest": "Erstelle und speichere ein Dashboard aus den verifizierten Daten und Diagrammen dieses Ergebnisses. Behalte Umfang und Quellen bei und gib den Link zum gespeicherten Dashboard zurück: {source}",
-    "pptRequest": "Erstelle aus diesem Bericht eine herunterladbare PowerPoint-Präsentation. Behalte Belege und Umfang bei und gib einen Link zur erzeugten .pptx-Datei zurück: {source}"
+    "pptRequest": "Erstelle aus diesem Bericht eine herunterladbare PowerPoint-Präsentation. Behalte Belege und Umfang bei und gib einen Link zur erzeugten .pptx-Datei zurück: {source}",
+    "dashboardSaved": "Unter Ihren Dashboards gespeichert.",
+    "dashboardNeedsData": "Diese Antwort enthält keine speicherbaren Daten. Fragen Sie zuerst Daten ab.",
+    "openDashboardFailed": "Gespeichert, aber nicht geöffnet. Rufen Sie die Dashboard-Seite auf.",
 },
   ops: {"diagnosis": "Diagnose-Chat", "title": "Selbstwartungs-Arbeitsbereich", "turns": "Turn-Nachweise", "logs": "Live-Protokolle", "tests": "Automatische Tests", "results": "Testergebnisse", "cases": "Testfälle", "dsl": "DSL-Ausführung", "knowledge": "Betriebswissen", "feedback": "Nutzerfeedback", "back": "Zurück zum Chat", "references": "Nachweisverweise", "referenceHint": "Der Download ist eine Verweisliste ohne Protokolltext; das Lesen bleibt durch Quellberechtigungen und Aufbewahrungsfristen begrenzt.", "legacy": "Der alte Arbeitsbereich hat noch keine Laufzeitverweise; zum Auflösen der aktuellen Nachweise aktualisieren.", "diagnose": "Diagnose", "refresh": "Verweise aktualisieren", "greeting": "Was soll diagnostiziert werden?", "placeholder": "Beschreiben Sie das Problem oder fügen Sie einen Turn-Schlüssel ein…", "context": "(Aktuelle Seite: {page})", "contextTurn": "Turn {key}", "contextRun": "Testlauf {run}", "contextCase": "Fall {case} im Testlauf {run}"},
   "common": {

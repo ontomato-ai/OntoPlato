@@ -94,9 +94,10 @@ const report: DirectorySyncReport = {
 
 const wrappers: ReturnType<typeof mount>[] = [];
 
-async function mountPage() {
+async function mountPage(options: { i18n?: ReturnType<typeof enterpriseI18n>; domainNames?: Record<string, string> } = {}) {
   const wrapper = mount(SuperAdminIdentityPlugins, {
-    global: enterpriseGlobal(adminApi, { i18n }),
+    props: { domainNames: options.domainNames ?? {} },
+    global: enterpriseGlobal(adminApi, { i18n: options.i18n ?? i18n }),
   });
   wrappers.push(wrapper);
   await flushPromises();
@@ -127,15 +128,43 @@ describe("super admin identity plugins", () => {
     const text = wrapper.text();
     expect(text).toContain("Campus CAS");
     expect(text).toContain("campus-cas");
-    expect(text).toContain("READY");
+    expect(text).toContain("Ready");
     expect(text).toContain(t("superAdmin.identityPlugins.capabilityRedirect"));
     expect(text).toContain(t("superAdmin.identityPlugins.capabilityDirectory"));
     expect(text).toContain("Version 1.2.0");
     expect(text).toContain("2 target domains");
     expect(text).toContain("Schedule 0 2 * * *");
     expect(text).toContain("Auto-provisioning on");
-    expect(text).toContain("PARTIAL");
+    expect(text).toContain("Partial success");
+    expect(text).not.toContain("READY");
+    expect(text).not.toContain("PARTIAL");
     expect(text).not.toContain("sharedSecret");
+  });
+
+  it("localizes every known plugin health status and falls back safely in Chinese and English", async () => {
+    const statuses = ["READY", "DEGRADED", "UNREACHABLE", "MISCONFIGURED", "DISABLED", "UNCHECKED", "UNAVAILABLE", "INCOMPATIBLE", "FUTURE"];
+    adminApi.listIdentityPlugins.mockResolvedValue({
+      success: true,
+      data: statuses.map((status, index) => ({
+        ...plugin,
+        id: `status-${index}`,
+        status,
+        displayName: { en: `Status ${index}` },
+        effectiveCapabilities: [],
+        latestRun: null,
+      })),
+    });
+
+    const expectations = [
+      ["zh-CN", ["就绪", "降级", "不可达", "配置错误", "已停用", "未检查", "不可用", "不兼容", "未知状态"]],
+      ["en", ["Ready", "Degraded", "Unreachable", "Misconfigured", "Disabled", "Unchecked", "Unavailable", "Incompatible", "Unknown status"]],
+    ] as const;
+    for (const [locale, expected] of expectations) {
+      const wrapper = await mountPage({ i18n: enterpriseI18n(locale) });
+      const text = wrapper.text();
+      for (const label of expected) expect(text).toContain(label);
+      for (const status of statuses) expect(text).not.toContain(status);
+    }
   });
 
   it("shows directory operations only for plugins whose effective capabilities include directory", async () => {
@@ -159,7 +188,7 @@ describe("super admin identity plugins", () => {
     await actionButton(wrapper, "superAdmin.identityPlugins.refreshManifest").trigger("click");
     await flushPromises();
     expect(adminApi.refreshIdentityPlugin).toHaveBeenCalledWith("campus-cas");
-    expect(wrapper.text()).toContain("UNAVAILABLE");
+    expect(wrapper.text()).toContain("Unavailable");
     expect(wrapper.text()).toContain("upstream timeout");
   });
 
@@ -171,6 +200,10 @@ describe("super admin identity plugins", () => {
     const text = wrapper.text();
     expect(text).toContain("Directory sync preview · Campus CAS");
     expect(text).toContain("Read-only preview");
+    expect(text).toContain("Partial success");
+    expect(text).toContain("Success");
+    expect(text).not.toContain("PARTIAL");
+    expect(text).not.toContain("SUCCESS");
     expect(text).toContain("snapshot-2");
     expect(text).toContain("Organizations created");
     expect(text).toContain("HQ / College");
@@ -179,6 +212,36 @@ describe("super admin identity plugins", () => {
     expect(text).toContain("built-in account is protected");
     expect(text).toContain("outside managed scope");
     expect(wrapper.findAll("button").some((button) => button.text() === t("superAdmin.identityPlugins.confirmSync"))).toBe(false);
+  });
+
+  it("shows report domain cards as domain name plus id and falls back to the id when no name matches", async () => {
+    const unmatched = { ...report.domains[0], domainId: "missing-domain", status: "FAILED" };
+    const domains = [report.domains[0], unmatched];
+    adminApi.previewIdentityPluginDirectory.mockResolvedValueOnce({
+      success: true,
+      data: { ...report, domains },
+    });
+    adminApi.syncIdentityPluginDirectory.mockResolvedValueOnce({
+      success: true,
+      data: { ...report, mode: "SYNC", domains },
+    });
+    const wrapper = await mountPage({ domainNames: { A: "Alpha Domain" } });
+    const assertDomainCards = () => {
+      const cards = wrapper.findAll(".sync-domain-card");
+      expect(cards).toHaveLength(2);
+      expect(cards[0].find(".sync-domain-title strong").text()).toBe("Alpha Domain");
+      expect(cards[0].find(".sync-domain-id").text()).toBe("A");
+      expect(cards[1].find(".sync-domain-title strong").text()).toBe("missing-domain");
+      expect(cards[1].find(".sync-domain-id").exists()).toBe(false);
+    };
+
+    await actionButton(wrapper, "superAdmin.identityPlugins.syncNow").trigger("click");
+    await flushPromises();
+    assertDomainCards();
+
+    await actionButton(wrapper, "superAdmin.identityPlugins.confirmSync").trigger("click");
+    await flushPromises();
+    assertDomainCards();
   });
 
   it("sync now opens the preview first and only the in-report confirmation starts the real sync", async () => {
@@ -214,7 +277,7 @@ describe("super admin identity plugins", () => {
     expect(adminApi.listIdentityPluginDirectoryRuns).toHaveBeenCalledWith("campus-cas");
     const text = wrapper.text();
     expect(text).toContain("Sync history · Campus CAS");
-    expect(text).toContain("PARTIAL");
+    expect(text).toContain("Partial success");
     expect(text).toContain("MANUAL");
     expect(text).toContain("superAdmin");
     expect(text).toContain("PARTIAL_SYNC: one domain failed");

@@ -1,7 +1,13 @@
 package io.ontomato.dataengine.dataAdapter;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Date;
+import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -10,11 +16,18 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.ServiceConfigurationError;
+import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -29,6 +42,13 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class Db2Adapter implements DataAdapter {
 
+	private static final String DRIVER_CLASS = "com.ibm.db2.jcc.DB2Driver";
+	private static final String DRIVERS_DIR_PROPERTY = "ontomato.jdbc.driversDir";
+	private static final String DRIVERS_DIR_ENV = "ONTOMATO_JDBC_DRIVERS_DIR";
+	private static final Object DRIVER_LOADER_LOCK = new Object();
+	private static String cachedDriversFingerprint;
+	private static URLClassLoader cachedDriverLoader;
+
 	private DataAdapterConnection connection;
 	private Map<String, Object> jsonRule;
 
@@ -39,10 +59,134 @@ public class Db2Adapter implements DataAdapter {
 
 	@Override
 	public Connection openConnection() throws SQLException {
-		return DriverManager.getConnection(
-				connection.get("url"),
-				connection.get("user"),
-				connection.get("password"));
+		if (connection == null) {
+			throw new SQLException("IBM DB2 connection configuration is missing.");
+		}
+		String url = connection.get("url");
+		if (url == null || url.isBlank()) {
+			throw new SQLException("IBM DB2 JDBC URL must not be empty.");
+		}
+		Properties props = new Properties();
+		String user = connection.get("user");
+		String password = connection.get("password");
+		if (user != null) {
+			props.setProperty("user", user);
+		}
+		if (password != null) {
+			props.setProperty("password", password);
+		}
+		for (Enumeration<Driver> drivers = DriverManager.getDrivers(); drivers.hasMoreElements(); ) {
+			Driver driver = drivers.nextElement();
+			if (driver.acceptsURL(url)) {
+				Connection conn = driver.connect(url, props);
+				if (conn != null) {
+					return conn;
+				}
+			}
+		}
+		Path driversDir = resolveExternalDriversDir();
+		Driver externalDriver = loadExternalDriver(driversDir, url);
+		if (externalDriver != null) {
+			Connection conn = externalDriver.connect(url, props);
+			if (conn != null) {
+				return conn;
+			}
+		}
+		throw new SQLException(
+				"IBM DB2 JDBC 驱动未安装，无法连接（缺少 " + DRIVER_CLASS + "）。"
+				+ "OntoPlato 不随镜像分发该专有驱动，请自行获取 DB2 JDBC 驱动（如 jcc.jar 或 db2jcc4.jar）并放入部署目录的 backend_data/drivers/"
+				+ "（容器内 /deploy/drivers/，当前查找目录：" + driversDir.toAbsolutePath().normalize()
+				+ "，可通过环境变量 " + DRIVERS_DIR_ENV + " 覆盖）后重试。"
+				+ " / Missing IBM DB2 JDBC driver (" + DRIVER_CLASS + "). "
+				+ "Place jcc.jar (or db2jcc4.jar) into backend_data/drivers/ (/deploy/drivers/ in container) and retry.");
+	}
+
+	private static Path resolveExternalDriversDir() {
+		String configured = System.getProperty(DRIVERS_DIR_PROPERTY);
+		if (configured == null || configured.isBlank()) {
+			configured = System.getenv(DRIVERS_DIR_ENV);
+		}
+		if (configured != null && !configured.isBlank()) {
+			return Path.of(configured.trim());
+		}
+		return Path.of("drivers");
+	}
+
+	private static Driver loadExternalDriver(Path driversDir, String url) throws SQLException {
+		URLClassLoader loader = getExternalDriverLoader(driversDir);
+		if (loader == null) {
+			return null;
+		}
+		Iterator<Driver> iterator = ServiceLoader.load(Driver.class, loader).iterator();
+		while (true) {
+			Driver candidate;
+			try {
+				if (!iterator.hasNext()) {
+					break;
+				}
+				candidate = iterator.next();
+			} catch (ServiceConfigurationError | LinkageError ignored) {
+				continue;
+			}
+			if (candidate.getClass().getClassLoader() == loader && candidate.acceptsURL(url)) {
+				return candidate;
+			}
+		}
+		try {
+			Class<?> clazz = Class.forName(DRIVER_CLASS, true, loader);
+			if (Driver.class.isAssignableFrom(clazz)) {
+				Driver candidate = (Driver) clazz.getDeclaredConstructor().newInstance();
+				if (candidate.acceptsURL(url)) {
+					return candidate;
+				}
+			}
+		} catch (ClassNotFoundException ignored) {
+			return null;
+		} catch (Exception | LinkageError e) {
+			throw new SQLException("加载外部 IBM DB2 JDBC 驱动失败（" + driversDir.toAbsolutePath().normalize() + "）：" + e.getMessage(), e);
+		}
+		return null;
+	}
+
+	private static URLClassLoader getExternalDriverLoader(Path driversDir) throws SQLException {
+		if (!Files.isDirectory(driversDir)) {
+			return null;
+		}
+		List<Path> jars;
+		try (Stream<Path> stream = Files.list(driversDir)) {
+			jars = stream
+					.filter(Files::isRegularFile)
+					.filter(path -> path.getFileName().toString().toLowerCase().endsWith(".jar"))
+					.sorted(Comparator.comparing(path -> path.getFileName().toString()))
+					.toList();
+		} catch (IOException e) {
+			throw new SQLException("读取外部 JDBC 驱动目录失败（" + driversDir.toAbsolutePath().normalize() + "）：" + e.getMessage(), e);
+		}
+		if (jars.isEmpty()) {
+			return null;
+		}
+		StringBuilder fingerprint = new StringBuilder(driversDir.toAbsolutePath().normalize().toString());
+		URL[] urls = new URL[jars.size()];
+		try {
+			for (int i = 0; i < jars.size(); i++) {
+				Path jar = jars.get(i);
+				fingerprint.append('|').append(jar.getFileName())
+						.append(':').append(Files.size(jar))
+						.append(':').append(Files.getLastModifiedTime(jar).toMillis());
+				urls[i] = jar.toUri().toURL();
+			}
+		} catch (IOException e) {
+			throw new SQLException("读取外部 JDBC 驱动文件失败（" + driversDir.toAbsolutePath().normalize() + "）：" + e.getMessage(), e);
+		}
+		String key = fingerprint.toString();
+		synchronized (DRIVER_LOADER_LOCK) {
+			if (key.equals(cachedDriversFingerprint) && cachedDriverLoader != null) {
+				return cachedDriverLoader;
+			}
+			cachedDriverLoader = new URLClassLoader(urls, Db2Adapter.class.getClassLoader());
+			cachedDriversFingerprint = key;
+			return cachedDriverLoader;
+		}
 	}
 
 	@Override

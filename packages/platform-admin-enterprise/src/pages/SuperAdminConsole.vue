@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Activity, AppWindow, Building2, KeyRound, Languages, LogOut, Moon, Sun, Users } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
@@ -69,6 +69,26 @@ const router = useRouter();
 const activeSection = computed(
   () => sections.find((section) => section.name === route.query.section) ?? sections[0]
 );
+
+const domainNames = ref<Record<string, string>>({});
+
+async function loadDomainNames(): Promise<void> {
+  try {
+    const res = await adminApi.listDomainsWithAdmins();
+    const rows = Array.isArray(res.data) ? res.data as Array<{ id?: unknown; name?: unknown }> : [];
+    domainNames.value = Object.fromEntries(
+      rows
+        .filter((row) => typeof row.id === "string" && typeof row.name === "string" && row.name.trim())
+        .map((row) => [row.id as string, (row.name as string).trim()])
+    );
+  } catch {
+    domainNames.value = {};
+  }
+}
+
+watch(activeSection, (section) => {
+  if (section.name === "identity-plugins") void loadDomainNames();
+}, { immediate: true });
 
 function selectSection(name: string) {
   router.replace({ query: { ...route.query, section: name } });
@@ -148,7 +168,11 @@ function localeLabel(locale: string) {
           :actions="pageActions?.actions"
         />
         <div class="console-page platform-page-gutter">
-          <component :is="activeSection.component" />
+          <SuperAdminIdentityPlugins
+            v-if="activeSection.name === 'identity-plugins'"
+            :domain-names="domainNames"
+          />
+          <component v-else :is="activeSection.component" />
         </div>
       </main>
     </div>

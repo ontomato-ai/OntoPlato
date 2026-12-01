@@ -208,6 +208,34 @@ async function post(backendPath, body) {
   return json.data !== undefined ? json.data : json;
 }
 
+async function postTolerant(backendPath, body) {
+  if (DRY) {
+    console.log(JSON.stringify({ dryRun: true, method: 'POST', path: backendPath, body }, null, 2));
+    return { ok: true, dryRun: true };
+  }
+  try {
+    await login();
+    const response = await fetch(`${BASE}${backendPath}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify(body === undefined ? {} : body),
+    });
+    const text = await response.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { ok: false, error: `${backendPath} 返回非 JSON（HTTP ${response.status}）` };
+    }
+    if (!response.ok || json.success === false) {
+      return { ok: false, error: json.message || json.code || `HTTP ${response.status}` };
+    }
+    return { ok: true, data: json.data !== undefined ? json.data : json };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 async function get(backendPath) {
   if (DRY) {
     console.log(JSON.stringify({ dryRun: true, method: 'GET', path: backendPath }, null, 2));
@@ -635,12 +663,12 @@ if (cmd === 'login') {
   console.log(JSON.stringify(out, null, 2));
 } else if (cmd === 'temp-clean') {
   const workflowId = requireArg(args, 0, 'temp-clean <workflowId>');
-  let deactivated = false;
-  try {
-    await post('/workflow/deactivate', { id: workflowId });
-    deactivated = true;
-  } catch (e) {
-    console.error(`! 停用失败（可能本来就不是 ACTIVE）：${e.message}`);
+  const deactivation = await postTolerant('/workflow/deactivate', { id: workflowId });
+  const deactivated = deactivation.ok && deactivation.data?.status !== 'ACTIVE';
+  if (!deactivation.ok) {
+    console.error(`! 停用失败（可能本来就不是 ACTIVE）：${deactivation.error}`);
+  } else if (deactivation.data?.status === 'ACTIVE') {
+    die(`临时流程 ${workflowId} 仍是 ACTIVE，未删除`);
   }
   await post('/workflow/delete', { id: workflowId });
   console.log(JSON.stringify({ ok: true, workflowId, deactivated, deleted: true, note: '已冻结的 Run 模板仍留在 Praxis 账本，不受影响' }, null, 2));
@@ -665,7 +693,7 @@ if (cmd === 'login') {
   org-graph                        我的组织子树：下级组织、成员、角色、可执行能力
   subjects / roles                 主体 / 角色
   my-actions                       当前主体可独立执行的已发布动作
-workflows [需求]                 在 ACTIVE Workflow 中匹配流程、步骤、Action 和角色，决定调用链
+  workflows [需求]                 在 ACTIVE Workflow 中匹配流程、步骤、Action 和角色，决定调用链
   action <actionId>                看动作完整参数（类型/枚举/返回）
   find <需求> [className]          语义找动作，并标记我是否有权限
   dsl <json|@json>                 直接执行 DSL（用于读自己的数据/验证行权限）

@@ -7,12 +7,14 @@ export default {
     "dashboard": "Crea dashboard",
     "ppt": "Crea PPT",
     "pdf": "Scarica PDF",
-    "openDashboard": "Apri dashboard",
+    "openDashboard": "Visualizza dashboard",
     "dashboardName": "Dashboard di analisi",
     "submitting": "Invio in corso…",
     "requestFailed": "Impossibile avviare questa azione. Riprova.",
-    "dashboardRequest": "Crea e salva una dashboard dai dati e grafici verificati di questo risultato. Mantieni ambito e fonti e restituisci un collegamento alla dashboard salvata: {source}",
-    "pptRequest": "Trasforma questo rapporto in una presentazione PowerPoint scaricabile, mantenendo prove e ambito. Restituisci un collegamento al file .pptx generato: {source}"
+    "pptRequest": "Trasforma questo rapporto in una presentazione PowerPoint scaricabile, mantenendo prove e ambito. Restituisci un collegamento al file .pptx generato: {source}",
+    "dashboardSaved": "Salvato nelle tue dashboard.",
+    "dashboardNeedsData": "Questa risposta non contiene dati da salvare. Interroga prima i dati.",
+    "openDashboardFailed": "Dashboard salvata, ma impossibile aprirla. Visita la pagina delle dashboard.",
 },
   ops: {"diagnosis": "Chat di diagnosi", "title": "Area di auto-gestione", "turns": "Evidenze del turno", "logs": "Log in tempo reale", "tests": "Test automatici", "results": "Risultati dei test", "cases": "Casi di test", "dsl": "Esecuzione DSL", "knowledge": "Conoscenza operativa", "feedback": "Feedback degli utenti", "back": "Torna alla chat", "references": "Riferimenti alle evidenze", "referenceHint": "Il download è un elenco di riferimenti senza il testo dei log; la lettura resta limitata dai permessi della fonte e dalla conservazione.", "legacy": "L'area di lavoro precedente non ha ancora riferimenti di esecuzione; aggiorna per risolvere le evidenze attuali.", "diagnose": "Diagnostica", "refresh": "Aggiorna riferimenti", "greeting": "Cosa vuoi diagnosticare?", "placeholder": "Descrivi il problema o incolla una chiave Turn…", "context": "(Pagina corrente: {page})", "contextTurn": "Turn {key}", "contextRun": "lotto di test {run}", "contextCase": "caso {case} del lotto di test {run}"},
   "common": {

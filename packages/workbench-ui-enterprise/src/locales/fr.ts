@@ -7,12 +7,14 @@ export default {
     "dashboard": "Créer un tableau de bord",
     "ppt": "Créer un PPT",
     "pdf": "Télécharger le PDF",
-    "openDashboard": "Ouvrir le tableau de bord",
+    "openDashboard": "Voir le tableau de bord",
     "dashboardName": "Tableau de bord analytique",
     "submitting": "Envoi en cours…",
     "requestFailed": "Impossible de lancer cette action. Veuillez réessayer.",
-    "dashboardRequest": "Crée et enregistre un tableau de bord à partir des données et graphiques vérifiés de ce résultat. Conserve le périmètre et les sources et renvoie un lien vers le tableau enregistré : {source}",
-    "pptRequest": "Transforme ce rapport en présentation PowerPoint téléchargeable en conservant ses preuves et son périmètre. Renvoie un lien vers le fichier .pptx généré : {source}"
+    "pptRequest": "Transforme ce rapport en présentation PowerPoint téléchargeable en conservant ses preuves et son périmètre. Renvoie un lien vers le fichier .pptx généré : {source}",
+    "dashboardSaved": "Enregistré dans vos tableaux de bord.",
+    "dashboardNeedsData": "Cette réponse ne contient aucune donnée à enregistrer. Interrogez d’abord les données.",
+    "openDashboardFailed": "Le tableau de bord est enregistré, mais ne peut pas être ouvert. Consultez la page des tableaux de bord.",
 },
   ops: {"diagnosis": "Chat de diagnostic", "title": "Espace d'auto-exploitation", "turns": "Preuves de tour", "logs": "Journaux en direct", "tests": "Tests automatisés", "results": "Résultats des tests", "cases": "Cas de test", "dsl": "Exécution DSL", "knowledge": "Connaissances d'exploitation", "feedback": "Retours des utilisateurs", "back": "Retour au chat", "references": "Références de preuve", "referenceHint": "Le téléchargement est une liste de références sans le texte des journaux ; la lecture reste limitée par les droits de la source et la durée de conservation.", "legacy": "L'ancien espace de travail n'a pas encore de références d'exécution ; actualisez pour résoudre les preuves actuelles.", "diagnose": "Diagnostiquer", "refresh": "Actualiser les références", "greeting": "Que faut-il diagnostiquer ?", "placeholder": "Décrivez le problème ou collez une clé de Turn…", "context": "(Page actuelle : {page})", "contextTurn": "Turn {key}", "contextRun": "lot de test {run}", "contextCase": "cas {case} du lot de test {run}"},
   "common": {

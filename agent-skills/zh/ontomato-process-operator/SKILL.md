@@ -85,6 +85,8 @@ description: 以使用方主体身份在 Ontomato/Praxis 上办理当前待办�
   `/api/praxis`；`client.mjs` 会从当前登录用户自动取得 domainId 并发送，无需手工拼接。
   域创建后由 Ontomato 自动开通 ledger，不需要新增环境变量或重启服务。superAdmin 跨域操作时才需
   显式传 `--domain <domainId>`。
+- 业务对象与账本通过管理员配置的 `multiSource` 分开读取；账本源是只读视图。使用方不修改
+  adapter、schema 或 7 个 ledger 类路由。
 - 如果要建临时 Workflow：你的账号要有 workflow 保存/激活权限；没有就先用管理员技能。
 
 ## 认证（三选一，没有默认账号）
@@ -347,7 +349,7 @@ node client.mjs run-status <runId>
 `RunRecord` 里重点看：
 
 - `status`：`pending/running/waiting/completed/failed/cancelled`
-- `steps[].status`：`blocked/ready/running/waiting/done/failed`
+- `steps[].status`：`blocked/ready/routing/running/waiting/done/failed`；`routing` 表示规则或 Agent 正在选承办人
 - `steps[].assignedTo`：实际钉给谁
 - `events[]`：`run.created`、`step.waiting`、`step.approved`、`step.done`、`step.refused` 等
 
@@ -391,6 +393,7 @@ node client.mjs temp-clean <workflowId>
 - 先跑 `org-graph` 确认目标角色确实具备所需 Action。用 `canCreateWorkflow` 查询候选角色。
 - 新建草稿需流程对象的 `CREATE` 权限。编辑已有流程时，由 Java 对实际 `workflowId` 裁决 `EDIT`。激活和停用各自调用生命周期管理操作，由 Java 检查 `workflow.lifecycle.change`。
 - **临时流程用完必须 `temp-clean`。** 旧版/非 `caseScoped` 的临时流程激活时会留下 `role × action` 授权，`my-actions` 会一直显示 `allowed`，后续会话会误以为可以直接办理，从而绕过 Case。发现 `allowed` 的来源是 `TMP-` 流程时，先确认它是否还该存在；不该存在就 `temp-clean`。
+- `temp-clean` 不会把“停用失败”当成成功继续删除；流程仍是 `ACTIVE` 时命令返回失败，避免删除仍在授权和运行的临时流程。
 - 激活会给 `role × action` 落授权；临时流程也会出现在 `workflow/query`、`grants` 里，直到停用/删除。
 - `temp-clean` 先失效（回收该版本授权）再删除；已经创建的 Run 模板是冻结的，账本记录不受影响。
 - 这不是“无痕流程”：`Activated` 事件、版本号、Run 记录都会留下。
@@ -516,7 +519,7 @@ node client.mjs case-close <runId>
 6. **产品入口必须鉴权**：产品统一入口是 `/api/praxis/*`，Workbench 会校验平台身份和域；内部
    `:18600` 仅供容器网络和 TriggerScheduler 使用，不得发布到公网。
 7. **目录退化**：`degraded=true` 是“没有账户目录”，不是“角色没人”。
-8. **跨源不能 JOIN**：业务对象与账本必须两步查。
+8. **跨源不能 JOIN**：业务对象与账本必须两步查。管理员把业务库和 Praxis ledger 配成两个只读/可写路由；使用方不重配数据源。
 9. **审批 Action 的 `run_id` 是业务对象 id**：没绑定 `actsOn` 且输入没有 `run_id` 时，字段会被省略，审批动作可能失败。
 10. **驳回也会执行 Action**：业务对象必须能处理 rejected 分支。
 11. **没有原生双人复核**：`twoKeys` 只编译成普通 human 步。
@@ -524,6 +527,7 @@ node client.mjs case-close <runId>
 13. **申请与历史分离**：审批中的目标等级、职务写申请对象；只有最终聘任/任命成功后才新增真实历史记录。不能用“目标历史记录已存在”当作发起前置条件。
 14. **Case 专属 Action 不可直调**：同角色但未被 `assignedTo` 选中的主体，直调 Action 和 `decide` 都应被拒绝；以接口返回和 Run 当前状态为准，不要寻找第二条写入路径。
 15. **创建结果必须绑定业务对象**：创建型 Action 成功后，Run 的 `actsOn` 应指向新对象；若返回 `{"completed":true}` 且没有 `targetClass/run_id`，后续步骤不能假装正常，先报告流程绑定配置错误。
+16. **账本模型由管理员维护**：最新 Praxis 可开放 `workflow_run/workflow_case/assignment_request/step_run/approval_decision/model_decision/context_assembly` 7 个只读视图，但使用方只读 Run、Step 和 Case，不直接写账本表。
 
 ### 10.1 actorPolicy 的办理方式
 
