@@ -1802,7 +1802,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
         [key("local")]: { export: { available: true }, remove: { available: false, unavailable: { reason: "CHANGE required" } } },
       } },
       { status: "ready", value: {
-        export: { available: true },
+        export: { handlerRef: "skills.export" },
         remove: { unavailable: { reason: readOnly } },
       } },
       { status: "ready", value: { remove: { unavailable: { reason: "CHANGE required" } } } },

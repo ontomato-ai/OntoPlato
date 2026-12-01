@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveDefaultSkillsRoot, resolveSkillsRootForLocale } from "../../../content/layout";
+import { workbenchServerResourceRoot } from "../../../content/resources";
 import {
   extractSkillHeading,
   InvalidSkillPackageError,
@@ -74,7 +75,7 @@ describe("skillsRoot resolution", () => {
     fs.mkdirSync(runtimeRoot, { recursive: true });
 
     vi.stubEnv("ONTOMATO_SKILLS_DIR", "");
-    expect(resolveDefaultSkillsRoot(runtimeRoot)).toBe(path.join(runtimeRoot, "skills"));
+    expect(resolveDefaultSkillsRoot(runtimeRoot)).toBe(path.resolve(workbenchServerResourceRoot, "../../../skills"));
 
     const monorepoSkills = path.join(parent, "skills");
     fs.mkdirSync(monorepoSkills, { recursive: true });

@@ -106,20 +106,22 @@ class OssStartupAssemblyTest {
         java.io.File.pathSeparator
             + java.nio.file.Path.of("../../packages/data-engine-core/conf-defaults").toRealPath();
         java.nio.file.Path log = directory.resolve("startup.log");
-    Process child =
-        new ProcessBuilder(
-                java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp",
-                classpath,
-                java.nio.file.Path.of("../../scripts/data-engine/StartupContextProbe.java")
-                    .toRealPath()
-                    .toString(),
-                "io.ontomato.dataengine.service.impl.AnonymousIdentityService",
-                "io.ontomato.dataengine.service.impl.AnonymousDataPermissionLookup")
-            .directory(directory.toFile())
-            .redirectErrorStream(true)
-            .redirectOutput(log.toFile())
-            .start();
+        ProcessBuilder builder =
+                new ProcessBuilder(
+                                java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                                "-cp",
+                                classpath,
+                                java.nio.file.Path.of("../../scripts/data-engine/StartupContextProbe.java")
+                                        .toRealPath()
+                                        .toString(),
+                                "io.ontomato.dataengine.service.impl.AnonymousIdentityService",
+                                "io.ontomato.dataengine.service.impl.AnonymousDataPermissionLookup")
+                        .directory(directory.toFile())
+                        .redirectErrorStream(true)
+                        .redirectOutput(log.toFile());
+        builder.environment()
+                .put("ONTOMATO_SKILLS_DIR", java.nio.file.Path.of("../../../skills").toRealPath().toString());
+        Process child = builder.start();
         try {
             assertTrue(
                     child.waitFor(90, java.util.concurrent.TimeUnit.SECONDS),

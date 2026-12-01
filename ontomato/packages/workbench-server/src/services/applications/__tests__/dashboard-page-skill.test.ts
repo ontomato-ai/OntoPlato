@@ -11,6 +11,6 @@ it("wires the dashboards application to its builtin panel and keeps the headless
     panelId:"builtin-product-dashboards",
     path:"/dashboards",
   })]);
-  const skills=await new SkillScanner(fileURLToPath(new URL("../../../../skills",import.meta.url)),true).scan();
-  expect(skills.find(skill=>skill.id==="dashboard-pages")).toMatchObject({id:"dashboard-pages",isPublic:true});
+  const skills=await new SkillScanner(fileURLToPath(new URL("../../../../../../../skills/en",import.meta.url)),true).scan();
+  expect(skills.find(skill=>skill.id==="ontoplato-dashboard")).toMatchObject({id:"ontoplato-dashboard",isPublic:true});
 });
