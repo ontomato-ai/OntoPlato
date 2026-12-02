@@ -10,7 +10,7 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 - **跳转登录（`redirect`）**：用户点击登录页按钮或从外部门户直达平台入口，跳转到外部认证系统完成登录后回到平台。
 - **目录同步（`directory`）**：定时或由超级管理员手动从外部系统读取组织架构、成员与属性快照，由平台统一预检和对账落地。
 
-身份插件以 **Java JAR** 形式安装在部署目录中，由数据引擎（`datarag`）启动时通过标准 Java SPI 加载，并与数据适配器插件共用一套目录扫描、接口版本校验和独立类加载器机制。
+身份插件以 **Java JAR** 形式安装在部署目录中，由数据引擎（`data-engine`）启动时通过标准 Java SPI 加载，并与数据适配器插件共用一套目录扫描、接口版本校验和独立类加载器机制。
 
 公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 维护官方标准 LDAP 身份插件（`standard-ldap`），同时也作为开发自定义身份插件的参考示例。
 
@@ -24,7 +24,7 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 
 ### 1. 放置插件目录
 
-数据引擎（`datarag`）启动时自动扫描工作目录下的 `identity-plugins/`（对应部署目录的 `backend_data/identity-plugins/`，容器内挂载为 `/deploy/identity-plugins/`）。
+数据引擎（`data-engine`）启动时自动扫描工作目录下的 `identity-plugins/`（对应部署目录的 `backend_data/identity-plugins/`，容器内挂载为 `/deploy/identity-plugins/`）。
 
 **每个插件独占一个子目录，子目录名就是插件 ID**（须符合 `[a-z0-9][a-z0-9-]{1,62}`，即 2～63 位小写字母、数字或连字符，以字母或数字开头）。把插件主 JAR 和它自带的私有第三方依赖 JAR 一起放在这个子目录里：
 
@@ -55,18 +55,18 @@ LDAP_BIND_PASSWORD=change-me
 - 仅安装、替换 JAR 或修改 `backend_data/identity-plugins.yaml` 时，重启数据引擎即可生效：
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
-- **新增或修改 `.env` 中的环境变量（包括凭据）后，必须重建 `datarag` 容器**，使新变量注入容器进程（`docker compose restart` 不会重新读取 `.env`）：
+- **新增或修改 `.env` 中的环境变量（包括凭据）后，必须重建 `data-engine` 容器**，使新变量注入容器进程（`docker compose restart` 不会重新读取 `.env`）：
 
 ```bash
-docker compose up -d --force-recreate datarag
+docker compose up -d --force-recreate data-engine
 ```
 
 ### 3. 核对加载状态
 
-启动完成后，查看 `datarag` 启动日志，或使用 `superAdmin` 登录打开 **超管控制台 → 身份插件**。页面只展示加载状态、JAR 文件名、声明/期望接口版本、生效能力、平台策略、目录同步操作和失败原因；`settings` 中的现场参数与凭据保留在部署目录，页面和报错均不回显凭据。
+启动完成后，查看 `data-engine` 启动日志，或使用 `superAdmin` 登录打开 **超管控制台 → 身份插件**。页面只展示加载状态、JAR 文件名、声明/期望接口版本、生效能力、平台策略、目录同步操作和失败原因；`settings` 中的现场参数与凭据保留在部署目录，页面和报错均不回显凭据。
 
 | 状态 | 含义 |
 | --- | --- |
@@ -467,7 +467,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate datarag`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，到登录页验证实际登录效果。
+3. 把 `standard-ldap/` 放进部署目录的 `backend_data/identity-plugins/`，配好 `backend_data/identity-plugins.yaml` 和 `.env`，执行 `docker compose up -d --force-recreate data-engine`，在启动日志和 **超管控制台 → 身份插件** 确认插件状态为 `READY` 后，到登录页验证实际登录效果。
 
 ---
 
@@ -476,4 +476,4 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
 - **同进程信任边界**：身份插件运行在数据引擎进程内，部署方应仅安装可信产物，不要安装来源不明的 JAR。
 - **内置账号保护**：`superAdmin` 与域内置管理员永远只走本地密码登录，外部插件无法接管。
 - **跳转回调范围**：当前版本仅支持外部 IdP 通过 **GET** 回调到 `/callback`；一次性发起上下文 10 分钟有效、单次消费、重启失效；平台签发的一次性登录票据 300 秒有效、单次消费、重启失效。
-- **无热加载配置**：安装或替换 JAR、修改 `identity-plugins.yaml` 需重启 `datarag`；修改 `.env` 需重建 `datarag` 容器。插件如在运行时自行热读外部业务规则文件，属于插件自身行为。
+- **无热加载配置**：安装或替换 JAR、修改 `identity-plugins.yaml` 需重启 `data-engine`；修改 `.env` 需重建 `data-engine` 容器。插件如在运行时自行热读外部业务规则文件，属于插件自身行为。

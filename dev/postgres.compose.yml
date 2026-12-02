@@ -1,4 +1,4 @@
-# 本机开发用 PostgreSQL。只由产品根 `pnpm dev:up` 的整栈工具以显式 -p/-f 调用；账号密码仅本机示例。
+# Local development PostgreSQL. Invoked via `pnpm dev:up` with explicit -p/-f; credentials are local dev defaults only.
 services:
   gateway:
     environment:
@@ -9,19 +9,20 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
-      POSTGRES_DB: data_agent
-      POSTGRES_USER: ${POSTGRES_USER:-data_agent}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-data_agent}
+      POSTGRES_DB: ${POSTGRES_DB:-ontoplato}
+      POSTGRES_USER: ${POSTGRES_USER:-ontoplato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ontoplato}
+      DATA_ENGINE_DB: ${DATA_ENGINE_DB:-ontoplato_engine}
       TZ: Asia/Shanghai
     volumes:
       - pgdata:/var/lib/postgresql
-      # Reuse the deployment SQL: creates datarag on first initialization of an empty volume.
-      - ../deploy/initdb.sql:/docker-entrypoint-initdb.d/create-databases.sql:ro
+      # Reuse the deployment init script to create DATA_ENGINE_DB on first initialization of an empty volume.
+      - ../deploy/initdb.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
     labels:
       dev.stack.root: "${DEV_STACK_ROOT:?DEV_STACK_ROOT not set}"
       dev.stack.product: "${DEV_STACK_PRODUCT:?DEV_STACK_PRODUCT not set}"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-data_agent} -d data_agent"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER:-ontoplato}" -d "$${POSTGRES_DB:-ontoplato}"']
       interval: 5s
       timeout: 5s
       retries: 10

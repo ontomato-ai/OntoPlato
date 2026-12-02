@@ -1388,7 +1388,7 @@ public final class LegacyTriggerStaging {
         String pg = "jdbc:postgresql://" + env("POSTGRES_HOST", "postgres")
                 + ":" + env("POSTGRES_PORT", "5432") + "/";
         var ds = new DriverManagerDataSource(
-                pg + "data_agent", env("POSTGRES_USER", ""), env("POSTGRES_PASSWORD", ""));
+                pg + env("POSTGRES_DB", "ontoplato"), env("POSTGRES_USER", ""), env("POSTGRES_PASSWORD", ""));
         String explicit = env("DATABASE_URL", env("PG_CONNECTION_STRING", ""));
         if (!explicit.isEmpty()) {
             URI uri = parseWorkbenchUri(explicit);

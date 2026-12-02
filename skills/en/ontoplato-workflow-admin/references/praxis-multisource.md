@@ -35,7 +35,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
     "adapterType": "postgresql",
     "connection": {
       "url": "jdbc:postgresql://127.0.0.1:5432/business?currentSchema=public",
-      "user": "data_agent",
+      "user": "ontoplato",
       "password": "<business-db-password>"
     }
   },
@@ -43,7 +43,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
     "label": "Praxis Ledger (read-only)",
     "adapterType": "postgresql",
     "connection": {
-      "url": "jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>",
+      "url": "jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>",
       "user": "ontopraxis_reader_<domainId>",
       "password": "<reader-password>"
     }

@@ -5,7 +5,7 @@ export const enterpriseProduct = {
   subgraphFence: "data-agent-subgraph",
   analysisMcpServerName: "data-agent-analysis-agents",
   opsMcpServerName: "data-agent-ops-agent",
-  logDirEnvName: "DATA_AGENT_LOG_DIR",
+  logDirEnvName: "ONTOMATO_LOG_DIR",
   logSource: "data-agent",
   appLogSourceType: "data-agent-app",
   logIdPatterns: {
