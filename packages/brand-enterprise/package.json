@@ -4,16 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./scheduled-task-panel-text": "./src/scheduled-task-panel-text.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@ontomato/design-tokens": "workspace:*",
-    "@ontomato/platform-schedules": "workspace:*"
+    "@ontomato/design-tokens": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.19.15",

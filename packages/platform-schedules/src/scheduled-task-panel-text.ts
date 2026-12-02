@@ -4,11 +4,11 @@ import runTextAr from "../resources/schedule-run-lang/ar.json";
 import runTextFr from "../resources/schedule-run-lang/fr.json";
 import runTextDe from "../resources/schedule-run-lang/de.json";
 import runTextIt from "../resources/schedule-run-lang/it.json";
-import { scheduledTaskPanelTextZhCn } from "@ontomato/platform-schedules/panel-text";
+import { scheduledTaskPanelTextZhCn } from "./panel-text";
 
-export { scheduledTaskPanelMessages } from "@ontomato/platform-schedules/panel-text";
+export { scheduledTaskPanelMessages } from "./panel-text";
 
-// 企业 Node 和浏览器语言包共用。
+// Node and browser locale packs share this text.
 export const scheduledTaskPanelText = {
   "zh-CN": scheduledTaskPanelTextZhCn,
   "zh-TW": {

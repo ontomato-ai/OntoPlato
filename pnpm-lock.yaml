@@ -386,9 +386,6 @@ importers:
       '@ontomato/design-tokens':
         specifier: workspace:*
         version: link:../design-tokens
-      '@ontomato/platform-schedules':
-        specifier: workspace:*
-        version: link:../platform-schedules
     devDependencies:
       '@types/node':
         specifier: 22.19.15
@@ -1096,6 +1093,9 @@ importers:
       '@ontomato/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ontomato/platform-schedules':
+        specifier: workspace:*
+        version: link:../platform-schedules
       '@ontomato/workbench-server':
         specifier: workspace:*
         version: link:../workbench-server
@@ -1127,9 +1127,6 @@ importers:
       '@element-plus/icons-vue':
         specifier: 2.3.2
         version: 2.3.2(vue@3.5.30(typescript@5.9.3))
-      '@enterprise/brand-enterprise':
-        specifier: workspace:*
-        version: link:../brand-enterprise
       '@ontomato/agent-shell-ui':
         specifier: workspace:*
         version: link:../agent-shell-ui
@@ -1185,6 +1182,9 @@ importers:
         specifier: 3.25.76
         version: 3.25.76
     devDependencies:
+      '@enterprise/brand-enterprise':
+        specifier: workspace:*
+        version: link:../brand-enterprise
       '@ontomato/platform-web':
         specifier: workspace:*
         version: link:../platform-web

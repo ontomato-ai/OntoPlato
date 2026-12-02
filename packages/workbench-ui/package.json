@@ -29,7 +29,6 @@
   "dependencies": {
     "@antv/g6": "5.1.0",
     "@element-plus/icons-vue": "2.3.2",
-    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/agent-shell-ui": "workspace:*",
     "@ontomato/platform-auth": "workspace:*",
     "@ontomato/contracts": "workspace:*",
@@ -50,6 +49,7 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/platform-web": "workspace:*",
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.5.1",

@@ -1,4 +1,4 @@
-import { scheduledTaskPanelMessages, scheduledTaskPanelText } from "@enterprise/brand-enterprise/scheduled-task-panel-text";
+import { scheduledTaskPanelMessages, scheduledTaskPanelText } from "@ontomato/platform-schedules/scheduled-task-panel-text";
 import { configureI18n, type Locale, type LocalePack } from "@ontomato/workbench-server/i18n/index";
 import { zhCN, zhCNLocaleMeta } from "./locales/zh-CN";
 import { en, enLocaleMeta } from "@ontomato/workbench-server/i18n/locales/en";
