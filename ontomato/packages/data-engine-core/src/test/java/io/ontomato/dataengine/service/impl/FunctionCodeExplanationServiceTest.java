@@ -129,9 +129,9 @@ class FunctionCodeExplanationServiceTest {
         isNull(), isNull(), eq(true)))
         .thenReturn(columns("avg"));
 
-    var rawColumns = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
+    var speculative = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
         owner.domainId(), "corr-unset", "en");
-    assertEquals(1, rawColumns.size());
+    assertEquals(1, speculative.outputColumns().size());
     verify(runtime).chat(eq(owner.domainId()), eq("corr-unset"), anyString(), anyString(),
         isNull(), isNull(), eq(true));
   }
@@ -147,9 +147,9 @@ class FunctionCodeExplanationServiceTest {
         eq("deepseek-flash"), isNull()))
         .thenReturn(columns("avg"));
 
-    var rawColumns = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
+    var speculative = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
         owner.domainId(), "corr-explicit-default", "en");
-    assertEquals(1, rawColumns.size());
+    assertEquals(1, speculative.outputColumns().size());
     verify(runtime).chat(eq(owner.domainId()), eq("corr-explicit-default"), anyString(), anyString(),
         eq("deepseek-flash"), isNull());
   }
@@ -165,7 +165,7 @@ class FunctionCodeExplanationServiceTest {
         eq("deepseek-flash"), eq("low")))
         .thenReturn(columns("avg"));
 
-    var rawColumns = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
+    var speculative = explanations.explainOneShotFiles(bundle, JSONObject.of("avg", "Mean salary"),
         owner.domainId(), "corr-1", "en");
     var prompt = ArgumentCaptor.forClass(String.class);
     verify(runtime).chat(eq(owner.domainId()), eq("corr-1"), anyString(), prompt.capture(),
@@ -175,11 +175,11 @@ class FunctionCodeExplanationServiceTest {
     assertEquals(JSONArray.of("avg"), payload.getJSONArray("expectedColumnKeys"));
 
     var executed = new ExecutedQuery(dsl(), QuerySourceAnalysis.fromDsl(dsl(), SCHEMA));
-    var graph = explanations.reconcileOneShotColumns(rawColumns, List.of(executed), Set.of("avg"),
+    var graph = explanations.reconcileOneShotColumns(speculative, List.of(executed), Set.of("avg"),
         JSONObject.of("avg", "Mean salary"), SCHEMA);
     assertNotNull(graph);
     assertEquals(List.of("avg"), QuerySourceAnalysis.outputKeys(graph));
-    assertNull(explanations.reconcileOneShotColumns(rawColumns, List.of(executed), Set.of("dynamic_col"),
+    assertNull(explanations.reconcileOneShotColumns(speculative, List.of(executed), Set.of("dynamic_col"),
         null, SCHEMA));
   }
 
@@ -308,6 +308,127 @@ class FunctionCodeExplanationServiceTest {
             JSONObject.of("id", "e2", "kind", "dependency", "source", "a:Employee.missing", "target", "o:avg", "role", "value")));
     assertThrows(IllegalArgumentException.class, () -> explanations.acceptVerifiedReadSourceAnalysis(
         FILES, List.of(), unknownFieldGraph, JSONObject.of("avg", "Average Salary"), owner, "en"));
+  }
+
+  @Test
+  void oneShotAcceptsOptionalJoinsAndDropsInvalidJoinWithoutFailing() throws Exception {
+    List<Map<String, Object>> multiSchema = List.of(
+        Map.of("className", "Employee", "showName", "员工", "attrs", List.of(
+            Map.of("name", "dept_id", "showName", "部门ID", "enable", true),
+            Map.of("name", "salary", "showName", "薪资", "enable", true))),
+        Map.of("className", "Department", "showName", "部门", "attrs", List.of(
+            Map.of("name", "id", "showName", "部门编号", "enable", true),
+            Map.of("name", "name", "showName", "名称", "enable", true))));
+    when(schemas.query(owner.domainId())).thenReturn(Map.of(
+        "classDef", multiSchema,
+        "relationship_rule", Map.of()));
+    JSONObject dsl1 = JSONObject.parseObject("""
+        {"problem":"Employees","answer":{"steps":[
+          {"graph":{"patterns":[{"objects":[{"idx":0,"variable":"e","class":"Employee"}]}]},
+           "output":{"to_user":true,"fields":[
+             {"variable":"e","field":"dept_id","as":"dept_id"},
+             {"variable":"e","field":"salary","as":"salary"}]}}
+        ]}}
+        """);
+    JSONObject dsl2 = JSONObject.parseObject("""
+        {"problem":"Departments","answer":{"steps":[
+          {"graph":{"patterns":[{"objects":[{"idx":0,"variable":"d","class":"Department"}]}]},
+           "output":{"to_user":true,"fields":[
+             {"variable":"d","field":"id","as":"id"},
+             {"variable":"d","field":"name","as":"name"}]}}
+        ]}}
+        """);
+    var q1 = new ExecutedQuery(dsl1, QuerySourceAnalysis.fromDsl(dsl1, multiSchema));
+    var q2 = new ExecutedQuery(dsl2, QuerySourceAnalysis.fromDsl(dsl2, multiSchema));
+    var modelResp = JSONObject.of(
+        "outputColumns", JSONArray.of(
+            column("avg", "salary"),
+            JSONObject.of("key", "dept_name", "transform", "Department name",
+                "sources", JSONArray.of(JSONObject.of("className", "Department", "attrName", "name", "use", "group")))),
+        "joins", JSONArray.of(
+            JSONObject.of(
+                "left", JSONObject.of("queryIndex", 0, "className", "Employee", "attrName", "dept_id"),
+                "right", JSONObject.of("queryIndex", 1, "className", "Department", "attrName", "id")),
+            JSONObject.of(
+                "left", JSONObject.of("queryIndex", 0, "className", "Employee", "attrName", "unknown_attr"),
+                "right", JSONObject.of("queryIndex", 1, "className", "Department", "attrName", "id"))));
+    when(runtime.chat(eq(owner.domainId()), eq("corr-joins"), anyString(), anyString(), isNull(), isNull(), eq(true)))
+        .thenReturn(modelResp.toJSONString());
+
+    var graph = explanations.explainOneShotColumns(FILES, List.of(q1, q2), Set.of("avg", "dept_name"),
+        null, owner.domainId(), "corr-joins", "en");
+    assertEquals(List.of("avg", "dept_name"), QuerySourceAnalysis.outputKeys(graph));
+    var joinEdges = graph.getJSONArray("edges").stream().map(JSONObject::from)
+        .filter(e -> "join".equals(e.getString("kind"))).toList();
+    assertEquals(1, joinEdges.size());
+    assertEquals("部门ID = 部门编号", joinEdges.get(0).getString("label"));
+  }
+
+  @Test
+  void savedFunctionSkipsUnparseableStaticJsonFilesAndMergesValidDslRelationsWithJoins() throws Exception {
+    when(languages.get("en", "lang")).thenReturn("English");
+    List<Map<String, Object>> multiSchema = List.of(
+        Map.of("className", "Employee", "showName", "员工", "attrs", List.of(
+            Map.of("name", "id", "showName", "工号", "enable", true),
+            Map.of("name", "salary", "showName", "薪资", "enable", true))),
+        Map.of("className", "Department", "showName", "部门", "attrs", List.of(
+            Map.of("name", "id", "showName", "部门ID", "enable", true))),
+        Map.of("className", "Budget", "showName", "预算", "attrs", List.of(
+            Map.of("name", "dept_id", "showName", "部门编号", "enable", true),
+            Map.of("name", "amount", "showName", "预算金额", "enable", true))));
+    when(schemas.query(owner.domainId())).thenReturn(Map.of(
+        "classDef", multiSchema,
+        "relationship_rule", Map.of("works_in", Map.of("fromclass", "Employee", "toclass", "Department", "desc", "任职于"))));
+
+    JSONObject validDsl = JSONObject.parseObject("""
+        {"problem":"EmpDept","answer":{"steps":[
+          {"graph":{"patterns":[{"objects":[
+             {"idx":0,"variable":"e","class":"Employee"},
+             {"idx":1,"variable":"d","class":"Department"}],
+             "relationship":[{"from":0,"to":1,"type":["works_in"]}]}]},
+           "output":{"to_user":true,"fields":[
+             {"variable":"e","field":"salary","as":"salary"},
+             {"variable":"d","field":"id","as":"dept_id"}]}}
+        ]}}
+        """);
+    var bundle = List.of(
+        new FunctionFile("main.py", "# ontomato-python:2\nprint('{\"answer\":[]}')\n"),
+        new FunctionFile("queries/emp.json", validDsl.toJSONString()),
+        // Parameterized/templated JSON that QuerySourceAnalysis.fromDsl cannot parse must be skipped silently.
+        new FunctionFile("queries/templated.json", "{\"answer\":{\"steps\":[{\"graph\":\"{{placeholder}}\"}]}}"));
+    var modelResp = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of("id", "s1", "file", "main.py",
+            "kind", "COMPUTE", "title", "Compute", "narrative", "Compute",
+            "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", new JSONArray(),
+        "negativeEffect", "",
+        "outputColumns", JSONArray.of(
+            column("avg", "salary"),
+            JSONObject.of("key", "budget", "transform", "Budget",
+                "sources", JSONArray.of(JSONObject.of("className", "Budget", "attrName", "amount", "use", "detail")))),
+        "joins", JSONArray.of(JSONObject.of(
+            "left", JSONObject.of("className", "Department", "attrName", "id"),
+            "right", JSONObject.of("className", "Budget", "attrName", "dept_id"))));
+    when(runtime.chat(eq(owner.domainId()), anyString(), anyString(), anyString(), isNull(), isNull()))
+        .thenReturn(modelResp.toJSONString());
+
+    var function = new Function();
+    function.setOperation(Function.OPERATION_READ);
+    function.setDomainId(owner.domainId());
+    function.setFiles(bundle);
+    function.setParameters(List.of());
+
+    var explained = explanations.explainFunction(function, "en");
+    var graph = explained.sourceAnalysis();
+    assertEquals(List.of("avg", "budget"), QuerySourceAnalysis.outputKeys(graph));
+    var relationEdges = graph.getJSONArray("edges").stream().map(JSONObject::from)
+        .filter(e -> "relation".equals(e.getString("kind"))).toList();
+    assertEquals(1, relationEdges.size());
+    assertEquals("任职于", relationEdges.get(0).getString("label"));
+    var joinEdges = graph.getJSONArray("edges").stream().map(JSONObject::from)
+        .filter(e -> "join".equals(e.getString("kind"))).toList();
+    assertEquals(1, joinEdges.size());
+    assertEquals("部门ID = 部门编号", joinEdges.get(0).getString("label"));
   }
 
   private static String columns(String key) {

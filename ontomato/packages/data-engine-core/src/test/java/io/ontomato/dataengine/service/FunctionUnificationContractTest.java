@@ -328,15 +328,16 @@ class FunctionUnificationContractTest {
 
     var rawColumns = JSONArray.of(JSONObject.of("key", "avg_salary", "transform", "Average salary",
         "sources", JSONArray.of(JSONObject.of("className", "Employee", "attrName", "salary", "use", "aggregate"))));
+    var speculative = new FunctionCodeExplanationService.OneShotExplanation(rawColumns, null);
     var graph = FunctionPackage.toSourceAnalysis(rawColumns, null, classDefs());
     when(explainer.explainOneShotFiles(eq(files), isNull(), eq(DOMAIN), anyString(), eq("en")))
         .thenAnswer(call -> {
           bothStarted.countDown();
           assertTrue(bothStarted.await(5, java.util.concurrent.TimeUnit.SECONDS),
               "File explanation and Python execution must run concurrently");
-          return rawColumns;
+          return speculative;
         });
-    when(explainer.reconcileOneShotColumns(eq(rawColumns), argThat(q -> q.size() == 1),
+    when(explainer.reconcileOneShotColumns(eq(speculative), argThat(q -> q.size() == 1),
         eq(Set.of("avg_salary")), isNull(), anyList())).thenReturn(graph);
 
     var permission = new UserDataPermission();

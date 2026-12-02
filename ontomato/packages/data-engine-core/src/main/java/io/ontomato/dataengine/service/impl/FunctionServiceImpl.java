@@ -19,6 +19,7 @@ import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.QuerySourceAnalysis;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
@@ -178,7 +179,8 @@ public class FunctionServiceImpl implements FunctionService {
         FunctionForm.requireValidParametersForOperation(function, "");
         if (functionDao.queryByIds(java.util.Set.of(function.getId())).containsKey(function.getId()))
             throw new IllegalArgumentException("Function ID is already in use");
-        FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(function.getDomainId()), lang);
+        Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(function.getDomainId());
+        FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(rule), QuerySourceAnalysis.relationships(rule), lang);
         return functionDao.save(function, lang);
     }
 
@@ -221,9 +223,11 @@ public class FunctionServiceImpl implements FunctionService {
                 FunctionDefinitionWriter.applyReadSourceAnalysis(function, graph);
             }
         } else if (read && FunctionPackage.isPureDsl(files, function.getParameters())) {
-            List<Map<String, Object>> classDefs = domainClassDefs(function.getDomainId());
+            Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(function.getDomainId());
+            List<Map<String, Object>> classDefs = domainClassDefs(rule);
             try {
-                var det = FunctionPackage.buildPureDslExplanation(files, requestedLabels, classDefs, lang);
+                var det = FunctionPackage.buildPureDslExplanation(files, requestedLabels, classDefs,
+                        QuerySourceAnalysis.relationships(rule), lang);
                 function.setCodeSegments(det.codeSegments());
                 function.setBusinessMeaning(det.businessMeaning());
                 function.setCodeHash(det.codeHash());
@@ -256,9 +260,14 @@ public class FunctionServiceImpl implements FunctionService {
     }
 
     @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> domainClassDefs(Map<String, Object> rule) {
+        return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+    }
+
+    @SuppressWarnings("unchecked")
     private List<Map<String, Object>> domainClassDefs(String domainId) {
         Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(domainId);
-        return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+        return domainClassDefs(rule);
     }
 
 

@@ -825,7 +825,7 @@ public class LiveInstanceGraph {
     private List<JSONObject> runDsl(Reader reader, JSONObject dsl) throws Exception {
         var definitions = (List<Map<String, Object>>) reader.schema.get("classDef");
         QueryPermissions.restrictRelations(dsl, reader.schema, reader.permission);
-        JSONObject analysis = QuerySourceAnalysis.fromDsl(dsl, definitions);
+        JSONObject analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, QuerySourceAnalysis.relationships(reader.schema));
         QueryPermissions.authorizeInputs(analysis, reader.permission, definitions);
         JSONObject restricted = (JSONObject) DslPermissionUtil.addRowPermission(
                 JSONArray.of(dsl).toJSONString(), definitions, reader.permission)[0];

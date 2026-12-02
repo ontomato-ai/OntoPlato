@@ -25,6 +25,11 @@ public final class FunctionCodeExplanationValidator {
 
   public static Accepted validate(String operation, List<FunctionFile> files, JSONObject result,
       JSONObject columnLabels, List<Map<String, Object>> classDefs) {
+    return validate(operation, files, result, columnLabels, classDefs, List.of());
+  }
+
+  public static Accepted validate(String operation, List<FunctionFile> files, JSONObject result,
+      JSONObject columnLabels, List<Map<String, Object>> classDefs, List<JSONObject> staticDslGraphs) {
     requireOperation(operation);
     if (result == null) throw new IllegalArgumentException("Expected a function explanation object");
     JSONObject graph;
@@ -32,7 +37,9 @@ public final class FunctionCodeExplanationValidator {
       var columns = result.get("outputColumns");
       boolean read = Function.OPERATION_READ.equals(operation);
       var output = columns == null && !read ? new JSONArray() : array(columns, "outputColumns");
-      graph = output.isEmpty() && !read ? null : sourceAnalysis(output, columnLabels, classDefs);
+      var options = new FunctionPackage.SourceGraphOptions(
+          staticDslGraphs == null ? List.of() : staticDslGraphs, false, false);
+      graph = output.isEmpty() && !read ? null : sourceAnalysis(output, result.get("joins"), options, columnLabels, classDefs);
     } catch (IllegalArgumentException invalid) {
       throw new OwnerRefusal("FUNCTION_EXPLANATION_SOURCE_INVALID", invalid.getMessage());
     }
@@ -61,6 +68,11 @@ public final class FunctionCodeExplanationValidator {
   }
 
   static JSONObject sourceAnalysis(JSONArray output, JSONObject labels, List<Map<String, Object>> classDefs) {
+    return sourceAnalysis(output, null, FunctionPackage.SourceGraphOptions.EMPTY, labels, classDefs);
+  }
+
+  static JSONObject sourceAnalysis(JSONArray output, Object rawJoins, FunctionPackage.SourceGraphOptions options,
+      JSONObject labels, List<Map<String, Object>> classDefs) {
     for (int i = 0; i < output.size(); i++) {
       String path = "outputColumns[" + i + "]";
       var column = object(output.get(i), path);
@@ -74,7 +86,7 @@ public final class FunctionCodeExplanationValidator {
           text(source.get(field), sourcePath + "." + field);
       }
     }
-    return FunctionPackage.toSourceAnalysis(output, labels, classDefs);
+    return FunctionPackage.toSourceAnalysis(output, rawJoins, options, labels, classDefs);
   }
 
   public static boolean ready(Function function) {

@@ -232,8 +232,9 @@ public class OntologyQueryService {
     String purpose = grant == null ? null : grant.getString("purpose");
     boolean internal = "user-read".equals(purpose) || "action-execution".equals(purpose) || "sandbox-write".equals(purpose);
     if (access.target().mode() == ExecutionTarget.Mode.SANDBOX) {
+      var rule = rule(access);
       var definitions = classes(access);
-      var analysis = QuerySourceAnalysis.fromDsl(query, definitions);
+      var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
       QueryPermissions.authorizeInputs(analysis, access.permission(), definitions);
       if (predicate != null) query.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")
           .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)

@@ -73,6 +73,10 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     List<Map<String, Object>> classes() {
       return classDefs(structure);
     }
+
+    Map<String, ?> relationships() {
+      return QuerySourceAnalysis.relationships(structure);
+    }
   }
 
   private ExplanationContext context(String domainId) {
@@ -104,7 +108,7 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     FunctionCodeExplanationValidator.requireOperation(operation);
     var canonical = FunctionPackage.accept(files, parameters, lang);
     if (Function.OPERATION_READ.equals(operation) && FunctionPackage.isPureDsl(canonical, parameters)) {
-      var result = FunctionPackage.buildPureDslExplanation(canonical, labels, context.classes(), lang);
+      var result = FunctionPackage.buildPureDslExplanation(canonical, labels, context.classes(), context.relationships(), lang);
       FunctionPackage.validateSourcesExistInSchema(result.sourceAnalysis(), context.classes());
       return new ExplainedFunction(null, result.codeSegments(), result.businessMeaning(),
           result.sourceAnalysis(), result.codeHash(), result.explanationVersion());
@@ -116,8 +120,11 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     try {
       JSONObject parsed = chatJsonForExplain(context.domainId(), UUID.randomUUID().toString(),
           system, input, false);
+      var staticDslGraphs = Function.OPERATION_READ.equals(operation)
+          ? extractStaticDslGraphs(canonical, context.classes(), context.relationships())
+          : List.<JSONObject>of();
       var accepted = FunctionCodeExplanationValidator.validate(operation, canonical, parsed,
-          labels, context.classes());
+          labels, context.classes(), staticDslGraphs);
       return new ExplainedFunction(null, accepted.codeSegments(), accepted.businessMeaning(), accepted.sourceAnalysis(),
           FunctionPackage.hash(canonical), Function.EXPLANATION_VERSION);
     } catch (OwnerRefusal refusal) {
@@ -287,17 +294,19 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     throw lastError;
   }
 
-  private JSONArray chatOneShotColumns(String domainId, String correlationId, String system, String input)
+  private OneShotExplanation chatOneShotExplanation(String domainId, String correlationId, String system, String input)
       throws Exception {
     IllegalArgumentException lastError = null;
     for (int attempt = 1; attempt <= MAX_MALFORMED_JSON_ATTEMPTS; attempt++) {
       String content = chatForExplain(domainId, correlationId, system, input, true);
       try {
         var output = parseModelOutput(content);
-        if (!output.keySet().equals(Set.of("outputColumns"))
+        if (!output.containsKey("outputColumns")
+            || !Set.of("outputColumns", "joins").containsAll(output.keySet())
             || !(output.get("outputColumns") instanceof JSONArray columns))
-          throw new IllegalArgumentException("Expected a JSON object containing only an outputColumns array");
-        return columns;
+          throw new IllegalArgumentException(
+              "Expected a JSON object containing outputColumns array and optional joins array");
+        return new OneShotExplanation(columns, output.get("joins"));
       } catch (IllegalArgumentException malformed) {
         lastError = malformed;
         if (attempt < MAX_MALFORMED_JSON_ATTEMPTS) {
@@ -309,10 +318,32 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     throw lastError;
   }
 
+  private static List<JSONObject> extractStaticDslGraphs(List<FunctionFile> files,
+      List<Map<String, Object>> classDefs, Map<String, ?> relationships) {
+    var graphs = new java.util.ArrayList<JSONObject>();
+    if (files == null || classDefs == null || classDefs.isEmpty()) return graphs;
+    for (var file : files) {
+      if (file == null || file.getPath() == null || file.getContent() == null) continue;
+      if (!file.getPath().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
+      try {
+        JSONObject parsed = JSON.parseObject(file.getContent());
+        if (parsed != null && parsed.getJSONObject("answer") != null
+            && parsed.getJSONObject("answer").getJSONArray("steps") != null) {
+          graphs.add(QuerySourceAnalysis.fromDsl(parsed, classDefs, relationships));
+        }
+      } catch (RuntimeException ignored) {
+        // Non-DSL or templated JSON files are skipped without failing explanation.
+      }
+    }
+    return graphs;
+  }
+
   @Override
-  public JSONArray explainOneShotFiles(List<FunctionFile> files, JSONObject columnLabels,
+  public OneShotExplanation explainOneShotFiles(List<FunctionFile> files, JSONObject columnLabels,
       String domainId, String correlationId, String lang) throws Exception {
-    var allDefs = context(domainId).classes();
+    var ctx = context(domainId);
+    var allDefs = ctx.classes();
+    var relationships = ctx.relationships();
     var referencedClasses = new HashSet<String>();
     var staticQueries = new JSONArray();
     if (files != null) {
@@ -323,7 +354,7 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
             JSONObject parsed = JSON.parseObject(file.getContent());
             if (parsed != null && parsed.getJSONObject("answer") != null
                 && parsed.getJSONObject("answer").getJSONArray("steps") != null) {
-              JSONObject graph = QuerySourceAnalysis.fromDsl(parsed, allDefs);
+              JSONObject graph = QuerySourceAnalysis.fromDsl(parsed, allDefs, relationships);
               var cols = new JSONArray();
               QueryPermissions.sources(graph).forEach((key, sources) -> {
                 var lineage = new JSONArray();
@@ -363,21 +394,27 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
       payload.put("expectedColumnKeys", new LinkedHashSet<>(columnLabels.keySet()));
     }
     String system = OntologyGenerationPrompts.oneShotFilesColumnExplanation(lang);
-    return chatOneShotColumns(domainId, correlationId, system, AgentJson.json(payload));
+    return chatOneShotExplanation(domainId, correlationId, system, AgentJson.json(payload));
   }
 
   @Override
-  public JSONObject reconcileOneShotColumns(JSONArray outputColumns, List<ExecutedQuery> executedQueries,
+  public JSONObject reconcileOneShotColumns(OneShotExplanation speculative, List<ExecutedQuery> executedQueries,
       Set<String> returnedKeys, JSONObject columnLabels, List<Map<String, Object>> classDefs) {
-    if (outputColumns == null) return null;
+    if (speculative == null || speculative.outputColumns() == null) return null;
+    JSONArray outputColumns = speculative.outputColumns();
     Set<String> expected = returnedKeys.isEmpty() && columnLabels != null
         ? new LinkedHashSet<>(columnLabels.keySet()) : new LinkedHashSet<>(returnedKeys);
     var summary = summarizeExecutedQueries(executedQueries);
     List<Map<String, Object>> definitions = classDefs == null ? List.of()
         : (summary.classNames().isEmpty() ? classDefs
             : classDefs.stream().filter(def -> summary.classNames().contains(def.get("className"))).toList());
+    List<JSONObject> dslGraphs = executedQueries == null ? List.of()
+        : executedQueries.stream().map(ExecutedQuery::sourceAnalysis).toList();
     try {
-      var graph = FunctionCodeExplanationValidator.sourceAnalysis(outputColumns, columnLabels, definitions);
+      // Speculative path never saw executedQueries indices, so ignore any model-supplied queryIndex.
+      var options = new FunctionPackage.SourceGraphOptions(dslGraphs, true, false);
+      var graph = FunctionCodeExplanationValidator.sourceAnalysis(
+          outputColumns, speculative.joins(), options, columnLabels, definitions);
       for (Object item : outputColumns) {
         var column = JSONObject.from(item);
         for (Object value : column.getJSONArray("sources")) {
@@ -406,8 +443,13 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
     String system = OntologyGenerationPrompts.oneShotColumnExplanation(lang);
     String input = AgentJson.json(JSONObject.of("files", files, "executedQueries", summary.queries(),
         "returnedKeys", expected, "classDef", definitions));
-    JSONArray columns = chatOneShotColumns(domainId, correlationId, system, input);
-    var graph = FunctionCodeExplanationValidator.sourceAnalysis(columns, columnLabels, definitions);
+    OneShotExplanation explanation = chatOneShotExplanation(domainId, correlationId, system, input);
+    JSONArray columns = explanation.outputColumns();
+    List<JSONObject> dslGraphs = executedQueries == null ? List.of()
+        : executedQueries.stream().map(ExecutedQuery::sourceAnalysis).toList();
+    var options = new FunctionPackage.SourceGraphOptions(dslGraphs, true, true);
+    var graph = FunctionCodeExplanationValidator.sourceAnalysis(
+        columns, explanation.joins(), options, columnLabels, definitions);
     for (Object item : columns) {
       var column = JSONObject.from(item);
       for (Object value : column.getJSONArray("sources")) {

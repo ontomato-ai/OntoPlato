@@ -22,6 +22,7 @@ import io.ontomato.dataengine.service.WorkflowPendingQuery;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.QuerySourceAnalysis;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 
 import com.alibaba.fastjson2.JSON;
@@ -209,7 +210,8 @@ public class MetricViewServiceImpl implements MetricViewService {
       Owner owner = new Owner(subject.identity().userId(), domainId);
       if (FunctionPackage.isPureDsl(function.getFiles(), function.getParameters())) {
         var det = FunctionPackage.buildPureDslExplanation(
-            function.getFiles(), returnDef.getColumnLabels(), classDefs, lang);
+            function.getFiles(), returnDef.getColumnLabels(), classDefs,
+            QuerySourceAnalysis.relationships(jsonRule), lang);
         FunctionDefinitionWriter.applyDeterministicExplanation(function, det);
       } else if (explanationService != null) {
         var explained = explanationRef == null || explanationRef.isBlank()
@@ -496,19 +498,21 @@ public class MetricViewServiceImpl implements MetricViewService {
       return;
     }
     if (kind == WriteKind.DOMAIN_CONFIG) {
-      FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(domain), lang);
+      Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(domain);
+      FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(rule), QuerySourceAnalysis.relationships(rule), lang);
       return;
     }
     if (kind == WriteKind.IMPORT) {
       boolean trustedImport = actor != null && actor.roles() != null && actor.roles().administrator();
+      Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(domain);
       if (trustedImport) {
-        FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(domain), lang);
+        FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(rule), QuerySourceAnalysis.relationships(rule), lang);
       } else {
         FunctionDefinitionWriter.clearExplanation(function);
         List<FunctionFile> files = FunctionPackage.accept(function.getFiles(), function.getParameters(), lang);
         function.setFiles(files);
         if (FunctionPackage.isPureDsl(files, function.getParameters())) {
-          FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(domain), lang);
+          FunctionDefinitionWriter.prepareForPersistence(function, domainClassDefs(rule), QuerySourceAnalysis.relationships(rule), lang);
         }
       }
       if (explanationRequiredForPublish && !FunctionCodeExplanationValidator.ready(function))
@@ -546,7 +550,9 @@ public class MetricViewServiceImpl implements MetricViewService {
       FunctionDefinitionWriter.applyReadSourceAnalysis(function, graph);
     } else if (FunctionPackage.isPureDsl(files, function.getParameters())) {
       try {
-        var det = FunctionPackage.buildPureDslExplanation(files, requestedLabels, domainClassDefs(domain), lang);
+        Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(domain);
+        var det = FunctionPackage.buildPureDslExplanation(files, requestedLabels,
+            domainClassDefs(rule), QuerySourceAnalysis.relationships(rule), lang);
         FunctionDefinitionWriter.applyDeterministicExplanation(function, det);
       } catch (IllegalArgumentException error) {
         throw new OwnerFieldRefusal("METRIC_VIEW_FILES_INVALID", FUNCTION_FILES, "invalid_object", error.getMessage());
@@ -583,9 +589,13 @@ public class MetricViewServiceImpl implements MetricViewService {
   }
 
   @SuppressWarnings("unchecked")
+  private List<Map<String, Object>> domainClassDefs(Map<String, Object> rule) {
+    return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+  }
+
   private List<Map<String, Object>> domainClassDefs(String domain) {
     Map<String, Object> rule = adminService == null ? null : adminService.getJSONRule(domain);
-    return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+    return domainClassDefs(rule);
   }
 
   private static OwnerRefusal refusal(String code, String field, String message) {

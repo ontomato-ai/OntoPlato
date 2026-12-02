@@ -81,7 +81,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 ## 代码解释（`explain`）与查询质检（`quality`）
 
-- **代码解释（`explain`）**：先调用 `source` 列出全部源文件并逐个读取完整源码，再生成面向整个文件包的结构化解释（`segs` 标注每个代码段的文件与行号范围、`operations`、`negativeEffect`，读函数另含 `outputColumns`）。若用户仅要求刷新现有草稿解释，直接运行 `explain` 命令，切勿篡改源码。
+- **代码解释（`explain`）**：先调用 `source` 列出全部源文件并逐个读取完整源码，再生成面向整个文件包的结构化解释（`segs` 标注每个代码段的文件与行号范围、`operations`、`negativeEffect`，读函数另含 `outputColumns`，当 Python 代码将多条查询按字段关联时可附带 `joins`）。若用户仅要求刷新现有草稿解释，直接运行 `explain` 命令，切勿篡改源码。
 - **程序描述（`describe`）**：基于完整源码产出无提示词偏见的程序逻辑说明（`meaning`）与简短摘要（`summary`）。
 - **查询质检（`quality`）**：对照用户原始表述、最终结果与执行证据，严格按任务定义里的评分规则输出 `conclusion`、数值 `score` 与 `fittedQuestion`。
 
@@ -93,7 +93,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 | --- | --- |
 | `action` | `filePaths`、`parameters`（数组）、`classNames`（非空数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`） |
 | `metricview` | `filePaths`、`parameters`、`columnLabels`、`name`、`logic` |
-| `explain` | `segs`、`operations`、`negativeEffect`，以及读函数的 `outputColumns` |
+| `explain` | `segs`、`operations`、`negativeEffect`，读函数的 `outputColumns`（有 Python 查询间关联时可选 `joins`） |
 | `describe` | `meaning`（完整程序逻辑）、`summary` |
 | `quality` | `conclusion`、数值 `score`、`fittedQuestion` |
 

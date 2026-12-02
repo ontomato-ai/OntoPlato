@@ -19,6 +19,7 @@ for (const [name, change] of Object.entries({
   duplicateOutput: (g) => { g.nodes.filter((n) => n.kind === "output")[1].key = "department"; },
   wrongOwner: (g) => { g.edges.find((e) => e.kind === "contains").source = "salary"; },
   reversedHops: (g) => { g.edges.find((e) => e.kind === "relation").hops = { min: 2, max: 1 }; },
+  invalidJoinEndpoint: (g) => { g.edges.push({ id: "bad-join", kind: "join", source: "employees", target: "salary", sourceAttr: "id", targetAttr: "salary", label: "ID = Salary" }); },
   unknownQuery: (g) => { g.nodes[0].queryId = "missing"; },
   cycle: (g) => { g.edges.push({ id: "cycle", kind: "dependency", source: "salary-sum", target: "salary-sum", role: "value", label: "" }); },
 })) {
@@ -50,6 +51,7 @@ public class ContractCheck {
   }
 }`);
   execFileSync("javac", ["-cp", jar, "-d", work,
+    join(root, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/util/JsonSchemaError.java"),
     join(root, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QuerySubgraphContract.java"),
     join(work, "ContractCheck.java")], { stdio: "inherit" });
   execFileSync("java", ["-cp", [work, jar].join(delimiter), "ContractCheck", join(work, "cases.json")], { stdio: "inherit" });

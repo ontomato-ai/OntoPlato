@@ -182,7 +182,11 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                 :key="edge.id"
                 :d="edge.path"
                 class="relation-path"
-                :class="{ active: isEdgeHighlighted(edge), dimmed: isEdgeDimmed(edge) }"
+                :class="{
+                  join: edge.kind === 'join',
+                  active: isEdgeHighlighted(edge),
+                  dimmed: isEdgeDimmed(edge),
+                }"
                 :marker-start="edge.startArrow ? `url(#${markerIdFor(bandIndex, isEdgeHighlighted(edge))})` : undefined"
                 :marker-end="edge.endArrow ? `url(#${markerIdFor(bandIndex, isEdgeHighlighted(edge))})` : undefined"
               />
@@ -192,7 +196,11 @@ function nodeSummaryAria(node: SubgraphClassNode) {
               v-for="edge in band.edges"
               :key="`lbl-${edge.id}`"
               class="relation-pill"
-              :class="{ active: isEdgeHighlighted(edge), dimmed: isEdgeDimmed(edge) }"
+              :class="{
+                join: edge.kind === 'join',
+                active: isEdgeHighlighted(edge),
+                dimmed: isEdgeDimmed(edge),
+              }"
               :style="{ left: `${edge.labelX}px`, top: `${edge.labelY}px` }"
               :title="edge.tooltip"
             >
@@ -233,7 +241,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                     <span class="class-head">
                       <Box :size="13" class="class-icon" aria-hidden="true" />
                       <span class="class-label" :title="node.label">{{ node.label }}</span>
-                      <span v-if="node.showVariable" class="class-var">{{ node.variable }}</span>
+                      <span v-if="node.displayBadge" class="class-var">{{ node.displayBadge }}</span>
                     </span>
                     <span class="class-meta">
                       <template v-if="node.filters.length || node.fields.length">
@@ -446,8 +454,18 @@ function nodeSummaryAria(node: SubgraphClassNode) {
   transition: stroke 140ms ease, opacity 140ms ease, stroke-width 140ms ease;
 }
 
+.relation-path.join {
+  stroke: var(--el-color-warning, #e6a23c);
+  stroke-dasharray: 5 4;
+}
+
 .relation-path.active {
   stroke: var(--el-color-primary);
+  stroke-width: 2;
+}
+
+.relation-path.join.active {
+  stroke: var(--el-color-warning-dark-2, #b88230);
   stroke-width: 2;
 }
 
@@ -472,9 +490,22 @@ function nodeSummaryAria(node: SubgraphClassNode) {
   transition: border-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
+.relation-pill.join {
+  max-width: 210px;
+  border-style: dashed;
+  border-color: var(--el-color-warning-light-5, #f3d19e);
+  background: var(--el-color-warning-light-9, #fdf6ec);
+  color: var(--el-color-warning-dark-2, #b88230);
+}
+
 .relation-pill.active {
   border-color: var(--el-color-primary-light-5);
   color: var(--el-color-primary);
+}
+
+.relation-pill.join.active {
+  border-color: var(--el-color-warning, #e6a23c);
+  color: var(--el-color-warning-dark-2, #b88230);
 }
 
 .relation-pill.dimmed {

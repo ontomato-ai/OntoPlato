@@ -70,6 +70,8 @@ public final class QuerySubgraphContract {
         if (hops.getInteger("max") != null && hops.getIntValue("max") < hops.getIntValue("min"))
           issues.add("Invalid hop range: " + id);
       }
+      if (kind.equals("join") && !(fk.equals("class") && tk.equals("class")))
+        issues.add("Invalid join link: " + id);
       if (kind.equals("dependency") &&
           (!(fk.equals("field") || fk.equals("operation")) || !(tk.equals("operation") || tk.equals("output")) ||
             (tk.equals("output") && !"value".equals(edge.getString("role")))))
