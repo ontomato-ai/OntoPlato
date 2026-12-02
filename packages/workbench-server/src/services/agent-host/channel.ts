@@ -107,6 +107,7 @@ export const agentChannelService = {
     // Legacy "observe" provider compatibility layer for `/api/observe/agent/*` and pre-migration ops_sessions.
     if (provider === "observe") {
       if (body.agent.agentId !== DIAGNOSIS_AGENT_ID) throw new HttpError(404, "Agent not found", "NOT_FOUND");
+      const boundExecutionActor = body.authority.executionKind === "preview" ? body.executionActor : undefined;
       if (skipUseCheck) {
         logger.info("Delegated observe agent admitted via target-list grant", {
           domainId: owner.domainId,
@@ -114,11 +115,15 @@ export const agentChannelService = {
           parent: body.requestedBy,
           target: body.agent,
         });
+        await createDiagnosis(body.sessionId, owner, credentials, null, true, { skipUseCheck: true });
+        // A preview's diagnosis run keeps the account the runtime binds it to; a live one runs as its initiator, as before.
+        prepared = await prepareDiagnosis(body.sessionId, body.runId, body.input, owner, credentials, visibilityReader(body), body.authority,
+          boundExecutionActor, { skipUseCheck: true });
+      } else {
+        await createDiagnosis(body.sessionId, owner, credentials, null, true);
+        prepared = await prepareDiagnosis(body.sessionId, body.runId, body.input, owner, credentials, visibilityReader(body), body.authority,
+          boundExecutionActor);
       }
-      await createDiagnosis(body.sessionId, owner, credentials, null, true, { skipUseCheck });
-      // A preview's diagnosis run keeps the account the runtime binds it to; a live one runs as its initiator, as before.
-      prepared = await prepareDiagnosis(body.sessionId, body.runId, body.input, owner, credentials, visibilityReader(body), body.authority,
-        body.authority.executionKind === "preview" ? body.executionActor : undefined, { skipUseCheck });
     } else {
       prepared = await assistantService.prepare(body,owner,credentials);
     }

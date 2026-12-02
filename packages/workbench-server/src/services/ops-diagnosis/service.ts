@@ -37,7 +37,7 @@ export async function requireDiagnosisAgent(
 ) {
   const agent = await assistantStore.opsDiagnosis(owner.domainId);
   if (!agent) throw new HttpError(404, "Operations diagnosis unavailable", "NOT_FOUND");
-  if (!agent.enabled) throw new HttpError(409, "Agent disabled", "AGENT_DISABLED");
+  if (agent.enabled === false) throw new HttpError(409, "Agent disabled", "AGENT_DISABLED");
   if (!options?.skipUseCheck) await requireAgent(agent, "USE", credentials);
 }
 
