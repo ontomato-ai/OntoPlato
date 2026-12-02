@@ -286,7 +286,7 @@ describe("企业本体服务页的登录分流", () => {
     await settle();
 
     const row = [...document.querySelectorAll<HTMLButtonElement>(".app-panel-pages .page-row")]
-      .find((entry) => entry.textContent?.includes("成员"))!;
+      .find((entry) => entry.textContent?.includes("Members"))!;
     await vi.waitFor(() => {
       expect(row.querySelector(".sdk-object-count")?.textContent?.trim()).toBe("7");
     });
@@ -347,7 +347,7 @@ describe("企业本体服务的一条侧栏", () => {
     await settle();
     // A pinned external application opens through its signed catalog entry.
     const governance = [...document.querySelectorAll<HTMLElement>(".rail-row")].find(
-      (row) => row.getAttribute("title") === "数据治理平台",
+      (row) => row.getAttribute("title") === "Data Governance Platform",
     )!;
     expect(governance).toBeDefined();
     governance.click();
@@ -368,7 +368,7 @@ describe("企业本体服务的一条侧栏", () => {
     expect(document.querySelector(".account-name")?.textContent).toBe("Alice");
     document.querySelector<HTMLButtonElement>(".account-trigger")!.click();
     await settle();
-    expect(localStorage.getItem("app-locale")).toBe("zh-CN");
+    expect(localStorage.getItem("app-locale")).toBe("en");
   });
 
   it("ontology-modeling 打开旧的可视化建模地址：落到面板，选中的类带进它的状态", async () => {
@@ -417,11 +417,10 @@ describe("只有 system-config 的账号", () => {
     start("/wenshu/ontology-manager/#/settings/model-config/usage");
     await settle();
     // 本体建模模型已收拢至系统设置的模型用途页，本体管理器不再对仅持 system-config 的账号出现。
-    for (const name of ["系统设置", "智能体平台"]) expect(railRow(name), name).toBeDefined();
-    for (const name of ["本体管理器", "知识治理"]) expect(railRow(name), name).toBeUndefined();
+    for (const name of ["System settings", "Agent platform"]) expect(railRow(name), name).toBeDefined();
+    for (const name of ["Ontology manager", "Knowledge governance"]) expect(railRow(name), name).toBeUndefined();
 
-    // 智能体平台：对话是本域每个成员都能进的入口，落点仍是对话；无智能体设置权时栏底部设置通向系统设置的模型用途页。
-    await enter("智能体平台");
+    await enter("Agent platform");
     expect(window.location.hash.split("?")[0]).toBe("#/agents/chat");
     document.querySelector<HTMLButtonElement>(".shell-nav-body .nav-foot .nav-item")!.click();
     await settle();

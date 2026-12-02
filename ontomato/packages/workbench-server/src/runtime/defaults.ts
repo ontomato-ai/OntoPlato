@@ -1,10 +1,10 @@
 import type { Locale } from "../i18n/index";
 
-/** Each edition's historical runtime defaults, installed by the app before startup; the shared package embeds neither edition's values. */
+/** Each edition's local runtime defaults, installed by the app before startup; the shared package embeds neither edition's values. */
 export interface RuntimeDefaults {
   postgresFallback: string;
-  /** Historical fallback when the request gives no explicit locale: enterprise zh-CN, OSS en. */
-  requestLocaleFallback: Locale;
+  /** Optional legacy fallback for core workbench builds; platform builds follow APP_DEFAULT_LOCALE via i18n. */
+  requestLocaleFallback?: Locale;
 }
 
 

@@ -1,8 +1,9 @@
 import type { WorkbenchIdentity } from "@ontomato/workbench-server/identity/types";
+import { tForLocale } from "@ontomato/workbench-server/i18n/index";
 import { HttpError } from "@ontomato/workbench-server/utils/errors";
 import { getApiKeyFromRequest, getTokenFromRequest } from "@ontomato/workbench-server/api/utils/request";
 import type { AuthenticatedRequest } from "@ontomato/workbench-server/utils/request-identity";
-import { authenticate, verifyRequestIdentity } from "./authenticate";
+import { authenticate, resolveLocaleFromRequest, verifyRequestIdentity } from "./authenticate";
 import { verifyCredentialIdentity } from "./credential-identity";
 
 export const enterpriseIdentity: WorkbenchIdentity = {
@@ -46,7 +47,12 @@ export const enterpriseIdentity: WorkbenchIdentity = {
       };
     }
     if (!verification.identity.domainId) {
-      return { ok: false, status: 403, code: "DOMAIN_REQUIRED", error: "当前身份没有所属域" };
+      return {
+        ok: false,
+        status: 403,
+        code: "DOMAIN_REQUIRED",
+        error: tForLocale(resolveLocaleFromRequest(req), "foundation.domain.required"),
+      };
     }
     return {
       ok: true,

@@ -54,11 +54,11 @@ describe("企业 Manager 词条沿用原回退规则", () => {
     expect(new Set(descriptions).size).toBe(8);
   });
 
-  it("共用词条按八语种原值；原来缺词的语种取 zh-CN", () => {
+  it("falls back to English for missing shared keys in other locales", () => {
     expect(enterpriseMessages.en).toBe(englishMessages);
     const ja = enterpriseMessages.ja;
     expect(ja.shared.nav.dataBrowser).not.toBe(englishMessages.shared.nav.dataBrowser);
-    expect(ja.shared.nav.triggerManagement).toBe(enterpriseMessages["zh-CN"].shared.nav.triggerManagement);
+    expect(ja.shared.nav.triggerManagement).toBe(englishMessages.shared.nav.triggerManagement);
   });
 });
 

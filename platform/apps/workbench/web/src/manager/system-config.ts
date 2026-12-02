@@ -1,8 +1,8 @@
 import type { BusinessConfigProps } from "@ontomato/platform-admin";
 
-/** 本版系统配置页的原值（迁出工作台前企业 BusinessConfig 与子卡的值）。 */
+/** Platform system configuration defaults. */
 export const enterpriseSystemConfig: BusinessConfigProps = {
-  defaultLanguage: "zh-CN",
+  defaultLanguage: "en",
   adapterDisplay: {
     labelWidth: "140px",
     urlSpan: 16,

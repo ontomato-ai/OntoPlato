@@ -1,7 +1,7 @@
 NODE ?= node
 HOST_ARCH := $(shell $(NODE) -p "process.arch === 'x64' ? 'amd64' : process.arch")
 ARCH ?= $(HOST_ARCH)
-PROMPT_LANG ?= zh
+PROMPT_LANG ?= en
 
 include ../ontomato/scripts/product-targets.mk
 

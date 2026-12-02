@@ -26,7 +26,7 @@ export function describe({ publicApp: publicSource = publicApp } = {}) {
       { id: "enterprise", root: repoRoot },
     ],
     component: "datarag",
-    promptLang: "zh",
+    promptLang: "en",
     supportedPromptLangs: ["zh", "en"],
     reactorDir: "enterprise",
     appModule: "apps/data-engine",

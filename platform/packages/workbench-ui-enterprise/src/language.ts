@@ -12,7 +12,7 @@ export { SUPPORTED_LOCALES, mergeMessages } from "./messages";
 
 const STORAGE_KEY = "app-locale";
 
-// 原 App.vue 的 elLocaleMap：未知值用 zh-cn，与默认语言无关。
+// Unknown UI locales fall back to English, matching the product default.
 const elementLocales: Record<string, typeof zhCn> = {
   "zh-CN": zhCn,
   en,
@@ -24,14 +24,48 @@ const elementLocales: Record<string, typeof zhCn> = {
   it,
 };
 
-// 原 config/app.ts：对 runtime || VITE 选中的第一个非空字符串 trim，trim 后为空用 fallback。
 function normalizeLocale(value: string | undefined, fallback: SupportedLocale): SupportedLocale {
   const normalized = value?.trim();
   if (!normalized) return fallback;
   return normalized as SupportedLocale;
 }
 
-function savedLocale(fallback: SupportedLocale): SupportedLocale {
+/**
+ * Matches a BCP-47 browser language tag against supported locales:
+ * 1) exact match (case-insensitive, e.g. zh-CN, zh-TW, en);
+ * 2) Chinese variants: zh-HK / zh-MO / zh-TW / zh-Hant* -> zh-TW, remaining zh* -> zh-CN;
+ * 3) primary language subtag (e.g. en-US -> en, ja-JP -> ja).
+ */
+export function matchBrowserLocale(tag: string | undefined): SupportedLocale | undefined {
+  const normalized = tag?.trim().replace(/_/g, "-");
+  if (!normalized) return undefined;
+  const lower = normalized.toLowerCase();
+  const exact = SUPPORTED_LOCALES.find((locale) => locale.toLowerCase() === lower);
+  if (exact) return exact;
+  const parts = lower.split("-").filter(Boolean);
+  const primary = parts[0];
+  if (!primary) return undefined;
+  if (primary === "zh") {
+    const isTraditional = parts.includes("hant") || parts.includes("tw") || parts.includes("hk") || parts.includes("mo");
+    const candidate: SupportedLocale = isTraditional ? "zh-TW" : "zh-CN";
+    return SUPPORTED_LOCALES.includes(candidate) ? candidate : undefined;
+  }
+  return SUPPORTED_LOCALES.find((locale) => locale.toLowerCase() === primary);
+}
+
+function browserLocale(): SupportedLocale | undefined {
+  if (typeof navigator === "undefined") return undefined;
+  const candidates = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? navigator.languages
+    : navigator.language ? [navigator.language] : [];
+  for (const candidate of candidates) {
+    const matched = matchBrowserLocale(candidate);
+    if (matched) return matched;
+  }
+  return undefined;
+}
+
+function savedLocale(): SupportedLocale | undefined {
   try {
     const saved = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem("ontology_manager_locale");
     if (saved && SUPPORTED_LOCALES.includes(saved as SupportedLocale)) {
@@ -40,7 +74,11 @@ function savedLocale(fallback: SupportedLocale): SupportedLocale {
   } catch {
     // localStorage unavailable
   }
-  return fallback;
+  return undefined;
+}
+
+function resolveInitialLocale(defaultLocale: SupportedLocale): SupportedLocale {
+  return savedLocale() ?? browserLocale() ?? defaultLocale;
 }
 
 function saveLocale(locale: SupportedLocale): void {
@@ -52,25 +90,26 @@ function saveLocale(locale: SupportedLocale): void {
 }
 
 /**
- * 企业语言档（原 config/app.ts + i18n/index.ts 的企业分支）：默认语言取运行配置 DEFAULT_LOCALE →
- * 构建期 VITE_APP_DEFAULT_LOCALE（取第一个非空字符串，trim 后为空则 zh-CN）→ zh-CN，不受支持时回到 zh-CN；启动语言取已保存且受支持的 app-locale，
- * 否则默认语言；语言切换默认显示，运行配置可显式关闭。
+ * Platform UI language profile:
+ * - Deployment default: runtime DEFAULT_LOCALE -> build-time VITE_APP_DEFAULT_LOCALE -> "en" (unsupported falls back to "en").
+ * - Startup locale: saved choice -> supported browser language -> deployment default.
+ * - Language switcher is enabled by default unless explicitly disabled by runtime config.
  */
 export function enterpriseLanguage(): WorkbenchLanguage {
   const runtime = window.__APP_CONFIG__;
   const appDefault = normalizeLocale(
     runtime?.DEFAULT_LOCALE || import.meta.env.VITE_APP_DEFAULT_LOCALE,
-    "zh-CN"
+    "en"
   );
-  const defaultLocale = SUPPORTED_LOCALES.includes(appDefault) ? appDefault : "zh-CN";
+  const defaultLocale = SUPPORTED_LOCALES.includes(appDefault) ? appDefault : "en";
   return {
     supported: SUPPORTED_LOCALES,
     defaultLocale,
-    initialLocale: savedLocale(defaultLocale),
+    initialLocale: resolveInitialLocale(defaultLocale),
     switchEnabled: runtime?.LANGUAGE_SWITCH_ENABLED ?? true,
     save: saveLocale,
-    storedChange: (event) => event.key === STORAGE_KEY ? savedLocale(defaultLocale) : undefined,
+    storedChange: (event) => event.key === STORAGE_KEY ? resolveInitialLocale(defaultLocale) : undefined,
     messages: enterpriseMessages,
-    elementLocale: (locale) => elementLocales[locale] || zhCn,
+    elementLocale: (locale) => elementLocales[locale] || en,
   };
 }
