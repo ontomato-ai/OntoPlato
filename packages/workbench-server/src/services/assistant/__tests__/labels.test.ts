@@ -19,6 +19,7 @@ it("localizes shipped preset and system agent names with the requested locale", 
 
 it("preserves renamed preset and user-created agent names", () => {
   expect(assistantName({ kind: "regular", name: "My Assistant" }, "zh-CN")).toBe("My Assistant");
+  expect(assistantName({ kind: "app-builder", name: "builder name" }, "zh-CN")).toBe("builder name");
   expect(assistantName({ kind: "custom", name: "Assistant" }, "zh-CN")).toBe("Assistant");
 });
 
