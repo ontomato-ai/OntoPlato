@@ -67,7 +67,7 @@ docker compose up -d --wait
 需要以下扩展能力时，在 `.env` 中开启对应配置后重新执行 `docker compose pull` 与 `docker compose up -d`：
 
 - **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，并按[配置示例](../../../deploy/.env.example)补齐对应环境变量。
-- **自定义统一认证与目录同步插件**：平台支持通过 HTTP 契约接入外部身份插件，官方身份插件目前不随开源版提供；接入方式参考[插件编排示例](../../../deploy/docker-compose.plugins.example.yml)、[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)与[统一认证插件契约](../identity-plugins/contract-v1.md)。
+- **外部身份插件（账密认证、跳转登录与目录同步）**：将插件子目录（含插件 JAR 与私有依赖 JAR）放入 `deploy/backend_data/identity-plugins/<插件ID>/`，在 `deploy/backend_data/identity-plugins.yaml` 登记（参考[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)），并在 `.env` 中设置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` 及插件引用的凭据变量后重建 `datarag` 容器（`docker compose up -d --force-recreate datarag`）。官方标准 LDAP 插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，安装、回调来源与开发说明见[身份插件开发与安装](../identity-plugins/development-and-install.md)。
 - **可选自动更新（仅建议开发/测试环境）**：参考[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)与[更新部署](operations.md#update-deployment)。
 - **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`）并执行 `docker compose restart datarag`，详见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
