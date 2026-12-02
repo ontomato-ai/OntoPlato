@@ -53,7 +53,7 @@ Obtain `candidate.principal` (typically `loginCode`) from `praxis_step_candidate
 
 - `RunSummary`: `id, templateRef, status, requester, createdAt, updatedAt` (no `steps`; call `praxis_get_run` before acting on steps).
 - `RunRecord`: `id, status, requester, actsOn, steps` where each step has `id` (runtime step ID for assign/decide), `stepRef` (template step key such as `s1`), `status`, `assignee`, `assignedTo`, `decision`, `output`, `error`. Never confuse `steps[].id` with `steps[].stepRef`.
-- `CandidateReport`: `roleCode, degraded, fallback, candidates[{principal, displayName, roleIds}]` (`degraded: true` means no subject directory is configured, not that the role has no members).
+- `CandidateReport`: `roleCode, degraded, fallback, candidates[{principal, displayName, roleIds}]` (step candidate reports also include `stepId`, `stepRef`, `assignee`, `assignedTo`; `degraded: true` means no subject directory is configured, not that the role has no members).
 - `InboxItem`: `runId, stepId, stepRef, assignee, assignedTo, capabilityRef, input, waitingSince`.
 - `CaseRecord`: `id, runId, workflowId, formSchema, payload, status, currentStep, requester, assignee, actsOnRefs, createdAt, updatedAt`.
 

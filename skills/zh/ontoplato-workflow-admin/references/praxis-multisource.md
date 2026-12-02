@@ -1,6 +1,6 @@
 # 业务库与 Praxis 账本 multiSource
 
-流程的业务对象留在业务库，Praxis 的 Run/Step/Decision 留在 `ledger_<domainId>`。Ontomato 通过 `multiSource` 同时读取两类对象；不要让账本写回业务库，也不要假设一张 DSL 能跨源 JOIN。
+流程的业务对象留在业务库，Praxis 的 Run/Step/Decision 留在 `ledger_<domainId>`。OntoPlato 通过 `multiSource` 同时读取两类对象；不要让账本写回业务库，也不要假设一张 DSL 能跨源 JOIN。
 
 ## 最新只读视图
 
@@ -18,7 +18,7 @@ context_assembly
 
 其中 `workflow_case` 的主键就是 Run id，`assignment_request` 承载异步派单请求。它们都是只读视图；写入真值仍由 Praxis 自己的迁移和账本逻辑完成。
 
-本体的对象类名必须与视图名一致，主键 `id` 为字符串。Praxis 开通 schema 和 reader 权限，不自动创建 Ontomato 的本体类。
+本体的对象类名必须与视图名一致，主键 `id` 为字符串。Praxis 开通 schema 和 reader 权限，不自动创建 OntoPlato 的本体类。
 
 ## 保存配置
 

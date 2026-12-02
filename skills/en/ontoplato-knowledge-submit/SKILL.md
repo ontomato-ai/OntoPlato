@@ -1,30 +1,34 @@
 ---
 name: ontoplato-knowledge-submit
-description: Submit a business scope the user confirmed as pending business knowledge for administrator review.
-compatibility: Requires Node.js 24 or newer inside an OntoPlato hosted conversation; outside the platform, use ontoplato-knowledge-governance.
+description: Submit a business scope explicitly confirmed by the user in an OntoPlato conversation as pending business knowledge (status=0) for administrator approval.
+compatibility: Available only inside OntoPlato platform-managed conversations (requires Node.js 24+ and host-injected callbacks); outside the platform, use ontoplato-knowledge-governance.
 ---
 
-# OntoPlato Knowledge Submit
+# Knowledge Submit
 
-> This skill is only available inside OntoPlato platform-managed conversations. Outside the platform, use `ontoplato-knowledge-governance` to import pending business knowledge.
+This skill is the single authoritative specification across OntoPlato for submitting pending business knowledge (`status = 0`).
 
-Run commands from the workspace root as `node <this-skill>/scripts/submit.mjs <command>`, where `<this-skill>` is the directory this SKILL.md is in. `@file` arguments are relative to the workspace root.
+> **Runtime boundary**: This skill relies on host-injected platform callbacks (`ONTOMATO_KNOWLEDGE_SUBMIT_URL` and `ONTOMATO_EXECUTION_CALLBACK`) and is **only available inside OntoPlato platform-managed conversations**. Outside the platform, use the `ontoplato-knowledge-governance` skill to import pending business knowledge.
 
-The hosted execution supplies `ONTOMATO_KNOWLEDGE_SUBMIT_URL` and `ONTOMATO_EXECUTION_CALLBACK`.
+Run commands from the workspace root as `node <this-skill>/scripts/submit.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are relative to the workspace root.
 
-Submit only what the user agreed to save. One entry holds one rule:
+## Admission Criteria
 
-- `title` names the term or scope it settles, for example "College (unit level)".
-- `text` states the rule in business terms the way a reader of the business knowledge page would apply
-  it, without field names, codes or this conversation's figures.
-- `quote` is the user's own words, copied as they wrote them.
+Submit only durable, reusable business scope that the user **explicitly agreed to save**. Never submit one-off choices that apply only to the current turn or unconfirmed guesses. Each entry captures one distinct rule:
 
-When the `ontoplato-query` skill is available, search with its `knowledge` command first. If an approved
-entry already says the same, do not submit; if one contradicts it, tell the user instead of submitting.
-A submission with the same text as an existing entry returns that entry instead of a new one.
+- `title`: Concisely name the term or scope being settled, for example `"College (unit level)"`.
+- `text`: State the rule in plain business terms directly reusable by readers of the business knowledge page—without database field names, codes, or current-turn figures.
+- `quote`: Copy the user's exact original words verbatim.
 
-## Commands
+## Deduplication Before Submission
+
+When the `ontoplato-query` skill is available, search existing entries first with its `knowledge` command:
+
+- If an approved entry already states the same rule, do not submit a duplicate.
+- If an existing entry contradicts the user's rule, explain the conflict to the user instead of forcing submission or overwriting it.
+
+## Command and Pending Semantics
 
 | Command | Input and output |
 | --- | --- |
-| `submit <json\|@file>` | Submits one pending business knowledge entry. Input is a JSON object with nonempty string fields `title`, `text` and `quote`. `quote` is the user's original wording. Prints `{id,status,created}`: `status` is `0` for a new pending entry; `created` is `false` when Java returned an existing entry with the same normalized content instead of creating another entry. |
+| `submit <json\|@file>` | Submits one pending business knowledge entry. Input is a JSON object with non-empty string fields `title`, `text`, and `quote`. Prints `{id,status,created}`: `status` is `0` for pending administrator approval (subsequent questions use it only after approval); when the server matches an existing entry with identical normalized text, it returns that entry with `created: false` instead of creating a duplicate. |

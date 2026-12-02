@@ -21,15 +21,15 @@ The form mounts only when the selected record is ready.
 ## Check the application source
 
 ```sh
-template="$SKILL/references/templates/two-entry-catalog-detail"
-node "$SKILL/scripts/ontomato.mjs" panel check "$template"
+template="<this-skill>/references/templates/two-entry-catalog-detail"
+node <this-skill>/scripts/ontomato.mjs" panel check "$template"
 ```
 
 After publishing through Application Builder, open `/applications/app-template-two-entry/catalog`.
 
 ## Adapting to a customer ontology class or another platform type
 
-1. Inspect the type with `node "$SKILL/scripts/ontomato.mjs" panel type <type-id>`.
+1. Inspect the type with `node <this-skill>/scripts/ontomato.mjs" panel type <type-id>`.
    - For a customer ontology class (for example `Student`), bind the platform's generic read functions (`query`,
      `record`, `form`, `createForm` shown by `panel type <class>`), an object-targeted write `Action` for edit, and a
      top-level targetless `Action` (`target: { source: "none" }`) for create.

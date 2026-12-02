@@ -25,9 +25,8 @@
    - 查看有效权限：设置 `permissionUser` 为目标成员的 `platform:User` 引用即可打开只读有效权限视图，并用 `permissionTab`（`overview` / `orgShares` / `api` / `data`）和 `permissionDataScope`（`effective` / `subject` / `managed`）分别观察 `userEffectivePermissions`、`userEffectiveOrgShares`、`userEffectiveManagementOperations`、`userEffectiveDataPermissions`、`userEffectiveSubjectDataPermissions`、`userEffectiveManagedDataPermissions`。
 5. **新建或编辑组织岗位**：用 `present` 设置 `positionDialog: "create"` 或 `{ positionDialog: "edit", editingPosition }`，用 `fill_form` 填写 `createPositionForm` / `editPositionForm`（任职人员仅限本组织直属成员），确认后通过 `page_action` 保存；删除岗位使用 `positionsList` 行的 `deletePosition`（`orgPositions.delete`）。
 6. **设置角色与共享数据范围**：
-   - 角色与数据范围分弹窗独立编辑并保留另一半设置：将 `editingGrant` 设为 `organization:<orgId>`、`subtree:<orgId>` 或 `position:<positionId>`，并将 `grantDialog` 设为 `"roles"`（挂载 `grantRolesForm`）或 `"scopes"`（挂载 `grantScopesForm`）。
-   - 用 `fill_form` 修改后，经用户确认由 `page_action` 提交 `platform:OrgGrant.save`；若角色与数据范围同时清空，属主会自动删除该授权记录。
+   - 将 `editingGrant` 设为 `organization:<orgId>`、`subtree:<orgId>` 或 `position:<positionId>`，并将 `grantDialog` 设为 `"roles"`（`grantRolesForm`）或 `"scopes"`（`grantScopesForm`），用 `fill_form` 修改后通过 `page_action` 提交 `platform:OrgGrant.save`（组织授权与数据范围规则见 `ontoplato-permission`）。
 
 ## 组织权限表
 
-`commonGrantsList` 的 `grants` 读法一次返回本组织两条可编辑规则（本组织直属、本组织及下级）和所有非空的上级 subtree 继承规则。每行 `fields.inherited` 表示是否继承，`fields.sourceUnit` 指出来源组织；继承行没有行操作，面板只在单元格中显示“继承自某组织”。
+`commonGrantsList`（`grants` 读法）展示本组织可编辑规则与上级继承规则（`fields.inherited`、`fields.sourceUnit`）；继承行无行操作。

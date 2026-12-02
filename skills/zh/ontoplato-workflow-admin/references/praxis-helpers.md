@@ -1,6 +1,6 @@
 # Action 中的 Praxis 脚手架
 
-仅当 Action 需要启动或推进 Ontomato Workflow 时阅读本参考。使用平台注入的
+仅当 Action 需要启动或推进 OntoPlato Workflow 时阅读本参考。使用平台注入的
 `query_runtime` 中的 `praxis_*` 脚手架，不要自己写 Praxis 地址、端口或认证头。
 
 ## 身份与失败

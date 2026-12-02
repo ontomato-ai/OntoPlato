@@ -1,12 +1,8 @@
-# Make the report into a presentation
+# Make the Report into a Presentation (PPTX)
 
-Read the actual report before choosing the slide arguments. Keep the conclusions
-and limitations faithful to it. Carry its conclusions, charts and tables into the
-deck, splitting slides when needed. Write a JSON slide list in `work/slides.json`;
-this is a plan for the deterministic helper, not another report or data store.
-Use one point per slide. Text is plain text, not arbitrary Markdown or HTML.
-Every chart and dataset embedded in the report must appear in the PPT; the helper
-rejects the slide list if any are missing.
+Read the actual report in full before choosing slide arguments, keeping conclusions and limitations faithful to it. Carry its conclusions, charts, and tables into the deck, splitting slides when needed. Write a JSON slide plan to `work/slides.json` (a deterministic plan for the renderer, not a second report or data store). Focus each slide on one point, and use plain text only—never arbitrary Markdown or HTML. **Every `.chart.json` and `.dataset.json` embedded in the report must appear in the slide plan**, or the renderer rejects it.
+
+## Slide Plan Example
 
 ```json
 {
@@ -21,42 +17,25 @@ rejects the slide list if any are missing.
 }
 ```
 
-Apply the user's custom instructions to the slide plan while retaining the report's
-facts, sources and limitations. If the user supplies cover settings, copy them
-verbatim into `cover`: use `false` to omit it, or set a `title` (up to 120 characters),
-an optional `subtitle` (up to 160 characters), and `style` (`business` or `minimal`).
-If the supplied cover includes an `image` path or an `accent` color, copy those
-values verbatim as well. The renderer places the uploaded PNG or JPEG beside the
-cover text, preserving its proportions. Omit these fields when absent.
+## Schema Rules
 
-`title` and `layout` are required for each slide; `takeaway` is optional.
-Text slides have `bullets`; chart slides name one `.chart.json`; table slides name
-one original `.dataset.json`. The paths must already be referenced by the report
-and are relative to the workspace, not the report directory. Do not transcribe
-data values into this list, query again or copy a browser's filtered table state.
-The helper reads the original ECharts option and dataset columns/rows. Column
-labels carry the source units; do not remove or rewrite them. Values including
-zero, false and null are retained. Full tables paginate automatically with their
-column headings and source/truncation notes repeated. For a deliberate summary,
-set `range: [start, end]` (zero-based, end exclusive) and a user-language `summary`
-describing the selected scope. The helper labels the exact range and total row
-count. Never silently drop rows or omit the dataset's truncation warning.
+- **Top-level fields**: `report` (a `.md` path under `outputs/` with no `..`), `title` (non-empty string), optional `cover`, and a non-empty `slides` array; unknown fields are rejected.
+- **Cover configuration (`cover`)**: Apply custom user instructions while retaining facts and limits. If the user supplies cover settings, copy them verbatim into `cover`: `false` omits the cover; otherwise set `title` (up to 120 characters), optional `subtitle` (up to 160 characters), and `style` (`business` or `minimal`, default `business`). Copy supplied `accent` (`#rrggbb` hex color) or `image` (staged PNG/JPEG path) verbatim as well—the renderer places the image beside the cover text preserving aspect ratio. Omit fields when absent.
+- **Slide entries (`slides[]`)**: Every slide requires `title` and `layout`, plus optional `takeaway`:
+  - `layout: "text"`: requires non-empty `bullets` string array;
+  - `layout: "chart"`: requires `chart` (`.chart.json` path under `outputs/`);
+  - `layout: "table"`: requires `dataset` (`.dataset.json` path under `outputs/`), with optional `range` and `summary`.
+- **Paths and data fidelity**: `chart` and `dataset` paths must already be referenced by the report and are relative to the workspace root, not the report directory. Never transcribe data values into the plan, requery data, or copy filtered browser table state. The renderer reads original ECharts options and dataset columns/rows directly, preserving units in column labels as well as `0`, `false`, and `null`; full tables paginate automatically with repeated headers and source/truncation notes. For a deliberate subset, set `range: [start, end]` (zero-based, end exclusive) and a user-language `summary` describing the scope—the renderer labels the exact range and total row count. Never silently drop rows or omit truncation warnings.
+
+## Rendering Command
+
+Run from the workspace root (where `<this-skill>` is the `ontoplato-report` skill directory; pass `--font-root <path>` if using a custom font root):
 
 ```sh
 node <this-skill>/scripts/render.cjs work/slides.json
 ```
 
-Use the existing report path, including reports named differently from `report.md`;
-do not rename it or create symbolic links. Output snapshots require regular files.
-This writes a `.pptx` with the report's basename, next to the report. Intermediate
-plans stay in `work/`; the installed skill directory is read-only. Return a link
-to the actual PPTX in the final reply body. The helper uses bundled ECharts SVG
-SSR with animation disabled, then resvg WASM to render PNG for PptxGenJS. It does
-not embed SVG. A broken chart, invalid source or missing font is an error to fix.
-It depends on the runtime image's WenQuanYi Micro Hei and DejaVu Sans fonts
-(`fonts-wqy-microhei`, `fonts-dejavu-core`); no packages are installed at runtime.
-
-The package ships its default chart palette in `resources/chart-theme.json`; chart brand rules
-come from contracts. Do not invent or replace the platform palette. For Arabic
-labels use `fontFamily: "DejaVu Sans"` in the chart's applicable label/text style;
-Chinese labels use `WenQuanYi Micro Hei`.
+- Keep the existing report path unchanged (including reports not named `report.md`); never rename it or create symbolic links, as output snapshots require regular files.
+- The renderer writes a `.pptx` sharing the report's basename beside the report. Keep intermediate plans in `work/`; the skill directory is read-only. Link the generated `.pptx` in the final reply body.
+- The renderer uses bundled ECharts SVG SSR (with animation disabled) and resvg WASM to produce PNG images for PptxGenJS, never embedding SVG. Broken charts, invalid sources, or missing fonts are errors to fix. It relies on `WenQuanYi Micro Hei` (`fonts-wqy-microhei`) and `DejaVu Sans` (`fonts-dejavu-core`) in the runtime image without installing packages at runtime.
+- Chart colors follow the bundled `resources/chart-theme.json` derived from platform design tokens; do not invent or replace the platform palette. Use `fontFamily: "DejaVu Sans"` for Arabic labels and `WenQuanYi Micro Hei` for Chinese labels.

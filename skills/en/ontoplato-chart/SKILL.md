@@ -1,28 +1,27 @@
 ---
 name: ontoplato-chart
-description: Build and revise reusable .chart.json charts and maps from query rows or datasets, covering bars, lines, pies, treemaps, funnels, sankey, scatter, heatmaps, radar, sunburst, boxplot, gauge, timeline, graphs, WGS-84 point maps, and China province choropleth maps.
-compatibility: Requires Node.js 24 or newer.
+description: Build and revise reusable OntoPlato .chart.json charts and maps from query results or datasets, unifying 13 standard statistical/graph chart categories, WGS-84 point maps, and China province choropleth maps.
+compatibility: Requires Node.js 24+; runs locally with no server credentials.
 ---
 
-# OntoPlato Chart
+# Chart
 
-## When to use
+This skill is the single authoritative `.chart.json` specification across OntoPlato. Use it whenever a conversation needs a chart or map reusable in dashboards, object views, analysis reports, or metric widgets: it produces a validated `.chart.json` file that the platform renders centrally and re-runs with current parameters whenever bound to a MetricView.
 
-Use this skill whenever a conversation needs a reusable chart or map that can also be added to a dashboard, an object view, or a metric widget. It writes a reusable `.chart.json` file; the platform draws it and, when the file names a MetricView, re-reads that MetricView with current parameters. This single skill handles standard ECharts types, WGS-84 point maps (`leaflet-map`), and China province choropleth maps (`admin-choropleth-map`).
+## Command and Runtime Notes
 
-## Command
-
-Write the input to a JSON file and run from the workspace root (where `<this-skill>` is the directory this SKILL.md is in):
+The script runs purely locally (bundling the `china-provinces` map resource; no network access or server credentials are needed). Write the input to a JSON file and run from the workspace root, where `<this-skill>` is the directory containing this `SKILL.md`:
 
 ```sh
 node <this-skill>/scripts/index.mjs work/input.json
 ```
 
-Reference the printed `outputs/<name>.chart.json` path as a Markdown image. The image description is the title shown in the conversation and becomes the card name when added to a dashboard. Keep the title out of the chart file.
+After validating rows and field mappings, the script writes `outputs/<name>.chart.json` (overridable via `ONTOMATO_OUTPUT_DIR`) and prints its relative path.
 
-The rows must already be at the final grain: counts, shares, and other business calculations belong to the MetricView or retrieval query. This skill selects columns, sorts, and limits for display only.
+- Reference the printed `.chart.json` path as a Markdown image in chat or reports. The image alt text is the title displayed in chat and becomes the card name when added to a dashboard; **do not put titles inside the chart file**.
+- Input rows must already be at the final display grain: counts, aggregations, and shares belong to the MetricView or `ontoplato-data-retrieval` logic. This skill handles column mapping, sorting, formatting, and display limits only.
 
-## Input
+## Input Schema
 
 ```json
 {
@@ -38,59 +37,64 @@ The rows must already be at the final grain: counts, shares, and other business 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `chartType` | yes | Chart or map type from the table below. |
-| `name` | yes | Output file name without a directory or extension. |
-| `data` | one of | Row objects already in the input file. |
-| `dataset` | one of | Data file path in the workspace: an accepted `.dataset.json`, or a JSON array / `{ "rows": [...] }`. |
-| `fields` | yes | Roles from the table mapped to real column names. |
-| `display` | no | Display settings (`sort`, `displayLimit`, `formats`). |
-| `seriesNames` | no | Series column to legend name mapping. |
-| `axisNames` | no | `{ "x": "...", "y": "...", "y2": "..." }` axis names. |
-| `graphInput` | for `graph` | `object` or `edges`. |
-| `featureNameProperty` | optional for choropleth | Boundary property matched by `name`: omit for short names, `fullname` for official full names, `code` for administrative codes. |
-| `source` | no | Source reference; only `metric` or `dataset`, and other keys are rejected. |
+| `name` | yes | Output file name without directory separators or extension. |
+| `data` | one of | Inline array of row objects (mutually exclusive with `dataset`). |
+| `dataset` | one of | Workspace data file path: an accepted `.dataset.json`, or a JSON row array / `{ "rows": [...] }`. |
+| `fields` | yes | Mapping of chart roles from the table below to real column names. |
+| `display` | no | Display settings: `sort`, `displayLimit`, `formats`. |
+| `seriesNames` | no | Mapping of series column names to legend labels. |
+| `axisNames` | no | `{ "x": "...", "y": "...", "y2": "..." }` axis titles. |
+| `graphInput` | required for `graph` | `object` or `edges`. |
+| `featureNameProperty` | optional for choropleth | Boundary property matched by `name` in `admin-choropleth-map`: omit for short names (`name`), `fullname` for official full names, `code` for administrative codes. |
+| `source` | no | Single source binding object: accepts only `metric` or `dataset`; providing both or any other key is rejected. |
 
-## Chart types and roles
+## Chart Types and Field Roles
 
-Roles are literal column names. A value ending in `?` is optional.
+Role values must be real column names in the data; roles ending in `?` are optional. `graph` supersedes the retired `network-graph` type—always use `graph` for new relationship charts.
 
-| `chartType` | Roles |
-| --- | --- |
-| `bar`, `line`, `area-line`, `pictorial-bar` | `xAxis`, `yAxis` (one column or several numeric columns) |
-| `bar-line` | `xAxis`, `barSeries` (one or more), `lineSeries` |
-| `pie`, `donut`, `nightingale-rose`, `treemap`, `funnel` | `name`, `value`, `share?` |
-| `sankey` | `source`, `target`, `value` |
-| `scatter` | `xAxis`, `yAxis`, `name?`, `size?` |
-| `heatmap` | `xAxis`, `yAxis` (both categories), `value` (numeric) |
-| `radar` | `name`, `value` (one non-negative axis per row) |
-| `sunburst` | `id`, `parent`, `name`, `value`, `share?` (`parent` null on roots) |
-| `boxplot` | `category`, `min`, `q1`, `median`, `q3`, `max` |
-| `gauge`, `liquid-fill` | `value` (one row, and an explicit format for that column) |
-| `timeline` | `date`, `name`, `description` |
-| `graph` | with `graphInput: "object"`: `nodes`, `links` (one row holding two JSON arrays); with `graphInput: "edges"`: `source`, `target`, `value?`, `relation?`, `sourceName?`, `targetName?`, `sourceCategory?`, `targetCategory?` |
-| `leaflet-map` | `lng`, `lat`, `name`, `value?` (WGS-84 point map) |
-| `admin-choropleth-map` | `name`, `value` (China province-level choropleth map) |
+| Category | `chartType` | Field roles |
+| --- | --- | --- |
+| Bar / Line / Area / Pictorial bar | `bar`, `line`, `area-line`, `pictorial-bar` | `xAxis`, `yAxis` (one numeric column or an array of numeric columns) |
+| Dual-axis bar + line | `bar-line` | `xAxis`, `barSeries` (array of one or more numeric columns), `lineSeries` |
+| Pie / Donut / Nightingale rose | `pie`, `donut`, `nightingale-rose` | `name`, `value`, `share?` |
+| Treemap / Funnel | `treemap`, `funnel` | `name`, `value`, `share?` |
+| Sankey | `sankey` | `source`, `target`, `value` |
+| Scatter / Bubble | `scatter` | `xAxis`, `yAxis`, `name?`, `size?` |
+| Heatmap | `heatmap` | `xAxis`, `yAxis` (both categories), `value` (numeric) |
+| Radar | `radar` | `name`, `value` (one non-negative axis per row) |
+| Sunburst | `sunburst` | `id`, `parent`, `name`, `value`, `share?` (`parent` is `null` on roots) |
+| Boxplot | `boxplot` | `category`, `min`, `q1`, `median`, `q3`, `max` |
+| Gauge / Liquid fill | `gauge`, `liquid-fill` | `value` (single row, with an explicit format in `display.formats`) |
+| Timeline | `timeline` | `date`, `name`, `description` |
+| Relationship graph | `graph` | `graphInput: "object"` uses `nodes`, `links` (one row holding two JSON arrays); `graphInput: "edges"` uses `source`, `target`, `value?`, `relation?`, `sourceName?`, `targetName?`, `sourceCategory?`, `targetCategory?` |
+| WGS-84 point map | `leaflet-map` | `lng`, `lat`, `name`, `value?` |
+| China province choropleth map | `admin-choropleth-map` | `name`, `value` |
 
-## Map rules
+## Map Rules
 
 ### WGS-84 point maps (`leaflet-map`)
 
-- `lng` and `lat` are WGS-84 decimal degrees; convert any other coordinate system before charting.
-- The basemap is the platform's bundled `china-provinces` resource. Street-level tiles are not available.
-- `name` is the readable place label; `value` scales marker size from 6 to 40px and appears in the tooltip.
-- Rows without valid coordinates cannot be placed; fix the data instead of dropping them silently.
+- `lng` and `lat` must be WGS-84 decimal degrees; convert other coordinate systems before charting.
+- The basemap is fixed to the platform's bundled `china-provinces` resource; street-level tiles are not available.
+- `name` is the readable place label; when `value` is provided, marker size scales from 6 to 40px and appears in tooltips.
+- Rows without valid coordinates cannot be plotted; fix the source data rather than silently dropping them.
 
 ### China province choropleth maps (`admin-choropleth-map`)
 
-- Boundaries use the platform's bundled `china-provinces` resource; the skill neither downloads nor caches external boundaries.
-- Before writing, every `name` value is verified against the chosen boundary property:
-  - default (omit `featureNameProperty`, uses `name`): short province names, such as `北京`, `广东`, `内蒙古`;
-  - `fullname`: official full names, such as `北京市`, `广东省`;
-  - `code`: administrative codes as text, such as `110000`.
-- Any unmatched value is reported and no file is written. Fix the region column or pass the matching `featureNameProperty`.
+- Boundaries use the platform's bundled `china-provinces` resource; external boundaries are never downloaded or cached.
+- Before writing, the script verifies every row's `name` value against the selected boundary property:
+  - default (omit `featureNameProperty`, uses `name`): short province names such as `北京`, `广东`, `内蒙古`;
+  - `fullname`: official full names such as `北京市`, `广东省`;
+  - `code`: administrative codes as strings such as `110000`.
+- Any unmatched region aborts with an error and writes no file; fix the region column or pass the matching `featureNameProperty`.
 
-## Display
+## Display Settings and Theme Rules
 
-`display` accepts `sort`, `displayLimit`, and `formats`. Sorting is stable with nulls last; the underlying values never change.
+`display` supports `sort`, `displayLimit`, and `formats`:
+
+- `sort` is an array of `{ "field": "<column>", "order": "asc" | "desc" }`. Sorting is stable with nulls last and never mutates underlying values.
+- `displayLimit` is a positive integer limiting displayed rows.
+- `formats` maps column names to format definitions where `kind` is `number`, `percent`, `text`, `date`, or `currency`, with optional `decimals` (non-negative integer) and `currency`. Percent formats (`kind: "percent"`) require an explicit `scale`: `100` displays `0.25` as `25%`, and `1` displays `25` as `25%`.
 
 ```json
 {
@@ -103,16 +107,20 @@ Roles are literal column names. A value ending in `?` is optional.
 }
 ```
 
-A percent format requires `scale`: `100` maps `0.25` to `25%`, `1` maps `25` to `25%`.
+Themes and palettes are applied centrally by the platform from shared design tokens (PPTX rendering likewise uses `resources/chart-theme.json` bundled in `ontoplato-report`). Do not invent custom palettes, embed titles inside `.chart.json`, or use executable option keys (`formatter`, `valueFormatter`, `renderItem`, `callback`, etc., all rejected by validation).
 
-## Source reference
+## Single Source Binding
 
-Reading a `dataset` file records that file as the chart's source automatically. When the rows come from one MetricView, also write:
+Each `.chart.json` binds at most one formal source, explicitly supporting both **MetricView** and **retrieval `.dataset.json`** paths:
 
-`"source": { "metric": { "metricId": "...", "parameters": { ... } } }`
+- **MetricView path**: When rows come from a published MetricView, write
+  `"source": { "metric": { "metricId": "...", "parameters": { ... } } }`.
+  Copy `metricId` and `parameters` verbatim from the accepted dataset's metric recipe or from `ontoplato-query` (`metrics` / `execute-metric`); never invent them.
+- **Retrieval dataset path**: Reading a `dataset` file without an explicit `source` automatically records
+  `"dataset": { "path": "<dataset path>" }`; you may also bind explicitly via `"source": { "dataset": { "path": "outputs/...dataset.json" } }`.
+- **Precedence and exclusivity**: An explicit `source` takes precedence over the auto-recorded `dataset`. `source` accepts only `metric` or `dataset`; specifying both or any other key is rejected.
+- **Unbound limitation**: Charts with neither `metric` nor `dataset` (such as inline `data` only) can only be previewed in the current conversation and cannot be added to dashboards or reused elsewhere.
 
-Copy the ID and parameters from the accepted dataset's metric recipe or from `ontoplato-query` `metrics` / `execute-metric`; never invent them. The MetricView reference wins over the recorded file. Without either a MetricView or a recorded dataset file (for example with inline `data`), the chart can be viewed in this conversation but cannot be added to a dashboard or imported elsewhere. `source` accepts only `metric` or `dataset`; other keys are rejected.
+## Revising and Troubleshooting
 
-## Revising
-
-Change the input and run the command again with the same `name`. The file is the chart's definition. Reference it as generated and do not edit it by hand. If the command reports `MISSING_FIELDS`, missing regions, or an invalid file, fix the named role or column and rerun.
+Update the input JSON and rerun the command with the same `name` to overwrite the file. The generated `.chart.json` is the formal definition—reference it directly and never hand-edit it. If validation reports `MISSING_FIELDS`, `MISSING_QUARTILE_COLUMNS`, `PERCENT_SCALE_REQUIRED`, missing regions, or schema errors, fix the named role or source data and rerun.

@@ -11,7 +11,7 @@ When the user asks to rearrange blocks, resize cards, hide/show one of the exist
   - Each item has `{ id, colSpan, rowSpan, hidden? }`. Set `hidden: true` to hide a block, omit `hidden` to show it, reorder items in `groups[0].items`, or adjust `colSpan` (`3..12`) and `rowSpan` (`2..8`).
 - `openModeObjects` (`"drawer"` | `"page"`, personal): How pinned objects open when clicked.
 - `openModeMetrics` (`"drawer"` | `"page"`, personal): How pinned dashboard cards open when clicked.
-- `openModeTasks` (`"drawer"` | `"page"`, personal): How scheduled tasks open when clicked.
+- `openModeTasks` (`"drawer"` | `"page"`, personal): How task triggers open when clicked.
 
 ## 2. Adding or Removing Custom Content / Blocks on the Personal Workspace
 

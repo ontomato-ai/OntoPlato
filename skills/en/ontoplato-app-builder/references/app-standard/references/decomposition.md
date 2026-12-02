@@ -1,71 +1,70 @@
-# 拆解清单模板
+# Decomposition Checklist Template
 
-一张页面一份。先填“读懂”，再填“拆”。
+Fill one sheet per page: "Understand" first, then "Decompose".
 
-## 读懂这张页面
+## Understand the page
 
-| 要答的 | 填写 |
+| Question | Answer |
 | --- | --- |
-| 地址和菜单名 | |
-| 谁能进（本域成员都能进，或哪个权限码） | |
-| 展示和操作哪些对象（本体里的哪些类） | |
-| 页面上什么算“选中” | |
-| 能做哪些操作 | 表单类（填了再保存）和点击类（点了就执行）分开列 |
-| 页面上有哪几块，各在画什么 | |
-| 数据从哪些接口来、各归谁管 | |
+| Path and menu label | |
+| Who can enter (all domain members, or which permission code) | |
+| Which objects are shown and operated on (ontology classes) | |
+| What counts as "selected" on this page | |
+| Available actions | List form-based (edit then save) and click-based (run immediately) separately |
+| Visual blocks on the page and what each draws | |
+| Which APIs supply the data and who owns each | |
 
-## 拆
+## Decompose
 
-### 投影
+### Projections
 
-页面上每一块接了数据的内容一行。
+One row for every block connected to data.
 
-| 这一块 | 用哪个基础组件 | 数据从哪来 | 用哪种读法、带什么参数 | 配置项 | 输入 | 输出和操作 |
+| Block | Base component | Data source | Read and parameters | Config | Inputs | Outputs and operations |
 | --- | --- | --- | --- | --- | --- | --- |
-| | 官方的写组件名；没有的写“新：某某” | 一类东西 / 一个东西 / 一个操作，写明是本体里的谁 | 例如“按条件查询，参数是搜索词”“这个指标算出来的结果，参数是学期” | 固定不变的显示选项 | 运行时别人传给它的值 | 它交出去的值；它能发起的操作 |
+| | Official component name; or "New: ..." | A class / one object / one operation (name the ontology element) | e.g. "filtered query with search", "MetricView result with term" | Fixed display options | Runtime values passed in | Emitted values; executable operations |
 
-数据的来处只有三种：
+There are only three data sources:
+- **A class**: all objects of a class (with optional filters).
+- **One item**: a MetricView or a single object (fixed or passed via input).
+- **One operation**: an Action (binding makes it invocable, never auto-executes).
 
-- 一类东西：这个类的所有对象，可以带筛选。
-- 一个东西：某个指标、某个对象。可以写死，也可以由输入传进来。
-- 一个操作：某个动作。接上它只是让按钮能发起，不会自动执行。
+Reading the same source twice with different parameters counts as two separate data bindings with distinct names.
 
-同一个东西用不同的参数读两次，算两样数据，各起一个名字。
+### Panel
 
-### 面板
-
-| 要定的 | 填写 |
+| Item | Specification |
 | --- | --- |
-| 成员 | 放哪些投影、哪些面板；同一个放两次就列两行 |
-| 排布 | 每个成员放在哪、占多宽；哪一块按什么条件才显示；哪一块要对列表重复 |
-| 状态 | 每个状态一行：叫什么、什么类型（简单值、一个对象、一组对象、列表）、按不按人保存、进不进地址、对不对外 |
-| 怎么连 | 哪个成员的输出写进哪个状态，哪些成员的输入读它 |
-| 事件 | 点了以后设哪个状态、调哪个操作、打开哪张面板（原位、抽屉、弹窗，或跳到某个入口） |
-| 给智能体的常见做法 | 这一页上常见的任务怎么一步步做，用自己的话写几条 |
+| Members | Which projections and nested panels (list twice if placed twice) |
+| Layout | Position and width of each member; conditional visibility; repeated blocks |
+| State | One row per state: name, type (scalar, object, object-union, list), user-persisted?, deep-linkable?, external? |
+| Wiring | Which member output writes which state; which member inputs read it |
+| Events | Click actions: set state, invoke operation, open panel (inline, drawer, dialog, or navigate) |
+| Assistant recipes | Step-by-step common tasks in plain language for `recipes.md` |
 
-### 归到能力层的业务逻辑
+### Business logic moving to the capability layer
 
-页面代码里凡是“怎么算、怎么改、谁能做”的，一条一行。
+One row for every calculation, validation, mutation, or permission check currently in page code.
 
-| 现在在界面里的逻辑 | 归成什么 | 说明 |
+| Current UI logic | Target capability | Notes |
 | --- | --- | --- |
-| | 指标 / 函数 / 动作 / 权限规则 | 输入、输出、会改哪些对象 |
+| | MetricView / Function / Action / Permission policy | Inputs, outputs, affected objects |
 
-### 要自己写的界面部件（最后手段）
+### Custom UI components (last resort only)
 
-仅列官方组件与配置覆盖不了的部件（域内登记的小组件或组件包）。
+List only components that official SDK components, CSS overrides, `config`, and slots cannot cover.
 
-| 部件 | 它画什么、做什么、不做什么 | 需要哪几样数据 | 配置项 | 输入 | 输出和操作 |
+| Component | What it draws, does, and does not do | Required data | Config | Inputs | Outputs and operations |
 | --- | --- | --- | --- | --- | --- |
 
-### 要先在本体里建的
+### Ontology prerequisites to build first
 
-| 缺什么（类、关系、指标、动作） | 用在哪个投影 |
+| Missing item (class, relation, MetricView, Action) | Used by which projection |
 | --- | --- |
 
-## 应用的入口表
+## Application entry table
 
-| 入口地址 | 对应的面板 | 给面板传什么值 | 菜单名 | 分组和先后 | 谁能进 | 默认找哪个智能体 |
+| Entry path | Panel | Wired panel inputs | Menu label | Group and order | Admission | Default assistant |
 | --- | --- | --- | --- | --- | --- | --- |
 
-不写菜单名的入口不进菜单，只能从链接或别的面板打开。
+Entries without a menu label stay hidden from the menu (`inMenu: false`) and open only via links or navigation from other panels.

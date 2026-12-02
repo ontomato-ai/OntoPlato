@@ -33,6 +33,6 @@ events, output types and defaults.
 
 For each component's full data ports, configuration, inputs, outputs, slots, and events, read the SDK catalogue directly instead of duplicating it here:
 
-- **Grouped overview (a few KB):** `node "$SKILL/scripts/ontomato.mjs" sdk read docs/components.md`
-- **Single component page:** `node "$SKILL/scripts/ontomato.mjs" sdk read docs/components/<ComponentId>.md` (for example `ObjectList.md`, `ObjectForm.md`, `OperationButton.md`, `ConversationEntry.md`)
+- **Grouped overview (a few KB):** `node <this-skill>/scripts/ontomato.mjs" sdk read docs/components.md`
+- **Single component page:** `node <this-skill>/scripts/ontomato.mjs" sdk read docs/components/<ComponentId>.md` (for example `ObjectList.md`, `ObjectForm.md`, `OperationButton.md`, `ConversationEntry.md`)
 - **UI primitives & theme tokens:** `sdk read docs/components/ui-primitives.md` and `sdk read docs/components/theme-tokens.md`

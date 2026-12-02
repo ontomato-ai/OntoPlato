@@ -1,12 +1,12 @@
 # API Reference
 
-This file describes APIs with member protection locks, organization-shared relative scopes, and position deletion alongside its own grants. Check the actual response contracts of the target deployment. Required capabilities: general user batch interfaces, organization grant lists, memberships in multiple organizations without a primary/secondary distinction, and readable parameter row conditions. Verify relevant interfaces according to the task: new organization snapshots include `grantScopes`, members include `locked`, and no longer contain `primaryOrg/manual/synced`; `account` elements in the new parameter catalog include `reference/type` (legacy versions were strings). When returned shapes or entry points do not match, report version discrepancies rather than converting them into legacy write requests with differing semantics. All paths are forwarded via the frontend: `<envUrl>/api/data-query<path in table below>`; use authorized enterprise environments.
+This file describes APIs with member protection locks, organization-shared relative scopes, and position deletion alongside its own grants. Check the actual response contracts of the target deployment. Required capabilities: general user batch interfaces, organization grant lists, memberships in multiple organizations without a primary/secondary distinction, and readable parameter row conditions. Verify relevant interfaces according to the task: new organization snapshots include `grantScopes`, members include `locked`, and no longer contain `primaryOrg/manual/synced`; `account` elements in the new parameter catalog include `reference/type` (legacy versions were strings). When returned shapes or entry points do not match, report version discrepancies rather than converting them into legacy write requests with differing semantics. All paths are forwarded via the frontend: `<envUrl>/api/data-query<path in table below>`; use an authorized OntoPlato environment.
 
 Read as needed: for user batch/keys see "General User and Credential APIs", for tree and affiliation see "Organizational Structure and Members", for positions and scopes see "Organization Grants and Positions", and for attributes and DSL see the subsequent eponymous sections. General interfaces only execute explicit commands; for company source synchronization see the eponymous section at the end of this document, which does not alter general command semantics.
 
 ## Connection and Identity
 
-Use authorized enterprise environments and intra-domain administrative identities with the request header `tk`. Reuse existing valid tokens directly when available; otherwise, first call `GET /sso/publicKey` on the target instance (unauthenticated; also forwarded via gateway `GET /api/auth/publicKey`) to retrieve the deployment's X.509 SPKI Base64 public key at `data.publicKey`, then RSA-encrypt both `loginCode` and `password` before submitting `POST /sso/doLogin` with `domainId`. RSA uses PKCS#1 v1.5, UTF-8 input, and Base64 output; OAEP or plaintext must not be used. Each deployment generates its own ephemeral RSA-2048 key pair on startup; if a submission returns `success:false` with `data:"AUTH_KEY_EXPIRED"`, refresh `GET /sso/publicKey` and retry once.
+Use an authorized OntoPlato environment and intra-domain administrative identity with the request header `tk`. Reuse existing valid tokens directly when available; otherwise, first call `GET /sso/publicKey` on the target instance (unauthenticated; also forwarded via gateway `GET /api/auth/publicKey`) to retrieve the deployment's X.509 SPKI Base64 public key at `data.publicKey`, then RSA-encrypt both `loginCode` and `password` before submitting `POST /sso/doLogin` with `domainId`. RSA uses PKCS#1 v1.5, UTF-8 input, and Base64 output; OAEP or plaintext must not be used. Each deployment generates its own ephemeral RSA-2048 key pair on startup; if a submission returns `success:false` with `data:"AUTH_KEY_EXPIRED"`, refresh `GET /sso/publicKey` and retry once.
 
 Wrap `data.publicKey` as PEM (`-----BEGIN PUBLIC KEY-----\n<publicKey>\n-----END PUBLIC KEY-----`), then use Node's `crypto.publicEncrypt({key, padding: crypto.constants.RSA_PKCS1_PADDING}, Buffer.from(value, "utf8")).toString("base64")` to generate the ciphertext. Use credentials in memory only; do not print ciphertext, passwords, or tokens in command output or delivery artifacts.
 
@@ -24,7 +24,7 @@ The request body is JSON. HTTP non-2xx or response `success:false` indicates fai
 | Superadmin global account search | POST `/user/searchGlobalAccounts` | `{"keyword":"Zhang","pageNum":1,"pageSize":50}`; page items contain id/loginCode/userName/enabled/domains; domain-free `superAdmin` only; pagination structure described below |
 | Available parameter catalog | GET `/user/getPermissionAttributeNames` | `data` is `{account:[params],custom:[params]}`, where params are `{name, reference, type}`; see next section |
 | Data field metadata | POST `/admin/getMetas` | `{}`; read classes and fields in `data.classDef` |
-| Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=2` denotes data policies |
+| Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=1` management ops, `postType=2` business data, `postType=3` entrypoints & objects |
 | Single policy profile | POST `/post/getPostById` | `{"id":"POLICY_ID"}` |
 | Policy row/column rules | POST `/platform/governance/policy-configuration/data` | `{"policyId":"POLICY_ID"}`; `data` is an array of rules |
 | Role list | POST `/role/getRoleInfoPage` | Same pagination format |
@@ -330,7 +330,7 @@ Organization shared grants and position grants uniformly use `grant/save` descri
 | Delete policy | POST `/post/deleteById` | `{"id":"POLICY_ID"}`; does not equal deleting organizations or positions |
 | Delete one row/column config | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"CONFIG_RECORD_ID"}`; read to locate first; cannot use resource name instead of record ID |
 
-Interface and menu configurations should use operational policies (`postType=1`), while data policies use `postType=2`. After reading the original complete set, add or remove only explicit items for this run; do not grant callers all interfaces or administrator roles just to configure organizational scopes. Multiple policy/rule requests do not constitute a single overall transaction; read back actual state after failures.
+Permission policies fall into three types (`PolicyTypes`): management operation policies (`postType=1`, granting view/change per registered management operation), business data policies (`postType=2`, configuring row/field rules per domain class with `fullData=1` for full business data access), and entrypoint & object policies (`postType=3`, granting specific entrypoints and their associated panels, projections, components, agents, Actions, and metrics). After reading the original complete set, add or remove only explicit items for this run; do not grant callers all interfaces or administrator roles just to configure organizational scopes. Multiple policy/rule requests do not constitute a single overall transaction; read back actual state after failures.
 
 ## Result Verification
 
@@ -350,7 +350,7 @@ When valid credentials and query authorization of target ordinary members are av
 
 ## Directory Plugin Synchronization
 
-Applies to enterprise environments that have deployed and registered out-of-process identity/directory sync plugins (`backend_data/identity-plugins.yaml`). Data source connections, mapping rules and external protocols are all encapsulated in the standalone plugin container; the Agent submits no external credentials and maintains no field mappings.
+Applies to OntoPlato environments that have deployed and registered out-of-process identity/directory sync plugins (`backend_data/identity-plugins.yaml`). Data source connections, mapping rules and external protocols are all encapsulated in the standalone plugin container; the Agent submits no external credentials and maintains no field mappings.
 
 All interfaces are restricted to domain-free `superAdmin`, and no response echoes any `sharedSecret` or external secret:
 

@@ -12,8 +12,8 @@ with `deepLink: false`. Both tabs are views of the same form and stay mounted wh
 checks for unsaved changes and unmounts the editor. Reopening on a different row binds that row's reference.
 
 ```sh
-template="$SKILL/references/templates/table-inline-modal-edit"
-node "$SKILL/scripts/ontomato.mjs" panel check "$template"
+template="<this-skill>/references/templates/table-inline-modal-edit"
+node <this-skill>/scripts/ontomato.mjs" panel check "$template"
 ```
 
 After publishing through Application Builder, open `/applications/app-course-catalogue/courses`.

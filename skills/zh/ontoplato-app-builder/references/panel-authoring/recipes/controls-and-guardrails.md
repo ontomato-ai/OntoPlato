@@ -1,57 +1,34 @@
-# Panel controls and platform guardrails
+# 面板控件、样式复写与平台护栏
 
-- **Allowed imports in `panel.mjs`.** Only `vue` and `@ontomato/sdk/panel` (`mountPanel`, `usePanelContext`,
-  `usePanelFormDraft`, `usePanelBack`, `usePanelNarrow`, `usePanelOutput`, `usePanelOperation`, `savePanelFile`,
-  `appIcon`). Never import `element-plus` or any third-party UI library, and never write `<el-*>` tags, `v-loading`,
-  or `--el-*` CSS tokens.
-- **Overlays & notifications.** Use `<sdk-dialog>` / `<sdk-drawer>` for modal/drawer overlays (such as centered create
-  forms). The SDK guards close-button, backdrop, Escape and `handleClose()` requests. Discard affects only dirty
-  forms inside the overlay. For an `ObjectForm` with dialog Back handling, bind `:model-value` one way and use
-  `:before-close` to call `done()` only when `await dialogBack.back()` succeeds. Drive a custom footer Save with
-  `usePanelFormDraft`. See the [dialog recipe](../../management-pages.md#guard-a-form-dialog).
-- **Native panel CSS.** The host wraps panel `<style>` / `panel.css` in native browser
-  `@scope ([data-panel-instance="..."]) to ([data-panel-instance])`, so rules apply only to this panel instance
-  (including its `[data-panel-overlay-root][data-panel-instance]` `SdkPopover`, `SdkDialog`, and `SdkDrawer` overlays)
-  and stop at any nested panel boundary. Use ordinary descendant selectors such as `.wrap .sdk-owner-form` or
-  `[data-member="history"] .sdk-object-list-card`. Omit Vue SFC selectors `:deep` and `::v-deep`.
+- **`panel.mjs` 允许的导入。** 仅允许 `vue` 与 `@ontomato/sdk/panel`（`mountPanel`、`usePanelContext`、`usePanelFormDraft`、`usePanelBack`、`usePanelNarrow`、`usePanelOutput`、`usePanelOperation`、`savePanelFile`、`appIcon`）。严禁引入 `element-plus` 或其他第三方 UI 库，严禁写 `<el-*>`、`v-loading` 或 `--el-*` 变量。
+- **弹层与通知。** 弹窗与抽屉（如居中新建表单）使用 `<sdk-dialog>` / `<sdk-drawer>`。SDK 自动拦截关闭按钮、遮罩、Escape 与 `handleClose()`；放弃修改仅影响弹层内的脏表单。弹窗内放 `ObjectForm` 且需返回保护时，单向绑定 `:model-value`，在 `:before-close` 中仅当 `await dialogBack.back()` 成功时调用 `done()`，自定义底栏保存用 `usePanelFormDraft` 驱动（详见[保护表单弹窗](../../management-pages.md#保护表单弹窗)）。
+- **原生面板 CSS。** 宿主用浏览器原生 `@scope ([data-panel-instance="..."]) to ([data-panel-instance])` 包裹 `<style>` / `panel.css`，规则仅作用于当前面板实例（含其 `SdkPopover`/`SdkDialog`/`SdkDrawer` 弹层）并在嵌套面板边界自动停止。使用普通后代选择器（如 `.wrap .sdk-owner-form` 或 `[data-member="history"] .sdk-object-list-card`），不要写 Vue SFC 伪选择器 `:deep` / `::v-deep`。
 
-## Override official component appearance with panel CSS
+## 用面板 CSS 覆盖官方组件外观
 
-Follow three rules when adjusting how an official component looks in your application:
+组件选型与外观复写边界见[组件与资产复用顺序](component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)。具体复写时请记住：使用面板容器类或 `[data-member="<slot>"]` 限定作用范围，优先使用 `sdk read docs/components/<Name>.md` 与 `components.json` 公布的部件类名。
 
-1. **Override appearance with CSS and theme tokens — do not ask the platform for an appearance `config` knob.**
-   Appearance covers size, spacing, colors, borders, radii, alignment/arrangement, and showing or hiding a built-in part.
-2. **Reserve `config` for behavior and data.** `config` controls what clicking does, which data or fields are read and
-   presented, and who can act. Hiding a built-in button is appearance (use CSS); making a disallowed or unavailable
-   action clickable is behavior/authorization (never bypass with CSS).
-3. **Prefer this release's published part names.** Each component's page (`sdk read docs/components/<Name>.md`) and
-   `components.json` list the style part class names published in this SDK release. Prefer those published names when
-   targeting internal parts; unlisted internal classes may also be styled, as implementation details of the current
-   release. Always scope overrides under a panel container class or `[data-member="<slot>"]` so the rule affects only
-   the intended member and matches or beats component scoped styles.
-
-### Examples
+### 示例
 
 ```css
-/* 1. Hide a built-in button (e.g. hide AgentChat's built-in New chat button when the page has its own) */
+/* 1. 隐藏内置按钮（例如页面已有新建按钮时隐藏 AgentChat 内置新建对话按钮） */
 [data-member="chat"] .sdk-agent-chat-header-actions > .sdk-agent-chat-btn {
   display: none;
 }
 
-/* 2. Adjust card height in an ObjectList */
+/* 2. 调整 ObjectList 卡片高度与内边距 */
 [data-member="history"] .sdk-object-list-card {
   min-height: 0;
   padding: 12px 16px;
 }
 
-/* 3. Change the primary color for a panel region (or set in application.json / panel.json `theme`) */
+/* 3. 调整局部区域主色（整应用/整面板主色请配置在 application.json / panel.json 的 theme 中） */
 .brand-surface {
   --sdk-color-primary: #5f4bff;
 }
 ```
 
-To change the primary color for the whole application or panel (including overlays and dark mode), set the overridable
-`--sdk-*` tokens in `application.json` or `panel.json` `theme` (`sdk read docs/components/theme-tokens.md`):
+要修改整个应用或面板（含弹层与暗色模式）的主色，在 `application.json` 或 `panel.json` 的 `theme` 中设置可覆写的 `--sdk-*` 变量（`sdk read docs/components/theme-tokens.md`）：
 
 ```json
 {
@@ -62,11 +39,9 @@ To change the primary color for the whole application or panel (including overla
 }
 ```
 
-## Pick items to add with PickerDialog
+## 用 `PickerDialog` 弹窗选择添加项
 
-Do not hand-write a modal picker dialog. Declare a `PickerDialog` member bound to the candidate owner read
-(`data.options` or `data.rows`) and bind `state.open` (boolean, `deepLink: false`) and `state.selected` (string
-primary-key list, `deepLink: false`):
+不要手写弹窗选择器。声明一个 `PickerDialog` 成员绑定候选属主读法（`data.options` 或 `data.rows`），并绑定 `state.open`（布尔、`deepLink: false`）与 `state.selected`（字符串主键列表、`deepLink: false`）：
 
 ```json
 {
@@ -94,15 +69,10 @@ primary-key list, `deepLink: false`):
 ```html
 <projection slot="memberPicker" @confirm="onMembersConfirmed">
   <template #extra>
-    <!-- Optional placement-specific controls backed by the panel's own state -->
+    <!-- 可选：由面板自身状态驱动的附加控件 -->
   </template>
 </projection>
 ```
 
-- **Automatic search:** complete owner lists filter locally with zero extra requests; truncated reads (`total > loaded`,
-  `hasMore`, or `nextCursor`) send `keyword` (or `search` on `rows`) to the owner and display the narrow-results notice.
-- **Agent parity (standard 2.4.2):** `open` and `selected` are public panel states that agents can inspect and update.
-  When confirming invokes an owner write (such as adding role members or policies), call a registered panel operation
-  whose parameter reads from `selected` (`usePanelOperation` / `OperationButton`) so human confirm and agent
-  `page_action` execute the same operation — `PickerDialog` never calls owners directly. When confirming updates a form
-  field (such as agent skills), agents fill the form directly via `fill_form` without opening the dialog.
+- **自动搜索切换**：完整列表零请求本地过滤；被截断的列表（`total > loaded`、`hasMore` 或 `nextCursor`）自动向属主发 `keyword`（或 `rows` 的 `search`）并提示缩小范围。
+- **人机一致（规范 2.4.2）**：`open` 与 `selected` 均为公开状态。确认若触发属主写操作（如添加角色成员），调用以 `selected` 为参数的已登记面板操作（`usePanelOperation` / `OperationButton`），使人工确认与智能体 `page_action` 走同一操作；确认若写入表单字段，智能体直接通过 `fill_form` 填写即可。

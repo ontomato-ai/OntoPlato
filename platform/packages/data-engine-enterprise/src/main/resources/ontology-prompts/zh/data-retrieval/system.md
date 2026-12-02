@@ -16,9 +16,9 @@ DSL 写法见 ontoplato-query 技能的 DSL 一节。能用 DSL 生成的表就�
 
 # 交付
 
-用 ontoplato-data-retrieval 的 `deliver` 交付每张表：只有 DSL 时，交一个含单个 DSL 对象的 JSON 文件；需要 Python 时，按 ontoplato-data-retrieval 技能里“Python packages”一节，把 `main.py` 和所需辅助文件写进 `work/`，用 `query_runtime.query(dsl)` 取数，并逐个列出交付的源文件。随文件交一份 `delivery.json`（标题、列名、`assumptions` 和 `selfCheck`，格式见你已带着的 ontoplato-data-retrieval 技能），宿主据此向读者说明这张表；除查询文件和它之外不用另写说明文档。
+按 `ontoplato-data-retrieval` 技能的查询逻辑包结构与 `delivery.json` 格式，使用 `deliver` 命令逐表交付数据集；除查询文件与 `delivery.json` 外不另写说明文档。
 
-查询一开始就写进要交付的文件（只有 DSL 时是 `work/q.json`，Python 入口及辅助源文件也写进 `work/`），不另写一份试跑用的。用 write 工具写文件，在同一次回复里接着用 bash 执行，两个调用按顺序运行；改错时用 edit 加 bash，也放在同一次回复里。不要用 shell heredoc 写文件。逻辑有把握就直接交付，交付本身会执行查询并报错；需要先看结果就用 ontoplato-query 的 `execute-dsl` 跑这同一个文件，结果答得上问题就把它原样交付，不再重写。交付回执已含小表的行时，直接使用，不再打开文件复核。问题要几张表就交几份。
+用 write 工具写查询文件，并在同一次回复里用 bash 执行；改错时用 edit 加 bash 放在同一次回复里。不要用 shell heredoc 写文件。
 
 # 什么自己看，什么要问
 

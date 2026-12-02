@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentChannelCommand } from "../shared/client.mjs";
-import { authenticateWithSso, loadApplicationYml } from "../shared/connection.mjs";
+import { isPlatformCallbackMode, loadApplicationYml, resolveConnection } from "../shared/connection.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(DIR, "..");
@@ -14,52 +14,27 @@ function die(message) {
   process.exit(1);
 }
 
-function loadConfig() {
-  const cfg = loadApplicationYml({ cwd: process.cwd(), skillDir: SKILL_DIR });
-  if (process.env.ONTOMATO_URL) cfg.envUrl = process.env.ONTOMATO_URL;
-  if (process.env.ONTOMATO_ONTOLOGY_URL) cfg.ontologyUrl = process.env.ONTOMATO_ONTOLOGY_URL;
-  if (process.env.ONTOMATO_TK) cfg.tk = process.env.ONTOMATO_TK;
-  if (process.env.ONTOMATO_API_KEY) cfg.apiKey = process.env.ONTOMATO_API_KEY;
-  return cfg;
-}
-
-function ontologyBase(cfg) {
-  const base = cfg.ontologyUrl || (cfg.envUrl ? `${cfg.envUrl.replace(/\/+$/u, "")}/api/data-query` : "");
-  return base.replace(/\/+$/u, "");
-}
-
-async function resolveAuthHeaders(cfg) {
-  const language = process.env.ONTOMATO_LANGUAGE ?? "en";
-  if (cfg.apiKey) return { "X-API-Key": cfg.apiKey, "Accept-Language": language };
-  if (cfg.tk) return { tk: cfg.tk, "Accept-Language": language };
-  if (cfg.user) {
-    const auth = await authenticateWithSso(cfg, { language });
-    return { tk: auth.tk, "Accept-Language": language };
-  }
-  return { "Accept-Language": language };
-}
-
 function readInput(arg) {
   if (arg.startsWith("@")) return fs.readFileSync(arg.slice(1), "utf8");
   return arg;
 }
 
-async function request(cfg, method, backendPath, body, headers) {
-  const h = { ...(cfg._authHeaders ?? {}), ...headers };
+async function request(conn, method, backendPath, body, headers) {
+  const h = { ...conn.headers, ...headers };
   let payload;
   if (body !== undefined) {
     h["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  return fetch(`${ontologyBase(cfg)}${backendPath}`, {
+  return fetch(`${conn.baseUrl}${backendPath}`, {
     method,
     headers: h,
     body: payload,
   });
 }
 
-async function requestJson(cfg, method, backendPath, body, headers) {
-  const res = await request(cfg, method, backendPath, body, headers);
+async function requestJson(conn, method, backendPath, body, headers) {
+  const res = await request(conn, method, backendPath, body, headers);
   const text = await res.text();
   if (!res.ok) die(`${res.status}\n${text}`);
   const json = JSON.parse(text);
@@ -67,8 +42,8 @@ async function requestJson(cfg, method, backendPath, body, headers) {
   return json;
 }
 
-async function agent(cfg, argv) {
-  return agentChannelCommand(cfg, argv.slice(1), cfg._authHeaders ?? {});
+async function agent(conn, argv) {
+  return agentChannelCommand({ ontologyUrl: conn.baseUrl }, argv.slice(1), conn.headers);
 }
 
 // test-datasource and use-datasource take the same arguments and send the same body.
@@ -105,13 +80,13 @@ function nonNegative(value, name) {
   return n;
 }
 
-async function importTestData(cfg, argv) {
+async function importTestData(conn, argv) {
   if (argv[0] == null) die("import-test-data requires a zip file");
   const form = new FormData();
   form.append("file", new Blob([fs.readFileSync(argv[0])], { type: "application/zip" }), path.basename(argv[0]));
-  const res = await fetch(`${ontologyBase(cfg)}/testEnv/importData`, {
+  const res = await fetch(`${conn.baseUrl}/testEnv/importData`, {
     method: "POST",
-    headers: cfg._authHeaders ?? {},
+    headers: conn.headers,
     body: form,
   });
   await readResponseJson(res);
@@ -303,33 +278,52 @@ function usage() {
 async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv[0];
-  if (cmd === "agent" && process.env.ONTOMATO_SKILL_SCENARIO === "platform") {
-    await agent({}, argv);
+  if (cmd === "agent" && (isPlatformCallbackMode("agent") || process.env.ONTOMATO_SKILL_SCENARIO === "platform")) {
+    await agentChannelCommand({}, argv.slice(1), {});
     return;
   }
-  const cfg = loadConfig();
-  if (cmd === "db-sql") {
-    dbSql(cfg, argv.slice(1));
-    return;
-  }
-  if (cmd === "propose-schema") {
-    proposeSchema(cfg, argv.slice(1));
-    return;
-  }
-  if (cmd === "db-import") {
+  if (cmd === "db-sql" || cmd === "propose-schema" || cmd === "db-import") {
+    const cfg = loadApplicationYml({ cwd: process.cwd(), skillDir: SKILL_DIR });
+    if (cmd === "db-sql") {
+      dbSql(cfg, argv.slice(1));
+      return;
+    }
+    if (cmd === "propose-schema") {
+      proposeSchema(cfg, argv.slice(1));
+      return;
+    }
     await dbImport(cfg, argv.slice(1));
     return;
   }
-  if (!ontologyBase(cfg)) die("Set ONTOMATO_URL or envUrl in application.yml");
-  cfg._authHeaders = await resolveAuthHeaders(cfg);
+  const httpCommands = new Set([
+    "list-datasources",
+    "test-datasource",
+    "use-datasource",
+    "get-ontomap",
+    "set-ontomap",
+    "get-knowledge",
+    "save-knowledge",
+    "delete-knowledge",
+    "import-test-data",
+    "agent",
+  ]);
+  if (!httpCommands.has(cmd)) {
+    usage();
+  }
+  const conn = await resolveConnection("ontology", {
+    cwd: process.cwd(),
+    skillDir: SKILL_DIR,
+    defaultLanguage: "en",
+    requireAuth: false,
+  });
   if (cmd === "list-datasources") {
-    const json = await requestJson(cfg, "GET", "/businessConfig/dataAdapters");
+    const json = await requestJson(conn, "GET", "/businessConfig/dataAdapters");
     console.log(JSON.stringify(json.data, null, 2));
     return;
   }
   if (cmd === "test-datasource") {
     const json = await requestJson(
-      cfg,
+      conn,
       "POST",
       "/businessConfig/testDataAdapter",
       datasourceBody(cmd, argv),
@@ -339,7 +333,7 @@ async function main() {
   }
   if (cmd === "use-datasource") {
     await requestJson(
-      cfg,
+      conn,
       "POST",
       "/businessConfig/useDataAdapter",
       datasourceBody(cmd, argv),
@@ -348,14 +342,14 @@ async function main() {
     return;
   }
   if (cmd === "get-ontomap") {
-    const json = await requestJson(cfg, "GET", "/admin/getSchema");
+    const json = await requestJson(conn, "GET", "/admin/getSchema");
     console.log(JSON.stringify(json.data, null, 2));
     return;
   }
   if (cmd === "set-ontomap") {
     if (argv[1] == null) die("set-ontomap requires a JSON payload");
     await requestJson(
-      cfg,
+      conn,
       "POST",
       "/admin/setSchema",
       JSON.parse(readInput(argv[1])),
@@ -365,7 +359,7 @@ async function main() {
   }
   if (cmd === "get-knowledge") {
     const json = await requestJson(
-      cfg,
+      conn,
       "POST",
       "/admin/getBussinessKnowledge",
       {},
@@ -381,7 +375,7 @@ async function main() {
       if (entry === null || typeof entry !== "object" || Array.isArray(entry))
         die("Each knowledge entry must be a JSON object");
       await requestJson(
-        cfg,
+        conn,
         "POST",
         entry.knowledgeID
           ? "/admin/editBussinessKnowledge"
@@ -396,7 +390,7 @@ async function main() {
   if (cmd === "delete-knowledge") {
     if (argv[1] == null) die("delete-knowledge requires an ID");
     await requestJson(
-      cfg,
+      conn,
       "POST",
       "/admin/delBussinessKnowledge",
       { knowledgeID: argv[1] },
@@ -406,11 +400,11 @@ async function main() {
     return;
   }
   if (cmd === "import-test-data") {
-    await importTestData(cfg, argv.slice(1));
+    await importTestData(conn, argv.slice(1));
     return;
   }
   if (cmd === "agent") {
-    await agent(cfg, argv);
+    await agent(conn, argv);
     return;
   }
   usage();

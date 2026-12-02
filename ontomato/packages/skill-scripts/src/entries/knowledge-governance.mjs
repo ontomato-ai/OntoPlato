@@ -1,34 +1,11 @@
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-const base = process.env.ONTOMATO_ONTOLOGY_URL?.replace(/\/$/, "");
-if (!base) throw new Error("Set ONTOMATO_ONTOLOGY_URL (see SKILL.md)");
-const [command, arg] = process.argv.slice(2),
-  platform = process.env.ONTOMATO_SKILL_SCENARIO === "platform",
-  stateFile = platform ? "work/.governance-platform-window.json" : "work/.governance-run.json";
-const callback = process.env.ONTOMATO_EXECUTION_CALLBACK;
-const headers = {
-  "content-type": "application/json",
-  "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "en",
-  "X-Correlation-Id": process.env.ONTOMATO_CORRELATION_ID ?? randomUUID(),
-  ...(platform ? { "X-Ontomato-Callback-Credential": callback } : {
-    tk: process.env.ONTOMATO_GOVERNANCE_TK ?? process.env.ONTOMATO_TK ?? "",
-    "X-API-Key": process.env.ONTOMATO_API_KEY ?? "",
-    ...(process.env.ONTOMATO_RUN_ID ? { "X-Ontomato-Run-Id": process.env.ONTOMATO_RUN_ID } : {}),
-    ...(process.env.ONTOMATO_SESSION_ID ? { "X-Ontomato-Session-Id": process.env.ONTOMATO_SESSION_ID } : {}),
-  }),
-};
-async function call(route, body, extra = {}) {
-  const response = await fetch(base + "/ontology/ai/knowledge-governance" + route, {
-    method: "POST",
-    headers: { ...headers, ...(!platform && state?.token ? { tk: state.token, "X-API-Key": "" } : {}), ...extra },
-    body: JSON.stringify(body),
-    redirect: "error",
-  });
-  const data = response.status === 204 ? null : await response.json();
-  if (!response.ok)
-    throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
-  return data;
-}
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { resolveConnection } from "../shared/connection.mjs";
+
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const [command, arg] = process.argv.slice(2);
 const actions = {
   "read-input":"read_input",
   "import-knowledge":"import_knowledge",
@@ -37,7 +14,7 @@ const actions = {
   "read-ontology": "read_ontology",
   "search-history": "search_history",
   "read-history": "read_history",
-    "read-evidence": "read_evidence",
+  "read-evidence": "read_evidence",
   "collect-turn-artifacts": "collect_turn_artifacts",
   "read-work-record": "read_work_record",
   "update-work-record": "update_work_record",
@@ -47,9 +24,64 @@ if (!["begin", "close", ...Object.keys(actions)].includes(command))
 const args = arg
   ? JSON.parse(arg.startsWith("@") ? await readFile(arg.slice(1), "utf8") : arg)
   : {};
+const effectiveEnv = process.env.ONTOMATO_GOVERNANCE_TK
+  ? { ...process.env, ONTOMATO_TK: process.env.ONTOMATO_GOVERNANCE_TK, ONTOMATO_API_KEY: "" }
+  : process.env;
+const governanceConn = await resolveConnection("governance", {
+  env: effectiveEnv,
+  cwd: process.cwd(),
+  skillDir,
+  defaultLanguage: "en",
+  requireAuth: false,
+});
+const platform = governanceConn.mode === "callback";
+const ontologyConn = platform
+  ? await resolveConnection("ontology", {
+      env: effectiveEnv,
+      cwd: process.cwd(),
+      skillDir,
+      defaultLanguage: "en",
+      requireAuth: false,
+    })
+  : null;
+const stateFile = platform ? "work/.governance-platform-window.json" : "work/.governance-run.json";
+const correlationId = governanceConn.headers["X-Correlation-Id"] ?? randomUUID();
+const governanceHeaders = {
+  "content-type": "application/json",
+  ...governanceConn.headers,
+  "X-Correlation-Id": correlationId,
+};
+const ontologyHeaders = platform
+  ? {
+      "content-type": "application/json",
+      ...ontologyConn.headers,
+      "X-Correlation-Id": correlationId,
+    }
+  : governanceHeaders;
+
+async function call(route, body, extra = {}) {
+  const baseUrl = platform
+    ? `${ontologyConn.baseUrl}/ontology/ai/knowledge-governance`
+    : governanceConn.baseUrl;
+  const reqHeaders = { ...ontologyHeaders, ...extra };
+  if (!platform && state?.token) {
+    reqHeaders.tk = state.token;
+    delete reqHeaders["X-API-Key"];
+  }
+  const response = await fetch(baseUrl + route, {
+    method: "POST",
+    headers: reqHeaders,
+    body: JSON.stringify(body),
+    redirect: "error",
+  });
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok)
+    throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
+  return data;
+}
 if (platform && command === "import-knowledge") {
-  const response = await fetch(base + "/admin/getBussinessKnowledge", {
-    method: "POST", redirect: "error", headers, body: "{}",
+  const response = await fetch(`${ontologyConn.baseUrl}/admin/getBussinessKnowledge`, {
+    method: "POST", redirect: "error", headers: ontologyHeaders, body: "{}",
   });
   const result = await response.json();
   if (!response.ok || result.success !== true)
@@ -83,8 +115,8 @@ if (platform) {
   if (command === "close") throw new Error("Platform write windows close with the real run; close is only for external work");
   const recordId = command === "begin" ? args.id : state?.id;
   // The host reopens the same window within a run and binds a new window on the next run.
-  const response = await fetch(process.env.ONTOMATO_GOVERNANCE_WINDOW_URL, {
-    method: "POST", redirect: "error", headers,
+  const response = await fetch(governanceConn.baseUrl, {
+    method: "POST", redirect: "error", headers: governanceHeaders,
     body: JSON.stringify(recordId ? { recordId } : {}),
   });
   const result = await response.json();

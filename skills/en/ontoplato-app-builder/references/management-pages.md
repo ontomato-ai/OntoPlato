@@ -10,7 +10,7 @@ Pick the matching layout from the [page templates](templates/README.md).
 Generate a catalog and detail pair from the type table:
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" panel scaffold platform:AgentDefinition ./agents-panel --id app-my-agent-management
+node <this-skill>/scripts/ontomato.mjs panel scaffold platform:AgentDefinition ./agents-panel --id app-my-agent-management
 ```
 
 The application root has `application.json`, separate catalog and detail directories in `panels/`, and their definitions in `projections/`.
@@ -48,7 +48,7 @@ and `--batch <owner operation ID>` for a toolbar button targeting checked rows. 
 | Batch operation | Run `panel type <type-id>` to confirm the owner operation declares `batch: true`. Connect the list's `state.checked` and the button's `target` to the same list of object references. Put the button in `#batch-actions` so the list retains the dismissible receipt after the checks clear. |
 | Detail header inside split/card views | Use `ObjectHeader` with `target: "selected"`, `data.record`, and declared `operations`. Read `usePanelOutput("header", "label" \| "status" \| "errorMessage")` and any owner-declared scalar outputs. Pair with `ObjectSummary` (`config.showTitle: false`, optional `config.copyableFields`). |
 | Multi-metric KPI or sentence display | Bind `MetricCard` or `RecordTemplate` to a `platform:MetricView` (`data.result`) — owner provides numbers, component fills fixed `{field}` templates (`RecordTemplate`) or exact-match `valueMap`. Declare `sourceObjectTypes` on the metric so writes auto-refresh it. |
-| Carry view state in the address | Mark **only** view-restoration state (`selected`, `tab`, `search`, `filter`, `sort`) with `deepLink: true` in `manifest.state`. Never mark dialog toggles or active-edit trackers as `deepLink: true`. |
+| Carry view state in the address | Follow the [public state and `deepLink` rules](panel-authoring/recipes/url-parameters.md#public-state-and-deeplink-rules-authoritative-rule). |
 
 Write the Vue template inside `<div id="app">` in `panel.html`, placing each member with `<projection slot="name">`.
 Write layout in normal HTML, CSS, and Vue (or `<two-pane-layout>` for master-detail split panes) using platform design tokens (`--page-gutter`,

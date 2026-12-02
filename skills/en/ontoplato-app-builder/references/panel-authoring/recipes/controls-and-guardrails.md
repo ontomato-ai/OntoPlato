@@ -17,18 +17,7 @@
 
 ## Override official component appearance with panel CSS
 
-Follow three rules when adjusting how an official component looks in your application:
-
-1. **Override appearance with CSS and theme tokens — do not ask the platform for an appearance `config` knob.**
-   Appearance covers size, spacing, colors, borders, radii, alignment/arrangement, and showing or hiding a built-in part.
-2. **Reserve `config` for behavior and data.** `config` controls what clicking does, which data or fields are read and
-   presented, and who can act. Hiding a built-in button is appearance (use CSS); making a disallowed or unavailable
-   action clickable is behavior/authorization (never bypass with CSS).
-3. **Prefer this release's published part names.** Each component's page (`sdk read docs/components/<Name>.md`) and
-   `components.json` list the style part class names published in this SDK release. Prefer those published names when
-   targeting internal parts; unlisted internal classes may also be styled, as implementation details of the current
-   release. Always scope overrides under a panel container class or `[data-member="<slot>"]` so the rule affects only
-   the intended member and matches or beats component scoped styles.
+Follow the [component and asset reuse order](component-vs-panel-responsibility.md#component-and-asset-reuse-order-authoritative-rule) for boundaries between CSS appearance overrides and `config`. Scope every override under a panel container class or `[data-member="<slot>"]`, and prefer the part class names published in `sdk read docs/components/<Name>.md` and `components.json`.
 
 ### Examples
 

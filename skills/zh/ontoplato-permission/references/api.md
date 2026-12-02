@@ -1,12 +1,12 @@
 # API 参考
 
-本文件说明具备成员保护锁、组织共享相对范围、岗位删除连同自身授权等能力的接口契约；使用时核对目标部署的实际返回。所需实现包括：通用用户批量接口、组织授权清单、平等多组织成员关系，以及可读参数行条件。按任务核对相关接口：新组织快照含 `grantScopes`、成员含 `locked`，不再有 `primaryOrg/manual/synced`；新参数目录的 `account` 元素含 `reference/type`，旧版为字符串。返回形状或入口不符时报告版本差异，不转换成语义不同的旧写请求。所有路径经前端转发：`<envUrl>/api/data-query<下表路径>`；使用已授权的企业环境。
+本文件说明具备成员保护锁、组织共享相对范围、岗位删除连同自身授权等能力的接口契约；使用时核对目标部署的实际返回。所需实现包括：通用用户批量接口、组织授权清单、平等多组织成员关系，以及可读参数行条件。按任务核对相关接口：新组织快照含 `grantScopes`、成员含 `locked`，不再有 `primaryOrg/manual/synced`；新参数目录的 `account` 元素含 `reference/type`，旧版为字符串。返回形状或入口不符时报告版本差异，不转换成语义不同的旧写请求。所有路径经前端转发：`<envUrl>/api/data-query<下表路径>`；使用已授权的 OntoPlato 环境。
 
 按需阅读：用户批量/Key看“通用用户与凭据接口”，树和归属看“组织结构与成员”，岗位和范围看“组织授权与岗位”，属性及 DSL 看后续同名段落。通用接口只执行明确命令；公司来源同步另见文末同名段落，不据此改变通用命令语义。
 
 ## 连接与身份
 
-使用已授权的企业环境和域内管理身份，请求头为 `tk`。有现成有效 token 时直接复用；否则先向目标实例调用 `GET /sso/publicKey`（不需登录，网关亦透传 `GET /api/auth/publicKey`）取得本次部署的 X.509 SPKI Base64 公钥（位于 `data.publicKey`），再将 `loginCode`、`password` 分别以该公钥做 RSA 加密后提交 `POST /sso/doLogin`（并携带 `domainId`）。RSA 使用 PKCS#1 v1.5、UTF-8 输入和 Base64 输出，不能用 OAEP 或明文。每套部署在进程启动时生成独立 RSA-2048 密钥对；若提交时返回 `success:false` 且 `data:"AUTH_KEY_EXPIRED"`（说明服务端刚重启换钥），应重新调用 `GET /sso/publicKey` 刷新公钥后重试一次。
+使用已授权的 OntoPlato 环境和域内管理身份，请求头为 `tk`。有现成有效 token 时直接复用；否则先向目标实例调用 `GET /sso/publicKey`（不需登录，网关亦透传 `GET /api/auth/publicKey`）取得本次部署的 X.509 SPKI Base64 公钥（位于 `data.publicKey`），再将 `loginCode`、`password` 分别以该公钥做 RSA 加密后提交 `POST /sso/doLogin`（并携带 `domainId`）。RSA 使用 PKCS#1 v1.5、UTF-8 输入和 Base64 输出，不能用 OAEP 或明文。每套部署在进程启动时生成独立 RSA-2048 密钥对；若提交时返回 `success:false` 且 `data:"AUTH_KEY_EXPIRED"`（说明服务端刚重启换钥），应重新调用 `GET /sso/publicKey` 刷新公钥后重试一次。
 
 将 `data.publicKey` 包装为标准 PEM（`-----BEGIN PUBLIC KEY-----\n<publicKey>\n-----END PUBLIC KEY-----`）后，Node 的 `crypto.publicEncrypt({key, padding: crypto.constants.RSA_PKCS1_PADDING}, Buffer.from(value, "utf8")).toString("base64")` 可生成对应密文。只在内存使用凭据，不在命令输出或交付中打印密文、密码或 token。
 
@@ -24,7 +24,7 @@
 | 超管查全局账号 | POST `/user/searchGlobalAccounts` | `{"keyword":"张","pageNum":1,"pageSize":50}`；分页元素含 id/loginCode/userName/enabled/domains，仅无域 superAdmin；分页结构见下文 |
 | 可用参数目录 | GET `/user/getPermissionAttributeNames` | `data` 为 `{account:[参数],custom:[参数]}`，参数是 `{name, reference, type}`，见下节 |
 | 数据字段元信息 | POST `/admin/getMetas` | `{}`；读取 `data.classDef` 中类及字段 |
-| 策略列表 | POST `/post/getPostInfoPage` | 同分页格式；`postType=2` 是数据策略 |
+| 策略列表 | POST `/post/getPostInfoPage` | 同分页格式；`postType=1` 管理操作策略、`postType=2` 业务数据策略、`postType=3` 入口与对象策略 |
 | 一份策略资料 | POST `/post/getPostById` | `{"id":"策略ID"}` |
 | 策略行列规则 | POST `/platform/governance/policy-configuration/data` | `{"policyId":"策略ID"}`；`data` 为规则数组 |
 | 角色列表 | POST `/role/getRoleInfoPage` | 同分页格式 |
@@ -330,7 +330,7 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 | 删除策略 | POST `/post/deleteById` | `{"id":"策略ID"}`；不等于删除组织岗位 |
 | 删除一条行/列配置 | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"配置记录ID"}`，先读取定位，不能用资源名代替记录ID |
 
-接口和菜单配置应使用对应操作策略（postType=1），数据策略为postType=2。读取原完整集合后只增减本次明确项目；不要为配置组织范围自动给调用者全部接口或管理员角色。多次策略/规则请求不构成一次整体事务，失败后读回实际状态。
+权限策略分三类（`PolicyTypes`）：管理操作策略用 `postType=1`（逐项授予属主登记管理操作的查看/更改），业务数据策略用 `postType=2`（配置域内对象类的行/字段权限，`fullData=1` 表示全部业务数据权限），入口与对象策略用 `postType=3`（授予具体入口及入口带出的面板、投影、组件、智能体、动作与指标）。读取原完整集合后只增减本次明确项目；不要为配置组织范围自动给调用者全部接口或管理员角色。多次策略/规则请求不构成一次整体事务，失败后读回实际状态。
 
 ## 结果核对
 
@@ -351,7 +351,7 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 ## 目录插件同步
 
-适用已部署并登记进程外身份/目录同步插件（`backend_data/identity-plugins.yaml`）的企业环境。数据源连接、映射规则与外部协议均封装在独立插件容器内，Agent 无需提交外部凭据或维护字段映射。
+适用已部署并登记进程外身份/目录同步插件（`backend_data/identity-plugins.yaml`）的 OntoPlato 环境。数据源连接、映射规则与外部协议均封装在独立插件容器内，Agent 无需提交外部凭据或维护字段映射。
 
 所有接口仅限无域 `superAdmin` 调用，响应均不回显任何 `sharedSecret` 或外部密钥：
 

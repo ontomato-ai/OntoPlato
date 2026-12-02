@@ -14,7 +14,7 @@
 | 能力层 | 任务触发 | `/ontology/assets/triggers` | `trigger-*` |
 | 能力层 | 技能 | `/ontology/skills` | `skills`、`skill-files`、`skill-import`、`skill-export`、`skill-delete` |
 | 跨层 | 能力图谱 | `/ontology/assets/capability-map` | `capability-map`，只读核对 |
-| 治理层 | 角色、策略、组织授权 | `/permissions/*` | 本技能第 3 节 |
+| 治理层 | 角色、策略、组织授权 | `/permissions/*` | 详见 `ontoplato-permission` |
 
 ## 先读整体
 
@@ -136,7 +136,7 @@ node <this-skill>/scripts/client.mjs function-save @function.json
 node <this-skill>/scripts/client.mjs function-delete <functionId>
 ```
 
-指标和函数在保存、试跑和发布前，分别优先使用 `ontoplato-capability-builder` 与 `ontoplato-capability-builder` 的完整流程；本客户端提供域管理员所需的读取、保存、删除和带引用检查的维护入口。MetricView 保存后还要回读实际绑定和状态。
+指标和函数在保存、试跑和发布前，优先按 `ontoplato-capability-builder` 的完整规范编写与验证；本客户端提供域管理员所需的读取、保存、删除和带引用检查的维护入口。MetricView 保存后还要回读实际绑定和状态。
 
 ## 技能
 
