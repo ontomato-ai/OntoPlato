@@ -118,7 +118,6 @@ class DomainDeletionPostgresTest {
 
         var knowledgeDao = new KnowledgeDao();
         ReflectionTestUtils.setField(knowledgeDao, "jdbcTemplate", jdbc);
-        ReflectionTestUtils.setField(knowledgeDao, "assetLookupPolicy", always);
         knowledgeDao.initIndex();
 
         var auditLogDao = new AuditLogDao();

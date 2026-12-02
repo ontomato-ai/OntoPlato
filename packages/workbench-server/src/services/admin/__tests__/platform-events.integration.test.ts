@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 const state = vi.hoisted(() => ({ pool: null as pg.Pool | null, schema: "", skillsRoot: "" }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => state.pool!,
+  getSchemaName: () => state.schema,
   qualifiedTable: (name: string) => `"${state.schema}"."${name}"`,
 }));
 vi.mock("../../../content/layout", async (importOriginal) => {
@@ -16,6 +17,10 @@ vi.mock("../../../content/layout", async (importOriginal) => {
 });
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) }));
 
+import { configureI18n } from "../../../i18n/index";
+import { appTextEn } from "../../../i18n/app-text-en";
+import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { installWorkbenchProduct } from "../../../product/installed";
 import { runPostgresBusinessMigrations } from "../../../infrastructure/postgres-migrations/index";
 import { ensurePlatformEventCursorSchema } from "../../../infrastructure/postgres-migrations/20261103-platform-events/schema";
 import { platformEventCursor } from "../platform-event-cursor";
@@ -40,6 +45,51 @@ afterAll(async () => {
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable PostgreSQL database");
+
+configureI18n({
+  defaultLocale: "en",
+  languageSwitchEnabled: false,
+  appTextLocale: "en",
+  packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
+});
+installWorkbenchProduct({
+  migrationLockKey: "ontomato:postgres-business-migrations",
+  subgraphFence: "ontomato-subgraph",
+  analysisMcpServerName: "ontomato-analysis-agents",
+  opsMcpServerName: "ontomato-ops-agent",
+  logDirEnvName: "ONTOMATO_LOG_DIR",
+  logSource: "ontomato",
+  appLogSourceType: "ontomato-app",
+  logIdPatterns: {
+    sessionId: /session[\s_-]*id\s*[=::-]\s*([a-zA-Z0-9_-]+)/i,
+    backendNodeId: /backend[\s_-]*node[\s_-]*id\s*[=::-]\s*([a-zA-Z0-9_.:-]+)/i,
+  },
+  datasetClassPathPatterns: {
+    line: /^(\/[^\s,,]+)/,
+    tableCell: /^(\/[^\s,,|]+)/,
+  },
+  diagnosisWorkspaceNames: {
+    rawLogs: "raw-logs",
+    prompts: "prompts",
+    diagnostics: "diagnostics",
+    subTurns: "sub-turns",
+    upstreamTurns: "upstream-turns",
+    queryLogicFile: "query_logic.md",
+  },
+  serviceHealthNames: { backendGroup: "Backend", backendDefault: "backend" },
+  groupColumnHeader: "group",
+  primaryDimensionHeaders: {
+    exact: ["district name", "district", "name"],
+    contains: ["region", "district", "city", "province"],
+  },
+  userDataKeywords: { data: ["data", "value"], option: ["option"] },
+  migrationCopy: {
+    recordsMustBeObjects: (field) => `${field} must be an array of objects`,
+    summaryTitle: "Comprehensive Summary",
+    dimensionValueSeparator: ": ",
+    conversionFailed: (message) => `Legacy process records could not be converted: ${message}`,
+  },
+});
 
 it("persists per-event progress across connections and restarts, including an offline backlog", async () => {
   state.schema = "node_identity_" + randomUUID().replaceAll("-", "");
