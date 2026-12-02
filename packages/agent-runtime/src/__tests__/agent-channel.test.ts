@@ -2377,4 +2377,132 @@ describe("delegation target narrowing", () => {
       await expect(port.execute(scope, targetRun, command)).rejects.not.toMatchObject({ code: "AGENT_NOT_DELEGATABLE" });
     }
   });
+
+  it("sends listedAgentIds and delegationGrant only for listed targets, keeps each hop independent, and propagates AGENT_USE_DENIED when unlisted", async () => {
+    const { runtime, channel: port } = channel();
+    const retriever = { providerId: "ontology", agentId: "dd3b91b9-9214-4aa6-9937-fb07fd37b232" };
+    runtime.options.agentProviders = [
+      ...(runtime.options.agentProviders ?? []),
+      { id: "ontology", hostId: scope.hostId, url: "http://ontology.test/channel", token: "ontology-service" },
+    ];
+    const seenCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      seenCalls.push({ url, body });
+      if (url.endsWith("/list") && body.providerId === "ontology") {
+        const listed = Array.isArray(body.listedAgentIds) ? body.listedAgentIds : [];
+        if (listed.includes(retriever.agentId)) {
+          return Response.json({ agents: [{ ref: retriever, name: "取数员", description: "检索数据" }] });
+        }
+        if (body.agentId === retriever.agentId) {
+          return Response.json(
+            { error: { code: "AGENT_USE_DENIED", message: "当前账号没有取数员的使用权，请联系管理员" } },
+            { status: 403 },
+          );
+        }
+        return Response.json({ agents: [] });
+      }
+      if (url.endsWith("/list") && body.providerId === "registered-custom") {
+        return Response.json({ agents: directories["registered-custom"] });
+      }
+      if (url.endsWith("/read")) {
+        return Response.json({ status: "completed", settled: true, files: [] });
+      }
+      return Response.json({ agents: [] });
+    });
+
+    // 1. Listed preset run: list passes listedAgentIds only to listed providers and skips unlisted providers.
+    const presetRun = { ...delegatedRun([retriever]), language: "zh-CN" };
+    await expect(port.execute(scope, presetRun, { op: "list" })).resolves.toEqual({
+      agents: [{ ref: retriever, name: "取数员", description: "检索数据" }],
+    });
+    expect(seenCalls).toHaveLength(1);
+    expect(seenCalls[0]?.body).toMatchObject({ providerId: "ontology", listedAgentIds: [retriever.agentId] });
+
+    // Start on listed target persists delegationGrant="target-list" on both intent and session binding.
+    let reservedIntent: AgentRunIntent | undefined;
+    let reservedBinding: unknown;
+    vi.spyOn(port.facts, "reserve").mockImplementation(async (_scope, targetSessionId, targetRunId, targetInputId, targetChannel, options) => {
+      reservedBinding = options.create?.binding;
+      reservedIntent = {
+        id: targetRunId,
+        session: { providerId: targetChannel.agent.providerId, sessionId: targetSessionId },
+        channel: targetChannel,
+        language: options.language,
+        inputId: targetInputId,
+        context: options.context,
+        status: "starting",
+        createdAt: new Date(0).toISOString(),
+        error: null,
+        cancelled: false,
+        agentName: options.agentName,
+        ...(options.delegationGrant ? { delegationGrant: options.delegationGrant } : {}),
+      };
+      return reservedIntent;
+    });
+    vi.spyOn(port as unknown as { launch: () => void }, "launch").mockImplementation(() => undefined);
+    const started = await port.execute(scope, presetRun, { op: "start", agent: retriever, message: "全校有多少在职教职工？" });
+    expect(started).toMatchObject({ status: "starting" });
+    expect(reservedIntent?.delegationGrant).toBe("target-list");
+    expect(reservedBinding).toMatchObject({ delegationGrant: "target-list" });
+    expect(seenCalls[1]?.body).toMatchObject({ providerId: "ontology", agentId: retriever.agentId, listedAgentIds: [retriever.agentId] });
+
+    // Provider /read carries delegationGrant="target-list" for listed delegation.
+    await port.callback(reservedIntent!, "read");
+    expect(seenCalls.at(-1)?.body).toMatchObject({ delegationGrant: "target-list" });
+
+    // Attempting to fall back to another assistant or itself is rejected immediately.
+    await expect(port.execute(scope, presetRun, {
+      op: "start",
+      agent: context.agent,
+      message: "Delegate to self",
+    })).rejects.toMatchObject({ status: 403, code: "AGENT_NOT_DELEGATABLE" });
+
+    // 2. Unlisted (delegationTargets=null) run does NOT send listedAgentIds and propagates 403 AGENT_USE_DENIED.
+    const unlistedRun = { ...delegatedRun(null), language: "zh-CN" };
+    await expect(port.execute(scope, unlistedRun, {
+      op: "start",
+      agent: retriever,
+      message: "全校有多少在职教职工？",
+    })).rejects.toMatchObject({
+      status: 403,
+      code: "AGENT_USE_DENIED",
+      message: "当前账号没有取数员的使用权，请联系管理员",
+    });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 3. Chained delegation B -> C uses B's own delegationTargets (not A's grant): when B has null targets, C is not granted.
+    const chainedRunB = {
+      ...delegatedRun(null),
+      language: "zh-CN",
+      channel: { ...context, requestedBy: { session: source.session, runId: presetRun.id } },
+    };
+    await expect(port.execute(scope, chainedRunB, {
+      op: "start",
+      agent: retriever,
+      message: "Chained hop",
+    })).rejects.toMatchObject({ status: 403, code: "AGENT_USE_DENIED" });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 4. External caller never sends listedAgentIds.
+    await expect(port.execute(scope, {
+      kind: "external",
+      actor: context.actor,
+      authority: context.authority,
+      language: "zh-CN",
+      credential: initiatingCredential,
+    }, { op: "start", agent: retriever, message: "External call" })).rejects.toMatchObject({
+      status: 403,
+      code: "AGENT_USE_DENIED",
+    });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 5. Unknown target still produces 404 AGENT_NOT_FOUND when the provider returns 200 without it.
+    const unknownTarget = { providerId: "ontology", agentId: "missing-agent" };
+    await expect(port.execute(scope, delegatedRun([unknownTarget]), {
+      op: "start",
+      agent: unknownTarget,
+      message: "Ping",
+    })).rejects.toMatchObject({ status: 404, code: "AGENT_NOT_FOUND" });
+  });
 });

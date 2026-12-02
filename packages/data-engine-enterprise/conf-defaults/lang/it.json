@@ -1764,6 +1764,10 @@
     "value": "Descrivi in una conversazione un’azione di scrittura. L’agente la prepara e la verifica."
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "L’account corrente non dispone dell’autorizzazione per utilizzare {agent}. Contatta un amministratore."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "Messaggio attuale dell’utente"
   },

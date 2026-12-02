@@ -33,14 +33,13 @@ import {
 } from "@ontomato/contracts/platform-schedules";
 import { isApplicationPanelUse, type ApplicationEntryResolution, type ApplicationOpenResponse, type ApplicationPanelUse, type ProductPanel, type ProductProjection } from "@ontomato/contracts/product-panels";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import { platformAuth } from "@ontomato/workbench-ui";
 import ElementPlus from "element-plus";
 import { messageConfig } from "element-plus/es/components/config-provider/index";
 import type { Router } from "vue-router";
-import elementEn from "element-plus/es/locale/lang/en";
 import { installAppHost, installProductEmbedding, servePageComposer } from "../app-host";
+import { clearPanelDefinitionCache } from "../panel-definition-cache";
 import { useTemplateCompiler } from "../panel-module";
 import { componentFor } from "../../../apps-sdk/src/catalogue-components";
 import { pageCounterKey, type PageCounter } from "../../../agent-shell-ui/src/page-counter";
@@ -425,23 +424,12 @@ export function answerSkillPickerRead(
 
 export function installPlatform(answer: (request: Sent) => Response | Promise<Response>, router: Router = createRouter({ history: createMemoryHistory(), routes: [] })) {
   const sent: Sent[] = [];
-  installAuthHost({
-    getToken: () => READER,
-    getApiKey: () => null,
-    getUserInfo: () => null,
-    responseStatusError: () => null,
-    verifySessionOnce: async () => "valid",
-    handleAuthExpired: () => {},
-  });
-  installWorkbenchI18n({
-    supported: ["en"],
-    defaultLocale: "en",
-    initialLocale: "en",
-    switchEnabled: false,
-    save: null,
-    messages: { en: publicEn },
-    elementLocale: () => elementEn,
-  });
+
+  localStorage.setItem("data_agent_token", READER);
+  const auth = platformAuth();
+  vi.spyOn(auth, "verifySession").mockResolvedValue("valid");
+  vi.spyOn(auth, "verifySessionOnce").mockResolvedValue("valid");
+  installWorkbenchI18n();
   installAppHost({
     credential: { type: "token", token: READER },
     preferences: { locale: ref("en"), theme: ref("light") } as PlatformPreferences,
@@ -597,6 +585,7 @@ export function mountPlatformPage(
 
 /** Cleans up a mounted platform page and its listeners after a test. */
 export function leaveFrame() {
+  clearPanelDefinitionCache();
   window.dispatchEvent(new Event("pagehide"));
   vi.restoreAllMocks();
   document.body.innerHTML = "";

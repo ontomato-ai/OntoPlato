@@ -1,11 +1,11 @@
 import { defineAsyncComponent } from "vue";
 import type {
-  LocationQuery, RouteLocationRaw, RouteMeta, RouteParamsGeneric, RouteRecordRaw, RouteRecordSingleView,
+  LocationQuery, RouteLocationRaw, RouteMeta, RouteParamsGeneric, RouteRecordRaw,
 } from "vue-router";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
 import { observePageRoutes, type ObserveRouteOptions } from "./observe-routes";
+import { UnifiedLayout } from "@ontomato/workbench-ui/features/workbench";
 
-type PageComponent = NonNullable<RouteRecordSingleView["component"]>;
 const conversationPanel = defineAsyncComponent(() => import("./pages/NativeConversationPanel.vue"));
 
 /**
@@ -32,7 +32,6 @@ export function legacyAgentSettingsTab(to: { path: string; query: LocationQuery 
 
 /** Native workbench pages and legacy addresses. Both agent settings entries are mounted by the panel entry guard. */
 export function workbenchPages(
-  component: PageComponent,
   observe: ObserveRouteOptions = {},
 ): RouteRecordRaw[] {
   return [
@@ -43,7 +42,7 @@ export function workbenchPages(
     ...[routes.ontologyMcp, routes.agentSettingsMcp].map(
       (location) => ({ ...location, redirect: routes.externalMcp.path }),
     ),
-    { ...routes.chat, component, props: { conversationPanel }, meta: { workbench: true, entryPath: routes.chat.path } },
+    { ...routes.chat, component: UnifiedLayout, props: { conversationPanel }, meta: { workbench: true, entryPath: routes.chat.path } },
     // The builder's old top-level entry turns to the agent platform's settings.
     ...([{ path: "/agent-builder" }, { path: "/agent-builder/:agentId" }] as const).map(
       (location): RouteRecordRaw => ({ ...location, redirect: (to) => agentBuilderRedirect(to) }),

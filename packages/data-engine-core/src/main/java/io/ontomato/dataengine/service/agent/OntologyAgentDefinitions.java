@@ -125,6 +125,8 @@ public class OntologyAgentDefinitions {
         skills,
         "externalMcp",
         List.of(),
+        "delegationTargets",
+        List.of(),
         "sandbox",
         Map.of(
             "limits",

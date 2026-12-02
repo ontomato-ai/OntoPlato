@@ -64,7 +64,8 @@ class ActionRuntimeGrantBoundaryTest {
         }
         verify(owner, times(2)).requireCurrent(same(ACTOR), eq(action),
                 argThat(execution -> execution.mode() == ExecutionTarget.Mode.LIVE
-                        && execution.classNames().equals(List.of("Order"))));
+                        && execution.classScopeMode() == ExecutionTarget.ClassScopeMode.CALLER
+                        && execution.classNames().isEmpty()));
 
         doThrow(new OwnerRefusal("ACTION_TARGET_OUT_OF_SCOPE", "The target no longer belongs to this actor"))
                 .when(owner).requireCurrent(same(ACTOR), eq(action), any());
@@ -126,7 +127,19 @@ class ActionRuntimeGrantBoundaryTest {
 
         var computation = new ActionRuntimeGrant("domain", "operator", "compute", null, null);
         var computeToken = start(computation, ExecutionTarget.LIVE, List.of());
-        reject(request(QUERY, computeToken), 403);
+        // Live actions with empty write scope follow the caller's read permissions, but cannot write.
+        var readReq = request(QUERY, computeToken);
+        var readRes = new MockHttpServletResponse();
+        var readChain = mock(FilterChain.class);
+        filter.doFilter(readReq, readRes, readChain);
+        verify(readChain).doFilter(readReq, readRes);
+        reject(request(WRITE, computeToken), 403);
+
+        var emptySandbox = ExecutionTarget.actionTrial("empty-sample", List.of(), deadline);
+        when(contexts.requireActionTrial("empty-sample", "operator", "domain")).thenReturn(emptySandbox);
+        var emptyTrialToken = start(computation, emptySandbox, List.of());
+        reject(request(QUERY, emptyTrialToken), 403);
+        reject(request(WRITE, emptyTrialToken), 403);
     }
 
     private String start(ActionRuntimeGrant grant, ExecutionTarget target, List<String> classes) throws Exception {

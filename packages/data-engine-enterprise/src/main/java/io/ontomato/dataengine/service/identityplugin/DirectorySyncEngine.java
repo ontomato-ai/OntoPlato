@@ -38,21 +38,20 @@ import io.ontomato.dataengine.dao.sys.SysOrgRoleGrant;
 import io.ontomato.dataengine.dao.sys.SysOrgUnit;
 import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.AbsencePolicy;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DepartureMatchBy;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DirectorySnapshot;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DirectorySyncReport;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DomainDirectorySnapshot;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DomainSyncReport;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.GlobalDeparture;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.ManagedScope;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.PluginSkipped;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SnapshotMember;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SnapshotOrganization;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SyncRunRecord;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SyncSkippedItem;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.AbsencePolicy;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.DepartureMatchBy;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.DomainDirectorySnapshot;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.GlobalDeparture;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.ManagedScope;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.PluginSkipped;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.SnapshotMember;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot.SnapshotOrganization;
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.DirectorySyncReport;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.DomainSyncReport;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncRunRecord;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncSkippedItem;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.UserMemberships;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -91,7 +90,6 @@ public class DirectorySyncEngine {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final IdentityPluginRegistry registry;
-    private final IdentityPluginHttpClient httpClient;
     private final ExternalIdentityResolver externalIdentityResolver;
     private final SysUserDao userDao;
     private final UserSvc userSvc;
@@ -106,7 +104,6 @@ public class DirectorySyncEngine {
     @Autowired
     public DirectorySyncEngine(
             IdentityPluginRegistry registry,
-            IdentityPluginHttpClient httpClient,
             ExternalIdentityResolver externalIdentityResolver,
             SysUserDao userDao,
             UserSvc userSvc,
@@ -114,13 +111,12 @@ public class DirectorySyncEngine {
             PlatformTransactionManager transactionManager,
             @Nullable AuditLogDao auditLogDao,
             @Nullable IdentityPluginSyncRunDao syncRunDao) {
-        this(registry, httpClient, externalIdentityResolver, userDao, userSvc, organizationSvc,
+        this(registry, externalIdentityResolver, userDao, userSvc, organizationSvc,
                 new TransactionTemplate(transactionManager), auditLogDao, syncRunDao, Clock.systemUTC());
     }
 
     public DirectorySyncEngine(
             IdentityPluginRegistry registry,
-            IdentityPluginHttpClient httpClient,
             ExternalIdentityResolver externalIdentityResolver,
             SysUserDao userDao,
             UserSvc userSvc,
@@ -130,7 +126,6 @@ public class DirectorySyncEngine {
             @Nullable IdentityPluginSyncRunDao syncRunDao,
             Clock clock) {
         this.registry = registry;
-        this.httpClient = httpClient;
         this.externalIdentityResolver = externalIdentityResolver;
         this.userDao = userDao;
         this.userSvc = userSvc;
@@ -152,21 +147,21 @@ public class DirectorySyncEngine {
     private DirectorySyncReport execute(String pluginId, boolean applyChanges, String triggerSource, String triggeredBy) {
         IdentityPluginConfig plugin = registry.find(pluginId)
                 .orElseThrow(() -> new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
-                        "Identity plugin not found: " + pluginId, false));
+                        "Identity plugin not found: " + pluginId));
         if (!plugin.allows(Capability.DIRECTORY)) {
             throw new IdentityPluginException(403, "CAPABILITY_DISABLED",
-                    "Identity plugin [" + pluginId + "] is not authorized for directory sync", false);
+                    "Identity plugin [" + pluginId + "] is not authorized for directory sync");
         }
         Set<String> targetDomainIds = plugin.directoryPolicy().targetDomainIds();
         if (targetDomainIds.isEmpty()) {
             throw new IdentityPluginException(422, "PLUGIN_MISCONFIGURED",
-                    "Identity plugin [" + pluginId + "] has no directoryPolicy.targetDomainIds configured", false);
+                    "Identity plugin [" + pluginId + "] has no directoryPolicy.targetDomainIds configured");
         }
 
         AtomicBoolean lock = runningLocks.computeIfAbsent(pluginId, ignored -> new AtomicBoolean(false));
         if (!lock.compareAndSet(false, true)) {
             throw new IdentityPluginException(409, "SYNC_ALREADY_RUNNING",
-                    "A directory sync or preview is already running for plugin [" + pluginId + "]", true);
+                    "A directory sync or preview is already running for plugin [" + pluginId + "]");
         }
 
         String runId = "run-" + UUID.randomUUID();
@@ -175,13 +170,13 @@ public class DirectorySyncEngine {
         try {
             DirectorySnapshot snapshot;
             try {
-                snapshot = httpClient.fetchDirectorySnapshot(plugin, runId, targetDomainIds);
+                snapshot = DirectorySnapshotValidator.validate(registry.readDirectory(pluginId, targetDomainIds), targetDomainIds);
             } catch (IdentityPluginException e) {
                 Instant finishedAt = clock.instant();
                 DirectorySyncReport failed = new DirectorySyncReport(
                         runId, pluginId, mode, "FAILED", null,
                         startedAt.toString(), finishedAt.toString(),
-                        List.of(), 0, List.of(), List.of(), e.errorCode(), e.getMessage());
+                        List.of(), 0, List.of(), List.of(), e.errorCode(), e.getReason());
                 persistRun(failed, triggerSource, triggeredBy, startedAt, finishedAt);
                 throw e;
             }
@@ -359,7 +354,7 @@ public class DirectorySyncEngine {
                 }
                 // Any node under a managed path that falls under rootOrgPaths belongs to managedOrgIds.
                 List<String> currentPath = pathOf(parentId, rootId, unitById);
-                if (IdentityPluginContract.isPathUnderAnyRoot(currentPath, scope.rootOrgPaths())) {
+                if (DirectorySnapshotValidator.isPathUnderAnyRoot(currentPath, scope.rootOrgPaths())) {
                     managedOrgIds.add(parentId);
                 }
             }

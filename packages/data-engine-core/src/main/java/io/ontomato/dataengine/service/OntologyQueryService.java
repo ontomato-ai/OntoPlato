@@ -43,8 +43,11 @@ public class OntologyQueryService {
   }
 
   public Map<String, Object> rule(QueryAccessService.Access access) {
+    var mode = access.target().restricted() || !access.classNames().isEmpty()
+        ? ExecutionTarget.ClassScopeMode.RESTRICTED
+        : ExecutionTarget.ClassScopeMode.CALLER;
     return QueryPermissions.visibleRule(admin.getJSONRule(access.user().getDomainId()), access.permission(),
-        access.classNames());
+        access.classNames(), mode);
   }
 
   @SuppressWarnings("unchecked")
@@ -54,12 +57,11 @@ public class OntologyQueryService {
 
   private String checkedClass(String name, QueryAccessService.Access access) {
     String normalized = DBSchemaUtil.normalizeClassName(name, classes(access));
-    if (access.target().testing()) access.target().requireClasses(List.of(normalized));
+    if (access.target().restricted()) access.target().requireClasses(List.of(normalized));
     if (!access.verifiedIdentity().limit().permits(
         new io.ontomato.dataengine.service.authorization.AuthorizationService.Data(List.of(normalized))))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this grant's scope");
-    List<String> scope =
-        access.classNames();
+    List<String> scope = access.classNames();
     if (scope != null && !scope.isEmpty() && !scope.contains(normalized))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this run's scope");
     if (classes(access).stream().noneMatch(c -> normalized.equals(c.get("className"))))
@@ -252,9 +254,12 @@ public class OntologyQueryService {
     String name = target.className();
     var permission = access.permission();
     QueryPermissions.requireClass(permission, name);
-    if (access.target().testing()) access.target().requireClasses(List.of(name));
+    if (access.target().restricted()) access.target().requireClasses(List.of(name));
     var rule = admin.getJSONRule(access.user().getDomainId());
-    var visible = QueryPermissions.visibleRule(rule, permission, access.classNames());
+    var mode = access.target().restricted() || !access.classNames().isEmpty()
+        ? ExecutionTarget.ClassScopeMode.RESTRICTED
+        : ExecutionTarget.ClassScopeMode.CALLER;
+    var visible = QueryPermissions.visibleRule(rule, permission, access.classNames(), mode);
     var projection = target.definition(visible);
     String pk = io.ontomato.dataengine.util.DslUtil.getPrimaryKey(target.definition(rule));
     var predicate = grant.restrict(name, JSONObject.of("field", pk, "operator", "=", "value", key));

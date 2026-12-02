@@ -1,26 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import en from "element-plus/es/locale/lang/en";
+import { clearAuth, setApiKey, setToken, getToken } from "@ontomato/platform-auth";
 import { installWorkbenchI18n } from "../i18n";
-import { installAuthHost, type WorkbenchAuthHost } from "../utils/auth";
-import { installErrorPunctuation } from "../utils/error-punctuation";
 import { apiGet, apiPost, ApiRequestError } from "../utils/api";
 import { fetchWorkbench, type BrowserEventRequest } from "../utils/browser-events";
-
-const credential = { token: null as string | null, apiKey: null as string | null };
-const statusCalls: [number, string | null][] = [];
-let statusError: Error | null = null;
-
-const host: WorkbenchAuthHost = {
-  getToken: () => credential.token,
-  getApiKey: () => credential.apiKey,
-  responseStatusError: (status, requestCredential) => {
-    statusCalls.push([status, requestCredential]);
-    return statusError;
-  },
-  getUserInfo: () => null,
-  verifySessionOnce: () => Promise.resolve("valid"),
-  handleAuthExpired: () => {},
-};
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -31,55 +13,35 @@ function jsonResponse(status: number, body: unknown) {
 
 describe("shared request boundary", () => {
   beforeEach(() => {
-    installWorkbenchI18n({
-      supported: ["en"],
-      defaultLocale: "en",
-      initialLocale: "en",
-      switchEnabled: false,
-      save: null,
-      messages: { en: { admin: { requestFailed: "Request failed" }, user: { sessionExpired: "Session expired" } } },
-      elementLocale: () => en,
-    });
-    installAuthHost(host);
-    installErrorPunctuation({ detailSeparator: " — ", listSeparator: " | " });
-    credential.token = null;
-    credential.apiKey = null;
-    statusCalls.length = 0;
-    statusError = null;
+    localStorage.clear();
+    clearAuth();
+    installWorkbenchI18n();
     vi.unstubAllGlobals();
   });
 
   it("a token sends tk first, an apiKey alone sends x-api-key, neither sends no credential header; the language is the current UI locale", async () => {
     const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => jsonResponse(200, { success: true }));
     vi.stubGlobal("fetch", fetchMock);
-    credential.token = "tok";
-    credential.apiKey = "key";
+    setToken("tok");
+    setApiKey("key");
     await apiGet("/action/queryById");
-    credential.token = null;
+    clearAuth();
+    setApiKey("key");
     await apiGet("x");
-    credential.apiKey = null;
+    clearAuth();
     await apiGet("x");
     const headers = fetchMock.mock.calls.map((call) => (call[1] as Parameters<typeof fetch>[1])!.headers as Record<string, string>);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/data-query/action/queryById");
     expect(headers[0]).toMatchObject({ tk: "tok", "Accept-Language": "en" });
     expect(headers[0]["x-api-key"]).toBeUndefined();
     expect(headers[1]).toMatchObject({ "x-api-key": "key" });
+    expect(headers[1].tk).toBeUndefined();
     expect(headers[2].tk).toBeUndefined();
     expect(headers[2]["x-api-key"]).toBeUndefined();
   });
 
-  it("unsuccessful statuses go to the host with the credential captured when the request was sent (unchanged even if the login changes meanwhile)", async () => {
-    credential.token = "old";
-    statusError = new Error("host error");
-    vi.stubGlobal("fetch", async () => {
-      credential.token = "new";
-      return jsonResponse(401, {});
-    });
-    await expect(apiPost("/x", {})).rejects.toThrow("host error");
-    expect(statusCalls).toEqual([[401, "old"]]);
-  });
-
-  it("without host takeover a generic ApiRequestError is thrown, with field details joined by the app punctuation", async () => {
+  it("non-identity statuses produce a generic ApiRequestError without clearing the current login", async () => {
+    setToken("tok");
     vi.stubGlobal("fetch", async () =>
       jsonResponse(400, {
         message: "Invalid",
@@ -92,29 +54,30 @@ describe("shared request boundary", () => {
     const error = await apiPost("/x", {}).catch((e) => e);
     expect(error).toBeInstanceOf(ApiRequestError);
     expect(error.status).toBe(400);
-    // The message keeps the server's own text and both field details, joined with the installed punctuation.
     expect(error.message).toContain("Invalid");
     expect(error.message).toContain("a: bad");
     expect(error.message).toContain("b: worse");
-    expect(error.message).toContain(" — ");
-    expect(error.message).toContain(" | ");
-    expect(statusCalls).toEqual([[400, null]]);
+    expect(error.message).toContain("：");
+    expect(error.message).toContain("；");
+    expect(getToken()).toBe("tok");
   });
 
   it("if the credential changed by the time a successful response's JSON is read, it is dropped as an expired session; otherwise it is returned, and business failures throw the original message", async () => {
-    credential.token = "old";
+    setToken("old");
     vi.stubGlobal("fetch", async () => {
       const res = jsonResponse(200, { success: true, data: 1 });
       const json = res.json.bind(res);
       res.json = async () => {
-        credential.token = "new";
+        clearAuth();
+        setToken("new");
         return json();
       };
       return res;
     });
-    await expect(apiGet("/x")).rejects.toMatchObject({ name: "AbortError", message: "Session expired" });
+    await expect(apiGet("/x")).rejects.toMatchObject({ name: "AbortError", message: "Not logged in or session expired" });
 
-    credential.token = "same";
+    clearAuth();
+    setToken("same");
     vi.stubGlobal("fetch", async () => jsonResponse(200, { success: true, data: 2 }));
     await expect(apiGet("/x")).resolves.toEqual({ success: true, data: 2 });
     vi.stubGlobal("fetch", async () => jsonResponse(200, { success: false, message: "denied" }));

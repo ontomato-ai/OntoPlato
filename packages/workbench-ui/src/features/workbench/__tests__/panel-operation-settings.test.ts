@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import en from "element-plus/es/locale/lang/en";
 import { installWorkbenchI18n } from "../../../i18n";
-import { installAuthHost } from "../../../utils/auth";
-import { installErrorPunctuation } from "../../../utils/error-punctuation";
 import { createPanelOperationSettings } from "../assistant-host";
 
 /*
@@ -18,16 +15,9 @@ const requests: { method: string; url: string; body: unknown }[] = [];
 let answer: { status: number; body: unknown };
 
 beforeEach(() => {
-  installWorkbenchI18n({
-    supported: ["en"], defaultLocale: "en", initialLocale: "en", switchEnabled: false, save: null,
-    messages: { en: { admin: { requestFailed: "Request failed" } } },
-    elementLocale: () => en,
-  });
-  installAuthHost({
-    getToken: () => "token", getApiKey: () => null, responseStatusError: () => null, getUserInfo: () => null,
-    verifySessionOnce: async () => "valid", handleAuthExpired: () => {},
-  });
-  installErrorPunctuation({ detailSeparator: " — ", listSeparator: " | " });
+  installWorkbenchI18n();
+
+
   requests.length = 0;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     requests.push({ method: init.method!, url, body: init.body === undefined ? undefined : JSON.parse(init.body as string) });

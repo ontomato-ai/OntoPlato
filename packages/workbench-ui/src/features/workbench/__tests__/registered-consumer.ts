@@ -7,7 +7,7 @@ import { defineComponent, h, onMounted, onUnmounted, type Component } from "vue"
 import { createMemoryHistory, createRouter, RouterView, type LocationQueryRaw } from "vue-router";
 import type { AgentHostAgent, AgentHostSession } from "@ontomato/contracts/agent-host";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
-import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
+import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-identifiers";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import { productPanelReadRequestSchema, type ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isApplicationPanelUse, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
@@ -20,7 +20,6 @@ import { workbenchPages } from "../../../../../platform-web/src/workbench-routes
 import { workbenchApplications } from "../../../../../workbench-server/src/services/applications/builtins";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
 import { workbenchI18n } from "../../../i18n";
-import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 
 const date = "2026-11-30T00:00:00.000Z";
 const path = platformRoutes.chat.path;
@@ -91,7 +90,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     menu: { names: use.names, singleEntry: true, groups: [], panelUses: [use] } };
   const entry = { render: () => null };
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    ...workbenchPages(BusinessWorkbench), { ...platformRoutes.dashboards, component: entry },
+    ...workbenchPages(), { ...platformRoutes.dashboards, component: entry },
   ] });
   router.beforeEach(to => { if (to.path === path) to.meta.openedPanelEntry = opened; });
   const arrive = (query: LocationQueryRaw) => router.push({ path, query });

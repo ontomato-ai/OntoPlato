@@ -15,7 +15,7 @@ import {
   type AppHostPreferences,
 } from "@ontomato/contracts/app-host";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 import { readRuntimeConfig } from "./config";
 import {fetchWorkbench,nodeApiRequest} from '@ontomato/workbench-ui';
 import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
@@ -191,7 +191,7 @@ export function installAppHost(options: {
   const current = (): AppHostPreferences => ({ locale: preferences.locale.value, theme: preferences.theme.value });
   (window as Window & { [APP_HOST_GLOBAL]?: AppHost })[APP_HOST_GLOBAL] = {
     snapshot() {
-      const user = authHost().getUserInfo();
+      const user = workbenchAuth.getUserInfo();
       return {
         ...current(),
         apiBase: readRuntimeConfig().apiBase,

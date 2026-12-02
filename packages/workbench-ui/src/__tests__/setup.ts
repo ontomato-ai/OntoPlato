@@ -1,25 +1,9 @@
 /**
- * Assembly prerequisites of the shared tests: like startWorkbenchWeb, install the auth host, error
- * punctuation, workbench content, language first so module-level code can read them at call time. Uses the
- * app values (anonymous host, the real en messages, open-source workbench content); tests that need other
- * values override the relevant item in their own file.
+ * Assembly prerequisites of the shared tests: install workbench content and the single product language before
+ * module-level code reads them at call time. Tests that need other static content override it in their own file.
  */
-import en from "element-plus/es/locale/lang/en";
-import publicEn from "../locales/en";
 import { installWorkbenchI18n } from "../i18n";
-import { installAuthHost } from "../utils/auth";
-import { installErrorPunctuation } from "../utils/error-punctuation";
 import { installWorkbenchContent, type WorkbenchContent } from "../content";
-import type { WorkbenchAuthHost } from "../utils/auth";
-
-const testAuthHost: WorkbenchAuthHost = {
-  getToken: () => null,
-  getApiKey: () => null,
-  responseStatusError: () => null,
-  getUserInfo: () => null,
-  verifySessionOnce: () => Promise.resolve("valid"),
-  handleAuthExpired: () => {},
-};
 
 const testWorkbenchContent: WorkbenchContent = {
   analysisMcpServerName: "ontomato-analysis-agents",
@@ -66,15 +50,6 @@ const testWorkbenchContent: WorkbenchContent = {
   dashboard: { loadingMask: "transparent" },
 };
 
-installAuthHost(testAuthHost);
-installErrorPunctuation({ detailSeparator: ":", listSeparator: ";" });
+
 installWorkbenchContent(testWorkbenchContent);
-installWorkbenchI18n({
-  supported: ["en"],
-  defaultLocale: "en",
-  initialLocale: "en",
-  switchEnabled: false,
-  save: null,
-  messages: { en: publicEn },
-  elementLocale: () => en,
-});
+if (typeof window !== "undefined") installWorkbenchI18n();

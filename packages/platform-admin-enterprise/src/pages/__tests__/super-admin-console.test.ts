@@ -76,19 +76,18 @@ describe("super admin console", () => {
   it("routes identity-plugin operations through the platform endpoints with encoded plugin ids", () => {
     const client = { get: vi.fn(), post: vi.fn() };
     const api = enterprisePlatformApi(client as never);
+    expect(api).not.toHaveProperty("refreshIdentityPlugin");
     const pluginId = "campus cas/边缘";
     const encoded = encodeURIComponent(pluginId);
 
     api.listIdentityPlugins();
-    api.refreshIdentityPlugin(pluginId);
     api.previewIdentityPluginDirectory(pluginId);
     api.syncIdentityPluginDirectory(pluginId);
     api.listIdentityPluginDirectoryRuns(pluginId);
 
     expect(client.get).toHaveBeenNthCalledWith(1, "/platform/identity-plugins");
-    expect(client.post).toHaveBeenNthCalledWith(1, `/platform/identity-plugins/${encoded}/refresh`);
-    expect(client.post).toHaveBeenNthCalledWith(2, `/platform/identity-plugins/${encoded}/directory/preview`);
-    expect(client.post).toHaveBeenNthCalledWith(3, `/platform/identity-plugins/${encoded}/directory/sync`);
+    expect(client.post).toHaveBeenNthCalledWith(1, `/platform/identity-plugins/${encoded}/directory/preview`);
+    expect(client.post).toHaveBeenNthCalledWith(2, `/platform/identity-plugins/${encoded}/directory/sync`);
     expect(client.get).toHaveBeenNthCalledWith(2, `/platform/identity-plugins/${encoded}/directory/runs?limit=20`);
   });
 });

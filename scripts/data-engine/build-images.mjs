@@ -26,13 +26,23 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const RECIPE = join(REPO_ROOT, "docker/data-engine/Dockerfile");
 const ADAPTER_API_SOURCE = "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapterPluginApi.java";
 
-export function readAdapterApiVersion(repoRoot = REPO_ROOT) {
-  const source = readFileSync(join(repoRoot, ADAPTER_API_SOURCE), "utf8");
+const IDENTITY_API_SOURCE = "packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/IdentityPluginApi.java";
+
+function readPluginApiVersion(repoRoot, path) {
+  const source = readFileSync(join(repoRoot, path), "utf8");
   const match = /\bpublic\s+static\s+final\s+int\s+VERSION\s*=\s*(\d+)\s*;/.exec(source);
   if (!match) {
-    throw new Error(`Could not read DataAdapterPluginApi.VERSION from ${ADAPTER_API_SOURCE}`);
+    throw new Error(`Could not read plugin API VERSION from ${path}`);
   }
   return match[1];
+}
+
+export function readAdapterApiVersion(repoRoot = REPO_ROOT) {
+  return readPluginApiVersion(repoRoot, ADAPTER_API_SOURCE);
+}
+
+export function readIdentityApiVersion(repoRoot = REPO_ROOT) {
+  return readPluginApiVersion(repoRoot, IDENTITY_API_SOURCE);
 }
 
 // Resources are English under the plain name. An edition's other language is a `name.<lang>.ext`
@@ -144,6 +154,7 @@ export async function buildJavaApp(app, { parsed }, buildImage = buildPublicImag
   const alias = `${app.component}:deploy${app.tagSuffix}-${arch}`;
   const extraLabels = {
     "io.ontomato.adapter-api-version": adapterApiVersion,
+    "io.ontomato.identity-api-version": readIdentityApiVersion(),
     ...app.labels,
   };
   console.log(`[build] ${app.component} ${tag} (prompt=${lang}, adapterApi=v${adapterApiVersion})`);

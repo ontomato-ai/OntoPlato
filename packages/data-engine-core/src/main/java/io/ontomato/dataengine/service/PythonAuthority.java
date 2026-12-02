@@ -11,7 +11,9 @@ public final class PythonAuthority {
   private final String userId;
   private final String purpose;
   private final String sandboxId;
+  private final ExecutionTarget.ClassScopeMode classScopeMode;
   private final List<String> classNames;
+  private final List<String> writeClassNames;
   private final String executionId;
   private final ParentGrant parentGrant;
   private final JSONObject identity;
@@ -25,7 +27,9 @@ public final class PythonAuthority {
   public String userId() { return userId; }
   public String purpose() { return purpose; }
   public String sandboxId() { return sandboxId; }
+  public ExecutionTarget.ClassScopeMode classScopeMode() { return classScopeMode; }
   public List<String> classNames() { return classNames; }
+  public List<String> writeClassNames() { return writeClassNames; }
   public String executionId() { return executionId; }
   public ParentGrant parentGrant() { return parentGrant; }
   public JSONObject identity() { return identity; }
@@ -37,10 +41,11 @@ public final class PythonAuthority {
 
   PythonAuthority(String domainId, String userId, String purpose, String sandboxId, List<String> classNames,
       String executionId, ParentGrant parentGrant, JSONObject identity, ExecutionTarget target) {
-    this(domainId,userId,purpose,sandboxId,classNames,executionId,parentGrant,identity,target,null,null,null,null);
+    this(domainId, userId, purpose, sandboxId, null, classNames, null, executionId, parentGrant, identity, target, null, null, null, null);
   }
   public PythonAuthority withExecution(String executor, String initiator) {
-    return new PythonAuthority(domainId,userId,purpose,sandboxId,classNames,executionId,parentGrant,identity,target,executor,initiator,action,callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        executionId, parentGrant, identity, target, executor, initiator, action, callerToken);
   }
   public record ParentGrant(String token, String runId, long expiresAt) {}
 
@@ -52,14 +57,24 @@ public final class PythonAuthority {
    * it would silently run with no identity at all.</p>
    */
   PythonAuthority(String domainId, String userId, String purpose, String sandboxId,
-      List<String> classNames, String executionId, ParentGrant parentGrant, JSONObject identity,
+      ExecutionTarget.ClassScopeMode classScopeMode, List<String> classNames, List<String> writeClassNames,
+      String executionId, ParentGrant parentGrant, JSONObject identity,
       ExecutionTarget target, String executionUserId, String initiatorUserId, ActionRuntimeGrant action,
       String callerToken) {
     this.domainId = domainId;
     this.userId = userId;
     this.purpose = purpose;
     this.sandboxId = sandboxId;
-    this.classNames = classNames;
+    this.classNames = classNames == null ? List.of() : List.copyOf(classNames);
+    this.classScopeMode = classScopeMode != null
+        ? classScopeMode
+        : (!this.classNames.isEmpty() || (target != null && target.restricted())
+            ? ExecutionTarget.ClassScopeMode.RESTRICTED
+            : ExecutionTarget.ClassScopeMode.CALLER);
+    if (this.classScopeMode == ExecutionTarget.ClassScopeMode.CALLER && !this.classNames.isEmpty()) {
+      throw new IllegalArgumentException("Caller class scope cannot carry explicit classNames");
+    }
+    this.writeClassNames = writeClassNames == null ? null : List.copyOf(writeClassNames);
     this.executionId = executionId;
     this.parentGrant = parentGrant;
     this.identity = identity == null ? null : new JSONObject(identity);
@@ -73,7 +88,8 @@ public final class PythonAuthority {
   /** An authority for a run whose identity the server did not establish. */
   PythonAuthority(String domainId, String userId, String purpose, String sandboxId,
       List<String> classNames, String executionId, ParentGrant parentGrant) {
-    this(domainId, userId, purpose, sandboxId, classNames, executionId, parentGrant, null, ExecutionTarget.LIVE);
+    this(domainId, userId, purpose, sandboxId, null, classNames, null, executionId, parentGrant, null,
+        ExecutionTarget.LIVE, null, null, null, null);
   }
 
   /**
@@ -85,44 +101,60 @@ public final class PythonAuthority {
    * decision, not granting itself anything.</p>
    */
   public PythonAuthority withIdentity(JSONObject snapshot) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId, classNames, executionId,
-        parentGrant, snapshot, target, executionUserId, initiatorUserId, action, callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        executionId, parentGrant, snapshot, target, executionUserId, initiatorUserId, action, callerToken);
   }
 
   public PythonAuthority withTarget(ExecutionTarget value) {
-    if(!classNames.isEmpty())value.requireClasses(classNames);
+    if (classScopeMode == ExecutionTarget.ClassScopeMode.RESTRICTED && !classNames.isEmpty()) {
+      value.requireClasses(classNames);
+    }
+    ExecutionTarget.ClassScopeMode resolvedMode =
+        classScopeMode == ExecutionTarget.ClassScopeMode.RESTRICTED || value.restricted()
+            ? ExecutionTarget.ClassScopeMode.RESTRICTED
+            : ExecutionTarget.ClassScopeMode.CALLER;
+    List<String> resolvedClasses =
+        classScopeMode == ExecutionTarget.ClassScopeMode.RESTRICTED ? classNames : value.classNames();
     return new PythonAuthority(domainId, userId, purpose, value.testing() ? value.sandboxId() : sandboxId,
-        classNames.isEmpty() ? value.classNames() : classNames, executionId,
-        parentGrant, identity, value, value.initiatorUserId()!=null?value.executionUserId():executionUserId,
-        value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId, action, callerToken);
+        resolvedMode, resolvedClasses, writeClassNames, executionId,
+        parentGrant, identity, value, value.initiatorUserId() != null ? value.executionUserId() : executionUserId,
+        value.initiatorUserId() != null ? value.initiatorUserId() : initiatorUserId, action, callerToken);
   }
 
   /** The execution target remains active while the author's writes go to the run's own sandbox. */
   public PythonAuthority withAuthorSandbox(String sandbox) {
-    return new PythonAuthority(domainId, userId, purpose, sandbox, classNames, executionId,
-        parentGrant, identity, target, executionUserId, initiatorUserId, action, callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandbox, classScopeMode, classNames, writeClassNames,
+        executionId, parentGrant, identity, target, executionUserId, initiatorUserId, action, callerToken);
   }
 
   public PythonAuthority forExecution(String id) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId, classNames, id, parentGrant,
-        identity, target, executionUserId, initiatorUserId, action, callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        id, parentGrant, identity, target, executionUserId, initiatorUserId, action, callerToken);
   }
   public PythonAuthority withParent(ParentGrant grant) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId, classNames, executionId, grant,
-        identity, target, executionUserId, initiatorUserId, action, callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        executionId, grant, identity, target, executionUserId, initiatorUserId, action, callerToken);
   }
   public PythonAuthority withClasses(List<String> classes) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId,
+    List<String> normalized = classes == null ? List.of() : List.copyOf(classes);
+    ExecutionTarget.ClassScopeMode mode = normalized.isEmpty()
+        ? ExecutionTarget.ClassScopeMode.CALLER
+        : ExecutionTarget.ClassScopeMode.RESTRICTED;
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, mode, normalized, writeClassNames,
+        executionId, parentGrant, identity, target, executionUserId, initiatorUserId, action, callerToken);
+  }
+  public PythonAuthority withWriteClasses(List<String> classes) {
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames,
         classes == null ? List.of() : List.copyOf(classes), executionId, parentGrant, identity, target,
         executionUserId, initiatorUserId, action, callerToken);
   }
   public PythonAuthority withAction(ActionRuntimeGrant grant) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId, classNames, executionId,
-        parentGrant, identity, target, executionUserId, initiatorUserId, grant, callerToken);
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        executionId, parentGrant, identity, target, executionUserId, initiatorUserId, grant, callerToken);
   }
   public PythonAuthority withCallerToken(String token) {
-    return new PythonAuthority(domainId, userId, purpose, sandboxId, classNames, executionId,
-        parentGrant, identity, target, executionUserId, initiatorUserId, action,
+    return new PythonAuthority(domainId, userId, purpose, sandboxId, classScopeMode, classNames, writeClassNames,
+        executionId, parentGrant, identity, target, executionUserId, initiatorUserId, action,
         token == null || token.isBlank() ? null : token);
   }
 

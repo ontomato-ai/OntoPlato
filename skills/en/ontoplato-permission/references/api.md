@@ -398,22 +398,21 @@ Entrypoint and object policies (`postType=3`) control which UI entrypoints a rol
 
 ## Directory Plugin Synchronization
 
-Applies to OntoPlato environments that have deployed and registered out-of-process identity/directory sync plugins (`backend_data/identity-plugins.yaml`). Data source connections, mapping rules and external protocols are all encapsulated in the standalone plugin container; the Agent submits no external credentials and maintains no field mappings.
+Applies to OntoPlato environments that have installed and registered JAR identity/directory sync plugins (`backend_data/identity-plugins/<id>/` and `backend_data/identity-plugins.yaml`). Data source connections, mapping rules, and external protocols are all encapsulated in the plugin JAR and deployment configuration; the Agent submits no external credentials and maintains no field mappings.
 
-All interfaces are restricted to domain-free `superAdmin`, and no response echoes any `sharedSecret` or external secret:
+All interfaces are restricted to domain-free `superAdmin`, and no response echoes any plugin settings or external secrets:
 
-- `GET /platform/identity-plugins`: list registered plugins, runtime health (`READY`/`UNAVAILABLE`/`INCOMPATIBLE`/`DISABLED`), authorized capabilities, policy summary and the most recent sync record.
-- `POST /platform/identity-plugins/{pluginId}/refresh`: refresh the plugin manifest (`/v1/manifest`).
+- `GET /platform/identity-plugins`: list installed or registered plugins, startup load status (`READY`/`DISABLED`/`UNCONFIGURED`/`INCOMPATIBLE`/`FAILED`/`MISSING`), authorized capabilities, effective capabilities, policy summary, and the most recent sync record.
 - `POST /platform/identity-plugins/{pluginId}/directory/preview`: read-only preview of the sync plan (pull a read-only snapshot and compute each domain's change plan under the unified rules, with **zero local writes**).
 - `POST /platform/identity-plugins/{pluginId}/directory/sync`: run directory sync (a concurrent run for the same plugin returns HTTP `409 SYNC_ALREADY_RUNNING`).
 - `GET /platform/identity-plugins/{pluginId}/directory/runs?limit=20`: query the plugin's recent preview and sync run ledger.
 
-The target domains (`directoryPolicy.targetDomainIds`), schedule (`cron`), absence-based domain revocation (`allowDomainMembershipRevoke`) and global account deletion (`allowGlobalAccountDelete`) are all fixed by deployment-side configuration and do not accept request body overrides. Call them only when the user explicitly requests a directory sync, and run `preview` first to check the change counts, the non-blocking `orgsWithoutRoleGrants` notices, warnings and the `skipped` list.
+The target domains (`directoryPolicy.targetDomainIds`), schedule (`cron`), absence-based domain revocation (`allowDomainMembershipRevoke`), and global account deletion (`allowGlobalAccountDelete`) are all fixed by deployment-side configuration and do not accept request body overrides. Call them only when the user explicitly requests a directory sync, and run `preview` first to check the change counts, the non-blocking `orgsWithoutRoleGrants` notices, warnings, and the `skipped` list.
 
 Response example (synthetic data):
 
 ```json
-{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"uino-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["New Department"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
+{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"corp-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["New Department"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
 ```
 
 Rule highlights:

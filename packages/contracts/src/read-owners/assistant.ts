@@ -30,6 +30,13 @@ export const agentDefinitionTypes: Readonly<Record<string, OwnerObjectDeclaratio
         params: { applicationId: "keyword" }, result: sdkResults.panelRecordList,
         outputs: { applicationId: { kind: "scalar", type: "string" } },
       },
+      delegationCandidates: {
+        source: "type", parameterMode: "fixed",
+        params: { applicationId: "keyword" },
+        meaning: "Agents the editor has USE permission for and may add to delegationTargets.",
+        result: sdkResults.panelRecordList,
+        outputs: { applicationId: { kind: "scalar", type: "string" } },
+      },
       available: {
         source: "type", parameterMode: "fixed",
         params: { search: "keyword", favoritesOnly: "favoritesOnly" },

@@ -8,6 +8,7 @@ import { registeredContent } from "../../../../../../packages/platform-web/src/_
 import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
 import { agentHostAgentListSchema, agentHostSessionPageSchema } from "@ontomato/contracts/agent-host";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
+import { platformAuth } from "@ontomato/workbench-ui";
 import { APPLICATION_OPEN_PATH, applicationOpenResponseSchema } from "@ontomato/contracts/product-panels";
 import {
   builtinApplications, catalogPartitionFixture, nativeEntryConflicts,
@@ -212,6 +213,9 @@ beforeEach(() => {
   // 有平台凭据：企业版没有账号只会去登录页，看不到任何页面。
   localStorage.setItem("data_agent_token", "tok");
   localStorage.setItem("data_agent_user", JSON.stringify({ userId: "u1", userName: "Alice", domainId: "a" }));
+  const auth = platformAuth();
+  vi.spyOn(auth, "verifySession").mockResolvedValue("valid");
+  vi.spyOn(auth, "verifySessionOnce").mockResolvedValue("valid");
   stubFetch();
   vi.spyOn(window.location, "replace").mockImplementation(vi.fn());
   vi.spyOn(window.location, "reload").mockImplementation(vi.fn());

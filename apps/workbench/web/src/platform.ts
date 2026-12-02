@@ -16,13 +16,6 @@ import {
   startWorkbenchWeb,
   workbenchPages,
 } from "@ontomato/platform-web";
-import {
-  enterpriseAdminRedirects,
-  enterpriseAuthHost,
-  enterpriseLanguage,
-  installEnterpriseGuards,
-  startWorkbenchSessionWatcher,
-} from "@enterprise/workbench-ui-enterprise";
 import { workbenchContent } from "./workbench-content";
 
 import { loadAndApplySiteTabAppearance, standaloneRoutes } from "@enterprise/platform-admin-enterprise";
@@ -40,15 +33,12 @@ export function startPlatform() {
   reloadOnStaleBuild();
   void loadAndApplySiteTabAppearance(readRuntimeConfig().apiBase);
   startWorkbenchWeb({
-    language: enterpriseLanguage(),
-    auth: enterpriseAuthHost,
-    errorPunctuation: { detailSeparator: "：", listSeparator: "；" },
     content: workbenchContent,
     ontologyService: { visible: hasOntologyServiceEntry },
     routes: (app, router) => [
       // One layout for every application: the platform shell draws the rail and the column.
       platformLayoutRoute([
-        ...workbenchPages(() => import("@enterprise/workbench-ui-enterprise/features/workbench/EnterpriseUnifiedLayout.vue"), {
+        ...workbenchPages({
           meta: { requiresAuth: true },
         }),
         ...dashboardPages(),
@@ -57,14 +47,11 @@ export function startPlatform() {
         ...appBuilderPages(),
         ...enterpriseServicePages(app, router),
       ], EnterprisePlatformShell),
-      ...standaloneRoutes, ...legacyAdminRoutes, ...Object.values(enterpriseAdminRedirects),
+      ...standaloneRoutes, ...legacyAdminRoutes,
       ...retiredStarMapAddresses.map((path) => ({ path, redirect: "/browser/data" })),
       // 未知地址走平台唯一落点。
       // 本版没有页面的地址：平台的面板入口守卫打开在那里声明的入口，否则落到起始页。
       unknownAddressRoute,
     ],
-    installGuards: installEnterpriseGuards,
-    // 页面级会话监视：挂载前启动一次，不随组件重建重复启动。
-    beforeMount: startWorkbenchSessionWatcher,
   });
 }

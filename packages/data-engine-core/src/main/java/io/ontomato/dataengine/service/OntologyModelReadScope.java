@@ -14,7 +14,7 @@ import java.util.function.Function;
 /** The model owner's class checks for an already authenticated read. */
 public record OntologyModelReadScope(ExecutionTarget target) {
     public boolean applies() {
-        return target.testing() || !target.classNames().isEmpty();
+        return target.restricted();
     }
 
     public Map<String, Integer> countMetadata(OntologyModelService model, String domainId) {

@@ -3,16 +3,38 @@ package io.ontomato.dataengine.service.identityplugin;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Field;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.ontomato.dataengine.controller.sys.IdentityPluginRedirectController;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.ontomato.dataengine.controller.bean.LoginAuthVo;
@@ -23,9 +45,8 @@ import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.VerifiedExternalIdentity;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.service.sys.bean.SSOSvcImpl;
 import io.ontomato.dataengine.service.sys.impl.DomainIdentityContractTest;
@@ -38,7 +59,8 @@ import io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl;
  */
 class ExternalIdentityAndTicketFlowTest {
 
-    private static final String SECRET = "0123456789abcdef0123456789abcdef";
+    @TempDir Path root;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
     void resolverProtectsBuiltinsPreservesExistingProfileAndAutoProvisionsOnce() throws Exception {
@@ -115,25 +137,15 @@ class ExternalIdentityAndTicketFlowTest {
         f.userDao.insert(ext);
         memberships(f).add("ext-bob", "B", false);
 
-        IdentityPluginConfig pwdPlugin = new IdentityPluginConfig(
-                "corp-ldap", true, "http://ldap:8090", SECRET, 10,
-                Set.of(Capability.PASSWORD), Timeouts.defaults(), AuthPolicy.defaults(), DirectoryPolicy.defaults());
-        IdentityPluginRegistry registry = new IdentityPluginRegistry(List.of(pwdPlugin), "");
         AtomicInteger pluginCalls = new AtomicInteger();
-        IdentityPluginHttpClient stubHttp = new IdentityPluginHttpClient(new IdentityPluginSigner()) {
-            @Override
-            protected HttpResponse<String> send(HttpRequest request, Duration timeout, String pluginId, String path) {
-                pluginCalls.incrementAndGet();
-                return IdentityPluginRegistryAndSignerTest.fakeResponse(200, """
-                        {"contractVersion":"v1","authenticated":true,"identity":{"loginCode":"ext-bob","userName":"Bob"}}
-                        """);
-            }
-        };
+        IdentityPluginConfig pwdPlugin = config("corp-ldap", Capability.PASSWORD, AuthPolicy.defaults(),
+                Map.of("passwordCalls", pluginCalls));
+        IdentityPluginRegistry registry = load(pwdPlugin);
         ExternalIdentityResolver resolver = new ExternalIdentityResolver(
                 f.userDao, memberDao(f), memberships(f), roleSvc(f));
         SSOSvcImpl sso = new SSOSvcImpl(
                 f.userSvc, permissions(f), props(f),
-                registry, stubHttp, resolver, memberships(f));
+                registry, resolver, memberships(f));
         SSOController controller = new SSOController(props(f), sso, f.userSvc, permissions(f), null);
 
         // 1. Local account logs in without calling plugin.
@@ -157,86 +169,201 @@ class ExternalIdentityAndTicketFlowTest {
 
         // 4. Password plugin with allowedDomains=["B"] refuses domain A even when user belongs to both A and B.
         memberships(f).add("ext-bob", "A", false);
-        IdentityPluginConfig restrictedPwdPlugin = new IdentityPluginConfig(
-                "corp-ldap", true, "http://ldap:8090", SECRET, 10,
-                Set.of(Capability.PASSWORD), Timeouts.defaults(),
-                new AuthPolicy(false, Set.of(), Set.of(), Set.of("B")), DirectoryPolicy.defaults());
-        SSOSvcImpl restrictedSso = new SSOSvcImpl(
-                f.userSvc, permissions(f), props(f),
-                new IdentityPluginRegistry(List.of(restrictedPwdPlugin), ""), stubHttp, resolver, memberships(f));
+        IdentityPluginConfig restrictedPwdPlugin = config("corp-ldap", Capability.PASSWORD,
+                new AuthPolicy(false, Set.of(), Set.of(), Set.of("B")), Map.of());
+        IdentityPluginRegistry restrictedRegistry = load(restrictedPwdPlugin);
+        SSOSvcImpl restrictedSso = new SSOSvcImpl(f.userSvc, permissions(f), props(f),
+                restrictedRegistry, resolver, memberships(f));
         SSOController restrictedController = new SSOController(props(f), restrictedSso, f.userSvc, permissions(f), null);
         assertThrows(RuntimeException.class,
                 () -> restrictedController.doLogin(encryptedAuth("ext-bob", "ldap-secret", "A"), servlet(f)));
         var autoSingleAllowed = restrictedController.doLogin(encryptedAuth("ext-bob", "ldap-secret", null), servlet(f)).getData();
         assertFalse(autoSingleAllowed.requiresDomainSelection());
         assertEquals("B", autoSingleAllowed.user().getDomainId());
+        registry.close();
+        restrictedRegistry.close();
     }
 
     @Test
-    void providersEndpointReturnsPublicMetadataOnlyAndBaseFilterAllowsInternalPluginEndpoints() throws Exception {
-        DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
-        IdentityPluginConfig pwd = new IdentityPluginConfig(
-                "corp-ldap", true, "http://ldap:8090", SECRET, 10,
-                Set.of(Capability.PASSWORD), Timeouts.defaults(), AuthPolicy.defaults(), DirectoryPolicy.defaults());
-        IdentityPluginConfig cas = new IdentityPluginConfig(
-                "campus-cas", true, "http://cas:8091", SECRET, 20,
-                Set.of(Capability.REDIRECT), Timeouts.defaults(), AuthPolicy.defaults(), DirectoryPolicy.defaults());
-        IdentityPluginRegistry registry = new IdentityPluginRegistry(List.of(pwd, cas), "/wenshu");
-        IdentityPluginHttpClient stubHttp = new IdentityPluginHttpClient(new IdentityPluginSigner()) {
-            @Override
-            protected HttpResponse<String> send(HttpRequest request, Duration timeout, String pluginId, String path) {
-                if ("corp-ldap".equals(pluginId)) {
-                    return IdentityPluginRegistryAndSignerTest.fakeResponse(200, """
-                            {"contractVersion":"v1","pluginVersion":"1.0.0","id":"corp-ldap","displayName":{"zh-CN":"企业 LDAP","en-US":"Corp LDAP"},"capabilities":["password"]}
-                            """);
-                }
-                return IdentityPluginRegistryAndSignerTest.fakeResponse(200, """
-                        {
-                          "contractVersion":"v1","pluginVersion":"1.0.0","id":"campus-cas",
-                          "displayName":{"zh-CN":"校园 CAS","en-US":"Campus CAS"},
-                          "capabilities":["redirect"],
-                          "redirect":{"entryPath":"/login","buttonLabel":{"zh-CN":"校园统一认证","en-US":"Campus SSO"}}
-                        }
-                        """);
+    void browserRedirectFlowUsesTheInstalledJarAndConsumesEveryTicketOnce() throws Exception {
+        var f = new DomainIdentityContractTest.Fixture();
+        AtomicInteger callbacks = new AtomicInteger();
+        var alpha = config("example-login", Capability.REDIRECT, AuthPolicy.defaults(),
+                Map.of("redirectCalls", callbacks));
+        var beta = config("other-login", Capability.REDIRECT, AuthPolicy.defaults(), Map.of());
+
+        try (var registry = load(alpha, beta)) {
+            var service = sso(f, registry);
+            var sso = new SSOController(props(f), service, f.userSvc, permissions(f), registry);
+            Clock clock = mock(Clock.class);
+            Instant now = Instant.parse("2026-01-01T00:00:00Z");
+            when(clock.instant()).thenReturn(now);
+            var redirect = new IdentityPluginRedirectController(registry, service, clock,
+                    "https://platform.example.com", "192.0.2.10");
+            MockMvc mvc = MockMvcBuilders.standaloneSetup(redirect, sso).build();
+            f.request(null, "/sso/identity-plugins/example-login/login");
+            var provider = sso.providers().getBody().getData().redirectProviders().getFirst();
+            assertEquals("/workbench/api/data-query/sso/identity-plugins/example-login/login", provider.entryUrl());
+
+            var filter = f.loginFilter("svc-token");
+            List<String> excludes = readField(filter, "excludeList");
+            assertTrue(excludes.contains("/sso/identity-plugins/*/login"));
+            assertTrue(excludes.contains("/sso/identity-plugins/*/callback"));
+            assertFalse(excludes.contains("/internal/identity-plugins/*/assertions"));
+
+            String path = "/sso/identity-plugins/example-login/callback";
+            var single = begin(mvc);
+            var other = begin(mvc);
+
+            assertInvalidFlow(mvc.perform(get(path)), path);
+            assertInvalidFlow(mvc.perform(callback(path, other.cookie(), single.flow(), single.state(), "denied", "only-b")), path);
+            String otherPath = "/sso/identity-plugins/other-login/callback";
+            assertInvalidFlow(mvc.perform(callback(otherPath, single.cookie(), single.flow(),
+                    single.state(), "denied", "only-b")), otherPath);
+            assertInvalidFlow(mvc.perform(callback(path, single.cookie(), "wrong-flow",
+                    single.state(), "denied", "only-b")), path);
+            assertEquals(0, callbacks.get());
+
+            var valid = begin(mvc);
+            String ticket = complete(mvc, path, valid, "one-use", "only-b");
+            assertInvalidFlow(mvc.perform(callback(path, valid.cookie(), valid.flow(), valid.state(), "new-proof", "only-b")), path);
+            var redeemed = redeem(mvc, ticket, null);
+            assertFalse(redeemed.get("requiresDomainSelection").asBoolean());
+            assertEquals("B", redeemed.at("/user/domainId").asText());
+            mvc.perform(post("/sso/verifyTicket").contentType("application/json")
+                    .content(JSON.writeValueAsString(Map.of("ticket", ticket)))).andExpect(status().isUnauthorized());
+
+            var wrongStateAttempt = begin(mvc);
+            var wrongState = mvc.perform(callback(path, wrongStateAttempt.cookie(), wrongStateAttempt.flow(),
+                    "wrong-state", "proof", "alice"))
+                    .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
+            assertTrue(wrongState.contains("errorCode=AUTH_FAILED"));
+            var replay = begin(mvc);
+            var replayResult = mvc.perform(callback(path, replay.cookie(), replay.flow(), replay.state(), "one-use", "alice"))
+                    .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
+            assertTrue(replayResult.contains("errorCode=AUTH_FAILED"));
+
+            String domainTicket = complete(mvc, path, begin(mvc), "multi-use", "alice");
+            var choices = redeem(mvc, domainTicket, null);
+            assertTrue(choices.get("requiresDomainSelection").asBoolean());
+            var chosen = redeem(mvc, choices.get("selectionTicket").asText(), "A");
+            assertEquals("A", chosen.at("/user/domainId").asText());
+
+            var expired = begin(mvc);
+            when(clock.instant()).thenReturn(now.plusSeconds(600));
+            int previousCallbacks = callbacks.get();
+            assertInvalidFlow(mvc.perform(callback(path, expired.cookie(), expired.flow(), expired.state(),
+                    "expired-proof", "only-b")), path);
+            assertEquals(previousCallbacks, callbacks.get());
+        }
+    }
+
+    @Test
+    void busyPasswordPluginDoesNotUseALocalLoginSlot() throws Exception {
+        var f = new DomainIdentityContractTest.Fixture();
+        var entered = new CountDownLatch(32);
+        var gate = new CountDownLatch(1);
+        var config = config("blocked-password", Capability.PASSWORD, AuthPolicy.defaults(),
+                Map.of("entered", entered, "callGate", gate));
+        try (var registry = load(config); var calls = Executors.newVirtualThreadPerTaskExecutor()) {
+            var waits = new ArrayList<java.util.concurrent.Future<?>>();
+            for (int slot = 0; slot < 32; slot++) {
+                waits.add(calls.submit(() -> registry.verifyPassword(config.id(), "alice", "test")));
             }
-        };
-        IdentityPluginManifestCache cache = new IdentityPluginManifestCache(registry, stubHttp);
-        cache.refreshAll();
-        SSOController controller = new SSOController(props(f), null, f.userSvc, permissions(f), cache);
+            try {
+                assertTrue(entered.await(3, TimeUnit.SECONDS));
+                var failure = assertThrows(IdentityPluginException.class,
+                        () -> registry.verifyPassword(config.id(), "alice", "test"));
+                assertEquals("PLUGIN_BUSY", failure.errorCode());
+                var service = sso(f, registry);
+                f.request(null, "/sso/doLogin");
+                var local = encryptedAuth("alice", "pw", "A");
+                assertEquals("alice", service.doLogin(local.getLoginCode(), local.getPassword(), "A").getId());
+            } finally {
+                gate.countDown();
+            }
+            for (var wait : waits) {
+                wait.get(3, TimeUnit.SECONDS);
+            }
+        }
+    }
 
-        var resp = controller.providers();
-        assertEquals(200, resp.getStatusCode().value());
-        var view = resp.getBody().getData();
-        assertTrue(view.hasPasswordPlugin());
-        assertEquals(1, view.redirectProviders().size());
-        assertEquals("campus-cas", view.redirectProviders().getFirst().id());
-        assertEquals("/wenshu/identity-plugins/campus-cas/login", view.redirectProviders().getFirst().entryUrl());
-        assertEquals("校园统一认证", view.redirectProviders().getFirst().buttonLabel().get("zh-CN"));
+    private static void assertInvalidFlow(ResultActions result, String path) throws Exception {
+        String cookie = result.andExpect(status().isFound())
+                .andExpect(redirectedUrl("/workbench/#/auth/callback?errorCode=INVALID_LOGIN_FLOW"))
+                .andReturn().getResponse().getHeader("Set-Cookie");
+        assertNotNull(cookie);
+        assertTrue(cookie.contains("Max-Age=0"));
+        assertTrue(cookie.contains("Path=/workbench/api/data-query" + path));
+    }
 
-        // Verify SaServletFilter excludes internal plugin endpoints from user session auth.
-        var filter = f.loginFilter("svc-token");
-        List<String> excludes = readField(filter, "excludeList");
-        assertTrue(excludes.contains("/internal/identity-plugins/route"));
-        assertTrue(excludes.contains("/internal/identity-plugins/*/assertions"));
+    private record Started(Cookie cookie, String flow, String state) {}
+
+    private static Started begin(MockMvc mvc) throws Exception {
+        var response = mvc.perform(get("/sso/identity-plugins/example-login/login")
+                .param("redirect", "/#/workspace")).andExpect(status().isFound()).andReturn().getResponse();
+        var header = response.getHeader("Set-Cookie");
+        assertTrue(header.contains("Path=/workbench/api/data-query/sso/identity-plugins/example-login/callback"));
+        assertTrue(header.contains("HttpOnly"));
+        assertTrue(header.contains("Secure"));
+        assertTrue(header.contains("SameSite=Lax"));
+        var cookie = header.split(";", 2)[0].split("=", 2);
+        var query = UriComponentsBuilder.fromUriString(response.getHeader("Location")).build().getQueryParams();
+        return new Started(new Cookie(cookie[0], cookie[1]), query.getFirst("flow"), query.getFirst("state"));
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder callback(
+            String path, Cookie cookie, String flow, String state, String proof, String account) {
+        return get(path).cookie(cookie).param("flow", flow).param("state", state).param("proof", proof)
+                .param("user", account);
+    }
+
+    private static String complete(MockMvc mvc, String path, Started started, String proof, String account)
+            throws Exception {
+        String target = mvc.perform(callback(path, started.cookie(), started.flow(), started.state(), proof, account))
+                .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
+        assertTrue(target.startsWith("/workbench/#/auth/callback?ticket="), target);
+        return target.substring(target.indexOf("ticket=") + "ticket=".length()).split("&", 2)[0];
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode redeem(MockMvc mvc, String ticket, String domain)
+            throws Exception {
+        var body = domain == null ? Map.of("ticket", ticket) : Map.of("ticket", ticket, "domainId", domain);
+        var response = mvc.perform(post("/sso/verifyTicket").contentType("application/json")
+                .content(JSON.writeValueAsString(body))).andExpect(status().isOk()).andReturn().getResponse();
+        return JSON.readTree(response.getContentAsString()).get("data");
+    }
+
+    private IdentityPluginRegistry load(IdentityPluginConfig... configs) throws Exception {
+        for (var config : configs) {
+            IdentityPluginTestJar.install(root, config.id(), 1, IdentityPluginTestJar.Provider.class);
+        }
+        return new IdentityPluginRegistry(List.of(configs), root, "/workbench");
+    }
+
+    private static IdentityPluginConfig config(String id, Capability capability, AuthPolicy policy,
+            Map<String, Object> settings) {
+        return new IdentityPluginConfig(id, true, 0, Set.of(capability), Timeouts.defaults(), policy,
+                DirectoryPolicy.defaults(), settings);
+    }
+
+    private static SSOSvcImpl sso(DomainIdentityContractTest.Fixture f, IdentityPluginRegistry registry) {
+        return new SSOSvcImpl(f.userSvc, permissions(f), props(f), registry,
+                new ExternalIdentityResolver(f.userDao, memberDao(f), memberships(f), roleSvc(f)), memberships(f));
     }
 
     @Test
     void redirectTicketSupportsSingleDomainMultiDomainSelectionAndOneTimeConsumption() throws Exception {
         DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
-        IdentityPluginConfig casAll = new IdentityPluginConfig(
-                "campus-cas", true, "http://cas:8091", SECRET, 10,
-                Set.of(Capability.REDIRECT), Timeouts.defaults(), AuthPolicy.defaults(), DirectoryPolicy.defaults());
-        IdentityPluginConfig casOnlyA = new IdentityPluginConfig(
-                "cas-only-a", true, "http://cas-a:8092", SECRET, 20,
-                Set.of(Capability.REDIRECT), Timeouts.defaults(),
-                new AuthPolicy(false, Set.of(), Set.of(), Set.of("A")), DirectoryPolicy.defaults());
-
-        IdentityPluginRegistry registry = new IdentityPluginRegistry(List.of(casAll, casOnlyA), "");
+        var casAll = config("campus-cas", Capability.REDIRECT, AuthPolicy.defaults(), Map.of());
+        var casOnlyA = config("cas-only-a", Capability.REDIRECT,
+                new AuthPolicy(false, Set.of(), Set.of(), Set.of("A")), Map.of());
+        IdentityPluginRegistry registry = load(casAll, casOnlyA);
         ExternalIdentityResolver resolver = new ExternalIdentityResolver(
                 f.userDao, memberDao(f), memberships(f), roleSvc(f));
         SSOSvcImpl sso = new SSOSvcImpl(
                 f.userSvc, permissions(f), props(f),
-                registry, null, resolver, memberships(f));
+                registry, resolver, memberships(f));
         SSOController controller = new SSOController(props(f), sso, f.userSvc, permissions(f), null);
 
         // 1. Single-domain user ("only-b") gets direct SESSION ticket.
@@ -304,6 +431,7 @@ class ExternalIdentityAndTicketFlowTest {
         agentReq.addHeader("X-Ontomato-Agent-Execution", "run-1");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> controller.verifyTicket(new SSOController.TokenParam(null, null, null, "any", null), agentReq));
+        registry.close();
     }
 
     private static LoginAuthVo encryptedAuth(String loginCode, String password, String domainId) {

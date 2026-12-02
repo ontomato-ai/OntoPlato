@@ -1,4 +1,5 @@
 export { default as BusinessWorkbench } from "./components/BusinessWorkbench.vue";
+export { default as UnifiedLayout } from "./UnifiedLayout.vue";
 export {
   PANEL_APPLICATION_PAGE_ID,
   panelApplicationPageFeature,

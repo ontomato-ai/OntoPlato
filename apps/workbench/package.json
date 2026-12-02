@@ -22,7 +22,6 @@
   "devDependencies": {
     "@enterprise/platform-admin-enterprise": "workspace:*",
     "@ontomato/platform-auth": "workspace:*",
-    "@enterprise/workbench-ui-enterprise": "workspace:*",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
     "@modelcontextprotocol/sdk": "1.29.0",

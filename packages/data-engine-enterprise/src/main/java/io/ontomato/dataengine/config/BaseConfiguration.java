@@ -45,6 +45,7 @@ import cn.dev33.satoken.strategy.SaStrategy;
 import cn.dev33.satoken.util.SaFoxUtil;
 import cn.dev33.satoken.util.SaResult;
 
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import io.ontomato.dataengine.util.SaTokenSession;
@@ -91,8 +92,9 @@ public class BaseConfiguration implements WebMvcConfigurer {
 //                .addExclude("/**")
                 // permit
                 .addExclude(permitAll.toArray(new String[permitAll.size()]))
-                .addExclude("/internal/app-entry", "/internal/identity-plugins/route",
-                        "/internal/identity-plugins/*/assertions", "/platform/applications/entry-cookie",
+                .addExclude("/internal/app-entry", "/platform/applications/entry-cookie",
+                        IdentityPluginRegistry.REDIRECT_PATH + "/*/login",
+                        IdentityPluginRegistry.REDIRECT_PATH + "/*/callback",
                         SiteAppearanceController.PATH)
                 //
                 .setBeforeAuth(a ->

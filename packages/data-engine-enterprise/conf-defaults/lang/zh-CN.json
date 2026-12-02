@@ -1764,6 +1764,10 @@
     "value": "根据对话描述编写并测试业务操作"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "当前账号没有{agent}的使用权，请联系管理员"
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "当前用户消息"
   },

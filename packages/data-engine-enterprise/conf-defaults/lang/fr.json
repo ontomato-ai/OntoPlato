@@ -1764,6 +1764,10 @@
     "value": "Décrivez une action d’écriture dans la conversation. L’agent la prépare et la teste."
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "Le compte actuel n’a pas l’autorisation d’utiliser {agent}. Veuillez contacter un administrateur."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "Message actuel de l’utilisateur"
   },

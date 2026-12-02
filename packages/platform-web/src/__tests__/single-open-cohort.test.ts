@@ -8,8 +8,6 @@ import type { ApplicationOpenResponse, ApplicationPanelUse, ProductPanel } from 
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { provideApplicationFrame, type PanelHostPort } from "@ontomato/platform-shell";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
 import PlatformLayout from "../PlatformLayout.vue";
 import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { resetApplicationCatalog, useApplicationCatalog } from "../catalog";
@@ -165,23 +163,8 @@ function openResponse(
 }
 
 beforeAll(() => {
-  installAuthHost({
-    getToken: () => "tok",
-    getApiKey: () => null,
-    responseStatusError: () => null,
-    getUserInfo: () => ({ userId: "u-1", userName: "Ada", domainId: "domain-1", loginCode: "ada" }),
-    verifySessionOnce: () => Promise.resolve("valid"),
-    handleAuthExpired: () => {},
-  });
-  installWorkbenchI18n({
-    supported: ["en"],
-    defaultLocale: "en",
-    initialLocale: "en",
-    switchEnabled: false,
-    save: null,
-    messages: { en: publicEn },
-    elementLocale: () => en,
-  });
+
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {
