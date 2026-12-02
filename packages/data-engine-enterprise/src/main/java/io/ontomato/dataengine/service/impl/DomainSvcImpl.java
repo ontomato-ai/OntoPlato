@@ -44,11 +44,6 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.agent.AgentPresetsClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
 import io.ontomato.dataengine.service.PraxisDomainProvisioner;
@@ -79,7 +74,6 @@ public class DomainSvcImpl implements DomainSvc {
     private final AgentPresetsClient agentPresets;
     private final PresetAgentPolicies presetPolicies;
     private final ApplicationEntryPolicies entryPolicies;
-    private final AuthorizationStore authorizationStore;
 
     @Autowired
     private org.springframework.transaction.support.TransactionTemplate transactions;
@@ -108,7 +102,7 @@ public class DomainSvcImpl implements DomainSvc {
         SysDomain domain = new SysDomain();
         domain.setName(domainName);
         domain.setDescription(domainDesc);
-        DomainCreation created;
+        String domainId;
 
         // 2. SysUser (admin)
         SysUser adminUser = new SysUser();
@@ -121,12 +115,9 @@ public class DomainSvcImpl implements DomainSvc {
         synchronized (userDao) {
             SystemUtils.assertIsEmpty(userDao.queryList(CSysUser.builder()
                     .loginCodeEqual(adminLoginCode).active(1).build()), "Admin account already exists!");
-            created = transactions.execute(status -> {
+            domainId = transactions.execute(status -> {
                 String id = domainDao.insert(domain);
                 DomainMemberPolicy.create(id, roleDao, postDao, rolePostRltDao);
-                String memberPolicyId = authorizationStore.domainPolicy(id).policyId();
-                authorizationStore.grantObject(new ObjectGrant(memberPolicyId,
-                        new ObjectTarget(id, Kind.TRIGGER, ""), Verb.CREATE, null));
                 String adminId = userDao.insert(adminUser);
                 memberships.add(adminId, id, true);
 
@@ -136,7 +127,6 @@ public class DomainSvcImpl implements DomainSvc {
                 adminRole.setRoleDesc("域管理员");
                 adminRole.setDomainId(id);
                 String adminRoleId = roleDao.insert(adminRole);
-                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER), false);
 
                 SysPost dataPost = new SysPost();
                 dataPost.setPostName("All Data Permissions");
@@ -153,24 +143,23 @@ public class DomainSvcImpl implements DomainSvc {
                 ruRlt.setUserId(adminId);
                 ruRlt.setRoleId(adminRoleId);
                 roleUserRltDao.insert(ruRlt);
-                return new DomainCreation(id, adminRoleId, dataPostId);
+
+                // The regular frontend role reuses the same full-data policy of this domain; no user account is created.
+                SysRole userRole = new SysRole();
+                userRole.setRoleName("user");
+                userRole.setRoleType(0);
+                userRole.setRoleDesc("普通业务用户");
+                userRole.setDomainId(id);
+                String userRoleId = roleDao.insert(userRole);
+                rolePostRltDao.insert(SysRolePostRlt.builder()
+                        .roleId(userRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
+
+                // Initialize default object grants before preset agents so administrator preset grants reuse the admin object policy.
+                entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
+                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER), false);
+                return id;
             });
         }
-        String domainId = created.domainId();
-        String adminRoleId = created.adminRoleId();
-        String dataPostId = created.dataPostId();
-
-        // The regular frontend role reuses the same full-data policy of this domain; no user account is created.
-        SysRole userRole = new SysRole();
-        userRole.setRoleName("user");
-        userRole.setRoleType(0);
-        userRole.setRoleDesc("普通业务用户");
-        userRole.setDomainId(domainId);
-        String userRoleId = roleDao.insert(userRole);
-        rolePostRltDao.insert(SysRolePostRlt.builder()
-                .roleId(userRoleId).postId(dataPostId).postType(PolicyTypes.BUSINESS_DATA).build());
-
-        entryPolicies.initializeDomain(domainId, userRoleId, adminRoleId);
 
         // 9. Create businessConfig
         businessConfigService.initializeBusinessConfig(domainId);
@@ -191,8 +180,6 @@ public class DomainSvcImpl implements DomainSvc {
         log.info("domain[{}] created successfully, admin account: {}", domainName, adminLoginCode);
         return domain;
     }
-
-    private record DomainCreation(String domainId, String adminRoleId, String dataPostId) {}
 
     @Override
     public List<SysDomain> list() {

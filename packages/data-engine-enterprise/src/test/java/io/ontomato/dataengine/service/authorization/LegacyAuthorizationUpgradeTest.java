@@ -51,31 +51,32 @@ class LegacyAuthorizationUpgradeTest {
         }
         assertTrue(text.toString().contains("candidate-mismatch"));
         verify(authority).decide(subject, new Management("skills.library.read"));
-        verify(entries).initializeDomainMemberEntries("d");
+        verify(entries).initializeDomainMemberDefaults("d");
         verify(presets).initialize("d", List.of(OntologyAgentStore.RETRIEVER), false);
         verify(presets).initialize("d", workbenchPresets, true);
         verifyNoMoreInteractions(presets);
     }
 
     @Test
-    void memberEntryInitializationGrantsOnlyTheShippedDomainAudience() {
+    void memberDefaultInitializationGrantsTheShippedDomainEntriesAndCreates() {
         var members = mock(DomainMemberPolicy.class);
         var store = mock(JdbcAuthorizationStore.class);
         when(members.require("d")).thenReturn(new PolicyRef("member", "member-policy", PolicyKind.OBJECT));
         var entries = new ApplicationEntryPolicies(members, store, null, null);
 
-        entries.initializeDomainMemberEntries("d");
+        entries.initializeDomainMemberDefaults("d");
 
-        BuiltinEntryDefaults.ENTRIES.values().stream()
-                .filter(rule -> rule.audience() == BuiltinEntryDefaults.Audience.DOMAIN)
-                .flatMap(rule -> rule.keys().stream()).distinct()
+        DomainDefaultObjectGrants.memberEntries()
                 .forEach(key -> verify(store).grantObject(new ObjectGrant("member-policy",
                         new ObjectTarget("d", Kind.ENTRY, key), Verb.ENTER, null)));
+        DomainDefaultObjectGrants.memberCreateKinds()
+                .forEach(kind -> verify(store).grantObject(new ObjectGrant("member-policy",
+                        new ObjectTarget("d", kind, ""), Verb.CREATE, null)));
         verifyNoMoreInteractions(store);
     }
 
     @Test
-    void preparationGrantsOnlyTheReservedTriggerCreationInEachExistingDomain() {
+    void preparationGrantsAllMemberCreateKindsInEachExistingDomain() {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForList("SELECT id FROM sys_domain ORDER BY id", String.class)).thenReturn(List.of("a", "b"));
         var store = mock(AuthorizationStore.class);
@@ -86,10 +87,10 @@ class LegacyAuthorizationUpgradeTest {
 
         verify(store).domainPolicy("a");
         verify(store).domainPolicy("b");
-        verify(store).grantObject(new ObjectGrant("a-policy", new ObjectTarget("a", Kind.TRIGGER, ""),
-                Verb.CREATE, null));
-        verify(store).grantObject(new ObjectGrant("b-policy", new ObjectTarget("b", Kind.TRIGGER, ""),
-                Verb.CREATE, null));
+        for (Kind kind : DomainDefaultObjectGrants.memberCreateKinds()) {
+            verify(store).grantObject(new ObjectGrant("a-policy", new ObjectTarget("a", kind, ""), Verb.CREATE, null));
+            verify(store).grantObject(new ObjectGrant("b-policy", new ObjectTarget("b", kind, ""), Verb.CREATE, null));
+        }
         verifyNoMoreInteractions(store);
     }
 

@@ -294,16 +294,17 @@ public class DomainIdentityContractTest {
         var memberPolicy = f.memberPolicy(created.getId());
         var retriever = new ObjectTarget(created.getId(), Kind.AGENT, OntologyAgentStore.RETRIEVER);
         org.mockito.Mockito.verify(f.authorizationStore).grantObject(new ObjectGrant(memberPolicy.policyId(), retriever, Verb.USE, null));
-        var grants = ArgumentCaptor.forClass(ObjectGrant.class);
-        org.mockito.Mockito.verify(f.authorizationStore, org.mockito.Mockito.atLeastOnce()).grantObject(grants.capture());
-        assertEquals(List.of(new ObjectGrant(memberPolicy.policyId(),
-                        new ObjectTarget(created.getId(), Kind.TRIGGER, ""), Verb.CREATE, null)),
-                grants.getAllValues().stream().filter(grant -> grant.verb() == Verb.CREATE).toList());
-        org.mockito.Mockito.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()), false);
+        List<SysRole> userRoles = f.roleSvc.getRolesByName(Set.of("user"), created.getId());
+        List<SysRole> adminRoles = f.roleSvc.getRolesByName(Set.of("admin"), created.getId());
+        assertEquals(1, userRoles.size());
+        assertEquals(1, adminRoles.size());
+        var initOrder = org.mockito.Mockito.inOrder(f.entryPolicies, f.presetRoles);
+        initOrder.verify(f.entryPolicies).initializeDomain(created.getId(), userRoles.getFirst().getId(), adminRoles.getFirst().getId());
+        initOrder.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()), false);
         org.mockito.Mockito.verify(f.agentPresets).initialize(created.getId());
         org.mockito.Mockito.verify(f.praxisProvisioner)
                 .provisionAsync(created.getId(), "created-admin");
-        List<SysRole> roles = f.roleSvc.getRolesByName(Set.of("user"), created.getId());
+        List<SysRole> roles = userRoles;
         assertEquals(1, roles.size());
         assertNull(f.userSvc.findAccount("user"));
         f.userSvc.addMember("alice", Set.of(roles.getFirst().getId()), created.getId());
@@ -438,6 +439,8 @@ public class DomainIdentityContractTest {
         final PresetAgentPolicies.RolePolicies presetRoles = org.mockito.Mockito.mock(PresetAgentPolicies.RolePolicies.class);
         final AgentPresetsClient agentPresets = org.mockito.Mockito.mock(AgentPresetsClient.class);
         final PraxisDomainProvisioner praxisProvisioner = org.mockito.Mockito.mock(PraxisDomainProvisioner.class);
+        final io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies entryPolicies =
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies.class);
         public final DomainSvcImpl domainSvc;
         final SSOProps props = new SSOProps();
         final SSOSvcImpl sso;
@@ -474,8 +477,7 @@ public class DomainIdentityContractTest {
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
                     data.proxy(SysDataPermissionDao.class), organization, memberships, memberDao, agentPresets,
                     new PresetAgentPolicies(authorizationStore, presetRoles),
-                    org.mockito.Mockito.mock(io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies.class),
-                    authorizationStore);
+                    entryPolicies);
             field(domainSvc, "adminService", admin);
             field(domainSvc, "transactions", new TransactionTemplate(new PseudoTransactionManager()));
             field(domainSvc, "businessConfigService", stub(BusinessConfigService.class, (name, args) -> null));

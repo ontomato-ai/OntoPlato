@@ -8,9 +8,10 @@ const extensionDirectory = join(resources, "application-permissions");
 const extensions = new Map(readdirSync(extensionDirectory).map(file => [
   file.replace(/\.json$/, ""), JSON.parse(readFileSync(join(extensionDirectory, file), "utf8")),
 ]));
-export const builtinEntryDefaults: Record<string, { keys: string[] }> = JSON.parse(
-  readFileSync(join(resources, "authorization/builtin-entry-defaults.json"), "utf8"),
+const domainDefaultObjectGrants: { entries: Record<string, { keys: string[] }> } = JSON.parse(
+  readFileSync(join(resources, "authorization/domain-default-object-grants.json"), "utf8"),
 );
+export const builtinEntryDefaults: Record<string, { keys: string[] }> = domainDefaultObjectGrants.entries;
 export const applicationPermissionCodes = Object.keys(builtinEntryDefaults);
 
 export function enterpriseApplicationCatalog(granted: readonly string[]) {

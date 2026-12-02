@@ -1,0 +1,180 @@
+{
+  "entries": {
+    "data-browser": {
+      "audience": "USER",
+      "keys": [
+        "browser/browser-data",
+        "browser/browser-object-detail"
+      ]
+    },
+    "ontology-modeling": {
+      "audience": "USER",
+      "keys": [
+        "ontology/ontology-playground",
+        "ontology/ontology-objects",
+        "ontology/ontology-attributes",
+        "ontology/ontology-relations",
+        "ontology/ontology-relation-detail",
+        "ontology/ontology-visual-modeling",
+        "ontology/ontology-metric-views",
+        "ontology/ontology-metric-view-detail",
+        "ontology/ontology-functions",
+        "ontology/ontology-function-detail",
+        "ontology/ontology-components",
+        "ontology/use-ontology-projections",
+        "ontology/use-ontology-projection-detail",
+        "ontology/use-ontology-panels",
+        "ontology/use-ontology-panel-detail",
+        "ontology/use-ontology-applications",
+        "ontology/use-ontology-application-detail",
+        "ontology/ontology-agent-settings",
+        "ontology/ontology-agent-detail"
+      ]
+    },
+    "business-knowledge": {
+      "audience": "USER",
+      "keys": [
+        "ontology/business-knowledge"
+      ]
+    },
+    "action-management": {
+      "audience": "USER",
+      "keys": [
+        "ontology/ontology-actions",
+        "ontology/ontology-action-detail",
+        "ontology/ontology-workflows",
+        "ontology/ontology-triggers",
+        "ontology/capability-map"
+      ]
+    },
+    "skill-management": {
+      "audience": "USER",
+      "keys": [
+        "ontology/ontology-skills",
+        "ontology/ontology-skill-detail"
+      ]
+    },
+    "system-config": {
+      "audience": "ADMIN",
+      "keys": [
+        "settings/model-usage",
+        "settings/model-connections",
+        "settings/general-settings",
+        "settings/data-adapters"
+      ]
+    },
+    "mcp-service": {
+      "audience": "USER",
+      "keys": [
+        "settings/external-mcp",
+        "settings/published-mcp"
+      ]
+    },
+    "audit-logs": {
+      "audience": "ADMIN",
+      "keys": [
+        "settings/audit-log"
+      ]
+    },
+    "system-monitoring": {
+      "audience": "ADMIN",
+      "keys": [
+        "settings/system-monitor"
+      ]
+    },
+    "user-management": {
+      "audience": "ADMIN",
+      "keys": [
+        "permissions/permissions-members",
+        "permissions/permissions-member-detail",
+        "ontology/ontology-members",
+        "ontology/ontology-member-detail"
+      ]
+    },
+    "role-management": {
+      "audience": "ADMIN",
+      "keys": [
+        "permissions/permissions-roles",
+        "permissions/permissions-role-detail",
+        "ontology/ontology-roles",
+        "ontology/ontology-role-detail"
+      ]
+    },
+    "position-management": {
+      "audience": "ADMIN",
+      "keys": [
+        "permissions/permissions-policies",
+        "permissions/permissions-policy-detail",
+        "permissions/permissions-organization",
+        "ontology/ontology-policies",
+        "ontology/ontology-policy-detail",
+        "ontology/ontology-organization"
+      ]
+    },
+    "domain-member": {
+      "audience": "DOMAIN",
+      "keys": [
+        "data-governance/main",
+        "application-gallery/application-gallery",
+        "home/home",
+        "home/home-object-detail-body",
+        "agents/agents",
+        "dashboards/dashboards-main",
+        "schedules/schedules-tasks"
+      ]
+    },
+    "analysis-agent": {
+      "audience": "DOMAIN",
+      "keys": [
+        "agents/agents-agent-settings",
+        "agents/agents-agent-detail"
+      ]
+    },
+    "observer": {
+      "audience": "ADMIN",
+      "keys": [
+        "operations/ops-diagnosis",
+        "operations/ops-turn-evidence",
+        "operations/ops-test-run",
+        "operations/ops-autotest-results",
+        "operations/ops-autotest-case-artifact",
+        "operations/ops-autotest-cases",
+        "operations/ops-live-logs",
+        "operations/ops-dsl-console",
+        "operations/ops-knowledge"
+      ]
+    },
+    "user-feedback": {
+      "audience": "ADMIN",
+      "keys": [
+        "operations/user-feedback"
+      ]
+    },
+    "app-builder": {
+      "audience": "ADMIN",
+      "keys": [
+        "app-builder/app-builder"
+      ]
+    }
+  },
+  "createKinds": {
+    "domain": [
+      "AGENT",
+      "METRIC",
+      "TRIGGER"
+    ],
+    "admin": [
+      "ACTION",
+      "AGENT",
+      "APPLICATION",
+      "COMPONENT",
+      "METRIC",
+      "PANEL",
+      "PROJECTION",
+      "READ_FUNCTION",
+      "TRIGGER",
+      "WORKFLOW",
+      "WRITE_FUNCTION"
+    ]
+  }
+}
