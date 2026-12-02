@@ -3,8 +3,8 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.applications.ApplicationCatalog;
-import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import io.ontomato.dataengine.core.bean.R;
+import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.EntryDependencyChanges;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,11 +28,11 @@ public final class EntryDependencyController {
     public record AffectedRoots(String domainId, Set<String> panelIds) {}
 
     private final ApplicationCatalog catalog;
-    private final ApplicationEntryEvents events;
+    private final PlatformEvents events;
     private final EntryDependencyChanges changes;
     private final WorkbenchServiceAuthentication authentication;
 
-    public EntryDependencyController(ApplicationCatalog catalog, ApplicationEntryEvents events,
+    public EntryDependencyController(ApplicationCatalog catalog, PlatformEvents events,
             EntryDependencyChanges changes, WorkbenchServiceAuthentication authentication) {
         this.catalog = catalog;
         this.events = events;
@@ -56,7 +56,7 @@ public final class EntryDependencyController {
     }
 
     @GetMapping(EVENTS)
-    public R<ApplicationEntryEvents.Page> events(HttpServletRequest request,
+    public R<PlatformEvents.Page> events(HttpServletRequest request,
             @RequestParam(defaultValue = "0") long after, @RequestParam(defaultValue = "100") int limit) {
         authentication.authenticate(request);
         return R.of(events.read(after, limit));

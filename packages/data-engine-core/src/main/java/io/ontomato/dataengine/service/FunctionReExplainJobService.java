@@ -18,4 +18,7 @@ public interface FunctionReExplainJobService {
   List<JSONObject> startBackfill(List<String> domains, String actorId, String actorName, String lang);
 
   JSONObject backfillStatus(String jobId, String actorId);
+
+  /** Interrupt and cancel any queued or running re-explanation jobs for a domain being deleted. */
+  default void cancelDomain(String domainId) {}
 }

@@ -49,6 +49,53 @@ public class PraxisDomainProvisioner {
                 .build();
     }
 
+    HttpRequest buildDeleteRequest(String base, String token, String domainId) {
+        String encodedDomain = URLEncoder.encode(domainId, StandardCharsets.UTF_8).replace("+", "%20");
+        return HttpRequest.newBuilder(
+                        URI.create(base.replaceAll("/+$", "") + "/internal/domains/" + encodedDomain))
+                .timeout(Duration.ofSeconds(10))
+                .header("x-ontopraxis-admin-token", token)
+                .DELETE()
+                .build();
+    }
+
+    /**
+     * Requests Praxis to deactivate/deprovision a deleted domain.
+     * Returns {@code true} when Praxis is unconfigured, acknowledges deletion (2xx), or reports the
+     * domain is absent (404 or 400 "not registered"). Throws on transient failure so the caller's
+     * durable recovery loop retries with backoff.
+     */
+    public boolean deprovision(String domainId) {
+        String base = trim(environment("ONTOPRAXIS_BASE_URL"));
+        String token = trim(environment("ONTOPRAXIS_ADMIN_TOKEN"));
+        if (base == null || token == null) {
+            log.debug("Praxis domain provisioning is disabled; skipping deprovision for {}", domainId);
+            return true;
+        }
+        try {
+            var response = http.send(
+                    buildDeleteRequest(base, token, domainId),
+                    HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
+            String body = response.body() == null ? "" : response.body();
+            if ((status >= 200 && status < 300) || status == 404
+                    || (status == 400 && body.toLowerCase(java.util.Locale.ROOT).contains("not registered"))) {
+                log.info("Praxis deprovisioned domain {} (status={})", domainId, status);
+                return true;
+            }
+            throw new IllegalStateException(
+                    "Praxis deprovision failed for domain " + domainId + ": HTTP " + status + " " + abbreviate(body));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Praxis deprovision interrupted for domain " + domainId, interrupted);
+        } catch (IllegalStateException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException(
+                    "Praxis deprovision failed for domain " + domainId + ": " + error.getMessage(), error);
+        }
+    }
+
     JSONObject buildBody(String adminLoginCode) {
         var body = new JSONObject();
         body.put("loginCode", adminLoginCode);

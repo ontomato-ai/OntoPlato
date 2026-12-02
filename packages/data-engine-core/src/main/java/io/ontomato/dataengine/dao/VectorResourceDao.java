@@ -720,48 +720,54 @@ public class VectorResourceDao extends BaseDao {
 		clearIndex(indexName);
 	}
 
-	public void clearByDomain(String domainId) {
-		Set<String> indexNames = new HashSet<>();
-		File rootDir = new File("conf/" + dirName);
-		if (rootDir.exists() && rootDir.isDirectory()) {
-			File[] dirs = rootDir.listFiles();
-			if (dirs != null) {
-				for (File dir : dirs) {
-					if (dir.isDirectory() && dir.getName().startsWith("vector-") && dir.getName().endsWith("-" + domainId)) {
-						indexNames.add(dir.getName());
-					}
-				}
-			}
-		}
+	/** Drop all dynamic vector resource tables owned by this domain (DB-only; call inside transaction). */
+	public void dropDomainTables(String domainId) {
+		if (domainId == null || domainId.isBlank()) return;
 		List<String> tables = jdbcTemplate.queryForList(
 				"SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE ?",
 				String.class,
 				"vector-%-" + domainId);
-		if (tables != null) {
-			indexNames.addAll(tables);
+		if (tables == null) return;
+		for (String tableName : tables) {
+			jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(tableName));
+			forgetTable(tableName);
 		}
-		for (String indexName : indexNames) {
-			clearIndex(indexName);
+	}
+
+	/** Delete all on-disk vector resource directories owned by this domain (disk-only; idempotent, call post-commit). */
+	public void deleteDomainDirectories(String domainId) {
+		if (domainId == null || domainId.isBlank()) return;
+		File rootDir = resourceRoot().toFile();
+		if (!rootDir.exists() || !rootDir.isDirectory()) return;
+		File[] dirs = rootDir.listFiles();
+		if (dirs == null) {
+			throw new IllegalStateException("Cannot list vector resource root directory: " + rootDir.getAbsolutePath());
 		}
+		String suffix = "-" + domainId;
+		for (File dir : dirs) {
+			if (dir.isDirectory() && dir.getName().startsWith("vector-") && dir.getName().endsWith(suffix)) {
+				deleteIndexDirectory(resolveIndexDir(dir.getName()).toFile());
+			}
+		}
+	}
+
+	public void clearByDomain(String domainId) {
+		dropDomainTables(domainId);
+		deleteDomainDirectories(domainId);
 	}
 
 	private void clearIndex(String indexName) {
 		Path indexDir = resolveIndexDir(indexName);
 		jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(indexName));
 		forgetTable(indexName);
-		File dir = indexDir.toFile();
-		if (dir.exists()) {
-			File[] files = dir.listFiles();
-			if (files != null) {
-				for (File f : files) {
-					if (!f.delete()) {
-						throw new IllegalStateException("Failed to delete vector resource file: " + f.getAbsolutePath());
-					}
-				}
-			}
-			if (!dir.delete()) {
-				throw new IllegalStateException("Failed to delete vector resource directory: " + dir.getAbsolutePath());
-			}
+		deleteIndexDirectory(indexDir.toFile());
+	}
+
+	private void deleteIndexDirectory(File dir) {
+		if (!dir.exists()) return;
+		deleteFilesInDirectory(dir);
+		if (!dir.delete()) {
+			throw new IllegalStateException("Failed to delete vector resource directory: " + dir.getAbsolutePath());
 		}
 	}
 

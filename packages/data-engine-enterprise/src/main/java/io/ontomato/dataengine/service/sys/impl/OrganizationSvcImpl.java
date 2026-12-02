@@ -987,21 +987,6 @@ public class OrganizationSvcImpl implements OrganizationSvc {
         }
     }
 
-    @Override
-    public void deleteDomainData(String domainId) {
-        try {
-            roleGrantDao.deleteByCdt(CSysOrgRoleGrant.builder().domainIdEqual(domainId).build());
-            assignmentDao.deleteByCdt(CSysOrgPositionAssignment.builder().domainIdEqual(domainId).build());
-            membershipDao.deleteByCdt(CSysOrgMembership.builder().domainIdEqual(domainId).build());
-            positionDao.deleteByCdt(CSysOrgPosition.builder().domainIdEqual(domainId).build());
-            unitDao.deleteByCdt(CSysOrgUnit.builder().domainIdEqual(domainId).build());
-            permissionAttrDao.deleteByCdt(CSysUserPermissionAttr.builder().domainIdEqual(domainId).build());
-            scopeDao.deleteByCdt(CSysOrgGrantScope.builder().domainIdEqual(domainId).build());
-        } finally {
-            SaTokenSession.invalidateAuthorizationCache();
-        }
-    }
-
     /**
      * Runs one organization write in a single database transaction, then rotates the authorization
      * generation after the commit (or the rollback), so no recalculation can cache the pre-commit state.
