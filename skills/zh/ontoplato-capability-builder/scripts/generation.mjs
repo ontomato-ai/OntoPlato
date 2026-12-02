@@ -429,7 +429,12 @@ async function metricViewCommand(args, env = process.env, request = fetch) {
   return generationCommand(args, env, request);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(await generationCommand(process.argv.slice(2)), null, 2));
+  try {
+    console.log(JSON.stringify(await generationCommand(process.argv.slice(2)), null, 2));
+  } catch (error) {
+    console.error(`\u2717 ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
 }
 export {
   generationCommand,

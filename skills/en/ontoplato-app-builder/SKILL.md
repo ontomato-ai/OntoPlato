@@ -30,7 +30,10 @@ Build an application in three stages:
 
 ## Publishing and synchronization
 
-In-platform runs automatically record source commits for changes in `work/`. Select that commit in Application Builder and use the page's registered **Preview**, **Publish**, and **Sync** operations to validate and release changes (see [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md) and [GUIDE.md](GUIDE.md#check-preview-and-publish)). Under standard §2.4.2, an agent may request Publish or Sync, and the page submits the operation after user confirmation; always use this flow when updating a published application.
+Full applications (containing `application.json`) **cannot** be published via CLI `panel register`—running `panel register` on a full application directory is rejected by design (`panel register` is only for legacy single-panel material directories). Full application publication always requires human confirmation on the Application Builder page:
+
+- **In-platform runs**: changes in `work/` are automatically recorded as source commits. Select that commit in Application Builder and use the page's registered **Preview**, **Publish**, and **Sync** operations to validate and release (see [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md) and [GUIDE.md](GUIDE.md#check-preview-and-publish)). Under standard §2.4.2, an agent may request Publish or Sync and the page submits after user confirmation; always use this flow when updating a published application.
+- **External runs**: completing discovery (`panel type`), scaffolding (`panel scaffold`), and zero-error validation (`panel check`) completes the external CLI portion of this skill; hand the validated application source directory back to the Application Builder page (import/sync to a workspace) for human preview and confirmation—**never attempt to bypass UI publish confirmation**.
 
 ## Essential commands
 

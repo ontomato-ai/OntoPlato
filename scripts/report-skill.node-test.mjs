@@ -50,3 +50,28 @@ test(`rejects omitted evidence for ${report} before reading fonts`, async (t) =>
   });
 });
 }
+
+test("reports actionable font-root directory requirements when fonts are missing", async (t) => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "report-skill-fonts-"));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  await mkdir(path.join(workspace, "outputs"), { recursive: true });
+  await mkdir(path.join(workspace, "empty-fonts"), { recursive: true });
+  await writeFile(path.join(workspace, "outputs/report.md"), "# Report\n\nSummary.\n");
+  await writeFile(path.join(workspace, "slides.json"), JSON.stringify({
+    report: "outputs/report.md",
+    title: "Report",
+    slides: [{ layout: "text", title: "Summary", bullets: ["Conclusion"] }],
+  }));
+  await assert.rejects(promisify(execFile)(process.execPath, [
+    path.join(monorepoRoot, "skills/en/ontoplato-report/scripts/render.cjs"),
+    "slides.json",
+    "--font-root",
+    path.join(workspace, "empty-fonts"),
+  ], { cwd: workspace }), (error) => {
+    assert.notEqual(error.code, 0);
+    assert.match(error.stderr, /wqy\/wqy-microhei\.ttc/);
+    assert.match(error.stderr, /dejavu\/DejaVuSans\.ttf/);
+    assert.match(error.stderr, /--font-root/);
+    return true;
+  });
+});

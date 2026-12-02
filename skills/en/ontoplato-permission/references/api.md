@@ -27,6 +27,7 @@ The request body is JSON. HTTP non-2xx or response `success:false` indicates fai
 | Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=1` management ops, `postType=2` business data, `postType=3` entrypoints & objects |
 | Single policy profile | POST `/post/getPostById` | `{"id":"POLICY_ID"}` |
 | Policy row/column rules | POST `/platform/governance/policy-configuration/data` | `{"policyId":"POLICY_ID"}`; `data` is an array of rules |
+| Policy object grants | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"POLICY_ID"}`; returns all entrypoint and object grants on a `postType=3` policy |
 | Role list | POST `/role/getRoleInfoPage` | Same pagination format |
 | Role associated policies | POST `/role/getRolePosts` | `{"id":"ROLE_ID"}`; returns array of relations; read `postId` |
 | Role directly associated users | POST `/role/getRoleUsers` | `{"id":"ROLE_ID"}`; returns array of relations; read `userId` |
@@ -347,6 +348,53 @@ Each entry in `organizationShares` has the structure `{share, organizationIds, c
 Conditions with substituted values appear in `rowPermissions`. In shared organization data, conditions are evaluated per valid covered member and merged with `or`; however, when the entire rule contains only a single reference and is merely an `=` or `in` comparison, member values are deduplicated and merged into a single `in`. The Oracle adapter splits `in` clauses with more than 1,000 values into multiple segments connected by `or`. Conditions are rewritten into equivalent forms when "the result is true", so missing parameters do not appear as empty values: `or` retains only potentially true portions, becoming `field is null and field is not null` when impossible to be true. During verification, check `fullData`, `fullRowPermissions`, and actual `rowPermissions` simultaneously to avoid misreporting narrow rules overridden by all-row sources as successful restrictions.
 
 When valid credentials and query authorization of target ordinary members are available, verification can be conducted via the query entry point actually used by that member. When using the question-answering interface, call `POST /abcHarness` with request `{"question":"Verification question"}`; the response is SSE, requiring full consumption of events and data result verification—do not rely solely on connection 200. Administrator configuration tokens cannot impersonate target member query tokens. Without target credentials, explicitly declare that only configuration read-back and backend permission views were verified.
+
+## Managing Entrypoint and Object Policies (`postType=3`)
+
+Entrypoint and object policies (`postType=3`) control which UI entrypoints a role can enter, as well as `CREATE`, `VIEW`, `USE`, `EDIT`, and `EXECUTE` grants on objects such as `ACTION`, `WORKFLOW`, `AGENT`, `METRIC`, `APPLICATION`, `PANEL`, `PROJECTION`, `COMPONENT`, `READ_FUNCTION`, `WRITE_FUNCTION`, and `TRIGGER`. In the UI, manage them under `/governance/policies` (Permissions → Policies); via HTTP APIs, follow these steps:
+
+1. **Create or reuse a `postType=3` policy and attach it to a role**:
+   - Create a policy with `POST /post/saveOrUpdate`: `{"id":null,"postName":"Object Capability Policy","postType":3,"fullData":0,"postDesc":"Purpose","parentId":"0","sort":0}`, reading response `data` as `policyId`.
+   - Read existing bindings with `POST /role/getRolePosts` (`{"id":"<roleId>"}`), merge the existing `postId` values with the new `policyId`, and save via `POST /role/addRolePostRlt` (replace semantics).
+2. **Inspect current grants and entry roots**:
+   - List all object and entry grants on the policy: `POST /platform/governance/policy-configuration/objects` with `{"policyId":"<policyId>"}`.
+   - Inspect grantable entrypoints and linked objects: `POST /authorization/policies/entry-roots` with `{"policyId":"<policyId>","entryIds":[]}`.
+3. **Grant entrypoints and object capabilities (`POST /authorization/policies/entries:grant`)**:
+   - Both `entryIds` and `acceptedObjects` are required arrays; pass `entryIds: []` when granting object capabilities without adding entrypoints.
+   - **Granting `CREATE` rights**: `id` **must be the empty string `""`**, and `scope` must be omitted (or `null`). Example—granting `CREATE` for Actions, Workflows, and Agents:
+
+```json
+{
+  "policyId": "<policyId>",
+  "entryIds": [],
+  "acceptedObjects": [
+    {"kind": "ACTION", "id": "", "verb": "CREATE"},
+    {"kind": "WORKFLOW", "id": "", "verb": "CREATE"},
+    {"kind": "AGENT", "id": "", "verb": "CREATE"}
+  ]
+}
+```
+
+   - **Granting `EXECUTE` on a published Action**: the target Action must already be `PUBLISHED`, and a valid `scope` is required (`{"kind":"all"}` for unrestricted execution, or `{"kind":"self_organization"|"self_subtree"|"self_descendants"|"initiated_by_self"|"assigned_to_self","className":"<targetClass>","field":"<attrName>"}`). An Action appears in App Builder's `panel type` / type-table and becomes executable by roles or `ObjectForm` only after this grant is in place:
+
+```json
+{
+  "policyId": "<policyId>",
+  "entryIds": [],
+  "acceptedObjects": [
+    {
+      "kind": "ACTION",
+      "id": "<publishedActionId>",
+      "verb": "EXECUTE",
+      "scope": {"kind": "all"}
+    }
+  ]
+}
+```
+
+4. **Revoke and inspect**:
+   - Revoke grants with `POST /authorization/policies/entries:revoke` using the exact same payload structure as `entries:grant`.
+   - Verify a user's effective object decisions with `POST /authorization/policies/access:inspect` (`{"userId":"<userId>","items":[{"kind":"ACTION","id":"","verb":"CREATE"},{"kind":"ACTION","id":"<actionId>","verb":"EXECUTE"}]}`), checking `allowed` and grant attribution.
 
 ## Directory Plugin Synchronization
 

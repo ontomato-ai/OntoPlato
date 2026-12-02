@@ -27,6 +27,7 @@
 | 策略列表 | POST `/post/getPostInfoPage` | 同分页格式；`postType=1` 管理操作策略、`postType=2` 业务数据策略、`postType=3` 入口与对象策略 |
 | 一份策略资料 | POST `/post/getPostById` | `{"id":"策略ID"}` |
 | 策略行列规则 | POST `/platform/governance/policy-configuration/data` | `{"policyId":"策略ID"}`；`data` 为规则数组 |
+| 策略对象授权 | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"策略ID"}`；返回该 `postType=3` 策略的全部入口与对象授权 |
 | 角色列表 | POST `/role/getRoleInfoPage` | 同分页格式 |
 | 角色关联策略 | POST `/role/getRolePosts` | `{"id":"角色ID"}`；返回关系数组，读取 postId |
 | 角色直接关联人员 | POST `/role/getRoleUsers` | `{"id":"角色ID"}`；返回关系数组，读取 userId |
@@ -348,6 +349,53 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 能取得目标普通成员的合法凭据时，可经该成员实际使用的查询入口验证。使用问数接口时是 `POST /abcHarness`、请求 `{"question":"本次验证问题"}`，响应是 SSE，须读完事件并核对数据结果，不能只看连接 200。管理员的配置 token 不能冒充目标成员的查询 token。无该成员凭据时明确标注只验证了配置和后端权限视图。
 
+
+## 管理入口与对象策略（`postType=3`）
+
+入口与对象策略（`postType=3`）控制角色能访问的页面入口，以及对 `ACTION`、`WORKFLOW`、`AGENT`、`METRIC`、`APPLICATION`、`PANEL`、`PROJECTION`、`COMPONENT`、`READ_FUNCTION`、`WRITE_FUNCTION`、`TRIGGER` 等对象的创建（`CREATE`）、查看（`VIEW`）、使用（`USE`）、编辑（`EDIT`）和执行（`EXECUTE`）权限。在页面中通过 `/governance/policies`（权限管理 → 策略）维护；通过 API 操作按以下步骤执行：
+
+1. **创建或复用 `postType=3` 策略并绑定角色**：
+   - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。
+   - 先查 `POST /role/getRolePosts`（`{"id":"<roleId>"}`），再把原 `postId` 列表与新 `policyId` 合并后调用 `POST /role/addRolePostRlt`（replace 语义）。
+2. **查询当前授权与入口根**：
+   - 读策略全部对象授权：`POST /platform/governance/policy-configuration/objects`，请求 `{"policyId":"<policyId>"}`。
+   - 查可授入口及其关联对象：`POST /authorization/policies/entry-roots`，请求 `{"policyId":"<policyId>","entryIds":[]}`。
+3. **授予对象权限（`POST /authorization/policies/entries:grant`）**：
+   - `entryIds` 与 `acceptedObjects` 均为必填数组；只授对象能力（不额外授入口）时 `entryIds` 传 `[]`。
+   - **授予创建权（`CREATE`）**：`id` **必须传空字符串 `""`**，不传 `scope`（或传 `null`）。示例——授予创建动作、流程与智能体的权限：
+
+```json
+{
+  "policyId": "<policyId>",
+  "entryIds": [],
+  "acceptedObjects": [
+    {"kind": "ACTION", "id": "", "verb": "CREATE"},
+    {"kind": "WORKFLOW", "id": "", "verb": "CREATE"},
+    {"kind": "AGENT", "id": "", "verb": "CREATE"}
+  ]
+}
+```
+
+   - **授予已发布 Action 的执行权（`EXECUTE`）**：目标 Action 必须已处于 `PUBLISHED` 状态，且必须提供合法 `scope`（全量范围为 `{"kind":"all"}`；按组织/本人收窄时为 `{"kind":"self_organization"|"self_subtree"|"self_descendants"|"initiated_by_self"|"assigned_to_self","className":"<目标类>","field":"<属性名>"}`）。只有被授执行权后，该 Action 才会出现在应用构建 `panel type` / type-table 并允许普通角色或 `ObjectForm` 执行：
+
+```json
+{
+  "policyId": "<policyId>",
+  "entryIds": [],
+  "acceptedObjects": [
+    {
+      "kind": "ACTION",
+      "id": "<publishedActionId>",
+      "verb": "EXECUTE",
+      "scope": {"kind": "all"}
+    }
+  ]
+}
+```
+
+4. **撤销与核验**：
+   - 撤销授权调用 `POST /authorization/policies/entries:revoke`，请求体结构与 `entries:grant` 完全一致。
+   - 核验指定用户的最终对象判定调用 `POST /authorization/policies/access:inspect`，请求体 `{"userId":"<userId>","items":[{"kind":"ACTION","id":"","verb":"CREATE"},{"kind":"ACTION","id":"<actionId>","verb":"EXECUTE"}]}`，确认每项 `allowed` 与来源归因。
 
 ## 目录插件同步
 

@@ -52,7 +52,7 @@
           "emptyText": "panel.empty",
           "noMatchText": "panel.noMatch",
           "rowActions": {
-            "placement": "header",
+            "placement": "footer",
             "maxVisible": 2,
             "items": [
               {
