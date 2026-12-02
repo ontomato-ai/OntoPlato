@@ -55,7 +55,7 @@ public class DomainConfigController {
 
     @GetMapping("/snapshot")
     public R<JsonNode> snapshot(@RequestParam String kind, HttpServletRequest request) throws JsonProcessingException {
-        return R.ok(imports.snapshot(requireAdministrator(request).getDomainId(), kind));
+        return R.ok(imports.snapshot(requireAdministrator(request).getDomainId(), kind, language(request)));
     }
 
     @PostMapping("/preflight/version")

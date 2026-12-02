@@ -2,7 +2,7 @@ package io.ontomato.dataengine.service;
 
 /** The platform panel and projection ID namespace defined by the product record contract. */
 public final class BuiltinProductIds {
-    private static final String PREFIX = "builtin-product-";
+    public static final String PREFIX = "builtin-product-";
     private static final int MAX_LENGTH = 200;
 
     private BuiltinProductIds() {}
