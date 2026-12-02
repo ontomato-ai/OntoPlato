@@ -34,7 +34,7 @@ await startAgentRuntime((_store, root) => async ({ scope, sessionDirectory, work
     callbackBaseUrl: `http://${callback.host}:${callback.port}`,
     spawn(_command, _args, env) {
       const child = spawn(process.execPath, [program], {
-        cwd: workspace, env: { PATH: process.env.PATH, TMPDIR: path.join(workspace, "tmp"), ...env },
+        cwd: workspace, env: { PATH: process.env.PATH, HOME: path.join(workspace, "home"), TMPDIR: path.join(workspace, "tmp"), ...env },
         stdio: ["pipe", "pipe", "pipe", "pipe"],
       });
       kill = () => { child.kill(); };

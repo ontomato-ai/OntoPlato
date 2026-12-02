@@ -124,7 +124,7 @@ describe("PI 1.4.0 RPC plugin", () => {
         expect(JSON.stringify(env)).not.toContain("test-lease");
         const child = spawn(process.execPath, [program], {
           cwd: directories.workspace,
-          env: { PATH: process.env.PATH, TMPDIR: root, ...env },
+          env: { PATH: process.env.PATH, HOME: root, TMPDIR: root, ...env },
           stdio: ["pipe", "pipe", "pipe", "pipe"],
         });
         const handle = {

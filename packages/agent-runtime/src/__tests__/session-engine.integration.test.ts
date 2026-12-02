@@ -89,7 +89,7 @@ it("runs real PI through the runtime, relays a skill callback and resumes the sa
         expect(env.ONTOMATO_EXECUTION_CALLBACK).not.toBe("wbc1.fixture");
         launches.push({ callback: env.ONTOMATO_WORKBENCH_URL!, credential: env.ONTOMATO_EXECUTION_CALLBACK!, workspace });
         const child = spawn(process.execPath, [program], {
-          cwd: workspace, env: { PATH: process.env.PATH, TMPDIR: workspace, ...env },
+          cwd: workspace, env: { PATH: process.env.PATH, HOME: workspace, TMPDIR: workspace, ...env },
           stdio: ["pipe", "pipe", "pipe", "pipe"],
         });
         kill = () => { child.kill(); };
