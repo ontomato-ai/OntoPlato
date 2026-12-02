@@ -17,40 +17,67 @@ function encryptRsaPkcs1(plain, publicKeyPem) {
     Buffer.from(plain, "utf8")
   ).toString("base64");
 }
-async function authenticateWithSso(cfg, { language = "zh-CN", fetchImpl = fetch } = {}) {
-  const ontologyBase = trimSlash(cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : ""));
-  if (!ontologyBase) {
+async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = fetch } = {}) {
+  const base = trimSlash(authBaseUrl);
+  if (!base) {
+    throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
+  }
+  const keyRes = await fetchImpl(`${base}/publicKey`, {
+    method: "GET",
+    headers: language ? { "Accept-Language": language } : {},
+    redirect: "error"
+  });
+  const keyText = await keyRes.text();
+  let keyJson = {};
+  if (keyText) {
+    try {
+      keyJson = JSON.parse(keyText);
+    } catch {
+      throw new Error(`/publicKey returned non-JSON (HTTP ${keyRes.status})`);
+    }
+  }
+  const rawKey = keyJson?.data?.publicKey;
+  if (!keyRes.ok || keyJson.success === false || !rawKey) {
+    throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
+  }
+  return toPublicKeyPem(rawKey);
+}
+async function authenticateWithSso(cfg, { language = "zh-CN", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
+  const ontologyBase = trimSlash(
+    cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : "")
+  );
+  const authBase = trimSlash(authUrl || (ontologyBase ? `${ontologyBase}/sso` : ""));
+  if (!authBase) {
     throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
   }
   if (!cfg.user) {
     throw new Error("Configure ONTOMATO_API_KEY, ONTOMATO_TK, or user/password in application.yml.");
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const keyRes = await fetchImpl(`${ontologyBase}/sso/publicKey`, {
-      method: "GET",
-      headers: { "Accept-Language": language },
-      redirect: "error"
-    });
-    const keyText = await keyRes.text();
-    const keyJson = keyText ? JSON.parse(keyText) : {};
-    const rawKey = keyJson?.data?.publicKey;
-    if (!keyRes.ok || keyJson.success === false || !rawKey) {
-      throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
-    }
-    const publicKeyPem = toPublicKeyPem(rawKey);
+    const publicKeyPem = await fetchSsoPublicKey(authBase, { language, fetchImpl });
     const body = {
       loginCode: encryptRsaPkcs1(cfg.user, publicKeyPem),
       password: encryptRsaPkcs1(cfg.password ?? "", publicKeyPem),
       ...cfg.domainId ? { domainId: cfg.domainId } : {}
     };
-    const loginRes = await fetchImpl(`${ontologyBase}/sso/doLogin`, {
+    const loginRes = await fetchImpl(`${authBase}/doLogin`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept-Language": language },
+      headers: {
+        "Content-Type": "application/json",
+        ...language ? { "Accept-Language": language } : {}
+      },
       body: JSON.stringify(body),
       redirect: "error"
     });
     const loginText = await loginRes.text();
-    const loginJson = loginText ? JSON.parse(loginText) : {};
+    let loginJson = {};
+    if (loginText) {
+      try {
+        loginJson = JSON.parse(loginText);
+      } catch {
+        throw new Error(`/doLogin returned non-JSON (HTTP ${loginRes.status})`);
+      }
+    }
     if (loginJson.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
       continue;
     }
@@ -58,6 +85,9 @@ async function authenticateWithSso(cfg, { language = "zh-CN", fetchImpl = fetch 
       throw new Error(loginJson?.message ?? `Login failed (HTTP ${loginRes.status})`);
     }
     if (loginJson.data?.requiresDomainSelection) {
+      if (allowDomainSelection) {
+        return { requiresDomainSelection: true, domains: loginJson.data.domains };
+      }
       throw new Error(`Set domainId in application.yml: ${JSON.stringify(loginJson.data.domains)}`);
     }
     if (!loginJson.data?.tk) {

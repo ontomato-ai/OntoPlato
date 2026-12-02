@@ -1,24 +1,41 @@
 import { writeFile, mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { collectFunctionFiles, fileArguments, readJsonFile as json } from "../shared/function-files.mjs";
+import { resolveConnection } from "../shared/connection.mjs";
 
-const base = process.env.ONTOMATO_ONTOLOGY_URL?.replace(/\/$/, "");
-if (!base) throw new Error("Set ONTOMATO_ONTOLOGY_URL (see SKILL.md)");
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [command, ...flags] = process.argv.slice(2);
 const active = flags.includes("--active");
 const args = flags.filter(flag => flag !== "--active");
 if (!["deliver", "preview", "begin", "close"].includes(command))
   throw new Error("Use deliver work/query.json --meta @delivery.json [--out outputs/result.dataset.json]");
 const { files, options } = fileArguments(args, ["--meta", "--params", "--out"]);
-const headers = {
-  ...(process.env.ONTOMATO_EXECUTION_CALLBACK ? { "X-Ontomato-Callback-Credential": process.env.ONTOMATO_EXECUTION_CALLBACK } : {}),
-  "content-type": "application/json", tk: process.env.ONTOMATO_TK ?? "",
-  ...(process.env.ONTOMATO_RETRIEVAL_CALLER_ID ? { "X-Ontomato-Retrieval-Caller-Id": process.env.ONTOMATO_RETRIEVAL_CALLER_ID } : {}),
-  ...(process.env.ONTOMATO_API_KEY ? { "X-API-Key": process.env.ONTOMATO_API_KEY } : {}),
-  "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "en",
-  "X-Correlation-Id": process.env.ONTOMATO_CORRELATION_ID ?? randomUUID(),
-  ...(process.env.ONTOMATO_SESSION_ID ? { "X-Ontomato-Session-Id": process.env.ONTOMATO_SESSION_ID } : {}),
+const retrievalConn = await resolveConnection("retrieval", {
+  cwd: process.cwd(),
+  skillDir,
+  defaultLanguage: "en",
+  requireAuth: false,
+});
+const ontologyConn = active
+  ? await resolveConnection("ontology", {
+      cwd: process.cwd(),
+      skillDir,
+      defaultLanguage: "en",
+      requireAuth: false,
+    })
+  : null;
+const correlationId = retrievalConn.headers["X-Correlation-Id"] ?? randomUUID();
+const baseHeaders = {
+  "content-type": "application/json",
+  ...(active ? ontologyConn.headers : retrievalConn.headers),
+  "X-Correlation-Id": correlationId,
+};
+const activeCallbackHeaders = {
+  "content-type": "application/json",
+  ...retrievalConn.headers,
+  "X-Correlation-Id": correlationId,
 };
 let input = {};
 if (command === "begin") input = await json(files[0]);
@@ -32,9 +49,9 @@ else if (command !== "close") {
   } };
 }
 async function call(route, body, extra = {}, raw = false) {
-  const callback = active ? undefined : process.env.ONTOMATO_RETRIEVAL_CALLBACK_URL;
+  const useCallback = !active && retrievalConn.mode === "callback";
   let operation;
-  if(callback) {
+  if (useCallback) {
     const match=route.match(/^\/([^/]+)\/runs\/([^/]+)\/outputs(?:\/([^/]+)(\/content)?)?$/);
     const close=route.match(/^\/([^/]+)\/skill-runs\/([^/]+)\/close$/);
     if(route==="/skill-runs")operation={operation:"begin",key:extra["Idempotency-Key"],input:body};
@@ -42,9 +59,16 @@ async function call(route, body, extra = {}, raw = false) {
     else if(match)operation={operation:body===undefined?(match[4]?"content":"status"):"submit",retrievalId:match[1],retrievalRunId:match[2],key:match[3]??extra["Idempotency-Key"],...(body===undefined?{}:{input:body})};
     else throw new Error("Unsupported host retrieval operation");
   }
-  const response = await fetch(callback || base + "/ontology/retrievals" + route, {
-    method: callback ? "POST" : body === undefined ? "GET" : "POST", headers: { ...headers, ...extra },
-    body: callback ? JSON.stringify(operation) : body === undefined ? undefined : JSON.stringify(body), redirect: "error",
+  const targetUrl = useCallback
+    ? retrievalConn.baseUrl
+    : active
+      ? `${ontologyConn.baseUrl}/ontology/retrievals${route}`
+      : `${retrievalConn.baseUrl}${route}`;
+  const response = await fetch(targetUrl, {
+    method: useCallback ? "POST" : body === undefined ? "GET" : "POST",
+    headers: { ...baseHeaders, ...extra },
+    body: useCallback ? JSON.stringify(operation) : body === undefined ? undefined : JSON.stringify(body),
+    redirect: "error",
   });
   const value = response.status === 204 ? null : raw ? await response.text() : await response.json();
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(value)}`);
@@ -58,7 +82,9 @@ let state;
 if (active) {
   if (command === "begin" || command === "close")
     throw new Error("The active retrieval's lifecycle is owned by the platform");
-  const response = await fetch(process.env.ONTOMATO_RETRIEVAL_CALLBACK_URL, { headers, redirect: "error" });
+  if (retrievalConn.mode !== "callback")
+    throw new Error("--active requires ONTOMATO_RETRIEVAL_CALLBACK_URL and ONTOMATO_EXECUTION_CALLBACK");
+  const response = await fetch(retrievalConn.baseUrl, { headers: activeCallbackHeaders, redirect: "error" });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
   state = await response.json();
 } else {

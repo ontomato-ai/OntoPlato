@@ -18,9 +18,9 @@ description, batch-change publication status on checked rows, click a row to ope
 
 ## Common practice
 
-1. **Look for an existing metric to reuse first.** Search `list` via `search` to locate candidate metrics, then open
-   candidates on `/ontology/assets/metrics/detail?selected=<id>` to compare complete logic — grain, scope, filters,
-   time semantics, denominators and null handling — before creating a new metric.
+1. **Look for an existing metric first.** Search `list` via `search` and open candidate rows on
+   `/ontology/assets/metrics/detail?selected=<id>` to inspect existing definitions before creating a new metric (apply
+   the reuse criteria in `ontoplato-capability-builder`).
 2. **Batch publication status updates.** Check the target metrics (`checked`), set `batchStatus` (`PENDING_REVIEW`,
    `PUBLISHED`, or `UNUSED`), and invoke `page_action({ operation: "publishStatus.setStatus" })` (confirmed in
    conversation by default).

@@ -20,24 +20,13 @@ DSL rules:
 Use the DSL section of the ontoplato-query skill.
 
 Use DSL for filtering, joins, aggregation, grouping, deduplication and sorting
-where supported. A parameterless query can be delivered as one DSL JSON file.
-When you need reusable inputs or additional calculation, write `outputs/main.py`
-with `# ontomato-python:2` on the first line. Load the DSL JSON, fill any declared
-business inputs from `query_runtime.parameters`, and call
-`query_runtime.query(dsl)` to get rows. Print one JSON object with the result
-rows in `answer`. Java runs the test under the user's authorization and
-derives the column sources.
+where supported; switch to a Python package only when reusable inputs or extra
+calculations require it. Follow `ontoplato-capability-builder` for package
+authoring, `generation.mjs test`, and `outputs/result.json` (`metricview`)
+delivery. Java runs the test under the user's authorization and derives column
+sources.
 
 Keep one result grain, explicit denominator and null handling, and preserve
 truncation. Time parameters use `yyyy-MM-dd HH:mm:ss`. Supply `columnLabels`
-in {{LANG}} for every output key.
-
-Test a parameterless DSL with
-`generation.mjs test outputs/query.json --column-labels @labels.json`.
-For Python, list `outputs/main.py` and each supporting source file, and pass
-`--parameters @parameters.json --column-labels @labels.json`. Write
-`filePaths` (workspace paths under `outputs/`, for example `["outputs/query.json"]`
-or `["outputs/main.py", "outputs/queries/sales.json"]`), `parameters`,
-`columnLabels`, `name` and `logic` to `outputs/result.json`. Use an empty
-parameter array for a parameterless query. Deliver the same files and parameter
+in {{LANG}} for every output key, and deliver the exact files and parameter
 values you tested. End briefly in {{LANG}}.

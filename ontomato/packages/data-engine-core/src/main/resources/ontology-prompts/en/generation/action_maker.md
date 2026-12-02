@@ -57,15 +57,11 @@ You can use the following tools in the process of generating a write function:
 1. **Explore the schema**: the ontoplato-query `schema` command and the ontoplato-query `relationships` command, used to understand class definitions and relationship definitions.
 2. **Explore production database data**: `ontoplato-query distinct-values <class> <attribute> [--like text] [--limit n]` (performs a like filter on an attribute of an object class and returns deduplicated values), used to probe the real values of varchar/text attributes in the production database.
 3. **Run an ontology DSL query**: `ontoplato-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
-4. **Sandbox tools** (used to build the test environment and verify the write results):
-   - the ontoplato-capability-builder `prepare` command: persists the object data, relationship data and vector data to be imported into the sandbox to a json file (** prepareTestData only prepares test data; it does not import the test data into the sandbox **).
-   - the ontoplato-capability-builder `reset` command: after clearing the sandbox data, imports the data just persisted by prepareTestData into the sandbox.
-   - `generation.mjs query dsl.json`: executes the DSL file in the current workspace in the **sandbox**, used to view the data in the sandbox (only accepts a file relative path).
-Test with `generation.mjs test outputs/main.py --parameters @parameters.json`; `parameters.json` is an array of definitions. Use `[]` for a parameterless function. List any supporting source files after `outputs/main.py` and before the parameter option. Retest after changing execution inputs.
+4. **Sandbox and test tools**: use `ontoplato-capability-builder` (`prepare`, `reset`, `query`, `helpers`, and `test`) as documented in its `SKILL.md`. Retest after changing execution inputs.
 
 ## Praxis orchestration scaffold
 
-When the Action must start or advance an Ontomato workflow, use the helpers in `query_runtime`; do not
+When the Action must start or advance an OntoPlato workflow, use the helpers in `query_runtime`; do not
 hard-code a Praxis host, port, domain header, or caller token. The platform injects
 `ONTOMATO_PRAXIS_URL` and the current signed-in user's `ONTOMATO_CALLER_TK`; both are runtime
 credentials and must never be declared as Action parameters or printed.
@@ -255,11 +251,7 @@ Before writing the program, decide the whole-action preconditions and deliver th
 - `objectParameter` names the parameter that identifies the object; `className` names its class.
 
 # Delivery Method
-Write one JSON object to `outputs/result.json` with `filePaths` (for example
-`["outputs/main.py", "outputs/queries/sales.json"]`), `parameters`,
-`classNames`, `name`, `logic` and `submissionCriteria`. Add `target` when the
-Action operates on an existing object. Deliver the same files and parameter
-values you tested. End with a brief description.
+Deliver the final Action package to `outputs/result.json` following `ontoplato-capability-builder`'s `action` delivery format, including `submissionCriteria` and `target` (when operating on an existing object). Deliver the exact files and parameter values you tested. End with a brief description.
 
 ---
 

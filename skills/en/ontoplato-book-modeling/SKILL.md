@@ -1,15 +1,15 @@
 ---
 name: ontoplato-book-modeling
-description: "Build a book-specific ontology for Ontomato from full reading, with precise properties, property-specific evidence and meaningful analysis. Deliver one ontology Excel, one readable Markdown guide and a matching import package. Use with ontoplato-model-builder for deployment, not for ordinary book summaries."
+description: "Build a book-specific ontology for OntoPlato from full reading, with precise properties, property-specific evidence and meaningful analysis. Deliver one ontology Excel, one readable Markdown guide and a matching import package. Use with ontoplato-model-builder for deployment, not for ordinary book summaries."
 ---
 
-# OntoPlato Book Modeling
+# Book Modeling
 
-Explain what makes this book distinctive through a sourced, queryable model. Deliver **one ontology Excel, one readable Markdown design guide and one matching Ontomato import package** from the same accepted version. All required workflow rules are here; use the [guide template](#markdown-guide-template) when writing the Markdown. No bundled scripts, CLI or historical catalogues are required.
+Explain what makes this book distinctive through a sourced, queryable model. Deliver **one ontology Excel, one readable Markdown design guide and one matching OntoPlato import package** from the same accepted version. All required workflow rules are here; use the [guide template](#markdown-guide-template) when writing the Markdown. No bundled scripts, CLI or historical catalogues are required.
 
-## Ontomato: work through one ontology
+## OntoPlato: work through one ontology
 
-Ontomato is an ontology platform: it describes a domain and uses that shared meaning to connect data and answer questions.
+OntoPlato is an ontology platform: it describes a domain and uses that shared meaning to connect data and answer questions.
 
 | Concept | Meaning |
 | --- | --- |
@@ -20,7 +20,7 @@ Ontomato is an ontology platform: it describes a domain and uses that shared mea
 | Evidence | Exact source passages and property-specific links identifying support, contradiction or context, with attribution and limits. |
 | Analysis | A sourced judgment about a record: conclusion, reason, limits and method. It is data, not commentary kept outside the workbook. |
 
-Maintain **one accepted ontology** across Excel, the guide and Ontomato. The final Excel is the authoritative import specification: classes, properties, records, IDs, relationships, evidence, analysis and uncertainty must correspond 1:1. Explicit naming and lossless storage conversions may differ (§7); import must not silently add, omit or change meaning.
+Maintain **one accepted ontology** across Excel, the guide and OntoPlato. The final Excel is the authoritative import specification: classes, properties, records, IDs, relationships, evidence, analysis and uncertainty must correspond 1:1. Explicit naming and lossless storage conversions may differ (§7); import must not silently add, omit or change meaning.
 
 ## This skill's role
 
@@ -32,7 +32,7 @@ This skill does **not** connect data sources, create business tables, replace an
 
 - The authoritative book files and the requested milestone.
 - One recording language for names and prose, confirmed once per project.
-- For import preparation: the target adapter's confirmed format and `ontoplato-model-builder` guidance. Actual deployment also needs Ontomato and an authorized data source. Identify missing prerequisites and report import readiness and deployment separately.
+- For import preparation: the target adapter's confirmed format and `ontoplato-model-builder` guidance. Actual deployment also needs OntoPlato and an authorized data source. Identify missing prerequisites and report import readiness and deployment separately.
 
 Reading can proceed independently. Use the companion builder's confirmed import rules when checking the initial sample; ask only for missing details needed to resolve its mappings.
 
@@ -139,13 +139,13 @@ Apply §2's usefulness test to every exported class/property; remove bookkeeping
 
 Use these results in the §5 acceptance gates. Preserve earlier releases and deliver the workbook, guide and import package together with their exact milestone, material changes and remaining limits. Successful export does not establish source, analytical or deployment acceptance.
 
-## 7. Ontomato mapping and import
+## 7. OntoPlato mapping and import
 
 Derive the ontomap, import files and evidence manifest from the same accepted schema and data as the final saved Excel. Check mappings on the initial sample; finalize the package after ontology acceptance. Later changes reopen affected checks.
 
 ### 1:1 correspondence
 
-| Excel content | Required correspondence in Ontomato |
+| Excel content | Required correspondence in OntoPlato |
 | --- | --- |
 | Class sheets and instance rows | Same classes, record grain, ID sets and values. |
 | Properties and definitions | Matching attributes/references, types, units, null meaning and interpretation rules. Preserve shared analytical methods in visible metadata. |
@@ -182,7 +182,7 @@ When native inheritance or multi-value support is unavailable, adapt the workboo
 
 ### Handoff package
 
-Create `ontomato/` beside the workbook:
+Create `ontoplato/` beside the workbook:
 
 | Artifact | Contents |
 |---|---|
@@ -248,9 +248,9 @@ Use the following outline for the companion guide. Replace its placeholders with
 
 {{Entry point and short path through records, property support and full passages.}}
 
-## Ontomato handoff
+## OntoPlato handoff
 
-{{Package location, the 1:1 Excel/Ontomato mapping and necessary storage conversions; import readiness, deployment status and any unresolved prerequisites.}}
+{{Package location, the 1:1 Excel/OntoPlato mapping and necessary storage conversions; import readiness, deployment status and any unresolved prerequisites.}}
 
 ## Scope and limits
 

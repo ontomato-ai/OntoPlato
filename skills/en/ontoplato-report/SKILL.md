@@ -1,94 +1,81 @@
 ---
 name: ontoplato-report
-description: Deliver a requested analysis as an evidence-based report, or turn an existing report into a PowerPoint presentation when explicitly requested.
-compatibility: Markdown reports require no extra binaries; local PPT rendering requires Node.js 24 and the full runtime package (scripts/render.cjs and vendor/, available via Ontology Manager export).
+description: Deliver evidence-based analysis reports in OntoPlato, run the platform-wide work/report-review.json pre-delivery review and same-objective revisions, and convert an existing report to PPTX when explicitly requested.
+compatibility: Markdown reports require no extra runtime binaries; local PPTX rendering requires Node.js 24+ and the full package (scripts/render.cjs and vendor/, available via Ontology Manager export).
 ---
 
-# OntoPlato Report
+# Report
 
-Create a report when explicitly requested or when the analysis assistant's host instructions
-define a substantive analysis request as report delivery. Simple questions and explicit chat-only
-requests do not need a report. Write the report to `outputs/reports/<name>/report.md` and link
-it in the final reply body. Use ordinary read/write/edit/bash tools. Keep drafts
-in `work/`. Explain the question, observations, calculations, sources, limitations
-and conclusions. Use only verified dataset files and charts (created with `ontoplato-chart`) that support the
-report's findings, preserving units and truncation warnings, and embed those
-referenced artifacts using image syntax: `![title](outputs/...)`. Do not embed
-unused datasets or charts, and do not put data file paths in inline code or
-table text. Use the original files and workspace-relative `outputs/` paths under
-the host's Markdown rule. Do not invent facts or publish a second report body.
+This skill governs evidence-based analysis report writing and revision, serves as the single authoritative `work/report-review.json` pre-delivery self-review specification across OntoPlato, and renders an existing report to PowerPoint (`.pptx`) when explicitly requested.
 
-Organize around business questions, not one section per queried field. Start with a short
-decision summary: key finding, scope, material limit and useful next action. Follow with only
-the relevant size, structure, distribution or comparison sections, then limitations and actions.
-Place each supporting table or chart next to its finding. A final evidence appendix may link
-additional sources actually used; do not attach every retrieved file. Keep scope, time, units,
-denominator and missing coverage beside the affected claim. Separate current populations from
-historical archives and people counts from appointment/relationship record counts. Do not infer
-age or qualification structure for one population from another. Do not call an assumption-based
-possible range a confidence interval, or a suspected field interpretation a proven fact.
-Matching a grouped sum to a total establishes reconciliation, not nonmissing values: check
-the null/unknown group explicitly before claiming a field is complete. Do not infer completeness
-from a metric name or from categories that may omit unknown records.
+## Runtime and Tooling Notes
 
-Return a concise chat summary and the report link, with at most three takeaways and one material
-limitation. The report's source references support that summary: do not repeat the full body or
-append its dataset cards in chat. Revise the existing report for follow-ups on the same objective,
-preserving its sources and correcting superseded claims. PPT remains a separate explicit request.
+Markdown report authoring uses ordinary file and shell tools with no server credentials. On-demand PPTX conversion runs locally from the workspace root via `node <this-skill>/scripts/render.cjs work/slides.json` (offline, no runtime package installation), where `<this-skill>` is the directory containing this `SKILL.md`.
 
-## Review before delivery
+## Report Writing Rules
 
-Before linking a finished report, read it back and check the claims that determine its conclusion.
-Use `work/report-review.json` as a short working record, not another user-facing deliverable:
-`{"report":"outputs/reports/<name>/report.md","scope":"...","claims":[{"claim":"...","sources":["outputs/...dataset.json"],"calculation":"...","finding":"supported|qualified|removed","reason":"..."}],"changes":["..."]}`.
-Each numeric headline names its source population, time and denominator. Recompute derived
-figures from the actual files with executable arithmetic; record the expression and result.
-Check missing values, truncation and duplicate identities before treating a count as people or
-using a table for a population-wide share. "supported" describes your review, not an independent
-certification. A host `unverified` diagnostic remains unverified.
-Do not introduce unsupported statements such as "this is typical of universities" or "all
-ratios are distorted". Describe only the observed difference and the specific comparison it
-does not support. Recommendations are proposed actions, not proof of a suspected cause.
+Write a report when the user explicitly requests one or when host instructions define a substantive analysis task as report delivery; simple questions and explicit chat-only requests do not need a report.
 
-For a semantic or causal claim, distinguish direct evidence from an assumption or hypothesis.
-If evidence is insufficient, qualify or remove that claim rather than marking the whole report
-unusable. Never create data, invent comparisons or rerun a query just to make a claim look verified.
-Check that source links resolve to real files and that chat and report use the same figures and
-limits. The final reply must not call this process a verified audit or proof of correctness.
+- **Paths and artifacts**: Write the report to `outputs/reports/<name>/report.md` and link it in the final reply body; keep drafts and working records in `work/`. Build charts with `ontoplato-chart` and follow `ontoplato-analyst` for dataset reading and evidence citation rules.
+- **Organize around business questions**: Do not create one section per queried field. Open with a short decision summary (key finding, scope, material limit, and actionable next step), follow with only the relevant size, structure, distribution, or comparison sections, and close with limitations and recommendations. Place supporting tables and charts next to the findings they back; an optional final evidence appendix may link additional sources actually used, never every retrieved file.
+- **Evidence embedding**: Cite only verified datasets and charts that directly support the report's conclusions, preserving units and truncation warnings, embedded via Markdown image syntax `![title](outputs/...)` using workspace-relative `outputs/` paths. Never embed unused files, never place data file paths inside inline code or table text, never invent facts, and never repeat a second full report body in chat.
+- **Analytical rigor**:
+  - Keep scope, time, units, denominator, and missing coverage beside every affected claim.
+  - Separate current populations from historical archives, and people counts from appointment/relationship record counts.
+  - Never infer age or structure for one population from another.
+  - Never call an assumption-based possible range a confidence interval, or a suspected field meaning a proven fact.
+  - Matching a grouped sum to a total establishes reconciliation only, not completeness: explicitly check the null/unknown group before claiming a field is complete, and never infer completeness from a metric name or categories that may omit unknown records.
+- **Concise chat summary**: Return a brief summary and the report link—at most three takeaways and one material limitation—relying on the report's source links rather than repeating the full body or appending dataset cards in chat.
 
-When a new or revised report is ready and the `present` tool is available, present the report's
-`outputs/` path so the user sees it beside the conversation, then write the final reply.
+## Pre-Delivery Self-Review (`work/report-review.json`)
 
-## Revise the same objective
+This section is the single authoritative pre-delivery review specification across OntoPlato. Before linking a finished report, read it back in full and check every claim that drives its conclusion, recording a brief working log in `work/report-review.json` (an internal working record, not a user-facing deliverable):
 
-Read the existing report and its cited sources before editing. Keep the same report path for the
-same objective, including a shorter summary or an added dimension. Record the requested change
-and preserved scope in the working review. A wording-only revision uses no new retrieval. A scope
-change reuses data only when it can actually select that population; do not relabel all-record
-figures as current-active figures. Retrieve only the missing subset or dimension with unchanged
-conditions carried forward. Preserve supported sections, replace superseded claims and remove
-obsolete or unused source links; never append a contradictory second conclusion.
+```json
+{
+  "report": "outputs/reports/<name>/report.md",
+  "scope": "...",
+  "claims": [
+    {
+      "claim": "...",
+      "sources": ["outputs/...dataset.json"],
+      "calculation": "...",
+      "finding": "supported|qualified|removed",
+      "reason": "..."
+    }
+  ],
+  "changes": ["..."]
+}
+```
 
-If a requested addition is unavailable, explain that specific gap and preserve the existing
-supported report. In chat link the updated report once and briefly state what changed and any
-remaining limitation. Do not regenerate a PPT on a report revision unless requested; a previous
-PPT is based on the earlier report and must not be described as updated.
+The review must satisfy every check below:
 
-## Presentation (PPTX, on request)
+1. **Numbers and recomputation**: Every numeric headline must name its source population, time, and denominator. Recompute derived figures from the actual files with executable arithmetic and record the expression and result in `calculation`. Check missing values, truncation, and duplicate identities before treating a count as people or using a table for population-wide shares.
+2. **Evidence strength**: `supported` describes your own self-review, not an independent certification; any host `unverified` diagnostic remains unverified. Do not introduce unsupported generalizations (such as "this is typical of universities" or "all ratios are distorted"); describe only the observed difference and the specific comparison it does not support. Recommendations are proposed actions, not causal proof.
+3. **Semantic and causal claims**: Distinguish direct evidence from assumptions or hypotheses. When evidence is insufficient, mark the claim `qualified` or `removed` rather than discarding the entire report. Never fabricate data, invent comparisons, or rerun a query merely to make a claim look verified.
+4. **Links and consistency**: Verify that every source link resolves to a real workspace file and that chat summary and report body report identical figures and limitations. Never describe this self-review in the final reply as a verified audit or proof of correctness.
 
-After completing a report, say in one sentence in the final reply, in the user's
-language, that the report can be turned into a PPT. Generate PPT only when the
-user's message requests it; do not generate one proactively.
+When a new or revised report is ready and the `present` tool is available, call `present` with the report's `outputs/` path before writing the final reply.
 
-> Writing Markdown reports requires no binaries. To render PPTX locally outside the platform, export the full `ontoplato-report` package from the Ontology Manager Skills page (which bundles `scripts/render.cjs` and `vendor/`).
+## Revising the Same Objective
 
-When the user requests PPT, read [references/presentation.md](references/presentation.md), read the report and
-write a slide list in `work/`. Run (where `<this-skill>` is the directory this SKILL.md is in):
+For follow-ups or edits targeting the same analysis objective (including shorter summaries or added dimensions):
+
+- **Read first, keep the same path**: Read the existing report and its cited sources before editing. Keep the exact same report path for the same objective, and record the requested change and preserved scope in `work/report-review.json`.
+- **Minimal retrieval**: Wording-only revisions require no new retrieval. Scope changes reuse existing data only when it can genuinely select the target population—never relabel all-record counts as current-active figures. Retrieve only the missing subset or dimension while carrying forward unchanged conditions.
+- **Maintain coherence**: Keep supported sections, replace superseded claims, and remove obsolete or unused source links; never append a contradictory second conclusion. If a requested addition is unavailable, explain that specific gap and preserve the existing supported report.
+- **Reply and existing PPT notice**: Link the updated report once in chat and summarize what changed plus remaining limitations. **Do not regenerate a PPT on a report revision unless explicitly requested; any previous PPT was built from the earlier report, does not auto-refresh, and must not be described as updated.**
+
+## Presentation (PPTX, on Request)
+
+After completing a report, add one short sentence in the final reply (in the user's language) noting that the report can be turned into a PPT. **Generate PPT only when the user explicitly requests it; never generate one proactively.**
+
+> Writing Markdown reports requires no binaries. To render PPTX locally outside the platform, export the full `ontoplato-report` package from the Ontology Manager Skills page (bundling `scripts/render.cjs` and `vendor/`).
+
+When the user explicitly requests PPT, read [references/presentation.md](references/presentation.md) and the full report, write `work/slides.json`, and run:
 
 ```sh
 node <this-skill>/scripts/render.cjs work/slides.json
 ```
 
-Keep the existing report path; do not create symbolic links or rename the report.
-Link the generated `.pptx` next to that report in the final reply body. No publication
-command, second model, runtime package installation or network access is needed.
+Keep the existing report path unchanged (do not rename it or create symbolic links) and link the generated `.pptx` beside the report in the final reply body. No extra publish command, second model, runtime package installation, or network access is needed.

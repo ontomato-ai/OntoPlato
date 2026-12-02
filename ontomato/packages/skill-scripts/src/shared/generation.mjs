@@ -1,15 +1,19 @@
 import { collectFunctionFiles, fileArguments, readJsonFile } from "./function-files.mjs";
+import { resolveConnection } from "./connection.mjs";
 
 export async function generationCommand(args, env = process.env, request = fetch) {
   const [command, ...values] = args;
-  const base = env.ONTOMATO_GENERATION_URL?.replace(/\/$/, "");
-  if (!base) throw new Error("Set ONTOMATO_GENERATION_URL");
+  const conn = await resolveConnection("generation", {
+    env,
+    defaultLanguage: null,
+    fetchImpl: request,
+  });
   async function call(route, body) {
-    const response = await request(base + route, {
+    const response = await request(conn.baseUrl + route, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Ontomato-Callback-Credential": env.ONTOMATO_EXECUTION_CALLBACK,
+        ...conn.headers,
       },
       redirect: "error",
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -1,74 +1,76 @@
 #!/usr/bin/env node
-import { constants, publicEncrypt } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import path, { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { authenticateWithSso, resolveConnection } from '../shared/connection.mjs';
 
-function toPublicKeyPem(key) {
-  const trimmed = String(key || '').trim();
-  return trimmed.includes('BEGIN PUBLIC KEY')
-    ? trimmed
-    : `-----BEGIN PUBLIC KEY-----\n${trimmed}\n-----END PUBLIC KEY-----`;
-}
-
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const english = client => client.config.locale?.startsWith('en');
 
 export class Client {
-  constructor(config) {
+  constructor(config = {}) {
     this.config = config;
-    this.url = new URL(config.url).href.replace(/\/$/, '');
+    this.url = config.url ? new URL(config.url).href.replace(/\/$/, '') : '';
+    this.ontologyUrl = this.url ? `${this.url}/api/data-query` : '';
     this.headers = { 'Content-Type': 'application/json', 'Accept-Language': config.locale ?? 'zh-CN' };
   }
-  async call(path, body) {
-    const response = await fetch(`${this.url}/api/data-query${path}`, {
+  async call(endpoint, body) {
+    if (!this.ontologyUrl) {
+      await this.resolveDefaultConnection();
+    }
+    const response = await fetch(`${this.ontologyUrl}${endpoint}`, {
       method: body === undefined ? 'GET' : 'POST', headers: this.headers,
       body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error',
     });
     const raw = await response.text();
     let result;
     try { result = JSON.parse(raw); } catch {
-      throw new Error(`${path}: ${response.ok ? 'non-JSON response' : `HTTP ${response.status}`}`);
+      throw new Error(`${endpoint}: ${response.ok ? 'non-JSON response' : `HTTP ${response.status}`}`);
     }
-    assert(response.ok && result.success === true, `${path}: ${result.message || `HTTP ${response.status}`}`);
+    assert(response.ok && result.success === true, `${endpoint}: ${result.message || `HTTP ${response.status}`}`);
     return result.data;
   }
+  async resolveDefaultConnection() {
+    const conn = await resolveConnection('ontology', {
+      cwd: process.cwd(),
+      skillDir,
+      defaultLanguage: this.config.locale ?? 'zh-CN',
+    });
+    this.ontologyUrl = conn.baseUrl;
+    if (!this.url) {
+      this.url = conn.baseUrl.replace(/\/api\/data-query$/u, '');
+    }
+    this.headers = { 'Content-Type': 'application/json', ...conn.headers };
+    return conn;
+  }
   async login(domainId = this.config.domainId) {
-    const password = process.env[this.config.passwordEnv];
-    assert(password && this.config.loginCode, 'Set loginCode and passwordEnv in the config; load the password environment variable privately');
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const keyData = await this.call('/sso/publicKey');
-      assert(keyData?.publicKey, 'Failed to fetch login public key');
-      const publicKeyPem = toPublicKeyPem(keyData.publicKey);
-      const encrypt = text => publicEncrypt({ key: publicKeyPem, padding: constants.RSA_PKCS1_PADDING }, Buffer.from(text)).toString('base64');
-      const response = await fetch(`${this.url}/api/data-query/sso/doLogin`, {
-        method: 'POST',
-        headers: this.headers,
-        body: JSON.stringify({
-          loginCode: encrypt(this.config.loginCode),
-          password: encrypt(password),
-          ...(domainId ? { domainId } : {}),
-        }),
-        redirect: 'error',
-      });
-      const raw = await response.text();
-      let payload;
-      try { payload = JSON.parse(raw); } catch {
-        throw new Error(`/sso/doLogin: ${response.ok ? 'non-JSON response' : `HTTP ${response.status}`}`);
-      }
-      if (payload.success === false && payload.data === 'AUTH_KEY_EXPIRED' && attempt === 0) continue;
-      assert(response.ok && payload.success === true, `/sso/doLogin: ${payload.message || `HTTP ${response.status}`}`);
-      const result = payload.data;
-      if (result.requiresDomainSelection) return result.domains;
-      assert(result.tk, 'Login did not issue a token');
-      this.headers.tk = result.tk;
+    if (!this.config.loginCode && !this.config.passwordEnv) {
+      await this.resolveDefaultConnection();
       return [];
     }
-    throw new Error('/sso/doLogin: failed after refreshing public key');
+    const password = process.env[this.config.passwordEnv];
+    assert(password && this.config.loginCode, 'Set loginCode and passwordEnv in the config; load the password environment variable privately');
+    const auth = await authenticateWithSso(
+      {
+        envUrl: this.url,
+        ontologyUrl: this.ontologyUrl,
+        user: this.config.loginCode,
+        password,
+        ...(domainId ? { domainId } : {}),
+      },
+      { language: this.config.locale ?? 'zh-CN', allowDomainSelection: true },
+    );
+    if (auth.requiresDomainSelection) return auth.domains;
+    this.headers.tk = auth.tk;
+    return [];
   }
   async domain() {
     await this.login();
-    assert(this.headers.tk, 'Choose a domainId from the domains command');
+    assert(
+      this.headers.tk || this.headers['X-API-Key'] || this.headers['X-Ontomato-Callback-Credential'],
+      'Choose a domainId from the domains command',
+    );
     const metadata = await this.call('/domain-config/metadata');
     assert(metadata.domainId === this.config.domainId, 'Authenticated domain differs from config.domainId');
     assert(metadata.productVersion, 'The running image did not report a product version');

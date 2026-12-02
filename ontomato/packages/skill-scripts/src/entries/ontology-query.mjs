@@ -4,43 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { ontologyQueryCommand, readJson } from "../shared/client.mjs";
+import { resolveConnection } from "../shared/connection.mjs";
 
-const dir = path.dirname(fileURLToPath(import.meta.url)), cfg = {};
-try {
-  for (const line of fs.readFileSync(path.join(dir, "../application.yml"), "utf8").split(/\r?\n/)) {
-    const text = line.trim();
-    if (!text || text.startsWith("#")) continue;
-    const at = text.indexOf(":");
-    if (at < 0) throw new Error("application.yml requires key: value lines");
-    cfg[text.slice(0, at).trim()] = text.slice(at + 1).trim();
-  }
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-}
-for (const [env, key] of Object.entries({
-  ONTOMATO_URL: "envUrl",
-  ONTOMATO_ONTOLOGY_URL: "ontologyUrl",
-  ONTOMATO_TK: "tk",
-}))
-  if (process.env[env] !== undefined) cfg[key] = process.env[env];
-const token = cfg.tk;
-const headers = {
-  "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "en",
-  ...(process.env.ONTOMATO_EXECUTION_CALLBACK
-    ? { "X-Ontomato-Callback-Credential": process.env.ONTOMATO_EXECUTION_CALLBACK }
-    : {
-      ...(process.env.ONTOMATO_SESSION_ID ? { "X-Ontomato-Session-Id": process.env.ONTOMATO_SESSION_ID } : {}),
-      ...(process.env.ONTOMATO_RETRIEVAL_CALLER_ID ? { "X-Ontomato-Retrieval-Caller-Id": process.env.ONTOMATO_RETRIEVAL_CALLER_ID } : {}),
-      ...(token ? { tk: token } : {}),
-      ...(process.env.ONTOMATO_API_KEY ? { "X-API-Key": process.env.ONTOMATO_API_KEY } : {}),
-      ...(process.env.ONTOMATO_RUN_ID ? { "X-Ontomato-Run-Id": process.env.ONTOMATO_RUN_ID } : {}),
-      }),
-  ...(process.env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": process.env.ONTOMATO_CORRELATION_ID } : {}),
-};
-const ontology = (cfg.ontologyUrl || `${cfg.envUrl}/api/data-query`).replace(/\/$/u, "");
-const callback = process.env.ONTOMATO_RETRIEVAL_CALLBACK_URL;
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function request(url, body, extra = {}, signal) {
+async function request(url, headers, body, extra = {}, signal) {
   const response = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
     headers: { "content-type": "application/json", ...headers, ...extra },
@@ -61,7 +29,7 @@ async function request(url, body, extra = {}, signal) {
   }
   return result;
 }
-async function originalBytes(url, extra = {}) {
+async function originalBytes(url, headers, extra = {}) {
   const response = await fetch(url, { headers: { ...headers, ...extra }, redirect: "error" });
   const text = await response.text();
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${text}`);
@@ -77,9 +45,15 @@ function option(args, name) {
 }
 
 async function recallMetrics(question) {
+  const conn = await resolveConnection("ontology", {
+    cwd: process.cwd(),
+    skillDir,
+    defaultLanguage: "en",
+    requireAuth: false,
+  });
   const signal = AbortSignal.timeout(3000);
   try {
-    return await request(`${ontology}/ontology/query/metrics/recall`, { question }, {}, signal);
+    return await request(`${conn.baseUrl}/ontology/query/metrics/recall`, conn.headers, { question }, {}, signal);
   } catch (error) {
     if (signal.aborted) throw Object.assign(new Error("Published metric recall timed out"), { code: "RECALL_TIMEOUT" });
     throw error;
@@ -87,29 +61,49 @@ async function recallMetrics(question) {
 }
 
 async function runMetric(selector, question) {
+  const conn = await resolveConnection("retrieval", {
+    cwd: process.cwd(),
+    skillDir,
+    defaultLanguage: "en",
+    requireAuth: false,
+  });
+  const isCallback = conn.mode === "callback";
   const key = randomUUID();
-  const run = await request(callback || `${ontology}/ontology/retrievals/skill-runs`,
-    callback ? { operation: "begin", key, input: { question } } : { question },
-    callback ? {} : { "Idempotency-Key": key });
+  const run = await request(
+    isCallback ? conn.baseUrl : `${conn.baseUrl}/skill-runs`,
+    conn.headers,
+    isCallback ? { operation: "begin", key, input: { question } } : { question },
+    isCallback ? {} : { "Idempotency-Key": key },
+  );
   const retrieval = encodeURIComponent(run.id), retrievalRun = encodeURIComponent(run.runId);
   const runHeaders = { "X-Ontomato-Run-Id": run.runId };
   const named = (operation, extra) => ({ operation, retrievalId: run.id, retrievalRunId: run.runId, ...extra });
-  await request(callback || `${ontology}/ontology/retrievals/${retrieval}/runs/${retrievalRun}/submit-metric`,
-    callback ? named("submit-metric", { key, input: selector }) : selector,
-    callback ? {} : { ...runHeaders, "Idempotency-Key": key });
-  const route = `${ontology}/ontology/retrievals/${retrieval}/runs/${retrievalRun}/outputs/${encodeURIComponent(key)}`;
+  await request(
+    isCallback ? conn.baseUrl : `${conn.baseUrl}/${retrieval}/runs/${retrievalRun}/submit-metric`,
+    conn.headers,
+    isCallback ? named("submit-metric", { key, input: selector }) : selector,
+    isCallback ? {} : { ...runHeaders, "Idempotency-Key": key },
+  );
+  const route = `${conn.baseUrl}/${retrieval}/runs/${retrievalRun}/outputs/${encodeURIComponent(key)}`;
   let state;
   do {
-    state = await request(callback || route, callback ? named("status", { key }) : undefined,
-      callback ? {} : runHeaders);
+    state = await request(
+      isCallback ? conn.baseUrl : route,
+      conn.headers,
+      isCallback ? named("status", { key }) : undefined,
+      isCallback ? {} : runHeaders,
+    );
     if (state.running) await new Promise((resolve) => setTimeout(resolve, 250));
   } while (state.running);
   if (state.error) throw new Error(JSON.stringify(state.error));
-  const bytes = callback
-    ? JSON.stringify(await request(callback, named("content", { key })))
-    : await originalBytes(`${route}/content`, runHeaders);
-  await request(callback || `${ontology}/ontology/retrievals/${retrieval}/skill-runs/${retrievalRun}/close`,
-    callback ? named("close") : {});
+  const bytes = isCallback
+    ? JSON.stringify(await request(conn.baseUrl, conn.headers, named("content", { key })))
+    : await originalBytes(`${route}/content`, conn.headers, runHeaders);
+  await request(
+    isCallback ? conn.baseUrl : `${conn.baseUrl}/${retrieval}/skill-runs/${retrievalRun}/close`,
+    conn.headers,
+    isCallback ? named("close") : {},
+  );
   return { key, dataset: state.dataset, bytes };
 }
 
@@ -150,7 +144,20 @@ const run = unknown ? async () => { throw new Error(usage); } : command === "rec
   if (!question.trim()) throw new Error("recall-metrics requires a question");
   console.log(JSON.stringify(await recallMetrics(question)));
 } : command === "run-metric" ? () => runMetricCommand(args)
-  : () => ontologyQueryCommand(cfg, process.argv.slice(2), headers, command === "schema" ? printSchema : undefined);
+  : async () => {
+    const conn = await resolveConnection("ontology", {
+      cwd: process.cwd(),
+      skillDir,
+      defaultLanguage: "en",
+      requireAuth: false,
+    });
+    return ontologyQueryCommand(
+      { ontologyUrl: conn.baseUrl },
+      process.argv.slice(2),
+      conn.headers,
+      command === "schema" ? printSchema : undefined,
+    );
+  };
 Promise.resolve().then(run).catch((error) => {
   console.error(error.message);
   process.exitCode = 1;

@@ -1,97 +1,98 @@
 ---
 name: ontoplato-permission
-description: "Manage access to enterprise ontology data through the existing user, organization, role, row/attribute policy, API Key and registered identity-plugin directory sync interfaces. Use for explicit account/access changes and permission diagnosis, or an explicitly requested run of registered directory plugin sync."
+description: "Manage OntoPlato domain access control and identity governance: organization tree, members and protection locks, positions, roles, three policy types (management ops / business data / entrypoints & objects), org grants, user-attribute row permissions, batch API Keys, and registered identity-plugin directory preview and sync."
 ---
 
-# OntoPlato Permission
+# Permission
 
-## Ontomato: work through one ontology
+## Work through one ontology
 
-Ontomato is an ontology platform: it describes a business domain and uses that shared meaning to connect data, answer questions and provide business operations.
+OntoPlato is an ontology platform: it describes a business domain and uses that shared meaning to connect data, answer questions, and provide business operations. This skill manages who can enter an OntoPlato ontology context and which management operations, entrypoints/objects, attribute columns, and data rows they may access. These are access rules layered over ontology data, not business relationships to add to the ontomap.
 
-| Concept | Meaning |
-| --- | --- |
-| Class and object | A class describes a business object type, such as Employee or Department. An object is one instance, identified by its primary-key value. |
-| Attribute | A named property of an object, with a type and business meaning. Display names and descriptions explain a field; they do not replace its technical name. |
-| Relationship | A directed business connection, such as Employee **belongs to** Department. Its meaning is distinct from how a database stores or queries it. |
-| ontomap | The machine-readable definition of classes, attributes, relationships, descriptions and data mappings. It describes the data; it is not the object records themselves. |
-| Business knowledge and resources | Knowledge adds terminology, rules and calculation meanings. A `vector` attribute associates text or file resources with an object for semantic retrieval and display. Each skill exposes only its documented resource operations. |
-| Capabilities on the ontology | Queries and analyses use these definitions. MetricViews expose reusable queries; Actions expose defined business operations. Applications call those capabilities. Their definitions and business knowledge are managed separately from the ontomap JSON. |
+- Ontology modeling and business data writes: `ontoplato-model-builder`;
+- Workflow orchestration and step-authorization hooks: `ontoplato-workflow-admin`;
+- Cross-domain configuration migration: `ontoplato-domain-config`.
 
-Classes and attributes must map to real structures in the selected data source. With a relational source, a relationship can use matching columns through JOIN; with a graph source, it can use stored edges. A storage change does not by itself remove a business relationship. Resolve its mapping, direction and multiplicity from evidence; do not infer a valid join merely from similar column names. A bridge table or another prepared mapping may be necessary for some relationships.
+This package ships complete HTTP contracts in local references (no standalone CLI script; call with an available HTTP client and authorized identity—no product checkout needed):
 
-Use one consistent ontology context: deployment, domain where applicable, object identities and resource references. Reuse the business intent, access and scope already established in the session. Resolve technical facts, such as JOIN columns and existing grant sources, through commands, authorized data tools and bundled references. Ask only for missing business decisions or access that those tools cannot supply; do not ask a nontechnical user to guess technical facts. If a required capability is unavailable, explain the missing prerequisite and affected business task while preserving the requested outcome.
+- [API Reference](references/api.md): full HTTP endpoints, authentication, and request examples;
+- [Permission Architecture Configuration Guide](references/permission-guide.md): administrator guide for organizations, positions, grants, and batch API Keys;
+- [User Attribute Row Permission Operations Manual](references/user-attribute-row-permissions.md): dynamic parameter row conditions and troubleshooting.
 
-The skills cover different tasks on this same platform: `ontoplato-model-builder` maintains definitions and mappings; `ontoplato-query` queries them and `ontoplato-data-retrieval` delivers datasets; `ontoplato-analyst` connects to the platform from outside the product; `ontoplato-app-builder` builds applications on their capabilities. Adapter development and enterprise permission management support this platform at their own boundaries. These names explain the roles, not dependencies on other installed skills. Keep this package's files together; its local references travel with it.
+All HTTP paths route through the platform frontend base URL: `<envUrl>/api/data-query<path>`. Verify task-relevant response contracts against the target deployment: organization snapshots include `grantScopes` and member rows include `locked` (`0`/`1`, no primary/secondary distinction), and parameter-catalog `account` entries carry `reference`/`type`. External authentication and directory synchronization integrate uniformly through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`.
 
-## This skill’s role
+## Permission model overview
 
-Manage who can access an enterprise ontology context and which functions, attributes and object rows they may use. These are access rules over ontology data, not business relationships to add to the ontomap. Read class/attribute names from the deployed metadata and identities from the management APIs. This package provides complete HTTP contracts in its local references, not an `ontomato.mjs` CLI; use an available HTTP client with the authorized identity. No product checkout is needed.
+```text
+Organization Unit (sys_org_unit: one tree per domain, single root)
+  ├── Memberships (sys_org_membership: userId ↔ orgId, flat multi-org, lockable)
+  ├── Positions (sys_org_position: belongs to an org; assigneeIds required and must be org members)
+  └── Organization Grants (sys_org_role_grant)
+        recipient = organization | subtree | position
+        roleIds   = effective roles granted
+        scopes    = shared org data scopes (organization / subtree / position / member / self_*)
 
-This package applies to enterprise APIs with member protection locks, organization-shared relative scopes, position deletion alongside its own grants, and identity-plugin directory synchronization (`identity-plugins`). Match the target deployment to the response contracts below; no product source is required. External authentication and roster synchronization are integrated uniformly through out-of-process identity plugins registered in the deployment; legacy deployments use their corresponding material packages.
+Role (sys_role)
+  ├── Direct Members (sys_role_user_rlt)
+  └── Bound Policies (sys_role_post_rlt)
 
-Invoke existing underlying APIs according to user requirements, and read back to verify after saving. External system data retrieval, field mapping, and when position transfers or departures occur are provided by the integrating party; this Skill does not infer deletions based on absence from lists, nor does it establish separate identity mappings, supervisor trees, or synchronization systems.
+Permission Policies (sys_post / PolicyTypes)
+  ├── Management Operation Policy (postType=1): per-operation view / change grants
+  ├── Business Data Policy (postType=2): sys_data_permission row (dataType=1) & field (dataType=2) rules; fullData=1 grants all business data
+  └── Entrypoint & Object Policy (postType=3): concrete entrypoints plus associated panels, projections, components, agents, Actions, and metrics
+```
 
-APIs and request examples are in [API Reference](references/api.md); administrator-facing guides [Permission Architecture Configuration Guide](references/permission-guide.md) and [User Attribute Row Permission Operations Manual](references/user-attribute-row-permissions.md) reside in the same directory—read relevant sections according to the current task. This version uses organization grant lists and general batch APIs. Check only task-relevant entry points: organization snapshots should contain `grantScopes` and member rows must include `locked` (0/1, assignments regardless of source); parameter catalogs should contain objects with `reference/type`. When new interfaces are not supported, explain version discrepancies rather than automatically falling back to legacy write entry points with differing semantics.
+Key hard constraints:
 
-## Preparation and Identity
+- **One organization tree per domain**: the first unit is the root; a second unit with empty `parentId` is rejected. `unit/save` ignores client-supplied `code` and generates `org-<uuid>`—never use `code` as a business key.
+- **Role types and required fields**: `roleName` is unique per domain (and serves as `roleCode` in workflow steps). Use `roleType=0` for normal business roles; `roleType=1` is an administrative role (domain admins hold all management operations by distribution rule—never casually create `roleType=1`). Always supply `roleDesc` on `role/save`.
+- **Association APIs use full-set replace semantics**: `addRoleUserRlt`, `addRolePostRlt`, and management-operation binding replace the entire set—always read existing bindings first and submit the complete union so existing grants are not dropped.
+- **All sources union together**: adding a narrow rule never narrows a broader all-row grant from another source. Deleting units, positions, or grants checks references—remove children, members, and grants first.
 
-Access rules use current ontomap class/attribute names and object-row conditions; they do not define or modify business relationships. Read metadata and effective permissions through the bundled API contracts, then map the user’s “who may see or do what” intent to the existing rules. After a model rename, inspect affected references rather than broaden access to hide a mismatch.
+## Preparation and identity
 
-Follow the provided environment, administrative credentials, target domain, and operation scope; only ask about missing elements that affect execution. Intra-domain operations use current domain credentials; global account activation/deactivation/deletion requires domain-free `superAdmin`. Read the current identity first; do not switch domains via the request body, and do not escalate privileges automatically.
+Authorization references class names, attribute names, and row conditions from the live ontomap without altering business relationships. Inspect metadata and effective permissions first, then map business intent to existing rules; check references after model renames without widening grants to hide mismatches.
 
-General management commands identify accounts precisely via `loginCode` or stable `userId`; the Agent does not guess accounts by identical names. Registered directory sync plugins locate and write accounts under the unified snapshot contract (members always use `loginCode`; only `globalDepartures` allows a strictly unique `userName`). Organizations and positions use server-side IDs; verify full organization paths when names duplicate. Account profiles are global; members, organization grants, permission attributes, and Keys are managed per domain.
+Intra-domain operations use current-domain admin credentials (`tk` header, obtained either from an existing valid token or by calling `GET /sso/publicKey`, encrypting `loginCode` and `password` with RSA PKCS#1 v1.5, and posting to `POST /sso/doLogin`). Domain-free `superAdmin` is required for global account enable/disable/delete and directory plugin sync. Call `GET /user/getCur` first to confirm identity and domain—never attempt to switch domains via request body or self-escalate privileges.
 
-## Users and Credentials
+Identify accounts precisely by `loginCode` or stable `userId` (never guess by duplicate display name); identify organizations and positions by server ID and verify full org paths when names collide. Account profiles are global; memberships, org grants, permission attributes, and API Keys are domain-scoped.
 
-Batch account profiles invoke `POST /user/importUserBatch`, where single and multiple inputs share the same format: create new or reuse existing accounts by `loginCode`, and enroll them into the current domain. Submit only profile fields to update in this run; omitted fields are retained, and optional fields can be cleared with `""`. This entry point does not modify existing roles, organizations, positions, permission attributes, or passwords. New accounts have no default local password; invoke existing password reset endpoints explicitly when required.
+## Users and API Keys
 
-Save results provide each account's `userId`, whether newly created (`created`), and whether newly joined (`joined`); continue explicit organization operations using these IDs. A single batch request succeeds or fails as a whole, with no staging or secondary commit; multiple independent API calls do not constitute an automatic rollback transaction.
+- **Batch user profiles (`POST /user/importUserBatch`)**: reuses or pre-creates accounts by `loginCode` and joins them to the current domain. Updates only explicitly supplied profile fields (omitted fields stay unchanged; `""` clears optional fields) without touching passwords, roles, organizations, positions, or permission attributes. New accounts have no default local password; use the explicit password-reset API when needed. Each batch succeeds or fails atomically.
+- **Batch API Key issuance (`POST /user/issueApiKeyBatch`)**: defaults to `regenerate: false` (issues only for members lacking a key); pass `true` only when explicitly asked to rotate keys (invalidating old keys immediately). Plaintext keys are returned once—save them to the requested output path or a private restricted-permission file and report its location without printing credentials in chat, logs, or repositories. If a response is lost, read back status first rather than blindly re-issuing.
+- **Global enable/disable and deletion**: requires domain-free `superAdmin` (`setGlobalUserEnabled` with an explicit JSON boolean `enabled`, or global delete). Disabling preserves org memberships and credential records so re-enabling restores unexpired, unrevoked credentials; revoke keys permanently via the revoke API.
 
-Batch Keys invoke `POST /user/issueApiKeyBatch`. By default, `regenerate:false` issues Keys only to members without Keys; use `true` only when the current request explicitly requires key replacement. Plaintext is returned only upon issuance—save the result to a delivery file: prioritize the user-specified path, otherwise generate a file readable only by the current user in a non-public output directory for the current task and report its location; do not ask again due to a missing filename, and never expand credentials in conversation, logs, or repositories; skipping existing Keys does not equal obtaining their plaintext. When responses are lost, do not blindly re-issue; read back the status first and clarify that explicit re-issuance is required to obtain new plaintext. Sending credentials to others must be part of an explicit user-requested distribution action.
+## Organization tree, members, positions, and org grants
 
-Global activation/deactivation calling `setGlobalUserEnabled` must explicitly submit a JSON boolean `enabled`. Deactivation retains organization and credential records; re-enabling restores unexpired and unrevoked credentials; permanent Key revocation uses the `revoke` endpoint. Global `searchGlobalAccounts` reads back `enabled` and domain membership; whether organizational affiliation and position assignments are retained must be verified under valid credentials for the corresponding domain by comparing `/organization/snapshot` before and after operations, and cannot be inferred from global domain lists.
+1. **Units and memberships**: read `GET /organization/snapshot` first. One user may belong to multiple organizations equally (`{userId, orgId}`) with no primary/secondary distinction. New memberships are unlocked by default; call `membership/lock` when a long-term affiliation must be protected. Ordinary removal fails on locked memberships—never auto-unlock to force a batch through. Removing a member atomically revokes their positions in that organization. To replace a user's full org set atomically, use [Complete Organization Membership Replacement](references/api.md#complete-organization-membership-replacement); omitting a locked membership rejects the entire batch.
+2. **Positions (`/organization/position/state/save`)**: `assigneeIds` is required (empty array clears assignees; missing field errors), and assignees must already belong to that organization. Read the snapshot first to preserve untouched assignees; positions themselves hold neither roles nor rollup switches.
+3. **Organization grants (`/organization/grant/save`)**: grants roles and shared organizational data scopes to direct org members (`organization`), org + descendant members (`subtree`), or position holders (`position`). Set `original: null` on create and supply the existing `{grantType, sourceId}` on edit; `roleIds` and `scopes` are full sets. Delete with `grant/delete` rather than saving empty sets.
+   - `scopes` can combine `organization`, `subtree`, `position`, `member` (must include owning org context; never brings in personal exceptions or other orgs), and relative scopes `self_organization` / `self_subtree` / `self_descendants` (resolved per recipient's base organization without `targetId`/`userId`).
+   - When an individual should only see a subset of subordinates, narrow the broad shared grant per user instruction rather than stacking a narrow position grant on top.
 
-## Organizational Structure, Members, and Position Assignments
+## Policies and user-attribute row permissions
 
-Maintain organizational structure after reading `/organization/snapshot`. Reuse existing organization IDs; additions, renames, moves, and deletions express explicit user actions and are not merged/deleted based on identical hierarchy names or missing rows in source tables.
+- **Management operation policies (`postType=1`)**: read the registered management-operation catalog first and update bound view/change operation IDs using full-set replace semantics.
+- **Business data policies (`postType=2`)**: row rules (`dataType=1`) and column rules (`dataType=2`: `0` hidden / `1` visible / `2` group-only) store `permission` as a stringified JSON payload; see [API Reference](references/api.md#saving-row-and-column-rules).
+- **Entrypoint & object policies (`postType=3`)**: control access to specific entrypoints and their associated panels, projections, components, agents, Actions, and metrics.
+- **User-attribute row permissions**: reference existing account fields with `{{account.*}}`; store domain-specific business values as user attribute arrays via `POST /user/importPermissionAttributes` (submit changed keys only; `[]` clears; never maintain single attributes through the full account save endpoint). Use exact catalog references and single-value vs. array types without hardcoding personal values. Missing values evaluate as unknown (`or` keeps other true branches, `and` fails, `not` never permits on missing values). Match delimited name lists with the four-branch exact-name pattern instead of `%name%` substring wildcards. Shared org data evaluates each covered member's complete condition separately before unioning without cross-mixing parameters.
 
-Joining/removing from an organization uses `{userId,orgId}`; there is no primary/concurrent distinction, and one person can belong to multiple organizations. Newly added relationships are unlocked by default; duplicate joins do not alter existing locks or assignments. For supplementary relationships that must be retained long term, call `membership/lock` to explicitly lock them according to user requirements. Ordinary removal of locked relationships will fail; unlock first only when the user explicitly requests removing protection; do not unlock automatically just to make batch operations succeed. Actual removal and revocation of all position assignments in that organization complete atomically. Deleting an entire organization, removing from a domain, deleting a domain, or deleting a global account are lifecycle cleanups and are not blocked by member locks. Confirm the user belongs to the position's organization before assigning positions.
+## External identity-plugin directory synchronization
 
-`/organization/position/state/save` saves complete position profiles and the `assigneeIds` assignee set; read snapshot first and retain individuals not requested to change. Position assignments are maintained entirely manually; an empty array clears assignments. Assignees must already belong to this organization; assigning or revoking positions does not change membership or locks; assignments are retained as long as membership remains valid. Positions themselves do not store roles or rollup toggle flags.
+Invoke [Directory Plugin Synchronization](references/api.md#directory-plugin-synchronization) only when the user explicitly requests inspecting or triggering a registered identity/directory plugin (domain-free `superAdmin` only). Target domains, schedules, `allowDomainMembershipRevoke`, and `allowGlobalAccountDelete` are fixed in deployment config `backend_data/identity-plugins.yaml` and cannot be overridden via request bodies; never expand a routine import into a directory sync.
 
-When an integrating party provides the complete organizational affiliations of certain personnel, use [Complete Organization Membership Replacement](references/api.md#complete-organization-membership-replacement) to atomically save the complete set for these individuals in a single request, leaving unprovided individuals untouched. Read snapshot first and retain relationships not requested to be removed; omitting locked relationships causes rejection of the entire batch and cannot be bypassed by auto-unlocking. Source read failures, absences, or incompleteness cannot be converted to empty sets for clearing; which relationships should be updated is determined by the integrating party.
+Standard sequence before syncing:
 
-## Directory Plugin Synchronization
+1. Check `GET /platform/identity-plugins` for plugin health and policy summary;
+2. **Run read-only preview first**: `POST /platform/identity-plugins/{pluginId}/directory/preview` to verify per-domain change counts, `orgsWithoutRoleGrants` notices, warnings, and `skipped` entries;
+3. After explicit user confirmation, invoke `POST /platform/identity-plugins/{pluginId}/directory/sync` (concurrent runs return HTTP `409 SYNC_ALREADY_RUNNING`);
+4. Report exact per-domain status (`SUCCESS` / `PARTIAL` / `FAILED`) and `skipped` items truthfully—never report partial success as full success or grant broad fallback access for skipped users.
 
-Read [Directory Plugin Synchronization Interface](references/api.md#directory-plugin-synchronization) only when the user explicitly requests viewing or triggering synchronization of registered identity/directory plugins. All interfaces are restricted to domain-free `superAdmin`; the target domain list, absence-based domain revocation (`allowDomainMembershipRevoke`) and global account deletion (`allowGlobalAccountDelete`) are all fixed on the deployment side by `backend_data/identity-plugins.yaml`, and request bodies cannot override them; ordinary import/organization modification requests must not be expanded into a directory sync.
+Unified sync rule: locked memberships (`locked=1`) are always preserved; unlocked memberships inside `managedScope.rootOrgPaths` follow the snapshot; manual memberships outside managed scope stay untouched; domains missing a root unit fail and roll back per domain without silently creating a root or clearing direct domain roles.
 
-Before triggering a formal sync, **prefer to call the read-only preview first** `POST /platform/identity-plugins/{pluginId}/directory/preview` to check the per-domain change counts, the `orgsWithoutRoleGrants` notice, warnings and the `skipped` list, then call `POST /platform/identity-plugins/{pluginId}/directory/sync` after explicit user confirmation. When the call fails or some domains fail (`status="FAILED"|"PARTIAL"`), report each domain's status and the `skipped` details truthfully; do not interpret partial success as complete success, and do not broaden permissions for skipped personnel. Directory sync follows a single rule: locked relationships (`locked=1`) are always retained, unlocked relationships within the managed scope (`managedScope.rootOrgPaths`) follow the snapshot, and manual organization relationships outside the scope are never touched; a target domain missing its root organization reports an error and rolls back per domain—no root is created silently—and direct roles of the domain are not cleared automatically.
+## Verification and delivery
 
-## Organization Grants
+After every write, read back live account, organization, or grant state, then call `POST /user/getEffectivePermissions` to inspect individual, shared-org, and effective data permissions plus their sources (check `fullData` and `fullRowPermissions` together; never compute final permissions in the Agent instead of reading the server view).
 
-Configure a grant's recipient, existing roles, and shared organization data scopes within the organizational context. Roles provide the recipient's own functional, field, and base row permissions; shared scopes only add data rows from organizational sources; roles can be empty, and manager existing roles are not copied.
-
-Use the complete command `/organization/grant/save`: `original` is `null` for creation; when editing, fill in the original grant's complete `{grantType,sourceId}`; both `roleIds` and `scopes` are complete sets. Read the original grant first and retain unrequested portions. Each recipient has one grant; edit if already existing; deletion uses `grant/delete` instead of simulating deletion with empty content.
-
-Recipients can be direct members of the organization, members including sub-organizations, or position assignees. Shared scopes can combine current-domain organizations (explicitly specifying whether sub-organizations are included), positions, and designated members; designated members must carry their organizational context and do not bring in their other organizational or direct personal grants. References to organizations/positions change dynamically with current personnel without needing to copy personnel rosters. Existing designated member scopes who have left the organization can be retained but remain temporarily inactive, restoring upon re-entry; permanent cancellation requires explicit deletion of that scope.
-
-All sources take the union. If a VP should only view East China while a shared grant gives direct sales department members all data, the recipient of that shared broad grant must be modified according to explicit user requirements; adding a narrow position scope will not restrict it. Do not add position priorities, personal "do not inherit" toggles, or separate permission trees.
-
-## User Attributes and Row Conditions
-
-Existing account fields are referenced directly using `account` from the parameter catalog; additional business values are saved as a domain user attribute array by calling `/user/importPermissionAttributes`. Submit only attribute keys to change; unsubmitted keys are retained, and `[]` clears the key; do not maintain individual attributes via the full account save endpoint.
-
-Write standard JSON DSL according to [API Reference](references/api.md#saving-row-and-column-rules), where fixed conditions and multiple `{{account.…}}` and `{{principal.…}}` parameters can be combined. The catalog provides reference syntax and single-value/array types; use them as-is without hardcoding someone's parameter values. Arrays are used for conditions accepting arrays and are not concatenated into strings.
-
-Missing values are evaluated as unknown comparisons: other explicitly valid branches in an `or` remain effective, `and` does not hold, and `not` does not permit access due to missing values. Roster strings match full names and cannot use `%name%` to let "Zhang San" match "Zhang Sanfeng"; the reference contains a four-branch exact roster syntax. Shared data binds the entire condition per covered member before merging, does not mix parameters from different individuals, and does not propagate their functions, fields, personal special approvals, or out-of-scope sources.
-
-Roles and policies are still maintained via original endpoints. Associated APIs with "add" in their names may also replace complete sets—read corresponding semantics first; check affected targets before modifying shared policies, and never delete conditions, grant administrator roles, or grant all data just to make queries succeed.
-
-## Verification and Delivery
-
-After each write, read the actual account, organization, or grant state, and then verify individual, shared, and final permissions and sources using `/user/getEffectivePermissions`. Note that other all-row grants are not narrowed by new narrow scopes; do not calculate another set of final permissions inside the Agent.
-
-HTTP non-2xx or response `success:false` indicates failure. Halt subsequent writes dependent on failed results and report actions that actually succeeded; read back before retrying, do not treat timeouts as unwritten, and do not automatically broaden permissions to patch errors.
-
-When valid credentials and query authorization of target ordinary members are available, verify from actual query entry points; otherwise, explicitly state that only configuration read-back and effective permission verification were completed. Deliver changed objects, results, credential file locations, and unfinished items; do not output passwords or tokens, and do not send messages on behalf of the user.
+Any non-2xx HTTP status or `success: false` response is a failure: halt dependent writes immediately, report already-succeeded changes, read back before retrying, and never escalate privileges to work around errors. When valid credentials for a target regular member are available, verify via their live query entrypoint; otherwise explicitly state that only configuration read-back and effective permission views were verified. Deliver modified targets, verification results, credential file paths, and open items without exposing passwords or tokens.

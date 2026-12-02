@@ -1,92 +1,29 @@
-# Author an Ontomato panel
+# 编写 OntoPlato 面板
 
-1. **Discover available reads and operations before writing code.** Run
-   `node "$SKILL/scripts/ontomato.mjs" panel type <type-id>` (and `--read <name>` for one read's parameters and `resultSchema`).
-   - **Customer ontology classes** (for example `Student`, `Order`): projections only bind read and write functions —
-     `bindsElement` in the SDK catalogue indicates applicable ontology element types, while every actual binding MUST go
-     through a projection's declared read or operation (binding a class alone is rejected). For customer classes, bind
-     the platform's generic read functions (`query`, `record`, `form`, `createForm` shown under `panel type <class>`),
-     MetricViews for calculated/filtered reads, and Actions for writes (object-targeted Actions and affecting targetless
-     Actions under `panel type <class>`'s `operations` / `targetlessOperations`, or all top-level targetless Actions via
-     `panel type --all`).
-   - **Platform types** (`platform:*`, e.g., `platform:Relationship`, `platform:Application`): bind their built-in
-     platform reads and management operations.
-2. **Respect the four boundaries:**
-   - **Hierarchy**: platform sidebar → application menu / frame (use the platform's default application menu unless
-     authoring an explicit frame panel) → current entry panel → nested panels, projections, and data-free SDK UI primitives.
-   - **Display belongs to universal components; appearance overrides belong to panel CSS**: follow the
-     [component lookup order](recipes/component-vs-panel-responsibility.md#choose-an-official-component-before-writing-one)
-     — check official component defaults first (`sdk read docs/components.md` → `sdk read docs/components/<Name>.md`),
-     then override appearance (size, spacing, colors, arrangement, showing or hiding a built-in part) directly with
-     panel CSS and `--sdk-*` theme tokens (never ask the platform for an appearance config option; prefer the part class
-     names published for this release in the component doc and `components.json`, while unlisted internal classes may
-     also be styled as implementation details), then use `config` for behavior and data only (columns, `valueMap`,
-     `rowActions`, `ObjectForm` `presentation`/`groups` — hiding a button is appearance; enabling a disallowed action is
-     not), then standard Vue slots (`#cell-<key>`, `#actions`, `#row-detail`, `#field-<dotPath>`) with a slot-only
-     domain component in `manifest.components` or nested `<projection :inputs="{ target: ref }">`, and author a
-     dedicated component only as a last resort. See
-     [Override official component appearance with panel CSS](recipes/controls-and-guardrails.md#override-official-component-appearance-with-panel-css)
-     for examples (hiding a built-in button, adjusting card height, changing the primary color).
-   - **Write a member's values in their one place**: its fixed configuration in the member's `config`, and the values
-     that follow the page as `:values` where the member is placed. `:inputs` carries only the ports the catalogue lists
-     as inputs, and a placement that carries it is drawn as an instance of its own (a row's detail, an array item) —
-     it does not share the member's registration, form draft or outputs with the rest of the panel. When a key is
-     written in both places the offline check fails it: keep the page's `:values` and delete the fixed copy from
-     `config`, never the other way round. See
-     [where a member's value is written](FIELDS.md#where-a-members-value-is-written).
-   - **Logic belongs to the capability layer**: calculations and business judgments come from MetricViews (reads),
-     Actions (writes), or platform built-in reads. Base components may only fill already-provided numbers into a fixed
-     sentence template (`RecordTemplate`), map raw values with exact-match `valueMap`, or do local text matching on a
-     complete unpaged list (`filteredCount`). Never use loaded row counts as a paged total — use owner-returned `total`.
-   - **Panels only lay out and wire**: panels coordinate layout (`@container` / flex / grid), typed public state
-     (`manifest.state`), visibility, flat URL navigation (`panelAddress`), and read-only projection outputs
-     (`usePanelOutput` / `usePanelOutputs`). Never read raw business record fields in the panel or compute business values;
-     unsaved form drafts do not count as ontology data.
-3. **Pick a matching [page template](../templates/README.md).** Use the existing files for the chosen shape.
-   When bringing an existing page into the product layer, read
-   [Migrating an existing page into the product layer](../migrate-existing-page.md).
-   - Place `<page-header>` at the top when the page needs a header, wire edit Save/Discard through
-     `usePanelFormDraft("form")`, and classify buttons cleanly: `<sdk-button>` for local UI actions (dialogs, back,
-     navigate, discard), `OperationButton` / declared member operations for business writes, and `ObjectForm` /
-     `usePanelFormDraft` for form save.
-   - Use `<sdk-*>` UI primitives, `v-sdk-*` directives, `--sdk-*` theme tokens, and `usePanelContext().notify()`.
-     Never write `el-*` tags, `--el-*` tokens, `v-loading`, `element-plus` imports, or direct `fetch`/`XMLHttpRequest` calls.
-   - Unmount closed or unavailable forms/actions with `v-if`. Keep same-object tabs and off-screen lists mounted
-     with `v-show`. Confirm before leaving dirty edits.
-   - Mark `deepLink: true` **only** on state needed to land on the same view (`selected`, `tab`, `search`, `filter`,
-     `sort`). **Never** mark dialog toggles (`creating`, `grantDialog`, `dialog`, `compose`) or active-edit trackers
-     (`editingEntryId`) with `deepLink: true`.
-4. **Check, preview, and publish.** Run `panel check "$WORKSPACE"` on the application root and review the
-   candidate in Application Builder. Keep the source commit. Use the [page publishing flow](../../GUIDE.md#check-preview-and-publish),
-   then open the published entry at full-page and beside-conversation widths. Check
-   [troubleshooting](recipes/troubleshooting.md) if anything looks off.
+1. **动笔前先查可用读法与操作。** 运行 `node <this-skill>/scripts/ontomato.mjs panel type <type-id>`（加 `--read <name>` 查看单个读法的参数与 `resultSchema`）：
+   - **客户本体类**（如 `Student`、`Order`）：投影只能绑定读函数或写函数（`bindsElement` 仅表示适用类型，单写对象类会被拒绝）。绑定平台通用读法（`query`、`record`、`form`、`createForm`）、指标视图（MetricView）和动作（Action，含目标动作与通过 `panel type --all` 查看的顶层无目标动作）。
+   - **平台类型**（`platform:*`，如 `platform:Relationship`、`platform:Application`）：绑定平台内置读法与管理操作。
+2. **严守职责与写法边界：**
+   - **层级**：平台侧栏 → 应用默认菜单或外框面板 → 当前入口面板 → 嵌套面板、投影与无数据 SDK 界面件。
+   - **组件选型与复用顺序**：遵循[组件与资产复用顺序](recipes/component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)及[控件与护栏](recipes/controls-and-guardrails.md#用面板-css-覆盖官方组件外观)。
+   - **成员值只写在一处**：固定配置写在成员 `config` 里，随页面变化的值以 `:values` 写在放置处。`:inputs` 仅传目录列出的输入端口，并作为独立实例渲染（不共享面板级表单草稿或输出）；同一个键若在两处重复出现会被离线校验拒绝（保留 `:values`，删除 `config` 中的副本）。详见 [FIELDS.md](FIELDS.md#where-a-members-value-is-written)。
+   - **逻辑归能力层、排布联动归面板**：业务计算与判断留在 MetricView / Action / 平台内置读法；面板只负责布局（`@container`/Flex/Grid）、类型化公开状态、显隐、扁平导航（`panelAddress`）与只读输出（`usePanelOutput`/`usePanelOutputs`）。
+3. **选用匹配的[页面模板](../templates/README.md)**（搬迁已有页面请同步阅读[把已有页面搬进产品层](../migrate-existing-page.md)）：
+   - 需要页头时在顶部放置 `<page-header>` 并用 `usePanelFormDraft("form")` 接保存/放弃；本地界面操作用 `<sdk-button>`，业务写入用 `OperationButton` 或已声明成员操作。
+   - 一律使用 `<sdk-*>`、`v-sdk-*`、`--sdk-*` 与 `usePanelContext().notify()`；禁用 `el-*`、`--el-*`、`v-loading`、`element-plus` 与直接 `fetch`/`XMLHttpRequest`。
+   - 关闭或不可用的表单与操作用 `v-if` 卸载；同对象页签与后台列表用 `v-show` 保留；离开脏表单前先确认。
+   - 公开状态与 `deepLink` 严格遵循[扁平 URL 参数与 `deepLink` 规则](recipes/url-parameters.md#公开状态与-deeplink-规则权威规则)。
+4. **校验、预览与发布。** 对应用根目录运行 `panel check`，在应用构建器中预览候选提交，按[检查、预览与发布](../../GUIDE.md#检查预览与发布)上线，并在整页与对话旁两种宽度下核对效果；异常时查阅[故障排查](recipes/troubleshooting.md)。
 
-Keep each owned panel in `panels/<panelId>/`. Its `panel.json` holds the manifest and panel metadata, and its
-members reference projections by ID. Store owned projection definitions in `projections/<projectionId>.json`.
-Define the uses and application metadata in the root `application.json`. See the
-[application source format](../../GUIDE.md#application-source) and the
-[two-entry template](../templates/two-entry-catalog-detail/README.md) for a menu catalog and a hidden detail use.
+每个自有面板放在 `panels/<panelId>/`（`panel.json` 含 manifest 与元数据，成员按 ID 引用投影），自有投影放在 `projections/<projectionId>.json`，根 `application.json` 定义入口与元数据（参见[应用源码结构](../../GUIDE.md#应用源码结构)与[双入口模板](../templates/two-entry-catalog-detail/README.md)）。交付时给出已发布入口的站内相对路径；需要外部 `standalone=1` 链接时在 `application.json` 中设 `"allowStandalone": true`。
 
-For a development handoff, give the published entry's site-relative path. To enable external
-`standalone=1` links, set `"allowStandalone": true` in `application.json`.
+## 在页面中验收智能体可控性
 
-## Check the assistant from the page
+人与智能体操作同一套表单、按钮、接口与权限。在对话旁打开已发布入口、选中一条测试记录并在页面输入框中选定助手，验证四步：
 
-Humans and agents operate the page with the exact same logic: same form, same button, same API, same permissions.
-Open the registered entry beside the conversation, select a test record, pick an assistant in the page composer, and check:
+1. **观察与读取**：“当前打开的是哪页、哪个页签、哪条记录？读一下这条记录的 [字段]。”
+2. **导航与切态**：“切换到 [另一条记录 / 页签 / 打开新建弹窗]。”确认面板原位更新且不刷新页面、不写数据。
+3. **直接填表单**：“把表单里的 [字段] 改成 [值]，先不保存。”确认助手通过 `fill_form` 直接写入实时表单且保持未保存；尝试用 `present` 切换脏表单目标或卸载它时返回 `blocked_unsaved`。
+4. **保存 / 执行**：“保存当前表单 / 对这条记录执行 [已声明操作]。”确认默认走确认流（等待期间人工改表单会使确认失效），成功后列表与指标自动刷新。
 
-1. **Observe & read.** “What page, tab, and record are currently open? Read the current [field] on this record.”
-2. **Navigate & update state.** “Switch to [another record / tab / open the create dialog].” Verify the panel updates
-   in place in the same round without reloading or writing.
-3. **Fill form directly.** “Change [field] to [value] in the form without saving yet.” Verify the agent fills the live
-   form directly with `fill_form`, marks the changed field, and leaves it unsaved. Verify same-page `present`
-   returns `blocked_unsaved` if it would change the dirty form's target or unmount it. A human leaving the form sees
-   the confirmation.
-4. **Save / execute.** Save in the page or ask “Save this form / Run [declared operation] on this test record.” Verify
-   confirmation by default (invalidated if the human edits the form while waiting) and automatic list/metric refresh
-   after success.
-
-For read-only pages, verify observation, navigation, and state switching. See the
-[task-indexed recipes](../../SKILL.md#what-you-want-to-do--where-to-look) (`recipes/`) for Vue authoring,
-customer `ObjectType` forms & targetless Actions, flat URL encoding, component outputs, and troubleshooting, and
-[FIELDS.md](FIELDS.md) / [RUNTIME.md](RUNTIME.md) for generated contracts.
+只读页只需验证观察、导航与切态。按任务索引的配方见 [SKILL.md](../../SKILL.md#你想做什么--去哪看)，契约参考见 [FIELDS.md](FIELDS.md) 与 [RUNTIME.md](RUNTIME.md)。

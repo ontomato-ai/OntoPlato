@@ -1,34 +1,16 @@
 ---
 name: ontoplato-agent-builder
-description: Create and edit OntoPlato agent definitions (prompt, model, skills, classes, external MCP services, and default automation identity) on the agent settings page through live page tools or direct CLI outside the platform.
-compatibility: Requires Node.js 24 or newer. In the platform the runtime supplies service addresses and credentials; outside it, set ONTOMATO_URL and ONTOMATO_TK or ONTOMATO_API_KEY.
+description: Create and edit OntoPlato agent definitions (prompt, model, skills, accessible object classes, external MCP services, and default automation identity) via live page operations or direct CLI outside the platform.
+compatibility: Requires Node.js 24+. Inside the platform the runtime injects service URLs and credentials; outside it, set ONTOMATO_URL with ONTOMATO_TK or ONTOMATO_API_KEY.
 ---
 
-# OntoPlato Agent Builder
+# Agent Builder
 
-The page is the agent platform's agent settings page (the ontology manager shows the same page in its product layer). It manages the agents of the domain: `/agents/settings` (or `/ontology/agents`) lists them, `/agents/settings/<id>` is one agent and `/agents/settings/new` creates one. One definition has these fields:
+The Agent Settings page manages all agent definitions in the current domain (the Ontology Manager product layer shares the same page): `/agents/settings` (or `/ontology/agents`) lists agents, `/agents/settings/<id>` opens one agent, and `/agents/settings/new` creates a new one.
 
-| Field | Meaning |
-| --- | --- |
-| `name`, `description`, `icon` | Identity in the agent list; `description` is one line. |
-| `enabled` | Whether the agent is available in conversations. |
-| `systemPrompt` | The agent's own prompt: role, which capability to use for which question, answer format. |
-| `modelSelection` | `{"modelId":"<provider>/<model>","reasoningLevel":"low"}` from `models`, the level one of that model's `levels` (left out, none is sent). `{"modelId":null}` follows the domain default model and level, with no level of its own. |
-| `skills` | The agent's skills, each `{namespace, name}` from `skills`. Send the array to replace the whole selection, `[]` to clear it, or leave it out to keep the stored skills. |
-| `classNames` | Ontology classes it may query; empty means unrestricted. |
-| `enabledMcpServiceIds` | External MCP services it may call. |
-| `sortOrder` | Order in the list. |
-| `executionUserId` | Default execution identity for automated/unattended runs (`null` by default). Interactive conversations with a logged-in user always inherit that user's permissions. |
+## Connection and CLI
 
-Fill only the requested fields in the live form. A direct CLI update takes the complete definition input described in [forms](references/forms.md). Include `skills` only when replacing the selection. Read `models` and `skills` before choosing catalog entries. Write names, descriptions and prompts in the user's language.
-
-Some skills are protected (such as `selectionScope: "system-only"`): an agent may hold skills this caller cannot see, and the page, `get` and the catalogs show only the ones this caller may see. If the agent holds such a skill, an update that names `skills` is refused as a whole, and none of that request is written; the refusal does not name the skill. Leave `skills` out unless the user asked to change them. When an explicit skills change is refused, say it must be made by someone who can see the complete selection; never send back the skills `get` showed as a way around it.
-
-Only a domain governance administrator may set `executionUserId`: `execution-users` reports `canSetExecutionUser`, and an editor who tries to add, remove or replace it is rejected. Other editors keep the stored value; an update that omits the field keeps it too, and a new form writes `null`. If the configured user is disabled, deleted or removed from the domain, the run fails explicitly; it never falls back to the reader.
-
-## Commands
-
-Run from the workspace root (where `<this-skill>` is the directory this SKILL.md is in):
+Run `node <this-skill>/scripts/page.mjs <command>` from the workspace root (where `<this-skill>` is the directory containing this `SKILL.md`). The script adapts connections automatically: inside the platform it uses host-injected URLs and credentials; outside the platform it reads `ONTOMATO_URL` (the workbench base URL) and either `ONTOMATO_TK` or `ONTOMATO_API_KEY` (set only one).
 
 ```sh
 node <this-skill>/scripts/page.mjs list
@@ -38,18 +20,35 @@ node <this-skill>/scripts/page.mjs models
 node <this-skill>/scripts/page.mjs execution-users [keyword]
 ```
 
-Read [pages](references/pages.md) for the read commands and addresses, [forms](references/forms.md) for the form and direct writes, and [tasks](references/tasks.md) for typical procedures.
+See [pages](references/pages.md) for read commands and page addresses, [forms](references/forms.md) for form fields, validation, and direct write commands, and [tasks](references/tasks.md) for typical procedures.
 
-## Create, edit and delete
+## Field specification
 
-- With `present`, `fill_form` and `page_action`, use the live Agent Settings page. Fill only the requested fields and leave the form open for review. Use `page_action` for the requested write. See [forms](references/forms.md) for the form member and operations.
-- In a platform background or delegated run without page tools, agent settings have no capability-layer write operation. Return the target ID and structured proposed fields or requested deletion to the user or assigning agent, with the write still pending.
-- Outside the platform, the [direct CLI commands](references/forms.md#direct-writes) use your own credential and the deployment's agent settings API.
+| Field | Meaning |
+| --- | --- |
+| `name`, `description`, `icon` | Identity in the agent list; `description` is a single line. |
+| `enabled` | Whether the agent is available in conversations. |
+| `systemPrompt` | The agent's own prompt: role, which capability to use for which question, and answer format. |
+| `modelSelection` | `{"modelId":"<provider>/<model>","reasoningLevel":"low"}` (a `type: "chat"` model from `models`, with `reasoningLevel` in that model's `levels`, or omitted to send no reasoning parameters); `{"modelId":null}` follows the domain default model and reasoning level without its own `reasoningLevel`. |
+| `skills` | The agent's skill selection, each `{namespace, name}` copied verbatim from the `skills` catalog. Sending an array replaces the whole selection, `[]` clears it, and omitting it on update keeps the stored skills. |
+| `classNames` | Ontology object classes the agent may query (data scope); an empty array means unrestricted. |
+| `enabledMcpServiceIds` | Array of external MCP service IDs the agent may call. |
+| `sortOrder` | Display order in the list. |
+| `executionUserId` | Default execution identity for automated/unattended runs only (`null` by default); interactive conversations always inherit the signed-in user's permissions. |
 
-## Page context
+Read `models` and `skills` before choosing catalog entries, and write names, descriptions, and prompts in the user's language. Fill only the requested fields in the live form; a direct CLI update requires the complete definition input (see [forms](references/forms.md)).
 
-When a message ends with the current page and the selected item, the selected item on this page is the agent definition ID — the `:id` in `/agents/settings/<id>` — not the display name. Read it with `get <id>` before changing it. On `/agents/settings/new` nothing is selected yet.
+### Protected skills and execution identity rules
 
-## Links
+- **Protected skills**: some skills (such as `selectionScope: "system-only"`) are hidden from callers who may not view them; the page, `get`, and catalogs show only skills visible to the current caller. If an agent holds an invisible skill, any update that includes `skills` is refused as a whole (other fields in that request are not written either, and the refusal does not name the skill). Omit `skills` unless the user explicitly asks to change skills; if an explicit skills change is refused, report that someone who can see the complete selection must make the change — never send back the subset returned by `get` as a workaround.
+- **Default automation identity (`executionUserId`)**: only a domain governance administrator may add, remove, or replace this field (check `canSetExecutionUser` from `execution-users`). Other editors who try to change it are rejected with 403, while omitting it or keeping the stored value succeeds; new forms default to `null`. If the configured user is later disabled, deleted, or removed from the domain, automated runs fail explicitly rather than falling back to the reader.
 
-Write a page link as the page's path, for example `[Customer assistant](/agents/settings/<id>)`; the platform opens it beside the conversation.
+## Create, edit, and delete
+
+- **Live page inside the platform**: follow `ontoplato-page-operator` to operate the live Agent Settings page; see [forms](references/forms.md) for this page's specific paths, form member (`form`), and operation IDs (`form.save`, `remove.delete`).
+- **Platform background or delegated runs (no page tools)**: no headless write callback is exposed; return the target ID and a structured proposed change or deletion to the user or assigning agent.
+- **Outside the platform**: use the [direct write commands](references/forms.md#direct-writes) (`create`, `update`, `delete`) in `scripts/page.mjs`.
+
+## Page context and links
+
+When current page context names a selected item, that value is the agent definition ID (the `:id` in `/agents/settings/<id>`), not the display name. Run `get <id>` before making changes instead of guessing by name (nothing is selected on `/agents/settings` or `/agents/settings/new`). Write site-relative links directly, such as `[Customer assistant](/agents/settings/<id>)`.

@@ -53,7 +53,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
 }'
 ```
 
-The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 7 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. For custom third sources, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json`.
+The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 7 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist).
 
 ## Verification
 
@@ -68,4 +68,4 @@ After saving:
 2. Query a business class, `workflow_run`, `workflow_case`, and `assignment_request` separately.
 3. Correlate business record IDs with `workflow_run.acts_on_id` in two steps rather than a cross-source JOIN.
 
-Operational notes: `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text; never store real passwords in skills, logs, or reports.
+Operational notes: saving validates the full ontomap against the new routing first and rejects without persisting on failure; `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text so do not filter them as structured JSON; connection passwords may be masked on round-trip—never store real passwords in skills, logs, or reports.

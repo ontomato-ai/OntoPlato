@@ -1,6 +1,6 @@
-# Form: `AssistantAgentInput`
+# Form and Direct Writes: `AssistantAgentInput`
 
-Fields in an agent definition.
+Example of a complete agent definition:
 
 ```json
 {
@@ -21,54 +21,31 @@ Fields in an agent definition.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `name` | non-empty string | Name in the list. |
-| `description` | string | One line shown in the list. |
+| `description` | string | One-line description shown in the list. |
 | `icon` | string or `null` | Icon key. |
-| `enabled` | boolean | Available in conversations. |
+| `enabled` | boolean | Whether available in conversations. |
 | `systemPrompt` | string | The agent's own prompt. |
-| `modelSelection` | `{"modelId": string\|null, "reasoningLevel"?: string}` | A `ref` from `models`; `{"modelId":null}` follows the domain default model and its reasoning level, and takes no `reasoningLevel`. With a named model, `reasoningLevel` is one of that model's `levels` from `models`; leave it out to send no reasoning parameters. |
-| `skills` | array of `{namespace, name}` | The whole selection: copy entries from `skills` unchanged, or send `[]` to clear it. Omit it on update to keep the agent's stored skills. |
-| `classNames` | string array | Ontology classes it may query; empty means unrestricted. |
-| `enabledMcpServiceIds` | UUID array | External MCP services. Keep the current IDs unless the user selects services on the page. |
-| `sortOrder` | integer | Order in the list. Omit it to keep the stored order on update or use 0 on creation. |
-| `executionUserId` | string or `null` | Default execution identity for automated/unattended runs (`null` by default). Interactive conversations with a logged-in user always inherit that user's permissions. Omitted on update keeps the stored value. |
+| `modelSelection` | `{"modelId": string\|null, "reasoningLevel"?: string}` | A `ref` from `models`; `{"modelId":null}` follows the domain default model and reasoning level and takes no `reasoningLevel`. With a named model, `reasoningLevel` must be one of that model's `levels` (omit to send no reasoning parameters). |
+| `skills` | array of `{namespace, name}` | Complete skill selection: copy entries verbatim from `skills`, send `[]` to clear, or omit on update to preserve stored skills. |
+| `classNames` | string array | Ontology object classes it may query (data scope); empty means unrestricted. |
+| `enabledMcpServiceIds` | UUID array | External MCP service IDs it may call; keep existing values unless asked to change them. |
+| `sortOrder` | integer | Order in the list; omit on update to keep the stored value, defaults to `0` on create. |
+| `executionUserId` | string or `null` | Default execution identity for automated/unattended runs (a real enabled user of the current domain, not a role or credential; defaults to `null` on create, omitted on update keeps the stored value). |
 
-A direct CLI update sends the definition. Use `get`, edit the input in `work/`, keep every other field as it was, and remove `id`. Omit `skills` to preserve the stored selection. An explicit array, including `[]`, replaces it. `name`, `description`, `icon`, `enabled` and `systemPrompt` are required. Omitted `classNames`, `enabledMcpServiceIds` and `modelSelection` take their defaults (`[]`, `[]`, the domain model). The selected model and every selected skill must be in the catalogs.
+A direct CLI update sends the complete definition: run `get <id>`, edit the copy in `work/`, keep unchanged fields intact, and remove `id`. `name`, `description`, `icon`, `enabled`, and `systemPrompt` are required; omitted `classNames`, `enabledMcpServiceIds`, and `modelSelection` take their defaults (`[]`, `[]`, and domain default model); omitting `skills` keeps stored skills. Every selected model and skill must exist in the catalogs. See [SKILL.md](../SKILL.md#protected-skills-and-execution-identity-rules) for protected skills and `executionUserId` permission rules.
 
-To keep the agent's skills, leave `skills` out of the form; never read the agent and send the skills it shows back. An agent may hold protected skills this caller cannot see, and `get`, the page and the catalogs show only the skills this caller may see. If the agent holds such a skill, an update that names `skills` is refused as a whole, and the same request's other fields are not written either; the refusal does not name the skill. That change needs someone who can see the complete selection. If the request is refused, report it in the owner's own words and do not try the array `get` showed instead.
+## Live page targets and operations inside the platform
 
-`executionUserId` is a real, enabled user of the current domain, not a role or a credential, used only for automated/unattended runs (interactive runs with a logged-in user always inherit that user's permissions). A new form writes `null`. Only a domain governance administrator may add, remove or replace it; another editor keeps the stored value, and a form that changes it is rejected with 403 instead of applied. If the configured user is disabled, deleted or removed from the domain, an unattended run fails explicitly.
+General live page tool behavior (`present`, `fill_form`, `page_action`), unsaved-edit guards, and confirmation rules belong to `ontoplato-page-operator`. Page-specific targets, members, and operations for Agent Settings are:
 
-## Live page editing inside the platform
+- **Create / edit**: use `present` to open `/agents/settings/new` or `/agents/settings/<id>` (equivalent under `/ontology/agents`), call `fill_form({ member: "form", values })` with only changed fields and leave the form visible for review, and call `page_action({ operation: "form.save" })` when asked to save.
+- **Delete**: call `present({ target: "/agents/settings", state: { mode: "edit", selected: { className: "platform:AgentDefinition", primaryKey: id } } })`, verify `current.target.state.selected.primaryKey === id` in the returned snapshot (stop and report if missing or pointing to a different agent), and then call `page_action({ operation: "remove.delete" })`.
 
-With live page tools, use `present({ target: "/agents/settings/new" })` to create or
-`present({ target: "/agents/settings/<id>" })` to edit. The same paths work under
-`/ontology/agents`. Call `fill_form({ member: "form", values })` with just the fields being
-set or changed. Include `skills` only for a requested selection change. Leave the form visible
-for review. When the user asks to save, call `page_action({ operation: "form.save" })`.
-For a requested deletion, pass the intended agent to
-`present({ target: "/agents/settings", state: { mode: "edit", selected: { className: "platform:AgentDefinition", primaryKey: id } } })`.
-From the opened page snapshot, check that `current.target.state.selected.primaryKey` equals
-that `id`.
-If the selection differs or is absent, stop and tell the
-user the intended agent could not be verified on the page. Otherwise call
-`page_action({ operation: "remove.delete" })`; the platform automatically attaches the last
-observed page and entry binding and rejects the call as stale if the page or selection moved.
-Writes default to user confirmation in the conversation.
-
-If you need to validate the complete definition before handing over the form, send
-`POST $ONTOMATO_WORKBENCH_URL/api/assistant/agent-definitions/validate` with
-`{target:{objectType:"platform:AgentDefinition"},form}`. Add `id` to `target` for an edit.
-`form` is the full definition input, with `skills` omitted on edit to preserve the stored selection.
-Send JSON with `tk: $ONTOMATO_TK` or `X-API-Key: $ONTOMATO_API_KEY` at the service root.
-At the run callback base ending in `/workbench`, send
-`X-Ontomato-Callback-Credential: $ONTOMATO_EXECUTION_CALLBACK` and
-`X-Ontomato-Run-Id: $ONTOMATO_RUN_ID`. HTTP 204 means the owner accepted the definition for
-validation. The page still owns saving the live form.
+To validate a complete definition before handing over the form, call `POST $ONTOMATO_WORKBENCH_URL/api/assistant/agent-definitions/validate` with `{target:{objectType:"platform:AgentDefinition", id?}, form}` (include `id` for edits and omit `skills` when not changing skills; send `tk` or `X-API-Key` at the service root, or `X-Ontomato-Callback-Credential` + `X-Ontomato-Run-Id` at the run callback base). HTTP 204 means validation passed; saving the live form still belongs to the page.
 
 ## Direct writes
 
-Outside the platform, set `ONTOMATO_URL` to the Workbench service root and set one of
-`ONTOMATO_TK` (`tk` header) or `ONTOMATO_API_KEY` (`X-API-Key` header).
+Outside the platform, set `ONTOMATO_URL` to the workbench base URL and set either `ONTOMATO_TK` (`tk` header) or `ONTOMATO_API_KEY` (`X-API-Key` header):
 
 ```sh
 node <this-skill>/scripts/page.mjs create @work/agent.json        # POST /api/assistant/agent-definitions
@@ -76,8 +53,4 @@ node <this-skill>/scripts/page.mjs update <id> @work/agent.json   # PUT  /api/as
 node <this-skill>/scripts/page.mjs delete <id>                    # DELETE /api/assistant/agent-definitions/<id>
 ```
 
-`create` sends an idempotency key of its own. `update` sends the complete definition input from
-the file as given. `delete` takes an ID. The commands print the returned definition or `ok` for a delete.
-
-Platform background and delegated runs cannot write agent definitions without page tools.
-Return the agent ID and proposed changes or the requested deletion as structured content.
+`create` attaches its own idempotency key, `update` submits the complete definition file as given, and `delete` removes by ID and prints `ok` (`create`/`update` print the returned definition). Platform background or delegated runs without page tools cannot write agent definitions directly; return the target ID and a structured proposal instead.

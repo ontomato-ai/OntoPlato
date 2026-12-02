@@ -110,6 +110,6 @@ Prepare the domain component (with a `component.json`, `component.html`, and opt
 Publish through Application Builder after preview and confirmation.
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" component register ./status-pill-cell
-node "$SKILL/scripts/ontomato.mjs" panel check ./apps-panel
+node <this-skill>/scripts/ontomato.mjs" component register ./status-pill-cell
+node <this-skill>/scripts/ontomato.mjs" panel check ./apps-panel
 ```

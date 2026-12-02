@@ -1,144 +1,72 @@
 ---
 name: ontoplato-query
-description: Query ontology structure, DSL syntax, stored values, business knowledge and published metrics through OntoPlato.
-compatibility: Requires Node.js 24 or newer and an authorized OntoPlato ontology service credential.
+description: Query OntoPlato ontology catalogs, object classes, attributes, relationships, distinct values, business knowledge, and published metric views, and write and execute ontology DSL queries.
+compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
-# OntoPlato Query
+# Query
 
-Run commands from the workspace root as `node <this-skill>/scripts/ontomato.mjs <command>`, where `<this-skill>` is the directory this SKILL.md is in. `@file` arguments are relative to the workspace root.
+This skill is the single authoritative ontology query and DSL specification across OntoPlato. Run commands from the workspace root as `node <this-skill>/scripts/ontomato.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are resolved relative to the workspace root.
 
-## Configuration
+## Connection
 
-Scripts read environment first and `application.yml` in the working directory or skill directory as fallback. Use `ONTOMATO_ONTOLOGY_URL` (including any ontology gateway prefix), `ONTOMATO_API_KEY` (sent as `X-API-Key`) or `ONTOMATO_TK` (sent as `tk`), and optionally `ONTOMATO_URL` as the deployment base. The YAML keys are `ontologyUrl`, `apiKey`, `tk` and `envUrl`. `ONTOMATO_LANGUAGE` and `ONTOMATO_CORRELATION_ID` are sent when present. In a hosted execution the host supplies `ONTOMATO_EXECUTION_CALLBACK`; metric runs use `ONTOMATO_RETRIEVAL_CALLBACK_URL` when the host supplies it.
+The script automatically adapts to the runtime environment in this order, without separate command sets:
+
+1. **Platform-hosted runs**: The host injects `ONTOMATO_EXECUTION_CALLBACK` (sent as `X-Ontomato-Callback-Credential`) and run context; `run-metric` automatically uses the host-injected `ONTOMATO_RETRIEVAL_CALLBACK_URL`.
+2. **External environment variables**: Set `ONTOMATO_ONTOLOGY_URL` (including any ontology gateway prefix, or derived from `ONTOMATO_URL` as `<ONTOMATO_URL>/api/data-query`) together with `ONTOMATO_API_KEY` (sent as `X-API-Key`) or `ONTOMATO_TK` (sent as `tk`).
+3. **Configuration fallback**: When those environment variables are unset, the script falls back to `application.yml` in the current working directory or this skill directory (supporting `ontologyUrl`, `envUrl`, `apiKey`, `tk`, or `user`/`password`/`domainId` for automatic RSA SSO login).
+
+`ONTOMATO_LANGUAGE` and `ONTOMATO_CORRELATION_ID` are forwarded when set. `run-metric` honors `ONTOMATO_OUTPUT_DIR` as the output root (default `outputs`).
 
 ## Commands
 
 | Command | API and output |
 | --- | --- |
-| `dataset-desc` | `POST /ontology/query/overview`; prints the ontology description |
-| `classes` | `POST /ontology/query/overview`; prints class names and descriptions |
-| `schema <class>...` | `POST /ontology/query/schema`; prints enabled fields and direct relationships |
-| `relationships <class>...` | `POST /ontology/query/schema`; prints direct relationships |
-| `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`; prints values and the completeness marker |
-| `execute-dsl <json\|@file>` | `POST /ontology/query/execute-dsl`; prints the rows and execution metadata of one DSL object |
-| `knowledge <question> [--limit n]` | `POST /ontology/query/knowledge/search`; prints matching business knowledge entries |
-| `metrics <question> [--cursor id] [--limit n]` | `POST /ontology/query/metrics/search`; prints published metric matches, revisions and the next cursor |
-| `execute-metric <id> --revision <revision> [@parameters.json] [--binding id]` | `POST /ontology/query/metrics/execute`; prints the executed metric result |
-| `recall-metrics <question>` | `POST /ontology/query/metrics/recall`; prints the recall response, or fails after a 3 second timeout |
-| `run-metric <id> --revision <revision> --question <question> [--binding id \| --params @file]` | Starts one retrieval metric run, waits for its output, writes `outputs/metrics/<key>.dataset.json` and prints `{path,title,rowCount,columns,truncation,receiptId}` |
+| `dataset-desc` | `POST /ontology/query/overview`; prints the ontology dataset overview description |
+| `classes` | `POST /ontology/query/overview`; prints visible class names and descriptions |
+| `schema <class>...` | `POST /ontology/query/schema`; prints enabled fields and direct relationships for the named classes (omitting empty fields) |
+| `relationships <class>...` | `POST /ontology/query/schema`; prints only direct relationships for the named classes |
+| `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`; prints distinct values and the completeness marker (`--limit` defaults to 100) |
+| `execute-dsl <json\|@file>` | `POST /ontology/query/execute-dsl`; executes one ontology DSL object and prints rows and execution metadata |
+| `knowledge <question> [--limit n]` | `POST /ontology/query/knowledge/search`; searches matching business knowledge entries (`--limit` defaults to 10) |
+| `metrics <question> [--cursor id] [--limit n]` | `POST /ontology/query/metrics/search`; searches published metric views, revisions, and pagination cursor (`--limit` defaults to 10) |
+| `execute-metric <id> --revision <revision> [<json\|@file>] [--binding id]` | `POST /ontology/query/metrics/execute`; executes the specified metric revision directly and prints the result JSON |
+| `recall-metrics <question>` | `POST /ontology/query/metrics/recall`; recalls candidate published metrics for a natural-language question, failing with `RECALL_TIMEOUT` after 3 seconds |
+| `run-metric <id> --revision <revision> --question <question> [--binding id \| --params <json\|@file>]` | Starts a formal metric retrieval run, waits for completion, writes original bytes to `outputs/metrics/<key>.dataset.json`, and prints `{path,title,rowCount,columns,truncation,receiptId}` |
 
-`--binding` selects an owned parameter set. `--params` supplies a JSON object; it is mutually exclusive with `--binding`.
+Argument and output conventions:
 
-A command that succeeds prints its result on stdout and exits 0. A command that fails prints only the error message on stderr, nothing on stdout, and exits 1; the message is the service's own error, for example `limit must be between 1 and 100`. A script that parses a command's output checks the exit status first and parses stdout only after success. Keep stderr out of a file you parse (no `2>&1`): parsing an error message as JSON fails with `JSONDecodeError` and hides the real error. Parse JSON output with `node` or `python3`; `jq` is not installed.
+- `--binding` selects an existing preset parameter set; `--params` supplies a parameter JSON object. They are mutually exclusive (pass the complete parameter object via `--params` whenever changing any parameter).
+- `execute-metric` prints query JSON directly for quick inspection; use `run-metric` when you need a traceable formal dataset file (`.dataset.json`) with a receipt.
+- A command that succeeds prints its result on stdout and exits 0. A command that fails prints only the service's own error message on stderr (for example `limit must be between 1 and 100`), prints nothing on stdout, and exits 1.
+- Downstream scripts must check the exit status first and parse stdout only after success. Never merge stderr into a file you parse (no `2>&1`), or an error string will be parsed as JSON and hide the real failure.
+- Parse JSON output with `node` or `python3` (`jq` is not installed).
 
-## DSL
+## Ontology DSL Specification
 
-Send one JSON object with `problem` (the question) and `answer.steps` (the ordered
-query steps). A one-step query still has a `steps` array. Use `schema` for the
-actual class, field, type and relationship names. Use class names as declared,
-without adding a leading slash.
+Send a single JSON object to `execute-dsl` containing `problem` (the question) and `answer.steps` (an ordered array of query steps; a one-step query still uses a `steps` array). Use exact class names, field names, field types, and relationship names returned by `schema`, without adding a leading slash.
 
-### Graph and filters
+### Graph patterns and filters
 
-- Each step has `graph` and `output`. Use `graph.patterns` for the patterns and
-  `graph.pattern_logic` (`and` or `or`) to combine them.
-- Each pattern has `objects`. An object has a unique integer `idx` within the
-  pattern, a `variable` for field references, a `class`, and optional
-  `conditions`.
-- Put `relationship` in the pattern with its objects. Each edge has `from`
-  and `to` pointing to the declared relationship's source and target object
-  indices. Read `fromclass`/`fromField` and `toclass`/`toField` from the schema.
-  The edge connects the `from` object's `fromField` to the `to` object's
-  `toField`. For a self-relationship from `id` to `parent_id`, the parent is
-  `from` and the child is `to`. Use `type` for declared relationship names
-  (`["*"]` means all), `min_hops: 1`, and `max_hops: 1` for relational key
-  columns. On sources that support traversal, `-1` means unlimited hops.
-  The edges must connect all objects in a multi-object pattern. A single
-  object can omit relationships. Query unrelated objects separately.
-- An object's `conditions` can contain `properties`, `text`, `vector` and
-  `timeseries`; these constraint types combine with AND. An omitted type adds
-  no constraint.
-- A property predicate has `field`, `operator` and `value`. Use the field's
-  declared type. Operators are `=`, `!=`, `>`, `>=`, `<`, `<=`, `between`
-  (two values), `like`, `not like`, `in` (an array), `is` and `is not`
-  (with JSON `null`). For exclusion from a list, negate `in` with `not`.
-  Compound predicates use `operator: "logic"` and an `and`, `or` or `not`
-  array. Put exactly one predicate in `not`; to negate multiple conditions,
-  put a single `and` or `or` predicate inside it. Text compares
-  lexicographically (`'100' < '45'`). Convert numbers stored as text in a
-  Python package before numeric comparisons or `avg`/`sum`. A null value
-  matches none of `=`, `!=`, `like`, `not like` or `in`, even under `not`;
-  add an `is` null predicate with `or` when null rows belong in the result.
-- Full-text `text` takes `fields` (an array), `query`, `operator` (`match`,
-  `phrase` or `fuzzy`) and `boost` (the weight).
-- Vector `vector.properties` uses `operator: "logic"` and an `and` or `or`
-  array. Each entry takes a vector `field`, a text `query` and optional
-  `topK` (1–50, default 20). It finds the `topK` files of that field nearest
-  to `query` across the whole class and keeps the objects that own them; an
-  object that owns several of those files counts once, so fewer than `topK`
-  objects can match. The search has no relevance threshold and returns no
-  score: the nearest files come back even when none is about the query.
-- Time-series `timeseries.properties` uses `operator: "logic"` and an
-  `and` or `or` array. Each entry names a bucket `field` and gives a
-  `time_range`, `conditions` and a nonempty `asserts` array. The range has
-  `start` and `end` in `yyyy-MM-dd HH:mm:ss`; an empty end means now.
-  Metric conditions combine with AND. Each has `metric`, `operator` and
-  `value`. For metric `name` use `=` or `like` with a string or `in`
-  with a string array. For metric `value` use `=`, `>`, `>=`, `<` or
-  `<=` with a number. Each assertion has a `function` (`avg`, `sum`,
-  `max` or `min`), `interval`, a numeric comparison `operator` and
-  numeric `value`. Assertions combine with AND on the filtered time series.
-  An interval is a positive integer followed by `m`, `h`, `d`, `w`, `M`
-  or `y`.
+- Each step has `graph` and `output`. `graph.patterns` lists graph patterns, and `graph.pattern_logic` (`and` or `or`) combines multiple patterns.
+- Each pattern contains `objects`. Every object needs a pattern-unique integer `idx`, a `variable` for field references, a class name `class`, and optional `conditions`.
+- Put `relationship` in the same pattern as its objects. Each edge uses `from` and `to` pointing to the source and target object `idx` of the declared relationship. Read `fromclass`/`fromField` and `toclass`/`toField` from `schema`: the edge connects the `from` object's `fromField` to the `to` object's `toField` (for a self-relationship such as `id` → `parent_id`, the parent is `from` and the child is `to`). `type` takes an array of declared relationship names (`["*"]` means all), `min_hops: 1`, and `max_hops: 1` for relational key columns; on sources supporting multi-hop traversal, `-1` means unlimited hops. In a multi-object pattern, edges must connect all objects; a single object can omit `relationship`; query unrelated objects separately.
+- An object's `conditions` can contain `properties`, `text`, `vector`, and `timeseries`. Different constraint types combine with AND; an omitted type adds no constraint.
+- A property condition has `field`, `operator`, and `value` matching the field's declared type. Supported operators: `=`, `!=`, `>`, `>=`, `<`, `<=`, `between` (two-element array), `like`, `not like`, `in` (array), `is`, and `is not` (with JSON `null`). For list exclusion, wrap `in` inside `not`. Compound logic uses `operator: "logic"` with `and`, `or`, or `not` arrays (put exactly 1 predicate in `not`; to negate multiple conditions, wrap a single `and`/`or` inside it). Text compares lexicographically (`'100' < '45'`); when numbers stored as text need numeric comparison or `avg`/`sum`, convert them in a Python package per `ontoplato-data-retrieval`. `null` matches none of `=`, `!=`, `like`, `not like`, or `in` (even under `not`); add an explicit `is null` with `or` when null rows belong in the result.
+- Full-text `text` accepts `fields` (array of field names), `query`, `operator` (`match`, `phrase`, or `fuzzy`), and `boost` (weight).
+- Vector `vector.properties` uses `operator: "logic"` with `and`/`or` arrays; each entry specifies vector `field`, text `query`, and optional `topK` (1–50, default 20). It finds the `topK` files nearest to `query` across the whole class and keeps the objects that own them (an object owning multiple matching files counts once, so fewer than `topK` objects may match). Vector search has no relevance threshold and returns no score, returning nearest neighbors even when no file is directly relevant.
+- Time-series `timeseries.properties` uses `operator: "logic"` with `and`/`or` arrays; each entry names bucket `field`, `time_range`, `conditions`, and a non-empty `asserts` array. `time_range` `start`/`end` use `yyyy-MM-dd HH:mm:ss` (empty `end` means now). Metric conditions combine with AND, each having `metric`, `operator`, and `value` (`name` supports `=`/`like` with a string or `in` with a string array; `value` supports `=`/`>`/`>=`/`<`/`<=` with a number). Each assertion has `function` (`avg`/`sum`/`max`/`min`), `interval` (positive integer followed by `m`/`h`/`d`/`w`/`M`/`y`), numeric comparison `operator`, and `value`; assertions combine with AND on the filtered time series.
 
-### Output
+### Output, aggregation, and temporary tables
 
-- `output.fields` is a list. Project a field with `variable`, `field` and
-  `as` (its output name). `to_user: true` returns the result.
-- Only a step with a single object and no relationship can aggregate, group
-  or deduplicate. A step with two or more objects cannot use `function`,
-  `distinct` or `group_by` at all, not even for a single total count or a quick
-  check: first join and project detail rows with `to_user: false` and
-  `save_table`, then calculate from that table in the next step. Joined detail
-  rows without any calculation can be returned in one step. Name the
-  temporary table beginning with a letter, for example `temp01`. In the
-  later step, use the exact `save_table` name as `class` and its projected
-  `as` names as fields. The table lives for one execution of this DSL. Put
-  object conditions on the step that saves it.
-- Aggregate with `function`: `count`, `sum`, `avg`, `min` or `max`.
-  `distinct: true` deduplicates output or the input of an aggregate.
-  `group_by.fields` lists `variable` and `field` for each group key.
-  Non-aggregated input fields in the projection, arithmetic or sorting
-  must be group keys. `group_by.having` filters groups with `variable`,
-  `field`, `function`, optional `distinct`, `operator` and `value`.
-  Its comparisons are `=`, `!=`, `>`, `>=`, `<` and `<=`.
-- For arithmetic on numeric fields, read a temporary table and use a
-  projection with only `expr` and `as`. Expressions use field references,
-  numbers, parentheses and `+`, `-`, `*`, `/`. Put aggregates in
-  `function` fields. Arithmetic, grouping and sorting use the field's
-  declared type.
-- To return a vector field or a bucket, project it into a temporary table
-  first. For vectors, the later projection may specify `query` and optional
-  `topK` to return matching files: it finds files the same way as a vector
-  condition, keeps only the rows whose object owns one of them, and lists
-  each row's matching files nearest first. A vector projection without `query`
-  returns all files; each returned file entry carries `path`, `text`, and
-  optional `name` when an original filename was saved. Results with a query use similarity order unless sort
-  is specified. A bucket projection may specify `time_range` and metric
-  `conditions` as above; add `function` and `interval` to aggregate
-  within the bucket. Output includes the timestamp, metric name, value and
-  label together. Keep vector and bucket fields out of group keys, HAVING
-  and sort keys.
-- `sort.fields` lists `variable`, `field` and `order` (`asc` or `desc`).
-  To sort by a calculated result, use its output alias and omit `variable`.
-  `limit` takes `count` and `offset`. Put it only on the final step, where
-  it can share the step with sorting and grouping. The default cap is 20,000 rows when `limit` is
-  omitted. Page with explicit limits or aggregate to get a complete result.
+- `output.fields` is the projection list; a normal projection specifies `variable`, `field`, and `as` (output alias). `to_user: true` returns that step's result.
+- **Only a step with a single object and no relationship can aggregate, group, or deduplicate.** A step with two or more objects must never use `function`, `distinct`, or `group_by` (not even for a total count or quick check): first join and project detail columns with `to_user: false` and `save_table`, then compute from that temporary table in the next step. Joined detail rows without calculation can be returned in one step. Name temporary tables starting with a letter (for example `temp01`); subsequent steps use that exact `save_table` name as `class` and its projected `as` aliases as fields. Temporary tables live only for one DSL execution, and object filters belong on the step that saves them.
+- Aggregate with `function`: `count`, `sum`, `avg`, `min`, or `max`; `distinct: true` deduplicates output or aggregate inputs. `group_by.fields` lists `variable` and `field` for each group key; all non-aggregated input fields in projection, arithmetic, or sorting must appear in `group_by.fields`. `group_by.having` filters groups using `variable`, `field`, `function`, optional `distinct`, `operator` (`=`/`!=`/`>`/`>=`/`<`/`<=`), and `value`.
+- Numeric arithmetic reads from a temporary table using a projection with only `expr` and `as` (supporting field references, numbers, parentheses, and `+` `-` `*` `/`); place aggregates in `function` fields. Arithmetic, grouping, and sorting follow each field's declared type.
+- To return a vector field or time-series bucket field, project it into a temporary table first. In the later step, a vector projection may specify `query` and optional `topK` to return matching files: it finds files the same way as a vector condition, keeps only rows whose object owns a matching file, and lists each row's matching files nearest first; without `query`, it returns all files. Each returned file entry contains `path`, `text`, and optional `name` when an original filename was saved; results with a `query` default to similarity order unless sorting is specified. A time-series bucket projection may specify `time_range`, metric `conditions`, and optional `function`/`interval` for in-bucket aggregation, outputting timestamp, metric name, value, and labels together. Keep vector and bucket fields out of group keys, HAVING, and sort keys.
+- `sort.fields` lists `variable`, `field`, and `order` (`asc` or `desc`); to sort by a calculated result, use its output alias and omit `variable`. `limit` takes `count` and `offset` and belongs only on the final step (where it can share the step with sorting and grouping). Omitting `limit` applies a default cap of 20,000 rows; use explicit pagination or aggregation for complete results.
 
-Source adapters report unsupported constructs. Use the example as a whole
-query shape and replace its placeholder classes, fields and relationship with
-names from your schema.
+Source adapters reject constructs they do not support. Use the complete example below as a query shape and replace placeholders with actual class, field, and relationship names from `schema`.
 
 ### Complete example
 
@@ -265,12 +193,6 @@ names from your schema.
 }
 ```
 
-### Result
+### Execution results
 
-Run `execute-dsl @query.json`. The Java endpoint takes one DSL object and gets
-the identity and domain from credentials. Read rows at `data[0].answer`. Each
-row is keyed by its output `as` names. A Python Function calls
-`query_runtime.query(dsl)` with the DSL dictionary to get the same row array. Preserve nulls and source
-limits. A capped response can include `truncated: true`, `rowLimit` and
-`truncationHint` in `data[0]`. An empty partial result does not establish that
-no matching objects exist.
+Run `execute-dsl @query.json`. The backend endpoint takes one DSL object and derives caller identity and domain from credentials. Data rows live at `data[0].answer`, with each row keyed by its output `as` aliases. A Python function calling `query_runtime.query(dsl)` with the DSL dictionary receives the same row array. Preserve nulls and source limits; a capped response includes `truncated: true`, `rowLimit`, and `truncationHint` in `data[0]`. An empty partial result does not establish that no matching objects exist.

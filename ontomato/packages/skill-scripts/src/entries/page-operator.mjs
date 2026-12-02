@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Page discovery client for an Ontomato agent run.
+ * Page discovery client for an OntoPlato agent run.
  *
  * Uses the per-run callback boundary injected by the platform:
  *   ONTOMATO_PANEL_OPERATIONS_URL
@@ -9,10 +9,7 @@
  * No platform token, curl command, host, or credential has to be assembled by the agent.
  */
 import fs from 'node:fs';
-
-const root = (process.env.ONTOMATO_PANEL_OPERATIONS_URL || '').replace(/\/+$/, '');
-const credential = process.env.ONTOMATO_EXECUTION_CALLBACK || '';
-const runId = process.env.ONTOMATO_RUN_ID || '';
+import { resolveConnection } from '../shared/connection.mjs';
 
 function die(message, extra) {
   console.error(`✗ ${message}`);
@@ -23,36 +20,39 @@ function die(message, extra) {
 function readJsonArg(arg, usage) {
   if (!arg) die(usage);
   const text = arg.trim().startsWith('{') ? arg : fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : arg.startsWith('@') ? arg.slice(1) : null;
-  if (text === null) die(`不是 JSON 对象、JSON 文件路径或 @内联 JSON: ${arg}`);
+  if (text === null) die(`Not a JSON object, JSON file path, or @inline JSON: ${arg}`);
   try {
     const value = JSON.parse(text);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) die('参数必须是 JSON 对象');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) die('Argument must be a JSON object');
     return value;
   } catch (error) {
-    die(`不是合法 JSON: ${error.message}`);
+    die(`Invalid JSON: ${error.message}`);
   }
 }
 
-async function post(path, body) {
-  if (!root || !credential || !runId) die('缺少运行环境：ONTOMATO_PANEL_OPERATIONS_URL / ONTOMATO_EXECUTION_CALLBACK / ONTOMATO_RUN_ID');
-  const response = await fetch(`${root}${path}`, {
+async function post(endpoint, body) {
+  let conn;
+  try {
+    conn = await resolveConnection('page-control', { defaultLanguage: null });
+  } catch (error) {
+    die(error instanceof Error ? error.message : String(error));
+  }
+  const response = await fetch(`${conn.baseUrl}${endpoint}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(process.env.ONTOMATO_LANGUAGE ? { 'Accept-Language': process.env.ONTOMATO_LANGUAGE } : {}),
-      'X-Ontomato-Callback-Credential': credential,
-      'X-Ontomato-Run-Id': runId,
+      ...conn.headers,
     },
     body: JSON.stringify(body ?? {}),
-  }).catch(error => die(`连不上本轮页面边界（${error.cause?.code || error.message}）`));
+  }).catch(error => die(`Unable to reach page boundary (${error.cause?.code || error.message})`));
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${path} 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+    die(`${endpoint} returned non-JSON (HTTP ${response.status})`, text.slice(0, 500));
   }
-  if (!response.ok) die(`${path} 失败（HTTP ${response.status}）`, json);
+  if (!response.ok) die(`${endpoint} failed (HTTP ${response.status})`, json);
   return json;
 }
 

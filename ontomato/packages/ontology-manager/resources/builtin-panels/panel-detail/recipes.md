@@ -22,7 +22,7 @@
 - **不可用面板诊断视图**：当属主返回 `unavailable: true` 时，原位展示警告横幅与 `unavailableSummary`（`id`、`unavailableReason`、`revision`、`objectType`），不可进入编辑态，有删除权与修订号时可通过 `deletePanel.delete` 确认删除并返回目录。
 - **整宽编辑态**（`detailMode: "edit"`）：
   - 当 `/manifest/members` 可编辑时，上方提供候选成员选择器（`memberProjectionPicker` / `memberPanelPicker`）与可视化成员布局区（支持主/侧栏或网格模式、列数/侧栏宽度、间距，以及逐项上移、下移、切换分栏/列宽与移除，并可按需将可视化布局同步到 HTML，同时不覆盖任意自写 Vue 源码）。
-  - 下方整宽 `ObjectForm`（成员 `form`，数据读法 `form`，保存操作 `form.save` 对应 `platform:ProductPanel.save`，底部动作条隐藏改由页头驱动），完整支持编辑名称、说明、模板标记、HTML、脚本、样式、技能文档、多语言消息、状态与成员声明、主题等全部字段。
+  - 下方整宽 `ObjectForm`（成员 `form`，数据读法 `form`，保存操作 `form.save` 对应 `platform:ProductPanel.save`，底部动作条隐藏改由页头驱动），完整支持编辑名称、说明、模板标记、HTML、脚本、样式、使用说明、多语言消息、状态与成员声明、主题等全部字段。
 
 ## 公开状态与地址
 

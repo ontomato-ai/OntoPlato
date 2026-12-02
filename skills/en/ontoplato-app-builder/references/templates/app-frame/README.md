@@ -16,6 +16,6 @@ binding it identically on the list and its matching count. The sample terms are 
 Check the application root, then preview and publish its committed source through Application Builder.
 
 ```sh
-template="$SKILL/references/templates/app-frame"
-node "$SKILL/scripts/ontomato.mjs" panel check "$template"
+template="<this-skill>/references/templates/app-frame"
+node <this-skill>/scripts/ontomato.mjs" panel check "$template"
 ```

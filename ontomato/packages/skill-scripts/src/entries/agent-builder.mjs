@@ -1,34 +1,33 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { resolveConnection } from "../shared/connection.mjs";
 
-const env = process.env;
-const platform = env.ONTOMATO_SKILL_SCENARIO === "platform";
-const workbench = (env.ONTOMATO_WORKBENCH_URL || env.ONTOMATO_URL || "").replace(/\/$/, "");
-const ontology = (env.ONTOMATO_ONTOLOGY_URL || `${workbench}/api/data-query`).replace(/\/$/, "");
-const definitions = `${workbench}/api/assistant/agent-definitions`;
+const platform = process.env.ONTOMATO_SKILL_SCENARIO === "platform";
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const definitionsPath = "/api/assistant/agent-definitions";
+const connections = new Map();
 
 function required(value, what) {
   if (!value) throw new Error(`${what} is required`);
   return value;
 }
 
-function headers(url) {
-  const callback = ["ONTOMATO_EXECUTION_CALLBACK", "X-Ontomato-Callback-Credential"];
-  const userCredentials = [
-    ["ONTOMATO_TK", "tk"],
-    ["ONTOMATO_API_KEY", "X-API-Key"],
-  ];
-  const callbackUrl = new URL(url).pathname.startsWith(`/api/assistant/executions/${env.ONTOMATO_RUN_ID}/`);
-  const credentials = (platform ? (callbackUrl ? [callback] : userCredentials) : [callback, ...userCredentials])
-    .filter(([variable]) => env[variable]);
-  if (credentials.length > 1)
-    throw new Error("Set only one of ONTOMATO_EXECUTION_CALLBACK, ONTOMATO_TK or ONTOMATO_API_KEY");
-  const result = { "Content-Type": "application/json", "Accept-Language": env.ONTOMATO_LANGUAGE || "en" };
-  if (credentials.length) result[credentials[0][1]] = env[credentials[0][0]];
-  for (const [variable, header] of [["ONTOMATO_RUN_ID", "X-Ontomato-Run-Id"], ["ONTOMATO_SESSION_ID", "X-Ontomato-Session-Id"], ["ONTOMATO_CORRELATION_ID", "X-Correlation-Id"]])
-    if (env[variable]) result[header] = env[variable];
-  return result;
+function getConnection(channel) {
+  if (!connections.has(channel)) {
+    connections.set(
+      channel,
+      resolveConnection(channel, {
+        cwd: process.cwd(),
+        skillDir,
+        defaultLanguage: "en",
+        requireAuth: false,
+      }),
+    );
+  }
+  return connections.get(channel);
 }
 
 function reason(text) {
@@ -40,11 +39,11 @@ function reason(text) {
   }
 }
 
-async function request(method, url, body, extra = {}) {
-  if (!workbench) throw new Error("Set ONTOMATO_WORKBENCH_URL (platform) or ONTOMATO_URL (deployment)");
-  const response = await fetch(url, {
+async function request(channel, method, route, body, extra = {}) {
+  const conn = await getConnection(channel);
+  const response = await fetch(`${conn.baseUrl}${route}`, {
     method,
-    headers: { ...headers(url), ...extra },
+    headers: { "Content-Type": "application/json", ...conn.headers, ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
     redirect: "error",
   });
@@ -69,10 +68,10 @@ async function form(argument) {
 async function directWrite(command, args) {
   if (platform)
     throw new Error("Agent settings writes in the platform require live page tools. With `present`, `fill_form` and `page_action`, follow SKILL.md. Without those tools, return the proposed changes as structured content for the user or assigning agent.");
-  if (command === "create") return print(await request("POST", definitions, await form(args[0]), { "Idempotency-Key": randomUUID() }));
+  if (command === "create") return print(await request("workbench", "POST", definitionsPath, await form(args[0]), { "Idempotency-Key": randomUUID() }));
   const agentId = encodeURIComponent(required(args[0], "An agent id"));
-  if (command === "update") return print(await request("PUT", `${definitions}/${agentId}`, await form(args[1])));
-  await request("DELETE", `${definitions}/${agentId}`);
+  if (command === "update") return print(await request("workbench", "PUT", `${definitionsPath}/${agentId}`, await form(args[1])));
+  await request("workbench", "DELETE", `${definitionsPath}/${agentId}`);
   console.log("ok");
 }
 
@@ -80,8 +79,8 @@ async function listDefinitions() {
   const agents = [];
   let cursor = null;
   do {
-    const url = cursor === null ? definitions : `${definitions}?${new URLSearchParams({ cursor })}`;
-    const page = await request("GET", url);
+    const route = cursor === null ? definitionsPath : `${definitionsPath}?${new URLSearchParams({ cursor })}`;
+    const page = await request("workbench", "GET", route);
     agents.push(...page.agents);
     cursor = page.nextCursor;
     if (cursor !== null && typeof cursor !== "string") throw new Error("Invalid agent definition list cursor");
@@ -92,14 +91,14 @@ async function listDefinitions() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "list") return print(await listDefinitions());
-  if (command === "get") return print(await request("GET", `${definitions}/${encodeURIComponent(required(args[0], "An agent id"))}`));
+  if (command === "get") return print(await request("workbench", "GET", `${definitionsPath}/${encodeURIComponent(required(args[0], "An agent id"))}`));
   if (command === "skills") {
     const query = new URLSearchParams({ agentTarget: required(args[0], "An agent id or draft") });
-    return print(await request("GET", `${workbench}/api/assistant/agent-skills?${query}`));
+    return print(await request("workbench", "GET", `/api/assistant/agent-skills?${query}`));
   }
-  if (command === "models") return print((await request("GET", `${ontology}/model-options`)).data);
+  if (command === "models") return print((await request("ontology", "GET", "/model-options")).data);
   if (command === "execution-users")
-    return print(await request("GET", `${ontology}/platform/agent-execution/options?${new URLSearchParams({ keyword: args[0] ?? "", pageNum: "1", pageSize: "100" })}`));
+    return print(await request("ontology", "GET", `/platform/agent-execution/options?${new URLSearchParams({ keyword: args[0] ?? "", pageNum: "1", pageSize: "100" })}`));
   if (["create", "update", "delete"].includes(command)) return directWrite(command, args);
   throw new Error("Use list, get, skills, models, execution-users, create, update or delete");
 }
