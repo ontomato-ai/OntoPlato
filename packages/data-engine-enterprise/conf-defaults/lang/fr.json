@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Identité système Praxis"
+    "value": "Appelant actuel (règle uniquement)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "La politique utilise les droits de cette identité. Laissez le champ vide pour utiliser l’identité système Praxis."
+    "value": "La politique utilise les droits de ce membre. Obligatoire pour l’attribution par agent ; laissez vide pour une règle afin d’utiliser l’appelant actuel."
   },
   {
     "key": "panels.workflow.automaticReserved",

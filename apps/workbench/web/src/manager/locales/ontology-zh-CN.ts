@@ -318,8 +318,8 @@ export default {
   workflowPrincipalField: "承办人字段",
   workflowPolicyExecutionPrincipal: "策略执行主体",
   workflowPolicyExecutionPrincipalHint:
-    "调用 MetricView 或智能体请求时使用的主体。留空则使用 Praxis 系统主体。",
-  workflowPolicySystemPrincipal: "Praxis 系统主体",
+    "策略按该域成员权限执行。智能体派单必填；规则派单留空则沿用当前调用方。",
+  workflowPolicySystemPrincipal: "当前调用方（仅规则派单）",
   workflowPolicyParameters: "Metric 参数（JSON）",
   workflowPolicyParameterBindings: "动态参数绑定（JSON）",
   workflowPolicyValueMap: "值映射（JSON）",

@@ -4,44 +4,29 @@ import { z } from "zod";
 const blankToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 const optionalText = z.preprocess(blankToUndefined, z.string().min(1).optional());
-const optionalJson = z.preprocess(blankToUndefined, z.string().optional());
+const optionalUrl = z.preprocess(blankToUndefined, z.string().url().optional());
 
 const schema = z.object({
   ONTOPRAXIS_HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().positive().default(18600),
   DATABASE_URL: z.string().min(1),
   ONTOMATO_BASE_URL: z.string().url().default("http://127.0.0.1:8080"),
-  /** Compatibility mode for the 5.0 single-domain deployment. */
+  /** Internal data-engine base URL used only for /internal/praxis/* service calls. */
+  DATA_QUERY_BASE_URL: optionalUrl,
+  /** Compatibility mode for single-domain deployments without control.praxis_domain rows. */
   ONTOMATO_DOMAIN_ID: optionalText,
-  ONTOMATO_LOGIN_CODE: z.preprocess(
-    blankToUndefined,
-    z.string().min(1).default("test"),
-  ),
-  ONTOMATO_PASSWORD: z.preprocess(
-    blankToUndefined,
-    z.string().min(1).default("admin"),
-  ),
   /**
    * Fallback when an Action carries no approvalMode. Existing installations have no such field,
    * so the safe default is human; a sandbox domain may set auto.
    */
   ONTOMATO_ACTION_DEFAULT_APPROVAL: z.enum(["auto", "human"]).default("human"),
-  ONTOMATO_AUTH_PUBLIC_KEY: optionalText,
   /** Shared HMAC key for the short-lived Case execution assertion sent to data-engine. */
   ONTOMATO_CASE_SIGNING_KEY: optionalText,
   /**
-   * Per-principal credentials, as JSON: {"rnd1":{"loginCode":"rnd1","password":"..."}}.
-   * A step executes as its executor; without an entry the step fails instead of silently
-   * borrowing the service account.
-   */
-  ONTOMATO_PRINCIPAL_CREDENTIALS: optionalJson,
-  /** "deny" (default) refuses an unmapped principal; "service" is an explicit opt-in. */
-  ONTOMATO_EXECUTOR_FALLBACK: z.enum(["deny", "service"]).default("deny"),
-  /**
-   * Whether a mutating call must present the caller's platform token.
+   * Whether business endpoints require the caller's platform credential (`tk` or `X-API-Key`).
    *
-   * <p>On by default: without it, `decider`, `assignedBy` and `requester` are claims the server cannot check, so an
-   * authorization rule is only advisory. Turn it off only for a sandbox where every caller is already trusted.</p>
+   * <p>On by default: every read and write runs strictly under the caller's own platform identity.
+   * Turn it off only in isolated tests.</p>
    */
   ONTOPRAXIS_REQUIRE_CREDENTIAL: z
     .enum(["true", "false"])
@@ -55,18 +40,12 @@ const schema = z.object({
    * to `admin` on an open-source install) to make that fallback explicit in the ledger instead.
    */
   ONTOPRAXIS_SINGLE_SUBJECT: optionalText,
-  /** How long a domain's subject/role directory may be reused before it is re-read. */
-  ONTOPRAXIS_DIRECTORY_TTL_MS: z.coerce.number().int().nonnegative().default(5000),
-  ONTOPRAXIS_SYSTEM_PRINCIPAL: z.preprocess(
-    blankToUndefined,
-    z.string().min(1).default("ontopraxis-system"),
-  ),
   /** Legacy defaults used when a domain entry does not declare its own reader credentials. */
   ONTOPRAXIS_READER_ROLE: optionalText,
   ONTOPRAXIS_READER_PASSWORD: optionalText,
-  /** Token used only by the internal domain provisioning API. Unset disables provisioning. */
+  /** Shared internal token for domain provisioning and /internal/praxis/* calls. */
   ONTOPRAXIS_ADMIN_TOKEN: optionalText,
-  /** Master key for credentials stored in control.praxis_domain. */
+  /** Master key for domain ledger configuration stored in control.praxis_domain. */
   ONTOPRAXIS_SECRET_KEY: z.preprocess(
     blankToUndefined,
     z.string().min(16).optional(),
@@ -83,10 +62,6 @@ export type Config = z.infer<typeof schema>;
 
 export interface DomainConfig {
   domainId: string;
-  loginCode: string;
-  password: string;
-  principalCredentials?: string;
-  executorFallback: "deny" | "service";
   singleSubject: string | null;
   readerRole: string | null;
   readerPassword: string | null;
@@ -97,19 +72,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 }
 
 /**
- * Resolve the legacy 5.0 single-domain environment.
- *
- * New deployments store domain configuration in control.praxis_domain. This environment path
- * remains only so a 5.0 deployment can roll forward before its domain is imported.
+ * Resolve the single-domain environment fallback when a domain is declared via env vars.
  */
 export function loadLegacyDomainConfig(config: Config): DomainConfig | null {
   if (!config.ONTOMATO_DOMAIN_ID) return null;
   return {
     domainId: config.ONTOMATO_DOMAIN_ID,
-    loginCode: config.ONTOMATO_LOGIN_CODE,
-    password: config.ONTOMATO_PASSWORD,
-    principalCredentials: config.ONTOMATO_PRINCIPAL_CREDENTIALS,
-    executorFallback: config.ONTOMATO_EXECUTOR_FALLBACK,
     singleSubject: config.ONTOPRAXIS_SINGLE_SUBJECT ?? null,
     readerRole: config.ONTOPRAXIS_READER_ROLE ?? null,
     readerPassword: config.ONTOPRAXIS_READER_PASSWORD ?? null,

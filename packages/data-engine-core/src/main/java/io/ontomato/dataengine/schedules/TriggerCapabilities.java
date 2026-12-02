@@ -174,7 +174,7 @@ class TriggerCapabilities {
         "inputs", content.get("inputs"));
     if (content.path("goalText").isTextual()) body.set("goalText", content.get("goalText"));
     return HttpRequest.newBuilder(praxisRuns).header("content-type", "application/json")
-        .header("x-ontomato-domain-id", execution.domainId()).header("authorization", "Bearer " + actor.apiKey())
+        .header("x-ontomato-domain-id", execution.domainId()).header("x-api-key", actor.apiKey())
         .timeout(Duration.ofSeconds(60)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }
 

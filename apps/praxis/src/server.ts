@@ -8,11 +8,15 @@ import {
 } from "@ontomato/contracts/execution-context";
 import {
   AssignmentError,
-  RoleDirectoryLoader,
   assertEligible,
+  buildRoleDirectory,
+  directoryFromStepCandidates,
+  parseAssignee,
   reportCandidates,
+  reportStepCandidates,
   requiresReassignAuthority,
   resolveAssignment,
+  type RoleDirectory,
 } from "./assignment.js";
 import { compileWorkflow } from "./compiler.js";
 import {
@@ -24,8 +28,15 @@ import {
   type DomainRuntime,
 } from "./domains.js";
 import type { Ledger } from "./ledger.js";
-import type { OntomatoProvider } from "./provider.js";
-import type { RunTemplate, WorkflowDefinition } from "./types.js";
+import { PlatformHttpError, type OntomatoProvider } from "./provider.js";
+import type {
+  PlatformCredential,
+  RunRecord,
+  RunTemplate,
+  StepCandidatesResult,
+  VerifiedCaller,
+  WorkflowDefinition,
+} from "./types.js";
 
 const createRunSchema = z.object({
   workflowId: z.string().min(1),
@@ -68,27 +79,30 @@ const caseWriteSchema = z.object({
 });
 
 export interface AppOptions {
-  /** Whether a mutating call must present the caller's platform token. Defaults to true. */
+  /** Whether business endpoints require the caller's platform credential. Defaults to true. */
   requireCredential?: boolean;
 }
 
 /**
- * A mutating call that presented no usable credential.
+ * A business call that presented no usable platform credential.
  *
- * <p>Its own type because the answer is 401 and the caller must be told to authenticate — not that its request was
- * malformed, which is what a plain `Error` would report.</p>
+ * <p>Its own type because the answer is 401 and the caller must be told to authenticate — not that
+ * its request was malformed.</p>
  */
 export class CredentialRequired extends Error {}
 
-/** The token belongs to one subject and the body names another. */
+/** The credential belongs to one subject and the request names another. */
 export class IdentityMismatch extends Error {}
+
+const EMPTY_DEGRADED_DIRECTORY = (singleSubject: string | null): RoleDirectory => ({
+  subjects: [],
+  roleIdsByCode: new Map(),
+  singleSubject,
+  degraded: true,
+});
 
 /**
  * Recover the business target from step inputs when a caller omitted `actsOn`.
- *
- * <p>Workflow inputs commonly carry the business object key (`run_id`, the contract's id field, or
- * `id`). Binding that key at Run creation keeps later rule/Agent policy context available without
- * asking an interactive caller to remember `/acts-on`. Ambiguous or non-text keys are left unbound.</p>
  */
 export function inferRunTarget(
   workflow: Pick<WorkflowDefinition, "runClassName" | "runContract">,
@@ -96,12 +110,8 @@ export function inferRunTarget(
 ): Array<{ targetClass: string; targetId: string }> {
   const targetClass = workflow.runClassName?.trim();
   if (!targetClass || !inputs) return [];
-  const keys = [
-    workflow.runContract?.idField,
-    "run_id",
-    "id",
-  ].filter((key, index, all): key is string =>
-    Boolean(key?.trim()) && all.indexOf(key) === index
+  const keys = [workflow.runContract?.idField, "run_id", "id"].filter(
+    (key, index, all): key is string => Boolean(key?.trim()) && all.indexOf(key) === index,
   );
   const targets = new Set<string>();
   for (const step of Object.values(inputs)) {
@@ -110,9 +120,33 @@ export function inferRunTarget(
       if (typeof value === "string" && value.trim()) targets.add(value.trim());
     }
   }
-  return targets.size === 1
-    ? [{ targetClass, targetId: [...targets][0]! }]
-    : [];
+  return targets.size === 1 ? [{ targetClass, targetId: [...targets][0]! }] : [];
+}
+
+/**
+ * Extract presented platform credential candidates from inbound headers.
+ *
+ * Explicit `tk` and `x-api-key` headers keep their exact kind; `Authorization: Bearer <value>`
+ * tries interactive token verification first and falls back to API key verification.
+ */
+export function presentedCredentialsOf(request: express.Request): PlatformCredential[] {
+  const candidates: PlatformCredential[] = [];
+  const tk = typeof request.headers.tk === "string" ? request.headers.tk.trim() : "";
+  const apiKey =
+    typeof request.headers["x-api-key"] === "string" ? request.headers["x-api-key"].trim() : "";
+  if (tk) candidates.push({ kind: "token", value: tk });
+  if (apiKey) candidates.push({ kind: "apiKey", value: apiKey });
+  if (candidates.length > 0) return candidates;
+
+  const authorization = request.headers.authorization;
+  if (typeof authorization === "string") {
+    const bearer = authorization.match(/^Bearer\s+(.+)$/i);
+    const value = bearer?.[1]?.trim();
+    if (value) {
+      candidates.push({ kind: "token", value }, { kind: "apiKey", value });
+    }
+  }
+  return candidates;
 }
 
 export function createApp(
@@ -121,13 +155,17 @@ export function createApp(
   options: AppOptions = {},
 ): express.Express {
   const app = express();
-  // A preview runs nothing here. Every write under `/runs` and `/steps` starts, advances or changes a formal workflow run
-  // (a run, its case, its business target, a step's decision or assignee), which is business data whose steps go on to
-  // execute Actions. It is refused before its body is read, so no run, ledger entry, case, step or tick is touched.
-  // Reads are the caller's, as live.
+  // A preview runs nothing here. Every write under `/runs` and `/steps` starts, advances or changes
+  // a formal workflow run, which is business data whose steps go on to execute Actions. It is
+  // refused before its body is read. Reads remain the caller's, as live.
   app.use(["/runs", "/steps"], (request, response, next) => {
-    if (request.method === "GET" || request.method === "HEAD"
-      || request.header(EXECUTION_CONTEXT_HEADER) !== previewExecutionContextHeader) return next();
+    if (
+      request.method === "GET" ||
+      request.method === "HEAD" ||
+      request.header(EXECUTION_CONTEXT_HEADER) !== previewExecutionContextHeader
+    ) {
+      return next();
+    }
     response.status(422).json({ error: PREVIEW_WRITE_MESSAGE, code: PREVIEW_WRITE_FORBIDDEN });
   });
   app.use(express.json({ limit: "2mb" }));
@@ -146,84 +184,113 @@ export function createApp(
     return domains.resolve(headerOf(request), refs);
   }
 
-  /** The token a caller presented, if any: `Authorization: Bearer …` first, then a bare `tk` header. */
-  function tokenOf(request: express.Request): string | null {
-    const authorization = request.headers.authorization;
-    if (typeof authorization === "string") {
-      const bearer = authorization.match(/^Bearer\s+(.+)$/i);
-      if (bearer?.[1]) return bearer[1].trim();
-    }
-    const raw = request.headers.tk;
-    return typeof raw === "string" && raw.trim() ? raw.trim() : null;
-  }
-
   /**
-   * The subject making this call, from its credential.
-   *
-   * <p>Resolved per request rather than cached: the point of asking the platform is that a revoked token stops working
-   * immediately, which a cache would defeat.</p>
+   * Verify the caller live against the platform without caching.
    */
   async function callerOf(
     request: express.Request,
     provider: OntomatoProvider,
-  ): Promise<{ id: string; loginCode: string } | null> {
-    const presented = tokenOf(request);
-    if (!presented) return null;
+  ): Promise<VerifiedCaller | null> {
+    const presented = presentedCredentialsOf(request);
+    if (presented.length === 0) return null;
     const caller = await provider.whoami(presented);
-    if (!caller) throw new CredentialRequired("The platform credential is invalid in this workflow domain");
+    if (!caller) {
+      throw new CredentialRequired("The platform credential is invalid in this workflow domain");
+    }
     return caller;
   }
 
   /**
-   * The body may restate the caller's identity but may not replace it.
-   *
-   * <p>The credential decides who is acting; a body naming someone else is refused rather than ignored, because silently
-   * ignoring it would let a caller believe it acted as that person.</p>
+   * Require a verified caller on business endpoints unless credential checking is disabled for tests.
+   */
+  async function requireCaller(
+    request: express.Request,
+    provider: OntomatoProvider,
+  ): Promise<VerifiedCaller | null> {
+    const caller = await callerOf(request, provider);
+    if (!caller && requireCredential) {
+      throw new CredentialRequired(
+        "A platform credential is required; present tk, X-API-Key, or Authorization: Bearer <credential>",
+      );
+    }
+    return caller;
+  }
+
+  /**
+   * The request body may restate the caller's identity but may not replace it.
    */
   function claimedSubject(
-    caller: { id: string; loginCode: string } | null,
+    caller: VerifiedCaller | null,
     claimed: string | null | undefined,
     role: string,
   ): string {
     if (!caller) {
       if (requireCredential) {
         throw new CredentialRequired(
-          `A platform token is required to act as the ${role}; present it as Authorization: Bearer <tk>`,
+          `A platform credential is required to act as the ${role}; present tk, X-API-Key, or Authorization: Bearer <credential>`,
         );
       }
-      if (!claimed) throw new CredentialRequired(`No ${role} was supplied and no token was presented`);
+      if (!claimed) throw new CredentialRequired(`No ${role} was supplied and no credential was presented`);
       return claimed;
     }
     if (claimed && !samePrincipalLoose(claimed, caller.loginCode) && claimed !== caller.id) {
       throw new IdentityMismatch(
-        `The ${role} is ${claimed} but the token belongs to ${caller.loginCode}`,
+        `The ${role} is ${claimed} but the credential belongs to ${caller.loginCode}`,
       );
     }
     return caller.loginCode;
   }
 
+  function stepCoordsOf(
+    templateRef: string,
+    templateVersion: number | null | undefined,
+    stepRef: string,
+  ): { workflowId: string; version: number; stepNo: number } | null {
+    if (!templateRef.startsWith("workflow:") || !templateVersion || templateVersion < 1) {
+      return null;
+    }
+    const stepNo = Number(stepRef.slice(1));
+    if (!Number.isInteger(stepNo) || stepNo < 1) return null;
+    return {
+      workflowId: templateRef.slice("workflow:".length),
+      version: templateVersion,
+      stepNo,
+    };
+  }
+
+  function actorCredentialOf(caller: VerifiedCaller | null) {
+    return caller ? { credential: caller.credential, principal: caller.loginCode } : undefined;
+  }
+
+  async function stepDirectory(
+    runtime: DomainRuntime,
+    coords: { workflowId: string; version: number; stepNo: number } | null,
+    caller: VerifiedCaller | null,
+  ): Promise<RoleDirectory> {
+    if (!coords || !caller) {
+      return EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
+    }
+    const result = await runtime.provider.stepCandidates(
+      coords.workflowId,
+      coords.version,
+      coords.stepNo,
+      caller.credential,
+    );
+    return directoryFromStepCandidates(result, runtime.singleSubject);
+  }
+
   /**
-   * Assignment is resolved when the run is created, not when a step is reached: a policy that
-   * picks a person before the run exists and one that picks later must land in the same column,
-   * so later steps are resolved eagerly too. A role that cannot be resolved yet is left as a pool
-   * rather than failing the run.
+   * Assignment is resolved when the run is created using live step candidates from data-engine.
    */
   async function applyAssignments(
     input: { requester: string; assignments?: Record<string, string> | undefined },
     template: RunTemplate,
-    provider: OntomatoProvider,
-    directory: RoleDirectoryLoader | null,
+    runtime: DomainRuntime,
+    caller: VerifiedCaller | null,
   ): Promise<void> {
     const humanSteps = template.steps.filter((step) => step.decider === "human");
     if (humanSteps.length === 0) return;
-    if (!directory) {
-      if (input.assignments && Object.keys(input.assignments).length > 0) {
-        throw new AssignmentError(
-          "This deployment has no subject directory loaded, so assignments cannot be validated",
-        );
-      }
-      return;
-    }
+
     const unknown = Object.keys(input.assignments ?? {}).filter(
       (key) => !humanSteps.some((step) => step.id === key),
     );
@@ -233,23 +300,35 @@ export function createApp(
           humanSteps.map((step) => step.id).join(", "),
       );
     }
-    const loaded = await directory.load();
     for (const step of humanSteps) {
+      const expression = parseAssignee(step.assignee);
+      const needsLookup =
+        (expression.kind === "role" || expression.kind === "any") &&
+        (Boolean(input.assignments?.[step.id]) || Boolean(runtime.singleSubject));
+      const coords = stepCoordsOf(template.ref, template.version, step.id);
+      const directory = needsLookup
+        ? await stepDirectory(runtime, coords, caller)
+        : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
       const resolved = resolveAssignment(step, {
         requester: input.requester,
         assignments: input.assignments,
-        directory: loaded,
+        directory,
       });
       if (resolved.assignedTo) {
-        // An assignment made by a caller is an organizational act, so the caller's scope is checked before the pin is
-        // stored. A step the definition already pins (a `principal:` expression) is the definition author's choice and
-        // is not re-checked here: nobody is assigning it at run time.
         if (resolved.source === "explicit") {
-          const authority = await provider.canAssign(input.requester, resolved.assignedTo);
-          if (!authority.allowed) {
-            throw new AssignmentError(
-              `Cannot assign step ${step.id} to ${resolved.assignedTo}: ${authority.reason ?? "outside your organization scope"}`,
+          if (!caller && requireCredential) {
+            throw new CredentialRequired("A platform credential is required to assign a step");
+          }
+          if (caller) {
+            const authority = await runtime.provider.canAssign(
+              resolved.assignedTo,
+              caller.credential,
             );
+            if (!authority.allowed) {
+              throw new AssignmentError(
+                `Cannot assign step ${step.id} to ${resolved.assignedTo}: ${authority.reason ?? "outside your organization scope"}`,
+              );
+            }
           }
         }
         step.assignedTo = resolved.assignedTo;
@@ -273,30 +352,22 @@ export function createApp(
     try {
       const input = createRunSchema.parse(request.body);
       const runtime = await runtimeOf(request);
-      // The token decides who is asking; the body may name the same person but not another.
-      const caller = await callerOf(request, runtime.provider);
-      input.requester = claimedSubject(
-        caller,
-        input.requester,
-        "requester",
+      const caller = await requireCaller(request, runtime.provider);
+      input.requester = claimedSubject(caller, input.requester, "requester");
+      const workflow = await runtime.provider.workflow(
+        input.workflowId,
+        caller?.credential as PlatformCredential,
       );
-      const workflow = await runtime.provider.workflow(input.workflowId);
       const template = await compileWorkflow(workflow, runtime.provider, {
         schemaRef: input.schemaRef,
+        credential: caller?.credential,
       });
       applyInputs(template, input.inputs);
-      await applyAssignments(
-        input,
-        template,
-        runtime.provider,
-        runtime.directory,
-      );
+      await applyAssignments(input, template, runtime, caller);
       const actsOn = input.actsOn?.length
         ? input.actsOn
         : inferRunTarget(workflow, input.inputs);
 
-      // The runtime was resolved from the domain header (or the legacy single-domain default).
-      // The ledger schema remains the isolation boundary.
       const runId = await ledger.createRun(
         runtime.domainId,
         {
@@ -313,12 +384,10 @@ export function createApp(
         template,
       );
 
-      const run = input.auto === false
-        ? await ledger.getRun(runId)
-        : await runtime.engine.tick(
-            runId,
-            caller ? { token: tokenOf(request)!, principal: caller.loginCode } : undefined,
-          );
+      const run =
+        input.auto === false
+          ? await ledger.getRun(runId)
+          : await runtime.engine.tick(runId, actorCredentialOf(caller));
       response.status(201).json(run);
     } catch (error) {
       sendError(response, error);
@@ -327,7 +396,8 @@ export function createApp(
 
   app.get("/runs/:id", async (request, response) => {
     try {
-      await runtimeOf(request, { runId: request.params.id });
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      await requireCaller(request, runtime.provider);
       const run = await ledger.getRun(request.params.id);
       if (!run) return response.status(404).json({ error: "Run not found" });
       response.json(run);
@@ -338,7 +408,8 @@ export function createApp(
 
   app.get("/runs/:id/case", async (request, response) => {
     try {
-      await runtimeOf(request, { runId: request.params.id });
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      await requireCaller(request, runtime.provider);
       const found = await ledger.getCase(request.params.id);
       if (!found) return response.status(404).json({ error: "Case not found" });
       response.json(found);
@@ -352,7 +423,7 @@ export function createApp(
       const runtime = await runtimeOf(request, { runId: request.params.id });
       const input = caseWriteSchema.parse(request.body);
       const actor = claimedSubject(
-        await callerOf(request, runtime.provider),
+        await requireCaller(request, runtime.provider),
         input.actor,
         "requester",
       );
@@ -367,7 +438,7 @@ export function createApp(
       const runtime = await runtimeOf(request, { runId: request.params.id });
       const input = caseWriteSchema.parse(request.body);
       const actor = claimedSubject(
-        await callerOf(request, runtime.provider),
+        await requireCaller(request, runtime.provider),
         input.actor,
         "assignee",
       );
@@ -382,7 +453,7 @@ export function createApp(
       const runtime = await runtimeOf(request, { runId: request.params.id });
       const input = caseWriteSchema.parse(request.body);
       const actor = claimedSubject(
-        await callerOf(request, runtime.provider),
+        await requireCaller(request, runtime.provider),
         input.actor,
         "actor",
       );
@@ -395,14 +466,11 @@ export function createApp(
   app.post("/runs/:id/tick", async (request, response) => {
     try {
       const runtime = await runtimeOf(request, { runId: request.params.id });
+      const caller = await requireCaller(request, runtime.provider);
       const run = await ledger.getRun(request.params.id);
       if (!run) return response.status(404).json({ error: "Run not found" });
-      const caller = await callerOf(request, runtime.provider);
-      claimedSubject(caller, run.requester, "requester");
-      response.json(await runtime.engine.tick(
-        run.id,
-        caller ? { token: tokenOf(request)!, principal: caller.loginCode } : undefined,
-      ));
+      assertTickCaller(caller, run, runtime, requireCredential);
+      response.json(await runtime.engine.tick(run.id, actorCredentialOf(caller)));
     } catch (error) {
       sendError(response, error);
     }
@@ -411,6 +479,7 @@ export function createApp(
   app.get("/runs", async (request, response) => {
     try {
       const runtime = await runtimeOf(request);
+      await requireCaller(request, runtime.provider);
       const runs = await ledger.listRuns(runtime.domainId, {
         status: typeof request.query.status === "string" ? request.query.status : undefined,
         targetClass:
@@ -429,17 +498,20 @@ export function createApp(
     try {
       const runtime = await runtimeOf(request, { stepId: request.params.id });
       const input = decideSchema.parse(request.body);
-      // The decider is the caller, resolved from the token, not a name the body asserts.
-      const caller = await callerOf(request, runtime.provider);
-      input.decider = claimedSubject(
-        caller,
-        input.decider,
-        "decider",
-      );
-      // The directory is read before the transaction starts, not left to a placeholder: the
-      // verifier runs under the step's row lock and must not perform I/O there, but it must still
-      // answer with the real membership. So load once, then check synchronously.
-      const loaded = await runtime.directory.load();
+      const caller = await requireCaller(request, runtime.provider);
+      input.decider = claimedSubject(caller, input.decider, "decider");
+      const step = await ledger.getStep(request.params.id);
+      if (!step) return response.status(404).json({ error: "Step not found" });
+      const expression = parseAssignee(step.assignee);
+      const needsDirectory =
+        !step.assignedTo && (expression.kind === "role" || expression.kind === "any");
+      const loaded = needsDirectory
+        ? await stepDirectory(
+            runtime,
+            stepCoordsOf(step.runTemplateRef, step.runTemplateVersion, step.stepRef),
+            caller,
+          )
+        : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
       const { runId } = await ledger.decide(
         request.params.id,
         input.decider,
@@ -453,10 +525,7 @@ export function createApp(
           return { ok: check.ok, reason: check.reason, mode: check.mode };
         },
       );
-      response.json(await runtime.engine.tick(
-        runId,
-        caller ? { token: tokenOf(request)!, principal: caller.loginCode } : undefined,
-      ));
+      response.json(await runtime.engine.tick(runId, actorCredentialOf(caller)));
     } catch (error) {
       sendError(response, error);
     }
@@ -466,20 +535,18 @@ export function createApp(
     try {
       const runtime = await runtimeOf(request, { stepId: request.params.id });
       const input = assignSchema.parse(request.body);
+      const caller = await requireCaller(request, runtime.provider);
       const step = await ledger.getStep(request.params.id);
       if (!step) return response.status(404).json({ error: "Step not found" });
       if (step.decider !== "human") {
         return response.status(400).json({ error: "Only a human step carries an assignment" });
       }
-      // Who is assigning is part of the question the platform answers, so it comes from the token.
-      const assigner = claimedSubject(
-        await callerOf(request, runtime.provider),
-        input.assignedBy ?? null,
-        "assigner",
-      );
+      const assigner = claimedSubject(caller, input.assignedBy ?? null, "assigner");
       let reassignmentAdmin = false;
       if (requiresReassignAuthority(step, assigner)) {
-        const reassign = await runtime.provider.canReassign(assigner);
+        const reassign = caller
+          ? await runtime.provider.canReassign(caller.credential)
+          : { allowed: false, reason: "A platform credential is required" };
         if (!reassign.allowed) {
           return response.status(403).json({
             error: `Cannot reassign step ${step.stepRef} from ${step.assignedTo}: ${reassign.reason ?? "not the assignee, requester or reassignment administrator"}`,
@@ -488,22 +555,27 @@ export function createApp(
         reassignmentAdmin = true;
       }
       if (input.principal) {
-        // Who is assigning is part of the question: the platform's rule is "may this subject hand work to that one",
-        // so an assignment that does not say who made it cannot be checked and is refused rather than stored.
-        const authority = await runtime.provider.canAssign(
-          assigner,
-          input.principal,
-        );
-        if (!authority.allowed && !reassignmentAdmin) {
-          const override = await runtime.provider.canReassign(assigner);
-          reassignmentAdmin = override.allowed;
+        if (caller) {
+          const authority = await runtime.provider.canAssign(input.principal, caller.credential);
+          if (!authority.allowed && !reassignmentAdmin) {
+            const override = await runtime.provider.canReassign(caller.credential);
+            reassignmentAdmin = override.allowed;
+          }
+          if (!authority.allowed && !reassignmentAdmin) {
+            return response.status(403).json({
+              error: `Cannot assign to ${input.principal}: ${authority.reason ?? "outside your organization scope"}`,
+            });
+          }
         }
-        if (!authority.allowed && !reassignmentAdmin) {
-          return response
-            .status(403)
-            .json({ error: `Cannot assign to ${input.principal}: ${authority.reason ?? "outside your organization scope"}` });
-        }
-        const loaded = await runtime.directory.load();
+        const expression = parseAssignee(step.assignee);
+        const needsDirectory = expression.kind === "role" || expression.kind === "any";
+        const loaded = needsDirectory
+          ? await stepDirectory(
+              runtime,
+              stepCoordsOf(step.runTemplateRef, step.runTemplateVersion, step.stepRef),
+              caller,
+            )
+          : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
         const check = assertEligible(
           { stepRef: step.stepRef, assignee: step.assignee, assignedTo: null },
           input.principal,
@@ -521,33 +593,62 @@ export function createApp(
     }
   });
 
-  /** Who may decide one step, and who could be pinned to it. Answers the policy's question. */
+  /** Live candidates for one step of an active workflow revision. */
   app.get("/steps/:id/candidates", async (request, response) => {
     try {
       const runtime = await runtimeOf(request, { stepId: request.params.id });
+      const caller = await requireCaller(request, runtime.provider);
       const step = await ledger.getStep(request.params.id);
       if (!step) return response.status(404).json({ error: "Step not found" });
-      const loaded = await runtime.directory.load();
       const expression = step.assignee ?? null;
       const roleCode = expression?.startsWith("role:") ? expression.slice(5) : null;
+      const coords = stepCoordsOf(step.runTemplateRef, step.runTemplateVersion, step.stepRef);
+      if (coords && caller) {
+        const result = await runtime.provider.stepCandidates(
+          coords.workflowId,
+          coords.version,
+          coords.stepNo,
+          caller.credential,
+        );
+        return response.json({
+          stepId: step.id,
+          stepRef: step.stepRef,
+          assignee: expression,
+          assignedTo: step.assignedTo,
+          ...reportStepCandidates(result, runtime.singleSubject),
+        });
+      }
       response.json({
         stepId: step.id,
         stepRef: step.stepRef,
         assignee: expression,
         assignedTo: step.assignedTo,
-        ...reportCandidates(loaded, roleCode),
+        roleCode,
+        candidates: [],
+        degraded: true,
+        fallback: runtime.singleSubject,
       });
     } catch (error) {
       sendError(response, error);
     }
   });
 
-  /** Candidates for a role code without a step: what a policy queries before creating the run. */
+  /**
+   * Candidates for a role code without a step. Runs under the caller's own credential so
+   * data-engine's management directory permissions apply directly.
+   */
   app.get("/subjects", async (request, response) => {
     try {
       const runtime = await runtimeOf(request);
+      const caller = await requireCaller(request, runtime.provider);
       const roleCode = typeof request.query.role === "string" ? request.query.role : null;
-      const loaded = await runtime.directory.load();
+      const [subjects, grants] = caller
+        ? await Promise.all([
+            runtime.provider.subjects(caller.credential),
+            runtime.provider.grants(caller.credential),
+          ])
+        : [[], []];
+      const loaded = buildRoleDirectory(subjects, grants, runtime.singleSubject);
       response.json(reportCandidates(loaded, roleCode));
     } catch (error) {
       sendError(response, error);
@@ -560,13 +661,10 @@ export function createApp(
       const target = z
         .object({ targetClass: z.string().min(1), targetId: z.string().min(1) })
         .parse(request.body);
+      const caller = await requireCaller(request, runtime.provider);
       const run = await ledger.getRun(request.params.id);
       if (!run) return response.status(404).json({ error: "Run not found" });
-      claimedSubject(
-        await callerOf(request, runtime.provider),
-        run.requester,
-        "requester",
-      );
+      claimedSubject(caller, run.requester, "requester");
       await ledger.bindActsOn(run.id, target);
       response.json(await ledger.getRun(run.id));
     } catch (error) {
@@ -575,51 +673,93 @@ export function createApp(
   });
 
   /**
-   * The pending items one principal can act on.
+   * Pending items the signed-in caller can act on right now.
    *
-   * A step waits either because it is pinned to this principal or because it is a role pool this
-   * principal belongs to. Filtering only on the pinned column would hide every unpinned approval
-   * — which is most of them — so the pool case is resolved through the directory.
+   * Includes both human approval steps (pinned or eligible by live step role) and fixed steps
+   * paused while waiting for this actor's own credential (`POST /runs/:id/tick`).
    */
   app.get("/inbox", async (request, response) => {
     try {
       const runtime = await runtimeOf(request);
-      const assignee =
-        typeof request.query.assignee === "string" ? request.query.assignee : undefined;
+      const caller = await requireCaller(request, runtime.provider);
+      const requestedAssignee =
+        typeof request.query.assignee === "string" && request.query.assignee.trim()
+          ? request.query.assignee.trim()
+          : undefined;
+      const assignee = caller
+        ? claimedSubject(caller, requestedAssignee, "assignee")
+        : requestedAssignee;
+
       const runs = await ledger.listRuns(runtime.domainId, {
         status: "waiting",
         limit: 200,
       });
-      let pool: Awaited<ReturnType<RoleDirectoryLoader["load"]>> | null = null;
-      if (assignee) {
-        try {
-          pool = await runtime.directory.load();
-        } catch {
-          // An unreachable directory narrows the inbox to pinned steps; it must not fail the read.
-          pool = null;
-        }
-      }
+      // Request-local deduplication only; never persisted across requests.
+      const stepCandidateCache = new Map<string, StepCandidatesResult | null>();
       const items = [];
       for (const run of runs) {
         const full = await ledger.getRun(run.id);
         for (const step of full?.steps ?? []) {
           if (step.status !== "waiting") continue;
           if (assignee) {
-            const pinned = step.assignedTo ?? null;
-            let eligible = pinned ? samePrincipalLoose(pinned, assignee) : false;
-            if (!eligible && !pinned && pool) {
-              eligible = assertEligible(
-                { stepRef: step.stepRef, assignee: step.assignee, assignedTo: null },
-                assignee,
-                { requester: full?.requester ?? "", directory: pool },
-              ).ok;
+            if (step.decider === "fixed") {
+              const actor = step.assignedTo ?? runtime.engine.executorOf(full!, step);
+              if (!samePrincipalLoose(actor, assignee)) continue;
+            } else {
+              const pinned = step.assignedTo ?? null;
+              let eligible = pinned ? samePrincipalLoose(pinned, assignee) : false;
+              if (!eligible && !pinned) {
+                const expression = parseAssignee(step.assignee);
+                if (expression.kind === "requester" || expression.kind === "principal") {
+                  eligible = assertEligible(
+                    { stepRef: step.stepRef, assignee: step.assignee, assignedTo: null },
+                    assignee,
+                    {
+                      requester: full?.requester ?? "",
+                      directory: EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject),
+                    },
+                  ).ok;
+                } else if (caller && full) {
+                  const coords = stepCoordsOf(full.templateRef, full.templateVersion, step.stepRef);
+                  if (coords) {
+                    const key = `${coords.workflowId}:${coords.version}:${coords.stepNo}`;
+                    let result = stepCandidateCache.get(key);
+                    if (result === undefined) {
+                      try {
+                        result = await runtime.provider.stepCandidates(
+                          coords.workflowId,
+                          coords.version,
+                          coords.stepNo,
+                          caller.credential,
+                        );
+                      } catch {
+                        // A superseded or deactivated workflow version cannot be resolved; skip it
+                        // without breaking the caller's remaining active inbox items.
+                        result = null;
+                      }
+                      stepCandidateCache.set(key, result);
+                    }
+                    if (result) {
+                      eligible = assertEligible(
+                        { stepRef: step.stepRef, assignee: step.assignee, assignedTo: null },
+                        assignee,
+                        {
+                          requester: full.requester,
+                          directory: directoryFromStepCandidates(result, runtime.singleSubject),
+                        },
+                      ).ok;
+                    }
+                  }
+                }
+              }
+              if (!eligible) continue;
             }
-            if (!eligible) continue;
           }
           items.push({
             runId: run.id,
             stepId: step.id,
             stepRef: step.stepRef,
+            decider: step.decider,
             assignee: step.assignee,
             assignedTo: step.assignedTo,
             capabilityRef: step.capabilityRef,
@@ -637,8 +777,16 @@ export function createApp(
   app.get("/workflows/:id/template", async (request, response) => {
     try {
       const runtime = await runtimeOf(request);
-      const workflow = await runtime.provider.workflow(request.params.id);
-      response.json(await compileWorkflow(workflow, runtime.provider));
+      const caller = await requireCaller(request, runtime.provider);
+      const workflow = await runtime.provider.workflow(
+        request.params.id,
+        caller?.credential as PlatformCredential,
+      );
+      response.json(
+        await compileWorkflow(workflow, runtime.provider, {
+          credential: caller?.credential,
+        }),
+      );
     } catch (error) {
       sendError(response, error);
     }
@@ -647,11 +795,44 @@ export function createApp(
   return app;
 }
 
+function assertTickCaller(
+  caller: VerifiedCaller | null,
+  run: RunRecord,
+  runtime: DomainRuntime,
+  requireCredential: boolean,
+): void {
+  if (!caller) {
+    if (requireCredential) {
+      throw new CredentialRequired(
+        "A platform credential is required to advance this run; present tk, X-API-Key, or Authorization: Bearer <credential>",
+      );
+    }
+    return;
+  }
+  if (samePrincipalLoose(caller.loginCode, run.requester) || caller.id === run.requester) {
+    return;
+  }
+  const matchesPausedFixedActor = run.steps.some(
+    (step) =>
+      step.decider === "fixed" &&
+      (step.status === "ready" || step.status === "waiting") &&
+      (samePrincipalLoose(caller.loginCode, runtime.engine.executorOf(run, step)) ||
+        caller.id === runtime.engine.executorOf(run, step)),
+  );
+  if (matchesPausedFixedActor) return;
+  throw new IdentityMismatch(
+    `The requester is ${run.requester} but the credential belongs to ${caller.loginCode}`,
+  );
+}
+
 function samePrincipalLoose(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-function applyInputs(template: RunTemplate, inputs: Record<string, Record<string, unknown>> | undefined): void {
+function applyInputs(
+  template: RunTemplate,
+  inputs: Record<string, Record<string, unknown>> | undefined,
+): void {
   if (!inputs) return;
   for (const step of template.steps) {
     const override = inputs[step.id];
@@ -664,18 +845,22 @@ function sendError(response: express.Response, error: unknown): void {
   const status =
     error instanceof CredentialRequired
       ? 401
-      : error instanceof DomainRequiredError
-        ? 400
-        : error instanceof DomainMismatchError
-          ? 403
-          : error instanceof DomainNotConfiguredError
-            ? 404
-      : error instanceof IdentityMismatch || error instanceof AssignmentError || /not eligible to decide/i.test(message)
-        ? 403
-        : /not found/i.test(message)
-          ? 404
-          : /duplicate key|unique constraint/i.test(message)
-            ? 409
-            : 400;
+      : error instanceof PlatformHttpError
+        ? error.status
+        : error instanceof DomainRequiredError
+          ? 400
+          : error instanceof DomainMismatchError
+            ? 403
+            : error instanceof DomainNotConfiguredError
+              ? 404
+              : error instanceof IdentityMismatch ||
+                  error instanceof AssignmentError ||
+                  /not eligible to decide/i.test(message)
+                ? 403
+                : /not found/i.test(message)
+                  ? 404
+                  : /duplicate key|unique constraint/i.test(message)
+                    ? 409
+                    : 400;
   response.status(status).json({ error: message });
 }

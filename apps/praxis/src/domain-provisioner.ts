@@ -18,21 +18,11 @@ const READER_VIEWS = [
   "context_assembly",
 ];
 
-const credentialsObject = z.record(
-  z.object({ loginCode: z.string().min(1), password: z.string().min(1) }),
-);
-
 export const provisionDomainSchema = z.object({
-  loginCode: z.string().min(1),
-  password: z.string().min(1),
-  principalCredentials: z
-    .union([z.string(), credentialsObject])
-    .optional(),
-  executorFallback: z.enum(["deny", "service"]).optional(),
   singleSubject: z.string().min(1).nullable().optional(),
   readerRole: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).optional(),
   readerPassword: z.string().min(1).optional(),
-});
+}).strict();
 
 export type ProvisionDomainInput = z.infer<typeof provisionDomainSchema>;
 
@@ -66,15 +56,6 @@ export class DomainProvisioner {
       input.readerPassword ?? reuseReaderPassword ?? crypto.randomBytes(32).toString("base64url");
     const config: DomainConfig = {
       domainId,
-      loginCode: input.loginCode,
-      password: input.password,
-      principalCredentials:
-        typeof input.principalCredentials === "string"
-          ? input.principalCredentials
-          : input.principalCredentials
-            ? JSON.stringify(input.principalCredentials)
-            : undefined,
-      executorFallback: input.executorFallback ?? "deny",
       singleSubject: input.singleSubject ?? null,
       readerRole,
       readerPassword,

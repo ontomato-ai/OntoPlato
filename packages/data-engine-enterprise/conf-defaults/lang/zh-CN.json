@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Praxis 系统主体"
+    "value": "当前调用者（仅规则模式）"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "策略使用该主体的权限执行。留空则使用 Praxis 系统主体。"
+    "value": "策略使用该成员的权限执行。智能体派单必填；规则派单留空则使用当前调用者。"
   },
   {
     "key": "panels.workflow.automaticReserved",

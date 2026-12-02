@@ -22,9 +22,9 @@
 | `praxis_bind_run(run_id, target_class, target_id)` | Run ID 和一个业务对象 | 更新后的 `RunRecord` |
 | `praxis_assign_step(step_id, principal=None, assigned_by=None)` | 运行时步骤 ID；`principal=None` 表示清空指派 | 更新后的 `RunRecord` |
 | `praxis_decide_step(step_id, verdict, comment=None)` | 运行时步骤 ID；结论为 `approve` 或 `reject` | 决定并 tick 后的 `RunRecord` |
-| `praxis_inbox(assignee=None)` | 可选主体，默认当前登录人 | `InboxItem[]` |
-| `praxis_subjects(role=None)` | 可选角色编码 | `CandidateReport` |
-| `praxis_step_candidates(step_id)` | 运行时步骤 ID | `CandidateReport` 加步骤字段 |
+| `praxis_inbox(assignee=None)` | 可选主体（须与当前登录人一致，默认当前登录人） | `InboxItem[]` |
+| `praxis_subjects(role=None)` | 可选角色编码（需域管理目录权限） | `CandidateReport` |
+| `praxis_step_candidates(step_id)` | 运行时步骤 ID | 最小 `CandidateReport` 加步骤字段 |
 | `praxis_case(run_id)` | Run ID | `CaseRecord` |
 | `praxis_case_submit(run_id, payload)` | Run ID 和 payload 对象 | 更新后的 `CaseRecord` |
 | `praxis_case_fill(run_id, payload)` | Run ID 和 payload 对象 | 更新后的 `CaseRecord` |
@@ -85,16 +85,17 @@ decision, output, error
 
 ```text
 roleCode, degraded, fallback,
-candidates[{principal, displayName, roleIds}]
+candidates[{principal, displayName}]   # /subjects 额外包含 roleIds
 ```
 
-步骤候选还会带 `stepId`、`stepRef`、`assignee`、`assignedTo`。
+步骤候选（`praxis_step_candidates`）还会带 `stepId`、`stepRef`、`assignee`、`assignedTo`，
+仅返回最小候选字段 `principal` 与 `displayName`。
 `degraded: true` 表示该部署没有主体目录，不等于这个角色没有成员。
 
 `InboxItem`：
 
 ```text
-runId, stepId, stepRef, assignee, assignedTo,
+runId, stepId, stepRef, decider, assignee, assignedTo,
 capabilityRef, input, waitingSince
 ```
 

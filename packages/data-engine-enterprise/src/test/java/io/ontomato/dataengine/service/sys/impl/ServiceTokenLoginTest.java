@@ -9,6 +9,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import cn.dev33.satoken.exception.BackResultException;
+import io.ontomato.dataengine.controller.PraxisStepCredentialController;
+import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -37,6 +39,30 @@ class ServiceTokenLoginTest {
             RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(f.servlet, response));
             assertThrows(BackResultException.class, () -> filter.auth.run(null));
             assertEquals(401, status[0]);
+        }
+    }
+
+    @Test
+    void praxisServiceTokenPassesOnlyUnderInternalPraxisPrefix() throws Exception {
+        var f = new DomainIdentityContractTest.Fixture();
+        var filter = f.loginFilter("workbench-token", "praxis-token");
+
+        f.request(null, PraxisStepCredentialController.PATH);
+        f.headers.put(PraxisServiceAuthentication.HEADER, "praxis-token");
+        filter.auth.run(null);
+
+        for (String disallowedPath : new String[] {PATH, "/internal/agent-execution/resolve", "/workflow/save"}) {
+            f.request(null, disallowedPath);
+            f.headers.put(PraxisServiceAuthentication.HEADER, "praxis-token");
+            int[] status = {0};
+            HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {HttpServletResponse.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("setStatus")) status[0] = (int) args[0];
+                        return null;
+                    });
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(f.servlet, response));
+            assertThrows(BackResultException.class, () -> filter.auth.run(null), disallowedPath);
+            assertEquals(401, status[0], disallowedPath);
         }
     }
 }

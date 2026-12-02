@@ -12,7 +12,7 @@
 - `identity-plugins.example.yaml`：身份插件登记清单示例（配合 `backend_data/identity-plugins/<插件ID>/` 使用）
 - `.env.example`：环境变量配置模板（项目名、数据库角色与库名均只在此处配置）
 - `initdb.sh`：PostgreSQL 首次初始化脚本，用于按 `.env` 中的 `DATA_ENGINE_DB` 创建数据引擎库（默认 `ontoplato_engine`）
-- `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥（含 `data-engine` 与 `praxis` 共用的 `ONTOMATO_CASE_SIGNING_KEY`）并执行 `agent-runtime` 沙箱预检的脚本
+- `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥（含 `data-engine` 与 `praxis` 共用的 `PRAXIS_ADMIN_TOKEN`、`PRAXIS_SECRET_KEY` 与 `ONTOMATO_CASE_SIGNING_KEY`）并执行 `agent-runtime` 沙箱预检的脚本
 
 ## 快速开始
 

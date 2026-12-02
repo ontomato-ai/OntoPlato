@@ -1,5 +1,4 @@
-import type { OntomatoProvider } from "./provider.js";
-import type { DomainSubject } from "./types.js";
+import type { DomainSubject, GrantRow, StepCandidatesResult } from "./types.js";
 
 /**
  * Assignment: which concrete principal carries one human step, and who is allowed to decide it.
@@ -8,11 +7,11 @@ import type { DomainSubject } from "./types.js";
  * "assign to the least-loaded person" policy impossible to swap:
  *
  *   - the assignment action (pin a step to a principal) — this file, once;
- *   - candidate resolution (role -> subjects) — the platform's governance data, proxied;
- *   - the assignment policy (whom to pick) — not here. A Skill decides, then names the principal.
+ *   - candidate resolution (workflow step -> subjects) — the platform's live answer, never cached;
+ *   - the assignment policy (whom to pick) — not here. A Skill or policy decides, then names the principal.
  *
- * The one semantic that must not be a failure: a domain with no account directory answers with an
- * empty candidate list. That is not "nobody may decide" — it is "this edition has no role system",
+ * The one semantic that must not be a failure: a domain with no account directory answers with
+ * `degraded: true`. That is not "nobody may decide" — it is "this edition has no role system",
  * so the step falls back to the single subject the deployment actually has.
  */
 export class AssignmentError extends Error {}
@@ -33,7 +32,7 @@ export interface Assignment {
   /** A concrete principal when one is pinned; null means the step is a pool. */
   assignedTo: string | null;
   source: AssignmentSource;
-  /** Candidates seen at resolution time. Empty means the domain published no directory. */
+  /** Candidates seen at resolution time. Empty when degraded or when the role has no members. */
   candidates: string[];
 }
 
@@ -43,6 +42,11 @@ export interface RoleDirectory {
   roleIdsByCode: Map<string, Set<string>>;
   /** The deployment's sole subject, when its edition has no account directory. */
   singleSubject: string | null;
+  /**
+   * Explicit marker when the directory came from a step-scoped lookup where an empty candidate
+   * list may still mean "the directory exists and this role has no members".
+   */
+  degraded?: boolean;
 }
 
 export type AssigneeExpression =
@@ -84,6 +88,58 @@ function principalsOf(subject: DomainSubject): string[] {
   return [subject.loginCode, subject.id].filter((value): value is string => Boolean(value));
 }
 
+function isDegraded(directory: RoleDirectory): boolean {
+  return directory.degraded !== undefined ? directory.degraded : directory.subjects.length === 0;
+}
+
+/** Build a RoleDirectory view from one live `/workflow/subjects` + `/workflow/grants` fetch. */
+export function buildRoleDirectory(
+  subjects: DomainSubject[],
+  grants: GrantRow[],
+  singleSubject: string | null,
+): RoleDirectory {
+  const roleIdsByCode = new Map<string, Set<string>>();
+  for (const grant of grants) {
+    const code = grant.roleCode?.trim().toUpperCase();
+    const roleId = grant.roleId;
+    if (!code || !roleId) continue;
+    const set = roleIdsByCode.get(code) ?? new Set<string>();
+    set.add(roleId);
+    roleIdsByCode.set(code, set);
+  }
+  return {
+    subjects,
+    roleIdsByCode,
+    singleSubject,
+    degraded: subjects.length === 0,
+  };
+}
+
+/** Build a step-scoped RoleDirectory view from one live `/workflow/candidates` response. */
+export function directoryFromStepCandidates(
+  result: StepCandidatesResult,
+  singleSubject: string | null,
+): RoleDirectory {
+  const roleKey = result.roleCode?.trim().toUpperCase();
+  const syntheticRoleId = roleKey ? `step-role:${roleKey}` : null;
+  const roleIdsByCode = new Map<string, Set<string>>();
+  if (roleKey && syntheticRoleId) {
+    roleIdsByCode.set(roleKey, new Set([syntheticRoleId]));
+  }
+  const subjects: DomainSubject[] = result.candidates.map((candidate) => ({
+    id: candidate.id,
+    loginCode: candidate.loginCode,
+    displayName: candidate.displayName,
+    roleIds: syntheticRoleId ? [syntheticRoleId] : [],
+  }));
+  return {
+    subjects,
+    roleIdsByCode,
+    singleSubject,
+    degraded: result.degraded,
+  };
+}
+
 /**
  * The subjects that hold one role code.
  *
@@ -118,11 +174,10 @@ export interface ResolveContext {
 }
 
 /**
- * Decide which principal carries a step, and say why.
+ * Resolve one human step's assignment when a run is created.
  *
- * An explicit pick is validated against the candidate set rather than trusted: an assignment that
- * names someone outside the role is exactly the case a decider check must later refuse, so it is
- * cheaper to refuse it at the point the wrong name was typed.
+ * Explicit picks are checked against the declared constraint; unpicked role steps stay unpinned
+ * unless the deployment has no directory at all and names a single fallback subject.
  */
 export function resolveAssignment(
   step: { id: string; assignee?: string | null },
@@ -130,84 +185,67 @@ export function resolveAssignment(
 ): Assignment {
   const declared = step.assignee ?? null;
   const expression = parseAssignee(declared);
-  const candidates = candidatesFor(expression, context.directory);
+  const { directory } = context;
+  const degraded = isDegraded(directory);
+  const candidates = degraded ? [] : candidatesFor(expression, directory);
 
   const explicit = context.assignments?.[step.id];
   if (explicit !== undefined) {
     const picked = parseAssignee(explicit);
-    if (picked.kind !== "principal") {
+    if (picked.kind !== "principal" && picked.kind !== "requester") {
       throw new AssignmentError(
-        `Assignment for step ${step.id} must name a principal (principal:<id> or a bare id), got "${explicit}"`,
+        `Assignment for step ${step.id} must name a principal, got ${explicit}`,
       );
     }
-    if (candidates.length > 0 && !candidates.some((name) => samePrincipal(name, picked.value))) {
+    const target = picked.kind === "requester" ? context.requester : picked.value;
+    if (expression.kind === "requester" && !samePrincipal(target, context.requester)) {
       throw new AssignmentError(
-        `Principal ${picked.value} is not eligible for step ${step.id} (${declared ?? "any"}); ` +
-          `candidates are ${candidates.join(", ")}`,
+        `Principal ${target} is not eligible for step ${step.id} (belongs to requester ${context.requester})`,
       );
     }
-    return { declared, assignedTo: picked.value, source: "explicit", candidates };
+    if (expression.kind === "principal" && !samePrincipal(target, expression.value)) {
+      throw new AssignmentError(
+        `Principal ${target} is not eligible for step ${step.id} (belongs to ${expression.value})`,
+      );
+    }
+    if ((expression.kind === "role" || expression.kind === "any") && !degraded) {
+      const eligible = directory.subjects.some(
+        (subject) =>
+          candidates.some((name) => samePrincipal(name, subject.loginCode || subject.id)) &&
+          principalsOf(subject).some((name) => samePrincipal(name, target)),
+      );
+      if (!eligible) {
+        throw new AssignmentError(
+          candidates.length > 0
+            ? `Principal ${target} is not eligible for step ${step.id}; candidates are ${candidates.join(", ")}`
+            : `Principal ${target} is not eligible for step ${step.id}; role has no members`,
+        );
+      }
+    }
+    return { declared, assignedTo: target, source: "explicit", candidates };
   }
 
-  if (expression.kind === "principal") {
-    return {
-      declared,
-      assignedTo: expression.value,
-      source: "declared-principal",
-      candidates,
-    };
-  }
   if (expression.kind === "requester") {
+    return { declared, assignedTo: context.requester, source: "declared-principal", candidates };
+  }
+  if (expression.kind === "principal") {
+    return { declared, assignedTo: expression.value, source: "declared-principal", candidates };
+  }
+  if (degraded && directory.singleSubject) {
     return {
       declared,
-      assignedTo: context.requester,
-      source: "declared-principal",
-      candidates: [context.requester],
+      assignedTo: directory.singleSubject,
+      source: "single-subject",
+      candidates: [],
     };
   }
-  if (candidates.length > 0) {
-    // A role step is a pool by default. Picking a member is the policy's job, not the engine's:
-    // auto-selecting here would bake one policy in and make the other ones unreachable.
-    return { declared, assignedTo: null, source: "role-pool", candidates };
-  }
-  if (context.directory.subjects.length > 0) {
-    // A directory exists, so the constraint is real: this role simply has no members. That is a
-    // pool nobody currently holds — an eligibility refusal, not a silent fallback onto whoever
-    // happens to be around.
-    return { declared, assignedTo: null, source: "role-pool", candidates: [] };
-  }
-  // No directory at all: there is no role system to satisfy, so the constraint is inapplicable
-  // rather than unsatisfiable. Land on the one subject this edition has.
-  return {
-    declared,
-    assignedTo: context.directory.singleSubject,
-    source: "single-subject",
-    candidates: [],
-  };
+  return { declared, assignedTo: null, source: "role-pool", candidates };
 }
 
 export interface EligibilitySubject {
   stepRef: string;
   assignee: string | null;
   assignedTo: string | null;
-}
-
-/**
- * Whether changing this step's pin requires more than ordinary candidate eligibility.
- *
- * A role pool may be claimed by any eligible candidate. Once a step is pinned, a peer in the
- * same role is not thereby allowed to take it: only the current assignee, the run requester, or
- * an explicit reassignment administrator may move it.
- */
-export function requiresReassignAuthority(
-  step: { assignedTo: string | null; runRequester: string },
-  assigner: string,
-): boolean {
-  if (!step.assignedTo) return false;
-  return (
-    !samePrincipal(step.assignedTo, assigner) &&
-    !samePrincipal(step.runRequester, assigner)
-  );
 }
 
 export interface EligibilityContext {
@@ -218,21 +256,32 @@ export interface EligibilityContext {
 export interface Eligibility {
   ok: boolean;
   reason?: string;
-  /**
-   * How the answer was reached. Written to the decision record: "allowed because this domain
-   * publishes no directory" and "allowed because this person holds the role" are the same verdict
-   * but not the same evidence, and only one of them survives a migration to an edition with accounts.
-   */
   mode: "assigned" | "declared" | "directory" | "single-subject";
 }
 
 /**
- * May this principal decide this step?
+ * Whether `assigner` needs an administrator override to change this step's pin.
  *
- * Order matters. A pinned step is checked first: that is the assignment actually made. Only an
- * unpinned step falls back to the declared expression. And an empty directory allows, because an
- * edition with no accounts cannot answer "does this person hold that role" — refusing there would
- * block every workflow instead of enforcing one.
+ * Claiming an unassigned pool, handing off one's own pin, or moving a pin as the run's requester
+ * are ordinary acts; taking a step already pinned to someone else requires management authority.
+ */
+export function requiresReassignAuthority(
+  step: { assignedTo: string | null; runRequester: string },
+  assigner: string,
+): boolean {
+  if (!step.assignedTo) return false;
+  if (samePrincipal(step.assignedTo, assigner)) return false;
+  if (samePrincipal(step.runRequester, assigner)) return false;
+  return true;
+}
+
+/**
+ * Check whether `decider` may decide a human step.
+ *
+ * A concrete pin wins first: that is the assignment actually made. Only an unpinned step falls
+ * back to the declared expression. And a degraded directory allows, because an edition with no
+ * accounts cannot answer "does this person hold that role" — refusing there would block every
+ * workflow instead of enforcing one.
  */
 export function assertEligible(
   step: EligibilitySubject,
@@ -273,8 +322,7 @@ export function assertEligible(
   }
 
   const { directory } = context;
-  if (directory.subjects.length === 0) {
-    // No directory in this edition: the role constraint has nothing to resolve against.
+  if (isDegraded(directory)) {
     return { ok: true, mode: "single-subject" };
   }
 
@@ -289,7 +337,12 @@ export function assertEligible(
       mode: "directory",
     };
   }
-  if (!candidates.some((name) => samePrincipal(name, decider))) {
+  const eligible = directory.subjects.some(
+    (subject) =>
+      candidates.some((name) => samePrincipal(name, subject.loginCode || subject.id)) &&
+      principalsOf(subject).some((name) => samePrincipal(name, decider)),
+  );
+  if (!eligible) {
     return {
       ok: false,
       reason: `Only ${candidates.join(", ")} may decide step ${step.stepRef}`,
@@ -299,53 +352,10 @@ export function assertEligible(
   return { ok: true, mode: "directory" };
 }
 
-/**
- * Loads the domain's subjects and its role-code mapping, cached briefly.
- *
- * Both are slow-changing governance facts read over HTTP; a per-request fan-out would make every
- * run creation cost two round trips it does not need, while caching them for a whole day would
- * make a newly granted approver invisible until a restart.
- */
-export class RoleDirectoryLoader {
-  private cached: { at: number; value: RoleDirectory } | null = null;
-
-  constructor(
-    private readonly provider: Pick<OntomatoProvider, "subjects" | "grants">,
-    private readonly singleSubject: string | null,
-    private readonly ttlMs = 5_000,
-  ) {}
-
-  async load(force = false): Promise<RoleDirectory> {
-    if (!force && this.cached && Date.now() - this.cached.at < this.ttlMs) {
-      return this.cached.value;
-    }
-    const [subjects, grants] = await Promise.all([
-      this.provider.subjects(),
-      this.provider.grants(),
-    ]);
-    const roleIdsByCode = new Map<string, Set<string>>();
-    for (const grant of grants) {
-      const code = grant.roleCode?.trim().toUpperCase();
-      const roleId = grant.roleId;
-      if (!code || !roleId) continue;
-      const set = roleIdsByCode.get(code) ?? new Set<string>();
-      set.add(roleId);
-      roleIdsByCode.set(code, set);
-    }
-    const value: RoleDirectory = { subjects, roleIdsByCode, singleSubject: this.singleSubject };
-    this.cached = { at: Date.now(), value };
-    return value;
-  }
-
-  invalidate(): void {
-    this.cached = null;
-  }
-}
-
 /** What a caller sees when it asks for a role's candidate set. */
 export interface CandidateReport {
   roleCode: string | null;
-  candidates: Array<{ principal: string; displayName: string; roleIds: string[] }>;
+  candidates: Array<{ principal: string; displayName: string; roleIds?: string[] }>;
   /**
    * True when the answer is "this edition has no directory", not "this role has no members".
    * The two look identical as an empty list and mean opposite things to a policy.
@@ -376,7 +386,22 @@ export function reportCandidates(
         roleIds: subject?.roleIds ?? [],
       };
     }),
-    degraded: directory.subjects.length === 0,
+    degraded: isDegraded(directory),
     fallback: directory.singleSubject,
+  };
+}
+
+export function reportStepCandidates(
+  result: StepCandidatesResult,
+  singleSubject: string | null,
+): CandidateReport {
+  return {
+    roleCode: result.roleCode,
+    candidates: result.candidates.map((candidate) => ({
+      principal: candidate.loginCode || candidate.id,
+      displayName: candidate.displayName,
+    })),
+    degraded: result.degraded,
+    fallback: singleSubject,
   };
 }

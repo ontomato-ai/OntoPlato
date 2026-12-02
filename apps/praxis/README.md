@@ -12,15 +12,18 @@
   `actionType` 派生 `fixed` / `human`，只有显式 `model` 才是 model 步；模板带内容哈希。
 - Run Ledger（`src/ledger.ts`）：`workflow_run`、`step_run`、`approval_decision`、
   `model_decision`、`context_assembly`，外加只追加的 `run_event`。
-- 执行引擎（`src/engine.ts`）：fixed 步以申请人身份执行；human 步等待决定，决定后仍由
-  引擎调用 Action 回写业务对象（批准与驳回都回写），再收口 Run。
+- 执行引擎（`src/engine.ts`）：fixed 步以申请人身份执行，调用方不是执行主体时自动暂停在
+  `waiting`（`assignedTo = actor`），待执行主体携带自身凭据调用 `POST /runs/:id/tick` 继续；
+  human 步等待决定，决定后仍由引擎以决定人凭据调用 Action 回写业务对象（批准与驳回都回写），再收口 Run。
 - 指派（`src/assignment.ts`）：把「指派动作 / 候选人解析 / 指派策略」拆开。动作与候选人
   解析在这里各做一次，策略不在产品里——调用方选好人，再把名字传进来。详见下文「指派」。
-- 能力提供者（`src/provider.ts`）：只经 Ontomato 的 HTTP 接口读写，不持有业务库连接。
-  按 principal 取凭据；未配置凭据直接拒绝，不回退服务账号。
+- 能力提供者（`src/provider.ts`）：只经 Ontomato 的 HTTP 接口读写，不持有业务库连接，
+  不保存任何平台用户密码，也不调用 `/api/auth/doLogin`。在线请求一律透传调用方自身的
+  `tk` 或 `X-API-Key`；后台自动派单步骤（声明 `executionPrincipalId` 的 `rule`/`agent`）
+  按流程坐标向 `data-engine` 内部接口申请该成员的后台内部 API Key。
 - HTTP（`src/server.ts`）：`/runs`、`/runs/:id`、`/runs/:id/tick`、`/runs/:id/acts-on`、
   `/steps/:id/decide`、`/steps/:id/assign`、`/steps/:id/candidates`、`/subjects`、`/inbox`、
-  `/workflows/:id/template`。
+  `/workflows/:id/template`（所有业务读/写接口均校验调用方 `tk` 或 `X-API-Key` 并核对域归属）。
 - 单进程多域（`src/domains.ts`）：一个 Praxis 进程可同时服务多个 Ontomato 域。集合类接口
   （`/runs`、`/inbox`、`/subjects`、`/workflows/:id/template`）用
   `X-Ontomato-Domain-Id` 选择域；Run/Step 资源接口由 `control.run_index` /
@@ -50,8 +53,8 @@ ontoplato (database, shared with the platform; configurable via POSTGRES_DB)
 ```
 
 - **schema 就是隔离边界**：查询一律带 schema 限定，传错 id 会报“不存在”，不会读到别的域。
-- **一个进程可服务多个域**：每个域的 provider 凭据、平台 token 缓存、候选人目录和
-  assignment worker 分开；数据库仍按 schema 隔离，不增加 `domain_id` 业务字段。
+- **一个进程可服务多个域**：每个域的 provider 与 assignment worker 隔离；不缓存平台用户
+  token 或候选人目录，每次请求实时向平台验权；数据库仍按 schema 隔离，不增加 `domain_id` 业务字段。
 - **对外名字不带域**：Ontomato 的类名始终是 `workflow_run`，域信息只在连接串的
   `currentSchema` 里。问数的 Agent 不需要知道“域”存在。
 - **写保护有两层**：multiSource 把 ledger 源标为 `readOnly`，每个域的独立 reader 角色
@@ -59,7 +62,8 @@ ontoplato (database, shared with the platform; configurable via POSTGRES_DB)
 
 ## 开通一个域
 
-域的运行配置存放在 `control.praxis_domain`，凭据由 `ONTOPRAXIS_SECRET_KEY` 加密。
+域的运行配置存放在 `control.praxis_domain`（仅保存域非密元信息与账本只读角色配置，
+敏感字段由 `ONTOPRAXIS_SECRET_KEY` 加密，绝不保存任何平台用户账号或密码）。
 Ontomato 创建域后调用内部开通接口，Praxis 会立即建 schema、跑迁移、创建独立 reader
 角色并把域加入运行时，不需要重启。
 
@@ -67,11 +71,7 @@ Ontomato 创建域后调用内部开通接口，Praxis 会立即建 schema、跑
 curl -X PUT 'http://127.0.0.1:18600/internal/domains/566158698250000' \
   -H 'content-type: application/json' \
   -H "x-ontopraxis-admin-token: $ONTOPRAXIS_ADMIN_TOKEN" \
-  -d '{
-    "loginCode":"new_demo",
-    "password":"admin",
-    "executorFallback":"deny"
-  }'
+  -d '{}'
 ```
 
 接口是幂等 `PUT`。未指定 `readerRole` 时按域名派生，未指定 `readerPassword` 时随机生成；
@@ -104,7 +104,7 @@ jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>
 | | 归属 | 谁实现 |
 |---|---|---|
 | 指派动作（把 step 钉到某主体） | `src/assignment.ts` + `assigned_to` 列 | 产品代码，一次 |
-| 候选人解析（role → 主体） | 平台 `/workflow/subjects`、`/workflow/grants` | 产品代码，一次 |
+| 候选人解析（流程步骤 → 实时候选主体） | 平台 `/workflow/candidates`（以及管理态 `/workflow/subjects`） | 产品代码，一次 |
 | 指派策略（负载最小/按从属/轮转） | **Skill** | 不写死 |
 
 ### 两个列，不是一个
@@ -135,18 +135,28 @@ jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>
 ### 调用方怎么用
 
 ```bash
-# 先问他能选谁（策略在这里做决定，不在产品里）
-curl -s '127.0.0.1:18600/subjects?role=DEPT_LEADER'
+# 先问能选谁（必须携带当前域成员的 tk 或 X-API-Key；/subjects 需域管理目录权限）
+curl -s '127.0.0.1:18600/subjects?role=DEPT_LEADER' \
+  -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>'
 # -> { candidates: [{principal, displayName, roleIds}], degraded: false, fallback: null }
+
+# 或按运行时步骤查最小候选集（普通参与人即可）
+curl -s '127.0.0.1:18600/steps/<stepId>/candidates' \
+  -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>'
+# -> { stepId, stepRef, assignee, assignedTo, roleCode, candidates: [{principal, displayName}], degraded: false, fallback: null }
 
 # 起 Run 时带上钉子；名字不在候选集里会被拒
 curl -s 127.0.0.1:18600/runs -H 'content-type: application/json' \
   -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>' \
   -d '{"workflowId":"...","requester":"rnd1","assignments":{"s2":"dept_leader1"}}'
 
-# 运行中补钉或改钉（只对未执行的步骤生效）
+# 运行中补钉或改钉（只对未执行的步骤生效；也支持 X-API-Key）
 curl -s 127.0.0.1:18600/steps/<stepId>/assign -H 'content-type: application/json' \
   -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'x-api-key: <caller-api-key>' \
   -d '{"principal":"dept_leader2","assignedBy":"supervisor1"}'
 ```
 

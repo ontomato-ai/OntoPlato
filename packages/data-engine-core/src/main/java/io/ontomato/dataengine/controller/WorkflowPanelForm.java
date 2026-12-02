@@ -98,17 +98,22 @@ final class WorkflowPanelForm {
     }
 
     private JSONObject policyField(JSONArray subjects) {
-        JSONObject principalControl = PanelFormFields.select(subjectOptions(subjects));
-        principalControl.put("allowCreate", true);
-        principalControl.put("placeholder", text("systemPrincipal"));
-        JSONObject principal = field("executionPrincipalId", "executionPrincipalId", principalControl,
+        JSONObject rulePrincipalControl = PanelFormFields.select(subjectOptions(subjects));
+        rulePrincipalControl.put("allowCreate", true);
+        rulePrincipalControl.put("placeholder", text("systemPrincipal"));
+        JSONObject rulePrincipal = field("executionPrincipalId", "executionPrincipalId", rulePrincipalControl,
                 optional(nullableType("string")), false, text("executionPrincipalHelp"), false);
 
+        JSONObject agentPrincipalControl = PanelFormFields.select(subjectOptions(subjects));
+        agentPrincipalControl.put("allowCreate", true);
+        JSONObject agentPrincipal = field("executionPrincipalId", "executionPrincipalId", agentPrincipalControl,
+                nonemptyText(), true, text("executionPrincipalHelp"), false);
+
         JSONArray rule = JSONArray.of(textField("metricViewId", "metricViewId"),
-                textField("metricRevision", "metricRevision"), textField("principalField", "principalField"), principal);
+                textField("metricRevision", "metricRevision"), textField("principalField", "principalField"), rulePrincipal);
         for (String name : POLICY_OBJECT_FIELDS)
             rule.add(field(name, PanelFormFields.code("json"), jsonObjectSchema("#/additionalProperties")));
-        JSONArray agent = JSONArray.of(principal, textField("agentId", "agentId"),
+        JSONArray agent = JSONArray.of(agentPrincipal, textField("agentId", "agentId"),
                 field("instruction", multiline(3), optional(nullableType("string"))));
         JSONObject mode = field("mode", "policyMode", choices("policy", POLICY_MODES),
                 enumSchema(POLICY_MODES), false, null, false);

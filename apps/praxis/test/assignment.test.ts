@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   AssignmentError,
-  RoleDirectoryLoader,
   assertEligible,
+  buildRoleDirectory,
   candidatesForRole,
+  directoryFromStepCandidates,
   parseAssignee,
   reportCandidates,
+  reportStepCandidates,
   requiresReassignAuthority,
   resolveAssignment,
   type RoleDirectory,
@@ -280,41 +282,76 @@ describe("requiresReassignAuthority", () => {
   });
 });
 
-describe("RoleDirectoryLoader", () => {
+describe("live directory and step candidates", () => {
   const subjects: DomainSubject[] = enterpriseDirectory().subjects;
   const grants: GrantRow[] = [
     { roleId: "r-leader", roleCode: "DEPT_LEADER" },
-    // A second grant on the same code must add to the set, not replace it.
     { roleId: "r-leader-alt", roleCode: "dept_leader" },
     { roleId: null, roleCode: "BROKEN" },
   ];
 
-  it("merges grants into one role-code map and reuses it within the ttl", async () => {
-    let subjectCalls = 0;
-    const loader = new RoleDirectoryLoader(
+  it("merges grants into one live role-code map without caching", () => {
+    const built = buildRoleDirectory(subjects, grants, "admin");
+    expect(built.roleIdsByCode.get("DEPT_LEADER")).toEqual(new Set(["r-leader", "r-leader-alt"]));
+    expect(built.roleIdsByCode.has("BROKEN")).toBe(false);
+    expect(built.singleSubject).toBe("admin");
+  });
+
+  it("distinguishes an empty role from a degraded directory on step candidates", () => {
+    const emptyRole = directoryFromStepCandidates(
       {
-        async subjects() {
-          subjectCalls += 1;
-          return subjects;
-        },
-        async grants() {
-          return grants;
-        },
+        workflowId: "wf-1",
+        version: 1,
+        stepNo: 2,
+        roleCode: "FINANCE",
+        degraded: false,
+        candidates: [],
       },
       "admin",
-      60_000,
     );
+    expect(
+      assertEligible(
+        { stepRef: "s2", assignee: "role:FINANCE", assignedTo: null },
+        "rnd1",
+        { requester: "rnd1", directory: emptyRole },
+      ),
+    ).toMatchObject({ ok: false, mode: "directory" });
 
-    const first = await loader.load();
-    expect(first.roleIdsByCode.get("DEPT_LEADER")).toEqual(new Set(["r-leader", "r-leader-alt"]));
-    expect(first.roleIdsByCode.has("BROKEN")).toBe(false);
-    expect(first.singleSubject).toBe("admin");
+    const degraded = directoryFromStepCandidates(
+      {
+        workflowId: "wf-1",
+        version: 1,
+        stepNo: 2,
+        roleCode: "FINANCE",
+        degraded: true,
+        candidates: [],
+      },
+      "admin",
+    );
+    expect(
+      assertEligible(
+        { stepRef: "s2", assignee: "role:FINANCE", assignedTo: null },
+        "admin",
+        { requester: "admin", directory: degraded },
+      ),
+    ).toMatchObject({ ok: true, mode: "single-subject" });
 
-    await loader.load();
-    expect(subjectCalls).toBe(1);
-
-    loader.invalidate();
-    await loader.load();
-    expect(subjectCalls).toBe(2);
+    const report = reportStepCandidates(
+      {
+        workflowId: "wf-1",
+        version: 1,
+        stepNo: 2,
+        roleCode: "DEPT_LEADER",
+        degraded: false,
+        candidates: [{ id: "u2", loginCode: "dept_leader1", displayName: "部门领导" }],
+      },
+      null,
+    );
+    expect(report).toEqual({
+      roleCode: "DEPT_LEADER",
+      candidates: [{ principal: "dept_leader1", displayName: "部门领导" }],
+      degraded: false,
+      fallback: null,
+    });
   });
 });

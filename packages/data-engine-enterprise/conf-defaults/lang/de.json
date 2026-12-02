@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Praxis-Systemidentität"
+    "value": "Aktueller Aufrufer (nur Regel)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "Die Regel wird mit den Berechtigungen dieser Identität ausgeführt. Ohne Angabe gilt die Praxis-Systemidentität."
+    "value": "Die Regel wird mit den Berechtigungen dieses Mitglieds ausgeführt. Für Agenten-Zuweisung erforderlich; bei Regel-Schritten leer lassen, um den aktuellen Aufrufer zu verwenden."
   },
   {
     "key": "panels.workflow.automaticReserved",

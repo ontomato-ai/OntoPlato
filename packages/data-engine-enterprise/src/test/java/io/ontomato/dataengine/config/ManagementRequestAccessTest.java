@@ -233,7 +233,10 @@ class ManagementRequestAccessTest {
         when(metrics.generate(any())).thenReturn(new WorkflowMetricGenerator.Generated(List.of(), List.of()));
         var workflowService = new WorkflowServiceImpl(workflows, mock(ActionDao.class), workflowGrants,
                 mock(AdminService.class), metrics, TransactionOperations.withoutTransaction(),
-                new CapabilityDefinitions(authorization, identity));
+                new CapabilityDefinitions(authorization, identity),
+                mock(io.ontomato.dataengine.service.SubjectDirectory.class),
+                mock(io.ontomato.dataengine.service.identity.AgentExecutionIdentity.class),
+                mock(io.ontomato.dataengine.service.identity.UserCredentials.class));
         var workflowController = new WorkflowController();
         ReflectionTestUtils.setField(workflowController, "platformAccess", platformAccess);
         ReflectionTestUtils.setField(workflowController, "workflowService", workflowService);

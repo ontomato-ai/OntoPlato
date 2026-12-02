@@ -4,200 +4,116 @@ import type {
   CapabilityDescription,
   DomainSubject,
   GrantRow,
+  PlatformCredential,
   RuleActorContext,
+  RunRecord,
   StepActorPolicy,
+  StepCandidate,
+  StepCandidatesResult,
+  VerifiedCaller,
+  WorkflowActionDefinition,
   WorkflowDefinition,
   WorkflowStepExecution,
-  WorkflowActionDefinition,
-  RunRecord,
 } from "./types.js";
+
+/** Upstream platform HTTP error whose status (e.g. 401/403/404) should be preserved by Praxis. */
+export class PlatformHttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PlatformHttpError";
+  }
+}
+
+export function credentialHeaders(credential: PlatformCredential): Record<string, string> {
+  return credential.kind === "apiKey"
+    ? { "x-api-key": credential.value }
+    : { tk: credential.value };
+}
 
 /**
  * The only coupling between Ontopraxis and Ontomato.
  *
- * Reads go through the platform's semantic API (workflow definitions, action metadata),
- * writes go through /action/execute. Ontopraxis never opens a business-database connection.
+ * Reads go through the platform's semantic API (workflow definitions, step candidates, action
+ * metadata), writes go through /action/execute. Ontopraxis never opens a business-database
+ * connection, never stores platform user passwords, and never logs in with account credentials.
  */
 export class OntomatoProvider {
-  private readonly tokens = new Map<string, string>();
-  private readonly credentials: Record<string, { loginCode: string; password: string }>;
-  private publicKeyPem: string | null = null;
-
   constructor(
     private readonly config: Config,
     private readonly domain: DomainConfig,
-  ) {
-    this.credentials = parseCredentials(domain.principalCredentials);
-  }
+  ) {}
 
   private get base(): string {
     return this.config.ONTOMATO_BASE_URL.replace(/\/+$/, "");
   }
 
-  private async getPublicKey(): Promise<string> {
-    if (this.config.ONTOMATO_AUTH_PUBLIC_KEY) {
-      return toPublicKeyPem(this.config.ONTOMATO_AUTH_PUBLIC_KEY);
-    }
-    if (this.publicKeyPem) return this.publicKeyPem;
-    const response = await fetch(`${this.base}/api/auth/publicKey`);
-    const body = (await response.json()) as {
-      success?: boolean;
-      message?: string;
-      data?: { publicKey?: string };
-    };
-    const rawKey = typeof body.data?.publicKey === "string" ? body.data.publicKey.trim() : "";
-    if (!response.ok || body.success !== true || !rawKey) {
-      throw new Error(
-        `Ontomato public key fetch failed (${response.status}): ${body.message ?? "missing publicKey"}`,
-      );
-    }
-    this.publicKeyPem = toPublicKeyPem(rawKey);
-    return this.publicKeyPem;
-  }
-
-  private encrypt(plain: string, keyPem: string): string {
-    return crypto
-      .publicEncrypt(
-        { key: keyPem, padding: crypto.constants.RSA_PKCS1_PADDING },
-        Buffer.from(plain, "utf8"),
-      )
-      .toString("base64");
-  }
-
-  private async login(as?: string): Promise<string> {
-    const principal = as ?? this.config.ONTOPRAXIS_SYSTEM_PRINCIPAL;
-    const cached = this.tokens.get(principal);
-    if (cached) return cached;
-
-    // Reads run as the service account itself. Step executors do not: a step must carry its
-    // own credential, otherwise "以谁的身份执行" silently collapses into the service account.
-    const isService = as === undefined || principal === this.config.ONTOPRAXIS_SYSTEM_PRINCIPAL;
-    const own = this.credentials[principal];
-    if (!isService && !own && this.domain.executorFallback === "deny") {
-      throw new Error(
-        `No credential configured for principal ${principal}; set ONTOMATO_PRINCIPAL_CREDENTIALS ` +
-          `or opt into ONTOMATO_EXECUTOR_FALLBACK=service`,
-      );
-    }
-    const loginCode = own?.loginCode ?? this.domain.loginCode;
-    const password = own?.password ?? this.domain.password;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const publicKeyPem = await this.getPublicKey();
-      const response = await fetch(`${this.base}/api/auth/doLogin`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          loginCode: this.encrypt(loginCode, publicKeyPem),
-          password: this.encrypt(password, publicKeyPem),
-          domainId: this.domain.domainId,
-        }),
-      });
-      const body = (await response.json()) as {
-        success?: boolean;
-        message?: string;
-        data?: { tk?: string; requiresDomainSelection?: boolean } | string;
-      };
-      if (
-        body.success === false &&
-        body.data === "AUTH_KEY_EXPIRED" &&
-        attempt === 0 &&
-        !this.config.ONTOMATO_AUTH_PUBLIC_KEY
-      ) {
-        this.publicKeyPem = null;
-        continue;
-      }
-      const token = typeof body.data === "object" && body.data !== null ? body.data.tk : undefined;
-      if (!response.ok || body.success !== true || !token) {
-        throw new Error(
-          `Ontomato login failed for ${principal} (${response.status}): ${body.message ?? "no token"}`,
-        );
-      }
-      this.tokens.set(principal, token);
-      return token;
-    }
-    throw new Error(`Ontomato login failed for ${principal} after refreshing public key`);
-  }
-
-  /** The principal a call runs as: the explicit one, else the deployment's service account. */
-  private principalOf(as?: string): string {
-    return as ?? this.config.ONTOPRAXIS_SYSTEM_PRINCIPAL;
-  }
-
-  /**
-   * Resolve the subject that evaluates a rule or Agent policy.
-   *
-   * <p>A configured principal may be a login code or a platform user id. The credential map is keyed
-   * by login code, so a user id is resolved through the domain directory first.</p>
-   */
-  private async policyExecutionPrincipal(policy: StepActorPolicy): Promise<string | undefined> {
-    const configured = policy.executionPrincipalId?.trim();
-    if (!configured) return undefined;
-    if (configured === this.config.ONTOPRAXIS_SYSTEM_PRINCIPAL || this.credentials[configured]) {
-      return configured;
-    }
-    const subject = (await this.subjects()).find(
-      (candidate) =>
-        candidate.id === configured ||
-        candidate.loginCode.toLowerCase() === configured.toLowerCase(),
-    );
-    if (!subject) {
-      throw new Error(`Policy execution principal ${configured} is not a domain subject`);
-    }
-    return subject.loginCode;
-  }
-
-  /**
-   * Drop a cached token.
-   *
-   * <p>A token is cached for the life of the process, but the platform can restart under it — its sessions die while
-   * this map still holds the old value, and every later call answers 401. Keeping the cache without this invalidation
-   * turns one platform restart into a permanent outage.</p>
-   */
-  private invalidate(principal: string): void {
-    this.tokens.delete(principal);
-  }
-
-  private async post(path: string, body: unknown, as?: string): Promise<unknown> {
-    const principal = this.principalOf(as);
-    const send = async (token: string) =>
-      fetch(`${this.base}/api/data-query${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", tk: token, "Accept-Language": "zh-CN" },
-        body: JSON.stringify(body ?? {}),
-      });
-    let response = await send(await this.login(as));
-    if (response.status === 401) {
-      // The cached token is gone: log in again, once. A second 401 is a real refusal, not a stale session.
-      this.invalidate(principal);
-      response = await send(await this.login(as));
-    }
+  private async post(
+    path: string,
+    body: unknown,
+    credential: PlatformCredential,
+  ): Promise<unknown> {
+    const response = await fetch(`${this.base}/api/data-query${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...credentialHeaders(credential),
+        "Accept-Language": "zh-CN",
+      },
+      body: JSON.stringify(body ?? {}),
+    });
     const text = await response.text();
     let parsed: { success?: boolean; message?: string; data?: unknown };
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error(`${path} returned ${response.status}: ${text.slice(0, 300)}`);
+      throw new PlatformHttpError(
+        response.status,
+        `${path} returned ${response.status}: ${text.slice(0, 300)}`,
+      );
     }
     if (!response.ok || parsed.success === false) {
-      throw new Error(`${path} failed (${response.status}): ${parsed.message ?? text.slice(0, 300)}`);
+      const status = !response.ok ? response.status : 400;
+      throw new PlatformHttpError(
+        status,
+        `${path} failed (${response.status}): ${parsed.message ?? text.slice(0, 300)}`,
+      );
     }
     return parsed.data !== undefined ? parsed.data : parsed;
   }
 
-  async describe(ref: string, workflow?: WorkflowDefinition): Promise<CapabilityDescription> {
+  async describe(
+    ref: string,
+    workflow?: WorkflowDefinition,
+    credential?: PlatformCredential,
+  ): Promise<CapabilityDescription> {
     const actionId = this.actionId(ref);
-    const action = workflow
-      ? workflow.executionActions?.[actionId]
-      : (await this.post("/action/queryById", { id: actionId, purpose: "execute" })) as WorkflowActionDefinition | null;
+    let action: WorkflowActionDefinition | null | undefined = workflow?.executionActions?.[actionId];
+    if (!action) {
+      if (!credential) {
+        throw new Error(`Platform credential is required to describe action ${actionId}`);
+      }
+      action = (await this.post(
+        "/action/queryById",
+        { id: actionId, purpose: "execute" },
+        credential,
+      )) as WorkflowActionDefinition | null;
+    }
     if (!action) throw new Error(`Action not found: ${actionId}`);
     return {
       ref,
-      approvalMode: action.approvalMode === "auto" || action.approvalMode === "twoKeys" || action.approvalMode === "human"
-        ? action.approvalMode
-        : this.config.ONTOMATO_ACTION_DEFAULT_APPROVAL,
+      approvalMode:
+        action.approvalMode === "auto" ||
+        action.approvalMode === "twoKeys" ||
+        action.approvalMode === "human"
+          ? action.approvalMode
+          : this.config.ONTOMATO_ACTION_DEFAULT_APPROVAL,
       deterministic: true,
       compiledHash: action.codeHash,
-      parameterNames: action.function?.parameters?.map(parameter => parameter.name)
+      parameterNames: action.function?.parameters
+        ?.map((parameter) => parameter.name)
         .filter((name): name is string => typeof name === "string"),
     };
   }
@@ -211,13 +127,11 @@ export class OntomatoProvider {
   /**
    * Who can act in this domain, with their effective roles.
    *
-   * This is the platform's governance data, not a business query: it is read through the workflow
-   * API as the service account, since resolving a candidate set is not itself an act. The
-   * open-source edition answers with an empty list by design, and that answer is what makes the
-   * single-subject branch of assignment reachable.
+   * Runs strictly under the caller's own credential so management directory permissions
+   * (`MEMBERS_READ`) are enforced by data-engine without bypass.
    */
-  async subjects(): Promise<DomainSubject[]> {
-    const data = (await this.post("/workflow/subjects", {})) as
+  async subjects(credential: PlatformCredential): Promise<DomainSubject[]> {
+    const data = (await this.post("/workflow/subjects", {}, credential)) as
       | Array<Partial<DomainSubject>>
       | null;
     if (!Array.isArray(data)) return [];
@@ -232,14 +146,12 @@ export class OntomatoProvider {
   }
 
   /**
-   * The published grants of this domain.
-   *
-   * Only the role-id-to-role-code mapping is used: a workflow step names a role by code, while a
-   * subject carries role ids, and something has to translate between the two vocabularies. Grants
-   * are the only published place that mapping exists.
+   * The published grants of this domain, read strictly under the caller's own credential.
    */
-  async grants(): Promise<GrantRow[]> {
-    const data = (await this.post("/workflow/grants", {})) as Array<Partial<GrantRow>> | null;
+  async grants(credential: PlatformCredential): Promise<GrantRow[]> {
+    const data = (await this.post("/workflow/grants", {}, credential)) as
+      | Array<Partial<GrantRow>>
+      | null;
     if (!Array.isArray(data)) return [];
     return data.map((item) => ({
       roleId: item.roleId == null ? null : String(item.roleId),
@@ -253,65 +165,154 @@ export class OntomatoProvider {
   }
 
   /**
-   * May `from` assign work to `to`?
+   * Live eligible candidates for one step of an active workflow revision visible to the caller.
    *
-   * <p>The rule lives in the platform's organization model, so the execution plane asks instead of re-deriving it: a
-   * copy here would disagree with the platform the first time a department is moved.</p>
+   * Sends only workflow coordinates; data-engine reads the step role from its own frozen active
+   * definition and returns minimal candidate identities without exposing full directory or grants.
    */
-  async canAssign(from: string, to: string): Promise<{ allowed: boolean; reason: string | null }> {
-    const data = (await this.post("/workflow/can-assign", { from, to })) as
+  async stepCandidates(
+    workflowId: string,
+    version: number,
+    stepNo: number,
+    credential: PlatformCredential,
+  ): Promise<StepCandidatesResult> {
+    const data = (await this.post(
+      "/workflow/candidates",
+      { workflowId, version, stepNo },
+      credential,
+    )) as {
+      workflowId?: string;
+      version?: number;
+      stepNo?: number;
+      roleCode?: string | null;
+      degraded?: boolean;
+      candidates?: Array<Partial<StepCandidate>>;
+    } | null;
+    const rawCandidates = Array.isArray(data?.candidates) ? data.candidates : [];
+    return {
+      workflowId: String(data?.workflowId ?? workflowId),
+      version: Number(data?.version ?? version),
+      stepNo: Number(data?.stepNo ?? stepNo),
+      roleCode: data?.roleCode == null ? null : String(data.roleCode),
+      degraded: data?.degraded === true,
+      candidates: rawCandidates
+        .filter((item) => typeof item?.loginCode === "string" || typeof item?.id === "string")
+        .map((item) => ({
+          id: String(item.id ?? item.loginCode ?? ""),
+          loginCode: String(item.loginCode ?? item.id ?? ""),
+          displayName: String(item.displayName ?? item.loginCode ?? item.id ?? ""),
+        })),
+    };
+  }
+
+  /**
+   * May the authenticated caller assign work to `to`?
+   *
+   * Data-engine always evaluates `from` from the caller's own verified credential.
+   */
+  async canAssign(
+    to: string,
+    credential: PlatformCredential,
+  ): Promise<{ allowed: boolean; reason: string | null }> {
+    const data = (await this.post("/workflow/can-assign", { to }, credential)) as
       | { allowed?: boolean; reason?: string | null }
       | null;
     return { allowed: data?.allowed === true, reason: data?.reason ?? null };
   }
 
   /**
-   * Whether this subject may override an existing pin.
+   * May the authenticated caller override an existing pin?
    *
-   * Ordinary role membership is not enough. The explicit administrator path is a management role
-   * in the platform's own access model, read here rather than copied into Praxis configuration.
+   * Data-engine evaluates live management-role membership for the caller's own credential without
+   * exposing the domain role directory.
    */
-  async canReassign(principal: string): Promise<{ allowed: boolean; reason: string | null }> {
-    let subjects: Awaited<ReturnType<OntomatoProvider["subjects"]>>;
-    let roles: Array<{ roleId?: string; managementRole?: boolean }> | null;
+  async canReassign(
+    credential: PlatformCredential,
+  ): Promise<{ allowed: boolean; reason: string | null }> {
     try {
-      [subjects, roles] = await Promise.all([
-        this.subjects(),
-        this.post("/workflow/platform-access", {}) as Promise<
-          Array<{ roleId?: string; managementRole?: boolean }> | null
-        >,
-      ]);
+      const data = (await this.post("/workflow/can-reassign", {}, credential)) as
+        | { allowed?: boolean; reason?: string | null }
+        | null;
+      return { allowed: data?.allowed === true, reason: data?.reason ?? null };
     } catch {
       return { allowed: false, reason: "Reassignment authority could not be verified" };
     }
-    const subject = subjects.find(
-      (candidate) => candidate.id === principal || candidate.loginCode === principal,
-    );
-    if (!subject) return { allowed: false, reason: "The assigner is not a domain subject" };
-    const roleIds = new Set(subject.roleIds);
-    const management = (roles ?? []).some(
-      (role) => role.managementRole === true && role.roleId != null && roleIds.has(role.roleId),
-    );
-    return management
-      ? { allowed: true, reason: null }
-      : { allowed: false, reason: "The assigner does not hold a management role" };
+  }
+
+  /**
+   * Fetch the background API key for a workflow step that declares an explicit execution principal.
+   *
+   * Calls data-engine's internal endpoint with workflow coordinates only; the returned key is used
+   * only for this single policy resolution and is never persisted or cached.
+   */
+  async stepCredential(
+    workflowId: string,
+    version: number,
+    stepNo: number,
+  ): Promise<PlatformCredential> {
+    const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
+    const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
+    if (!internalBase || !adminToken) {
+      throw new Error(
+        "DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required to resolve a step execution principal",
+      );
+    }
+    const response = await fetch(`${internalBase}/internal/praxis/step-credential`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-ontopraxis-admin-token": adminToken,
+      },
+      body: JSON.stringify({
+        domainId: this.domain.domainId,
+        workflowId,
+        version,
+        stepNo,
+      }),
+    });
+    const text = await response.text();
+    let body: { apiKey?: string; error?: { message?: string }; message?: string };
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new PlatformHttpError(
+        response.status,
+        `step-credential returned ${response.status}: ${text.slice(0, 300)}`,
+      );
+    }
+    if (!response.ok || !body.apiKey) {
+      throw new PlatformHttpError(
+        response.status,
+        body.error?.message ?? body.message ?? `step-credential failed (${response.status})`,
+      );
+    }
+    return { kind: "apiKey", value: body.apiKey };
   }
 
   /**
    * Evaluate a deterministic MetricView rule and return a concrete eligible actor.
    *
-   * The MetricView chooses a value; this method still resolves that value against the step's
-   * published candidate set, so a stale or malformed rule cannot assign an ineligible subject.
+   * Uses the declared step execution principal's background API key when configured; otherwise
+   * uses the current request caller's credential. Always validates the proposed actor against live
+   * step candidates.
    */
   async resolveRuleActor(
     policy: StepActorPolicy,
-    assignee: string | null,
     context: RuleActorContext,
+    callerCredential?: PlatformCredential,
   ): Promise<{ principal: string; reason: string }> {
     if (policy.mode !== "rule" || !policy.metricViewId || !policy.metricRevision) {
       throw new Error("Rule actorPolicy is incomplete");
     }
-    const parameters = await this.ruleParameters(policy, context);
+    const credential = policy.executionPrincipalId?.trim()
+      ? await this.stepCredential(context.workflowId, context.version, context.stepNo)
+      : callerCredential;
+    if (!credential) {
+      throw new Error(
+        "A caller credential or step executionPrincipalId is required to evaluate rule actorPolicy",
+      );
+    }
+    const parameters = await this.ruleParameters(policy, context, credential);
     const body: Record<string, unknown> = {
       id: policy.metricViewId,
       revision: policy.metricRevision,
@@ -319,11 +320,10 @@ export class OntomatoProvider {
     if (Object.keys(parameters).length > 0) {
       body.parameters = parameters;
     }
-    const executionPrincipal = await this.policyExecutionPrincipal(policy);
     const output = (await this.post(
       "/ontology/query/metrics/execute",
       body,
-      executionPrincipal,
+      credential,
     )) as {
       rows?: Array<Record<string, unknown>>;
     } | null;
@@ -333,8 +333,19 @@ export class OntomatoProvider {
       throw new Error(`Rule MetricView returned no ${field}`);
     }
     const proposed = policy.valueMap?.[String(rawProposed)] ?? String(rawProposed);
-    const candidates = await this.actorCandidates(assignee);
-    const match = candidates.find(
+    const candidateResult = await this.stepCandidates(
+      context.workflowId,
+      context.version,
+      context.stepNo,
+      credential,
+    );
+    if (candidateResult.degraded) {
+      return {
+        principal: proposed,
+        reason: `MetricView ${policy.metricViewId} selected ${proposed}`,
+      };
+    }
+    const match = candidateResult.candidates.find(
       (candidate) =>
         candidate.id === proposed ||
         candidate.loginCode.toLowerCase() === proposed.toLowerCase(),
@@ -353,6 +364,7 @@ export class OntomatoProvider {
   private async ruleParameters(
     policy: StepActorPolicy,
     context: RuleActorContext,
+    credential: PlatformCredential,
   ): Promise<Record<string, unknown>> {
     const parameters = { ...(policy.parameters ?? {}) };
     const bindings = policy.parameterBindings ?? {};
@@ -378,7 +390,7 @@ export class OntomatoProvider {
       business = await this.readBusinessObject(
         context.businessRef,
         [...businessFields],
-        await this.policyExecutionPrincipal(policy),
+        credential,
       );
     }
 
@@ -425,7 +437,7 @@ export class OntomatoProvider {
   private async readBusinessObject(
     ref: { className: string; targetId: string },
     fields: string[],
-    as?: string,
+    credential: PlatformCredential,
   ): Promise<Record<string, unknown>> {
     const selected = [...new Set(["id", ...fields])];
     const dsl = {
@@ -467,7 +479,7 @@ export class OntomatoProvider {
     const rows = (await this.post(
       "/ontology/query/execute-dsl",
       { dsl },
-      as,
+      credential,
     )) as Array<Record<string, unknown>> | null;
     if (!Array.isArray(rows) || rows.length === 0) {
       throw new Error(`Rule target not found: ${ref.className}/${ref.targetId}`);
@@ -484,32 +496,6 @@ export class OntomatoProvider {
     return envelope;
   }
 
-  async actorCandidates(assignee: string | null): Promise<DomainSubject[]> {
-    const subjects = await this.subjects();
-    if (!assignee || assignee === "role:any") return subjects;
-    if (assignee.startsWith("principal:")) {
-      const expected = assignee.slice("principal:".length);
-      return subjects.filter(
-        (subject) =>
-          subject.id === expected ||
-          subject.loginCode.toLowerCase() === expected.toLowerCase(),
-      );
-    }
-    if (!assignee.startsWith("role:")) {
-      return subjects.filter(
-        (subject) =>
-          subject.id === assignee || subject.loginCode.toLowerCase() === assignee.toLowerCase(),
-      );
-    }
-    const roleCode = assignee.slice("role:".length).toUpperCase();
-    const roleIds = new Set(
-      (await this.grants())
-        .filter((grant) => grant.roleCode?.toUpperCase() === roleCode && grant.roleId)
-        .map((grant) => String(grant.roleId)),
-    );
-    return subjects.filter((subject) => subject.roleIds.some((id) => roleIds.has(id)));
-  }
-
   async resolveAgentActor(
     policy: StepActorPolicy,
     context: {
@@ -518,16 +504,16 @@ export class OntomatoProvider {
       stepRef: string;
       requester: string;
       roleCode: string | null;
-      candidates: DomainSubject[];
+      candidates: StepCandidate[];
       businessRef?: { className: string; targetId: string } | null;
     },
+    credential: PlatformCredential,
   ): Promise<{ principal: string; reason: string; evidence: unknown[] }> {
     if (policy.mode !== "agent" || !policy.agentId) {
       throw new Error("Agent actorPolicy is incomplete");
     }
-    const token = await this.login(await this.policyExecutionPrincipal(policy));
     const headers = {
-      tk: token,
+      ...credentialHeaders(credential),
       "content-type": "application/json",
       "accept-language": "zh-CN",
     };
@@ -575,8 +561,7 @@ export class OntomatoProvider {
       delivery?: { runId?: string };
       snapshot?: { run?: { id?: string } };
     }>(runResponse, "start assignment Agent run");
-    const runId =
-      runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
+    const runId = runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
     if (!runId) throw new Error("Assignment Agent run id is missing");
 
     const deadline = Date.now() + 90_000;
@@ -618,10 +603,14 @@ export class OntomatoProvider {
     try {
       body = JSON.parse(text) as T & { error?: { message?: string }; message?: string };
     } catch {
-      throw new Error(`${operation} returned ${response.status}: ${text.slice(0, 300)}`);
+      throw new PlatformHttpError(
+        response.status,
+        `${operation} returned ${response.status}: ${text.slice(0, 300)}`,
+      );
     }
     if (!response.ok) {
-      throw new Error(
+      throw new PlatformHttpError(
+        response.status,
         body.error?.message ?? body.message ?? `${operation} failed (${response.status})`,
       );
     }
@@ -629,38 +618,34 @@ export class OntomatoProvider {
   }
 
   /**
-   * Resolve a caller's identity from the token it presents.
+   * Resolve a caller's identity and verified credential kind from presented credential candidates.
    *
-   * <p>This is the whole of route one: the execution plane does not keep its own account table, it asks the platform
-   * who holds the token. A token that the platform no longer accepts answers nothing, which is the point — revocation is
-   * the platform's, not a copy here.</p>
+   * <p>Verified live on every request without caching so revoked tokens or API keys stop working
+   * immediately. Accepts interactive login tokens (`tk`) and API keys (`x-api-key`), and ensures
+   * the credential belongs to this workflow domain.</p>
    */
-  async whoami(token: string): Promise<{ id: string; loginCode: string } | null> {
-    if (!token) return null;
-    // Two credential kinds reach this: an interactive token (a person acting now) and an internal API key (a service
-    // acting for a person, e.g. the trigger engine). Both are the platform's, so both are verified by it rather than
-    // trusted here; the second is only tried after the first refuses.
-    const credentials: Array<{
-      path: string;
-      headers: Record<string, string>;
-      body: string;
-    }> = [
-      {
-        path: "/api/auth/verify",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tk: token }),
-      },
-      {
-        path: "/api/auth/verifyByApiKey",
-        headers: { "content-type": "application/json", "x-api-key": token },
-        body: "{}",
-      },
-    ];
-    for (const credential of credentials) {
-      const response = await fetch(`${this.base}${credential.path}`, {
+  async whoami(
+    presented: PlatformCredential | PlatformCredential[],
+  ): Promise<VerifiedCaller | null> {
+    const candidates = Array.isArray(presented) ? presented : [presented];
+    for (const candidate of candidates) {
+      if (!candidate?.value) continue;
+      const request: { path: string; headers: Record<string, string>; body: string } =
+        candidate.kind === "token"
+          ? {
+              path: "/api/auth/verify",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ tk: candidate.value }),
+            }
+          : {
+              path: "/api/auth/verifyByApiKey",
+              headers: { "content-type": "application/json", "x-api-key": candidate.value },
+              body: "{}",
+            };
+      const response = await fetch(`${this.base}${request.path}`, {
         method: "POST",
-        headers: credential.headers,
-        body: credential.body,
+        headers: request.headers,
+        body: request.body,
       });
       if (!response.ok) continue;
       const body = (await response.json()) as {
@@ -675,29 +660,46 @@ export class OntomatoProvider {
         owner !== undefined &&
         String(owner) === this.domain.domainId
       ) {
-        return { id: String(body.data.id ?? ""), loginCode: String(body.data.loginCode) };
+        return {
+          id: String(body.data.id ?? ""),
+          loginCode: String(body.data.loginCode),
+          credential: candidate,
+        };
       }
     }
     return null;
   }
 
-  async workflow(id: string): Promise<WorkflowDefinition> {
-    const workflow = (await this.post("/workflow/query", { id, status: "ACTIVE", purpose: "execution" })) as WorkflowDefinition | null;
+  async workflow(id: string, credential: PlatformCredential): Promise<WorkflowDefinition> {
+    const workflow = (await this.post(
+      "/workflow/query",
+      { id, status: "ACTIVE", purpose: "execution" },
+      credential,
+    )) as WorkflowDefinition | null;
     if (!workflow) throw new Error(`Active version not found for workflow: ${id}`);
     return workflow;
   }
 
   /** The existing assertion covers the exact request and the frozen instance and step. */
   private caseHeaders(
-    actionId: string, parameters: string, execution: WorkflowStepExecution, target: RunRecord["actsOn"][number] | null,
+    actionId: string,
+    parameters: string,
+    execution: WorkflowStepExecution,
+    target: RunRecord["actsOn"][number] | null,
   ): Record<string, string> {
     const key = this.config.ONTOMATO_CASE_SIGNING_KEY;
     if (!key) throw new Error("ONTOMATO_CASE_SIGNING_KEY is required to execute a workflow step");
-    const targetBinding = Buffer.from(JSON.stringify([
-      target?.targetClass ?? null,
-      target?.targetId ?? null,
-    ])).toString("base64url");
-    const proof = [execution.runId, execution.workflowId, execution.version, execution.stepNo, Date.now() + 60_000, targetBinding].join(":");
+    const targetBinding = Buffer.from(
+      JSON.stringify([target?.targetClass ?? null, target?.targetId ?? null]),
+    ).toString("base64url");
+    const proof = [
+      execution.runId,
+      execution.workflowId,
+      execution.version,
+      execution.stepNo,
+      Date.now() + 60_000,
+      targetBinding,
+    ].join(":");
     const payload = [proof, this.domain.domainId, execution.actor, actionId, parameters].join("\n");
     const signature = crypto.createHmac("sha256", key).update(payload).digest("base64url");
     return {
@@ -711,13 +713,19 @@ export class OntomatoProvider {
     input: Record<string, unknown>,
     as: string,
     execution?: WorkflowStepExecution,
-    executionToken?: string,
+    credential?: PlatformCredential,
   ): Promise<unknown> {
+    if (!credential) {
+      throw new Error(`No platform credential available for principal ${as}`);
+    }
     const id = this.actionId(ref);
-    const workflow = execution ? await this.workflow(execution.workflowId) : undefined;
-    if (execution && workflow?.version !== execution.version)
+    const workflow = execution
+      ? await this.workflow(execution.workflowId, credential)
+      : undefined;
+    if (execution && workflow?.version !== execution.version) {
       throw new Error("The workflow run version is no longer active");
-    const described = await this.describe(ref, workflow);
+    }
+    const described = await this.describe(ref, workflow, credential);
     const accepted = described.parameterNames ? new Set(described.parameterNames) : null;
     const actionInput = accepted
       ? Object.fromEntries(Object.entries(input ?? {}).filter(([name]) => accepted.has(name)))
@@ -726,45 +734,45 @@ export class OntomatoProvider {
     let target: RunRecord["actsOn"][number] | null = null;
     if (execution && contract) {
       const supplied = actionInput[contract.keyParameter];
-      const matches = execution.targets.filter(candidate => candidate.targetClass === contract.className
-        && (supplied === undefined || supplied === candidate.targetId));
-      if (matches.length !== 1) throw new Error("The action target does not match the workflow instance");
+      const matches = execution.targets.filter(
+        (candidate) =>
+          candidate.targetClass === contract.className &&
+          (supplied === undefined || supplied === candidate.targetId),
+      );
+      if (matches.length !== 1) {
+        throw new Error("The action target does not match the workflow instance");
+      }
       target = matches[0]!;
       actionInput[contract.keyParameter] = target.targetId;
     }
     const parameters = JSON.stringify(actionInput);
-    const principal = this.principalOf(as);
-    // A fresh FormData per attempt: a body cannot be sent twice.
-    const send = async (token: string) => {
-      const form = new FormData();
-      form.append("id", id);
-      form.append("param", parameters);
-      return fetch(`${this.base}/api/data-query/action/execute`, {
-        method: "POST",
-        headers: {
-          tk: token,
-          "Accept-Language": "zh-CN",
-          ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
-        },
-        body: form,
-      });
-    };
-    // A caller-supplied token is the platform's current user: never replace it with the service account.
-    let response = await send(executionToken ?? (await this.login(as)));
-    if (response.status === 401 && !executionToken) {
-      // The platform restarted under a cached token; a real refusal would still be 401 after this second attempt.
-      this.invalidate(principal);
-      response = await send(await this.login(as));
-    }
+    const form = new FormData();
+    form.append("id", id);
+    form.append("param", parameters);
+    const response = await fetch(`${this.base}/api/data-query/action/execute`, {
+      method: "POST",
+      headers: {
+        ...credentialHeaders(credential),
+        "Accept-Language": "zh-CN",
+        ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
+      },
+      body: form,
+    });
     const text = await response.text();
     let body: { success?: boolean; message?: string; data?: { result?: unknown; error?: string } };
     try {
       body = JSON.parse(text);
     } catch {
-      throw new Error(`action/execute returned ${response.status}: ${text.slice(0, 300)}`);
+      throw new PlatformHttpError(
+        response.status,
+        `action/execute returned ${response.status}: ${text.slice(0, 300)}`,
+      );
     }
     if (!response.ok || body.success !== true) {
-      throw new Error(body.message ?? `action/execute failed (${response.status})`);
+      throw new PlatformHttpError(
+        !response.ok ? response.status : 400,
+        body.message ?? `action/execute failed (${response.status})`,
+      );
     }
     if (body.data?.error) throw new Error(body.data.error);
     const result = body.data?.result;
@@ -807,34 +815,4 @@ function parseAssignmentProposal(text: string): Record<string, unknown> {
     throw new Error("Assignment Agent proposal must be a JSON object");
   }
   return parsed as Record<string, unknown>;
-}
-
-function toPublicKeyPem(key: string): string {
-  const trimmed = key.trim();
-  return trimmed.includes("BEGIN PUBLIC KEY")
-    ? trimmed
-    : `-----BEGIN PUBLIC KEY-----\n${trimmed}\n-----END PUBLIC KEY-----`;
-}
-
-/** Credentials are a JSON object keyed by principal; a missing map means no per-step identity. */
-function parseCredentials(raw: string | undefined): Record<string, { loginCode: string; password: string }> {
-  if (!raw) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("ONTOMATO_PRINCIPAL_CREDENTIALS must be a JSON object");
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("ONTOMATO_PRINCIPAL_CREDENTIALS must be a JSON object");
-  }
-  const result: Record<string, { loginCode: string; password: string }> = {};
-  for (const [principal, value] of Object.entries(parsed as Record<string, unknown>)) {
-    const entry = value as { loginCode?: unknown; password?: unknown };
-    if (typeof entry?.loginCode !== "string" || typeof entry?.password !== "string") {
-      throw new Error(`ONTOMATO_PRINCIPAL_CREDENTIALS.${principal} needs loginCode and password`);
-    }
-    result[principal] = { loginCode: entry.loginCode, password: entry.password };
-  }
-  return result;
 }
