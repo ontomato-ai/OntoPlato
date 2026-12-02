@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { findBrandDeclarations } from "@ontomato/design-tokens";
 
 const repository = fileURLToPath(new URL("../../../../", import.meta.url));
-const BRAND_SOURCE = "packages/brand-enterprise/src";
+const BRAND_SOURCES = ["packages/brand-enterprise/src/", "packages/design-tokens/src/"];
 
 /**
  * Tracked sources only: local build output (for example a development data-engine's static files) is not source, and
@@ -15,7 +15,7 @@ const BRAND_SOURCE = "packages/brand-enterprise/src";
 function sources(directory: string) {
   const paths = execFileSync("git", ["ls-files", "-z", "--", directory], { cwd: repository, encoding: "utf8" })
     .split("\0")
-    .filter((path) => /\.(css|vue|ts)$/.test(path) && !path.startsWith(`${BRAND_SOURCE}/`) && !path.includes("/__tests__/") && !path.includes("/conf-defaults/"));
+    .filter((path) => /\.(css|vue|ts)$/.test(path) && !BRAND_SOURCES.some((prefix) => path.startsWith(prefix)) && !path.includes("/__tests__/") && !path.includes("/conf-defaults/"));
   return Object.fromEntries(paths.filter((path) => existsSync(join(repository, path)))
     .map((path) => [path, readFileSync(join(repository, path), "utf8")]));
 }
