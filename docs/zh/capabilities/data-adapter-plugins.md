@@ -2,6 +2,8 @@
 
 需要接入 OntoPlato 尚未内置的数据源，或在产品之外独立维护、分发自定义数据适配器时，读本页。
 
+官方外部数据适配器（达梦 `dm`、IBM DB2 `db2`、Oracle `oracle`）及其构建脚本托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
+
 ## 目录怎么放
 
 后端（`datarag`）启动时从工作目录下的 `adapters/`（对应部署目录的 `backend_data/adapters/`，容器内挂载为 `/deploy/adapters/`）扫描外部适配器插件；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 覆盖目录路径。

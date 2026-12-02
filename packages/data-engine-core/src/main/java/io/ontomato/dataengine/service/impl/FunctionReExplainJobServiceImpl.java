@@ -31,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,6 +55,8 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
     }
   }
   private final Set<UUID> activeJobs = ConcurrentHashMap.newKeySet();
+  private final ConcurrentHashMap<UUID, String> activeJobDomains = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<UUID, Future<?>> activeFutures = new ConcurrentHashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
   public FunctionReExplainJobServiceImpl(OntologyAgentStore store, SessionRegistryService sessions,
@@ -145,6 +148,7 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
     }
     var running = AgentJson.copy(initial);
     activeJobs.add(id);
+    activeJobDomains.put(id, job.domain());
     try {
       store.transaction(() -> {
         store.update("""
@@ -155,16 +159,33 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
         return null;
       });
       try {
-        worker.execute(() -> run(job, running, selected, lang));
+        activeFutures.put(id, worker.submit(() -> run(job, running, selected, lang)));
       } catch (RejectedExecutionException unavailable) {
         finish(job, initial, "interrupted");
         throw unavailable;
       }
     } catch (RuntimeException unavailable) {
       activeJobs.remove(id);
+      activeJobDomains.remove(id);
+      activeFutures.remove(id);
       throw unavailable;
     }
     return initial;
+  }
+
+  @Override
+  public void cancelDomain(String domainId) {
+    if (domainId == null || domainId.isBlank()) return;
+    store.update("""
+        UPDATE function_reexplain_jobs SET state=state || ?::jsonb, updated_at=now()
+        WHERE domain_id=? AND state->>'status' IN ('queued','running')
+        """, AgentJson.json(interrupted()), domainId);
+    for (var entry : activeJobDomains.entrySet()) {
+      if (domainId.equals(entry.getValue())) {
+        Future<?> future = activeFutures.get(entry.getKey());
+        if (future != null) future.cancel(true);
+      }
+    }
   }
 
   private void run(Job job, JSONObject state, List<Function> selected, String lang) {
@@ -190,6 +211,8 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
       finish(job, state, "failed");
     } finally {
       activeJobs.remove(job.id());
+      activeJobDomains.remove(job.id());
+      activeFutures.remove(job.id());
     }
   }
 

@@ -706,3 +706,163 @@ it("rejects fill_form and page_action without prior observation and auto-injects
     view.abort();
   }
 });
+
+it("strips internal binding tokens from compact receipts while keeping formRevisions un-advanced on drift until observe_display", async () => {
+  const view = new AbortController();
+  const binding = { viewId: "77777777-7777-4777-8777-777777777777" };
+  const driftRunId = "88888888-8888-4888-8888-888888888888";
+  const receivedFrames: PresentationFrame["target"][] = [];
+  let step = 0;
+
+  const pageMeta = (rev: string) => ({
+    kind: "page" as const,
+    url: "/ontology/metric-views/new",
+    label: "Metric View",
+    selection: [],
+    pageInstanceId: "page-rev-1",
+    panelInstanceId: "panel-rev-1",
+    memberInstances: { detail: "m-1" },
+    entryInstances: { "form.save": "form-rev-1" },
+    formRevisions: { form: rev },
+  });
+
+  const connectionId = openPresentationView("workbench", owner, binding.viewId, (frame) => {
+    if (frame.type !== "presentation") return;
+    receivedFrames.push(frame.target);
+    step += 1;
+    const observedAt = new Date().toISOString();
+    if (frame.target.kind === "observe") {
+      const rev = step === 1 ? "form-rev-1:1" : "form-rev-1:3";
+      receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+        connectionId,
+        toolCallId: frame.toolCallId,
+        result: {
+          status: "observed",
+          reason: "current_display",
+          current: {
+            known: true,
+            observedAt,
+            placement: "side",
+            target: {
+              ...pageMeta(rev),
+              forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, values: { name: "Latest" } }],
+            },
+            load: { status: "ready" },
+          },
+        },
+      });
+      return;
+    }
+    if (frame.target.kind === "fill_form") {
+      receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+        connectionId,
+        toolCallId: frame.toolCallId,
+        result: {
+          status: "filled",
+          reason: "form_updated",
+          member: "form",
+          filledFields: ["/description"],
+          reobserveRequired: true,
+          drift: {
+            reason: "form_modified_externally",
+            forms: ["form"],
+            message: "Form 'form' was modified externally. Call observe_display.",
+          },
+          current: {
+            known: true,
+            observedAt,
+            placement: "side",
+            target: {
+              ...pageMeta("form-rev-1:3"),
+              forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, dirtyFields: ["/description"] }],
+            },
+            load: { status: "ready" },
+          },
+        },
+      });
+      return;
+    }
+    receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+      connectionId,
+      toolCallId: frame.toolCallId,
+      result: {
+        status: "not_executed",
+        reason: "stale",
+        operation: "form.save",
+        reobserveRequired: true,
+        drift: {
+          reason: "form_modified_externally",
+          forms: ["form"],
+          message: "Form 'form' was modified externally. Call observe_display.",
+        },
+        current: {
+          known: true,
+          observedAt,
+          placement: "side",
+          target: {
+            ...pageMeta("form-rev-1:3"),
+            forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, valuesOmitted: true }],
+          },
+          load: { status: "ready" },
+        },
+      },
+    });
+  }, view.signal);
+
+  const service = {
+    ownRun: vi.fn(async () => {}),
+    resolve: vi.fn(async () => ({ artifact: null })),
+  } as unknown as Parameters<typeof requestPresentation>[0];
+
+  try {
+    // 1. Initial observe_display keeps full shape (pageInstanceId + values) and strips only internal formRevisions.
+    const observed1 = await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "obs-1", input: { mode: "observe" } },
+      new AbortController().signal,
+    );
+    expect(observed1.current.known && observed1.current.target?.kind === "page").toBe(true);
+    if (observed1.current.known && observed1.current.target?.kind === "page") {
+      expect(observed1.current.target.pageInstanceId).toBe("page-rev-1");
+      expect("formRevisions" in observed1.current.target).toBe(false);
+    }
+
+    // 2. fill_form receives expectedFormRevisions={"form":"form-rev-1:1"}, returns reobserveRequired:true, and strips internal tokens.
+    const filled = await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "fill-1", input: { mode: "fill_form", member: "form", values: { "/description": "Hi" } } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[1]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:1" } });
+    expect(filled).toMatchObject({ status: "filled", reobserveRequired: true });
+    if (filled.current.known && filled.current.target?.kind === "page") {
+      expect("pageInstanceId" in filled.current.target).toBe(false);
+      expect("formRevisions" in filled.current.target).toBe(false);
+      expect("formInstanceId" in (filled.current.target.forms?.[0] ?? {})).toBe(false);
+    }
+
+    // 3. Subsequent page_action WITHOUT observe_display STILL receives pre-drift expectedFormRevisions="form-rev-1:1".
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "save-1", input: { mode: "page_action", operation: "form.save" } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[2]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:1" } });
+
+    // 4. Calling observe_display realigns formRevisions to :3, so the next call receives :3.
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "obs-2", input: { mode: "observe" } },
+      new AbortController().signal,
+    );
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "save-2", input: { mode: "page_action", operation: "form.save" } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[4]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:3" } });
+  } finally {
+    view.abort();
+    releasePresentationRun("workbench", owner, driftRunId);
+  }
+});

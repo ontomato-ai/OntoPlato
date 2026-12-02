@@ -72,7 +72,7 @@ class PermissionAttributeImportTest {
 
     UserSvcImpl service(SysUserPermissionAttrDao attrs) {
         return new UserSvcImpl(users.proxy(SysUserDao.class), null, attrs, null, memberships, membershipDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
     }
 
     UserSvcImpl service() {

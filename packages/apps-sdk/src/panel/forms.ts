@@ -1,6 +1,6 @@
 import { shallowReactive, type Ref } from "vue";
 import { confirmDanger } from "@ontomato/platform-shell";
-import type { ExpectedPageTarget, FormFieldRejection, FormFillOutcome, PageActionOutcome } from "@ontomato/contracts/agent-presentation";
+import type { ExpectedPageTarget, FormFieldRejection, FormFillOutcome, PageActionOutcome, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PageFormSnapshot } from "@ontomato/contracts/page-context";
 import type { PanelFormTarget, PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
@@ -69,12 +69,14 @@ export type PanelFormAdapterFillResult =
       readonly filledFields: readonly string[];
       readonly write?: PageActionOutcome;
       readonly rejectedFields?: readonly FormFieldRejection[];
+      readonly drift?: PageDrift;
     }
   | {
       readonly ok: false;
       readonly reason: "form_not_ready" | "blocked_unsaved" | "all_fields_rejected" | "stale";
       readonly rejectedFields?: readonly FormFieldRejection[];
       readonly message?: string;
+      readonly drift?: PageDrift;
     };
 
 export interface FormFillOptions {
@@ -169,6 +171,8 @@ export interface PanelFormAdapter {
   editingTarget(): PanelFormTarget | null;
   /** Live snapshot of this form's current target, dirty state and values for page visibility; null while still loading. */
   snapshot?(): Omit<PageFormSnapshot, "member" | "memberPath"> | null;
+  /** Monotonic component-local edit generation counter for external drift detection (never stores form values). */
+  revision?(): number;
   readonly draft?: PanelFormAdapterDraft<unknown>;
 }
 
@@ -440,8 +444,8 @@ export class PanelFormAdapters {
     const result = await adapter.fill(values, options);
     const member = baseFormSlot(slot);
     return result.ok
-      ? { ok: true, member, filledFields: result.filledFields, ...(result.write ? { write: result.write } : {}), ...(result.rejectedFields?.length ? { rejectedFields: result.rejectedFields } : {}) }
-      : { ok: false, reason: result.reason, member, ...(result.rejectedFields?.length ? { rejectedFields: result.rejectedFields } : {}), ...(result.message ? { message: result.message } : {}) };
+      ? { ok: true, member, filledFields: result.filledFields, ...(result.write ? { write: result.write } : {}), ...(result.rejectedFields?.length ? { rejectedFields: result.rejectedFields } : {}), ...(result.drift ? { drift: result.drift } : {}) }
+      : { ok: false, reason: result.reason, member, ...(result.rejectedFields?.length ? { rejectedFields: result.rejectedFields } : {}), ...(result.message ? { message: result.message } : {}), ...(result.drift ? { drift: result.drift } : {}) };
   }
 
   /**
@@ -621,6 +625,21 @@ export class PanelFormAdapters {
         if (v !== undefined) cleanValues[k] = v;
       }
       result.push({ member: baseFormSlot(slot), ...snap, values: cleanValues });
+    }
+    return result;
+  }
+
+  /** Revision tokens (`"<formInstanceId>:<editGeneration>"`) for mounted forms keyed by base member slot. */
+  revisions(): Readonly<Record<string, string>> {
+    const result: Record<string, string> = {};
+    for (const slot of this.#orderedSlots(this.#bySlot.keys())) {
+      const adapter = this.#bySlot.get(slot)!;
+      const snap = adapter.snapshot ? adapter.snapshot() : null;
+      if (!snap && !adapter.handle?.values) continue;
+      const rev = adapter.revision?.();
+      const formInstanceId = snap?.formInstanceId ?? "";
+      if (rev === undefined && !formInstanceId) continue;
+      result[baseFormSlot(slot)] = `${formInstanceId}:${rev ?? 0}`;
     }
     return result;
   }

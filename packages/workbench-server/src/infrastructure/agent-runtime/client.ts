@@ -233,6 +233,9 @@ export class RuntimeClient {
   async deleteSession(id: string) {
     await this.request(`/v1/sessions/${encodeURIComponent(id)}`, "DELETE");
   }
+  async deleteDomain(domainId: string) {
+    await this.request(`/v1/domains/${encodeURIComponent(domainId)}`, "DELETE");
+  }
   async channelStream(path: string, signal: AbortSignal) {
     const response = await fetch(environment.agentRuntime().url.replace(/\/$/, "") + path, { headers: this.headers(), signal });
     if (!response.ok) {

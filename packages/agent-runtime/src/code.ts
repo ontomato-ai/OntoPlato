@@ -75,7 +75,7 @@ export async function workspaceFiles(
 export class CodeExecutor {
   private active = new Map<
     string,
-    { controller: AbortController; done: Promise<void> }
+    { scope: Scope; controller: AbortController; done: Promise<void> }
   >();
   constructor(
     private store: RuntimeStore,
@@ -172,7 +172,7 @@ export class CodeExecutor {
     });
     if (!accepted.replayed) {
       const controller = new AbortController();
-      const active = { controller, done: Promise.resolve() };
+      const active = { scope, controller, done: Promise.resolve() };
       this.active.set(scopeKey(scope, id), active);
       updateServiceLogContext(logContext);
       active.done = withServiceLogContext(logContext, () => this.execute(
@@ -397,6 +397,19 @@ export class CodeExecutor {
     const active = this.active.get(scopeKey(scope, id));
     active?.controller.abort();
     await active?.done;
+  }
+  /** Abort and await every in-flight code execution belonging to a domain across all hosts. */
+  async cancelDomain(domainId: string) {
+    const targets = [...this.active.values()].filter((entry) => entry.scope.domainId === domainId);
+    for (const entry of targets) entry.controller.abort();
+    await Promise.allSettled(targets.map((entry) => entry.done));
+  }
+  async removeDomainDirectories(hostIds: readonly string[], domainId: string) {
+    for (const hostId of hostIds) {
+      const scopeHash = digest({ hostId, domainId });
+      await removeWorkerFiles(path.join(this.root, scopeHash));
+      await removeWorkerFiles(path.join(this.root, "libraries", scopeHash));
+    }
   }
   async close() {
     for (const value of this.active.values()) value.controller.abort();

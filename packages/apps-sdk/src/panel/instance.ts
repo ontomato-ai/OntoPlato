@@ -203,6 +203,7 @@ export type PanelMountedActionHandler = (request: {
   readonly input?: Readonly<Record<string, RuntimeJsonValue>>;
   readonly expectedEntryInstanceId?: string;
   readonly expectedTarget?: ExpectedPageTarget;
+  readonly expectedFormRevisions?: Readonly<Record<string, string>>;
   readonly expectedCheckedKeys?: readonly string[];
   readonly agentContext?: PanelAgentActionContext;
 }) => Promise<PanelMountedActionResult>;
@@ -356,6 +357,7 @@ export interface NestedPublisher {
   allDirtyForms?(): readonly AffectedDirtyForm[];
   memberInstances?(): Readonly<Record<string, string>>;
   entryInstances?(): Readonly<Record<string, string>>;
+  formRevisions?(): Readonly<Record<string, string>>;
   checkedKeys?(): Readonly<Record<string, readonly string[]>>;
   isLoading?(): boolean;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
@@ -556,6 +558,8 @@ export interface PanelInstance {
   memberInstances(): Readonly<Record<string, string>>;
   /** Instance IDs of currently mounted action/form/list entries keyed by full operation ID (or `row:<opId>`). */
   entryInstances(): Readonly<Record<string, string>>;
+  /** Revision tokens (`"<formInstanceId>:<editGeneration>"`) of mounted forms keyed by dotted form locator key. */
+  formRevisions(): Readonly<Record<string, string>>;
   /** Current checked row keys (`<className>:<primaryKey>`) per object-list state field (including nested panels). */
   checkedKeys(): Readonly<Record<string, readonly string[]>>;
   /** Posts a conversation confirmation question for a destructive local UI action (e.g. discarding dirty form edits). */
@@ -1035,7 +1039,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     const matches = candidates.filter(entry => !entry.matches || entry.matches(request));
     const actionInput = {
       rowKey: request.rowKey, input: request.input, expectedEntryInstanceId: request.expectedEntryInstanceId,
-      expectedTarget: request.expectedTarget, expectedCheckedKeys: request.expectedCheckedKeys,
+      expectedTarget: request.expectedTarget, expectedFormRevisions: request.expectedFormRevisions,
+      expectedCheckedKeys: request.expectedCheckedKeys,
     };
     if (matches.length === 1) {
       const entry = matches[0]!;
@@ -1584,6 +1589,15 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     }
     return result;
   }
+  function formRevisions(): Readonly<Record<string, string>> {
+    const result: Record<string, string> = { ...forms.revisions() };
+    for (const [member, publisher] of publishers.entries()) {
+      for (const [subKey, rev] of Object.entries(publisher.value.formRevisions?.() ?? {})) {
+        result[`${member}.${subKey}`] = rev;
+      }
+    }
+    return result;
+  }
   function checkedKeys(): Readonly<Record<string, readonly string[]>> {
     const result: Record<string, readonly string[]> = {};
     for (const [name, { type }] of Object.entries(manifest.state)) {
@@ -1746,6 +1760,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     publicState,
     memberInstances,
     entryInstances,
+    formRevisions,
     checkedKeys,
     ...(options.operations.requestLocalConfirmation
       ? { requestLocalConfirmation: (input: PanelLocalConfirmationRequest) => options.operations.requestLocalConfirmation!(input) }

@@ -284,6 +284,14 @@ export class SessionEngines {
     await removeWorkerFiles(sessionSandboxDirectory(this.root, scope, id));
   }
 
+  async releaseDomain(domainId: string) {
+    const entries = [...this.live.values()].filter((entry) => entry.scope.domainId === domainId);
+    const outcomes = await Promise.allSettled(entries.map(({ scope, id }) => this.release(scope, id)));
+    for (const result of outcomes) {
+      if (result.status === "rejected") this.onCloseError(result.reason);
+    }
+  }
+
   async close() {
     const outcomes = await Promise.allSettled([...this.live.values()].map(({ scope, id }) => this.release(scope, id)));
     for (const result of outcomes) {

@@ -2,6 +2,8 @@
 
 Read this page when connecting OntoPlato to a data source that is not built in, or when maintaining and distributing custom data adapters outside the product.
 
+Official external data adapters (Dameng `dm`, IBM DB2 `db2`, and Oracle `oracle`) and their build script are maintained in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins).
+
 ## Directory layout
 
 On startup, the data engine (`datarag`) scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` inside the container). Override the directory path with the `ONTOMATO_ADAPTER_PLUGINS_DIR` environment variable if needed.
