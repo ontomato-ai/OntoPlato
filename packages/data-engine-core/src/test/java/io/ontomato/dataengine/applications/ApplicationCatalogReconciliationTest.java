@@ -12,8 +12,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.sun.net.httpserver.HttpServer;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.ontomato.dataengine.service.IdentityService;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
@@ -48,18 +48,18 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         EntryAuthorizationFixture.entries((actor, key) -> !deniedEntries.contains(actor.userId() + ":" + key));
     private MockMvc http;
     private ApplicationAccess access;
-    private IdentityService identity;
-    private IdentityPrincipalDirectory grants;
+    private SaTokenIdentityService identity;
+    private MemberPrincipalDirectory grants;
     private PanelResources panels;
 
     @BeforeEach void setup() {
         new ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         new io.ontomato.dataengine.service.PlatformEvents(jdbc).initialize();
         access = mock(ApplicationAccess.class);
-        identity = mock(IdentityService.class);
+        identity = mock(SaTokenIdentityService.class);
         when(identity.workbenchSubjectId(any())).thenAnswer(call ->
             call.getArgument(0, io.ontomato.dataengine.core.bean.User.class).getId());
-        grants = mock(IdentityPrincipalDirectory.class);
+        grants = mock(MemberPrincipalDirectory.class);
 
 
         panels = mock(PanelResources.class);

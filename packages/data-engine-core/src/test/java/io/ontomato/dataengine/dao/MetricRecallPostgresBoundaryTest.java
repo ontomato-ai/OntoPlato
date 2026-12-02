@@ -23,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class MetricRecallPostgresBoundaryTest extends PostgresTestDatabase {
   private MetricViewDao views(float[] question) {
     MetricViewDao views = wire(new MetricViewDao());
-    ReflectionTestUtils.setField(views, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
     var embedding = mock(EmbeddingService.class);
     when(embedding.embedding(anyString(), eq("d1"))).thenReturn(question);
     ReflectionTestUtils.setField(views, "embeddingService", embedding);

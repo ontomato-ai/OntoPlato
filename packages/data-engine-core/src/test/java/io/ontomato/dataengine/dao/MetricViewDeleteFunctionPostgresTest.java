@@ -43,7 +43,7 @@ class MetricViewDeleteFunctionPostgresTest extends PostgresTestDatabase {
         FunctionDao.ensureSchema(jdbc);
         new MetricViewSchema(jdbc).initialize();
         ActionDao actionDao = wire(new ActionDao());
-        ReflectionTestUtils.setField(actionDao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
         actionDao.initIndex();
         String triggersSql = new ClassPathResource("triggers.sql").getContentAsString(StandardCharsets.UTF_8);
         for (String statement : triggersSql.split(";")) {
@@ -51,7 +51,7 @@ class MetricViewDeleteFunctionPostgresTest extends PostgresTestDatabase {
         }
 
         MetricViewDao metricViewDao = wire(new MetricViewDao());
-        ReflectionTestUtils.setField(metricViewDao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
         var embedding = mock(EmbeddingService.class);
         when(embedding.embedding(anyString(), eq(DOMAIN))).thenReturn(new float[] { 1, 0 });
         ReflectionTestUtils.setField(metricViewDao, "embeddingService", embedding);

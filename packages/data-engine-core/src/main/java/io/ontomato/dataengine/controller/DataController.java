@@ -17,7 +17,7 @@ import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.DataService;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -37,7 +37,7 @@ public class DataController {
 
 	
 	@Autowired
-    private IdentityService identityService;
+    private SaTokenIdentityService identityService;
 	
 	@Autowired
     private DataService dataService;

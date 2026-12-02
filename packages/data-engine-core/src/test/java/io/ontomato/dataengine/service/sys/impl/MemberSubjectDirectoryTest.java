@@ -1,0 +1,55 @@
+package io.ontomato.dataengine.service.sys.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
+
+import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
+import io.ontomato.dataengine.dao.sys.SysDomainMembership;
+import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
+import io.ontomato.dataengine.dao.sys.SysUser;
+import io.ontomato.dataengine.dao.sys.SysUserDao;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.MemberIdentity;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.Subject;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class MemberSubjectDirectoryTest {
+    @Test
+    void memberIdentitiesReuseTheLegacyDomainMembershipWithoutLoadingRoles() {
+        var memberships = mock(SysDomainMembershipDao.class);
+        var accounts = mock(SysUserDao.class);
+        var permissions = mock(UserPermissionSvc.class);
+        var directory = new MemberSubjectDirectory(memberships, accounts, permissions);
+        var condition = CSysDomainMembership.builder().domainIdEqual("domain").build();
+        var member = SysDomainMembership.builder().userId("alice").domainId("domain").build();
+        var deleted = SysDomainMembership.builder().userId("deleted").domainId("domain").build();
+        var ids = Set.of("alice", "deleted");
+        var alice = new SysUser();
+        alice.setId("alice");
+        alice.setLoginCode("alice-login");
+        when(memberships.queryList(condition)).thenReturn(List.of(member, member, deleted));
+        when(accounts.getByIds(ids)).thenReturn(List.of(alice));
+
+        assertEquals(List.of(new MemberIdentity("alice", "alice-login", "alice-login")),
+                directory.memberIdentitiesInDomain("domain"));
+        verify(memberships).queryList(condition);
+        verify(accounts).getByIds(ids);
+        var selected = Set.of("alice", "outside");
+        var selectedFilter = CSysDomainMembership.builder().domainIdEqual("domain").userIds(selected).build();
+        when(memberships.queryList(selectedFilter)).thenReturn(List.of(member));
+        when(accounts.getByIds(Set.of("alice"))).thenReturn(List.of(alice));
+        assertEquals(List.of(new MemberIdentity("alice", "alice-login", "alice-login")),
+                directory.memberIdentitiesInDomain("domain", selected));
+        verify(memberships).queryList(selectedFilter);
+        verify(accounts).getByIds(Set.of("alice"));
+        verifyNoInteractions(permissions);
+        when(permissions.getEffectiveRoleIds("alice", "domain")).thenReturn(Set.of("reviewer"));
+
+        assertEquals(List.of(new Subject("alice", "alice-login", "alice-login", Set.of("reviewer"))),
+                directory.subjectsInDomain("domain"));
+        verify(permissions).getEffectiveRoleIds("alice", "domain");
+        verifyNoMoreInteractions(permissions);
+    }
+}

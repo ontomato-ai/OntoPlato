@@ -34,12 +34,12 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.AssignmentAuthority;
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.LangService;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
@@ -98,16 +98,16 @@ public class WorkflowController {
     private WorkflowDao workflowDao;
 
     @Autowired
-    private CapabilityGrantQuery grants;
+    private MemberCapabilityGrantQuery grants;
 
     @Autowired
-    private PlatformAccessQuery platformAccess;
+    private MemberPlatformAccessQuery platformAccess;
 
     @Autowired
-    private SubjectDirectory subjects;
+    private MemberSubjectDirectory subjects;
 
     @Autowired
-    private AssignmentAuthority assignmentAuthority;
+    private MemberAssignmentAuthority assignmentAuthority;
 
     /**
      * May the signed-in caller assign work to another member?
@@ -213,17 +213,17 @@ public class WorkflowController {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow step not found"));
 
             String roleCode = step.getRoleCode();
-            List<SubjectDirectory.Subject> domainSubjects = subjects.subjectsInDomain(domainId);
+            List<MemberSubjectDirectory.Subject> domainSubjects = subjects.subjectsInDomain(domainId);
             boolean degraded = domainSubjects.isEmpty();
             JSONArray candidates = new JSONArray();
             if (!degraded && roleCode != null && !roleCode.isBlank()) {
                 Set<String> matchingRoleIds = platformAccess.rolesInDomain(domainId).stream()
                         .filter(role -> role.roleCode() != null
                                 && role.roleCode().trim().equalsIgnoreCase(roleCode.trim()))
-                        .map(PlatformAccessQuery.RoleAccess::roleId)
+                        .map(MemberPlatformAccessQuery.RoleAccess::roleId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-                for (SubjectDirectory.Subject subject : domainSubjects) {
+                for (MemberSubjectDirectory.Subject subject : domainSubjects) {
                     if (subject.roleIds().stream().anyMatch(matchingRoleIds::contains)) {
                         candidates.add(JSONObject.of(
                                 "id", subject.id(),
@@ -262,7 +262,7 @@ public class WorkflowController {
     /** A subject id from either its id or its login code; null when this domain publishes no such subject. */
     private String subjectId(String domainId, String name) {
         if (name == null || name.isBlank()) return null;
-        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
             if (name.equals(subject.id()) || name.equalsIgnoreCase(subject.loginCode())) return subject.id();
         }
         return null;
@@ -370,7 +370,7 @@ public class WorkflowController {
 
     private JSONArray subjectRows(String domain, boolean includeRoles) {
         JSONArray data = new JSONArray();
-        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
             var item = JSONObject.of("id", subject.id(), "loginCode", subject.loginCode(), "displayName", subject.displayName());
             if (includeRoles) item.put("roleIds", JSONArray.of(subject.roleIds().toArray()));
             data.add(item);
@@ -451,7 +451,7 @@ public class WorkflowController {
         try {
             User user = SystemUtils.getCurUser();
             JSONArray data = new JSONArray();
-            for (PlatformAccessQuery.RoleAccess role : platformAccess.rolesInDomain(user.getDomainId())) {
+            for (MemberPlatformAccessQuery.RoleAccess role : platformAccess.rolesInDomain(user.getDomainId())) {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
@@ -742,7 +742,7 @@ public class WorkflowController {
         });
     }
 
-    private JSONArray panelGrantRows(SubjectContext subject, Predicate<CapabilityGrantQuery.Grant> includes, String tone) {
+    private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
         var catalogue = actionNames(subject);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
@@ -776,7 +776,7 @@ public class WorkflowController {
         return workflowSteps(workflow).stream().filter(step -> Boolean.TRUE.equals(step.getCaseScoped())).toList();
     }
 
-    static String panelGrantRole(CapabilityGrantQuery.Grant grant) {
+    static String panelGrantRole(MemberCapabilityGrantQuery.Grant grant) {
         return orElse(grant.roleCode(), orElse(grant.roleId(), "-"));
     }
 
@@ -819,7 +819,7 @@ public class WorkflowController {
 
     private JSONArray grantRows(String domain) {
         JSONArray data = new JSONArray();
-        for (CapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
+        for (MemberCapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
             JSONObject item = new JSONObject();
             item.put("roleId", grant.roleId());
             item.put("roleCode", grant.roleCode());

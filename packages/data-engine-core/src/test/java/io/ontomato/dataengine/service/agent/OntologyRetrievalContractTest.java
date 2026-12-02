@@ -1,5 +1,9 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -9,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alibaba.fastjson2.*;
 import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.controller.*;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -43,7 +47,7 @@ class OntologyRetrievalContractTest {
   OntologyQueryService ontology;
   QueryOutputService outputs;
   UserDataPermission permission, executorPermission;
-  IdentityService identity;
+  SaTokenIdentityService identity;
   MockMvc http;
   HttpServer server;
   AgentRuntimeClient runtime;
@@ -172,7 +176,7 @@ class OntologyRetrievalContractTest {
             "http://127.0.0.1:" + server.getAddress().getPort(),
             "fixture-host",
             "http://ontology.fixture");
-    identity = mock(IdentityService.class);
+    identity = mock(SaTokenIdentityService.class);
     var user = new QueryAccessService.GrantUser(owner.userId(), owner.domainId());
     when(identity.getCurrentCredentialExpiresAt()).thenReturn(null);
     when(identity.getCurrentUser()).thenReturn(user);
@@ -181,7 +185,7 @@ class OntologyRetrievalContractTest {
     fields.getVisibleFields().addAll(List.of("value", "count"));
     permission.addFieldPermission(fields);
     when(identity.getCurrentUserDataPermission()).thenReturn(permission);
-    var lookup = mock(DataPermissionLookup.class);
+    var lookup = mock(UserPermissionSvc.class);
     when(lookup.getDataPermission(executor.getId(), owner.domainId())).thenAnswer(call -> executorPermission);
     var queries = new QueryAccessService(identity, lookup, grants);
     authorization = new OntologyAgentAccess(queries, identity, grants, store);
@@ -886,7 +890,7 @@ class OntologyRetrievalContractTest {
         "data", JSONArray.of(JSONObject.of("answer", JSONArray.of(JSONObject.of("value", 9))))));
     var ontology = new OntologyQueryService(admin, engine, null, null);
     org.springframework.test.util.ReflectionTestUtils.setField(ontology, "grants", grants);
-    org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class))));
+    org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class))));
     var preparation = JSONObject.of("title", "Sales", "question", "Sales?", "recipe", JSONObject.of("kind", "files",
         "files", JSONArray.of(JSONObject.of("path", "query.json", "content", query.toJSONString())),
         "parameters", new JSONObject(), "columnLabels", JSONObject.of("value", "Value")),
@@ -915,9 +919,9 @@ class OntologyRetrievalContractTest {
     var visible = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("/sales");
     visible.getVisibleFields().add("value");
     executorPermission.addFieldPermission(visible);
-    var lookup = mock(DataPermissionLookup.class);
+    var lookup = mock(UserPermissionSvc.class);
     when(lookup.getDataPermission(executor.getId(), owner.domainId())).thenReturn(executorPermission);
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     when(identity.getCurrentUser()).thenReturn(executor);
     when(identity.getCurrentUserDataPermission()).thenReturn(executorPermission);
     var queries = new QueryAccessService(identity, lookup, grants);
@@ -956,7 +960,7 @@ class OntologyRetrievalContractTest {
       return Map.of("data", List.of(Map.of("answer", rows)));
     });
     org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, engine, null,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class))));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class))));
 
     var vContext = new OntologyAgentAccess.Context(executorOwner,
         new QueryAccessService.Access(executor, executorPermission, null, null, null, List.of("/sales")),

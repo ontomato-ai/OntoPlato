@@ -8,11 +8,11 @@ import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import java.util.List;
@@ -33,9 +33,9 @@ class OntologyPolicyObjectReads {
             Kind.READ_FUNCTION, Kind.WRITE_FUNCTION, Kind.WORKFLOW, Kind.TRIGGER);
     private static final Set<Kind> SHARED_KINDS = Set.of(Kind.PANEL, Kind.AGENT);
 
-    private final AuthorizationStore store;
+    private final JdbcAuthorizationStore store;
 
-    OntologyPolicyObjectReads(AuthorizationStore store) {
+    OntologyPolicyObjectReads(JdbcAuthorizationStore store) {
         this.store = store;
     }
 
@@ -50,7 +50,7 @@ class OntologyPolicyObjectReads {
     record PolicyFacts(List<Name> names, List<AuthorizationPolicyGovernanceController.PolicyCreateKind> createKinds) {}
 
     @Bean
-    WorkbenchPanelRead ontologyObjectGrantPolicies(PermissionPolicyDirectory policies, ManagementRequestAccess management) {
+    WorkbenchPanelRead ontologyObjectGrantPolicies(MemberPermissionPolicyDirectory policies, ManagementRequestAccess management) {
         return new WorkbenchPanelRead(ONTOLOGY, "objectGrantPolicies", (subject, parameters) -> {
             var scope = Scope.parse(parameters);
             management.require(subject, AuthorizationPolicies.READ);

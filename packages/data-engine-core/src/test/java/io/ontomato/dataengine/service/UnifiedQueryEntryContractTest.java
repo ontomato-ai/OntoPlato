@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -106,7 +108,7 @@ class UnifiedQueryEntryContractTest {
     });
     http = MockMvcBuilders.standaloneSetup(new OntologyQueryController(authorization, ontology, null, null))
         .setControllerAdvice(new OntologyQueryErrors())
-        .addFilters(new QueryGrantFilter(grants, mock(AgentExecutionAccess.class), mock(IdentityService.class)))
+        .addFilters(new QueryGrantFilter(grants, mock(AgentExecutionAccess.class), mock(SaTokenIdentityService.class)))
         .build();
   }
 

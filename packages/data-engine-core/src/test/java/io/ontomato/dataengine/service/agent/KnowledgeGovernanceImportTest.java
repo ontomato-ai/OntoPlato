@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -7,10 +10,10 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONArray;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -30,7 +33,7 @@ class KnowledgeGovernanceImportTest {
   private final OntologyAgentStore store = mock(OntologyAgentStore.class);
   private final KnowledgeService knowledge = mock(KnowledgeService.class);
   private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-  private final AuthorizationStore policies = mock(AuthorizationStore.class);
+  private final JdbcAuthorizationStore policies = mock(JdbcAuthorizationStore.class);
   private final AgentExecutionAccess executions = mock(AgentExecutionAccess.class);
   private final ScheduleIdentity identities = mock(ScheduleIdentity.class);
   private KnowledgeGovernanceService service;
@@ -40,7 +43,7 @@ class KnowledgeGovernanceImportTest {
     when(definitions.resource(anyString())).thenCallRealMethod();
     var operations = new ManagementOperations(List.of(new KnowledgeGovernanceService.Operations()));
     var authorization = new AuthorizationService(subjects, policies, operations,
-        mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+        mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
     service = new KnowledgeGovernanceService(store, mock(AgentRuntimeClient.class), mock(GovernanceRuntimeClient.class),
         definitions, mock(QueryGrantService.class), knowledge, new PendingKnowledgeService(knowledge, store), mock(AdminService.class), executions,
         identities, mock(LangService.class), authorization);

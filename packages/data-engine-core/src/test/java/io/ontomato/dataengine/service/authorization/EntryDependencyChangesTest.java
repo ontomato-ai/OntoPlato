@@ -18,7 +18,7 @@ class EntryDependencyChangesTest {
     @Test
     void dependencyPublicationsStillUseTheExistingCursorAndDoNotReplay() {
         var applications = mock(ApplicationCatalog.class);
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         var jdbc = mock(JdbcTemplate.class);
         var transactions = mock(TransactionTemplate.class);
         doAnswer(invocation -> {

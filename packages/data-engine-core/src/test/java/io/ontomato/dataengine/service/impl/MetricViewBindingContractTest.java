@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -24,7 +27,7 @@ import io.ontomato.dataengine.dao.*;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.MetricViewService.DomainConfigBinding;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 import java.util.*;
@@ -60,7 +63,7 @@ class MetricViewBindingContractTest {
   void setup() throws Exception {
     when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
     ReflectionTestUtils.setField(service, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "user-1"));
-    ReflectionTestUtils.setField(service, "firstPublication", mock(io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.class));
+    ReflectionTestUtils.setField(service, "firstPublication", mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class));
     ReflectionTestUtils.setField(service, "transactionManager", transactions);
     ReflectionTestUtils.setField(service, "metricViewDao", dao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
@@ -76,7 +79,7 @@ class MetricViewBindingContractTest {
     ReflectionTestUtils.setField(service, "abcProgramService", execution);
     ReflectionTestUtils.setField(service, "explanationService", explainer);
     ReflectionTestUtils.setField(service, "subjectValues",
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     List<Map<String, Object>> classDefs = List.of(
         JSONObject.of("className", "/Employee", "attrs", List.of(JSONObject.of("name", "salary"))));
     when(explainer.loadVerifiedExplanation(anyString(), eq(Function.OPERATION_READ), anyList(), any(), any()))
@@ -226,7 +229,7 @@ class MetricViewBindingContractTest {
     metric.getFunction().setParameters(new ArrayList<>(List.of(topNParam, atParam, optionsParam)));
     saveExplained(metric);
     var controller = new MetricViewController(new io.ontomato.dataengine.service.agent.AgentExecutionScope(mock(io.ontomato.dataengine.service.agent.OntologyAgentAccess.class)));
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     when(identity.getCurrentUserDataPermission()).thenReturn(new UserDataPermission());
     var config = new BusinessConfig();
     config.setDslCookerTimeout(60000L);
@@ -335,7 +338,7 @@ class MetricViewBindingContractTest {
     binding.setName("My organizations");
     binding.setParameters(JSONObject.of("amount", 1, "labels", "{{org.self}}", "optional", "x"));
     m.setBindings(List.of(binding));
-    var subject = mock(SubjectAttributeLookup.class);
+    var subject = mock(MemberSubjectAttributeLookup.class);
     when(subject.organizationCodes(user, OrganizationScope.SELF_ORGANIZATION)).thenReturn(List.of());
     ReflectionTestUtils.setField(service, "subjectValues", new SubjectValueResolver(subject));
     var saved = saveExplained(m);
@@ -407,7 +410,7 @@ class MetricViewBindingContractTest {
     var embedding = mock(EmbeddingService.class);
     useJdbcMetricDao(jdbc, embedding, imported.getId());
     when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
-    var publication = (DefinitionFirstPublication) ReflectionTestUtils.getField(service, "firstPublication");
+    var publication = (AuthorizationPolicies) ReflectionTestUtils.getField(service, "firstPublication");
     clearInvocations(publication, explainer);
 
     service.insertDomainConfig(imported, "stored metric brief", "[5,6]", entries, "en");
@@ -484,7 +487,7 @@ class MetricViewBindingContractTest {
   private void useJdbcMetricDao(JdbcTemplate jdbc, EmbeddingService embedding, String metricId) {
     var jdbcDao = new MetricViewDao();
     ReflectionTestUtils.setField(jdbcDao, "jdbcTemplate", jdbc);
-    ReflectionTestUtils.setField(jdbcDao, "assetLookupPolicy", mock(AssetLookupPolicy.class));
+
     ReflectionTestUtils.setField(jdbcDao, "embeddingService", embedding);
     ReflectionTestUtils.setField(service, "metricViewDao", jdbcDao);
     when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(metricId))).thenReturn(0);

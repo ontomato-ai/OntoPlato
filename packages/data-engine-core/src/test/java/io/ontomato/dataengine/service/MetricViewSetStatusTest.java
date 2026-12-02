@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -21,9 +23,9 @@ import io.ontomato.dataengine.service.impl.MetricViewServiceImpl;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Audience;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -56,7 +58,7 @@ class MetricViewSetStatusTest {
   private final FunctionDao functionDao = mock(FunctionDao.class);
   private final AdminService adminService = mock(AdminService.class);
   private final LangService langService = mock(LangService.class);
-  private final DefinitionFirstPublication publication = mock(DefinitionFirstPublication.class);
+  private final AuthorizationPolicies publication = mock(AuthorizationPolicies.class);
   private final CapabilityDefinitions definitions =
       io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "reviewer");
   private final Map<String, MetricView> metrics = new LinkedHashMap<>();
@@ -74,7 +76,7 @@ class MetricViewSetStatusTest {
     ReflectionTestUtils.setField(service, "adminService", adminService);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "subjectValues",
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     when(adminService.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(
         JSONObject.of("className", "/Employee", "attrs", List.of(JSONObject.of("name", "salary"))))));
@@ -195,7 +197,6 @@ class MetricViewSetStatusTest {
     MetricView definition = metric("m1", MetricView.ORIGIN_USER);
     put(definition);
     doCallRealMethod().when(publication).requireSelection(any());
-    when(publication.requiresSelection()).thenReturn(true);
     doAnswer(call -> {
       MetricView stored = call.getArgument(0);
       put(stored);

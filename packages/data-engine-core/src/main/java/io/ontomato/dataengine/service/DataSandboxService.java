@@ -1,11 +1,12 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import io.ontomato.dataengine.service.agent.AgentJson;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.config.BusinessConfig;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.*;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -37,7 +38,7 @@ public class DataSandboxService {
   private final ConcurrentHashMap<String,ReentrantReadWriteLock> locks=new ConcurrentHashMap<>();
   public ReentrantReadWriteLock lock(String id) { return locks.computeIfAbsent(id,key->new ReentrantReadWriteLock()); }
   private final JdbcTemplate jdbc;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final JSONRuleDao schemas;
   private final BusinessConfigService configs;
   private final QueryGrantService grants;
@@ -50,7 +51,7 @@ public class DataSandboxService {
   @Autowired private VectorResourceDao vectorResourceDao;
   @Autowired @Lazy private WriteFunctionOperationService writes;
 
-  public DataSandboxService(JdbcTemplate jdbc, IdentityService identity,
+  public DataSandboxService(JdbcTemplate jdbc, SaTokenIdentityService identity,
       JSONRuleDao schemas, BusinessConfigService configs, QueryGrantService grants, RuntimeCodeClient runtime,
       SandboxDeployment deployment) {
     this.jdbc=jdbc; this.identity=identity; this.schemas=schemas; this.deployment=deployment;

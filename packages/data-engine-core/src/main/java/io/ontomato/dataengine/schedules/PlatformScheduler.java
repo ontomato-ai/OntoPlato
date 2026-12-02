@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
 import io.ontomato.dataengine.service.identity.UserCredentials;
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 

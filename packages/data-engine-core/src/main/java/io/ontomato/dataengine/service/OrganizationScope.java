@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import java.util.Locale;
 
 /** Relative organization scopes shared by subject references and organization grants. */
@@ -19,6 +21,6 @@ public enum OrganizationScope {
     public static OrganizationScope fromReference(Object value) {
         if (!(value instanceof String text)) return null;
         var ref = SubjectReference.parse(text);
-        return ref != null && SubjectAttributeLookup.ORG.equals(ref.source()) ? fromAttribute(ref.attribute()) : null;
+        return ref != null && MemberSubjectAttributeLookup.ORG.equals(ref.source()) ? fromAttribute(ref.attribute()) : null;
     }
 }

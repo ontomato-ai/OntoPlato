@@ -16,14 +16,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -38,7 +34,7 @@ import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.VectorRebuildStateDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
@@ -72,10 +68,10 @@ class BusinessConfigControllerVectorRebuildTest {
     void setUp() {
         User user = mock(User.class);
         when(user.getDomainId()).thenReturn("d1");
-        IdentityService identityService = mock(IdentityService.class);
+        SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
         when(identityService.getCurrentUser()).thenReturn(user);
         GenericApplicationContext context = new GenericApplicationContext();
-        context.registerBean(IdentityService.class, () -> identityService);
+        context.registerBean(SaTokenIdentityService.class, () -> identityService);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
         var management = mock(ManagementRequestAccess.class);

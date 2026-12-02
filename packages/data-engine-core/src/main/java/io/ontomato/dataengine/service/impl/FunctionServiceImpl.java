@@ -2,8 +2,8 @@ package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
@@ -33,9 +33,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.PanelFormFields;
-import io.ontomato.dataengine.util.DBSchemaUtil;
 import jakarta.annotation.PostConstruct;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -56,7 +54,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   @Autowired private FunctionDao functionDao;
   @Autowired private CapabilityDefinitions definitions;
-  @Autowired private DefinitionFirstPublication firstPublication;
+  @Autowired private AuthorizationPolicies firstPublication;
 
   @Autowired private MetricViewDao metricViewDao;
 
@@ -145,7 +143,7 @@ public class FunctionServiceImpl implements FunctionService {
             function.setCreatedBy(subject.identity().userId());
             function.setOrigin(Function.ORIGIN_USER);
             boolean read = Function.OPERATION_READ.equals(function.getOperation());
-            function.setPublished(!read || publication != null || !firstPublication.requiresSelection());
+            function.setPublished(!read || publication != null);
             firstPublish = read && function.isPublished();
         } else {
             functionDao.lock(function.getId());

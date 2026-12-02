@@ -3,9 +3,8 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.config.ControllerConst;
-import io.ontomato.dataengine.service.DataSandboxService;
 import io.ontomato.dataengine.service.WriteFunctionOperationService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.PreviewExecution;
@@ -49,7 +48,7 @@ import io.ontomato.dataengine.util.SystemUtils;
 @Owned
 public class VectorResourceController {
     @Autowired private WriteFunctionOperationService writes;
-    @Autowired private IdentityService identity;
+    @Autowired private SaTokenIdentityService identity;
     @Autowired(required = false) private LangService langService;
 
 

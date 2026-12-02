@@ -13,12 +13,11 @@ import java.text.Collator;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
-import io.ontomato.dataengine.service.DataSandboxService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -147,10 +146,10 @@ public class ApplicationCatalog {
     private final AuthorizationService authorization;
     private final JSONObject upstreams;
     private final PanelResources panels;
-    private final IdentityPrincipalDirectory principals;
+    private final MemberPrincipalDirectory principals;
     public ApplicationCatalog(JdbcTemplate db, TransactionTemplate transactions, ApplicationAccess access,
             @Value("${ONTOMATO_APP_UPSTREAMS:{}}") String upstreams, PanelResources panels,
-            IdentityPrincipalDirectory principals, AuthorizationService authorization) {
+            MemberPrincipalDirectory principals, AuthorizationService authorization) {
         this.db = db; this.transactions = transactions; this.access = access;
         this.upstreams = JSON.parseObject(upstreams);
         this.panels = panels; this.principals = principals; this.authorization = authorization;

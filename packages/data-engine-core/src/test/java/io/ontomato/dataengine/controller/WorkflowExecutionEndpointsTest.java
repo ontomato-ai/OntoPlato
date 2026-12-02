@@ -13,9 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.AssignmentAuthority;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -33,18 +33,18 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class WorkflowExecutionEndpointsTest {
   private WorkflowService workflowService;
-  private SubjectDirectory subjects;
-  private PlatformAccessQuery platformAccess;
-  private AssignmentAuthority assignmentAuthority;
+  private MemberSubjectDirectory subjects;
+  private MemberPlatformAccessQuery platformAccess;
+  private MemberAssignmentAuthority assignmentAuthority;
   private AuthorizationService authorization;
   private MockMvc mvc;
 
   @BeforeEach
   void setUp() {
     workflowService = mock(WorkflowService.class);
-    subjects = mock(SubjectDirectory.class);
-    platformAccess = mock(PlatformAccessQuery.class);
-    assignmentAuthority = mock(AssignmentAuthority.class);
+    subjects = mock(MemberSubjectDirectory.class);
+    platformAccess = mock(MemberPlatformAccessQuery.class);
+    assignmentAuthority = mock(MemberAssignmentAuthority.class);
     authorization = mock(AuthorizationService.class);
 
     var controller = new WorkflowController();
@@ -65,12 +65,12 @@ class WorkflowExecutionEndpointsTest {
     Workflow active = activeWorkflow("wf-1", "d1", 2, 2, "DEPT_LEADER");
     when(workflowService.queryActiveById("wf-1", "d1")).thenReturn(active);
     when(subjects.subjectsInDomain("d1")).thenReturn(List.of(
-        new SubjectDirectory.Subject("u-emp", "emp1", "Employee", Set.of("r-emp")),
-        new SubjectDirectory.Subject("u-lead", "leader1", "Dept Leader", Set.of("r-lead")),
-        new SubjectDirectory.Subject("u-admin", "admin1", "Domain Admin", Set.of("r-admin"))));
+        new MemberSubjectDirectory.Subject("u-emp", "emp1", "Employee", Set.of("r-emp")),
+        new MemberSubjectDirectory.Subject("u-lead", "leader1", "Dept Leader", Set.of("r-lead")),
+        new MemberSubjectDirectory.Subject("u-admin", "admin1", "Domain Admin", Set.of("r-admin"))));
     when(platformAccess.rolesInDomain("d1")).thenReturn(List.of(
-        new PlatformAccessQuery.RoleAccess("r-lead", "dept_leader", Set.of(), false, false),
-        new PlatformAccessQuery.RoleAccess("r-admin", "admin", Set.of(), true, true)));
+        new MemberPlatformAccessQuery.RoleAccess("r-lead", "dept_leader", Set.of(), false, false),
+        new MemberPlatformAccessQuery.RoleAccess("r-admin", "admin", Set.of(), true, true)));
 
     try (var system = mockStatic(SystemUtils.class)) {
       system.when(SystemUtils::getCurUser).thenReturn(member);
@@ -125,10 +125,10 @@ class WorkflowExecutionEndpointsTest {
   void canAssignAlwaysUsesCurrentUserAndRejectsImpersonation() throws Exception {
     User member = user("u-emp", "emp1", "d1");
     when(subjects.subjectsInDomain("d1")).thenReturn(List.of(
-        new SubjectDirectory.Subject("u-emp", "emp1", "Employee", Set.of()),
-        new SubjectDirectory.Subject("u-lead", "leader1", "Leader", Set.of())));
+        new MemberSubjectDirectory.Subject("u-emp", "emp1", "Employee", Set.of()),
+        new MemberSubjectDirectory.Subject("u-lead", "leader1", "Leader", Set.of())));
     when(assignmentAuthority.canAssign("d1", "u-emp", "u-lead"))
-        .thenReturn(AssignmentAuthority.Decision.ALLOW);
+        .thenReturn(MemberAssignmentAuthority.Decision.ALLOW);
 
     try (var system = mockStatic(SystemUtils.class)) {
       system.when(SystemUtils::getCurUser).thenReturn(member);

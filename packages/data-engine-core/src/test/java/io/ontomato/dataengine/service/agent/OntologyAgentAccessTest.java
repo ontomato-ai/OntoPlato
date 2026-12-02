@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -31,7 +31,7 @@ class OntologyAgentAccessTest {
     when(queries.access(request)).thenReturn(new QueryAccessService.Access(
         new QueryAccessService.GrantUser("user", "domain"), new UserDataPermission(), null, null, null));
 
-    var context = new OntologyAgentAccess(queries, mock(IdentityService.class), mock(QueryGrantService.class), store)
+    var context = new OntologyAgentAccess(queries, mock(SaTokenIdentityService.class), mock(QueryGrantService.class), store)
         .current(request);
 
     assertEquals(caller, context.callerId());
@@ -42,7 +42,7 @@ class OntologyAgentAccessTest {
   @Test
   void sessionReadsAppliesQueryPermissionAndKeepsStorageFailures() {
     var queries = mock(QueryAccessService.class);
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     var store = mock(OntologyAgentStore.class);
     var request = mock(HttpServletRequest.class);
     var user = new QueryAccessService.GrantUser("user", "domain");
@@ -82,7 +82,7 @@ class OntologyAgentAccessTest {
     when(queries.access(request)).thenReturn(new QueryAccessService.Access(user,permission,null,null,null,java.util.List.of("Parent")));
     when(store.serviceCaller(caller,"domain")).thenReturn(JSONObject.of("user_id","U","domain_id","domain","closed",false,"deadline",java.time.Instant.now().plusSeconds(60).toString(),"input",JSONObject.of("executionUserId","V","classNames",java.util.List.of("Orders"))));
     var grants=new QueryGrantService(mock(org.springframework.jdbc.core.JdbcTemplate.class),"signing",new io.ontomato.dataengine.service.WorkbenchServiceAuthentication("host-service"));
-    var access=new OntologyAgentAccess(queries,mock(IdentityService.class),grants,store);
+    var access=new OntologyAgentAccess(queries,mock(SaTokenIdentityService.class),grants,store);
     var narrowed=access.scopedQuery(queries.access(request),caller);
     assertEquals("V",narrowed.initiatorUserId());
     assertEquals(java.util.List.of("Orders"),narrowed.classNames());

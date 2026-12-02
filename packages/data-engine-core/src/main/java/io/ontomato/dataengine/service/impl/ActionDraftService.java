@@ -17,7 +17,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ActionFunctionAdmission;
 import io.ontomato.dataengine.service.FunctionPackage;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentJson;
@@ -55,7 +55,7 @@ public class ActionDraftService {
   private final AdminService admin;
   private final ActionServiceImpl actions;
   private final LangService langService;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final ActionDao actionDao;
 
   public ActionDraftService(
@@ -64,7 +64,7 @@ public class ActionDraftService {
       AdminService admin,
       ActionServiceImpl actions,
       LangService langService,
-      IdentityService identity,
+      SaTokenIdentityService identity,
       ActionDao actionDao) {
     this.store = store;
     this.runtime = runtime;

@@ -1,7 +1,7 @@
 package io.ontomato.dataengine.service.authorization;
 
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -22,11 +22,11 @@ public final class ManagementRequestAccess {
     @Retention(RetentionPolicy.RUNTIME)
     public @interface Owned {}
 
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final ManagementOperations operations;
 
-    public ManagementRequestAccess(IdentityService identity, AuthorizationService authorization, ManagementOperations operations) {
+    public ManagementRequestAccess(SaTokenIdentityService identity, AuthorizationService authorization, ManagementOperations operations) {
         this.identity = identity;
         this.authorization = authorization;
         this.operations = operations;

@@ -3,8 +3,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.controller.OntologyQueryController;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
-import io.ontomato.dataengine.service.DataPermissionLookup;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.PythonExecuteService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import java.net.InetSocketAddress;
@@ -118,8 +118,8 @@ class StartupContextProbe {
                 "The startup check must not change the edition with a profile");
           if (context.getDefaultListableBeanFactory().isAllowCircularReferences())
             throw new AssertionError("Circular references must remain disabled");
-          Object identity = context.getBean(IdentityService.class),
-              permissions = context.getBean(DataPermissionLookup.class);
+          Object identity = context.getBean(SaTokenIdentityService.class),
+              permissions = context.getBean(UserPermissionSvc.class);
           if (!Class.forName(args[0]).isInstance(identity)
               || !Class.forName(args[1]).isInstance(permissions))
             throw new AssertionError("Wrong edition identity/permission implementation");

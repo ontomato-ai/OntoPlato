@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -19,7 +20,7 @@ import static org.mockito.Mockito.when;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
@@ -27,9 +28,12 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Entry;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.OwnerFacts;
@@ -58,7 +62,7 @@ class ApplicationCatalogParityTest {
         var foreign = domainApp("foreign", "domain-b", "bob", "Foreign");
         foreign.put("panelUses", List.of(use));
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), mock(ApplicationAccess.class),
-            "{}", mock(PanelResources.class), mock(IdentityPrincipalDirectory.class), EntryAuthorizationFixture.allowEntries()));
+            "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), EntryAuthorizationFixture.allowEntries()));
         doReturn(List.of(local, foreign)).when(catalog).all();
         var controller = new ApplicationController(catalog, null, null);
         var subject = new SubjectContext(new VerifiedIdentity("domain-a", "alice", CredentialLimit.UNRESTRICTED),
@@ -82,7 +86,7 @@ class ApplicationCatalogParityTest {
         EntryAuthorizationFixture.allowEdit(authorization, user, maintained);
         EntryAuthorizationFixture.allowEdit(authorization, user, foreign);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(IdentityPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
         var apps = List.of(maintained, entered, hidden, foreign);
         doReturn(apps).when(catalog).all();
         doReturn(apps).when(catalog).loadApplications(true);
@@ -102,7 +106,7 @@ class ApplicationCatalogParityTest {
     void catalogueSupportsNumericPageAndMineSharedScopes() {
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var user = new QueryAccessService.GrantUser("alice", "domain-a");
 
         var mineApp = domainApp("app-mine", "domain-a", "alice", "Alpha Mine");
@@ -144,17 +148,19 @@ class ApplicationCatalogParityTest {
     @Test
     void registeredCatalogueUsesTheOssJavaOwnerAndKeepsTheWorkbenchPlacementIdentity() {
         var subjects = mock(AuthorizationSubjects.class);
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         when(subjects.resolveRoles("1", "system"))
-                .thenReturn(new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-        when(subjects.entryEntitlement(any())).thenReturn(true);
+                .thenReturn(new RoleResolution(Set.of("reader"), Set.of("reader"), List.of(), Set.of(), Map.of(), false));
+        when(store.policies("1", Set.of("reader"))).thenReturn(List.of(new PolicyRef("reader", "entry", PolicyKind.OBJECT)));
+        when(store.objectGrants(any(), eq(Verb.ENTER), eq(Set.of("entry"))))
+                .thenAnswer(call -> List.of(new ObjectGrant("entry", call.getArgument(0), Verb.ENTER, null)));
         var authorization = spy(new AuthorizationService(subjects, store, null, null, null));
 
         var mine = domainApp("app-java-owner", "1", "admin", "Java-owned app");
         mine.getJSONObject("entry").put("renderer", "panels");
         var shared = domainApp("app-workbench-owner", "1", "system", "Workbench-owned app");
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(IdentityPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
         doReturn(List.of(mine, shared)).when(catalog).loadApplications(true);
 
         var subject = authorization.resolveSubject(new VerifiedIdentity("1", "system", CredentialLimit.UNRESTRICTED))
@@ -195,13 +201,13 @@ class ApplicationCatalogParityTest {
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles("1", "system"))
                 .thenReturn(new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-        var authorization = new AuthorizationService(subjects, mock(AuthorizationStore.class), null, null, null);
+        var authorization = new AuthorizationService(subjects, mock(JdbcAuthorizationStore.class), null, null, null);
         var app = domainApp("app-java-owner", "1", "admin", "Java-owned app");
         app.getJSONObject("entry").put("renderer", "panels");
         app.put("panelUses", List.of(new ApplicationPanelUse("main", "app-java-owner:main", "panel-main",
             "/applications/app-java-owner/main", new DefaultAgentTarget("id", "agent-main", null), Map.of("en", "Main"))));
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(IdentityPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
         doReturn(List.of(app)).when(catalog).all();
 
         var subject = authorization.resolveSubject(new VerifiedIdentity("1", "system", CredentialLimit.UNRESTRICTED))
@@ -247,7 +253,7 @@ class ApplicationCatalogParityTest {
                         new DefaultAgentTarget("id", "agent-private", null), Map.of("en", "Private"))));
         var unrelated = domainApp("app-unrelated", "domain-b", "reader", "Other domain");
         unrelated.put("panelSettings", JSONObject.of("framePanelId", "frame-owned"));
-        var names = mock(IdentityPrincipalDirectory.class);
+        var names = mock(MemberPrincipalDirectory.class);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
                 mock(ApplicationAccess.class), "{}", mock(PanelResources.class), names, authorization));
         doReturn(List.of(owned, shared, unrelated)).when(catalog).all();
@@ -278,7 +284,7 @@ class ApplicationCatalogParityTest {
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.entries((actor, key) ->
             "reader".equals(actor.userId()) && !key.equals("app-src/secret"));
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var user = new QueryAccessService.GrantUser("reader", "domain-a");
 
         var visibleUse = new ApplicationPanelUse("overview", "app-src:overview", "panel-visible",

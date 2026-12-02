@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
@@ -34,7 +37,7 @@ public class GenerationOperations {
   private final WriteFunctionOperationService writes;
   private final PythonExecuteService python;
   private final QueryGrantService grants;
-  private final DataPermissionLookup permissions;
+  private final UserPermissionSvc permissions;
   private final ActionTrialStore actionTrials;
 
   public GenerationOperations(
@@ -43,7 +46,7 @@ public class GenerationOperations {
       DataSandboxService sandboxService,
       WriteFunctionOperationService writes,
       PythonExecuteService python,
-      QueryGrantService grants, @Lazy DataPermissionLookup permissions, @Lazy IdentityService identity, ActionTrialStore actionTrials) {
+      QueryGrantService grants, @Lazy UserPermissionSvc permissions, @Lazy SaTokenIdentityService identity, ActionTrialStore actionTrials) {
     this.store = store;
     this.schemas = schemas;
     this.sandboxService = sandboxService;

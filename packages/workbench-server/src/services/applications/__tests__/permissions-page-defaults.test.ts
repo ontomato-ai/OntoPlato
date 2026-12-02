@@ -10,11 +10,11 @@ type PanelUse = {
 const REPO_ROOT = path.resolve(__dirname, "../../../../../..");
 const PERMISSIONS_APP_FILE = path.join(
   REPO_ROOT,
-  "packages/data-engine-enterprise/src/main/resources/applications/permissions.json",
+  "packages/data-engine-core/src/main/resources/applications/permissions.json",
 );
 const ONTOLOGY_EXTENSION_FILE = path.join(
   REPO_ROOT,
-  "packages/data-engine-enterprise/src/main/resources/application-permissions/ontology.json",
+  "packages/data-engine-core/src/main/resources/application-permissions/ontology.json",
 );
 
 const EXPECTED_PAGE_KEYS = [

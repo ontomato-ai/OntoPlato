@@ -21,17 +21,16 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.security.CaseExecutionGuard;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenied;
-import io.ontomato.dataengine.service.DataSandboxService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FormFields;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.SandboxPermissionPresentation;
 import io.ontomato.dataengine.bean.function.Function;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -70,7 +69,7 @@ class ActionPanelEndpointTest {
   private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
   private final io.ontomato.dataengine.service.SandboxPermissionService sandboxPermissions =
       mock(io.ontomato.dataengine.service.SandboxPermissionService.class);
-  private final IdentityService identityService = mock(IdentityService.class);
+  private final SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
   private final AgentExecutionScope agentExecutionScope = mock(AgentExecutionScope.class);
   private final ActionController controller = new ActionController(agentExecutionScope);
 
@@ -96,7 +95,7 @@ class ActionPanelEndpointTest {
     when(actionService.queryById("denied")).thenReturn(denied);
     when(actionService.queryById("hidden")).thenReturn(hidden);
     when(actionService.queryById("precondition")).thenReturn(precondition);
-    var grant = io.ontomato.dataengine.service.CapabilityGrantLookup.Admission.ALL;
+    var grant = io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission.ALL;
     when(authorization.requireExecution(same(executor), any(), any(), same(scope))).thenReturn(grant);
     doThrow(new CallerScopeDenied())
         .when(actionService).requireExecutionForm(same(denied), any(), any(), anyString(), same(executor), same(grant), same(scope));
@@ -146,7 +145,7 @@ class ActionPanelEndpointTest {
     when(businessConfigService.get("domain")).thenReturn(config);
     when(agentExecutionScope.target(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(3));
     GenericApplicationContext context = new GenericApplicationContext();
-    context.registerBean(IdentityService.class, () -> identityService);
+    context.registerBean(SaTokenIdentityService.class, () -> identityService);
     context.refresh();
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "actionService", actionService);
@@ -158,7 +157,7 @@ class ActionPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
     ReflectionTestUtils.setField(controller, "sandboxPermissions", sandboxPermissions);
     when(sandboxPermissions.read("domain")).thenReturn(JSONObject.of("status", "unchecked"));
-    SubjectDirectory subjects = mock(SubjectDirectory.class);
+    MemberSubjectDirectory subjects = mock(MemberSubjectDirectory.class);
     ReflectionTestUtils.setField(controller, "subjectDirectory", subjects);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     ReflectionTestUtils.setField(controller, "actionTrials", actionTrials);
@@ -701,7 +700,7 @@ class ActionPanelEndpointTest {
     published.setDomainId("domain");
     published.setStatus(Action.STATUS_PUBLISHED);
     var actions = List.of(failed, untested, published);
-    var subjects = (SubjectDirectory) ReflectionTestUtils.getField(controller, "subjectDirectory");
+    var subjects = (MemberSubjectDirectory) ReflectionTestUtils.getField(controller, "subjectDirectory");
     when(subjects.displayNamesInDomain(eq("domain"), anySet())).thenReturn(new HashMap<>(Map.of("u1", "Alice")));
     var trial = new TrialSummary("t1", "FAILED", null, "invalid order", 32L, Instant.EPOCH);
     when(actionService.queryById("a1")).thenReturn(failed);

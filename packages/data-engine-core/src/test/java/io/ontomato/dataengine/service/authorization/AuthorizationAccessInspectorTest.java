@@ -12,10 +12,10 @@ import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Admission;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Match;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Match;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -27,16 +27,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 class AuthorizationAccessInspectorTest {
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-    private final AuthorizationStore store = mock(AuthorizationStore.class);
+    private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final WorkflowDao workflows = mock(WorkflowDao.class);
     private final ActionDao actions = mock(ActionDao.class);
-    private final CapabilityGrantLookup workflowGrants = mock(CapabilityGrantLookup.class);
+    private final MemberCapabilityGrantLookup workflowGrants = mock(MemberCapabilityGrantLookup.class);
     private final ManagementOperations operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
     private final AuthorizationService authorization = new AuthorizationService(subjects, store, operations,
-            workflowGrants, mock(DataPermissionLookup.class));
+            workflowGrants, mock(UserPermissionSvc.class));
     private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, null, null, null, null);
     private final AuthorizationAccessInspector inspector =
-            new AuthorizationAccessInspector(authorization, store, subjects, policies, workflows, workflowGrants, actions);
+            new AuthorizationAccessInspector(authorization, store, policies, workflows, workflowGrants, actions);
     private static final ObjectTarget ENTRY = new ObjectTarget("domain", Kind.ENTRY, "app/use");
     private static final ObjectTarget ACTION = new ObjectTarget("domain", Kind.ACTION, "approve");
 
@@ -61,13 +61,11 @@ class AuthorizationAccessInspectorTest {
     }
 
     @Test
-    void explainsEntryOwnershipDistributionAndPoliciesUsingInspectedSubject() {
+    void explainsEntryOwnershipAndPoliciesUsingInspectedSubject() {
         var panel = new ObjectTarget("domain", Kind.PANEL, "dashboard");
         var draft = new ObjectTarget("domain", Kind.AGENT, "draft");
         var create = new ObjectTarget("domain", Kind.METRIC, "");
-        when(subjects.entryEntitlement(ENTRY)).thenReturn(true);
         when(store.objectGrants(ENTRY, Verb.ENTER, Set.of("shared"))).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
-        when(subjects.objectEntitlement("subject", panel, Verb.USE)).thenReturn(true);
         when(store.objectGrants(panel, Verb.USE, Set.of("shared"))).thenReturn(List.of(grant(panel, Verb.USE, null)));
         when(store.objectGrants(draft, Verb.VIEW, Set.of("shared"))).thenReturn(List.of(grant(draft, Verb.VIEW, null)));
         when(store.objectGrants(create, Verb.CREATE, Set.of("shared"))).thenReturn(List.of(grant(create, Verb.CREATE, null)));
@@ -81,8 +79,8 @@ class AuthorizationAccessInspectorTest {
 
         var policy = Source.policy("shared", List.of("approver", "reviewer"), null);
         assertTrue(result.entry().allowed());
-        assertEquals(List.of(Source.distribution("entry_entitlement"), policy), result.entry().sources());
-        assertEquals(List.of(Source.ownership("subject"), Source.distribution("object_entitlement"), policy),
+        assertEquals(List.of(policy), result.entry().sources());
+        assertEquals(List.of(Source.ownership("subject"), policy),
                 result.items().get(0).sources());
         assertFalse(result.items().get(1).allowed());
         assertEquals("PRIVATE_DRAFT", result.items().get(1).code());
@@ -149,7 +147,7 @@ class AuthorizationAccessInspectorTest {
     }
 
     @Test
-    void admitsWorkflowOnlyAndDistributionOnlyWhileKeepingSourcesSeparate() {
+    void admitsAnActionThroughTheWorkflowStepGrant() {
         when(actions.queryById("approve")).thenReturn(new Object[]{
                 action("domain", Action.STATUS_PUBLISHED), null});
         when(workflows.queryList(Workflow.STATUS_ACTIVE, "domain")).thenReturn(List.of(workflow("live", 2, step(1, "approve"))));
@@ -159,11 +157,6 @@ class AuthorizationAccessInspectorTest {
         assertTrue(workflow.targetDecisions().getFirst().allowed());
         assertEquals(List.of("workflow_step"), workflow.sources().stream().map(Source::type).toList());
 
-        when(workflowGrants.stepAdmissions("subject", "domain", "live", 2)).thenReturn(Map.of());
-        when(subjects.unrestrictedStandaloneActions()).thenReturn(true);
-        var distribution = inspectAction(target);
-        assertTrue(distribution.targetDecisions().getFirst().allowed());
-        assertEquals(List.of(Source.distribution("unrestricted_standalone_actions")), distribution.sources());
     }
 
     @Test

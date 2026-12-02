@@ -27,7 +27,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.KnowledgeTagConfig;
 import io.ontomato.dataengine.service.impl.LangServiceImpl;
@@ -47,10 +47,10 @@ class BussinessKnowledgeFormBoundaryTest {
 	@BeforeEach
 	void setup() throws Exception {
 		when(user.getDomainId()).thenReturn("domain-a");
-		var identity = mock(IdentityService.class);
+		var identity = mock(SaTokenIdentityService.class);
 		when(identity.getCurrentUser()).thenReturn(user);
 		var context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identity);
+		context.registerBean(SaTokenIdentityService.class, () -> identity);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 

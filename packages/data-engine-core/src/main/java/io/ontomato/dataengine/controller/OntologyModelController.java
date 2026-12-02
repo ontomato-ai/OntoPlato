@@ -26,7 +26,7 @@ import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -112,7 +112,7 @@ public class OntologyModelController {
 	}
 
 	@Autowired
-	private IdentityService identityService;
+	private SaTokenIdentityService identityService;
 
 	@Autowired
 	private OntologyModelService service;

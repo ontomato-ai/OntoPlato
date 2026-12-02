@@ -27,7 +27,7 @@ import io.ontomato.dataengine.core.db.mql.MQLQuery.LogicQuery;
 import io.ontomato.dataengine.core.db.mql.MQLQuery.PropertyQuery;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.impl.DslServiceImpl;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.HttpRequestUtil;
@@ -201,7 +201,7 @@ class DslNodeIdsBoundaryTest {
 	private static ResultActions getNodeIds(PostgreAdapter adapter, JSONObject body) throws Exception {
 		var user = mock(User.class);
 		when(user.getDomainId()).thenReturn(DOMAIN);
-		var identity = mock(IdentityService.class);
+		var identity = mock(SaTokenIdentityService.class);
 		when(identity.getCurrentUserDataPermission()).thenReturn(restrictedRows());
 		var configs = mock(BusinessConfigService.class);
 		var config = mock(BusinessConfig.class);

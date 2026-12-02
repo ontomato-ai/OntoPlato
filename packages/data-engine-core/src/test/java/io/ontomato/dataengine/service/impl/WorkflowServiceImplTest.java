@@ -24,9 +24,9 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.SubjectDirectory;
-import io.ontomato.dataengine.service.WorkflowGrantSink;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
@@ -49,10 +49,10 @@ class WorkflowServiceImplTest {
 
   private WorkflowDao workflows;
   private ActionDao actions;
-  private WorkflowGrantSink grants;
+  private MemberWorkflowGrantSink grants;
   private AdminService admin;
   private WorkflowMetricGenerator metricGenerator;
-  private SubjectDirectory subjects;
+  private MemberSubjectDirectory subjects;
   private AgentExecutionIdentity executionIdentity;
   private UserCredentials userCredentials;
   private WorkflowServiceImpl service;
@@ -61,10 +61,10 @@ class WorkflowServiceImplTest {
   void setUp() {
     workflows = mock(WorkflowDao.class);
     actions = mock(ActionDao.class);
-    grants = mock(WorkflowGrantSink.class);
+    grants = mock(MemberWorkflowGrantSink.class);
     admin = mock(AdminService.class);
     metricGenerator = mock(WorkflowMetricGenerator.class);
-    subjects = mock(SubjectDirectory.class);
+    subjects = mock(MemberSubjectDirectory.class);
     executionIdentity = mock(AgentExecutionIdentity.class);
     userCredentials = mock(UserCredentials.class);
     when(subjects.subjectsInDomain(anyString())).thenReturn(List.of());
@@ -94,8 +94,8 @@ class WorkflowServiceImplTest {
     assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
     assertEquals(1, activated.getVersion());
     verify(workflows).publishVersion(workflow);
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 1, 1, GrantScope.ALL);
-    verify(grants).grant(DOMAIN, "w1", "FINANCE", CapabilityGrantLookup.ACTION, "pay", 1, 2, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 1, 1, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "FINANCE", MemberCapabilityGrantLookup.ACTION, "pay", 1, 2, GrantScope.ALL);
     verify(workflows).appendEvent(workflow, Workflow.EVENT_ACTIVATED, "U1");
   }
 
@@ -129,7 +129,7 @@ class WorkflowServiceImplTest {
     Workflow activated = service.activate("w1", DOMAIN, "U1");
 
     assertEquals(2, activated.getVersion());
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 2, 1, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 2, 1, GrantScope.ALL);
     verify(grants, never()).grant(anyString(), anyString(), anyString(), anyString(), anyString(), eq(1), any(), any());
   }
 
@@ -200,7 +200,7 @@ class WorkflowServiceImplTest {
     agentPolicy.setExecutionPrincipalId("alice-login");
     User alice = testUser("u-alice", "alice-login", DOMAIN);
     when(subjects.subjectsInDomain(DOMAIN))
-        .thenReturn(List.of(new SubjectDirectory.Subject("u-alice", "alice-login", "Alice", java.util.Set.of())));
+        .thenReturn(List.of(new MemberSubjectDirectory.Subject("u-alice", "alice-login", "Alice", java.util.Set.of())));
     when(executionIdentity.requireTarget(DOMAIN, "u-alice")).thenReturn(alice);
     when(workflows.publishVersion(withoutPrincipal)).thenReturn(1);
 
@@ -514,7 +514,7 @@ class WorkflowServiceImplTest {
     when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
     when(workflows.publishVersion(workflow)).thenReturn(1);
     service.activate("w1", DOMAIN, "reviewer");
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 1, 1,
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 1, 1,
         new GrantScope(GrantScope.Kind.self_organization, "Report", "department"));
   }
 

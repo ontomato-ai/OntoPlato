@@ -15,7 +15,7 @@ import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationAccessInspector;
@@ -25,7 +25,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.PolicyEntryRoots;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -73,19 +73,19 @@ public class AuthorizationPolicyGovernanceController {
                                             List<ProductGraphGrant> policyGrants) {}
 
     private final WorkbenchServiceAuthentication workbench;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
     private final AuthorizationAccessInspector inspector;
     private final ApplicationCatalog catalog;
-    private final AuthorizationStore store;
+    private final JdbcAuthorizationStore store;
     private final PolicyEntryRoots entryRoots;
     private final WorkflowDao workflows;
     private final TaskStore triggers;
 
-    public AuthorizationPolicyGovernanceController(WorkbenchServiceAuthentication workbench, IdentityService identity,
+    public AuthorizationPolicyGovernanceController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
             AuthorizationService authorization, AuthorizationPolicies policies, AuthorizationAccessInspector inspector,
-            ApplicationCatalog catalog, AuthorizationStore store, PolicyEntryRoots entryRoots,
+            ApplicationCatalog catalog, JdbcAuthorizationStore store, PolicyEntryRoots entryRoots,
             WorkflowDao workflows, TaskStore triggers) {
         this.workbench = workbench;
         this.identity = identity;

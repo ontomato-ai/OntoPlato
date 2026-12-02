@@ -29,9 +29,9 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.SubjectDirectory;
-import io.ontomato.dataengine.service.WorkflowGrantSink;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
@@ -54,12 +54,12 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     private final WorkflowDao workflows;
     private final ActionDao actions;
-    private final WorkflowGrantSink grants;
+    private final MemberWorkflowGrantSink grants;
     private final AdminService admin;
     private final WorkflowMetricGenerator metricGenerator;
     private final TransactionOperations transactions;
     private final CapabilityDefinitions definitions;
-    private final SubjectDirectory subjects;
+    private final MemberSubjectDirectory subjects;
     private final AgentExecutionIdentity executionIdentity;
     private final UserCredentials userCredentials;
     @Autowired(required = false)
@@ -68,12 +68,12 @@ public class WorkflowServiceImpl implements WorkflowService {
     public WorkflowServiceImpl(
             WorkflowDao workflows,
             ActionDao actions,
-            WorkflowGrantSink grants,
+            MemberWorkflowGrantSink grants,
             AdminService admin,
             WorkflowMetricGenerator metricGenerator,
             TransactionOperations transactions,
             CapabilityDefinitions definitions,
-            SubjectDirectory subjects,
+            MemberSubjectDirectory subjects,
             AgentExecutionIdentity executionIdentity,
             UserCredentials userCredentials) {
         this.workflows = workflows;
@@ -152,7 +152,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         int version = workflows.publishVersion(workflow);
         for (WorkflowStep step : workflow.getSteps()) {
-            grants.grant(domainId, workflow.getId(), step.getRoleCode(), CapabilityGrantLookup.ACTION,
+            grants.grant(domainId, workflow.getId(), step.getRoleCode(), MemberCapabilityGrantLookup.ACTION,
                     step.getActionId(), version, step.getStepNo(), GrantScope.freeze(step.getScope(), workflow.getRunContract()));
         }
         workflow.setStatus(Workflow.STATUS_ACTIVE);
@@ -160,7 +160,6 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflow.setHasDraft(false);
         workflows.updateLifecycle(workflow);
         workflows.appendEvent(workflow, Workflow.EVENT_ACTIVATED, principalId);
-        grants.activated(workflow, principalId);
         return workflow;
     }
 
@@ -195,7 +194,6 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflows.updateLifecycle(workflow);
         grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         workflows.appendEvent(workflow, Workflow.EVENT_DEACTIVATED, principalId);
-        grants.deactivated(workflow, principalId);
         return workflow;
     }
 
@@ -334,7 +332,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             List<String> problems,
             List<User> executionPrincipals) {
         String targetUserId = configured;
-        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
             if (configured.equals(subject.id()) || configured.equalsIgnoreCase(subject.loginCode())) {
                 targetUserId = subject.id();
                 break;

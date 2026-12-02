@@ -2,7 +2,6 @@ package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,18 +11,22 @@ import org.springframework.web.bind.annotation.RestController;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.utils.LoginCipherDecryptException;
 import io.ontomato.dataengine.dao.sys.SysDomain;
-import io.ontomato.dataengine.service.DomainSvc;
+import io.ontomato.dataengine.core.bean.R;
+import io.ontomato.dataengine.service.impl.DomainSvcImpl;
+import io.ontomato.dataengine.service.impl.DomainSvcImpl.DomainWithAdmins;
+import java.util.List;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
+@RequiredArgsConstructor
 @RestController
 @Owned
 @RequestMapping("/domain")
 public class DomainController {
 
-    @Autowired
-    private DomainSvc domainSvc;
+    private final DomainSvcImpl domainSvc;
 
     @PostMapping("/create")
     @ResponseBody
@@ -94,5 +97,9 @@ public class DomainController {
             ret.put("message", e.getMessage());
         }
         return ret;
+    }
+    @PostMapping("/listWithAdmins")
+    public R<List<DomainWithAdmins>> listWithAdmins() {
+        return R.ok(domainSvc.listWithAdmins());
     }
 }

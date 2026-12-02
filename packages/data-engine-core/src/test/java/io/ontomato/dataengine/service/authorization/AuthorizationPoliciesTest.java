@@ -12,8 +12,8 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +27,7 @@ class AuthorizationPoliciesTest {
     private static final String POLICY = "p1";
 
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-    private final AuthorizationStore store = mock(AuthorizationStore.class);
+    private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final ActionDao actions = mock(ActionDao.class);
     private final AdminService admin = mock(AdminService.class);
     private final MetricViewDao metrics = mock(MetricViewDao.class);
@@ -35,7 +35,7 @@ class AuthorizationPoliciesTest {
             new AuthorizationPolicies.Operations(),
             () -> List.of(new ManagementOperations.Operation("mcp.services.list", "List MCP services", ManagementOperations.Access.READ))));
     private final AuthorizationService authorization = new AuthorizationService(
-            subjects, store, operations, mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+            subjects, store, operations, mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
     private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, metrics, null);
 
     private SubjectContext adminCtx;

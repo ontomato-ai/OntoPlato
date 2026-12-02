@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -52,7 +54,7 @@ class FunctionPackageContractTest {
         "columnLabels", JSONObject.of("headcount", "Employees"));
     var result = new QueryOutputService(
         python, null, ontology, null,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)))
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)))
         .execute(UUID.randomUUID().toString(), recipe, null, access(), "en");
     assertEquals(2, result.getJSONArray("rows").getJSONObject(0).get("headcount"));
     assertEquals(2, result.getJSONObject("recipe").getJSONArray("files").size());

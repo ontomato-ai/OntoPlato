@@ -65,7 +65,7 @@ class VectorRecallDomainIsolationPostgresTest extends PostgresTestDatabase {
 
     private MetricViewDao wireMetricViewDao() {
         MetricViewDao dao = wire(new MetricViewDao());
-        ReflectionTestUtils.setField(dao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
         ReflectionTestUtils.setField(dao, "embeddingService", dualDomainEmbedding());
         ReflectionTestUtils.setField(dao, "retrievalGate", passthroughGate());
         new MetricViewSchema(jdbc).initialize();
@@ -217,7 +217,7 @@ class VectorRecallDomainIsolationPostgresTest extends PostgresTestDatabase {
     void actionFindIsolatesDifferentDimensionsAcrossDomains() {
         requireVectorExtension();
         ActionDao dao = wire(new ActionDao());
-        ReflectionTestUtils.setField(dao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
         ReflectionTestUtils.setField(dao, "embeddingService", dualDomainEmbedding());
         ReflectionTestUtils.setField(dao, "retrievalGate", passthroughGate());
         dao.initIndex();

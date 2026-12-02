@@ -11,6 +11,7 @@ import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -31,7 +32,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class AuthorizationPolicies implements DefinitionFirstPublication {
+public class AuthorizationPolicies {
+    public enum Audience { domain, policy }
+
+    public record Selection(Audience kind, String policyId) {
+        public Selection {
+            if (kind == null || (kind == Audience.domain ? policyId != null
+                    : policyId == null || policyId.isBlank()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Select domain or supply the target policy id for policy.");
+        }
+    }
+
     public static final String READ = "authorization.policies.read";
     public static final String CHANGE = "authorization.policies.change";
     private static final Set<Kind> FIRST_PUBLICATION_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT,
@@ -40,7 +52,7 @@ public class AuthorizationPolicies implements DefinitionFirstPublication {
     public enum PublicationStatus { granted, pending }
     public record AgentAccess(boolean shared, List<AgentPolicyGrant> grants) {}
 
-    private final AuthorizationStore store;
+    private final JdbcAuthorizationStore store;
     private final ManagementOperations operations;
     private final AuthorizationService authorization;
     private final ActionDao actions;
@@ -49,7 +61,7 @@ public class AuthorizationPolicies implements DefinitionFirstPublication {
     private final MetricViewDao metrics;
     private final WorkflowDao workflows;
 
-    public AuthorizationPolicies(AuthorizationStore store,
+    public AuthorizationPolicies(JdbcAuthorizationStore store,
             ManagementOperations operations, AuthorizationService authorization,
             ActionDao actions, AdminService admin, FunctionDao functions, MetricViewDao metrics, WorkflowDao workflows) {
         this.store = store;
@@ -87,15 +99,14 @@ public class AuthorizationPolicies implements DefinitionFirstPublication {
         store.revokeObject(grant);
     }
 
-    @Override
-    public boolean requiresSelection() {
-        return store.requiresFirstPublicationAudience();
+    public void requireSelection(Selection selection) {
+        if (selection == null)
+            throw new OwnerRefusal("FIRST_PUBLICATION_AUDIENCE_REQUIRED", "Choose who can use this definition on first publication.");
     }
 
-    @Override
     public void grantUse(SubjectContext subject, ObjectTarget target, Selection selection) {
         requireSelection(selection);
-        if (selection != null) applyFirstPublication(subject, target, selection.policyId());
+        applyFirstPublication(subject, target, selection.policyId());
     }
 
     private PublicationStatus applyFirstPublication(SubjectContext ctx, ObjectTarget target, String policyId) {

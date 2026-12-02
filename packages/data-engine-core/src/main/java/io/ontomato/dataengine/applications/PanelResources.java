@@ -2,8 +2,7 @@ package io.ontomato.dataengine.applications;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import io.ontomato.dataengine.service.DataSandboxService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
@@ -41,15 +40,15 @@ public class PanelResources {
     }
 
     private final RestClient http;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     @Autowired
     public PanelResources(
         @Value("${WORKBENCH_INTERNAL_URL:${AGENT_RUNTIME_CALLBACK_URL:http://127.0.0.1:3000}}") String url,
-        @Value("${ONTOMATO_QUERY_SERVICE_TOKEN:}") String token, IdentityService identity) {
+        @Value("${ONTOMATO_QUERY_SERVICE_TOKEN:}") String token, SaTokenIdentityService identity) {
         this(client(url, token), identity);
     }
 
-    PanelResources(RestClient http, IdentityService identity) {
+    PanelResources(RestClient http, SaTokenIdentityService identity) {
         this.http = http;
         this.identity = identity;
     }

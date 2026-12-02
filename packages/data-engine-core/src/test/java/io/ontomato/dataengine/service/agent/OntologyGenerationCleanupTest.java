@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -58,7 +60,7 @@ class OntologyGenerationCleanupTest {
             sessions,
             operations,
             code,
-            mock(DataPermissionLookup.class),admission.getBeanProvider(AgentCaller.class),admission.getBeanProvider(AgentChannelRuns.class));
+            mock(UserPermissionSvc.class),admission.getBeanProvider(AgentCaller.class),admission.getBeanProvider(AgentChannelRuns.class));
     cleanupLogger = (Logger) LoggerFactory.getLogger(OntologyGenerationService.class);
     warnings = new ListAppender<>();
     warnings.start();

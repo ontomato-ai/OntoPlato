@@ -39,16 +39,16 @@ import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService;
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ActionRuntimeGrant;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.ActionTrialStore;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionPackage.ExplanationWrite;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
-import io.ontomato.dataengine.service.IdentitySnapshotLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
 import io.ontomato.dataengine.service.ActionFunctionAdmission;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -63,7 +63,6 @@ import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.util.CodeHashUtil;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 import io.ontomato.dataengine.util.ZipBundleUtil;
@@ -123,9 +122,9 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Autowired private ActionAuthorization authorization;
   @Autowired private OntologyQueryService queries;
-  @Autowired private DataPermissionLookup dataPermissions;
+  @Autowired private UserPermissionSvc dataPermissions;
 
-  @Autowired private IdentitySnapshotLookup identitySnapshots;
+  @Autowired private MemberIdentitySnapshotLookup identitySnapshots;
 
   @Autowired private WorkflowRunResolver workflowRuns;
 
@@ -1064,14 +1063,14 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   }
 
   private void checkExecutionTarget(Action action, JSONObject params, String lang, User user,
-      UserDataPermission permission, ExecutionTarget target, CapabilityGrantLookup.Admission admission,
+      UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
       ActionPath path) {
     checkTargetScope(action, params, lang, user, permission, target, admission, path);
     checkPreconditions(action, params, lang, user, permission, target);
   }
 
   private void checkTargetScope(Action action, JSONObject params, String lang, User user,
-      UserDataPermission permission, ExecutionTarget target, CapabilityGrantLookup.Admission admission,
+      UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
       ActionPath path) {
     if (action.getTarget() != null) {
       String key = action.getTarget().key(params);
@@ -1115,7 +1114,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public void requireExecutionForm(Action action, JSONObject bound, List<String> readOnly, String lang,
-      SubjectContext subject, CapabilityGrantLookup.Admission admission, ExecutionTarget target) {
+      SubjectContext subject, MemberCapabilityGrantLookup.Admission admission, ExecutionTarget target) {
     var identity = subject.identity();
     String userId = target == ExecutionTarget.LIVE ? identity.userId() : subject.javaUserId();
     var user = new SimpleUser(userId, null, null, true, identity.domainId());
@@ -1127,7 +1126,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   private JSONObject describeExecutionForm(Action action, JSONObject bound, JSONObject submitted, List<String> readOnly,
       String lang, User user, UserDataPermission permission, ExecutionTarget target,
-      CapabilityGrantLookup.Admission admission, Standalone path) {
+      MemberCapabilityGrantLookup.Admission admission, Standalone path) {
     List<Parameter> parameters = action.getFunction().getParameters();
     var names = new HashSet<String>();
     for (Parameter parameter : parameters) {
