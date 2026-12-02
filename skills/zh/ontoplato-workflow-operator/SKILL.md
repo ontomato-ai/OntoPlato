@@ -21,9 +21,10 @@ compatibility: Node.js 24+
   - `ONTOMATO_PRAXIS_URL`（或 `PRAXIS_BASE`）：Praxis 产品统一鉴权入口，默认派生为 `<envUrl>/api/praxis`（脚本会自动从当前登录用户获取 `domainId`，无需手工拼接；仅 superAdmin 跨域操作时显式传 `--domain <domainId>`）；
   - `OA_AUTH`（仅用户名 + 密码模式需要覆盖认证入口时配置）。
 - 认证方式（无默认账号；优先级：平台托管回调 `ONTOMATO_EXECUTION_CALLBACK` > 命令行参数 `--token` / `--api-key` / `--user`+`--password` > 环境变量 `ONTOMATO_API_KEY` > `ONTOMATO_TK` > `OA_CODE`+`OA_PASS`+`OA_DOMAIN` > `application.yml`）：
-  1. **OntoPlato API Key**：`ONTOMATO_API_KEY`（兼容 `OA_API_KEY`）或 `--api-key <key>`；
+  1. **OntoPlato API Key**：`ONTOMATO_API_KEY`（兼容 `OA_API_KEY`）或 `--api-key <key>`（适用于 OntoPlato 只读发现、`my-actions`/`workflows`/`pending`/`inbox` 查询与拉式 `run`；**不适用于 Praxis 写操作**）；
   2. **平台 token**：`ONTOMATO_TK`（兼容 `OA_TOKEN`）或命令行 `--token <tk>`；
-  3. **用户名 + 密码**：`OA_CODE` + `OA_PASS` + `OA_DOMAIN` 或 `--user` / `--password` / `--domain`。
+  3. **用户名 + 密码**：`OA_CODE` + `OA_PASS` + `OA_DOMAIN` 或 `--user` / `--password` / `--domain`（客户端登录后自动获取平台 token）。
+  - **Praxis 写操作认证边界**：向 Praxis 发起写请求（`start`、`decide`、`assign`、`case` 创建/流转等）要求提供**平台 token**（`Authorization: Bearer <tk>`），仅传 API Key 会返回 `401 A platform token is required to act as the requester`；需办理 Praxis 流程写步骤时请使用平台 token 或用户名 + 密码认证。
 - 平台 Agent 运行时会自动注入回调地址与凭据；平台外独立运行时配置环境变量或 `application.yml` 即可，命令完全一致。
 - `ONTOMATO_CALLER_TK` 仅由数据引擎在 Action 运行时内部注入给 `query_runtime` 的 `praxis_*` 脚手架使用，不是使用方需要配置或传入的值。
 - 业务对象与账本由管理员配置为 `multiSource` 只读/可写路由；使用方只读 Run、Step 和 Case，不改动适配器、schema 或账本路由。

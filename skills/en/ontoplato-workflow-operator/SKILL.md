@@ -21,9 +21,10 @@ Designing fixed company workflows, maintaining conceptual components, and managi
   - `ONTOMATO_PRAXIS_URL` (or `PRAXIS_BASE`): unified authenticated Praxis product entrypoint, defaulting to `<envUrl>/api/praxis` (the client automatically resolves `domainId` from the signed-in user; only superAdmin cross-domain calls pass `--domain <domainId>`);
   - `OA_AUTH` (only when overriding the login endpoint in username/password mode).
 - Authentication (no default account; precedence: platform callback `ONTOMATO_EXECUTION_CALLBACK` > CLI flags `--token` / `--api-key` / `--user`+`--password` > env `ONTOMATO_API_KEY` > `ONTOMATO_TK` > `OA_CODE`+`OA_PASS`+`OA_DOMAIN` > `application.yml`):
-  1. **OntoPlato API Key**: `ONTOMATO_API_KEY` (compatible with `OA_API_KEY`) or `--api-key <key>`;
+  1. **OntoPlato API Key**: `ONTOMATO_API_KEY` (compatible with `OA_API_KEY`) or `--api-key <key>` (works for OntoPlato discovery, `my-actions`/`workflows`/`pending`/`inbox` queries, and pull-based `run`; **not accepted by Praxis write endpoints**);
   2. **Platform token**: `ONTOMATO_TK` (compatible with `OA_TOKEN`) or `--token <tk>`;
-  3. **Username + password**: `OA_CODE` + `OA_PASS` + `OA_DOMAIN` or `--user` / `--password` / `--domain`.
+  3. **Username + password**: `OA_CODE` + `OA_PASS` + `OA_DOMAIN` or `--user` / `--password` / `--domain` (the client obtains a platform token via SSO login automatically).
+  - **Praxis write authentication boundary**: Praxis write operations (`start`, `decide`, `assign`, `case` creation/transitions, etc.) require a **platform token** (`Authorization: Bearer <tk>`); presenting only an API Key returns `401 A platform token is required to act as the requester`. Use a platform token or username + password authentication whenever invoking Praxis write commands.
 - Inside platform Agent runs, the host injects callback endpoints and credentials automatically; outside the platform, configure environment variables or `application.yml` and run the exact same commands.
 - `ONTOMATO_CALLER_TK` is injected internally by the data engine for `praxis_*` helpers inside Action runtimes; operators never configure or pass it as a parameter.
 - Business objects and ledger views are routed via administrator-configured `multiSource`; operators read Runs, Steps, and Cases only and never alter adapters, schemas, or ledger routes.

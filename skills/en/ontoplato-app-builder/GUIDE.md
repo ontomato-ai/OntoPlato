@@ -154,7 +154,7 @@ Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `regist
 
 Prefer reusing existing interfaces. Authoring a new Action follows a single three-step lifecycle:
 
-1. **Save draft (`action save`)**: saves immediately as `PENDING_REVIEW` and generates the code explanation in the background; omit `id` on create, pass `id` on update; never set `status: "PUBLISHED"` directly. The JSON payload must include an embedded `function` object and a top-level `target` (`keyParameter` must name a declared `string` parameter in `function.parameters`). Minimal complete JSON example:
+1. **Save draft (`action save`)**: saves immediately as `PENDING_REVIEW` and generates the code explanation in the background; omit `id` on create, pass `id` on update; never set `status: "PUBLISHED"` directly. The JSON payload must include an embedded `function` object and a top-level `target` (`keyParameter` must name a declared `TYPE_STRING` parameter in `function.parameters`). Minimal complete JSON example:
 
 ```json
 {
@@ -166,13 +166,13 @@ Prefer reusing existing interfaces. Authoring a new Action follows a single thre
     "description": "Update organization name",
     "operation": "OPERATION_WRITE",
     "parameters": [
-      { "name": "org_id", "type": "string", "description": "Organization primary key" },
-      { "name": "name", "type": "string", "description": "New organization name" }
+      { "name": "org_id", "type": "TYPE_STRING", "description": "Organization primary key" },
+      { "name": "name", "type": "TYPE_STRING", "description": "New organization name" }
     ],
     "files": [
       {
         "path": "main.py",
-        "content": "# ontomato-python:2\nfrom query_runtime import update_objects\n\ndef main(params):\n    update_objects('org', {'name': params['name']}, {'id': params['org_id']})\n    return {'ok': True}\n"
+        "content": "# ontomato-python:2\nfrom query_runtime import update\n\ndef main(params):\n    update('org', {'name': params['name']}, {'field': 'id', 'operator': '=', 'value': params['org_id']})\n    return {'ok': True}\n"
       }
     ]
   }
@@ -181,7 +181,7 @@ Prefer reusing existing interfaces. Authoring a new Action follows a single thre
 
 2. **Sandbox trial (`action trial <id> [--sample <JSON|@file>] [--parameters <JSON|@file>]`)**: calls `POST /action/trial` to load the sample into an isolated business-database sandbox, validate preconditions, execute the Action, record the receipt against the canonical digest `(domainId, codeHash, target, parameters)`, and close the sandbox automatically. Any change to code, target, or parameter declarations invalidates prior trials.
 3. **Publish gate (`action publish <id>`)**: before publishing via `POST /action/setStatus`, confirm in `action get <id>` that `codeSegments` matches the current `codeHash` and `trialStatus === "passed"` (run `action re-explain --missing --id <id>` if explanation is pending).
-4. **Role `EXECUTE` grant (mandatory before binding into panels)**: publishing an Action does not automatically grant execution rights to any role—until granted, `action execute` returns `403 ACTION_NOT_GRANTED`, `panel type <class>` omits the Action from `operations`, and binding it in `ObjectForm` fails `panel check` with `not declared in the type table`. Grant `EXECUTE` via `ontoplato-permission`'s `postType=3` policy API (`POST /authorization/policies/entries:grant` with `kind:"ACTION", verb:"EXECUTE", scope:{"kind":"all"}`) or `/governance/policies`, then re-run `panel type` and `panel check`. When an object class has no authorized write Action yet, `panel scaffold` generates a read-only `ObjectSummary` detail panel rather than an `ObjectForm` edit form.
+4. **Role `EXECUTE` grant (mandatory before binding into panels)**: publishing an Action does not automatically grant execution rights to any role—until granted, `action execute` returns `403 ACTION_NOT_GRANTED`, `panel type <class>` omits the Action from `operations`, and binding it in `ObjectForm` fails `panel check` with `not declared in the type table`. Following `ontoplato-permission`, grant `EXECUTE` on the published Action to the target role through `/governance/policies` (paired with `ontoplato-page-operator` for user-confirmed changes inside platform conversations), then re-run `panel type` and `panel check`. When an object class has no authorized write Action yet, `panel scaffold` generates a read-only `ObjectSummary` detail panel rather than an `ObjectForm` edit form.
 
 When an Action orchestrates Praxis workflows, use `query_runtime`'s `praxis_*` helpers with platform-injected `ONTOMATO_PRAXIS_URL` and `ONTOMATO_CALLER_TK` (never add the caller token to `function.parameters`, logs, ontology objects, or return values). Read `references/praxis-helpers.md` in `ontoplato-workflow-admin` for minimum input/output shapes and the idempotent Run lookup pattern.
 

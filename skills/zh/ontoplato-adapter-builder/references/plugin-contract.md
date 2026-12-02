@@ -39,9 +39,9 @@ OntoPlato-Adapter-Api-Version: 1
 允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、企业私有模块或 Spring Bean）：
 
 - **核心扩展点**：`DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi`、`DataAdapterPluginLoader`
-- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`、`ConfigurationProblem`
+- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`
 - **写动作与沙箱（可选）**：`SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation`
-- **签名参数与工具**：`DataRagConfig`、`BusinessConfig`、`VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
+- **签名参数与工具**：`io.ontomato.dataengine.config.DataRagConfig`、`io.ontomato.dataengine.config.BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
 
 ## 3. `DataAdapterProvider` 接口签名
 
@@ -137,3 +137,4 @@ public final class DataAdapterPluginLoader {
 典型验证要点：
 1. 将打包出的插件 JAR（含 `OntoPlato-Adapter-Api-Version: 1` 与 `META-INF/services/...DataAdapterProvider`）和 JDBC 驱动 JAR 放入临时目录 `<tmp>/<name>/`，调用 `try (var result = DataAdapterPluginLoader.load(tmp, Set.of(), getClass().getClassLoader()))` 验证 `result.providers()` 加载到目标 `type()` 且 `result.skipped()` 为空。
 2. 构造一个 Manifest 头改为 `OntoPlato-Adapter-Api-Version: 999` 的测试 JAR 放入独立子目录，再次调用 `load(...)`，验证 `result.providers()` 不包含它、`result.skipped()` 含 1 条记录且 `declaredApiVersion == "999"`、`expectedApiVersion == DataAdapterPluginApi.VERSION`、`reason` 清晰说明版本不兼容。
+3. **同模块类路径隔离提示**：在插件自身 Maven 模块内运行 `DataAdapterPluginLoader` 测试时，Surefire 默认会把 `target/classes` 放进测试父类路径，导致 `DataAdapterProvider` 实现被父类加载器优先加载并被加载器以“未由插件目录定义”拒绝。在 `maven-surefire-plugin` 中配置 `<classesDirectory>${project.build.directory}/surefire-empty-classes</classesDirectory>`（并在 `test` 阶段前先执行 `package` 产出插件 JAR），即可真实模拟外部插件目录隔离加载。

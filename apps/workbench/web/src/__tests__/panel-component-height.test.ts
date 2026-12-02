@@ -525,7 +525,8 @@ it("declares the height-fill and default-height CSS contract across member wrapp
   expect(objectListCss).toMatch(/\.sdk-object-list-table-wrap\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow:\s*auto;/s);
   expect(objectListCss).toMatch(/\.sdk-object-list-items\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s);
   expect(objectListCss).toMatch(/\.sdk-object-list-row\s*\{[^}]*flex:\s*0 0 auto;/s);
-  expect(objectListCss).toMatch(/\.sdk-object-list-cards\s*\{[^}]*align-content:\s*start;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s);
+  expect(objectListCss).toMatch(/\.sdk-object-list-cards\s*\{[^}]*align-content:\s*start;[^}]*flex:\s*1 1 auto;[^}]*grid-auto-rows:\s*max-content;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s);
+  expect(objectListCss).toMatch(/\.sdk-object-list-card-actions\s*\{[^}]*flex:\s*0 0 auto;[^}]*margin-top:\s*auto;/s);
   expect(objectListCss).toMatch(/\.sdk-object-list-pagination\s*\{[^}]*flex:\s*0 0 auto;/s);
 
   const metricChartCss = readRepoFile("packages/apps-sdk/src/base/MetricChart.vue");

@@ -352,50 +352,25 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 ## 管理入口与对象策略（`postType=3`）
 
-入口与对象策略（`postType=3`）控制角色能访问的页面入口，以及对 `ACTION`、`WORKFLOW`、`AGENT`、`METRIC`、`APPLICATION`、`PANEL`、`PROJECTION`、`COMPONENT`、`READ_FUNCTION`、`WRITE_FUNCTION`、`TRIGGER` 等对象的创建（`CREATE`）、查看（`VIEW`）、使用（`USE`）、编辑（`EDIT`）和执行（`EXECUTE`）权限。在页面中通过 `/governance/policies`（权限管理 → 策略）维护；通过 API 操作按以下步骤执行：
+入口与对象策略（`postType=3`）控制角色能访问的页面入口，以及对 `ACTION`、`WORKFLOW`、`AGENT`、`METRIC`、`APPLICATION`、`PANEL`、`PROJECTION`、`COMPONENT`、`READ_FUNCTION`、`WRITE_FUNCTION`、`TRIGGER` 等对象的创建（`CREATE`）、查看（`VIEW`）、使用（`USE`）、编辑（`EDIT`）和执行（`EXECUTE`）权限。
 
-1. **创建或复用 `postType=3` 策略并绑定角色**：
-   - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。
-   - 先查 `POST /role/getRolePosts`（`{"id":"<roleId>"}`），再把原 `postId` 列表与新 `policyId` 合并后调用 `POST /role/addRolePostRlt`（replace 语义）。
-2. **查询当前授权与入口根**：
-   - 读策略全部对象授权：`POST /platform/governance/policy-configuration/objects`，请求 `{"policyId":"<policyId>"}`。
-   - 查可授入口及其关联对象：`POST /authorization/policies/entry-roots`，请求 `{"policyId":"<policyId>","entryIds":[]}`。
-3. **授予对象权限（`POST /authorization/policies/entries:grant`）**：
-   - `entryIds` 与 `acceptedObjects` 均为必填数组；只授对象能力（不额外授入口）时 `entryIds` 传 `[]`。
-   - **授予创建权（`CREATE`）**：`id` **必须传空字符串 `""`**，不传 `scope`（或传 `null`）。示例——授予创建动作、流程与智能体的权限：
+**核心边界（重要）：**
 
-```json
-{
-  "policyId": "<policyId>",
-  "entryIds": [],
-  "acceptedObjects": [
-    {"kind": "ACTION", "id": "", "verb": "CREATE"},
-    {"kind": "WORKFLOW", "id": "", "verb": "CREATE"},
-    {"kind": "AGENT", "id": "", "verb": "CREATE"}
-  ]
-}
-```
-
-   - **授予已发布 Action 的执行权（`EXECUTE`）**：目标 Action 必须已处于 `PUBLISHED` 状态，且必须提供合法 `scope`（全量范围为 `{"kind":"all"}`；按组织/本人收窄时为 `{"kind":"self_organization"|"self_subtree"|"self_descendants"|"initiated_by_self"|"assigned_to_self","className":"<目标类>","field":"<属性名>"}`）。只有被授执行权后，该 Action 才会出现在应用构建 `panel type` / type-table 并允许普通角色或 `ObjectForm` 执行：
-
-```json
-{
-  "policyId": "<policyId>",
-  "entryIds": [],
-  "acceptedObjects": [
-    {
-      "kind": "ACTION",
-      "id": "<publishedActionId>",
-      "verb": "EXECUTE",
-      "scope": {"kind": "all"}
-    }
-  ]
-}
-```
-
-4. **撤销与核验**：
-   - 撤销授权调用 `POST /authorization/policies/entries:revoke`，请求体结构与 `entries:grant` 完全一致。
-   - 核验指定用户的最终对象判定调用 `POST /authorization/policies/access:inspect`，请求体 `{"userId":"<userId>","items":[{"kind":"ACTION","id":"","verb":"CREATE"},{"kind":"ACTION","id":"<actionId>","verb":"EXECUTE"}]}`，确认每项 `allowed` 与来源归因。
+- 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
+- 维护 `postType=3` 策略内对象与入口授权的唯一正式路径：
+  1. **治理页人工操作或平台内页面操作**：打开 `/governance/policies`（权限管理 → 策略），选择目标 `postType=3` 策略，通过策略详情页已登记的页面操作授予/撤销入口及对象权限（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
+  2. **产品对象自身授权接口（仅限应用 / 面板 / 投影，基址 `<workbenchUrl>/api`）**：
+     - 查询产品对象当前授权：`GET /api/product-{applications|panels|projections}/{id}/grants`
+     - 修改单个策略对产品对象的授权：`POST /api/product-{applications|panels|projections}/{id}/grants`
+     - 切换产品对象的域内共享授权：`POST /api/product-{applications|panels|projections}/{id}/domain-grant`（`{"shared": true|false}`）
+- **可经数据引擎 API 直接完成的配套操作**：
+  1. **创建或复用 `postType=3` 策略并绑定角色**：
+     - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。
+     - 先查 `POST /role/getRolePosts`（`{"id":"<roleId>"}`），再把原 `postId` 列表与新 `policyId` 合并后调用 `POST /role/addRolePostRlt`（replace 语义）。
+  2. **只读核对策略已有对象授权**：调用 `POST /platform/governance/policy-configuration/objects`，请求 `{"policyId":"<policyId>"}`，查看当前绑定到该策略的对象授权明细。
+- **在 `/governance/policies` 页面配置时的对象授权规则**：
+  - 授予对象类型的创建权（`CREATE`，如 `ACTION`、`WORKFLOW`、`AGENT`）作用于对象类型本身，不绑定具体实例 ID 与数据范围；
+  - 授予已发布 `ACTION` 的执行权（`EXECUTE`）须选择已处于 `PUBLISHED` 状态的动作并指定执行范围（全量 `all`，或按组织/本人收窄为 `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`）。动作只有被授执行权后，才会进入应用构建 `panel type` / type-table 并允许普通角色或 `ObjectForm` 执行。
 
 ## 目录插件同步
 
