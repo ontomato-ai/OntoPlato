@@ -41,15 +41,10 @@ function projects(root, args = ["-r", "list", "--depth", "-1", "--json"]) {
   }));
 }
 
-// The /app payload is single-rooted; source adjacency exists only at build
-// time, so the ../<source>/ prefix is dropped. A collision across sources is
-// a real error and surfaces in linkPlan's app-directories check.
+// Every workspace member lives inside the single repository root, so staged
+// paths stay relative and must never escape /app.
 export function stageDirectory(importer) {
-  const parts = posix.normalize(importer).split("/");
-  let depth = 0;
-  while (parts[depth] === "..") depth += 1;
-  if (depth > 1) throw new Error(`member path is outside the stage: ${importer}`);
-  const dir = parts.slice(depth === 1 ? 2 : 0).join("/");
+  const dir = posix.normalize(importer);
   if (dir === "" || dir === "." || dir.startsWith("/") || dir.split("/").includes(".."))
     throw new Error(`member path is outside the stage: ${importer}`);
   return dir;
@@ -138,16 +133,14 @@ async function main() {
   const targetPlatform = process.env.TARGETPLATFORM;
   if (!targetPlatform) throw new Error("TARGETPLATFORM environment variable is required");
   const record = JSON.parse(readFileSync(INPUTS, "utf8"));
-  const root = join(SOURCES, record.workspaceId);
+  const root = SOURCES;
   process.chdir(root);
   const members = projects(root);
   if (record.web !== false) {
-    const shared = members.find(member => member.name === "@ontomato/workbench-server");
-    const sharedRoot = resolve(shared.absolute, "../..");
-    const skillsDir = join(sharedRoot, "skills");
+    const skillsDir = join(root, "skills");
     const { prepareBuiltinPanels } = await import("./builtin-panels.mjs");
     const javaApplications = JSON.parse(readFileSync(new URL("java-applications.json", import.meta.url), "utf8"));
-    await prepareBuiltinPanels(root, sharedRoot, members, javaApplications);
+    await prepareBuiltinPanels(root, members, javaApplications);
     cpSync(skillsDir, join(STAGE, "skills"), { recursive: true });
   }
   const provider = record.yamlProvider || "@ontomato/workbench-server";
