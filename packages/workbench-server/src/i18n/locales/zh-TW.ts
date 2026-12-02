@@ -1095,7 +1095,7 @@ export const zhTW = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "將為 {targetCount} 名目標成員中的 {issueCount} 名核發 API 金鑰，其中將覆寫 {overwriteCount} 個既有金鑰。",
   "panels.confirmation.deleteRoleImpact": "此操作會刪除所選角色，並移除其與權限策略及成員的綁定關係。",
   "panels.confirmation.deletePermissionPolicyImpact": "此操作會刪除所選權限策略及其選單、介面與資料權限規則。",
-  "panels.confirmation.deleteOrgUnitImpact": "此操作會刪除所選組織單元，{memberCount} 名成員將失去該單元的歸屬關係。",
+  "panels.confirmation.deleteOrgUnitImpact": "此操作將刪除所選組織單元及其下 {descendantCount} 個子組織，並一併清理 {memberCount} 名成員的組織歸屬（含已鎖定）、{positionCount} 個崗位及任職、{grantCount} 條組織授權與 {sharedScopeCount} 條外部共享範圍引用。",
   "panels.confirmation.removeOrgMembershipImpact": "此操作僅將該成員移出本組織，並解除其在本組織的職位任職（{positions}），保留其在其他組織的歸屬與任職。",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "此操作僅將該成員移出本組織（該成員在本組織無職位任職），保留其在其他組織的歸屬與任職。",
   "panels.confirmation.deleteOrgPositionImpact": "此操作會刪除所選職位及其關聯的 {roleCount} 個角色與 {scopeCount} 項範圍設定。",

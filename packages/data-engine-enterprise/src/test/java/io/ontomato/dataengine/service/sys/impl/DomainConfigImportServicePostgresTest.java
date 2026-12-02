@@ -60,14 +60,23 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class DomainConfigImportServicePostgresTest {
     private static final String DOMAIN = "target";
@@ -83,6 +92,8 @@ class DomainConfigImportServicePostgresTest {
     private AuthorizationPolicyGovernanceController registrations;
     private HttpServer workbenchServer;
     private DomainConfigImportService imports;
+    private OrganizationSvcImpl organizations;
+    private UserSvcImpl users;
     private PostPermissionSvcImpl dataPermissions;
 
     @BeforeEach
@@ -182,15 +193,16 @@ class DomainConfigImportServicePostgresTest {
         when(actor.getId()).thenReturn(ADMIN);
 
         var attrDao = new SysUserPermissionAttrDaoJdbcImpl(jdbc);
-        var organizations = new OrganizationSvcImpl(
+        organizations = new OrganizationSvcImpl(
                 new SysOrgUnitDaoJdbcImpl(jdbc), new SysOrgMembershipDaoJdbcImpl(jdbc),
                 new SysOrgPositionDaoJdbcImpl(jdbc), new SysOrgPositionAssignmentDaoJdbcImpl(jdbc),
                 new SysOrgRoleGrantDaoJdbcImpl(jdbc), attrDao, new SysOrgGrantScopeDaoJdbcImpl(jdbc),
                 userDao, roleDao, memberships, transactions, jdbc);
         var roles = new RoleSvcImpl(userDao, roleDao, roleUsers, rolePosts, postDao,
                 new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, membershipDao);
-        var users = new UserSvcImpl(userDao, roles, attrDao, organizations, memberships, membershipDao,
-                transactions, jdbc, null, null, null);
+        users = new UserSvcImpl(userDao, roles, attrDao, organizations, memberships, membershipDao,
+                transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
+                GovernanceProviders.noop(), mock(io.ontomato.dataengine.schedules.TaskStore.class));
         var rowPermissions = new ParameterizedRowPermissionSvc(admin, users, userDao, memberships, organizations);
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);
 
@@ -811,6 +823,87 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_org_grant_scope(id, domain_id, grant_type, source_id, scope_type, target_id, user_id) VALUES ('org-gs-1', ?, 'organization', 'org-root', 'self_organization', NULL, NULL)", DOMAIN);
         jdbc.update("INSERT INTO sys_user_permission_attr(id, domain_id, user_id, attr_name, attr_value) VALUES ('attr-1', ?, 'alice-id', 'region', 'north')", DOMAIN);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, class_name, data_type, permission) VALUES ('dp-1', 'data-policy', '/Employee', 2, '{\"name\":1}')");
+    }
+
+    @Test
+    void concurrentDirectorySyncAndDomainConfigReplaceSerializeWithoutDeadlock() throws Exception {
+        seedFullDomainFixture();
+        ObjectNode bundle = backup();
+        JsonNode expectedTables = bundle.get("tables");
+        CountDownLatch syncLocked = new CountDownLatch(1);
+        CountDownLatch releaseSync = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> syncTx = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                organizations.lockDomainForDirectorySync(DOMAIN);
+                syncLocked.countDown();
+                try {
+                    assertTrue(releaseSync.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+                organizations.deleteOrgUnit("org-child", DOMAIN);
+            }));
+            assertTrue(syncLocked.await(10, TimeUnit.SECONDS));
+
+            Future<?> replaceTx = threads.submit(() ->
+                    imports.replace(new ImportRequest(DOMAIN, bundle, expectedTables), actor, null, Locale.ENGLISH));
+            assertThrows(TimeoutException.class, () -> replaceTx.get(400, TimeUnit.MILLISECONDS));
+
+            releaseSync.countDown();
+            syncTx.get(10, TimeUnit.SECONDS);
+            ExecutionException replaceError = assertThrows(ExecutionException.class, () -> replaceTx.get(10, TimeUnit.SECONDS));
+            ResponseStatusException conflict = assertInstanceOf(ResponseStatusException.class, replaceError.getCause());
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            assertEquals("TARGET_CHANGED", conflict.getReason());
+        } finally {
+            releaseSync.countDown();
+            threads.shutdownNow();
+        }
+        assertEquals(1L, count("sys_org_unit"));
+    }
+
+    @Test
+    void batchGlobalAccountDeletionAcquiresPostgresMemberLocksInUserIdOrderWithoutDeadlock() throws Exception {
+        // Insert u2 before u1 so physical heap order is reverse of user_id order; PostgreSQL LockRows above Sort
+        // must lock u1 before u2 in both transactions.
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES ('u2', 'u2', 'U2', 1, 1)");
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES ('u1', 'u1', 'U1', 1, 1)");
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('m-u2', 'u2', ?, 0)", DOMAIN);
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('m-u1', 'u1', ?, 0)", DOMAIN);
+
+        CountDownLatch lockedU1 = new CountDownLatch(1);
+        CountDownLatch proceedToU2 = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> syncLike = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                DomainMembershipSvc.lockMembers(jdbc, Set.of("u1"), DOMAIN);
+                lockedU1.countDown();
+                try {
+                    assertTrue(proceedToU2.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+                DomainMembershipSvc.lockMembers(jdbc, Set.of("u2"), DOMAIN);
+            }));
+            assertTrue(lockedU1.await(10, TimeUnit.SECONDS));
+
+            Set<String> reverseIds = new LinkedHashSet<>(List.of("u2", "u1"));
+            Future<?> batchDelete = threads.submit(() -> users.deleteGlobalAccounts(reverseIds));
+            assertThrows(TimeoutException.class, () -> batchDelete.get(400, TimeUnit.MILLISECONDS));
+
+            proceedToU2.countDown();
+            syncLike.get(10, TimeUnit.SECONDS);
+            batchDelete.get(10, TimeUnit.SECONDS);
+        } finally {
+            proceedToU2.countDown();
+            threads.shutdownNow();
+        }
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT count(*) FROM sys_domain_membership WHERE domain_id = ? AND user_id IN ('u1', 'u2')",
+                Long.class, DOMAIN));
     }
 
     private ObjectNode makeReleaseBundleFrom(ObjectNode backupBundle, String sourceDomain) {

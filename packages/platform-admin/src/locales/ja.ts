@@ -423,6 +423,7 @@ export default {
       "finishedAt": "完了",
       "globalAccountsDeleted": "グローバル削除",
       "organizationsCreated": "作成組織",
+      "organizationsDeleted": "削除組織",
       "accountsCreated": "作成アカウント",
       "accountsJoined": "ドメイン参加",
       "membershipsChanged": "メンバーシップ変更",

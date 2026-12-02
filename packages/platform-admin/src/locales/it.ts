@@ -423,6 +423,7 @@ export default {
       "finishedAt": "Fine",
       "globalAccountsDeleted": "Eliminazioni globali",
       "organizationsCreated": "Organizzazioni create",
+      "organizationsDeleted": "Organizzazioni eliminate",
       "accountsCreated": "Account creati",
       "accountsJoined": "Account aggiunti",
       "membershipsChanged": "Appartenenze modificate",

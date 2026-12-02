@@ -402,6 +402,10 @@ onMounted(loadPlugins);
               <dd>{{ domain.organizationsCreated }}</dd>
             </div>
             <div class="sync-metric">
+              <dt>{{ t("superAdmin.identityPlugins.organizationsDeleted") }}</dt>
+              <dd>{{ domain.organizationsDeleted }}</dd>
+            </div>
+            <div class="sync-metric">
               <dt>{{ t("superAdmin.identityPlugins.accountsCreated") }}</dt>
               <dd>{{ domain.accountsCreated }}</dd>
             </div>

@@ -18,7 +18,7 @@
 
 1. **查看某个组织的成员、岗位或组织权限**：用 `present` 设置 `selectedOrg` 和 `tab`（`"members"`、`"positions"` 或 `"orgPermissions"`），再用 `observe_display` 读取 `orgHeader`、`membersList`、`positionsList` 或 `commonGrantsList`。
 2. **新建或编辑组织单元**：用 `present` 设置 `unitDialog: "create"`（默认上级为 `selectedOrg`，域内无组织时建根组织）或 `unitDialog: "edit"`，用 `fill_form` 填写 `createUnitForm` 或 `editUnitForm`，用户确认后通过 `page_action` 提交保存。
-3. **删除组织单元**：通过 `orgHeader` 的 `delete`（`orgUnits.delete`）发起；若存在下级组织、岗位、本组织授权或被其他授权的数据范围引用，属主会返回不可用原因。
+3. **删除组织单元**：通过 `orgHeader` 的 `delete`（`orgUnits.delete`）发起；删除将在单事务内自底向上级联清理该组织及其下全部子组织、成员归属（含已锁定）、岗位与任职、组织授权以及指向它们的共享数据范围引用，确认弹窗会提前列出受影响数量。
 4. **管理本组织直属成员**：
    - 添加成员：用 `present` 打开 `addMemberDialog: true` 并选择 `memberCandidatePicker`（或直接填写 `addingMember`），确认后执行 `addMemberSubmit`（`orgUnits.addMember`）。
    - 锁定 / 解锁 / 移出：直接对 `membersList` 行执行 `lockMember`、`unlockMember` 或 `removeMember`（已锁定成员须先解锁才能移出）。

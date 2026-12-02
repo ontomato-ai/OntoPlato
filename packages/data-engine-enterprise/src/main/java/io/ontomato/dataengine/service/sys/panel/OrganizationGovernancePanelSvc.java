@@ -185,28 +185,36 @@ public class OrganizationGovernancePanelSvc {
     }
 
     public JSONObject deleteUnit(String domainId, String orgId, GovernancePanelCopy copy) {
-        DomainOrgContext ctx = loadContext(domainId);
-        requireUnit(ctx, orgId, copy);
-        UnitDeleteBlock block = unitDeleteBlock(ctx, orgId, copy);
-        if (block != null) {
-            throw new GovernancePanelRefusal(block.code(), block.reason());
+        String id = nonBlank(orgId);
+        if (id == null || organizationSvc.unitCenter(domainId, id).isEmpty()) {
+            throw new GovernancePanelRefusal("ORG_UNIT_NOT_FOUND", copy.get("org.unit.error.notFound"));
         }
-        organizationSvc.deleteOrgUnit(orgId, domainId);
-        return JSONObject.of("id", orgId, "deleted", true);
+        organizationSvc.deleteOrgUnit(id, domainId);
+        return JSONObject.of("id", id, "deleted", true);
+    }
+
+    public JSONObject unitDeleteRefusal(String domainId, String orgId, GovernancePanelCopy copy) {
+        String id = nonBlank(orgId);
+        if (id == null || organizationSvc.unitCenter(domainId, id).isEmpty()) {
+            throw new GovernancePanelRefusal("ORG_UNIT_NOT_FOUND", copy.get("org.unit.error.notFound"));
+        }
+        return JSONObject.of("reason", null);
     }
 
     public JSONObject inspectUnitDelete(String domainId, String orgId, GovernancePanelCopy copy) {
-        DomainOrgContext ctx = loadContext(domainId);
-        SysOrgUnit unit = requireUnit(ctx, orgId, copy);
-        UnitDeleteBlock block = unitDeleteBlock(ctx, orgId, copy);
-        if (block != null) {
-            return JSONObject.of("available", false, "code", block.code(), "reason", block.reason());
+        String id = nonBlank(orgId);
+        if (id == null || organizationSvc.unitCenter(domainId, id).isEmpty()) {
+            throw new GovernancePanelRefusal("ORG_UNIT_NOT_FOUND", copy.get("org.unit.error.notFound"));
         }
-        long memberCount = ctx.membershipsByOrg.getOrDefault(orgId, List.of()).size();
+        OrganizationSvc.OrgUnitDeleteImpact impact = organizationSvc.inspectDeleteOrgUnit(id, domainId);
         return JSONObject.of(
                 "available", true,
-                "unitName", unit.getName(),
-                "memberCount", memberCount);
+                "unitName", impact.unitName(),
+                "descendantCount", impact.descendantCount(),
+                "memberCount", impact.memberCount(),
+                "positionCount", impact.positionCount(),
+                "grantCount", impact.grantCount(),
+                "sharedScopeCount", impact.sharedScopeCount());
     }
 
     public record UnitMembersWithRemoveReasons(JSONArray value, Map<String, String> removeReasons) {}
@@ -1332,25 +1340,6 @@ public class OrganizationGovernancePanelSvc {
                 "organizationIds", organizationIds,
                 "positionIds", positionIds,
                 "memberKeys", memberKeys);
-    }
-
-    private UnitDeleteBlock unitDeleteBlock(DomainOrgContext ctx, String orgId, GovernancePanelCopy copy) {
-        if (!ctx.childrenByParent.getOrDefault(orgId, List.of()).isEmpty()) {
-            return new UnitDeleteBlock("ORG_UNIT_HAS_DESCENDANTS", copy.get("org.unit.unavailable.hasDescendants"));
-        }
-        if (!ctx.positionsByOrg.getOrDefault(orgId, List.of()).isEmpty()) {
-            return new UnitDeleteBlock("ORG_UNIT_HAS_POSITIONS", copy.get("org.unit.unavailable.hasPositions"));
-        }
-        if (ctx.hasGrant(new GrantRecipient(SysOrgRoleGrant.ORGANIZATION, orgId))
-                || ctx.hasGrant(new GrantRecipient(SysOrgRoleGrant.SUBTREE, orgId))) {
-            return new UnitDeleteBlock("ORG_UNIT_HAS_GRANTS", copy.get("org.unit.unavailable.hasGrants"));
-        }
-        boolean referencedByScope = ctx.snapshot.grantScopes().stream()
-                .anyMatch(scope -> Objects.equals(orgId, scope.getTargetId()));
-        if (referencedByScope) {
-            return new UnitDeleteBlock("ORG_UNIT_REFERENCED_BY_SCOPE", copy.get("org.unit.unavailable.referencedByScope"));
-        }
-        return null;
     }
 
     private UnitDeleteBlock positionDeleteBlock(DomainOrgContext ctx, String positionId, GovernancePanelCopy copy) {

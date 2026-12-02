@@ -602,10 +602,11 @@ class GovernancePanelReadsTest {
         when(authorization.decide(subject, new Management("organization.units.delete"))).thenReturn(denied);
         when(roles.deleteRefusal(eq(DOMAIN), eq("r1"), any())).thenReturn(JSONObject.of("reason", "Role has members"));
         when(policies.deleteRefusal(eq(DOMAIN), eq("p1"), any())).thenReturn(JSONObject.of("reason", "Reserved policy"));
+        when(organization.unitDeleteRefusal(eq(DOMAIN), eq("org-1"), any())).thenReturn(JSONObject.of("reason", null));
+        when(organization.unitDeleteRefusal(eq(DOMAIN), eq("org-2"), any())).thenReturn(JSONObject.of("reason", null));
         when(organization.inspectUnitDelete(eq(DOMAIN), eq("org-1"), any())).thenReturn(JSONObject.of(
-                "available", false, "code", "ORG_UNIT_HAS_POSITIONS", "reason", "Organization has positions"));
-        when(organization.inspectUnitDelete(eq(DOMAIN), eq("org-2"), any())).thenReturn(JSONObject.of(
-                "available", true, "unitName", "Finance", "memberCount", 3));
+                "available", true, "unitName", "Sales", "descendantCount", 1, "memberCount", 3,
+                "positionCount", 2, "grantCount", 1, "sharedScopeCount", 1));
         when(organization.inspectMembershipRemove(eq(DOMAIN), eq("member-1"), any())).thenReturn(JSONObject.of("available", true));
         when(organization.inspectPositionDelete(eq(DOMAIN), eq("position-1"), any())).thenReturn(JSONObject.of(
                 "available", false, "reason", "Position has assignments"));
@@ -614,8 +615,9 @@ class GovernancePanelReadsTest {
         assertEquals(JSONObject.of("reason", "Reserved policy"),
                 policy.handler().read(subject, Map.of("primaryKey", "p1")));
         var inspection = publicData("/panel/governance/org-units/delete/inspect", "{\"id\":\"org-1\"}");
-        assertEquals(JSONObject.of("reason", inspection.getString("reason")),
-                unit.handler().read(subject, Map.of("primaryKey", "org-1")));
+        assertEquals(true, inspection.getBoolean("available"));
+        assertEquals(1, inspection.getInteger("descendantCount"));
+        assertEquals(JSONObject.of("reason", null), unit.handler().read(subject, Map.of("primaryKey", "org-1")));
         assertEquals(JSONObject.of("reason", null), unit.handler().read(subject, Map.of("primaryKey", "org-2")));
         assertEquals(JSONObject.of("reason", null),
                 membership.handler().read(subject, Map.of("primaryKey", "member-1")));
@@ -623,7 +625,7 @@ class GovernancePanelReadsTest {
                 position.handler().read(subject, Map.of("primaryKey", "position-1")));
 
         var missing = new GovernancePanelRefusal("ORG_UNIT_NOT_FOUND", "Organization not found");
-        when(organization.inspectUnitDelete(eq(DOMAIN), eq("outside"), any())).thenThrow(missing);
+        when(organization.unitDeleteRefusal(eq(DOMAIN), eq("outside"), any())).thenThrow(missing);
         assertSame(missing, assertThrows(GovernancePanelRefusal.class,
                 () -> unit.handler().read(subject, Map.of("primaryKey", "outside"))));
     }

@@ -76,6 +76,7 @@ const report: DirectorySyncReport = {
       domainId: "A",
       status: "SUCCESS",
       organizationsCreated: 2,
+      organizationsDeleted: 1,
       accountsCreated: 3,
       accountsJoined: 4,
       membershipsChanged: 5,
@@ -244,6 +245,7 @@ describe("super admin identity plugins", () => {
     expect(text).not.toContain("SUCCESS");
     expect(text).toContain("snapshot-2");
     expect(text).toContain("Organizations created");
+    expect(text).toContain("Organizations deleted");
     expect(text).toContain("HQ / College");
     expect(text).toContain("global warning");
     expect(text).toContain("subtree ignored");

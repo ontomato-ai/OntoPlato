@@ -307,17 +307,36 @@ function simpleTargetImpact(
   };
 }
 
+const deleteOrgUnitImpactSchema = z.object({
+  descendantCount: z.number().int().nonnegative(),
+  memberCount: z.number().int().nonnegative(),
+  positionCount: z.number().int().nonnegative(),
+  grantCount: z.number().int().nonnegative(),
+  sharedScopeCount: z.number().int().nonnegative(),
+}).passthrough();
+
 const deleteOrgUnitImpact: PanelImpactInspector = {
   handlerRef: `${DELETE_ORG_UNIT}.inspect-impact`,
   async inspect(host, calls) {
     const target = calls[0]!.target as PanelRecordTarget;
     const label = await governanceTargetLabel(host, target, "/panel/governance/org-units/record", "ORG_UNIT_UNAVAILABLE");
     const envelope = await ownerPost(host, "/panel/governance/org-units/delete/inspect", { id: target.primaryKey }, ownerEnvelopeSchema);
-    const memberCount = envelope.success && typeof (envelope.data as { memberCount?: unknown })?.memberCount === "number"
-      ? (envelope.data as { memberCount: number }).memberCount
-      : 0;
+    if (!envelope.success) {
+      throw new HttpError(
+        502,
+        envelope.message ?? "The owner could not inspect organization deletion impact",
+        "ORG_UNIT_DELETE_INSPECT_FAILED",
+      );
+    }
+    const impact = deleteOrgUnitImpactSchema.parse(envelope.data);
     return {
-      summary: tForLocale(host.locale, "panels.confirmation.deleteOrgUnitImpact", { memberCount }),
+      summary: tForLocale(host.locale, "panels.confirmation.deleteOrgUnitImpact", {
+        descendantCount: impact.descendantCount,
+        memberCount: impact.memberCount,
+        positionCount: impact.positionCount,
+        grantCount: impact.grantCount,
+        sharedScopeCount: impact.sharedScopeCount,
+      }),
       objects: [{ target: { objectType: target.objectType, primaryKey: target.primaryKey }, label }],
       total: 1,
     };

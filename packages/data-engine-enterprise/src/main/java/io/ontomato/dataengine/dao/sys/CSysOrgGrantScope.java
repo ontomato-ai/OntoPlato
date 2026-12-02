@@ -15,11 +15,19 @@ public class CSysOrgGrantScope implements Condition {
 
     private String grantTypeEqual;
 
+    private Collection<String> grantTypes;
+
     private Collection<String> sourceIds;
 
     private String sourceIdEqual;
 
+    private String scopeTypeEqual;
+
+    private Collection<String> scopeTypes;
+
     private String targetIdEqual;
+
+    private Collection<String> targetIds;
 
     private Collection<String> userIds;
 }

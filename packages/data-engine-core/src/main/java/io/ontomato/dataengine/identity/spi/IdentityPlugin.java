@@ -43,7 +43,7 @@ public interface IdentityPlugin {
         Optional<RedirectIdentity> completeLogin(CompleteRequest request) throws Exception;
     }
 
-    record BeginRequest(URI callbackUri, String flowId, String locale) {}
+    record BeginRequest(URI callbackUri, String flowId, String locale, String userAgent) {}
 
     /** Return the query parameter that will echo the platform flow ID on the fixed callback URI. */
     record BeginResult(URI authorizationUri, String flowParameter, Map<String, String> protocolState) {}

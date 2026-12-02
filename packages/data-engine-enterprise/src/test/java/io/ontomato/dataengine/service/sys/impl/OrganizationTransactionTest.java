@@ -870,12 +870,46 @@ class OrganizationTransactionTest {
         working.deleteGrant(new GrantRecipient("subtree", root), "E");
         working.saveOrgUnit(SysOrgUnit.builder().id(root).parentId("0").name("Root").build(), "E");
         assertEquals(0, count("SELECT COUNT(*) FROM sys_org_grant_scope WHERE domain_id = 'E'"));
-        // Like any grant, it keeps the root from being deleted until it is removed.
+        // Deleting the root removes its preset grant together in one transaction.
         jdbc.update("INSERT INTO sys_domain (id, name) VALUES ('F', 'F')");
         String other = working.saveOrgUnit(SysOrgUnit.builder().parentId("0").name("Other").build(), "F");
-        assertThrows(ServiceException.class, () -> working.deleteOrgUnit(other, "F"));
-        working.deleteGrant(new GrantRecipient("subtree", other), "F");
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_grant_scope WHERE domain_id = 'F'"));
         working.deleteOrgUnit(other, "F");
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_unit WHERE domain_id = 'F'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_grant_scope WHERE domain_id = 'F'"));
+    }
+
+    @Test
+    void cascadeOrganizationDeletionIsAtomicAndBottomUp() {
+        OrganizationSvcImpl working = organization(null, null);
+        String child = working.saveOrgUnit(SysOrgUnit.builder().parentId("west").name("West Child").build(), "A");
+        working.saveMembership("u1", "west", "A");
+        working.saveMembership("u1", child, "A");
+        working.setMembershipLocked("u1", child, true, "A");
+        String pos = working.savePosition(new PositionDraft(null, child, "Child Lead", "", Set.of("u1")), "A");
+        working.saveGrant(new GrantDraft(null, new GrantRecipient("organization", child), Set.of("r1"), Set.of()), "A");
+        working.saveGrant(new GrantDraft(null, new GrantRecipient("organization", "ops"), Set.of("r1"),
+                Set.of(new GrantScope("organization", child, null), new GrantScope("position", pos, null))), "A");
+
+        // Failing at the final unit delete rolls back all dependent deletions in the transaction.
+        OrganizationSvcImpl failing = organization(SysOrgUnitDao.class, "deleteById");
+        assertThrows(IllegalStateException.class, () -> failing.deleteOrgUnit("west", "A"));
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_unit WHERE id = 'west'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_unit WHERE id = '" + child + "'"));
+        assertEquals(2, count("SELECT COUNT(*) FROM sys_org_membership WHERE org_id IN ('west', '" + child + "')"));
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_position WHERE id = '" + pos + "'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_position_assignment WHERE position_id = '" + pos + "'"));
+        assertEquals(2, count("SELECT COUNT(*) FROM sys_org_grant_scope WHERE source_id = 'ops'"));
+
+        // Succeeding deletes child before parent and leaves zero dangling references while keeping ops's own role grant.
+        working.deleteOrgUnit("west", "A");
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_unit WHERE id IN ('west', '" + child + "')"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_membership WHERE org_id IN ('west', '" + child + "')"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_position WHERE id = '" + pos + "'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_position_assignment WHERE position_id = '" + pos + "'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_role_grant WHERE source_id = '" + child + "'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_grant_scope WHERE target_id IN ('west', '" + child + "', '" + pos + "')"));
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_role_grant WHERE source_id = 'ops'"));
     }
 
     @Test
@@ -917,6 +951,44 @@ class OrganizationTransactionTest {
             threads.shutdownNow();
         }
         assertEquals(0, count("SELECT COUNT(*) FROM sys_org_membership WHERE user_id = 'u2'"));
+    }
+
+    @Test
+    void directorySyncLockSerializesConcurrentMembershipLockAndRemoval() throws Exception {
+        OrganizationSvcImpl working = organization(null, null);
+        working.saveMembership("u1", "ops", "A");
+        working.saveMembership("u2", "west", "A");
+        CountDownLatch syncLocked = new CountDownLatch(1);
+        CountDownLatch releaseSync = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(3);
+        try {
+            Future<?> syncTx = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                working.lockDomainForDirectorySync("A");
+                syncLocked.countDown();
+                try {
+                    assertTrue(releaseSync.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            }));
+            assertTrue(syncLocked.await(10, TimeUnit.SECONDS));
+
+            Future<?> lockAttempt = threads.submit(() -> working.setMembershipLocked("u1", "ops", true, "A"));
+            Future<?> removeAttempt = threads.submit(() -> working.removeMembership("u2", "west", "A"));
+            assertThrows(TimeoutException.class, () -> lockAttempt.get(300, TimeUnit.MILLISECONDS));
+            assertThrows(TimeoutException.class, () -> removeAttempt.get(300, TimeUnit.MILLISECONDS));
+
+            releaseSync.countDown();
+            syncTx.get(10, TimeUnit.SECONDS);
+            lockAttempt.get(10, TimeUnit.SECONDS);
+            removeAttempt.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseSync.countDown();
+            threads.shutdownNow();
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM sys_org_membership WHERE user_id = 'u1' AND org_id = 'ops' AND locked = 1"));
+        assertEquals(0, count("SELECT COUNT(*) FROM sys_org_membership WHERE user_id = 'u2' AND org_id = 'west'"));
     }
 
     @Test

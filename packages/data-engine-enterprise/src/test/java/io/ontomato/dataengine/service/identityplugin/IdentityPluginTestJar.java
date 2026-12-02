@@ -95,8 +95,10 @@ public final class IdentityPluginTestJar {
             @Override
             public BeginResult beginLogin(BeginRequest request) {
                 String state = UUID.randomUUID().toString();
+                String ua = request.userAgent() == null ? "" : request.userAgent();
                 return new BeginResult(URI.create("https://login.example.com/authorize?flow=" + request.flowId()
-                        + "&state=" + state), "flow", Map.of("state", state));
+                        + "&state=" + state + "&ua=" + java.net.URLEncoder.encode(ua, StandardCharsets.UTF_8)),
+                        "flow", Map.of("state", state));
             }
 
             @Override

@@ -1116,7 +1116,7 @@ export const it = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "Emetterà chiavi API per {issueCount} su {targetCount} membri e sovrascriverà {overwriteCount} chiavi esistenti.",
   "panels.confirmation.deleteRoleImpact": "Elimina il ruolo selezionato e rimuove i suoi collegamenti a politiche e membri.",
   "panels.confirmation.deletePermissionPolicyImpact": "Elimina la politica di autorizzazione selezionata e le relative regole di menu, API e dati.",
-  "panels.confirmation.deleteOrgUnitImpact": "Elimina l'unità organizzativa selezionata; {memberCount} membri perderanno l'appartenenza a questa unità.",
+  "panels.confirmation.deleteOrgUnitImpact": "Elimina l'unità organizzativa selezionata e {descendantCount} sotto-organizzazioni, rimuovendo inoltre le appartenenze (incluse quelle bloccate) di {memberCount} membri, {positionCount} posizioni con relative assegnazioni, {grantCount} concessioni organizzative e {sharedScopeCount} riferimenti esterni di ambito condiviso.",
   "panels.confirmation.removeOrgMembershipImpact": "Rimuove il membro solo da questa organizzazione e rilascia le sue posizioni al suo interno ({positions}). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "Rimuove il membro solo da questa organizzazione (nessuna posizione ricoperta al suo interno). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
   "panels.confirmation.deleteOrgPositionImpact": "Elimina la posizione selezionata insieme a {roleCount} ruoli e {scopeCount} assegnazioni di ambito.",

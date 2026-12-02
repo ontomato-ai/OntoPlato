@@ -1031,7 +1031,7 @@ export const ar = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "سيتم إصدار مفاتيح API لـ {issueCount} من أصل {targetCount} عضو واستبدال {overwriteCount} مفتاح حالي.",
   "panels.confirmation.deleteRoleImpact": "يحذف الدور المحدد ويزيل ارتباطاته بالسياسات والأعضاء.",
   "panels.confirmation.deletePermissionPolicyImpact": "يحذف سياسة الصلاحيات المحددة وقواعد القوائم وواجهات API والبيانات الخاصة بها.",
-  "panels.confirmation.deleteOrgUnitImpact": "يحذف الوحدة التنظيمية المحددة؛ وسيفقد {memberCount} عضو انتماءهم لهذه الوحدة.",
+  "panels.confirmation.deleteOrgUnitImpact": "يحذف الوحدة التنظيمية المحددة و{descendantCount} مؤسسة فرعية تابعة لها، ويزيل عضويات (بما في ذلك المقفلة) لعدد {memberCount} عضوًا، و{positionCount} منصبًا وتعييناته، و{grantCount} تفويضًا تنظيميًا، و{sharedScopeCount} مرجعًا خارجيًا لنطاق مشاركة.",
   "panels.confirmation.removeOrgMembershipImpact": "يزيل العضو من هذه المؤسسة فقط ويُلغي مناصبه فيها ({positions})، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "يزيل العضو من هذه المؤسسة فقط (لا يشغل مناصب فيها)، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
   "panels.confirmation.deleteOrgPositionImpact": "يحذف المنصب المحدد مع {roleCount} دور و {scopeCount} تعيين نطاق.",

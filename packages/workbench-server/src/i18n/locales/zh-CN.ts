@@ -1110,7 +1110,7 @@ export const zhCN = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "将为 {targetCount} 名目标成员中的 {issueCount} 名签发 API 密钥，其中将覆盖 {overwriteCount} 个已有密钥。",
   "panels.confirmation.deleteRoleImpact": "此操作将删除所选角色，并移除其与权限策略和成员的绑定关系。",
   "panels.confirmation.deletePermissionPolicyImpact": "此操作将删除所选权限策略及其菜单、接口和数据权限规则。",
-  "panels.confirmation.deleteOrgUnitImpact": "此操作将删除所选组织单元，{memberCount} 名成员将失去该单元的归属关系。",
+  "panels.confirmation.deleteOrgUnitImpact": "此操作将删除所选组织单元及其下 {descendantCount} 个子组织，并一并清理 {memberCount} 名成员的组织归属（含已锁定）、{positionCount} 个岗位及任职、{grantCount} 条组织授权和 {sharedScopeCount} 条外部共享范围引用。",
   "panels.confirmation.removeOrgMembershipImpact": "此操作仅将该成员移出本组织，并解除其在本组织的岗位任职（{positions}），保留其在其他组织的归属与任职。",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "此操作仅将该成员移出本组织（该成员在本组织无岗位任职），保留其在其他组织的归属与任职。",
   "panels.confirmation.deleteOrgPositionImpact": "此操作将删除所选岗位及其关联的 {roleCount} 个角色和 {scopeCount} 项范围配置。",
