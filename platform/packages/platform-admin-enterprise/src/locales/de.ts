@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "Keine Antwort, Netzwerk prüfen",
     "orOtherMethods": "Oder mit einer anderen Methode anmelden",
     "password": "Passwort",
+    "passwordLabel": "Passwort",
     "serverError": "Interner Serverfehler",
     "serverResponseError": "Serverantwort fehlerhaft",
     "serverUnavailable": "Server nicht verfügbar",
-    "subtitle": "Intelligente Analyseplattform",
+    "subtitle": "OntoPlato · Ontologie-Intelligenzplattform",
     "unknownError": "Unbekannter Fehler",
     "username": "Benutzername",
+    "usernameLabel": "Benutzername",
     "willEnter": "Anmeldung bei: {name}"
   },
   "superAdmin": {

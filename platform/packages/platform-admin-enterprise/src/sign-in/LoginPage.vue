@@ -4,7 +4,7 @@
       <header class="login-header">
         <img class="login-brand-logo" :src="brandLogoUrl" alt="" />
         <h1 id="login-title">{{ t("signIn.login") }}</h1>
-        <p>OntoPlato · 企业级本体智能平台</p>
+        <p>{{ t("signIn.subtitle") }}</p>
       </header>
 
             <div v-if="notice" class="notice-message" role="status">{{ notice }}</div>
@@ -25,25 +25,25 @@
 
             <form v-else class="login-form" @submit.prevent="handleLogin">
               <div class="form-group">
-                <label for="login-username">{{ t("signIn.username") }}</label>
+                <label for="login-username">{{ t("signIn.usernameLabel") }}</label>
                 <input
                   id="login-username"
                   v-model="username"
                   type="text"
                   :placeholder="t('signIn.username')"
-                  :aria-label="t('signIn.username')"
+                  :aria-label="t('signIn.usernameLabel')"
                   autocomplete="username"
                   :disabled="loading"
                 />
               </div>
               <div class="form-group">
-                <label for="login-password">{{ t("signIn.password") }}</label>
+                <label for="login-password">{{ t("signIn.passwordLabel") }}</label>
                 <input
                   id="login-password"
                   v-model="password"
                   type="password"
                   :placeholder="t('signIn.password')"
-                  :aria-label="t('signIn.password')"
+                  :aria-label="t('signIn.passwordLabel')"
                   autocomplete="current-password"
                   :disabled="loading"
                 />

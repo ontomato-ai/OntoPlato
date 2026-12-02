@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "Nessuna risposta, controlla rete",
     "orOtherMethods": "Oppure continua con un altro metodo",
     "password": "Password",
+    "passwordLabel": "Password",
     "serverError": "Errore interno server",
     "serverResponseError": "Risposta anomala",
     "serverUnavailable": "Server non disponibile",
-    "subtitle": "Piattaforma analisi intelligente",
+    "subtitle": "OntoPlato · Piattaforma di intelligenza ontologica",
     "unknownError": "Errore sconosciuto",
     "username": "Nome utente",
+    "usernameLabel": "Nome utente",
     "willEnter": "Accesso a: {name}"
   },
   "superAdmin": {

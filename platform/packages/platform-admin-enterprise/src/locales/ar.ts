@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "لم يستجب الخادم، يرجى التحقق من اتصال الشبكة",
     "orOtherMethods": "أو تسجيل الدخول بطريقة أخرى",
     "password": "يرجى إدخال كلمة المرور",
+    "passwordLabel": "كلمة المرور",
     "serverError": "خطأ داخلي في الخادم",
     "serverResponseError": "استجابة خادم غير طبيعية، يرجى المحاولة لاحقاً",
     "serverUnavailable": "الخادم غير متاح، يرجى المحاولة لاحقاً",
-    "subtitle": "منصة تحليل البيانات الذكية",
+    "subtitle": "OntoPlato · منصة الذكاء الأنطولوجي",
     "unknownError": "خطأ غير معروف",
     "username": "يرجى إدخال اسم المستخدم",
+    "usernameLabel": "اسم المستخدم",
     "willEnter": "سيتم الدخول إلى: {name}"
   },
   "superAdmin": {

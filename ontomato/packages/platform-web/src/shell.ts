@@ -5,7 +5,7 @@ import "element-plus/theme-chalk/dark/css-vars.css";
 import "@ontomato/design-tokens/foundation.css";
 import { computed } from "vue";
 import { useTheme } from "@ontomato/workbench-ui/composables/useTheme";
-import { workbenchI18n, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
 import { managerDestination } from "@ontomato/platform-admin/legacy-manager";
 import {
   createManager,
@@ -71,10 +71,16 @@ export function discardLegacyLaunchCredential() {
 export function startShellPreferences(profile: ManagerShellProfile): ManagerShellPreferences {
   const { isDark, setTheme } = useTheme();
   const locale = workbenchI18n().global.locale;
+  const language = workbenchLanguage();
   const locales = Object.keys(profile.messages);
   return {
     locales, locale,
-    setLocale(value) { if (locales.includes(value)) locale.value = value as SupportedLocale; },
+    setLocale(value) {
+      if (!locales.includes(value)) return;
+      const next = value as SupportedLocale;
+      locale.value = next;
+      language.save?.(next);
+    },
     theme: computed(() => isDark.value ? "dark" : "light"),
     setTheme,
   };

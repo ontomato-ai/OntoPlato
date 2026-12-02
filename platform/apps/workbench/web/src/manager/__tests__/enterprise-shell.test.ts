@@ -357,7 +357,7 @@ describe("企业本体服务的一条侧栏", () => {
     open.mockRestore();
   });
 
-  it("底部是用户与账号菜单；默认语言写本体服务的偏好键", async () => {
+  it("底部是用户与账号菜单；启动时不自动写偏好键，手动切换语言才写入 app-locale", async () => {
     signIn();
     granted.codes = ["ontology-modeling"];
     start("/wenshu/ontology-manager/#/playground");
@@ -366,9 +366,18 @@ describe("企业本体服务的一条侧栏", () => {
     document.querySelector<HTMLButtonElement>(".rail-toggle")!.click();
     await settle();
     expect(document.querySelector(".account-name")?.textContent).toBe("Alice");
+    // 启动自动识别或默认语言不得提前写入 app-locale。
+    expect(localStorage.getItem("app-locale")).toBeNull();
     document.querySelector<HTMLButtonElement>(".account-trigger")!.click();
     await settle();
-    expect(localStorage.getItem("app-locale")).toBe("en");
+    document.querySelector<HTMLButtonElement>(".menu-submenu-trigger")!.click();
+    await settle();
+    const zhOption = [...document.querySelectorAll<HTMLButtonElement>(".account-submenu button[role='menuitemradio']")]
+      .find((btn) => btn.textContent?.includes("简体中文"))!;
+    expect(zhOption).toBeDefined();
+    zhOption.click();
+    await settle();
+    expect(localStorage.getItem("app-locale")).toBe("zh-CN");
   });
 
   it("ontology-modeling 打开旧的可视化建模地址：落到面板，选中的类带进它的状态", async () => {
