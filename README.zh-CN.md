@@ -57,7 +57,7 @@ docker compose up -d --wait
 OntoPlato 内置开放数据源适配器，并支持通过标准 Java SPI 加载外部数据适配器插件，无需改动公开镜像。如需接入自定义或第三方数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内路径 `/deploy/adapters/`），然后重启数据引擎即可：
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
 目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)；达梦、IBM DB2、Oracle 等官方外部适配器见公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。

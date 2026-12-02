@@ -1,5 +1,5 @@
-const DEFAULT_POSTGRES_URL = "postgresql://data_agent:data_agent@localhost:5432/data_agent";
-const LOG_DIR_ENV_NAME = "DATA_AGENT_LOG_DIR";
+const DEFAULT_POSTGRES_URL = "postgresql://ontoplato:ontoplato@localhost:5432/ontoplato";
+const LOG_DIR_ENV_NAME = "ONTOMATO_LOG_DIR";
 
 const read = (name: string) => process.env[name];
 
@@ -18,6 +18,8 @@ export const environment = {
       url.username = encodeURIComponent(read("POSTGRES_USER")!);
     if (read("POSTGRES_PASSWORD") !== undefined)
       url.password = encodeURIComponent(read("POSTGRES_PASSWORD")!);
+    const database = read("POSTGRES_DB")?.trim();
+    if (database) url.pathname = "/" + encodeURIComponent(database);
     return url.toString();
   },
   pgSchema: () => read("PG_SCHEMA") || "public",

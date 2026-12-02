@@ -13,7 +13,7 @@ Use this skill to develop or fix a data source adapter for OntoPlato so ontology
 1. **Never silently drop, ignore, or truncate any DSL construct.** Render it faithfully or throw a located `DslContractViolationException`. A query that drops an unsupported filter returns a plausible-looking wrong answer.
 2. **Keep the planner adapter-agnostic.** Never encode adapter capability differences in prompts; enforce differences inside the adapter (by throwing) or declare them to the test suite via capabilities.
 3. **Compiling is not done.** The shared contract suite `AbstractDataAdapterTest` must pass against a real engine, with Surefire counts (`tests run / failures / errors / skipped`) and an explanation for every skip.
-4. **Ship a standalone plugin subdirectory; never modify product module lists.** Package external adapters as an independent `<name>/` subdirectory (containing the adapter plugin JAR and its required JDBC driver JARs), deploy it under `backend_data/adapters/<name>/` (`/deploy/adapters/<name>/` in containers), and restart `datarag`. Do not edit product POMs or build scripts, and do not use the retired `backend_data/drivers/` directory.
+4. **Ship a standalone plugin subdirectory; never modify product module lists.** Package external adapters as an independent `<name>/` subdirectory (containing the adapter plugin JAR and its required JDBC driver JARs), deploy it under `backend_data/adapters/<name>/` (`/deploy/adapters/<name>/` in containers), and restart `data-engine`. Do not edit product POMs or build scripts, and do not use the retired `backend_data/drivers/` directory.
 5. **Read-only adapters must explicitly reject writes.** Every unsupported write method must throw `UnsupportedDataAdapterOperationException`; never leave a no-op that reports success.
 
 ## 1. Plugin architecture, layout, and boundaries
@@ -66,7 +66,7 @@ Packaging and dependency requirements:
 
 ### Runtime plugin subdirectories and classloader isolation
 
-On startup, `datarag` scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` in containers; overridable via `ONTOMATO_ADAPTER_PLUGINS_DIR` or `-Dontomato.adapters.dir`):
+On startup, `data-engine` scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` in containers; overridable via `ONTOMATO_ADAPTER_PLUGINS_DIR` or `-Dontomato.adapters.dir`):
 
 ```text
 backend_data/adapters/
@@ -78,7 +78,7 @@ backend_data/adapters/
 - **Co-locate JDBC drivers in the same subdirectory**: give each plugin its own subdirectory containing the adapter JAR, its JDBC driver JAR(s), and any private dependencies. Keep signed vendor JDBC drivers as separate JARs — never shade/repack them into the plugin JAR. Loose JARs at the root of `adapters/` are ignored with a warning log.
 - **Version check before bytecode load**: `DataAdapterPluginLoader` verifies `OntoPlato-Adapter-Api-Version` from the ZIP manifest before loading any classes. For valid subdirectories it creates an isolated `URLClassLoader` and initializes any `java.sql.Driver` shipped inside that subdirectory so standard `DriverManager.getConnection(...)` works cleanly without cross-plugin interference.
 - **Fault isolation**: missing/mismatched API versions, load errors, or colliding `type()` values skip only that plugin and log the directory name, JAR name, and exact reason while the engine starts normally. Runtime requests targeting that adapter type return an explicit "adapter not installed or plugin API version mismatch" error.
-- **Install / uninstall**: add or delete the `<name>/` subdirectory and restart `datarag`.
+- **Install / uninstall**: add or delete the `<name>/` subdirectory and restart `data-engine`.
 
 ## 2. Java SPI provider (`DataAdapterProvider`) and configuration metadata
 

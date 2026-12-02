@@ -1,19 +1,22 @@
-# 可选的自动更新，只用于在线镜像部署。启用方法：在 .env 的 COMPOSE_FILE 末尾追加本文件，
+# Optional automatic updates for registry-based deployments (recommended for dev/test only).
+# To enable, append this file to COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.registry.yml:docker-compose.autoupdate.yml
-# 然后执行 docker compose up -d。
+# then run `docker compose up -d`.
 #
-# Watchtower 每 60 秒检查五个应用容器所用镜像标签（例如 edge）在仓库里是否指向了新镜像，有就拉取，
-# 按原配置重建容器，并删除被替换的旧镜像。PostgreSQL 不在范围内。scope 取本部署的 Compose 项目名，
-# 同一台机器上的多套部署各管各的容器。
-# 五个镜像分别更新，不保证同时切换；部署模板本身（compose、.env 变量）的变化不会自动应用，按版本说明自行修改。
+# Watchtower polls every 60 seconds to check whether the five application image tags (e.g. edge)
+# point to a new digest, pulls updates, recreates each container with its existing configuration,
+# and removes superseded images. PostgreSQL is excluded. The Watchtower scope follows
+# COMPOSE_PROJECT_NAME so multiple stacks on the same host stay isolated.
+# Containers update independently rather than atomically; changes to Compose templates or .env
+# variables are not applied automatically and must be updated manually per release notes.
 
 x-autoupdate-scope: &autoupdate-scope
-  com.centurylinklabs.watchtower.scope: ${COMPOSE_PROJECT_NAME:-data-agent-v4}
+  com.centurylinklabs.watchtower.scope: ${COMPOSE_PROJECT_NAME:-ontoplato}
 
 services:
-  data-agent:
+  workbench:
     labels: *autoupdate-scope
-  datarag:
+  data-engine:
     labels: *autoupdate-scope
   agent-runtime:
     labels: *autoupdate-scope
@@ -31,7 +34,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      WATCHTOWER_SCOPE: ${COMPOSE_PROJECT_NAME:-data-agent-v4}
+      WATCHTOWER_SCOPE: ${COMPOSE_PROJECT_NAME:-ontoplato}
       WATCHTOWER_POLL_INTERVAL: "60"
       WATCHTOWER_CLEANUP: "true"
       TZ: ${TZ:-Asia/Shanghai}

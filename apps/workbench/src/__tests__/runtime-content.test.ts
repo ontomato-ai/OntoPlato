@@ -32,7 +32,7 @@ function mockSkillLibraryRead() {
 
 beforeAll(() => {
   runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "workbench-runtime-"));
-  vi.stubEnv("DATA_AGENT_LOG_DIR", path.join(runtimeRoot, "logs"));
+  vi.stubEnv("ONTOMATO_LOG_DIR", path.join(runtimeRoot, "logs"));
   overrideContentPaths({ runtimeRoot });
 });
 

@@ -57,7 +57,7 @@ A freshly installed instance starts empty:
 OntoPlato ships with built-in open data adapters and supports loading additional external data adapters via Java SPI without modifying product images. To install a custom or third-party adapter plugin, place its plugin subdirectory (containing the plugin JAR and any vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (mounted at `/deploy/adapters/` inside the container), and restart the data engine:
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
 See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules, and [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) for official external adapters (Dameng, IBM DB2, Oracle).

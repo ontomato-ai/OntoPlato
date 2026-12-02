@@ -70,7 +70,7 @@ function head(dir) {
   return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 }
 
-function descriptor(root, component = "data-agent") {
+function descriptor(root, component = "workbench") {
   return {
     repoRoot: root,
     component,
@@ -192,15 +192,15 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   assert.ok(build.includes("TARGETPLATFORM=linux/amd64"));
   assert.ok(build.includes(`APPS_SDK_BUILD=${JSON.stringify({ release: false, product: "ontoplato" })}`));
   assert.ok(build.includes("org.opencontainers.image.version=" + VERSION));
-  assert.ok(build.includes("io.ontomato.component=data-agent"));
+  assert.ok(build.includes("io.ontomato.component=workbench"));
   const tags = build.filter((arg, i) => build[i - 1] === "-t");
   const versionTag = tags.find((tag) =>
-    new RegExp(`^data-agent:${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-amd64$`).test(tag),
+    new RegExp(`^workbench:${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-amd64$`).test(tag),
   );
   assert.ok(versionTag, tags.join(","));
-  assert.ok(tags.includes("data-agent:deploy-amd64"), tags.join(","));
+  assert.ok(tags.includes("workbench:deploy-amd64"), tags.join(","));
   const info = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/build-info.json"), "utf8"));
-  assert.equal(info.version, versionTag.slice("data-agent:".length, -"-amd64".length));
+  assert.equal(info.version, versionTag.slice("workbench:".length, -"-amd64".length));
   assert.deepEqual(info.sources, [{ id: "ontoplato", revision: head(root) }]);
 
   // Staging context verification

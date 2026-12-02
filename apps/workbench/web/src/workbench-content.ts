@@ -5,8 +5,8 @@ import type { WorkbenchContent } from "@ontomato/workbench-ui";
  * non-localized copy preserved from the web app).
  */
 export const workbenchContent: WorkbenchContent = {
-  analysisMcpServerName: "data-agent",
-  opsMcpServerName: "ops-agent",
+  analysisMcpServerName: "data-agent-analysis-agents",
+  opsMcpServerName: "data-agent-ops-agent",
   observe: {
     appLogSource: "data-agent",
   },

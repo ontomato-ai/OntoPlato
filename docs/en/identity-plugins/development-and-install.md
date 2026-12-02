@@ -10,7 +10,7 @@ OntoPlato ships with built-in local account sign-in. When you need to connect to
 - **Redirect sign-in (`redirect`)**: a user clicks a sign-in button on the login page or arrives from an external portal, authenticates at the external identity provider, and returns to OntoPlato.
 - **Directory synchronization (`directory`)**: reads an organization, member, and attribute snapshot from an external system on a schedule or on demand from the Super Admin Console, and hands it to the platform for preview and reconciliation.
 
-Identity plugins are installed as **Java JARs** in the deployment directory and loaded by the data engine (`datarag`) at startup via standard Java SPI, sharing the same directory scanning, API version verification, and isolated classloader mechanism as data adapter plugins.
+Identity plugins are installed as **Java JARs** in the deployment directory and loaded by the data engine (`data-engine`) at startup via standard Java SPI, sharing the same directory scanning, API version verification, and isolated classloader mechanism as data adapter plugins.
 
 The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) maintains the official standard LDAP identity plugin (`standard-ldap`), which also serves as a reference example for building custom plugins.
 
@@ -24,7 +24,7 @@ The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.co
 
 ### 1. Place the plugin directory
 
-On startup, the data engine (`datarag`) scans `identity-plugins/` under its working directory (host path `backend_data/identity-plugins/`, mounted at `/deploy/identity-plugins/` inside the container).
+On startup, the data engine (`data-engine`) scans `identity-plugins/` under its working directory (host path `backend_data/identity-plugins/`, mounted at `/deploy/identity-plugins/` inside the container).
 
 **Each plugin owns its own subdirectory, and the subdirectory name is the plugin ID** (must match `[a-z0-9][a-z0-9-]{1,62}`: 2–63 lowercase letters, digits, or hyphens, starting with a letter or digit). Place the main plugin JAR together with any private third-party dependency JARs inside that subdirectory:
 
@@ -55,18 +55,18 @@ LDAP_BIND_PASSWORD=change-me
 - After installing or replacing JARs or editing `backend_data/identity-plugins.yaml`, restart the data engine:
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
-- **After adding or changing environment variables in `.env` (including credentials), recreate the `datarag` container** so the updated variables take effect (`docker compose restart` does not reload `.env`):
+- **After adding or changing environment variables in `.env` (including credentials), recreate the `data-engine` container** so the updated variables take effect (`docker compose restart` does not reload `.env`):
 
 ```bash
-docker compose up -d --force-recreate datarag
+docker compose up -d --force-recreate data-engine
 ```
 
 ### 3. Verify load status
 
-After startup, inspect the `datarag` logs or sign in as `superAdmin` and open **Super Admin Console → Identity Plugins**. The page displays only load status, JAR filename, declared/expected API version, effective capabilities, platform policies, directory sync controls, and failure reasons. Site-specific `settings` and credentials stay in the deployment directory and are never echoed in the UI or error messages.
+After startup, inspect the `data-engine` logs or sign in as `superAdmin` and open **Super Admin Console → Identity Plugins**. The page displays only load status, JAR filename, declared/expected API version, effective capabilities, platform policies, directory sync controls, and failure reasons. Site-specific `settings` and credentials stay in the deployment directory and are never echoed in the UI or error messages.
 
 | Status | Meaning |
 | --- | --- |
@@ -467,7 +467,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate datarag`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, and test sign-in from the login page.
+3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate data-engine`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, and test sign-in from the login page.
 
 ---
 
@@ -476,4 +476,4 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
 - **In-process trust boundary**: identity plugins run inside the data engine process; install only trusted JARs.
 - **Built-in administrator protection**: `superAdmin` and built-in domain administrators always authenticate locally and cannot be taken over by external plugins.
 - **Redirect callback scope**: the current release supports **GET** callbacks to `/callback` only. Flow initiation contexts last 10 minutes, are single-use, and clear on restart; one-time platform login tickets last 300 seconds, are single-use, and clear on restart.
-- **No hot reload of deployment configuration**: installing or replacing JARs or editing `identity-plugins.yaml` requires restarting `datarag`; editing `.env` requires recreating the `datarag` container. Reading external business-rule files dynamically during `readDirectory` is up to the plugin itself.
+- **No hot reload of deployment configuration**: installing or replacing JARs or editing `identity-plugins.yaml` requires restarting `data-engine`; editing `.env` requires recreating the `data-engine` container. Reading external business-rule files dynamically during `readDirectory` is up to the plugin itself.
