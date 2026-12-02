@@ -324,6 +324,7 @@ await mountPanel({
     const toolOptionsRef = shallowRef(null);
     const resolvedHeldTools = shallowRef([]);
     const delegationOptionsRef = shallowRef(null);
+    const delegationPickerOptionsRef = shallowRef(null);
 
     if (hasMemberContext) {
       let active = true;
@@ -347,6 +348,10 @@ await mountPanel({
       void instance.memberContext("delegationTargets").then((member) => {
         if (!active) return;
         delegationOptionsRef.value = member.data.use("rows");
+      }).catch(() => undefined);
+      void instance.memberContext("delegationPicker").then((member) => {
+        if (!active) return;
+        delegationPickerOptionsRef.value = member.data.use("rows");
       }).catch(() => undefined);
     }
 
@@ -665,11 +670,18 @@ await mountPanel({
       return key ? [{ providerId: ref.providerId, agentId: ref.agentId }] : [];
     });
     const delegationOptionsState = computed(() => delegationOptionsRef.value?.value ?? null);
-    const delegationRows = computed(() => {
-      const current = delegationOptionsState.value;
+    const delegationPickerOptionsState = computed(() => delegationPickerOptionsRef.value?.value ?? null);
+    const readRowsFromState = (current) => {
       if (current?.status !== "ready") return [];
       if (Array.isArray(current.value)) return current.value;
       return Array.isArray(current.value?.rows) ? current.value.rows : [];
+    };
+    const delegationRows = computed(() => {
+      const merged = new Map();
+      for (const row of [...readRowsFromState(delegationOptionsState.value), ...readRowsFromState(delegationPickerOptionsState.value)]) {
+        if (row && typeof row.primaryKey === "string" && !merged.has(row.primaryKey)) merged.set(row.primaryKey, row);
+      }
+      return [...merged.values()];
     });
     const delegationLoading = computed(() => !delegationOptionsState.value || delegationOptionsState.value.status === "loading");
     const delegationError = computed(() => {

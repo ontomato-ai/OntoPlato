@@ -1764,6 +1764,10 @@
     "value": "Beschreiben Sie im Gespräch eine schreibende Aktion. Der Agent entwirft und testet sie."
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "Das aktuelle Konto hat keine Berechtigung zur Verwendung von {agent}. Bitte wenden Sie sich an einen Administrator."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "Aktuelle Benutzernachricht"
   },

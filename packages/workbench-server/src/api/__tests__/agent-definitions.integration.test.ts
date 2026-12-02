@@ -291,8 +291,10 @@ describe("agent definitions on PostgreSQL", () => {
   });
   it("round-trips delegation target null, empty, and configured lists through full and panel partial saves", async () => {
     const id = randomUUID();
+    const targetWorkbenchId = randomUUID();
+    await createAgentDefinition(targetWorkbenchId, assistantAgentInputSchema.parse({ ...form, name: "Delegated target", skills: [] }), owner, {});
     const targets = [
-      { providerId: "workbench", agentId: randomUUID() },
+      { providerId: "workbench", agentId: targetWorkbenchId },
       { providerId: "ontology", agentId: "dd3b91b9-9214-4aa6-9937-fb07fd37b232" },
     ];
     const input = assistantAgentInputSchema.parse({ ...form, skills: [] });

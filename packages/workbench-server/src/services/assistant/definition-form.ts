@@ -13,7 +13,7 @@ import {
 } from "./definition-form-schema";
 import { agentAllowed, requireAgent, requireAgentCreation } from "./authorization";
 import {
-  checkedAgentDefinitionSkills, checkedDefinition, projectAgentDefinitionSkills, readAgentDefinitionRow, readStoredAgentDefinition,
+  checkedAgentDefinitionSkills, checkedDefinition, checkedDelegationTargets, projectAgentDefinitionSkills, readAgentDefinitionRow, readStoredAgentDefinition,
 } from "./definitions";
 import { readExecutionOptions } from "./execution-setting";
 import { modelChoicesSchema, readModelChoices, type ModelChoices } from "./model-panel-form";
@@ -99,7 +99,7 @@ export async function describeAgentDefinitionForm(
       // Preserve skill selections the draft did not submit. The reader sees only their visible projection below.
       const input = parseDraft(target, current, submittedValues);
       const checked = await checkedDefinition(input, owner, credentials, current.executionUserId, current.skills,
-        skillView && { credentials, view: skillView });
+        skillView && { credentials, view: skillView }, current.delegationTargets);
       values = { ...input, ...checked };
       if (definition && input.skills === undefined) {
         values.skills = projectAgentDefinitionSkills(definition, skillView!).skills;
@@ -181,6 +181,7 @@ export function prepareAgentDefinitionFormFromFacts(
             ? "panels.modelSettings.usage.followLevelUnavailable" : "panels.modelSettings.usage.reasoningUnavailable"),
         }]);
       try {
+        await checkedDelegationTargets(input.delegationTargets, current.delegationTargets, owner, credentials);
         const skills = await checkedAgentDefinitionSkills(input.skills, owner, credentials, current.skills);
         const values = { ...input, ...skills, executionUserId };
         if (definition && input.skills === undefined) {

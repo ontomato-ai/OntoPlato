@@ -1916,6 +1916,10 @@
     "value": "Describe a write action in conversation; the agent drafts and tests it"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "The current account does not have permission to use {agent}. Please contact an administrator."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "Current user message"
   },

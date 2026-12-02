@@ -1764,6 +1764,10 @@
     "value": "صِف في المحادثة إجراءً يغيّر البيانات، وسيعدّه الوكيل ويختبره"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "لا يملك الحساب الحالي صلاحية استخدام {agent}. يرجى التواصل مع المسؤول."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "رسالة المستخدم الحالية"
   },

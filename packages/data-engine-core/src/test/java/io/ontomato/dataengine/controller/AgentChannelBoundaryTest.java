@@ -11,6 +11,8 @@ import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import io.ontomato.dataengine.service.agent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -345,5 +347,177 @@ class AgentChannelBoundaryTest {
     var withoutQuery = agents.list(actor, "a", "en").getJSONArray("agents");
     assertEquals(1, withoutQuery.size());
     assertEquals(OntologyAgentStore.retrieverRef(), withoutQuery.getJSONObject(0).getJSONObject("ref"));
+  }
+
+  @Test void listWithTargetAgentIdDistinguishesMissingRetrieverUsePermissionFromNotFound() throws Exception {
+    var user = new io.ontomato.dataengine.service.QueryAccessService.GrantUser("U", "a");
+    var actor = JSONObject.of("id", RUN, "domainId", "a");
+    var restored = new AgentCaller.Actor(RUN, user, System.currentTimeMillis() + 60000);
+    when(callers.restore(actor, "a")).thenReturn(restored);
+    when(callers.executionUser(restored, null)).thenReturn(user);
+    var subject = mock(io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext.class);
+    when(retrieverAccess.subject(new OntologyAgentStore.Owner("U", "a"))).thenReturn(subject);
+    when(retrieverAccess.decide(subject, Verb.USE)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Denied"));
+    var lang = mock(io.ontomato.dataengine.service.LangService.class);
+    when(lang.get("zh-CN", "OntologyAgent.retrieval.name")).thenReturn("取数员");
+    when(lang.get("zh-CN", "OntologyAgent.useDenied")).thenReturn("当前账号没有{agent}的使用权，请联系管理员");
+    var labels = new OntologyAgentLabels(lang);
+    var actions = mock(ActionCreationService.class);
+    doThrow(new AgentHttpException(403, "CREATE_FORBIDDEN", "Action creation is forbidden"))
+        .when(actions).authorize(new OntologyAgentStore.Owner("U", "a"));
+    var realDirectory = new AgentDirectory(callers, actions, labels, retrieverAccess);
+    var controller = new AgentChannelController(callers, realDirectory, store, mock(AgentRuntimeClient.class),
+        mock(WorkbenchServiceAuthentication.class), mock(OntologyRetrievalService.class), mock(RetrievalTasks.class),
+        actions, mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));
+    var http = MockMvcBuilders.standaloneSetup(controller)
+        .setControllerAdvice(new OntologyAgentErrors(lang))
+        .setMessageConverters(new MappingJackson2HttpMessageConverter())
+        .build();
+
+    // Targeted lookup for retriever without USE returns 403 AGENT_USE_DENIED with localized message.
+    var denied = http.perform(post("/platform/agent-channel/list")
+        .header("X-Domain-Id", "a")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(JSONObject.of("providerId", "ontology", "actor", actor, "language", "zh-CN", "agentId", OntologyAgentStore.RETRIEVER).toJSONString()))
+        .andExpect(status().isForbidden())
+        .andReturn();
+    var deniedError = JSONObject.parseObject(denied.getResponse().getContentAsString()).getJSONObject("error");
+    assertEquals("AGENT_USE_DENIED", deniedError.getString("code"));
+    assertEquals("当前账号没有取数员的使用权，请联系管理员", deniedError.getString("message"));
+
+    // Untargeted directory list stays 200 with empty agents (does not leak unauthorized agents).
+    var listed = http.perform(post("/platform/agent-channel/list")
+        .header("X-Domain-Id", "a")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(JSONObject.of("providerId", "ontology", "actor", actor, "language", "zh-CN").toJSONString()))
+        .andExpect(status().isOk())
+        .andReturn();
+    assertTrue(JSONObject.parseObject(listed.getResponse().getContentAsString()).getJSONArray("agents").isEmpty());
+
+    // Targeted lookup for a nonexistent agent returns 200 with empty agents so runtime reports AGENT_NOT_FOUND.
+    var missing = http.perform(post("/platform/agent-channel/list")
+        .header("X-Domain-Id", "a")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(JSONObject.of("providerId", "ontology", "actor", actor, "language", "zh-CN", "agentId", "nonexistent-agent").toJSONString()))
+        .andExpect(status().isOk())
+        .andReturn();
+    assertTrue(JSONObject.parseObject(missing.getResponse().getContentAsString()).getJSONArray("agents").isEmpty());
+
+    // Listed target-list lookup admits retriever without USE permission and localizes its name.
+    var listedTarget = http.perform(post("/platform/agent-channel/list")
+        .header("X-Domain-Id", "a")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(JSONObject.of("providerId", "ontology", "actor", actor, "language", "zh-CN",
+            "agentId", OntologyAgentStore.RETRIEVER, "listedAgentIds", List.of(OntologyAgentStore.RETRIEVER)).toJSONString()))
+        .andExpect(status().isOk())
+        .andReturn();
+    var listedAgents = JSONObject.parseObject(listedTarget.getResponse().getContentAsString()).getJSONArray("agents");
+    assertEquals(1, listedAgents.size());
+    assertEquals(OntologyAgentStore.retrieverRef(), listedAgents.getJSONObject(0).getJSONObject("ref"));
+    assertEquals("取数员", listedAgents.getJSONObject(0).getString("name"));
+  }
+
+  @Test void targetListGrantSkipsRetrieverUseOnlyForDelegatedRunsAndKeepsDataPermissionAndServiceAuth() throws Exception {
+    var user = new io.ontomato.dataengine.service.QueryAccessService.GrantUser("U", "a");
+    var actor = JSONObject.of("id", RUN, "domainId", "a");
+    var restored = new AgentCaller.Actor(RUN, user, System.currentTimeMillis() + 60000);
+    var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    var identities = mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class);
+    var identity = mock(io.ontomato.dataengine.service.IdentityService.class);
+    var dataPermission = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+    dataPermission.setFullData(false);
+    when(jdbc.queryForList(anyString(), eq(UUID.fromString(RUN)), eq("a"))).thenReturn(List.of(Map.of(
+        "user_id", "U", "domain_id", "a", "deadline", new java.sql.Timestamp(System.currentTimeMillis() + 60000))));
+    when(jdbc.queryForList(contains("input_hash<>''"), any(), eq("U"), eq("a"))).thenReturn(List.of());
+    when(identity.getCurrentUser()).thenReturn(user);
+    when(identities.dataPermission("a", "U")).thenReturn(dataPermission);
+    var subject = mock(io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext.class);
+    when(retrieverAccess.subject(new OntologyAgentStore.Owner("U", "a"))).thenReturn(subject);
+    doThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Denied"))
+        .when(retrieverAccess).require(subject, Verb.USE);
+
+    var realCaller = new AgentCaller(jdbc, identities, identity, retrieverAccess);
+    var authority = JSONObject.of("classNames", List.of("Orders"), "executionKind", "live");
+    var parent = JSONObject.of("session", JSONObject.of("providerId", "workbench", "sessionId", SESSION), "runId", RUN);
+    var root = JSONObject.of("session", JSONObject.of("providerId", "workbench", "sessionId", SESSION), "runId", RUN);
+
+    // Without skipUseCheck, retriever USE is still enforced.
+    assertEquals(403, assertThrows(AgentHttpException.class,
+        () -> realCaller.retrieval(actor, "a", "zh-CN", authority, parent, root, null)).status());
+
+    // With skipUseCheck (listed delegation), retriever USE is skipped while initiator's DataPermission is still loaded.
+    var admitted = realCaller.retrieval(actor, "a", "zh-CN", authority, parent, root, null, true);
+    assertEquals("U", admitted.access().user().getId());
+    assertEquals(dataPermission, admitted.access().permission());
+    verify(identities).dataPermission("a", "U");
+
+    // Controller /prepare rejects delegationGrant="target-list" when requestedBy is null (direct run cannot bypass USE).
+    var retrievalService = mock(OntologyRetrievalService.class);
+    var retrievalTasks = mock(RetrievalTasks.class);
+    var serviceAuth = new WorkbenchServiceAuthentication("expected-service-token");
+    var controller = new AgentChannelController(callers, directory, store, mock(AgentRuntimeClient.class),
+        serviceAuth, retrievalService, retrievalTasks, mock(ActionCreationService.class),
+        mock(OntologyGenerationService.class), mock(OntologyAgentAccess.class));
+    var http = MockMvcBuilders.standaloneSetup(controller)
+        .setControllerAdvice(new OntologyAgentErrors((language, key) -> key))
+        .setMessageConverters(new MappingJackson2HttpMessageConverter())
+        .build();
+
+    var delegatedBody = JSONObject.of(
+        "mode", "run",
+        "language", "zh-CN",
+        "agent", OntologyAgentStore.retrieverRef(),
+        "sessionId", SESSION,
+        "runId", RUN,
+        "actor", actor,
+        "inputId", RUN,
+        "input", JSONObject.of("role", "user", "content", "Hi", "timestamp", 1),
+        "authority", authority,
+        "requestedBy", parent,
+        "root", root,
+        "delegationGrant", "target-list");
+    // A single-run callback credential (without X-Ontomato-Query-Service-Token) is rejected with 403 at /prepare.
+    http.perform(post("/platform/agent-channel/prepare")
+        .header("X-Domain-Id", "a")
+        .header("X-Ontomato-Callback-Credential", "single-run-callback-credential")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(delegatedBody.toJSONString()))
+        .andExpect(status().isForbidden());
+
+    // With valid service auth, direct (requestedBy=null) target-list grant is still rejected with 400.
+    var directBody = JSONObject.from(delegatedBody);
+    directBody.put("requestedBy", null);
+    http.perform(post("/platform/agent-channel/prepare")
+        .header("X-Domain-Id", "a")
+        .header(WorkbenchServiceAuthentication.HEADER, "expected-service-token")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(directBody.toJSONString()))
+        .andExpect(status().isBadRequest());
+
+    // Controller /read skips retrieval.requireUse when delegationGrant="target-list" is present.
+    when(callers.restore(actor, "a", false)).thenReturn(restored);
+    when(store.session(SESSION, restored.owner())).thenReturn(JSONObject.of("id", SESSION, "agent_id", OntologyAgentStore.RETRIEVER));
+    when(store.run(SESSION, RUN, restored.owner())).thenReturn(JSONObject.of("id", RUN, "runtime_admitted", true));
+    when(retrievalTasks.read(SESSION, RUN, restored.owner())).thenReturn(JSONObject.of("settled", true, "status", "completed"));
+    when(retrievalService.deliveries(SESSION, RUN, restored.owner())).thenReturn(List.of());
+    doThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Denied")).when(retrievalService).requireUse(restored.owner());
+
+    var readPayload = JSONObject.of(
+        "execution", JSONObject.of("session", JSONObject.of("providerId", "ontology", "sessionId", SESSION), "runId", RUN),
+        "actor", actor);
+    http.perform(post("/platform/agent-channel/read")
+        .header("X-Domain-Id", "a")
+        .header(WorkbenchServiceAuthentication.HEADER, "expected-service-token")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(readPayload.toJSONString()))
+        .andExpect(status().isForbidden());
+
+    readPayload.put("delegationGrant", "target-list");
+    http.perform(post("/platform/agent-channel/read")
+        .header("X-Domain-Id", "a")
+        .header(WorkbenchServiceAuthentication.HEADER, "expected-service-token")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(readPayload.toJSONString()))
+        .andExpect(status().isOk());
   }
 }
