@@ -340,7 +340,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     const permissionsApp = builtinApplicationSchema.parse(
       JSON.parse(
         readFileSync(
-          resolve(enterpriseRoot, "packages/data-engine-enterprise/src/main/resources/applications/permissions.json"),
+          resolve(enterpriseRoot, "packages/data-engine-core/src/main/resources/applications/permissions.json"),
           "utf8",
         ),
       ),

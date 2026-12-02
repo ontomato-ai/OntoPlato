@@ -258,7 +258,7 @@ class RuntimeFunctionIntegrationTest {
       function.setDomainId("domain-a");
       var originalFiles = function.getFiles();
       var output =
-          new QueryOutputService(python, programs, ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class)))
+          new QueryOutputService(python, programs, ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class)))
               .execute(
                   UUID.randomUUID().toString(),
                   JSONObject.of(
@@ -302,7 +302,7 @@ class RuntimeFunctionIntegrationTest {
       assertThrows(
           IllegalArgumentException.class,
           () ->
-              new QueryOutputService(python, programs, ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class)))
+              new QueryOutputService(python, programs, ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class)))
                   .execute(
                       UUID.randomUUID().toString(),
                       JSONObject.of(

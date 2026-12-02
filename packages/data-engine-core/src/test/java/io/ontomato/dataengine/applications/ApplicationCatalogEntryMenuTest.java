@@ -3,14 +3,13 @@ package io.ontomato.dataengine.applications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryAccessService;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +21,7 @@ class ApplicationCatalogEntryMenuTest {
     @Test void singleEntryCountsRegisteredMenuEntriesBeforeFilteringForTheReader() {
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.entries((actor, key) -> !key.equals("multi/second"));
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var user = new QueryAccessService.GrantUser("reader", "domain-a");
         var first = use("first", Map.of("en", "First"));
         var second = use("second", Map.of("en", "Second"));
@@ -58,7 +57,7 @@ class ApplicationCatalogEntryMenuTest {
     @Test void entryMenuCountsFrameConversationWithoutChangingGroups() {
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var user = new QueryAccessService.GrantUser("reader", "domain-a");
         var conversation = new ApplicationPanelUse("ops-diagnosis", "ops-diagnosis", null, "/ops/diagnosis",
             new DefaultAgentTarget("preset", null, "ops-diagnosis"), Map.of("en", "New chat"), null, null, null, null,
@@ -94,7 +93,7 @@ class ApplicationCatalogEntryMenuTest {
     @Test void mixedNativeApplicationKeepsItsDeclaredHomeBesideStructuredEntries() {
         var authorization = EntryAuthorizationFixture.entries((actor, key) ->
             key.equals("agents/agents") == actor.userId().equals("chat-reader"));
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var settings = new ApplicationPanelUse("agents-agent-settings", "agents-agent-settings",
             "builtin-product-agent-settings", "/agents/settings", null, Map.of("en", "Settings"));
         var agents = app("agents", List.of(settings));

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.controller.DomainController;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
@@ -16,63 +18,36 @@ import io.ontomato.dataengine.RAGMain;
 import io.ontomato.dataengine.applications.ApplicationAccess;
 import io.ontomato.dataengine.config.AuthExceptionAdvice;
 import io.ontomato.dataengine.config.BaseConfiguration;
-import io.ontomato.dataengine.config.EnterpriseAuthExceptionHandler;
+import io.ontomato.dataengine.config.AuthExceptionHandler;
 import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.controller.QueryGrantFilter;
 import io.ontomato.dataengine.core.db.jdbc.JdbcConfig;
-import io.ontomato.dataengine.core.db.jdbc.SuperAdminSeed;
-import io.ontomato.dataengine.dao.AssetLookupPolicy;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
-import io.ontomato.dataengine.service.AssignmentAuthority;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
-import io.ontomato.dataengine.service.DataPermissionLookup;
-import io.ontomato.dataengine.service.DomainSvc;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityRuntimeSettings;
-import io.ontomato.dataengine.service.IdentityService;
-import io.ontomato.dataengine.service.IdentitySnapshotLookup;
-import io.ontomato.dataengine.service.OrganizationDirectory;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.ProductionEnvironmentLoginPolicy;
-import io.ontomato.dataengine.service.SchemaPermissionService;
-import io.ontomato.dataengine.service.SubjectAttributeLookup;
-import io.ontomato.dataengine.service.SubjectDirectory;
-import io.ontomato.dataengine.service.UntitledKnowledgeTitlePrefix;
-import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
-import io.ontomato.dataengine.service.WorkflowGrantSink;
-import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
-import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
-import io.ontomato.dataengine.service.authorization.EnterpriseAuthorizationSubjects;
-import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
-import io.ontomato.dataengine.service.authorization.ManagementOperations;
-import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
-import io.ontomato.dataengine.service.authorization.PresetAgentRolePolicies;
-import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
-import io.ontomato.dataengine.service.identity.UserCredentialIdentity;
-import io.ontomato.dataengine.service.impl.DomainSvcImpl;
-import io.ontomato.dataengine.service.sys.EnterpriseApplicationAccess;
-import io.ontomato.dataengine.service.sys.UserPermissionSvc;
-import io.ontomato.dataengine.service.sys.impl.EnterpriseAgentExecutionIdentity;
-import io.ontomato.dataengine.service.sys.impl.EnterpriseIdentityRuntimeSettings;
-import io.ontomato.dataengine.service.sys.impl.EnterpriseScheduleIdentity;
+import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.impl.DomainSvcImpl;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
-import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.SchemaPermissionServiceImpl;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
-import io.ontomato.dataengine.service.sys.impl.SaTokenIdentityService;
-import io.ontomato.dataengine.service.sys.impl.SchemaPermissionServiceImpl;
-import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
+import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
+import io.ontomato.dataengine.service.authorization.PresetAgentRolePolicies;
+import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
 import io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl;
 import io.ontomato.dataengine.service.sys.impl.UserSvcImpl;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
@@ -109,14 +84,12 @@ import org.springframework.web.util.ServletRequestPathUtils;
 class DataEngineAccessBaselineTest {
     private static final String SNAPSHOT = "data-engine-endpoint-access.tsv";
     private static final String SERVICE_TOKEN = "ci-access-baseline-service-token";
-    private static final List<Path> DEFAULTS = List.of(
-            Path.of("../../packages/data-engine-enterprise/conf-defaults"),
-            Path.of("../../packages/data-engine-core/conf-defaults"));
+    private static final Path DEFAULTS = Path.of("../../packages/data-engine-core/conf-defaults");
 
     // Controller-owned gates have no reflective metadata. Keep this inventory alongside the
     // executable filter and mapping snapshot. The controller and service tests exercise the local guards.
     private static final Set<String> SUPER_ADMIN_CONTROLLERS = Set.of(
-            "DomainController", "DomainEnterpriseController", "FunctionExplanationBackfillController",
+            "DomainController", "FunctionExplanationBackfillController",
             "IdentityPluginAdminController");
     private static final Set<String> SERVICE_CONTROLLERS = Set.of(
             "EntryDependencyController", "InternalDomainController",
@@ -155,24 +128,19 @@ class DataEngineAccessBaselineTest {
             assertEquals(0, context.getEnvironment().getActiveProfiles().length);
             var factory = context.getSourceApplicationContext().getBeanFactory();
             assertAll(List.of(
-                    IdentityService.class, DataPermissionLookup.class, UserPermissionSvc.class, DomainSvc.class,
-                    AuthorizationSubjects.class, AuthorizationStore.class, PresetAgentPolicies.class, CapabilityGrantLookup.class,
-                    CapabilityGrantQuery.class, PlatformAccessQuery.class, AssignmentAuthority.class, WorkflowGrantSink.class,
-                    IdentityPrincipalDirectory.class, SubjectDirectory.class, SubjectAttributeLookup.class, OrganizationDirectory.class,
-                    PermissionPolicyDirectory.class, IdentitySnapshotLookup.class, AgentExecutionIdentity.class, ScheduleIdentity.class,
-                    UserCredentialIdentity.class, SchemaPermissionService.class, SuperAdminSeed.class, IdentityRuntimeSettings.class,
-                    ApplicationAccess.class, AssetLookupPolicy.class, UntitledKnowledgeTitlePrefix.class, ProductionEnvironmentLoginPolicy.class,
-                    JdbcConfig.class, ManagementEndpointConfig.class, BaseConfiguration.class, AuthExceptionAdvice.class,
-                    EnterpriseAuthExceptionHandler.class, QueryGrantFilter.class, ManagementOperations.class, AuthorizationPolicies.class,
-                    SaTokenIdentityService.class, JdbcAuthorizationStore.class, UserPermissionSvcImpl.class, DomainSvcImpl.class,
-                    EnterpriseAuthorizationSubjects.class, PresetAgentRolePolicies.class, MemberCapabilityGrantLookup.class, MemberCapabilityGrantQuery.class,
-                    MemberPlatformAccessQuery.class, MemberAssignmentAuthority.class, MemberWorkflowGrantSink.class, MemberPrincipalDirectory.class,
-                    MemberSubjectDirectory.class, MemberSubjectAttributeLookup.class, MemberOrganizationDirectory.class, MemberPermissionPolicyDirectory.class,
-                    MemberIdentitySnapshotLookup.class, EnterpriseAgentExecutionIdentity.class, EnterpriseScheduleIdentity.class, SchemaPermissionServiceImpl.class,
-                    SuperAdminSeedImpl.class, EnterpriseIdentityRuntimeSettings.class, EnterpriseApplicationAccess.class, SSOProps.class,
-                    WorkbenchServiceAuthentication.class,
-                    PresetAgentPolicies.RolePolicies.class,
-                    SaServletFilter.class, StpInterface.class, StpLogic.class
+                    AgentExecutionIdentity.class, ApplicationAccess.class, AuthExceptionAdvice.class,
+                    AuthExceptionHandler.class, AuthorizationPolicies.class, AuthorizationSubjects.class,
+                    BaseConfiguration.class, DomainSvcImpl.class, JdbcAuthorizationStore.class,
+                    JdbcConfig.class, ManagementEndpointConfig.class, ManagementOperations.class,
+                    MemberAssignmentAuthority.class, MemberCapabilityGrantLookup.class, MemberCapabilityGrantQuery.class,
+                    MemberIdentitySnapshotLookup.class, MemberOrganizationDirectory.class, MemberPermissionPolicyDirectory.class,
+                    MemberPlatformAccessQuery.class, MemberPrincipalDirectory.class, MemberSubjectAttributeLookup.class,
+                    MemberSubjectDirectory.class, MemberWorkflowGrantSink.class, PresetAgentPolicies.class,
+                    PresetAgentRolePolicies.class, QueryGrantFilter.class, SSOProps.class,
+                    SaServletFilter.class, SaTokenIdentityService.class, ScheduleIdentity.class,
+                    SchemaPermissionServiceImpl.class, StpInterface.class, StpLogic.class,
+                    SuperAdminSeedImpl.class, UserPermissionSvc.class, UserPermissionSvcImpl.class,
+                    WorkbenchServiceAuthentication.class
             ).stream().map(type -> () -> {
                 String[] names = context.getBeanNamesForType(type, true, false);
                 assertEquals(1, names.length, () -> type.getName() + ": " + List.of(names));
@@ -187,10 +155,7 @@ class DataEngineAccessBaselineTest {
 
     @Test
     void registeredEndpointsKeepTheirAccessRequirements() throws Exception {
-        URL[] roots = new URL[DEFAULTS.size()];
-        for (int index = 0; index < roots.length; index++) {
-            roots[index] = DEFAULTS.get(index).toUri().toURL();
-        }
+        URL[] roots = {DEFAULTS.toUri().toURL()};
         try (var loader = new URLClassLoader(roots, getClass().getClassLoader())) {
             application.withClassLoader(loader).run(context -> {
                 assertNull(context.getStartupFailure());
@@ -333,13 +298,11 @@ class DataEngineAccessBaselineTest {
 
     private static Set<String> publicFiles() throws IOException {
         var paths = new TreeSet<String>();
-        for (Path defaults : DEFAULTS) {
-            Path directory = defaults.resolve("public");
-            if (!Files.isDirectory(directory)) continue;
-            try (var files = Files.walk(directory)) {
-                files.filter(Files::isRegularFile).map(directory::relativize)
-                        .forEach(file -> paths.add("/" + file.toString().replace('\\', '/')));
-            }
+        Path directory = DEFAULTS.resolve("public");
+        if (!Files.isDirectory(directory)) return paths;
+        try (var files = Files.walk(directory)) {
+            files.filter(Files::isRegularFile).map(directory::relativize)
+                    .forEach(file -> paths.add("/" + file.toString().replace('\\', '/')));
         }
         return paths;
     }

@@ -10,9 +10,8 @@ import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Admission;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Match;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -66,19 +65,17 @@ public class AuthorizationAccessInspector {
     }
 
     private final AuthorizationService authorization;
-    private final AuthorizationStore store;
-    private final AuthorizationSubjects subjects;
+    private final JdbcAuthorizationStore store;
     private final AuthorizationPolicies policies;
     private final WorkflowDao workflows;
-    private final CapabilityGrantLookup capabilityGrants;
+    private final MemberCapabilityGrantLookup capabilityGrants;
     private final ActionDao actions;
 
-    public AuthorizationAccessInspector(AuthorizationService authorization, AuthorizationStore store,
-            AuthorizationSubjects subjects, AuthorizationPolicies policies, WorkflowDao workflows,
-            CapabilityGrantLookup capabilityGrants, ActionDao actions) {
+    public AuthorizationAccessInspector(AuthorizationService authorization, JdbcAuthorizationStore store,
+            AuthorizationPolicies policies, WorkflowDao workflows,
+            MemberCapabilityGrantLookup capabilityGrants, ActionDao actions) {
         this.authorization = authorization;
         this.store = store;
-        this.subjects = subjects;
         this.policies = policies;
         this.workflows = workflows;
         this.capabilityGrants = capabilityGrants;
@@ -150,7 +147,6 @@ public class AuthorizationAccessInspector {
         var decision = authorization.decide(subject, new Entry(target));
         var sources = new ArrayList<Source>();
         if (decision.allowed()) {
-            if (subjects.entryEntitlement(target)) sources.add(Source.distribution("entry_entitlement"));
             sources.addAll(policySources(subject, target, Verb.ENTER));
         }
         return itemResult(new InspectItem(Kind.ENTRY, target.id(), Verb.ENTER, null, false), decision, sources, null, null);
@@ -163,8 +159,6 @@ public class AuthorizationAccessInspector {
         } else if (decision.allowed()) {
             var target = objectTarget(subject.identity().domainId(), item);
             addOwnership(sources, subject, target, item.verb(), item.ownerFacts());
-            if (subjects.objectEntitlement(subject.identity().userId(), target, item.verb()))
-                sources.add(Source.distribution("object_entitlement"));
             sources.addAll(policySources(subject, target, item.verb()));
         }
         return itemResult(item, decision, sources, null, null);
@@ -193,7 +187,6 @@ public class AuthorizationAccessInspector {
         var scopes = new LinkedHashSet<GrantScope>();
         if (standalone.decision().allowed()) {
             addOwnership(sources, subject, target, Verb.EXECUTE, owner);
-            if (subjects.unrestrictedStandaloneActions()) sources.add(Source.distribution("unrestricted_standalone_actions"));
             var policySources = policySources(subject, target, Verb.EXECUTE);
             policySources.forEach(source -> scopes.add(source.scope()));
             sources.addAll(policySources);

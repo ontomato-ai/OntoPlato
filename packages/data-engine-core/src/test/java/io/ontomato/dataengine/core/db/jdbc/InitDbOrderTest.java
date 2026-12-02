@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,7 +46,12 @@ class InitDbOrderTest {
         daos.put("probe", dao);
         when(context.getBeansOfType(AbsJdbcBaseDao.class)).thenReturn(daos);
 
-        InitDb initDb = new InitDb(new JdbcProps(), jdbc, () -> events.add("seed"));
+        var seed = mock(SuperAdminSeedImpl.class);
+        doAnswer(invocation -> {
+            events.add("seed");
+            return null;
+        }).when(seed).initSuperAdmin();
+        InitDb initDb = new InitDb(new JdbcProps(), jdbc, seed);
         initDb.setApplicationContext(context);
         initDb.afterPropertiesSet();
 

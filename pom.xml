@@ -30,7 +30,6 @@
         <module>packages/data-adapters/clickhouse</module>
         <module>packages/data-adapters/arangodb</module>
         <module>packages/data-adapters/m3</module>
-        <module>packages/data-engine-enterprise</module>
         <module>apps/data-engine</module>
     </modules>
 
@@ -219,6 +218,21 @@
                                 <include>**/DataAdapterRecordPanelContractTest.java</include>
                                 <include>**/DataAdapterPluginApiSignatureTest.java</include>
                                 <include>**/DataEngineAccessBaselineTest.java</include>
+                                <include>**/DataEngineStartupAssemblyTest.java</include>
+                                <include>**/AuthorizationAccessInspectorTest.java</include>
+                                <include>**/AuthorizationPoliciesTest.java</include>
+                                <include>**/AuthorizationPolicyGovernanceControllerTest.java</include>
+                                <include>**/AuthorizationServiceTest.java</include>
+                                <include>**/ObjectAuthorizationControllerTest.java</include>
+                                <include>**/ApiKeyLoginTest.java</include>
+                                <include>**/ServiceTokenLoginTest.java</include>
+                                <include>**/SessionRestartTest.java</include>
+                                <include>**/AgentExecutionIdentityTest.java</include>
+                                <include>**/AccountFieldRowPermissionContractTest.java</include>
+                                <include>**/ParameterizedRowConditionExecutionTest.java</include>
+                                <include>**/WorkflowDaoDuckDbTest.java</include>
+                                <include>**/WorkflowExecutionEndpointsTest.java</include>
+                                <include>**/MemberCapabilityGrantLookupTest.java</include>
                                 <include>**/DataAdapterPluginLoaderTest.java</include>
                                 <include>**/ServiceLogJdbcTest.java</include>
                                 <include>**/OntologyRetrievalContractTest.java</include>

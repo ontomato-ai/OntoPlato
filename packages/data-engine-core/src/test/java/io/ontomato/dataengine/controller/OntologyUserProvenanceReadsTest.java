@@ -10,7 +10,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.UserDefinitionProvenance;
 import io.ontomato.dataengine.service.UserDefinitionProvenance.Names;
 import io.ontomato.dataengine.service.UserDefinitionProvenance.Summary;
@@ -31,7 +31,7 @@ class OntologyUserProvenanceReadsTest {
     private final ActionDao actions = mock(ActionDao.class);
     private final WorkflowDao workflows = mock(WorkflowDao.class);
     private final MetricViewDao metrics = mock(MetricViewDao.class);
-    private final SubjectDirectory members = mock(SubjectDirectory.class);
+    private final MemberSubjectDirectory members = mock(MemberSubjectDirectory.class);
     private final ManagementRequestAccess management = mock(ManagementRequestAccess.class);
     private final ActionAuthorization actionAuthorization = mock(ActionAuthorization.class);
     private final CapabilityDefinitions definitions = mock(CapabilityDefinitions.class);
@@ -53,7 +53,7 @@ class OntologyUserProvenanceReadsTest {
     @Test
     void readsEachOwnerOnlyForRealMembersAndCountsVisibleAuthorshipBeforeTruncating() {
         when(members.memberIdentitiesInDomain("domain", Set.of("member", "missing")))
-            .thenReturn(List.of(new SubjectDirectory.MemberIdentity("member", "alice", "Alice")));
+            .thenReturn(List.of(new MemberSubjectDirectory.MemberIdentity("member", "alice", "Alice")));
         var viewer = subject.asJavaUser();
         var hidden = action("hidden", "Hidden", "member", "member");
         var first = action("first", "First", "\tmember\u00A0", "member");

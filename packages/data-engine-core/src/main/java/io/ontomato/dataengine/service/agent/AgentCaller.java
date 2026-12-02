@@ -1,8 +1,8 @@
 package io.ontomato.dataengine.service.agent;
 
 import com.alibaba.fastjson2.*;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.time.Instant;
 import java.util.*;
@@ -17,7 +17,7 @@ public class AgentCaller {
   private static final Logger LOG = LoggerFactory.getLogger(AgentCaller.class);
   private final JdbcTemplate jdbc;
   private final ScheduleIdentity identities;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final RetrieverAccess retrieverAccess;
   @org.springframework.beans.factory.annotation.Autowired
   private io.ontomato.dataengine.service.DataSandboxService contexts;
@@ -25,7 +25,7 @@ public class AgentCaller {
   @org.springframework.beans.factory.annotation.Autowired
   private AgentExecutionAccess executions;
 
-  public AgentCaller(JdbcTemplate jdbc, ScheduleIdentity identities, IdentityService identity, RetrieverAccess retrieverAccess) {
+  public AgentCaller(JdbcTemplate jdbc, ScheduleIdentity identities, SaTokenIdentityService identity, RetrieverAccess retrieverAccess) {
     this.jdbc=jdbc; this.identities=identities; this.identity=identity; this.retrieverAccess=retrieverAccess;
   }
   public record Actor(String id, io.ontomato.dataengine.core.bean.User user, long expiresAt) {

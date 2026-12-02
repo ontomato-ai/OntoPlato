@@ -1,11 +1,12 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import java.util.List;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
@@ -108,7 +109,7 @@ public interface ActionService {
 
 	/** Checks an admitted definition's opening form for a button description. */
 	void requireExecutionForm(Action action, JSONObject bound, List<String> readOnly, String lang,
-			SubjectContext subject, CapabilityGrantLookup.Admission admission, ExecutionTarget target);
+			SubjectContext subject, MemberCapabilityGrantLookup.Admission admission, ExecutionTarget target);
 
 	/** The owner's form description for an Action, or a field error for an incoming draft. */
 	public JSONObject definitionForm(JSONObject request, String lang, SubjectContext subject);

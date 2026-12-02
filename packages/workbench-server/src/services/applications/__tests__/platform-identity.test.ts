@@ -38,7 +38,7 @@ it("uses only service identity for registration and rejects login redirects", as
 
 it("disables standalone open for enterprise permissions built-in and leaves data-governance unchanged", () => {
   const readApp = (name: string) => builtinApplicationSchema.parse(JSON.parse(
-    readFileSync(new URL(`../../../../../data-engine-enterprise/src/main/resources/applications/${name}.json`, import.meta.url), "utf8"),
+    readFileSync(new URL(`../../../../../data-engine-core/src/main/resources/applications/${name}.json`, import.meta.url), "utf8"),
   ));
   expect(readApp("permissions").allowStandalone).toBe(false);
   expect(readApp("data-governance").allowStandalone).toBeUndefined();

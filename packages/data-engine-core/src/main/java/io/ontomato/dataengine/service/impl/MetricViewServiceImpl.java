@@ -1,8 +1,8 @@
 package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -56,28 +56,23 @@ import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.dataAdapter.DslRowLimit;
 import io.ontomato.dataengine.service.ABCProgramService;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.BackendSessionEntrance;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.MetricRecall;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.SubjectReference;
 import io.ontomato.dataengine.service.SubjectValueResolver;
 import io.ontomato.dataengine.service.ParameterForms;
 import io.ontomato.dataengine.schedules.ScheduleJson;
-import io.ontomato.dataengine.service.SessionCancelledException;
 import io.ontomato.dataengine.service.agent.OntologyGenerationPrompts;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.agent.AgentJson;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -98,7 +93,7 @@ public class MetricViewServiceImpl implements MetricViewService {
   @Autowired private MetricViewDao metricViewDao;
   @Autowired private MetricViewStatusWriter metricViewStatusWriter;
   @Autowired private CapabilityDefinitions definitions;
-  @Autowired private DefinitionFirstPublication firstPublication;
+  @Autowired private AuthorizationPolicies firstPublication;
 
   @Autowired private FunctionDao functionDao;
   @Autowired private ActionDao actionDao;

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -7,7 +9,6 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.function.Function;
-import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.controller.QueryGrantFilter;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.agent.AgentExecutionAccess;
@@ -39,7 +40,7 @@ class ActionRuntimeGrantBoundaryTest {
     private final QueryGrantService grants = new QueryGrantService(jdbc, "test-key", new WorkbenchServiceAuthentication("internal"));
     private final ActionRuntimeGrant.Owner owner = mock(ActionRuntimeGrant.Owner.class);
     private final AgentExecutionAccess identities = mock(AgentExecutionAccess.class);
-    private final QueryGrantFilter filter = new QueryGrantFilter(grants, identities, mock(IdentityService.class));
+    private final QueryGrantFilter filter = new QueryGrantFilter(grants, identities, mock(SaTokenIdentityService.class));
 
     @BeforeEach
     void bindVerifiedRequestBoundary() {

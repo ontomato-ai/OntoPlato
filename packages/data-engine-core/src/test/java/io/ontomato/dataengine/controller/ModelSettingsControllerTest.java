@@ -18,7 +18,7 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.agent.*;
 import io.ontomato.dataengine.service.identity.AgentExecutionSettings;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
@@ -536,7 +536,7 @@ class ModelSettingsControllerTest {
   }
 
   @Test void panelAgentGrantsAndRowsKeepTheOwnerEditGateAndTheRetrieverViewPrerequisite() {
-    var store = mock(AuthorizationStore.class);
+    var store = mock(JdbcAuthorizationStore.class);
     var policies = new AuthorizationPolicies(store, null, authorization, null, null, null, null, null);
     var read = controller.agentDefinitionPanelGrants(policies);
     var messages = mock(LangService.class);

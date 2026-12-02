@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -29,8 +32,8 @@ class QueryRuntimeBoundaryTest {
   static String schema, jdbcUrl, username, password;
   QueryGrantService grants;
   QueryAccessService authorization;
-  IdentityService identity;
-  DataPermissionLookup lookup;
+  SaTokenIdentityService identity;
+  UserPermissionSvc lookup;
   DslService dsl;
   OntologyQueryService ontology;
   MockMvc http;
@@ -69,8 +72,8 @@ class QueryRuntimeBoundaryTest {
   @BeforeEach
   void setup() {
     permission.setFullData(true);
-    identity = mock(IdentityService.class);
-    lookup = mock(DataPermissionLookup.class);
+    identity = mock(SaTokenIdentityService.class);
+    lookup = mock(UserPermissionSvc.class);
     dsl = mock(DslService.class);
     when(identity.getCurrentUser()).thenReturn(user);
     when(identity.getCurrentUserDataPermission()).thenReturn(permission);
@@ -376,10 +379,6 @@ class QueryRuntimeBoundaryTest {
             + "adopted boolean NOT NULL DEFAULT false,previously_published boolean NOT NULL DEFAULT false)");
     var dao = new io.ontomato.dataengine.dao.MetricViewDao();
     org.springframework.test.util.ReflectionTestUtils.setField(dao, "jdbcTemplate", jdbc);
-    org.springframework.test.util.ReflectionTestUtils.setField(
-        dao,
-        "assetLookupPolicy",
-        (io.ontomato.dataengine.dao.AssetLookupPolicy) (db, table) -> true);
     for (int i = 0; i < 4; i++) {
       jdbc.update(
           "INSERT INTO function VALUES(?,?,?)",

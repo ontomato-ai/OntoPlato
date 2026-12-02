@@ -29,7 +29,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 
@@ -58,10 +58,10 @@ class BusinessConfigControllerSecretTest {
 	void setUp() {
 		User user = mock(User.class);
 		when(user.getDomainId()).thenReturn("d1");
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 		var management = mock(ManagementRequestAccess.class);

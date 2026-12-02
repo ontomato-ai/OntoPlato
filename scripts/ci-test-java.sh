@@ -10,23 +10,12 @@ mkdir -p "$maven_cache"
 # App, identity, and upgrade tests share one disposable PostgreSQL database.
 # -am compiles dependencies without running external integration tests from other modules.
 java_tests=$(find apps/data-engine/src/test/java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/upgrade \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/authorization/EntryDependencyPublicationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/PlatformIdentityIntegrationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/MemberDirectoryCountTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/OrganizationTransactionTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleCapabilityGrantTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/controller/DomainConfigControllerTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/impl/DomainDeletionPostgresTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainDataTableGuardTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainConfigImportServicePostgresTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleAndPolicyStoredValidationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/EnterpriseAuthCryptoTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/ProductionLoginCipherTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/SuperAdminSeedTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/panel/GovernancePanelCopyAndHelperTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/identityplugin \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java -type f \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/service/sys/impl/MemberDirectoryCountTest.java \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleCapabilityGrantTest.java \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/controller/DomainConfigControllerTest.java \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainDataTableGuardTest.java \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleAndPolicyStoredValidationTest.java \
+  packages/data-engine-core/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java -type f \
   \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) |
   sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
 

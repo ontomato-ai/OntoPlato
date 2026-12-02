@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +28,6 @@ import org.junit.jupiter.api.*;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -40,12 +41,12 @@ class GovernanceWindowTest extends PostgresTestDatabase {
   private KnowledgeGovernanceService governance;
   private MockMvc http;
   private String token;
-  private IdentityService identity;
+  private SaTokenIdentityService identity;
   private AuthorizationService authorization;
   private LangService language;
   private AgentExecutionAccess executions;
   private QueryGrantService grants;
-  private io.ontomato.dataengine.schedules.ScheduleIdentity identities;
+  private io.ontomato.dataengine.service.identity.ScheduleIdentity identities;
 
   @BeforeEach void setup() throws Exception {
     server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -72,11 +73,11 @@ class GovernanceWindowTest extends PostgresTestDatabase {
     grants.initialize();
     var definitions=mock(OntologyAgentDefinitions.class);
     when(definitions.resource(anyString())).thenCallRealMethod();
-    identity=mock(IdentityService.class);
+    identity=mock(SaTokenIdentityService.class);
     language=mock(LangService.class);
     when(language.get(any(),anyString())).thenAnswer(call->call.getArgument(1));
     executions=mock(AgentExecutionAccess.class);
-    identities=mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class,CALLS_REAL_METHODS);
+    identities=mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class,CALLS_REAL_METHODS);
     var user = new QueryAccessService.GrantUser(owner.userId(),owner.domainId());
     when(identity.getCurrentUser()).thenReturn(user);
     when(identities.creator(owner.domainId(),owner.userId())).thenReturn(user);

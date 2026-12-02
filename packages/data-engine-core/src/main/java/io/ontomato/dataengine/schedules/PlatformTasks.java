@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
@@ -7,7 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
@@ -48,7 +50,7 @@ public class PlatformTasks {
   }
 
   private final TaskStore store;
-  private final IdentityService identities;
+  private final SaTokenIdentityService identities;
   private final ScheduleIdentity identity;
   private final UserCredentials credentials;
   private final ScheduleApplications applications;

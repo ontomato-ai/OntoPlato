@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import io.ontomato.dataengine.bean.action.ActionTarget;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
@@ -249,7 +251,7 @@ public class OntologyQueryService {
   }
 
   /** Only the existence bit leaves the query boundary. Governance fields are not client projections. */
-  public boolean actionTargetExists(ActionTarget target, String key, CapabilityGrantLookup.Admission grant,
+  public boolean actionTargetExists(ActionTarget target, String key, MemberCapabilityGrantLookup.Admission grant,
                                    QueryAccessService.Access access) {
     String name = target.className();
     var permission = access.permission();

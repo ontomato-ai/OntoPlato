@@ -5,10 +5,10 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import java.util.Map;
@@ -35,7 +35,7 @@ class ApplicationIconTest {
         var panels = mock(PanelResources.class);
         var user = mock(User.class);
         when(user.getDomainId()).thenReturn("domain");
-        var catalog = spy(new ApplicationCatalog(db, tx, access, "{}", panels, mock(IdentityPrincipalDirectory.class), authorization));
+        var catalog = spy(new ApplicationCatalog(db, tx, access, "{}", panels, mock(MemberPrincipalDirectory.class), authorization));
         var app = JSONObject.of("id", "app-example", "domainId", "domain", "releaseId", "release", "icon", "ontology");
         doReturn(app).when(catalog).require("app-example");
 
@@ -59,8 +59,8 @@ class ApplicationIconTest {
 
     @Test void registeredApplicationEditUsesOwnershipOrExplicitObjectPolicy() {
         var subjects = mock(AuthorizationSubjects.class);
-        var store = mock(AuthorizationStore.class);
-        var grants = mock(IdentityPrincipalDirectory.class);
+        var store = mock(JdbcAuthorizationStore.class);
+        var grants = mock(MemberPrincipalDirectory.class);
         var authorization = new AuthorizationService(subjects, store, null, null, null);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
             mock(ApplicationAccess.class), "{}", mock(PanelResources.class), grants, authorization));
@@ -73,14 +73,22 @@ class ApplicationIconTest {
         var policy = new PolicyRef("editors", "policy", PolicyKind.OBJECT);
         when(subjects.resolveRoles(eq("domain"), anyString())).thenAnswer(call -> {
             String user = call.getArgument(1);
-            return new RoleResolution(user.equals("editor") ? Set.of("editors") : Set.of(), Set.of(),
+            Set<String> roles = user.equals("editor") ? Set.of("editors", "app-users") : Set.of("app-users");
+            return new RoleResolution(roles, Set.of(),
                 List.of(), Set.of(), Map.of(), user.equals("admin"));
         });
-        when(store.policies("domain", Set.of("editors"))).thenReturn(List.of(policy));
-        when(store.objectGrants(target, Verb.EDIT, Set.of("policy")))
+        var appUsers = new PolicyRef("app-users", "app-entry", PolicyKind.OBJECT);
+        when(store.policies("domain", Set.of("editors", "app-users"))).thenReturn(List.of(policy, appUsers));
+        when(store.policies("domain", Set.of("app-users"))).thenReturn(List.of(appUsers));
+        when(store.objectGrants(target, Verb.EDIT, Set.of("policy", "app-entry")))
             .thenReturn(List.of(new ObjectGrant("policy", target, Verb.EDIT, null)));
-        when(subjects.entryEntitlement(new ObjectTarget("domain", Kind.ENTRY, "app-example/main"))).thenReturn(true);
-        when(subjects.objectEntitlement("reader", target, Verb.USE)).thenReturn(true);
+        for (var policyIds : List.of(Set.of("app-entry"), Set.of("policy", "app-entry"))) {
+            var entry = new ObjectTarget("domain", Kind.ENTRY, "app-example/main");
+            when(store.objectGrants(entry, Verb.ENTER, policyIds))
+                .thenReturn(List.of(new ObjectGrant("app-entry", entry, Verb.ENTER, null)));
+            when(store.objectGrants(target, Verb.USE, policyIds))
+                .thenReturn(List.of(new ObjectGrant("app-entry", target, Verb.USE, null)));
+        }
 
         for (String id : List.of("author", "coauthor", "editor")) {
             var user = new QueryAccessService.GrantUser(id, "domain");

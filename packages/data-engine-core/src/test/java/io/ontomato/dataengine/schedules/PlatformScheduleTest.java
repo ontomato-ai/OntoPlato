@@ -1,5 +1,12 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,7 +20,6 @@ import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
-import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.*;
@@ -53,12 +59,12 @@ import org.springframework.web.server.ResponseStatusException;
 class PlatformScheduleTest extends PostgresTestDatabase {
   private TaskStore store;
   private TransactionTemplate transactions;
-  private final IdentityService identities = mock(IdentityService.class);
+  private final SaTokenIdentityService identities = mock(SaTokenIdentityService.class);
   private final ScheduleIdentity identity = mock(ScheduleIdentity.class);
   private final ScheduleApplications applications = mock(ScheduleApplications.class);
   private final ScheduleApplication provider = mock(ScheduleApplication.class);
   private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-  private final AuthorizationStore policy = mock(AuthorizationStore.class);
+  private final JdbcAuthorizationStore policy = mock(JdbcAuthorizationStore.class);
   private final ActionService actions = mock(ActionService.class);
   private final ActionAuthorization actionAccess = mock(ActionAuthorization.class);
   private final UserDetail alice = user("alice", "sales");
@@ -76,7 +82,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     credentials = new UserCredentials(jdbc, identity, "test-seal");
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
         new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null), identities);
-    when(actionAccess.standalone(any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.ALL);
+    when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
     var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused");
     var action = new Action();
     action.setId("a");
@@ -98,9 +104,13 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     for (var member : List.of(alice, bob, user("alice", "another-domain"))) {
       when(identity.creator(member.getDomainId(), member.getId())).thenReturn(member);
       when(subjects.resolveRoles(member.getDomainId(), member.getId())).thenAnswer(call ->
-          new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
+          new RoleResolution(Set.of("schedule-role"), Set.of("schedule-role"), List.of(), Set.of(), Map.of(), false));
     }
-    when(subjects.objectEntitlement(anyString(), any(), eq(Verb.CREATE))).thenReturn(true);
+    when(policy.policies(anyString(), eq(Set.of("schedule-role")))).thenReturn(List.of(
+        new PolicyRef("schedule-role", "schedule-create", PolicyKind.OBJECT),
+        new PolicyRef("schedule-role", "schedule-management", PolicyKind.MANAGEMENT)));
+    when(policy.objectGrants(any(), eq(Verb.CREATE), eq(Set.of("schedule-create"))))
+        .thenAnswer(call -> List.of(new ObjectGrant("schedule-create", call.getArgument(0), Verb.CREATE, null)));
     when(identity.interactiveLogin()).thenReturn(true);
     when(identity.issueKey(alice)).thenReturn("alice-key");
     when(identity.issueKey(bob)).thenReturn("bob-key");
@@ -187,7 +197,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void altersTargetAndRetainsSnapshotWhileManualDispatchUsesClicker() throws Exception {
     var body = appInput().put("executorId", "bob");
     var key = UUID.randomUUID();
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var created = tasks.create(key, body, "en", false).task();
     assertEquals("PENDING_REVIEW", created.path("status").asText());
     String id = key.toString();
@@ -215,7 +225,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     String id = key.toString();
     var publish = object("revision", 1, "status", "PUBLISHED");
     assertThrows(CapabilityDefinitions.Denied.class, () -> tasks.status(id, publish, "en"));
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var published = tasks.status(id, publish, "en");
     assertEquals("alice", published.path("reviewedBy").asText());
     assertEquals("credential_invalid", published.at("/pause/code").asText());
@@ -316,7 +326,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void applicationRejectionInvalidatesOnlyActualExecutorCredentialAndDoesNotPauseTheirAuthorsDefinition() {
     credentials.prepareForSetup(bob);
     var id = UUID.randomUUID();
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     tasks.create(id, appInput().put("executorId", "bob"), "en", true);
     var runId = UUID.randomUUID();
     tasks.manual(id.toString(), runId, "en", false);
@@ -394,7 +404,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     tasks.manual(id.toString(), runId, "en", false);
 
     var denied = new ActionAuthorization.Denied("ACTION_NOT_GRANTED", "No role grants this action");
-    when(actionAccess.standalone(any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.DENIED);
+    when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.DENIED);
     when(actionAccess.requireExecution(any(), any(), any(), any())).thenThrow(denied);
     http.perform(get("/platform/triggers/targets")).andExpect(status().isOk())
         .andExpect(jsonPath("$.actions").isEmpty());
@@ -413,12 +423,12 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void dueActionSignsAndVerifiesARealRuntimeGrantForItsExecutor() throws Exception {
     var grants = new QueryGrantService(jdbc, "test-signing", new WorkbenchServiceAuthentication("service"));
     grants.initialize();
-    var permissions = mock(DataPermissionLookup.class);
+    var permissions = mock(UserPermissionSvc.class);
     var bobPermission = new UserDataPermission();
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));
@@ -570,7 +580,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     doReturn(action).when(service).queryById("a");
     doReturn(List.of(action)).when(service).queryList(null, null, null, "sales");
     var queries = mock(OntologyQueryService.class);
-    var snapshots = mock(IdentitySnapshotLookup.class);
+    var snapshots = mock(MemberIdentitySnapshotLookup.class);
     when(snapshots.snapshot(any(), anyString())).thenAnswer(call -> JSONObject.of(
         "principalId", ((User) call.getArgument(0)).getId(), "domainId", call.getArgument(1), "roles", List.of()));
     ReflectionTestUtils.setField(service, "authorization", authorization);

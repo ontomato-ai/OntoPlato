@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import io.ontomato.dataengine.bean.workflow.GrantScope;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import java.util.List;
 import java.util.Map;
@@ -17,10 +17,10 @@ import org.junit.jupiter.api.Test;
 
 class AuthorizationServiceTest {
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-    private final AuthorizationStore store = mock(AuthorizationStore.class);
-    private final CapabilityGrantLookup workflow = mock(CapabilityGrantLookup.class);
+    private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
+    private final MemberCapabilityGrantLookup workflow = mock(MemberCapabilityGrantLookup.class);
     private final AuthorizationService authorization = new AuthorizationService(subjects, store,
-            new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), workflow, mock(DataPermissionLookup.class));
+            new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), workflow, mock(UserPermissionSvc.class));
     private final ObjectTarget action = new ObjectTarget("domain", Kind.ACTION, "approve");
     private final OwnerFacts published = new OwnerFacts("someone-else", DefinitionState.PUBLISHED);
 
@@ -70,7 +70,7 @@ class AuthorizationServiceTest {
 
         var standalone = authorization.decideAction(ctx, new Action(action, new Standalone(), ExecutionTarget.LIVE, published));
         assertTrue(standalone.decision().allowed());
-        assertEquals(List.of(new CapabilityGrantLookup.Match("Ticket", "assignee", List.of("user"))),
+        assertEquals(List.of(new MemberCapabilityGrantLookup.Match("Ticket", "assignee", List.of("user"))),
                 standalone.admission().matches());
         var draft = new OwnerFacts("someone-else", DefinitionState.DRAFT);
         assertFalse(authorization.decideAction(ctx, new Action(action, new Standalone(), ExecutionTarget.LIVE, draft)).decision().allowed());
@@ -102,9 +102,9 @@ class AuthorizationServiceTest {
         var admission = authorization.decideAction(ctx,
                 new Action(action, new Standalone(), ExecutionTarget.LIVE, published)).admission();
         assertEquals(Set.of(
-                new CapabilityGrantLookup.Match("Ticket", "organization", List.of("under-direct")),
-                new CapabilityGrantLookup.Match("Ticket", "organization", List.of("under-position")),
-                new CapabilityGrantLookup.Match("Other", "assignee", List.of("user"))), Set.copyOf(admission.matches()));
+                new MemberCapabilityGrantLookup.Match("Ticket", "organization", List.of("under-direct")),
+                new MemberCapabilityGrantLookup.Match("Ticket", "organization", List.of("under-position")),
+                new MemberCapabilityGrantLookup.Match("Other", "assignee", List.of("user"))), Set.copyOf(admission.matches()));
         var condition = admission.restrict("Ticket", com.alibaba.fastjson2.JSONObject.of("field", "id", "operator", "=", "value", "T1"));
         assertTrue(condition.toJSONString().contains("under-direct"));
         assertTrue(condition.toJSONString().contains("under-position"));
@@ -154,7 +154,7 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void agentsResolveEachVerbFromObjectGrantsAndEditionEntitlements() {
+    void agentsResolveEachVerbFromObjectGrants() {
         var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
         var agent = new ObjectTarget("domain", Kind.AGENT, "agent");
         var access = new ObjectAccess(agent, Verb.USE, published);
@@ -164,10 +164,5 @@ class AuthorizationServiceTest {
         assertTrue(authorization.decide(ctx, access).allowed());
         var view = new ObjectAccess(agent, Verb.VIEW, published);
         assertFalse(authorization.decide(ctx, view).allowed());
-        when(subjects.domainWideObjectEntitlement(Kind.AGENT, Verb.VIEW)).thenReturn(true);
-        assertTrue(authorization.decide(ctx, view).allowed());
-        assertEquals(Map.of(Verb.VIEW, new ObjectVisibilityRange(false, "user", Set.of(), true)),
-                authorization.readObjectRanges(ctx, Kind.AGENT, Set.of(Verb.VIEW)));
-        verify(store, never()).objectKeysByVerb(any(), any(), any(), any());
     }
 }

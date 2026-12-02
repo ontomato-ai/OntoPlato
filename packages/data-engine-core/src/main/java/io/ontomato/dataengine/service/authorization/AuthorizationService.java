@@ -3,10 +3,10 @@ package io.ontomato.dataengine.service.authorization;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.workflow.GrantScope;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Admission;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Match;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Match;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import java.util.ArrayList;
@@ -101,13 +101,13 @@ public final class AuthorizationService {
     }
 
     private final AuthorizationSubjects subjects;
-    private final AuthorizationStore policies;
+    private final JdbcAuthorizationStore policies;
     private final ManagementOperations operations;
-    private final CapabilityGrantLookup workflow;
-    private final DataPermissionLookup data;
+    private final MemberCapabilityGrantLookup workflow;
+    private final UserPermissionSvc data;
 
-    public AuthorizationService(AuthorizationSubjects subjects, AuthorizationStore policies,
-            ManagementOperations operations, CapabilityGrantLookup workflow, DataPermissionLookup data) {
+    public AuthorizationService(AuthorizationSubjects subjects, JdbcAuthorizationStore policies,
+            ManagementOperations operations, MemberCapabilityGrantLookup workflow, UserPermissionSvc data) {
         this.subjects = subjects;
         this.policies = policies;
         this.operations = operations;
@@ -175,10 +175,9 @@ public final class AuthorizationService {
                 ranges.put(verb, ObjectVisibilityRange.EMPTY);
                 continue;
             }
-            boolean all = subjects.domainWideObjectEntitlement(kind, verb);
             var author = OwnershipAdmission.authorAllowed(kind, verb, false) ? ctx.identity().userId() : null;
-            ranges.put(verb, new ObjectVisibilityRange(FixedProductAccess.allows(kind, verb), author, Set.of(), all));
-            if (!all) policyVerbs.add(verb);
+            ranges.put(verb, new ObjectVisibilityRange(FixedProductAccess.allows(kind, verb), author, Set.of(), false));
+            policyVerbs.add(verb);
         }
         if (!policyVerbs.isEmpty()) {
             var keys = policies.objectKeysByVerb(ctx.identity().domainId(), kind, policyVerbs, ctx.objectPolicyIds());
@@ -212,7 +211,7 @@ public final class AuthorizationService {
 
     private Decision decideEntry(SubjectContext ctx, ObjectTarget target) {
         if (!sameDomain(ctx, target)) return differentDomain();
-        return subjects.entryEntitlement(target) || has(ctx, target, Verb.ENTER) ? Decision.ALLOWED
+        return has(ctx, target, Verb.ENTER) ? Decision.ALLOWED
                 : Decision.denied("ENTRY_FORBIDDEN", "You are not allowed to enter this application entry.");
     }
 
@@ -227,22 +226,20 @@ public final class AuthorizationService {
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
             return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
         if (ownership == OwnershipAdmission.Result.ALLOWED
-                || subjects.domainWideObjectEntitlement(target.kind(), access.verb())
-                || subjects.objectEntitlement(ctx.identity().userId(), target, access.verb())
                 || has(ctx, target, access.verb())) return Decision.ALLOWED;
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
     }
 
     private Decision decideCreate(SubjectContext ctx, Kind kind) {
         var target = new ObjectTarget(ctx.identity().domainId(), kind, "");
-        if (kind != Kind.SKILL && (subjects.objectEntitlement(ctx.identity().userId(), target, Verb.CREATE) || has(ctx, target, Verb.CREATE)))
+        if (kind != Kind.SKILL && has(ctx, target, Verb.CREATE))
             return Decision.ALLOWED;
         return Decision.denied("CREATE_FORBIDDEN", "You are not allowed to create this type of object.");
     }
 
     private Decision decideManagement(SubjectContext ctx, String operationId) {
         operations.require(operationId);
-        if (ctx.roles().administrator() || subjects.managementEntitlement(operationId)
+        if (ctx.roles().administrator()
                 || policies.managementOperations(ctx.identity().domainId(), ctx.managementPolicyIds()).contains(operationId))
             return Decision.ALLOWED;
         return Decision.denied("MANAGEMENT_FORBIDDEN", "You do not have permission for this management operation.");
@@ -260,7 +257,7 @@ public final class AuthorizationService {
         Admission admission = switch (action.path()) {
             case WorkflowStep step -> workflow.stepAdmissions(identity.userId(), identity.domainId(),
                     step.workflowId(), step.version()).getOrDefault(step.stepNo(), Admission.DENIED);
-            case Standalone ignored -> owner == OwnershipAdmission.Result.ALLOWED || subjects.unrestrictedStandaloneActions()
+            case Standalone ignored -> owner == OwnershipAdmission.Result.ALLOWED
                     ? Admission.ALL : standaloneAdmission(ctx, action.target());
         };
         return new ActionDecision(admission.admitted() ? Decision.ALLOWED

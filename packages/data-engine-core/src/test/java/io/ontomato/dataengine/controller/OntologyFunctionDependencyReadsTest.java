@@ -19,7 +19,7 @@ import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
@@ -129,7 +129,7 @@ class OntologyFunctionDependencyReadsTest {
         assertEquals(List.of(new Link("visible", "Order")), actionFacts.links());
         assertEquals(List.of(new Name("visible", "visible", null, Action.STATUS_PENDING_REVIEW)), actionFacts.fromNames());
 
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         when(store.policyActionGrants("domain", "policy")).thenReturn(List.of(
             new ObjectGrant("policy", new ObjectTarget("domain", Kind.ACTION, "visible"), Verb.EDIT, null),
             new ObjectGrant("policy", new ObjectTarget("domain", Kind.ACTION, "hidden"), Verb.VIEW, null)));

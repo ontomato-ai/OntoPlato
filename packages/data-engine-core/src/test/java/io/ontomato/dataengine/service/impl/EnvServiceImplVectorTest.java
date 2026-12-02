@@ -38,15 +38,15 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.utils.ProductionLoginCipher;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.ProductionEnvironmentLoginPolicy;
 import io.ontomato.dataengine.service.SchemaImportAuthorization;
-import io.ontomato.dataengine.service.SchemaPermissionService;
+import io.ontomato.dataengine.service.sys.impl.SchemaPermissionServiceImpl;
 import io.ontomato.dataengine.service.VectorResourceService;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 
@@ -59,8 +59,7 @@ class EnvServiceImplVectorTest {
 	private final DataAdapter dataAdapter = mock(DataAdapter.class);
 	private final VectorResourceDao vectorResourceDao = mock(VectorResourceDao.class);
 	private final VectorResourceService vectorResourceService = mock(VectorResourceService.class);
-	private final SchemaPermissionService schemaPermissionService = mock(SchemaPermissionService.class);
-	private final ProductionEnvironmentLoginPolicy productionLoginPolicy = mock(ProductionEnvironmentLoginPolicy.class);
+	private final SchemaPermissionServiceImpl schemaPermissionService = mock(SchemaPermissionServiceImpl.class);
 	private final DataRagConfig dataRagConfig = new DataRagConfig();
 	private final User user = mock(User.class);
 
@@ -86,7 +85,6 @@ class EnvServiceImplVectorTest {
 		ReflectionTestUtils.setField(envService, "vectorResourceDao", vectorResourceDao);
 		ReflectionTestUtils.setField(envService, "vectorResourceService", vectorResourceService);
 		ReflectionTestUtils.setField(envService, "schemaPermissionService", schemaPermissionService);
-		ReflectionTestUtils.setField(envService, "productionEnvironmentLoginPolicy", productionLoginPolicy);
 		ReflectionTestUtils.setField(envService, "dataRagConfig", dataRagConfig);
 
 		when(businessConfigService.get("d1")).thenReturn(new BusinessConfig());
@@ -248,8 +246,8 @@ class EnvServiceImplVectorTest {
 
 	@Test
 	void importSchemaClearsAllVectorResourcesForDomain() throws Exception {
-		when(productionLoginPolicy.shouldLogin(anyString())).thenReturn(false);
 
+		dataRagConfig.setProductionEnvPwd("fixture-password");
 		JSONObject prodSchema = new JSONObject();
 		prodSchema.put("success", true);
 		JSONObject schemaData = new JSONObject();
@@ -262,6 +260,10 @@ class EnvServiceImplVectorTest {
 		prodSchema.put("data", schemaData);
 
 		mockedHttp = mockStatic(HttpRequestUtil.class);
+		mockedHttp.when(() -> HttpRequestUtil.getProductionEnv(eq("http://prod/sso/publicKey"), any()))
+				.thenReturn("{\"data\":{\"publicKey\":\"fixture-key\"}}");
+		mockedHttp.when(() -> HttpRequestUtil.postProductionEnv(eq("http://prod/sso/doLogin"), any(), any()))
+				.thenReturn("{\"data\":{\"tk\":\"fixture-token\"}}");
 		mockedHttp.when(() -> HttpRequestUtil.getProductionEnv(eq("http://prod/admin/getSchema"), any()))
 				.thenReturn(prodSchema.toJSONString());
 
@@ -271,7 +273,10 @@ class EnvServiceImplVectorTest {
 				"relationship_rule", Map.of()
 		));
 
-		envService.importSchema(user);
+		try (var cipher = mockStatic(ProductionLoginCipher.class)) {
+			cipher.when(() -> ProductionLoginCipher.encrypt(anyString(), eq("fixture-key"))).thenReturn("encrypted");
+			envService.importSchema(user);
+		}
 
 		verify(vectorResourceDao).clearByDomain("d1");
 		verify(dataAdapter).createNamespace("ns");

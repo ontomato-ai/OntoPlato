@@ -40,9 +40,6 @@ public class ActionDao extends BaseDao {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@Autowired
-	private AssetLookupPolicy assetLookupPolicy;
-
 	@Autowired private AdminService admin;
 	@Autowired private FunctionDao functions;
 
@@ -293,9 +290,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public Object[] queryById(String id) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return null;
-		}
 		Action action = null;
 		String functionId = null;
 		try {
@@ -319,9 +313,6 @@ public class ActionDao extends BaseDao {
 
 	public List<Object[]> queryList(String status, String functionId, String className, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return oList;
-		}
 		try {
 			Filter filter = filter(status, functionId, className, domainId);
 			oList = jdbcTemplate.query(
@@ -334,7 +325,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> provenanceCandidates(String domainId, Set<String> memberIds) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		var ids = memberIds.toArray();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + ", reviewed_by FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
@@ -346,7 +336,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<FunctionDependency<Action>> functionDependencies(String domainId, String centerId, boolean sourceCenter) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		String center = sourceCenter ? "id" : "function_id";
 		return jdbcTemplate.query(
 				"SELECT " + DIRECTORY_COLUMNS + ", function_id FROM " + TABLE_NAME
@@ -356,7 +345,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> workflowStepDefinitions(String domainId, String workflowId) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id IN (SELECT ref.action_id FROM workflow w CROSS JOIN LATERAL ("
 				+ WorkflowDao.EDITABLE_STEP_ACTIONS + ") ref WHERE w.domain_id = ? AND w.id = ?)",
@@ -364,14 +352,13 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> definitionDirectoryEntry(String domainId, String id) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id = ?",
 				(row, index) -> definitionFacts(row, domainId), domainId, id);
 	}
 
 	public List<Action> definitionDirectoryEntries(String domainId, Set<String> ids) {
-		if (ids.isEmpty() || !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
+		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id = ANY (?)",
 				(row, index) -> definitionFacts(row, domainId), domainId, new SqlArrayValue("varchar", ids.toArray()));
@@ -380,7 +367,6 @@ public class ActionDao extends BaseDao {
 	public record ObjectTypeReference(Action definition, String className) {}
 
 	public List<ObjectTypeReference> objectTypeReferences(String domainId, String centerId, boolean outgoing) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		var sql = """
 				SELECT id, name, status, created_by, coauthor_ids, scope.class_name
 				FROM action
@@ -404,7 +390,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Object[]> queryPublishedByIds(String domainId, List<String> ids) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query(
 				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
 						+ " WHERE domain_id = ? AND status = ? AND id = ANY (?) ORDER BY modify_timestamp DESC",
@@ -418,7 +403,7 @@ public class ActionDao extends BaseDao {
 
 	/** Returns true when any Action row references the given function. */
 	public boolean referencesFunction(String functionId) {
-		if (functionId == null || functionId.isBlank() || !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
+		if (functionId == null || functionId.isBlank()) {
 			return false;
 		}
 		return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
@@ -428,9 +413,6 @@ public class ActionDao extends BaseDao {
 
 	/** The number of Actions the list filters select, without loading their functions or definitions. */
 	public long count(String status, String functionId, String className, String domainId) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return 0L;
-		}
 		Filter filter = filter(status, functionId, className, domainId);
 		return jdbcTemplate.queryForObject(
 				"SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE " + filter.sql, Long.class, filter.params.toArray());

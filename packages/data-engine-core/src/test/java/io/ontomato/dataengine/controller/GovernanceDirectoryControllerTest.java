@@ -7,23 +7,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyNeighborFacts;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Link;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
-import io.ontomato.dataengine.service.OrganizationDirectory;
-import io.ontomato.dataengine.service.OrganizationDirectory.MemberRelation;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.PlatformAccessQuery.RoleName;
+import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory.MemberRelation;
+import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery.RoleName;
 import io.ontomato.dataengine.service.QueryAccessService;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
@@ -41,11 +41,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 class GovernanceDirectoryControllerTest {
     @Test void countRequestsReturnOnlyCountsForTheAuthenticatedDomain() throws Exception {
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("member", "domain"));
-        var organization = mock(OrganizationDirectory.class);
-        when(organization.countInDomain("domain")).thenReturn(new OrganizationDirectory.Counts(2, 3, 7));
-        var policies = mock(PermissionPolicyDirectory.class);
+        var organization = mock(MemberOrganizationDirectory.class);
+        when(organization.countInDomain("domain")).thenReturn(new MemberOrganizationDirectory.Counts(2, 3, 7));
+        var policies = mock(MemberPermissionPolicyDirectory.class);
         when(policies.countInDomain("domain")).thenReturn(11L);
         var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies))
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
@@ -63,10 +63,10 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void policyInstanceDirectoryRequiresPolicyReadAndUsesTheVerifiedDomain() {
-        var policyDirectory = mock(PermissionPolicyDirectory.class);
+        var policyDirectory = mock(MemberPermissionPolicyDirectory.class);
         var management = mock(ManagementRequestAccess.class);
-        var controller = new GovernanceDirectoryController(mock(IdentityService.class),
-            mock(OrganizationDirectory.class), policyDirectory);
+        var controller = new GovernanceDirectoryController(mock(SaTokenIdentityService.class),
+            mock(MemberOrganizationDirectory.class), policyDirectory);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
             null, Map.of(), Set.of(), Set.of());
         var read = controller.policyInstanceDirectory(management);
@@ -76,7 +76,7 @@ class GovernanceDirectoryControllerTest {
         assertThrows(ResponseStatusException.class, () -> read.handler().read(subject, Map.of()));
         verifyNoInteractions(policyDirectory);
         when(policyDirectory.listPolicies("domain")).thenReturn(List.of(
-            new PermissionPolicyDirectory.Policy("policy", "Policy", 2, false, "parent")));
+            new MemberPermissionPolicyDirectory.Policy("policy", "Policy", 2, false, "parent")));
         assertEquals(List.of(new GovernanceDirectoryController.PolicyInstance("policy", "Policy")),
             read.handler().read(subject, Map.of("domainId", "outside")));
         verify(policyDirectory).listPolicies("domain");
@@ -100,7 +100,7 @@ class GovernanceDirectoryControllerTest {
         doNothing().when(management).require(subject, AuthorizationPolicies.READ);
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(management)
             .require(subject, OntologyModelController.Operations.READ);
-        var linked = List.of(new PermissionPolicyDirectory.PolicyDataNeighbor("policy", "Orders", "Policy"));
+        var linked = List.of(new MemberPermissionPolicyDirectory.PolicyDataNeighbor("policy", "Orders", "Policy"));
         when(policyDirectory.policyDataNeighbors("domain", "Orders", false)).thenReturn(linked);
         when(policyDirectory.policyDataNeighbors("domain", "policy", true)).thenReturn(linked);
         var links = List.of(new Link("policy", "Orders"));
@@ -116,13 +116,13 @@ class GovernanceDirectoryControllerTest {
         verify(policyDirectory, times(2)).policyDataNeighbors("domain", "policy", true);
         verify(policyDirectory).policyDataNeighbors("domain", "Orders", false);
         when(policyDirectory.policyNamesInDomain("domain", Set.of("policy"))).thenReturn(List.of(
-            new PermissionPolicyDirectory.PolicyName("policy", "Policy")));
+            new MemberPermissionPolicyDirectory.PolicyName("policy", "Policy")));
         assertEquals(new OntologyGovernanceNeighborReads.Center(List.of(new Name("policy", "Policy", null)), false),
             neighbors.ontologyGovernanceCenter().handler().read(subject, outgoing));
         verify(policyDirectory).policyNamesInDomain("domain", Set.of("policy"));
         verifyNoMoreInteractions(policyDirectory);
 
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         var policyNames = neighbors.ontologyActionGrantPolicyNames(store).handler();
         var action = "platform:Action";
         var actionScope = Map.<String, Object>of("className", action, "primaryKey", "approve",
@@ -157,12 +157,12 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void instanceDirectoriesKeepTheOrganizationReadGateAndTheVerifiedDomain() {
-        var organization = mock(OrganizationDirectory.class);
+        var organization = mock(MemberOrganizationDirectory.class);
         var management = mock(ManagementRequestAccess.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
-        var controller = new GovernanceDirectoryController(mock(IdentityService.class), organization,
-                mock(PermissionPolicyDirectory.class));
+        var controller = new GovernanceDirectoryController(mock(SaTokenIdentityService.class), organization,
+                mock(MemberPermissionPolicyDirectory.class));
         var units = controller.orgUnitInstanceDirectory(management);
         var positions = controller.orgPositionInstanceDirectory(management);
         var grants = controller.orgGrantInstanceDirectory(management);
@@ -185,7 +185,7 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void organizationNeighborsReuseOrganizationReadAndDoNotTrustAnInputDomain() {
-        var organization = mock(OrganizationDirectory.class);
+        var organization = mock(MemberOrganizationDirectory.class);
         var management = mock(ManagementRequestAccess.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
@@ -219,8 +219,8 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void organizationMemberEdgesAndNamesKeepSeparateReadGates() {
-        var organization = mock(OrganizationDirectory.class);
-        var members = mock(SubjectDirectory.class);
+        var organization = mock(MemberOrganizationDirectory.class);
+        var members = mock(MemberSubjectDirectory.class);
         var management = mock(ManagementRequestAccess.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "viewer", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
@@ -248,7 +248,7 @@ class GovernanceDirectoryControllerTest {
         doNothing().when(management).require(subject, "members.read");
         when(organization.linkedMemberIds("domain", MemberRelation.UNIT_MEMBERSHIP, "org"))
                 .thenReturn(Set.of("member", "missing"));
-        var identity = new SubjectDirectory.MemberIdentity("member", "member-login", "Name");
+        var identity = new MemberSubjectDirectory.MemberIdentity("member", "member-login", "Name");
         when(members.memberIdentitiesInDomain("domain", Set.of("member", "missing"))).thenReturn(List.of(identity));
         assertEquals(List.of(new Name("member", "Name", "member-login")),
                 reads.ontologyOrganizationMemberNames().handler().read(subject, incoming));
@@ -270,9 +270,9 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void grantRoleEdgesAndBothNameSourcesKeepTheirOwnReadGates() {
-        var organization = mock(OrganizationDirectory.class);
-        var roles = mock(PlatformAccessQuery.class);
-        var grants = mock(CapabilityGrantQuery.class);
+        var organization = mock(MemberOrganizationDirectory.class);
+        var roles = mock(MemberPlatformAccessQuery.class);
+        var grants = mock(MemberCapabilityGrantQuery.class);
         var management = mock(ManagementRequestAccess.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
@@ -308,15 +308,15 @@ class GovernanceDirectoryControllerTest {
     }
 
     @Test void eachEndpointReadsOnlyItsOwnDirectoryInTheCurrentDomain() throws Exception {
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("member", "domain"));
-        var organization = mock(OrganizationDirectory.class);
-        when(organization.snapshot("domain")).thenReturn(new OrganizationDirectory.Snapshot(
-            List.of(new OrganizationDirectory.Unit("root", "Root", "R", "0")), List.of(), List.of(), List.of(), List.of()));
-        var policies = mock(PermissionPolicyDirectory.class);
-        when(policies.listPolicies("domain")).thenReturn(List.of(new PermissionPolicyDirectory.Policy("post", "Post", 2, false, "0")));
-        when(policies.listRolePolicies("domain")).thenReturn(List.of(new PermissionPolicyDirectory.RolePolicy("role", "post")));
-        when(policies.listPolicyDataPermissions("domain")).thenReturn(List.of(new PermissionPolicyDirectory.PolicyDataPermission("post", "Orders")));
+        var organization = mock(MemberOrganizationDirectory.class);
+        when(organization.snapshot("domain")).thenReturn(new MemberOrganizationDirectory.Snapshot(
+            List.of(new MemberOrganizationDirectory.Unit("root", "Root", "R", "0")), List.of(), List.of(), List.of(), List.of()));
+        var policies = mock(MemberPermissionPolicyDirectory.class);
+        when(policies.listPolicies("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.Policy("post", "Post", 2, false, "0")));
+        when(policies.listRolePolicies("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.RolePolicy("role", "post")));
+        when(policies.listPolicyDataPermissions("domain")).thenReturn(List.of(new MemberPermissionPolicyDirectory.PolicyDataPermission("post", "Orders")));
         var mvc = MockMvcBuilders.standaloneSetup(new GovernanceDirectoryController(identity, organization, policies))
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 

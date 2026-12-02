@@ -9,7 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.QueryGrantOperation;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.agent.AgentExecutionAccess;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.KnowledgeGovernanceService;
@@ -31,10 +31,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class QueryGrantFilter extends OncePerRequestFilter {
   private final QueryGrantService grants;
   private final AgentExecutionAccess executions;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   @Autowired private ObjectProvider<ActionRuntimeGrant.Owner> actionOwners;
 
-  public QueryGrantFilter(QueryGrantService grants, AgentExecutionAccess executions, IdentityService identity) {
+  public QueryGrantFilter(QueryGrantService grants, AgentExecutionAccess executions, SaTokenIdentityService identity) {
     this.grants = grants;
     this.executions = executions;
     this.identity = identity;

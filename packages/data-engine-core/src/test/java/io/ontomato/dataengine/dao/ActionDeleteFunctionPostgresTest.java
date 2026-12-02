@@ -43,7 +43,7 @@ class ActionDeleteFunctionPostgresTest extends PostgresTestDatabase {
         FunctionDao.ensureSchema(jdbc);
         new MetricViewSchema(jdbc).initialize();
         ActionDao actionDao = wire(new ActionDao());
-        ReflectionTestUtils.setField(actionDao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
         actionDao.initIndex();
         String triggersSql = new ClassPathResource("triggers.sql").getContentAsString(StandardCharsets.UTF_8);
         for (String statement : triggersSql.split(";")) {
@@ -54,7 +54,7 @@ class ActionDeleteFunctionPostgresTest extends PostgresTestDatabase {
         ReflectionTestUtils.setField(actionDao, "functions", functionDao);
 
         MetricViewDao metricViewDao = wire(new MetricViewDao());
-        ReflectionTestUtils.setField(metricViewDao, "assetLookupPolicy", (AssetLookupPolicy) (connection, table) -> true);
+
 
         var scheduledReferences = new OntologyScheduleReferences(jdbc);
         var langService = mock(LangService.class);

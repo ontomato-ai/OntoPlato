@@ -6,7 +6,7 @@ import static io.ontomato.dataengine.service.authorization.ManagementOperations.
 
 import com.alibaba.fastjson2.*;
 import com.alibaba.fastjson2.schema.JSONSchema;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;

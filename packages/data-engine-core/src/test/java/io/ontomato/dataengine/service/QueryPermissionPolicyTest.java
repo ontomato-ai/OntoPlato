@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -111,7 +113,7 @@ class QueryPermissionPolicyTest {
     when(config.get("domain")).thenReturn(settings);
     var permission = permission(); permission.setFullData(true);
     var access = new QueryAccessService.Access(new QueryAccessService.GrantUser("user", "domain"), permission, null, null, null);
-    var result = new QueryOutputService(python, new io.ontomato.dataengine.service.impl.ABCProgramServiceImpl(), ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class)))
+    var result = new QueryOutputService(python, new io.ontomato.dataengine.service.impl.ABCProgramServiceImpl(), ontology, config, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class)))
         .execute(UUID.randomUUID().toString(), JSONObject.of("kind", "metric", "metricId", "metric", "revision", "r1", "parameters", new JSONObject()), null, access, "en");
     assertEquals(graph, QuerySubgraphContract.validate(result.getJSONObject("sourceAnalysis")));
     assertEquals("Payroll / budget (%)", result.getJSONArray("columns").getJSONObject(1).getString("label"));
@@ -308,7 +310,7 @@ class QueryPermissionPolicyTest {
     var found = JSONObject.from(ontology.metrics(JSONObject.of("limit", 10), access)).getJSONArray("items");
     assertEquals(List.of("valid"), found.stream().map(JSONObject::from).map(item -> item.getString("id")).toList());
     var python = mock(PythonExecuteService.class);
-    var output = new QueryOutputService(python, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class)));
+    var output = new QueryOutputService(python, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class)));
     var error = assertThrows(OwnerRefusal.class, () -> output.execute("run", JSONObject.of(
         "kind", "metric", "metricId", "valid", "revision", OntologyQueryService.revision(valid), "parameters", new JSONObject()), null, access, "en"));
     assertEquals("FUNCTION_EXPLANATION_REQUIRED", error.code());
@@ -384,7 +386,7 @@ class QueryPermissionPolicyTest {
     when(ontology.rule(access)).thenReturn(Map.of("classDef", definitions()));
     when(ontology.execute(dsl, access)).thenReturn(JSONObject.of("sourceAnalysis", actual,
         "data", JSONArray.of(JSONObject.of("answer", JSONArray.of(JSONObject.of("active_staff_total", 3))))));
-    var output = new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class)))
+    var output = new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class)))
         .execute(UUID.randomUUID().toString(), JSONObject.of(
             "kind", "files",
             "files", QuerySourceSnapshot.filesJson(FunctionPackage.fromDsl(dsl)),
@@ -409,12 +411,12 @@ class QueryPermissionPolicyTest {
     var perm = permission(); perm.addRowPermission("post", "/Employee", "{\"operator\":\"logic\",\"and\":[{\"field\":\"department\",\"operator\":\"=\",\"value\":\"sales\"}]}");
     var access = new QueryAccessService.Access(new QueryAccessService.GrantUser("u", "domain"), perm, null, null, null)
         .withTarget(new ExecutionTarget("ctx", "sandbox-a", List.of("/Employee"), Long.MAX_VALUE));
-    var match = new CapabilityGrantLookup.Match("/Employee", "org_code", List.of("ORG-X"));
+    var match = new MemberCapabilityGrantLookup.Match("/Employee", "org_code", List.of("ORG-X"));
     var args = org.mockito.ArgumentCaptor.forClass(JSONObject.class);
     when(writes.query(args.capture(), eq("sandbox-a"), eq("domain"), eq(perm))).thenReturn(
         JSONObject.of("data", JSONArray.of(JSONObject.of("answer", new JSONArray()))));
     assertFalse(ontology.actionTargetExists(new io.ontomato.dataengine.bean.action.ActionTarget("/Employee", "employee"),
-        "0001", new CapabilityGrantLookup.Admission(false, List.of(match)), access));
+        "0001", new MemberCapabilityGrantLookup.Admission(false, List.of(match)), access));
     var graph = args.getValue().getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph");
     String filter = graph.toJSONString();
     for (String value : List.of("staff_code", "0001", "org_code", "ORG-X")) assertTrue(filter.contains(value));

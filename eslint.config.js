@@ -29,7 +29,6 @@ export default [
       "packages/workbench-server/data/**",
       // Java modules.
       "packages/data-engine-core/**",
-      "packages/data-engine-enterprise/**",
       "packages/data-adapters/**",
       "packages/data-adapter-test-support/**",
       "apps/data-engine/**",

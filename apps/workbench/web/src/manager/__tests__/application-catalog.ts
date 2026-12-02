@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { applicationCatalogSchema } from "@ontomato/contracts/platform-identity";
 import { catalogFixture, readApplicationDeclarations } from "../../../../../../packages/platform-web/src/__tests__/fixtures";
 
-const resources = join(__dirname, "../../../../../../packages/data-engine-enterprise/src/main/resources");
+const resources = join(__dirname, "../../../../../../packages/data-engine-core/src/main/resources");
 const extensionDirectory = join(resources, "application-permissions");
 const extensions = new Map(readdirSync(extensionDirectory).map(file => [
   file.replace(/\.json$/, ""), JSON.parse(readFileSync(join(extensionDirectory, file), "utf8")),

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -75,8 +77,8 @@ class AgentChannelBoundaryTest {
   }
   @Test void crossDomainReferencesFailBeforeLookingUpIdentityOrCredentials() {
     var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
-    var identities=mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class);
-    var caller=new AgentCaller(jdbc,identities,mock(io.ontomato.dataengine.service.IdentityService.class),retrieverAccess);
+    var identities=mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class);
+    var caller=new AgentCaller(jdbc,identities,mock(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class),retrieverAccess);
     var failure=assertThrows(AgentHttpException.class,()->caller.restore(JSONObject.of("id",RUN,"domainId","b"),"a"));
     assertEquals("CROSS_DOMAIN",failure.code());
     verifyNoInteractions(jdbc,identities);
@@ -123,8 +125,8 @@ class AgentChannelBoundaryTest {
 
   @Test void executionRestoreRequiresTheOriginalCredentialInsteadOfRecoveringAnInternalKey() {
     var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
-    var identities=mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class);
-    var identity=mock(io.ontomato.dataengine.service.IdentityService.class);
+    var identities=mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class);
+    var identity=mock(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class);
     when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(java.util.List.of(java.util.Map.of("user_id","user","domain_id","a","deadline",new java.sql.Timestamp(System.currentTimeMillis()+60000))));
     var caller=new AgentCaller(jdbc,identities,identity,retrieverAccess);var ref=JSONObject.of("id",RUN,"domainId","a");
     when(identity.getCurrentUser()).thenReturn(new io.ontomato.dataengine.service.QueryAccessService.GrantUser("user","a"));
@@ -167,9 +169,9 @@ class AgentChannelBoundaryTest {
   }
 
   @Test void backgroundGenerationDoesNotConsultWebIdentity() {
-    var identity=mock(io.ontomato.dataengine.service.IdentityService.class);
+    var identity=mock(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class);
     when(identity.getCurrentUser()).thenThrow(new IllegalStateException("No web context on a quality worker"));
-    var caller=new AgentCaller(mock(org.springframework.jdbc.core.JdbcTemplate.class),mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class),identity,retrieverAccess);
+    var caller=new AgentCaller(mock(org.springframework.jdbc.core.JdbcTemplate.class),mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class),identity,retrieverAccess);
     var access=new io.ontomato.dataengine.service.QueryAccessService.Access(new io.ontomato.dataengine.service.QueryAccessService.GrantUser("user","a"),null,null,null,1000L);
     var context=caller.ownerContext(new OntologyAgentStore.Owner("user","a"),access,"en",2000L);
     assertNull(context.token());assertNull(context.apiKey());assertEquals(1000L,context.expiresAt());
@@ -291,11 +293,11 @@ class AgentChannelBoundaryTest {
   @Test void callerRestorationUsesTheExecutorPermissionWithoutReplacingTheInitiator() {
     var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
     when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(java.util.List.of(java.util.Map.of("user_id","U","domain_id","a","deadline",new java.sql.Timestamp(System.currentTimeMillis()+60000))));
-    var identity=mock(io.ontomato.dataengine.service.IdentityService.class);
+    var identity=mock(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class);
     var initiator=new io.ontomato.dataengine.service.QueryAccessService.GrantUser("U","a");
     var executor=new io.ontomato.dataengine.service.QueryAccessService.GrantUser("V","a");
     when(identity.getCurrentUser()).thenReturn(initiator);
-    var identities=mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class);
+    var identities=mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class);
     var permission=new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();permission.setFullData(true);
     when(identities.dataPermission("a","V")).thenReturn(permission);
     var execution=mock(AgentExecutionAccess.class);when(execution.require("a","V")).thenReturn(executor);
@@ -422,8 +424,8 @@ class AgentChannelBoundaryTest {
     var actor = JSONObject.of("id", RUN, "domainId", "a");
     var restored = new AgentCaller.Actor(RUN, user, System.currentTimeMillis() + 60000);
     var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
-    var identities = mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class);
-    var identity = mock(io.ontomato.dataengine.service.IdentityService.class);
+    var identities = mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class);
+    var identity = mock(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class);
     var dataPermission = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
     dataPermission.setFullData(false);
     when(jdbc.queryForList(anyString(), eq(UUID.fromString(RUN)), eq("a"))).thenReturn(List.of(Map.of(

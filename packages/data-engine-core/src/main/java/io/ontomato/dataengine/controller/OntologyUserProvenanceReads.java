@@ -6,7 +6,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.UserDefinitionProvenance;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -30,13 +30,13 @@ class OntologyUserProvenanceReads {
     private final ActionDao actions;
     private final WorkflowDao workflows;
     private final MetricViewDao metrics;
-    private final SubjectDirectory members;
+    private final MemberSubjectDirectory members;
     private final ManagementRequestAccess management;
     private final ActionAuthorization actionAuthorization;
     private final CapabilityDefinitions definitions;
 
     OntologyUserProvenanceReads(ActionDao actions, WorkflowDao workflows, MetricViewDao metrics,
-            SubjectDirectory members, ManagementRequestAccess management,
+            MemberSubjectDirectory members, ManagementRequestAccess management,
             ActionAuthorization actionAuthorization, CapabilityDefinitions definitions) {
         this.actions = actions;
         this.workflows = workflows;
@@ -77,7 +77,7 @@ class OntologyUserProvenanceReads {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected member IDs and a positive name limit");
             var requested = ids.stream().map(String.class::cast).collect(Collectors.toSet());
             var existing = members.memberIdentitiesInDomain(subject.identity().domainId(), requested).stream()
-                .map(SubjectDirectory.MemberIdentity::id).collect(Collectors.toSet());
+                .map(MemberSubjectDirectory.MemberIdentity::id).collect(Collectors.toSet());
             // The OSS self-node can open an empty graph directory but is not a directory member.
             if (existing.isEmpty()) return Map.of();
             return UserDefinitionProvenance.summarize(source.read(subject.asJavaUser(), existing),

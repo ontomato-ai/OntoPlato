@@ -28,7 +28,7 @@ const CATALOG_DIR = path.join(PANELS_ROOT, "governance-members");
 const DETAIL_DIR = path.join(PANELS_ROOT, "governance-member-detail");
 const PERMISSIONS_APP_FILE = path.join(
   ENTERPRISE_ROOT,
-  "packages/data-engine-enterprise/src/main/resources/applications/permissions.json",
+  "packages/data-engine-core/src/main/resources/applications/permissions.json",
 );
 
 function assertEightLocaleMessages(messages: Record<string, Record<string, string>>, label: string) {

@@ -167,7 +167,7 @@ class AgentWritePostgresContractTest {
       functions.initIndex();
       var actions = new ActionDao();
       ReflectionTestUtils.setField(actions, "jdbcTemplate", jdbc);
-      ReflectionTestUtils.setField(actions, "assetLookupPolicy", (AssetLookupPolicy) (database, table) -> true);
+
       ReflectionTestUtils.setField(actions, "functions", functions);
       var embedding = mock(EmbeddingService.class);
       when(embedding.embedding(anyString(), any())).thenReturn(new float[] {0, 1});

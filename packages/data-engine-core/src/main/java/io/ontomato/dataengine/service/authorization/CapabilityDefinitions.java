@@ -7,7 +7,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -21,9 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CapabilityDefinitions {
     private final AuthorizationService authorization;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
 
-    public CapabilityDefinitions(AuthorizationService authorization, IdentityService identity) {
+    public CapabilityDefinitions(AuthorizationService authorization, SaTokenIdentityService identity) {
         this.authorization = authorization;
         this.identity = identity;
     }

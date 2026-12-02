@@ -2,9 +2,7 @@ package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,7 +22,6 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
-import io.ontomato.dataengine.service.IdentityService;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
@@ -36,8 +33,8 @@ import io.ontomato.dataengine.service.DslService;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.IdentitySnapshotLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.impl.WorkflowRunResolver;
@@ -72,7 +69,7 @@ class ActionGrantGuardTest {
   private ABCProgramService programs;
   private ActionPreconditionService preconditions;
   private ActionAuthorization grants;
-  private IdentitySnapshotLookup identitySnapshots;
+  private MemberIdentitySnapshotLookup identitySnapshots;
   private WorkflowRunResolver workflowRuns;
   private LangService lang;
   private UserDataPermission permission;
@@ -86,7 +83,7 @@ class ActionGrantGuardTest {
     programs = mock(ABCProgramService.class);
     preconditions = mock(ActionPreconditionService.class);
     grants = mock(ActionAuthorization.class);
-    identitySnapshots = mock(IdentitySnapshotLookup.class);
+    identitySnapshots = mock(MemberIdentitySnapshotLookup.class);
     workflowRuns = mock(WorkflowRunResolver.class);
     lang = mock(LangService.class);
 
@@ -140,7 +137,7 @@ class ActionGrantGuardTest {
   }
 
   private void grantAnswer(boolean allowed) {
-    if (allowed) org.mockito.Mockito.doReturn(CapabilityGrantLookup.Admission.ALL)
+    if (allowed) org.mockito.Mockito.doReturn(MemberCapabilityGrantLookup.Admission.ALL)
         .when(grants).requireExecution(any(), any(), any(), any());
     else org.mockito.Mockito.doThrow(new ActionAuthorization.Denied("ACTION_NOT_GRANTED", "No role grants this action"))
         .when(grants).requireExecution(any(), any(), any(), any());
@@ -433,7 +430,7 @@ class ActionGrantGuardTest {
         () -> service.execute(ACTION_ID, JSONObject.of("order_id", "00123"), LANG, alice, permission, 5));
     assertEquals("ACTION_TARGET_OUT_OF_SCOPE", error.code());
     assertEquals("Target is outside scope", error.getMessage());
-    verify(queries).actionTargetExists(eq(action.getTarget()), eq("00123"), eq(CapabilityGrantLookup.Admission.ALL), any());
+    verify(queries).actionTargetExists(eq(action.getTarget()), eq("00123"), eq(MemberCapabilityGrantLookup.Admission.ALL), any());
     verify(preconditions, never()).evaluate(any(), any(), any(), any(), any());
     verifyNoInteractions(programs);
   }

@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import io.ontomato.dataengine.service.DomainSvc;
+import io.ontomato.dataengine.service.impl.DomainSvcImpl;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class InternalDomainControllerTest {
     @Test
     void domainIdsAreOnlyExposedToTheWorkbenchService() throws Exception {
-        var domains = mock(DomainSvc.class);
+        var domains = mock(DomainSvcImpl.class);
         var controller = new InternalDomainController(domains, new WorkbenchServiceAuthentication("fixture"));
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
 

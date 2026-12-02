@@ -185,7 +185,7 @@ test("operational deployment files, runtime defaults, and docs do not hardcode l
     "packages/data-engine-core/src/main/resources/datarag-core.properties",
     "packages/data-engine-core/src/main/java/io/ontomato/dataengine/core/db/jdbc/JdbcProps.java",
     "packages/data-engine-core/src/main/java/io/ontomato/dataengine/schedules/TriggerUpgrade.java",
-    "packages/data-engine-enterprise/src/main/java/io/ontomato/dataengine/schedules/LegacyTriggerStaging.java",
+    "packages/data-engine-core/src/main/java/io/ontomato/dataengine/schedules/LegacyTriggerStaging.java",
   ];
   const violations = [];
   for (const file of surfaces) {

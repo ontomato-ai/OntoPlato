@@ -32,7 +32,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.DataService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OntologyModelService.DeletionImpact;
@@ -75,11 +75,11 @@ class AgentClassScopeReadBoundaryTest {
 		permission = new UserDataPermission();
 		permission.setFullData(true);
 
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		when(identityService.getCurrentUserDataPermission()).thenReturn(permission);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 

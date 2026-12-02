@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -11,10 +14,8 @@ import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
-import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.controller.VectorResourceController;
 import io.ontomato.dataengine.controller.WriteFunctionOperationController;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -54,8 +55,8 @@ class ActionAuthorizationParityTest {
   private final DataSandboxService sandboxes = mock(DataSandboxService.class);
   private final QueryGrantService grants =
       new QueryGrantService(jdbc, SIGNING_KEY, new WorkbenchServiceAuthentication("internal"));
-  private final IdentityService identity = mock(IdentityService.class);
-  private final DataPermissionLookup permissions = mock(DataPermissionLookup.class);
+  private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
+  private final UserPermissionSvc permissions = mock(UserPermissionSvc.class);
   private final AdminService admin = mock(AdminService.class);
   private final DslService dsl = mock(DslService.class);
   private final WriteFunctionOperationService writeService = mock(WriteFunctionOperationService.class);

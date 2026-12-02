@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,13 +25,13 @@ import org.junit.jupiter.api.Test;
  */
 class SubjectValueResolverTest {
 
-  private SubjectAttributeLookup subjects;
+  private MemberSubjectAttributeLookup subjects;
   private SubjectValueResolver resolver;
   private User user;
 
   @BeforeEach
   void setUp() {
-    subjects = mock(SubjectAttributeLookup.class);
+    subjects = mock(MemberSubjectAttributeLookup.class);
     resolver = new SubjectValueResolver(subjects);
     user = mock(User.class);
     when(subjects.supportedAccountFields()).thenReturn(List.of("id", "loginCode", "userName"));

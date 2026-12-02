@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -35,12 +38,12 @@ public class ActionTrialService {
   private final io.ontomato.dataengine.service.authorization.ActionAuthorization authorization;
   private final DataSandboxService sandboxes;
   private final ActionPreconditionService preconditions;
-  private final IdentitySnapshotLookup identitySnapshots;
+  private final MemberIdentitySnapshotLookup identitySnapshots;
   private final ABCProgramService programs;
 
   public ActionTrialService(ActionTrialStore trials, LangService messages, ActionService actions,
       io.ontomato.dataengine.service.authorization.ActionAuthorization authorization, DataSandboxService sandboxes, ActionPreconditionService preconditions,
-      IdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
+      MemberIdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
     this.trials = trials;
     this.messages = messages;
     this.actions = actions;
@@ -171,7 +174,7 @@ public class ActionTrialService {
 
   private PythonExecuteResult execute(String trialId, Action action, Function function, JSONObject params,
       String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
-      CapabilityGrantLookup.Admission admission, String callerToken,
+      MemberCapabilityGrantLookup.Admission admission, String callerToken,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     long started = System.currentTimeMillis();
     try {

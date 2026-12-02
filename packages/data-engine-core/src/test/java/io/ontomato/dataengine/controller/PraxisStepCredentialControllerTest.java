@@ -12,7 +12,7 @@ import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class PraxisStepCredentialControllerTest {
   private WorkflowService workflowService;
-  private SubjectDirectory subjects;
+  private MemberSubjectDirectory subjects;
   private AgentExecutionIdentity executionIdentity;
   private UserCredentials credentials;
   private MockMvc mvc;
@@ -36,7 +36,7 @@ class PraxisStepCredentialControllerTest {
   @BeforeEach
   void setUp() {
     workflowService = mock(WorkflowService.class);
-    subjects = mock(SubjectDirectory.class);
+    subjects = mock(MemberSubjectDirectory.class);
     executionIdentity = mock(AgentExecutionIdentity.class);
     credentials = mock(UserCredentials.class);
     var controller = new PraxisStepCredentialController(
@@ -79,7 +79,7 @@ class PraxisStepCredentialControllerTest {
 
     when(workflowService.queryActiveById("wf-1", "d1")).thenReturn(active);
     when(subjects.subjectsInDomain("d1"))
-        .thenReturn(List.of(new SubjectDirectory.Subject("u-alice", "alice-login", "Alice", Set.of())));
+        .thenReturn(List.of(new MemberSubjectDirectory.Subject("u-alice", "alice-login", "Alice", Set.of())));
     when(executionIdentity.requireTarget("d1", "u-alice")).thenReturn(alice);
     when(credentials.forOwner("d1", "u-alice")).thenReturn("internal-key-alice");
 

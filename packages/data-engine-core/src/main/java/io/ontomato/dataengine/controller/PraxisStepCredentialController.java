@@ -5,7 +5,7 @@ import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
@@ -43,14 +43,14 @@ public class PraxisStepCredentialController {
 
   private final PraxisServiceAuthentication authentication;
   private final WorkflowService workflowService;
-  private final SubjectDirectory subjects;
+  private final MemberSubjectDirectory subjects;
   private final AgentExecutionIdentity executionIdentity;
   private final UserCredentials credentials;
 
   public PraxisStepCredentialController(
       PraxisServiceAuthentication authentication,
       WorkflowService workflowService,
-      SubjectDirectory subjects,
+      MemberSubjectDirectory subjects,
       AgentExecutionIdentity executionIdentity,
       UserCredentials credentials) {
     this.authentication = authentication;
@@ -112,7 +112,7 @@ public class PraxisStepCredentialController {
   }
 
   private String resolveMemberId(String domainId, String reference) {
-    for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+    for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
       if (reference.equals(subject.id()) || reference.equalsIgnoreCase(subject.loginCode())) {
         return subject.id();
       }

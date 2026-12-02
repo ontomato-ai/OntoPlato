@@ -6,8 +6,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
-import io.ontomato.dataengine.service.IdentityService;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -15,7 +15,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectAccessPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
@@ -67,11 +67,11 @@ public final class ObjectAuthorizationController {
     public record ProductGrantInput(ObjectTarget target, OwnerFacts ownerFacts, String policyId, Verb verb, Boolean remove) {}
 
     private final WorkbenchServiceAuthentication workbench;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
 
-    public ObjectAuthorizationController(WorkbenchServiceAuthentication workbench, IdentityService identity,
+    public ObjectAuthorizationController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
             AuthorizationService authorization, AuthorizationPolicies policies) {
         this.workbench = workbench;
         this.identity = identity;
@@ -243,17 +243,17 @@ public final class ObjectAuthorizationController {
     }
 
     @Bean
-    WorkbenchPanelRead productPanelRecord(ObjectMapper json, IdentityPrincipalDirectory principals) {
+    WorkbenchPanelRead productPanelRecord(ObjectMapper json, MemberPrincipalDirectory principals) {
         return productRecord("platform:ProductPanel", Kind.PANEL, json, principals);
     }
 
     @Bean
-    WorkbenchPanelRead productProjectionRecord(ObjectMapper json, IdentityPrincipalDirectory principals) {
+    WorkbenchPanelRead productProjectionRecord(ObjectMapper json, MemberPrincipalDirectory principals) {
         return productRecord("platform:ProductProjection", Kind.PROJECTION, json, principals);
     }
 
     private WorkbenchPanelRead productRecord(String type, Kind kind, ObjectMapper json,
-            IdentityPrincipalDirectory principals) {
+            MemberPrincipalDirectory principals) {
         return new WorkbenchPanelRead(type, "record", (subject, parameters) -> {
             var input = json.convertValue(parameters, ProductRecordInput.class);
             var target = input.target();

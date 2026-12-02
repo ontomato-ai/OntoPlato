@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -18,7 +21,6 @@ import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.util.CodeHashUtil;
 import java.sql.ResultSet;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -47,7 +49,7 @@ class ActionTrialServiceTest {
   private final ActionAuthorization authorization = mock(ActionAuthorization.class);
   private final DataSandboxService sandboxes = mock(DataSandboxService.class);
   private final ActionPreconditionService preconditions = mock(ActionPreconditionService.class);
-  private final IdentitySnapshotLookup snapshots = mock(IdentitySnapshotLookup.class);
+  private final MemberIdentitySnapshotLookup snapshots = mock(MemberIdentitySnapshotLookup.class);
   private final ABCProgramService programs = mock(ABCProgramService.class);
   private final UserDataPermission permission = new UserDataPermission();
   private final ActionTrialStore store = new ActionTrialStore(jdbc, schemas, messages);
@@ -56,7 +58,7 @@ class ActionTrialServiceTest {
 
   @BeforeEach
   void setup() {
-    when(authorization.requireExecution(any(), any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.ALL);
+    when(authorization.requireExecution(any(), any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
     when(schemas.query(DOMAIN)).thenReturn(Map.of("classDef",
         List.of(Map.of("className", "Order"), Map.of("className", "/Invoice"))));
     when(messages.get(eq("en"), anyString())).thenAnswer(call -> call.getArgument(1));
