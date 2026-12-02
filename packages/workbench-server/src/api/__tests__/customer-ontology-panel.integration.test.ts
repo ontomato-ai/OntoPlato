@@ -15,9 +15,8 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { productPanelReadResponseSchema } from "@ontomato/contracts/panel-host";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import { installContentLayout } from "../../content/layout";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
@@ -140,14 +139,13 @@ const projections: Record<string, object> = {
 };
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
   state.schema = `customer_ontology_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "customer-ontology-panel-"));
   await writeBundledAppSdkFixture(contentRoot);
-  installContentLayout({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
   const { productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();

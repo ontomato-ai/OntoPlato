@@ -3,9 +3,7 @@ import { assistantService } from "../service";
 import { assistantStore, type TurnRow } from "../store";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const calls = vi.hoisted(() => ({ requests: [] as Array<{ path: string; options: any; body?: unknown }> }));
 const route = vi.hoisted(() => new Map<string, unknown>());
@@ -24,12 +22,6 @@ vi.mock("../governance", () => ({ closeGovernanceWindow: vi.fn() }));
 vi.mock("../authoring", () => ({ closeAuthoringRun: vi.fn() }));
 vi.mock("../skills", () => ({ prepareAssistantSkills: vi.fn() }));
 
-configureI18n({
-  defaultLocale: "en",
-  languageSwitchEnabled: false,
-  appTextLocale: "en",
-  packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-});
 
 const owner = { userId: "user-a", domainId: "domain-a" };
 const session = "11111111-1111-4111-8111-111111111111";

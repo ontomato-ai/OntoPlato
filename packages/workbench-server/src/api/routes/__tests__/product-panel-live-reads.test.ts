@@ -1,6 +1,5 @@
 import { EventEmitter, once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import express, { type Request, type RequestHandler, type Response } from "express";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -16,9 +15,6 @@ import { readSseData } from "@ontomato/contracts/sse";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import type { JavaPanelRead } from "../../../services/product-panels/java-panel-reads";
 import { HttpError } from "../../../utils/errors";
 
@@ -54,9 +50,6 @@ vi.mock("../../../infrastructure/postgres", async original => ({
   ...await original<typeof import("../../../infrastructure/postgres")>(), getPostgresPool: () => ({ query: mocks.query }),
 }));
 vi.mock("../../../platform/diagnosis/observe/live-logs", () => ({ subscribeLiveLogs: mocks.subscribe }));
-vi.mock("../../../product/installed", () => ({
-  workbenchProduct: () => ({ logSource: "ontomato" }),
-}));
 vi.mock("../../../utils/request-identity", async original => ({
   ...await original<typeof import("../../../utils/request-identity")>(),
   requireDomainId: (identity: typeof reader) => identity.domainId,
@@ -82,11 +75,6 @@ const authenticate = vi.fn<Parameters<RequestHandler>, void>();
 let router: ReturnType<typeof import("../product-panel-data").createProductPanelReadRouter>;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { ...enLocaleMeta, messages: en } },
-  });
-  installContentLayout({ runtimeRoot: tmpdir(), skillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
   router = (await import("../product-panel-data")).createProductPanelReadRouter(authenticate);
 });
 
@@ -441,9 +429,9 @@ it("uses owner-only admission on the fixed heartbeat, holds the in-flight Java b
   expect(stream.frames()).toContainEqual({
     kind: "status", index: 1, response: { status: "forbidden", reason: "Backend append access revoked" },
   });
-  tails.get("ontomato")!.emit(21, { source: "ontomato", message: "companion" });
+  tails.get("data-agent")!.emit(21, { source: "data-agent", message: "companion" });
   expect(stream.frames()).toContainEqual({
-    kind: "append", index: 0, items: [{ source: "ontomato", message: "companion" }], position: 21,
+    kind: "append", index: 0, items: [{ source: "data-agent", message: "companion" }], position: 21,
   });
 });
 
@@ -459,8 +447,8 @@ it("reports an ordinary Java append failure as an error rather than permission l
 it("holds ordered appends throughout heartbeat admission and delivers them once after renewal", async () => {
   const stream = postReads();
   await vi.advanceTimersByTimeAsync(0);
-  const workbench = tails.get("ontomato")!;
-  const before = { source: "ontomato", message: "Before renewal" } as const;
+  const workbench = tails.get("data-agent")!;
+  const before = { source: "data-agent", message: "Before renewal" } as const;
   const duringPlacement = { ...before, message: "While placement is pending" };
   const duringOwner = { ...before, message: "While owner access is pending" };
   const after = { ...before, message: "After renewal" };
@@ -501,15 +489,15 @@ it("rechecks placement and owner access on fixed heartbeats and refuses sources 
   expect(stream.next).not.toHaveBeenCalled();
   expect(stream.responseHeaders.get("Content-Type")).toBe("text/event-stream");
   expect(mocks.subscribe).toHaveBeenCalledTimes(1);
-  expect(mocks.subscribe).toHaveBeenCalledWith(expect.any(String), { source: ["ontomato"], sinceSeq: 20 },
+  expect(mocks.subscribe).toHaveBeenCalledWith(expect.any(String), { source: ["data-agent"], sinceSeq: 20 },
     expect.any(Function));
   expect(appendAdmissions.at(-1)?.call).toMatchObject({ type: appendType, name: "tail", action: "admit" });
   const managementCheck = { operationId: workbenchManagement.opsLogsRead.id, domainId: reader.domainId };
   expect(permissionChecks).toEqual([managementCheck]);
 
-  const workbench = tails.get("ontomato")!;
+  const workbench = tails.get("data-agent")!;
   deniedProjection = projections.workbench.id;
-  const line = { source: "ontomato", message: "Buffered output" } as const;
+  const line = { source: "data-agent", message: "Buffered output" } as const;
   workbench.emit(21, line);
   workbench.emit(22, { ...line, message: "More output" });
   await vi.advanceTimersByTimeAsync(heartbeatMs);
@@ -540,8 +528,8 @@ it("ends all streaming members of an entry at the next heartbeat after entry acc
     : { status: "ready", items: [], next: read.call?.position, readAfterMs: 1_000 };
   const stream = postReads([reads[0]!, appendMember]);
   await vi.advanceTimersByTimeAsync(0);
-  const workbench = tails.get("ontomato")!;
-  const workbenchLine = { source: "ontomato", message: "Workbench line" } as const;
+  const workbench = tails.get("data-agent")!;
+  const workbenchLine = { source: "data-agent", message: "Workbench line" } as const;
   workbench.emit(21, workbenchLine);
   expect(stream.frames()).toEqual(expect.arrayContaining([
     { kind: "append", index: 0, items: [workbenchLine], position: 21 },
@@ -565,15 +553,15 @@ it("ends all streaming members of an entry at the next heartbeat after entry acc
 it("ends all affected sources with the batch admission error and sends no success heartbeat", async () => {
   const stream = postReads([reads[0]!, appendMember]);
   await vi.advanceTimersByTimeAsync(0);
-  const workbench = tails.get("ontomato")!;
+  const workbench = tails.get("data-agent")!;
   const renewal = holdAdmission("placement");
   await vi.advanceTimersByTimeAsync(heartbeatMs);
   expect(renewal.entered).toHaveBeenCalledTimes(1);
-  workbench.emit(21, { source: "ontomato", message: "Workbench output during the failed check" });
+  workbench.emit(21, { source: "data-agent", message: "Workbench output during the failed check" });
   const whileRenewalPending = stream.frames();
   renewal.fail(new HttpError(503, "Panel admission service unavailable"));
   await vi.advanceTimersByTimeAsync(0);
-  workbench.emit(22, { source: "ontomato", message: "Late workbench callback" });
+  workbench.emit(22, { source: "data-agent", message: "Late workbench callback" });
 
   const response = { status: "error", message: "Panel admission service unavailable" };
   expect({
@@ -614,7 +602,7 @@ it("returns placement refusal and owner append failure at their indices without 
 
 it("uses the same candidate admission as a single read and leaves the registered source running", async () => {
   const live = postReads([reads[0]!]);
-  await vi.waitFor(() => expect(tails.has("ontomato")).toBe(true));
+  await vi.waitFor(() => expect(tails.has("data-agent")).toBe(true));
   const unauthenticated = new HttpError(401, "Authentication required");
   authenticate.mockImplementation((req, _res, next) => {
     if (req.header("tk") !== "reader-token") return next(unauthenticated);
@@ -661,9 +649,9 @@ it("uses the same candidate admission as a single read and leaves the registered
   expect(mocks.subscribe).toHaveBeenCalledTimes(1);
 
   const formalLine: ParsedLogRecord = {
-    source: "ontomato", logId: "50cce867-8403-4d4a-a5df-27635e516f14", message: "Registered log is still visible",
+    source: "data-agent", logId: "50cce867-8403-4d4a-a5df-27635e516f14", message: "Registered log is still visible",
   };
-  const formalTail = tails.get("ontomato")!;
+  const formalTail = tails.get("data-agent")!;
   formalTail.emit(21, formalLine);
   expect(live.frames()).toEqual([{ kind: "append", index: 0, items: [formalLine], position: 21 }]);
   expect(formalTail.close).not.toHaveBeenCalled();

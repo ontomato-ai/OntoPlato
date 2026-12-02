@@ -3,8 +3,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { applicationOpenResponseSchema, productPanelSchema, productProjectionSchema } from "@ontomato/contracts/product-panels";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 
 const mocks = vi.hoisted(() => ({ panel: vi.fn(), projections: vi.fn(), snapshot: vi.fn(), open: vi.fn(), component: vi.fn() }));
@@ -55,10 +54,6 @@ const entry = {
 let base: string;
 let server: Server;
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   const app = express();
   app.use("/api/product-panels", productPanelOpeningRouter);
   app.use((req, _res, next) => {

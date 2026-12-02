@@ -21,9 +21,7 @@ import {
 } from "@ontomato/contracts/agent-session-read-values";
 import type { ChannelAgentTask } from "@ontomato/contracts/agent-tasks";
 import { AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { assistantStore } from "../../assistant/store";
 import { PanelReadBatchCache } from "../member-path";
@@ -155,10 +153,6 @@ function sink() {
 let continuous: NonNullable<RegisteredDataReadRegistration["continuous"]>;
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   const { registeredDataReads } = await import("../registered-data-reads");
   continuous = registeredDataReads.find(read => read.typeId === AGENT_SESSION && read.method === "taskProcess")!.continuous!;
 });

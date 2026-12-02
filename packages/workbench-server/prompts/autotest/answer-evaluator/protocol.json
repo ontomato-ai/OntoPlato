@@ -1,17 +1,17 @@
 {
   "inputTags": {
-    "expectedAnswer": "standard-answer",
-    "expectedLogic": "expected-query-logic",
-    "actualLogic": "actual-query-logic"
+    "expectedAnswer": "标准答案",
+    "expectedLogic": "预期查询逻辑",
+    "actualLogic": "实际查询逻辑"
   },
   "outputTags": {
-    "answerSummary": "test-answer",
-    "analysis": "analysis",
-    "verdict": "verdict"
+    "answerSummary": "测试答案",
+    "analysis": "分析",
+    "verdict": "判定结果"
   },
   "verdicts": {
-    "passed": "correct",
-    "failed": "incorrect"
+    "passed": "正确",
+    "failed": "错误"
   },
-  "defaultJudgment": "A result counts as correct"
+  "defaultJudgment": "有结果就算对"
 }

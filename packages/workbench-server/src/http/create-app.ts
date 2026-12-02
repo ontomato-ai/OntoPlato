@@ -9,7 +9,7 @@ import { createPraxisRouter } from "../api/routes/praxis";
 import { systemConfigRouter } from "../api/routes/system-config";
 import { appBuilderRouter } from "../api/routes/app-builder";
 import { COMPONENT_PACKAGES_PATH } from "@ontomato/contracts/component-packages";
-import { createComponentPackagesRouter, mountComponentPackageAssets } from "../api/routes/component-packages";
+import { createComponentPackagesRouter, mountComponentPackageAssets, requireDeploymentMaintenance } from "../api/routes/component-packages";
 import { checkComponentPackageUpgrade } from "../services/component-packages/upgrade";
 import { workspaceRouter } from "../api/routes/workspaces";
 import { mountAppsSdkStatic } from "../api/routes/apps-sdk";
@@ -86,7 +86,7 @@ import { requestLogger as accessLogger, errorHandler } from "../api/middleware";
 import { getDefaultLocale, tApp } from "../i18n/index";
 import { echartDir } from "../content/layout";
 import { mountWebDist } from "./web-dist";
-import { workbenchIdentity } from "../identity/installed";
+import { authenticate, resolveSkillResourceDomain } from "../identity";
 import { MODEL_RUNTIME_TOKEN_ENV, modelKeySealKey } from "@ontomato/contracts/model-key-seal";
 
 const logger = createLogger("server");
@@ -108,7 +108,6 @@ export function createWorkbenchApp(): Express {
   installPlatformObjectProviders();
   installDashboardChartProjectionReferences({ find: findChartProjectionsForCards, remove: deleteChartProjectionsForDashboards });
   bindRuntime();
-  const identity = workbenchIdentity();
   const app: Express = express();
   const isDev = config.nodeEnv !== "production";
 
@@ -150,7 +149,7 @@ export function createWorkbenchApp(): Express {
   app.use(
     "/api/skills/resources",
     asyncHandler(async (req: Request, res: Response) => {
-      const verification = await identity.resolveSkillResourceDomain(req);
+      const verification = await resolveSkillResourceDomain(req);
       if (!verification.ok) {
         res.status(verification.status).json({
           success: false,
@@ -208,8 +207,8 @@ export function createWorkbenchApp(): Express {
   app.use("/internal/agent-channel", agentChannelRouter);
   app.post("/internal/schedule-applications/:appId/runs/status", scheduleExecutionStatus);
   app.use("/api/product-panels", productPanelOpeningRouter);
-  app.use("/api", createProductPanelReadRouter(identity.authenticate));
-  app.use("/api", identity.authenticate);
+  app.use("/api", createProductPanelReadRouter(authenticate));
+  app.use("/api", authenticate);
   app.use("/api", (req, _res, next) => {
     const r = req as AuthenticatedRequest;
     runWithLogContext(
@@ -228,7 +227,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/assistant/sessions", governanceWindowsRouter);
   app.use("/api", appBuilderRouter);
   app.use("/api", systemConfigRouter);
-  app.use(COMPONENT_PACKAGES_PATH, createComponentPackagesRouter(identity.requireDeploymentMaintenance, checkComponentPackageUpgrade));
+  app.use(COMPONENT_PACKAGES_PATH, createComponentPackagesRouter(requireDeploymentMaintenance, checkComponentPackageUpgrade));
   app.use("/api/workspaces", workspaceRouter);
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
@@ -272,7 +271,6 @@ export function createWorkbenchApp(): Express {
 export async function startWorkbench(
   app: Express,
   port: number,
-  initializeApplication?: () => Promise<void | (() => Promise<void>)>,
 ): Promise<void> {
   const isDev = config.nodeEnv !== "production";
   // Checked first: without the shared value no model key can be opened, so the server does not start.
@@ -286,7 +284,8 @@ export async function startWorkbench(
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.
   startModelMigration();
   getWorkbenchLogStore();
-  const stopApplication = await initializeApplication?.();
+  const { registerApplications } = await import("../services/applications/register");
+  await registerApplications();
   await installRegisteredPanelDependencies();
   const { initializeExistingDomainPresetAgents } = await import("../services/assistant/preset-initialization");
   await initializeExistingDomainPresetAgents();
@@ -296,7 +295,6 @@ export async function startWorkbench(
     stopModelMigration();
     try {
       await stopPlatformEvents();
-      await stopApplication?.();
     } finally { await closeWorkbenchLogging(); }
   };
   process.once("SIGTERM", () => { void shutdown().finally(() => process.exit(0)); });

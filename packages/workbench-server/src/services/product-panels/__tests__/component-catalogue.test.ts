@@ -2,8 +2,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { SDK_COMPONENT } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import {
   listSdkComponents,
   readSdkComponentConfigRows,
@@ -134,37 +133,6 @@ vi.mock("../../product-governance/authorization", async original => ({
 const owner = { domainId: "domain", userId: "reader" };
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: true,
-    packs: {
-      en: { messages: en, ...enLocaleMeta },
-      "zh-CN": {
-        messages: {
-          ...en,
-          "panels.sdkComponent.rolePresentation": "展示组件",
-          "panels.sdkComponent.roleControl": "控件",
-          "panels.sdkComponent.group": "用途分组",
-          "panels.sdkComponent.group.list": "列表",
-          "panels.sdkComponent.group.graph": "图谱",
-          "panels.sdkComponent.group.layout": "布局",
-          "panels.sdkComponent.panelUsable": "使用范围",
-          "panels.sdkComponent.panelUsableYes": "面板可用",
-          "panels.sdkComponent.yes": "是",
-          "panels.sdkComponent.no": "否",
-          "panels.sdkComponent.wildcard": "任意名称",
-          "panels.sdkComponent.kindInput": "输入",
-          "panels.sdkComponent.kindSlot": "插槽",
-          "panels.sdkComponent.kindOutput": "输出",
-          "panels.sdkComponent.kindReadOnlyOutput": "只读输出",
-          "panels.sdkComponent.kindEvent": "事件",
-          "panels.sdkComponent.portBinding": "使用它的投影所绑定的对象类型",
-        },
-        ...enLocaleMeta,
-      },
-    },
-  });
 });
 
 it("formats platform:SDKComponent record and all five specification tables according to locale", async () => {
@@ -211,14 +179,14 @@ it("formats platform:SDKComponent record and all five specification tables accor
   const inputRows = panelRecordListSchema.parse(await readSdkComponentInputRows(owner, id, { locale: "zh-CN" }));
   expect(inputRows).toMatchObject([
     { primaryKey: "input:selected", label: "selected", fields: { kind: "输入", type: "使用它的投影所绑定的对象类型" } },
-    { primaryKey: "input:tags", label: "tags", fields: { kind: "输入", type: "a list of <a string scalar>" } },
+    { primaryKey: "input:tags", label: "tags", fields: { kind: "输入", type: "列表 <标量 string>" } },
     { primaryKey: "slot:filters", label: "#filters", fields: { kind: "插槽", type: "slot", description: "Custom filter controls." } },
   ]);
 
   const outputRows = panelRecordListSchema.parse(await readSdkComponentOutputRows(owner, id, { locale: "zh-CN" }));
   expect(outputRows).toMatchObject([
-    { primaryKey: "output:selected", label: "selected", fields: { kind: "输出", type: "an object of platform:Application" } },
-    { primaryKey: "readOnlyOutput:total", label: "total", fields: { kind: "只读输出", type: "a number scalar" }, tones: { kind: "success" } },
+    { primaryKey: "output:selected", label: "selected", fields: { kind: "输出", type: "platform:Application 的对象" } },
+    { primaryKey: "readOnlyOutput:total", label: "total", fields: { kind: "只读输出", type: "标量 number" }, tones: { kind: "success" } },
     { primaryKey: "event:choose", label: "choose", fields: { kind: "事件", type: "(ref: ObjectListRef) => void", description: "Emitted when a row is chosen." } },
   ]);
 

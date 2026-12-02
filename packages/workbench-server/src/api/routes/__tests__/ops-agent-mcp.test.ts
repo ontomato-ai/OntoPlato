@@ -1,4 +1,3 @@
-import path from "node:path";
 import express from "express";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -6,59 +5,24 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), start: vi.fn(), snapshot: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), start: vi.fn(), snapshot: vi.fn(), resolveMcpCaller: vi.fn() }));
 vi.mock("../../../services/ops-diagnosis/service", () => ({
   createDiagnosis: mocks.create,
   requireDiagnosisAgent: async () => {},
   diagnosisService: { send: mocks.start, snapshot: mocks.snapshot },
 }));
+vi.mock("../../../identity", () => ({
+  resolveMcpCaller: mocks.resolveMcpCaller,
+}));
 import { HttpError } from "../../../utils/errors";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import { installWorkbenchProduct } from "../../../product/installed";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { createOpsAgentMcpRouter } from "../ops-agent-mcp";
-import os from "node:os";
-import { installContentLayout } from "../../../content/layout";
-import { installRuntimeDefaults } from "../../../runtime/defaults";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import type { WorkbenchProduct } from "../../../product/types";
-
-configureI18n({
-  defaultLocale: "en",
-  languageSwitchEnabled: false,
-  appTextLocale: "en",
-  packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-});
-
-installContentLayout({
-  runtimeRoot: os.tmpdir(),
-  prompts: [],
-  skillsRoot: path.join(os.tmpdir(), "no-public-skills"),
-  knowledgeRoot: os.tmpdir(),
-  runtimeResources: [],
-});
-
-installRuntimeDefaults({
-  postgresFallback: "postgresql://localhost/dummy",
-  requestLocaleFallback: "en",
-});
 
 let servers: http.Server[] = [];
 let clients: Client[] = [];
 
 beforeEach(() => {
   Object.values(mocks).forEach((fn) => fn.mockReset());
-
-  installWorkbenchProduct({
-    analysisMcpServerName: "ontomato-analysis-agents",
-    opsMcpServerName: "ontomato-ops-agent",
-  } as unknown as WorkbenchProduct);
-
-  installWorkbenchIdentity({
-    resolveMcpCaller: async () => ({ userId: "system", domainId: "default" }),
-  } as unknown as WorkbenchIdentity);
+  mocks.resolveMcpCaller.mockResolvedValue({ userId: "system", domainId: "default" });
 });
 
 afterEach(async () => {

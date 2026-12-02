@@ -1,27 +1,27 @@
-# Missing Permission Configuration Causes Pages Inaccessible or Data Masked
+# 权限配置缺失导致页面不可访问或数据脱敏
 
-- **Scope**: pages, entries, APIs, evidence operations, or business data are unavailable or visibly restricted because the current identity lacks the corresponding authorization.
-- **Mechanism source**: workbench management operations in `packages/workbench-server/src/api/routes/ops-diagnosis.ts` and ontology query authorization in `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java`.
+- **适用范围**：当前身份缺少相应授权，导致页面、入口、API、证据操作或业务数据不可用或可见范围受限。
+- **机制来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts` 的工作台管理操作，以及 `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java` 的本体查询授权。
 
-## Symptoms
+## 现象
 
-- A page, menu entry, button, or evidence operation is unavailable or returns an authorization error.
-- Metadata is incomplete for one identity, query admission is forbidden, rows are fewer than expected, or cells contain `****`.
+- 页面、菜单入口、按钮或证据操作不可用，或返回授权错误。
+- 某身份可见元数据不全、查询受理被拒、结果行比预期少，或单元格出现 `****`。
 
-## Possible Causes
+## 可能原因
 
-- **Management authorization missing**: the identity cannot use the operations evidence, log, knowledge, configuration, or read-only DSL entry required for the action.
-- **Business data permission missing**: the identity has no visible class/field, a relationship endpoint is outside scope, row permission filters the result, or column permission masks output values.
-- Login state, service failure, and proxy failure can imitate authorization failure and must be excluded by the exact status, machine code, and dependency evidence.
+- **管理授权缺失**：身份不能使用动作所需的运维证据、日志、知识、配置或只读 DSL 入口。
+- **业务数据权限缺失**：身份没有可见类/字段、关系一端超出范围、行权限过滤结果，或列权限脱敏输出值。
+- 登录状态、服务故障和代理故障会伪装成授权失败，要用准确状态、机器码和依赖证据排除。
 
-## Verification and Localization
+## 验证定位
 
-1. Record the identity, entry, status code, machine code, time, and whether the same identity can use a neighboring read-only entry.
-2. For data symptoms, compare visible metadata and the exact query result under known identities. Do not infer authorization from the answer text.
-3. For `****`, first follow [Mechanism triage for masked placeholders appearing in results](desensitized-placeholder-mechanism-triage.md) and confirm the placeholder is really in the accepted data.
-4. Permission changes belong to the owning permission system and an authorized administrator. After a change, retest as the same identity and verify that only the intended scope opened.
+1. 记录身份、入口、状态码、机器码、时间，以及同一身份能否使用相邻的只读入口。
+2. 数据症状要比较可见元数据和已知身份下的同一查询结果，不从回答话术推断授权。
+3. 出现 `****` 时先按 [结果出现脱敏占位符的机制分流](desensitized-placeholder-mechanism-triage.md) 确认它确实在被接受的数据里。
+4. 权限修改归权限系统和授权管理员。修改后用同一身份重测，确认只开放了预期范围。
 
-## When to Exclude
+## 何时排除
 
-- The dependency or service itself is unavailable — investigate services first.
-- The query is rejected for unknown metadata or invalid DSL shape — investigate metadata or the query artifact rather than permission.
+- 依赖或服务本身不可用——先查服务。
+- 查询因未知元数据或 DSL 形状非法被拒——改查元数据或查询产物，不按权限处理。

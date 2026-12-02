@@ -1,8 +1,6 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { DELETE_ROLE, ROLE } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { JavaPanelRead, JavaPanelReadResult } from "../java-panel-reads";
 import type { RegisteredDataRead } from "../registered-read-plan";
 import type { PanelServerOperation } from "../server-operations";
@@ -22,8 +20,6 @@ let readRegisteredProjectionOperations: typeof import("./registered-operations-f
 let serverOperations: typeof import("../server-operations");
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
   plan = await import("../registered-read-plan");
   ({ readRegisteredProjectionOperations } = await import("./registered-operations-fixture"));
   serverOperations = await import("../server-operations");

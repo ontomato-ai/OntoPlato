@@ -36,14 +36,14 @@ function installed(t) {
   const server = join(sources, "packages/workbench-server");
   const ui = join(sources, "packages/workbench-ui");
   const keptMember = join(sources, "packages/kept-in-store");
-  const enterprise = join(sources, "packages/workbench-server-enterprise");
+  const extraPkg = join(sources, "packages/extra-pkg");
   const express = join(store, `${EXPRESS}/node_modules/express`);
   const sdk = join(store, `${SDK}/node_modules/@modelcontextprotocol/sdk`);
   manifest(sources, "packages/workbench-server", "@ontomato/workbench-server");
   manifest(sources, "packages/workbench-ui", "@ontomato/workbench-ui");
   manifest(sources, "packages/kept-in-store", "@ontomato/kept-in-store");
   manifest(sources, "packages/not-hoisted", "@ontomato/not-hoisted");
-  manifest(sources, "packages/workbench-server-enterprise", "@enterprise/workbench-server-enterprise");
+  manifest(sources, "packages/extra-pkg", "@extra/extra-pkg");
   manifest(store, `${EXPRESS}/node_modules/express`, "express");
   manifest(store, `${SDK}/node_modules/@modelcontextprotocol/sdk`, "@modelcontextprotocol/sdk");
   writeFileSync(join(store, "lock.yaml"), "lockfileVersion: '9.0'\n");
@@ -51,7 +51,7 @@ function installed(t) {
   mkdirSync(join(hoist, ".bin"), { recursive: true });
   writeFileSync(join(hoist, ".bin/tsx"), "#!/bin/sh\n");
   mkdirSync(join(hoist, "@ontomato"), { recursive: true });
-  mkdirSync(join(hoist, "@enterprise"), { recursive: true });
+  mkdirSync(join(hoist, "@extra"), { recursive: true });
   mkdirSync(join(hoist, "@modelcontextprotocol"), { recursive: true });
   symlinkSync(server, join(hoist, "@ontomato/workbench-server"));
   // pnpm writes relative links too.
@@ -62,7 +62,7 @@ function installed(t) {
   // A third party can publish under a scope that also holds own members.
   symlinkSync(sdk, join(hoist, "@ontomato/third-party"));
   // This scope holds only an own member, so it must disappear with it.
-  symlinkSync(enterprise, join(hoist, "@enterprise/workbench-server-enterprise"));
+  symlinkSync(extraPkg, join(hoist, "@extra/extra-pkg"));
   symlinkSync(sdk, join(hoist, "@modelcontextprotocol/sdk"));
   return {
     dir,
@@ -78,7 +78,7 @@ function installed(t) {
       { name: "@ontomato/workbench-server", absolute: server },
       { name: "@ontomato/workbench-ui", absolute: ui },
       { name: "@ontomato/kept-in-store", absolute: keptMember },
-      { name: "@enterprise/workbench-server-enterprise", absolute: enterprise },
+      { name: "@extra/extra-pkg", absolute: extraPkg },
       { name: "@ontomato/not-hoisted", absolute: join(sources, "packages/not-hoisted") },
     ],
   };
@@ -122,7 +122,7 @@ test("removes pnpm's own workspace links and locks, keeping third-party links an
   assert.equal(existsSync(join(fixture.hoist, "@ontomato/workbench-ui")), false);
   // A scope that only held own members leaves; a scope with a third-party
   // entry keeps it.
-  assert.equal(existsSync(join(fixture.hoist, "@enterprise")), false);
+  assert.equal(existsSync(join(fixture.hoist, "@extra")), false);
   assert.equal(lstatSync(join(fixture.hoist, "@ontomato")).isDirectory(), true);
   assert.equal(lstatSync(join(fixture.hoist, "@ontomato/kept-in-store")).isSymbolicLink(), true);
   assert.equal(lstatSync(join(fixture.hoist, "@ontomato/third-party")).isSymbolicLink(), true);

@@ -28,7 +28,19 @@ const decodeUpload: RequestHandler = (req, res, next) => {
   });
 };
 
-export function createComponentPackagesRouter(requireMaintainer: RequestHandler, checkUpgrade?: CheckComponentPackageUpgrade) {
+export const requireDeploymentMaintenance: RequestHandler = (req, _res, next) => {
+  const { userId, domainId } = req as AuthenticatedRequest;
+  if (userId !== "superAdmin" || domainId) {
+    next(new HttpError(403, "Deployment maintenance required", "FORBIDDEN"));
+    return;
+  }
+  next();
+};
+
+export function createComponentPackagesRouter(
+  requireMaintainer: RequestHandler = requireDeploymentMaintenance,
+  checkUpgrade?: CheckComponentPackageUpgrade,
+) {
   const router = Router();
   router.post("/install", requireMaintainer, decodeUpload, asyncHandler(async (req, res) => {
     const { archive, files } = (req.files ?? {}) as Record<string, { originalname: string; buffer: Buffer }[]>;
@@ -41,7 +53,7 @@ export function createComponentPackagesRouter(requireMaintainer: RequestHandler,
     const { release, files: assets } = await inspectComponentPackage(input.data);
     const caller = req as AuthenticatedRequest;
     const { userId, userName, domainId, roles, loginCode, domainName } = caller;
-    // Only this route sets deployment scope, after the installed edition's maintenance guard succeeds.
+    // Only this route sets deployment scope, after the maintenance guard succeeds.
     const actor = { userId, userName, domainId, roles, loginCode, domainName,
       credentials: credentialsFromRequest(caller), diagnosticsScope: "deployment" as const };
     if (input.data.mode === "inspect") {

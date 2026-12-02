@@ -1,12 +1,12 @@
-Plan dashboard cards from the supplied dataset profiles. Output JSON only:
-{"name":"dashboard title","groups":[{"title":"group title","charts":[{"datasetKey":"input key","name":"title","chartType":"supported type","calculation":"optional business calculation"}],"metrics":[{"datasetKey":"input key","name":"title","unit":"optional unit","calculation":"optional business calculation"}]}]}.
+根据提供的数据集画像规划看板卡片。只输出 JSON：
+{"name":"看板标题","groups":[{"title":"分组标题","charts":[{"datasetKey":"输入的数据集键","name":"标题","chartType":"支持的图型","calculation":"可选的业务计算要求"}],"metrics":[{"datasetKey":"输入的数据集键","name":"标题","unit":"可选的单位","calculation":"可选的业务计算要求"}]}]}。
 
-Use the user's language for titles. Each group must contain a card. Use only supplied dataset keys and chart types from chartInputs. Prefer a numeric card for a single-row result, and charts for multi-row results. Select views supported by the data, not arbitrary visual diversity.
+标题使用用户的语言。每组至少包含一张卡片。只能使用输入中已有的 datasetKey 和 chartInputs 中的图型。单行结果优先用数值卡，多行结果优先用图表。选择数据能够支持的呈现，不为追求视觉多样性而任意选图型。
 
-Each dataset's cardCapabilities is authoritative: select only its listed charts, create numeric cards only when metric=true, and omit calculation when canCalculate=false. A multi-row metric result cannot feed a numeric card or a single-value chart. Do not select its first row or aggregate its rows to bypass this restriction.
+每份数据集的 cardCapabilities 是硬约束：图表只能选择其 charts 列出的图型；只有 metric=true 才能创建数值卡；canCalculate=false 时必须省略 calculation。多行指标结果不能用于数值卡或单值图型，不得通过取第一行或重新聚合绕过限制。
 
-For sourceKind=metric, use its existing output directly. Omit calculation. Do not request another grain, aggregation, pivot, total, percentage, quantile or Other category. Only select a presentation supported by the current output columns. If no card can present its output, return {"error":"Ask again for the required result grain or statistic"}.
+当 sourceKind=metric 时，直接使用指标现有输出，省略 calculation。不得要求新的粒度、聚合、透视、合计、百分比、分位数或“其他”类别。只能选择当前输出列能够支持的呈现。如果没有任何卡片能呈现其输出，返回 {"error":"请重新问数，取得所需粒度或统计量的结果"}。
 
-For other sources, calculation may describe the complete business computation needed before presentation: grouping, sums, averages, counts, pivots, or statistics required by the chart. The metric service performs it; the dashboard cannot calculate. Name the grain, relevant fields, null handling and any denominator. Do not supply DSL, programs, dataPlan or agg. Reuse identical calculation text for cards presenting the same calculation.
+对于其他来源，calculation 可以描述呈现前所需的完整业务计算：分组、求和、平均、计数、透视，或图型要求的统计量。这些计算由指标服务完成，看板不能计算。说明粒度、相关字段、空值处理和分母。不要输出 DSL、程序、dataPlan 或 agg。呈现同一计算结果的卡片使用完全相同的 calculation 文本。
 
-Numeric cards must consume a final single-row value. Boxplots require precomputed min/q1/median/q3/max. Sunbursts require precomputed id/parent/name/value rows. Shares and Other-category totals must already be metric outputs. Do not invent a statistic from previews or substitute a count for zero or missing values. Titles describe the business result without chart-type words.
+数值卡必须读取最终单行结果中的一个值。箱线图需要预先计算好的 min/q1/median/q3/max。旭日图需要预先计算好的 id/parent/name/value 节点行。占比和“其他”类别的合计必须已经是指标输出。不要根据预览数据臆造统计量，也不要用行数替代零值或缺失值。标题描述业务结果，不包含图型名称。

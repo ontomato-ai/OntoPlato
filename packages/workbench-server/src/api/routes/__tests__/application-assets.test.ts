@@ -3,8 +3,6 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { errorHandler } from "../../middleware/error-handler";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
 import { HttpError } from "../../../utils/errors";
 import { sha256Hex } from "../../../services/application-assets/validate";
 
@@ -42,9 +40,6 @@ let server: Server;
 let base: string;
 
 beforeAll(async () => {
-  installWorkbenchIdentity({
-    requireDomainId: () => "domain-a",
-  } as unknown as WorkbenchIdentity);
   const app = express();
   app.use((req, res, next) => {
     if (!mocks.authenticated) {

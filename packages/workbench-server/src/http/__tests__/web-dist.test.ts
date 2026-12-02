@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { mountWebDist } from "../web-dist";
 
 const INDEX = Buffer.from("<!doctype html><title>workbench</title>\n");
@@ -16,7 +16,7 @@ let port: number;
 
 beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), "web-dist-"));
-  installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: root });
+  overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: root });
   const webRoot = path.join(root, "dist", "web");
   mkdirSync(path.join(webRoot, "assets"), { recursive: true });
   writeFileSync(path.join(webRoot, "index.html"), INDEX);

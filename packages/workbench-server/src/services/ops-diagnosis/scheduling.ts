@@ -11,7 +11,7 @@ import { scheduledConversationStatus } from "../scheduling/conversation";
 import { listCaseSets } from "../../platform/diagnosis/autotest/cases/repository";
 import { getActiveRun, isRunActive, startRun } from "../../platform/diagnosis/autotest/runner/run-controller";
 import { loadRunMeta, scheduledRunSource } from "../../platform/diagnosis/autotest/results/store";
-import { workbenchIdentity } from "../../identity/installed";
+import { resolveAutotestActor } from "../../identity";
 import { assertManagement } from "../../identity/management";
 import { agentAllowed, agentInVisibilityRange } from "../assistant/authorization";
 import { HttpError } from "../../utils/errors";
@@ -52,7 +52,7 @@ async function startBatch(input: PlatformScheduleExecutionRequest, context: Sche
     error: { code: "autotest_busy", message: "The previous test batch is still running" },
     resultSummary: "Skipped because the test runner is busy",
   };
-  const actor = await workbenchIdentity().resolveAutotestActor({
+  const actor = await resolveAutotestActor({
     token: context.credentials.token, apiKey: context.credentials.apiKey, domainId: context.owner.domainId,
   });
   if (actor.userId !== context.owner.userId || actor.domainId !== context.owner.domainId)

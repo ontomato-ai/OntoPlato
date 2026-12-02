@@ -4,7 +4,6 @@ import type { Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 const mocks = vi.hoisted(() => ({ session: vi.fn(), domainSession: vi.fn(), turn: vi.fn(), status: vi.fn(), post: vi.fn(), record:vi.fn(), window:vi.fn() }));
-vi.mock("../../../identity/installed", () => ({ workbenchIdentity: () => ({ requireDomainId: (input: {domainId:string}) => input.domainId }) }));
 vi.mock("../../../services/assistant/store", () => ({ assistantStore: { session: mocks.session, domainSession: mocks.domainSession, turn: mocks.turn, recordGovernanceWindow:mocks.record, governanceWindow:mocks.window } }));
 vi.mock("../../../infrastructure/agent-runtime/client", () => ({ RuntimeClient: class { status = mocks.status; } }));
 vi.mock("../../../config/environment", () => ({ environment: { agentRuntime: () => ({ queryServiceToken: "service", token: "runtime-secret" }) } }));

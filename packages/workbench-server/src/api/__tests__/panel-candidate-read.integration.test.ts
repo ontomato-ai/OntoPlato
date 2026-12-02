@@ -12,9 +12,8 @@ import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { config } from "../../config/application";
-import { installContentLayout } from "../../content/layout";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "" }));
@@ -39,15 +38,13 @@ let root: string;
 let base: string;
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en",
-    packs: { en: { messages: en, ...enLocaleMeta } } });
   state.schema = `candidate_read_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
   root = await mkdtemp(join(tmpdir(), "candidate-panel-read-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
 
   const { productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();

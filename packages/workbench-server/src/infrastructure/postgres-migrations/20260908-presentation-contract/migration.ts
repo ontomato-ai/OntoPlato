@@ -1,4 +1,3 @@
-import { workbenchProduct } from "../../../product/installed";
 import { AssertionError } from "node:assert";
 import { createLogger } from "../../../logging/logger";
 import type {
@@ -17,9 +16,16 @@ export const PRESENTATION_CONTRACT_VERSION = "20260908_presentation_contract_v1"
 export const PRESENTATION_CONTRACT_NAME = "generic analysis presentation contract";
 const logger = createLogger("postgres:presentation-migration");
 
+const MIGRATION_COPY = {
+  recordsMustBeObjects: (field: string) => `${field} 必须是对象数组`,
+  summaryTitle: "综合总结",
+  dimensionValueSeparator: "：",
+  conversionFailed: (message: string) => `历史过程记录无法转换：${message}`,
+};
+
 function records<T extends Record<string, any>>(value: T[], field: string): T[] {
   if (!Array.isArray(value) || value.some((v) => !v || typeof v !== "object" || Array.isArray(v)))
-    throw new AssertionError({ message: workbenchProduct().migrationCopy.recordsMustBeObjects(field), operator: "legacy-records" });
+    throw new AssertionError({ message: MIGRATION_COPY.recordsMustBeObjects(field), operator: "legacy-records" });
   return value;
 }
 
@@ -145,7 +151,7 @@ function convertPayload(
       const markdown = String(r.report || "");
       const title =
         DIMENSION_REPORT_TITLE_POLICY === "ensure" && !markdown.trimStart().startsWith("## ")
-          ? `${r.dimensionName || ""}${r.dimensionValue ? `${workbenchProduct().migrationCopy.dimensionValueSeparator}${r.dimensionValue}` : ""}`
+          ? `${r.dimensionName || ""}${r.dimensionValue ? `${MIGRATION_COPY.dimensionValueSeparator}${r.dimensionValue}` : ""}`
           : undefined;
       const section: AnalysisSection = {
         sectionId: groupId,
@@ -173,7 +179,7 @@ function convertPayload(
   if (report) {
     sections.push({
       sectionId: mode === "loop" ? "report" : "summary",
-      title: mode === "dimension" ? workbenchProduct().migrationCopy.summaryTitle : undefined,
+      title: mode === "dimension" ? MIGRATION_COPY.summaryTitle : undefined,
       titleLevel: 1,
       order: sections.length,
       markdown: String(report),
@@ -184,7 +190,7 @@ function convertPayload(
       addActivity({
         activityId: "chapter:summary",
         kind: "chapter",
-        chapter: workbenchProduct().migrationCopy.summaryTitle,
+        chapter: MIGRATION_COPY.summaryTitle,
         status: status === "running" ? "running" : "completed",
       });
   }
@@ -288,7 +294,7 @@ export async function migratePresentationContract(
       );
     } catch (error) {
       if (!(error instanceof AssertionError) || error.operator !== "legacy-records") throw error;
-      const reason = workbenchProduct().migrationCopy.conversionFailed(error.message);
+      const reason = MIGRATION_COPY.conversionFailed(error.message);
       const old = row.analysis_payload || {};
       const report = [
         ...(Array.isArray(old.dimensionReports)

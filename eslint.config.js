@@ -27,7 +27,6 @@ export default [
       "**/*.min.js",
       // Default runtime resources are out of lint scope.
       "packages/workbench-server/data/**",
-      "packages/workbench-server-enterprise/resources/**",
       // Java modules.
       "packages/data-engine-core/**",
       "packages/data-engine-enterprise/**",
@@ -242,10 +241,8 @@ export default [
     ["logging", ["services", "platform", "api", "core"]],
     ["config", ["services", "platform", "api", "core"]],
     ["infrastructure", ["services", "platform", "api", "core"]],
-    // The assembly seam where the application is installed, at the bottommost layer.
+    // Core path and identity modules at the bottommost layer.
     ["content", ["services", "platform", "api", "core", "infrastructure"]],
-    ["runtime", ["services", "platform", "api", "core", "infrastructure"]],
-    ["product", ["services", "platform", "api", "core", "infrastructure"]],
     ["identity", ["services", "platform", "api", "core", "infrastructure"]],
   ].map(([source, targets]) => ({
     files: [`${server}/${source}/**/*.ts`],

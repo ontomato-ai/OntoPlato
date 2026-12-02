@@ -3,17 +3,19 @@ import { serviceLogPageSchema, type ServiceLogPage, type ServiceLogQuery, type S
 import type { ParsedLogRecord } from "@ontomato/contracts/observe";
 import { getWorkbenchLogStore } from "../../../infrastructure/service-logs";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
-import { workbenchProduct } from "../../../product/installed";
 import { backendGet } from "../../../utils/backend-client";
 import { getApiConfig } from "../../../config/data-query-api";
 import type { BackendNodeRequestOptions } from "./log-sources/backend-node-client";
+
+export const WORKBENCH_LOG_SOURCE = "data-agent" as const;
+export const WORKBENCH_APP_LOG_SOURCE_TYPE = "data-agent-app" as const;
 
 export const queryWorkbenchServiceLogs = (query: unknown): Promise<ServiceLogPage> => getWorkbenchLogStore().query(query);
 export function observedRecord(record: ServiceLogRecord, service: string): ParsedLogRecord {
   const event = parseLine(record.line);
   if (!event) throw new Error("Service log line violates the shared contract");
   return {
-    source: service === "ontology" ? "backend" : service === "agent-runtime" ? "agent-runtime" : workbenchProduct().logSource,
+    source: service === "ontology" ? "backend" : service === "agent-runtime" ? "agent-runtime" : WORKBENCH_LOG_SOURCE,
     time: record.time, level: record.level === "TRACE" ? "debug" : record.level === "FATAL" ? "error" : record.level.toLowerCase() as ParsedLogRecord["level"],
     ...(record.correlationId != null && { correlationId: record.correlationId }),
     ...(record.runId != null && { runId: record.runId }),

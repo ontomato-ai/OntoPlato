@@ -1,8 +1,6 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { __test__ as promptLoaderTest, getPromptTemplate } from "../../../core/prompts/loader";
 import {
@@ -10,12 +8,6 @@ import {
   storedSystemPrompt,
 } from "../prompts";
 
-configureI18n({
-  defaultLocale: "en",
-  languageSwitchEnabled: false,
-  appTextLocale: "en",
-  packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-});
 
 describe("default assistant prompts", () => {
   beforeAll(() => {

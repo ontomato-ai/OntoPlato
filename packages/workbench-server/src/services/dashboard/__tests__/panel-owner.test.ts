@@ -17,9 +17,8 @@ import {
   SAVE_DASHBOARD_LAYOUT,
 } from "@ontomato/contracts/platform-object-types";
 import { CHART_SOURCE_IN_USE } from "@ontomato/contracts/product-panels";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { PanelOperationHost, PanelWriteServerOperation } from "../../product-panels/server-operations";
 
@@ -82,20 +81,12 @@ let panelServerOperationLabel: typeof import("../../product-panels/server-operat
 let registeredPanelOperation: typeof import("../../product-panels/server-operations").registeredPanelOperation;
 
 beforeAll(async () => {
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot: process.cwd(),
     skillsRoot: path.resolve("skills"),
     prompts: [],
     knowledgeRoot: process.cwd(),
     runtimeResources: [],
-  });
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: true,
-    packs: {
-      en: { messages: en, ...enLocaleMeta },
-    },
   });
   const mod = await import("../../product-panels/server-operations");
   panelServerOperationLabel = mod.panelServerOperationLabel;

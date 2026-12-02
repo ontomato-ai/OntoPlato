@@ -16,10 +16,7 @@ import type {
   RunEventReplay,
   SequencedRunEvent,
 } from "../../../platform/diagnosis/autotest/runner/run-controller";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import { saveCaseSet } from "../../../platform/diagnosis/autotest/cases/repository";
 import { saveRunMeta } from "../../../platform/diagnosis/autotest/results/store";
 import {
@@ -43,12 +40,6 @@ import {
 } from "../autotest-panel-reads";
 import "../panel-operations";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
@@ -201,15 +192,6 @@ describe("AutotestRun live panel reads, operations, and ops-test-run panel", () 
     mocks.assertManagement.mockReset().mockResolvedValue(undefined);
     mocks.startRun.mockReset();
     mocks.stopRun.mockReset();
-    installWorkbenchIdentity({
-      authenticate: async () => ({ domainId: DOMAIN, userId: USER, token: "tk-test", apiKey: "" }),
-      assertManagement: mocks.assertManagement,
-      management: {
-        async authorize() {
-          return { allowed: true };
-        },
-      },
-    } as never);
   });
 
   afterEach(() => {

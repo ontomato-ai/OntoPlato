@@ -1,9 +1,7 @@
 import { DASHBOARD_CARD } from "@ontomato/contracts/platform-object-types";
 import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installContentLayout } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 let readPanelData: typeof import("../registered-read-plan").readPanelData;
 
@@ -38,19 +36,12 @@ vi.mock("../../dashboard/chart-sources", async importOriginal => ({
 }));
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ readPanelData } = await import("../registered-read-plan"));
 });
 
 const owner = { domainId: "tenant", userId: "reader" };
 const viewer = { token: "reader-token", locale: "en" };
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 const sampleMetricOutput = {
   columns: [{ key: "body_type", label: "Type", type: "string" }, { key: "cnt", label: "Count", type: "number" }],
   rows: [{ body_type: "Planet", cnt: 3 }],

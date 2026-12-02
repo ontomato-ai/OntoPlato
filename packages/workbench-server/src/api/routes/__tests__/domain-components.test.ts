@@ -16,9 +16,6 @@ vi.mock("../../../services/domain-components/catalog", () => ({
   registerDomainComponent: mocks.registerDomainComponent,
   updateDomainComponent: mocks.updateDomainComponent,
 }));
-vi.mock("../../../identity/installed", () => ({
-  workbenchIdentity: () => ({ requireDomainId: (identity: { domainId?: string | null }) => identity.domainId ?? "school" }),
-}));
 
 import { domainComponentsRouter } from "../domain-components";
 

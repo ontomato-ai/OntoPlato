@@ -4,9 +4,7 @@ import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/pa
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import type { PanelReadBatchCache } from "../member-path";
@@ -82,11 +80,6 @@ const stored = [
   { ...storedPanel("nameless-panel", owner.userId), definition: {} },
 ];
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const { productCatalogServerOperations } = await import("../catalog-operations");
 

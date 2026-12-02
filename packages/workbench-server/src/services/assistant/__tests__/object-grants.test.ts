@@ -2,10 +2,8 @@ import type { AgentPrepareRequest } from "@ontomato/contracts/agent-channel";
 import { HttpError } from "../../../utils/errors";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { tmpdir } from "node:os";
-import { installContentLayout } from "../../../content/layout";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), agent: vi.fn(), session: vi.fn(), builderAccess: vi.fn(), managementAccess: vi.fn() }));
@@ -18,7 +16,6 @@ vi.mock("../../../identity/management", () => ({
   assertManagement: mocks.managementAccess,
 }));
 
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
 const { assistantService } = await import("../service");
 const { agentDefinitionOperations } = await import("../../product-panels/agent-definition-operations");
 
@@ -43,7 +40,6 @@ const domainUse = "object-authorization-domain-use";
 const forbidden = { status: 403, code: "OBJECT_FORBIDDEN" };
 const reply = (data: unknown) => ({ text: JSON.stringify(data) });
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { messages: en, ...enLocaleMeta } } });
 beforeEach(() => {
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
   mocks.builderAccess.mockReset().mockResolvedValue(undefined);

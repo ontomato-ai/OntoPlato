@@ -1,9 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { AgentTasksSnapshot, ChannelAgentTask } from "@ontomato/contracts/agent-tasks";
 import { AGENT_SESSION, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../../utils/errors";
 import { assistantStore } from "../../assistant/store";
@@ -62,10 +59,6 @@ let registration: RegisteredDataReadRegistration;
 let continuous: NonNullable<RegisteredDataReadRegistration["continuous"]>;
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   const { registeredDataReads } = await import("../registered-data-reads");
   registration = registeredDataReads.find(read => read.typeId === AGENT_SESSION && read.method === "taskSnapshot")!;
   continuous = registration.continuous!;

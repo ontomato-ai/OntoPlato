@@ -12,10 +12,6 @@ import {
   EXTERNAL_MCP_SERVICE,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
@@ -46,15 +42,14 @@ vi.mock("../../../config/application", () => ({
 vi.mock("../../../identity/management", () => ({
   assertManagement: (...args: unknown[]) => mockAssertManagement(...args),
 }));
-vi.mock("../../../product/installed", () => ({
-  workbenchProduct: () => ({ analysisMcpServerName: "analysis-agents", opsMcpServerName: "ops-agent" }),
-}));
 vi.mock("../catalog", () => ({
+  ANALYSIS_MCP_SERVER_NAME: "data-agent-analysis-agents",
+  OPS_MCP_SERVER_NAME: "data-agent-ops-agent",
   publishedMcpCatalogue: vi.fn(async () => ({
     success: true,
     services: [
       {
-        name: "analysis-agents",
+        name: "data-agent-analysis-agents",
         title: "Raw Analysis MCP",
         mcpUrl: "http://example/mcp/analysis-agents",
         tools: [
@@ -67,7 +62,7 @@ vi.mock("../catalog", () => ({
         ],
       },
       {
-        name: "ops-agent",
+        name: "data-agent-ops-agent",
         title: "Raw Ops MCP",
         mcpUrl: "http://example/mcp/ops-agent",
         tools: [],
@@ -93,16 +88,6 @@ vi.mock("../../assistant/store", () => ({
     channelAgents: (...args: unknown[]) => mockChannelAgents(...args),
   },
 }));
-
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en",
-  languageSwitchEnabled: true,
-  appTextLocale: "en",
-  packs: {
-    en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta },
-  },
-});
 
 const { externalMcpServerOperations } = await import("../external-mcp-panel");
 const { platformTypeEntries } = await import("../../product-panels/type-table");

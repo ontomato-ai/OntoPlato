@@ -10,20 +10,12 @@ import {
   SET_PRIMARY_KEY,
 } from "@ontomato/contracts/platform-object-types";
 import { panelFormDescriptionSchema, panelOptionListSchema, panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
-import { installContentLayout } from "../../../content/layout";
 import { createOntologyModelReadAdapter } from "../model-reads";
 
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://owner.test/" } } }));
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const owner = { domainId: "test-domain", userId: "test-owner" };
 const viewer = { token: "test-viewer", locale: "en", apiKey: "viewer-key", headers: { "x-scope": "domain" } };
@@ -611,7 +603,6 @@ it("carries the attribute form's optional-values column through the contract as 
       defaultItem: { value: "", label: "", tone: null },
     },
   };
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   const { readPanelOwnerData } = await import("../../product-panels/registered-read-plan");
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "owner-service");
   const payload = {

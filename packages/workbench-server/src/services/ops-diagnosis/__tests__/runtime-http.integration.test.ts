@@ -115,6 +115,13 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
+      if (req.method === "POST" && req.url === "/sso/verify") {
+        const { tk } = JSON.parse(raw) as { tk?: string };
+        const [userId, domainId] = String(tk || "").split(":");
+        if (!["alice", "bob", "denied"].includes(userId) || !["a", "b"].includes(domainId))
+          return json(401, { success: false, error: "Authentication required" });
+        return json(200, { success: true, data: { id: userId, userName: userId, domainId, roles: [] } });
+      }
       if (req.method === "POST" && req.url === "/internal/workbench-management/require") {
         if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
           return json(403, { error: { code: "WORKBENCH_SERVICE_REQUIRED", message: "Platform service authorization required" } });
