@@ -6,15 +6,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Field;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -24,6 +23,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.ontomato.dataengine.bean.AuditLog;
@@ -35,9 +39,8 @@ import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SyncRunRecord;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncRunRecord;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantDraft;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantRecipient;
@@ -50,7 +53,6 @@ import io.ontomato.dataengine.util.SystemUtils;
 
 class DirectorySyncEngineTest {
 
-    private static final String SECRET = "0123456789abcdef0123456789abcdef";
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
 
     @Test
@@ -88,7 +90,6 @@ class DirectorySyncEngineTest {
 
         String snapshotJson = """
                 {
-                  "contractVersion": "v1",
                   "snapshotId": "snap-hr-1",
                   "generatedAt": "2026-12-01T10:00:00Z",
                   "domains": [
@@ -138,26 +139,24 @@ class DirectorySyncEngineTest {
                     }
                   ],
                   "globalDepartures": [
-                    { "matchBy": "userName", "userName": "离职员工" },
-                    { "matchBy": "userName", "userName": "同名" },
-                    { "matchBy": "loginCode", "loginCode": "admin-a" }
+                    { "matchBy": "USER_NAME", "userName": "离职员工" },
+                    { "matchBy": "USER_NAME", "userName": "同名" },
+                    { "matchBy": "LOGIN_CODE", "loginCode": "admin-a" }
                   ]
                 }
                 """;
 
         IdentityPluginConfig plugin = new IdentityPluginConfig(
-                "uino-dir", true, "http://uino:8090", SECRET, 10,
+                "uino-dir", true, 10,
                 Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
-                new DirectoryPolicy("-", Set.of("A", "B"), true, false));
-        IdentityPluginHttpClient stubHttp = fixedSnapshotClient(snapshotJson);
+                new DirectoryPolicy("-", Set.of("A", "B"), true, false), Map.of());
         List<SyncRunRecord> persistedRuns = new ArrayList<>();
         IdentityPluginSyncRunDao runDao = mock(IdentityPluginSyncRunDao.class);
         doAnswer(inv -> { persistedRuns.add(inv.getArgument(0)); return null; }).when(runDao).save(any());
         AuditLogDao auditLogDao = mock(AuditLogDao.class);
 
         DirectorySyncEngine engine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                stubHttp,
+                registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
@@ -267,7 +266,6 @@ class DirectorySyncEngineTest {
 
         String snapshotJson = """
                 {
-                  "contractVersion": "v1",
                   "snapshotId": "snap-cas-1",
                   "domains": [
                     {
@@ -295,13 +293,12 @@ class DirectorySyncEngineTest {
                 """;
 
         IdentityPluginConfig plugin = new IdentityPluginConfig(
-                "campus-cas", true, "http://cas:8091", SECRET, 10,
+                "campus-cas", true, 10,
                 Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
-                new DirectoryPolicy("-", Set.of("A"), false, true));
+                new DirectoryPolicy("-", Set.of("A"), false, true), Map.of());
 
         DirectorySyncEngine engine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                fixedSnapshotClient(snapshotJson),
+                registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
@@ -356,35 +353,28 @@ class DirectorySyncEngineTest {
 
         orgSvc.saveOrgUnit(SysOrgUnit.builder().name("根").parentId(SystemUtils.ROOT_PARENT_ID).build(), "A");
         IdentityPluginConfig plugin = new IdentityPluginConfig(
-                "corp-dir", true, "http://dir:8090", SECRET, 10,
+                "corp-dir", true, 10,
                 Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
-                new DirectoryPolicy("-", Set.of("A"), false, false));
+                new DirectoryPolicy("-", Set.of("A"), false, false), Map.of());
 
         // 1. Upstream 502 aborts with zero local changes.
-        IdentityPluginHttpClient failing502 = new IdentityPluginHttpClient(new IdentityPluginSigner()) {
-            @Override
-            protected HttpResponse<String> send(HttpRequest request, Duration timeout, String pluginId, String path) {
-                return IdentityPluginRegistryAndSignerTest.fakeResponse(502,
-                        "{\"contractVersion\":\"v1\",\"error\":{\"code\":\"UPSTREAM_UNAVAILABLE\",\"message\":\"Upstream directory down\",\"retryable\":true}}");
-            }
-        };
         DirectorySyncEngine failEngine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                failing502,
+                registry(plugin, () -> {
+                    throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED", "Directory source failed");
+                }),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
         IdentityPluginException ex502 = assertThrows(IdentityPluginException.class,
                 () -> failEngine.sync("corp-dir", "MANUAL", "superAdmin"));
-        assertEquals(502, ex502.httpStatus());
-        assertEquals("UPSTREAM_UNAVAILABLE", ex502.errorCode());
+        assertEquals(502, ex502.getStatusCode().value());
+        assertEquals("PLUGIN_CALL_FAILED", ex502.errorCode());
         assertEquals(1, orgSvc.getSnapshot("A").units().size());
 
         // 2. Snapshot orgPath outside managedScope.rootOrgPaths rejected with 422 before any write.
         String outOfScopeJson = """
                 {
-                  "contractVersion": "v1",
                   "snapshotId": "snap-bad",
                   "domains": [{
                     "domainId": "A",
@@ -395,37 +385,31 @@ class DirectorySyncEngineTest {
                 }
                 """;
         DirectorySyncEngine badEngine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                fixedSnapshotClient(outOfScopeJson),
+                registry(plugin, () -> snapshot(outOfScopeJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
         IdentityPluginException ex422 = assertThrows(IdentityPluginException.class,
                 () -> badEngine.sync("corp-dir", "MANUAL", "superAdmin"));
-        assertEquals(422, ex422.httpStatus());
+        assertEquals(422, ex422.getStatusCode().value());
         assertEquals("SOURCE_VALIDATION_FAILED", ex422.errorCode());
         assertEquals(1, orgSvc.getSnapshot("A").units().size());
 
         // 3. Concurrent run on same plugin returns 409 SYNC_ALREADY_RUNNING.
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        IdentityPluginHttpClient slowHttp = new IdentityPluginHttpClient(new IdentityPluginSigner()) {
-            @Override
-            protected HttpResponse<String> send(HttpRequest request, Duration timeout, String pluginId, String path) {
-                entered.countDown();
-                try {
-                    release.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
-                return IdentityPluginRegistryAndSignerTest.fakeResponse(200,
-                        "{\"contractVersion\":\"v1\",\"snapshotId\":\"s1\",\"domains\":[]}");
+        Supplier<DirectorySnapshot> blocked = () -> {
+            entered.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
             }
+            return new DirectorySnapshot("s1", null, List.of(), List.of(), List.of());
         };
         DirectorySyncEngine lockEngine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                slowHttp,
+                registry(plugin, blocked),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
@@ -437,7 +421,7 @@ class DirectorySyncEngineTest {
             AtomicReference<IdentityPluginException> conflict = new AtomicReference<>();
             conflict.set(assertThrows(IdentityPluginException.class,
                     () -> lockEngine.sync("corp-dir", "MANUAL", "superAdmin")));
-            assertEquals(409, conflict.get().httpStatus());
+            assertEquals(409, conflict.get().getStatusCode().value());
             assertEquals("SYNC_ALREADY_RUNNING", conflict.get().errorCode());
             release.countDown();
             first.get(5, TimeUnit.SECONDS);
@@ -457,7 +441,6 @@ class DirectorySyncEngineTest {
         orgSvc.saveOrgUnit(SysOrgUnit.builder().name("根").parentId(SystemUtils.ROOT_PARENT_ID).build(), "A");
         String snapshotJson = """
                 {
-                  "contractVersion": "v1",
                   "snapshotId": "snap-warn-1",
                   "domains": [{
                     "domainId": "A",
@@ -470,18 +453,17 @@ class DirectorySyncEngineTest {
                     "members": []
                   }],
                   "globalDepartures": [
-                    { "matchBy": "loginCode", "loginCode": "departed-user" }
+                    { "matchBy": "LOGIN_CODE", "loginCode": "departed-user" }
                   ]
                 }
                 """;
         IdentityPluginConfig plugin = new IdentityPluginConfig(
-                "campus-cas", true, "http://cas:8091", SECRET, 10,
+                "campus-cas", true, 10,
                 Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
-                new DirectoryPolicy("-", Set.of("A"), false, false));
+                new DirectoryPolicy("-", Set.of("A"), false, false), Map.of());
 
         DirectorySyncEngine engine = new DirectorySyncEngine(
-                new IdentityPluginRegistry(List.of(plugin), ""),
-                fixedSnapshotClient(snapshotJson),
+                registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
                 f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
@@ -493,13 +475,22 @@ class DirectorySyncEngineTest {
         assertEquals(List.of(DirectorySyncEngine.WARNING_DOMAIN_REVOKE_DISABLED), preview.domains().getFirst().warnings());
     }
 
-    private static IdentityPluginHttpClient fixedSnapshotClient(String json) {
-        return new IdentityPluginHttpClient(new IdentityPluginSigner()) {
-            @Override
-            protected HttpResponse<String> send(HttpRequest request, Duration timeout, String pluginId, String path) {
-                return IdentityPluginRegistryAndSignerTest.fakeResponse(200, json);
-            }
-        };
+    private static final JsonMapper SNAPSHOTS = JsonMapper.builder()
+            .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS).build();
+
+    private static DirectorySnapshot snapshot(String json) {
+        try {
+            return SNAPSHOTS.readValue(json, DirectorySnapshot.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static IdentityPluginRegistry registry(IdentityPluginConfig config, Supplier<DirectorySnapshot> source) {
+        IdentityPluginRegistry registry = mock(IdentityPluginRegistry.class);
+        when(registry.find(config.id())).thenReturn(Optional.of(config));
+        when(registry.readDirectory(eq(config.id()), any())).thenAnswer(call -> source.get());
+        return registry;
     }
 
     private static SysUser makeUser(String id, String userName) {

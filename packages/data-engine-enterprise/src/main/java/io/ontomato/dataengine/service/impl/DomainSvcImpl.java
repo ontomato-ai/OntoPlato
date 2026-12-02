@@ -1,16 +1,13 @@
 package io.ontomato.dataengine.service.impl;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
@@ -19,14 +16,8 @@ import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
-import io.ontomato.dataengine.dao.sys.CSysDataPermission;
 import io.ontomato.dataengine.dao.sys.CSysDomain;
-import io.ontomato.dataengine.dao.sys.CSysPost;
-import io.ontomato.dataengine.dao.sys.CSysRole;
-import io.ontomato.dataengine.dao.sys.CSysRolePostRlt;
-import io.ontomato.dataengine.dao.sys.CSysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.CSysUser;
-import io.ontomato.dataengine.dao.sys.SysDataPermissionDao;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.dao.sys.SysDomainDao;
 import io.ontomato.dataengine.dao.sys.SysPost;
@@ -41,6 +32,8 @@ import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.FunctionReExplainJobService;
+import io.ontomato.dataengine.service.QueryJobService;
 import io.ontomato.dataengine.service.agent.AgentPresetsClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
@@ -48,7 +41,7 @@ import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
 import io.ontomato.dataengine.service.PraxisDomainProvisioner;
 import io.ontomato.dataengine.service.DomainSvc;
-import io.ontomato.dataengine.service.sys.OrganizationSvc;
+import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -66,8 +59,7 @@ public class DomainSvcImpl implements DomainSvc {
     private final SysPostDao postDao;
     private final SysRolePostRltDao rolePostRltDao;
     private final SysRoleUserRltDao roleUserRltDao;
-    private final SysDataPermissionDao dataPermissionDao;
-    private final OrganizationSvc organizationSvc;
+    private final DomainDataCleaner domainDataCleaner;
     private final io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc memberships;
     private final io.ontomato.dataengine.dao.sys.SysDomainMembershipDao membershipDao;
     
@@ -86,6 +78,21 @@ public class DomainSvcImpl implements DomainSvc {
 
     @Autowired
     private PraxisDomainProvisioner praxisDomainProvisioner;
+
+    @Autowired(required = false)
+    private VectorRebuildTracker vectorRebuildTracker;
+
+    @Autowired(required = false)
+    private QueryJobService queryJobService;
+
+    @Autowired(required = false)
+    private FunctionReExplainJobService functionReExplainJobService;
+
+    @Autowired(required = false)
+    private LiveInstanceGraph liveInstanceGraph;
+
+    @Autowired(required = false)
+    private DomainDeletionCleanupRecovery cleanupRecovery;
     
     @Override
     public SysDomain create(String domainName, String domainDesc, String adminLoginCode, String adminPassword) {
@@ -237,69 +244,55 @@ public class DomainSvcImpl implements DomainSvc {
     }
 
     @Override
-    @Transactional
     public void delete(String domainId) {
         try {
             requireSuperAdmin();
             SystemUtils.assertParamNotEmpty(domainId, "domainId");
+            var actor = SystemUtils.getCurUser();
 
-            // 1. Query all roles under this domain
-            CSysRole roleCdt = new CSysRole();
-            roleCdt.setDomainIdEqual(domainId);
-            List<SysRole> roles = roleDao.queryList(roleCdt);
-            if (roles.isEmpty()) {
-                organizationSvc.deleteDomainData(domainId);
-                cleanDomain(domainId);
+            // 1. Seal incoming traffic immediately (commits in Transaction 1).
+            SysDomain domain = domainDataCleaner.sealDomain(domainId);
+            if (domain == null) {
                 return;
             }
-            Set<String> roleIds = roles.stream().map(SysRole::getId).collect(Collectors.toSet());
+            SaTokenSession.invalidateAuthorizationCache();
 
-            // Query all postIds associated with these roles
-            CSysRolePostRlt rpCdt = new CSysRolePostRlt();
-            rpCdt.setRoleIds(new ArrayList<>(roleIds));
-            List<SysRolePostRlt> rolePosts = rolePostRltDao.queryList(rpCdt);
-            Set<String> postIds = rolePosts.stream().map(SysRolePostRlt::getPostId).collect(Collectors.toSet());
-
-            // 2. Delete permission relations by postId
-            if (!postIds.isEmpty()) {
-                CSysDataPermission dpCdt = new CSysDataPermission();
-                dpCdt.setPostIds(new ArrayList<>(postIds));
-                dataPermissionDao.deleteByCdt(dpCdt);
+            // 2. Stop in-flight domain work and evict in-memory caches.
+            if (vectorRebuildTracker != null) {
+                vectorRebuildTracker.requestPause(domainId);
+            }
+            if (queryJobService != null) {
+                queryJobService.cancelDomain(domainId);
+            }
+            if (functionReExplainJobService != null) {
+                functionReExplainJobService.cancelDomain(domainId);
+            }
+            if (liveInstanceGraph != null) {
+                liveInstanceGraph.evictDomain(domainId);
             }
 
-            // 3. Delete post by domainId
-            CSysPost postCdt = new CSysPost();
-            postCdt.setDomainIdEqual(domainId);
-            postDao.deleteByCdt(postCdt);
+            // 3. Delete all backend domain data atomically under the domain vector write lock (Transaction 2).
+            Runnable deleteDb = () -> domainDataCleaner.deleteDomainAtomically(
+                    domainId, domain.getName(), actor.getId(), actor.getLoginCode());
+            if (vectorRebuildTracker != null) {
+                vectorRebuildTracker.exclusively(domainId, () -> {
+                    deleteDb.run();
+                    return null;
+                });
+            } else {
+                deleteDb.run();
+            }
+            SaTokenSession.invalidateAuthorizationCache();
 
-            // 4. Delete role ↔ post relations
-            CSysRolePostRlt rpDel = new CSysRolePostRlt();
-            rpDel.setRoleIds(new ArrayList<>(roleIds));
-            rolePostRltDao.deleteByCdt(rpDel);
-
-            // Delete role ↔ user relations
-            CSysRoleUserRlt ruDel = new CSysRoleUserRlt();
-            ruDel.setRoleIds(new ArrayList<>(roleIds));
-            roleUserRltDao.deleteByCdt(ruDel);
-
-            // 5. Delete role by domainId
-            roleDao.deleteByCdt(roleCdt);
-
-
-            // 7. Delete domain
-            organizationSvc.deleteDomainData(domainId);
-            cleanDomain(domainId);
+            // 4. Post-commit fast-path cleanup (vector directories & Praxis deactivation); failures retry via recovery loop.
+            if (cleanupRecovery != null) {
+                cleanupRecovery.tryCleanFastPath(domainId);
+            }
 
             log.info("domain[{}] deleted", domainId);
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }
-    }
-
-    private void cleanDomain(String domainId) {
-        membershipDao.deleteByCdt(io.ontomato.dataengine.dao.sys.CSysDomainMembership.builder()
-                .domainIdEqual(domainId).build());
-        domainDao.deleteById(domainId);
     }
 
     private void requireSuperAdmin() {

@@ -6,6 +6,7 @@ import type {
   AnnotatedCodeColumnSourceUse,
   AnnotatedCodeFile,
   AnnotatedCodeLineRange,
+  AnnotatedCodeNotice,
   AnnotatedCodeOutputColumn,
   AnnotatedCodeSegment,
   AnnotatedCodeSummarySection,
@@ -202,7 +203,7 @@ const hasContent = computed(() => {
   const hasCode = resolvedFiles.value.some((file) => file.content.length > 0);
   const hasSegments = Array.isArray(value.segments) && value.segments.length > 0;
   const hasOutputColumns = outputColumns.value.length > 0;
-  return hasCode || hasSegments || hasOutputColumns;
+  return hasCode || hasSegments || hasOutputColumns || Boolean(value.notice);
 });
 
 const displayState = computed<DataStateResult<AnnotatedCode>>(() => {
@@ -304,9 +305,10 @@ function flattenSegments(
   return out;
 }
 
+const notice = computed<AnnotatedCodeNotice | null>(() => annotated.value?.notice ?? null);
 const flatSegments = computed<readonly FlattenedSegment[]>(() => flattenSegments(annotated.value?.segments));
 const showEmptySegments = computed(
-  () => codeLines.value.length > 0 && flatSegments.value.length === 0 && resolvedEmptyText.value.length > 0,
+  () => !notice.value && codeLines.value.length > 0 && flatSegments.value.length === 0 && resolvedEmptyText.value.length > 0,
 );
 
 function segmentFileOf(segment: AnnotatedCodeSegment): string {
@@ -545,6 +547,16 @@ function selectRef(refKey: string) {
 
     <data-state :result="displayState" :labels="dataStateLabels">
       <div class="sdk-annotated-code-content">
+        <div
+          v-if="notice"
+          class="sdk-annotated-code-notice"
+          :data-tone="notice.tone"
+          :role="notice.tone === 'danger' ? 'alert' : 'status'"
+        >
+          <p class="sdk-annotated-code-notice-title">{{ notice.title }}</p>
+          <p v-if="notice.detail" class="sdk-annotated-code-notice-detail">{{ notice.detail }}</p>
+        </div>
+
         <div
           v-if="resolvedFiles.length > 0 || flatSegments.length > 0 || showEmptySegments"
           class="sdk-annotated-code-body"
@@ -828,6 +840,48 @@ function selectRef(refKey: string) {
   flex-direction: column;
   gap: var(--spacing-md);
   min-width: 0;
+}
+
+.sdk-annotated-code-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs, 4px);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-fill-tertiary);
+  color: var(--sdk-text-color-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.sdk-annotated-code-notice[data-tone="danger"] {
+  border-color: var(--sdk-color-danger-light-7, var(--ui-border));
+  background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
+  color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+}
+
+.sdk-annotated-code-notice[data-tone="warning"] {
+  border-color: var(--sdk-color-warning-light-7, var(--ui-border));
+  background: var(--sdk-color-warning-light-9, var(--ui-fill-tertiary));
+  color: var(--sdk-color-warning-text, var(--sdk-color-warning));
+}
+
+.sdk-annotated-code-notice[data-tone="info"] {
+  border-color: var(--sdk-color-info-light-7, var(--ui-border));
+  background: var(--sdk-color-info-light-9, var(--ui-fill-tertiary));
+  color: var(--sdk-text-color-secondary);
+}
+
+.sdk-annotated-code-notice-title {
+  margin: 0;
+  font-weight: var(--font-medium);
+}
+
+.sdk-annotated-code-notice-detail {
+  margin: 0;
+  font-size: var(--text-xs);
+  word-break: break-word;
 }
 
 .sdk-annotated-code-body {

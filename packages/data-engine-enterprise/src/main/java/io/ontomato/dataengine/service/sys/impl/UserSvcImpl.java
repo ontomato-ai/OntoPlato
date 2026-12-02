@@ -44,7 +44,7 @@ public class UserSvcImpl implements UserSvc {
     final SysDomainMembershipDao membershipDao;
     final TransactionTemplate transactions;
     final JdbcTemplate jdbcTemplate;
-    final io.ontomato.dataengine.service.sys.AccountDeletionEvents deletionEvents;
+    final io.ontomato.dataengine.service.PlatformEvents platformEvents;
     final org.springframework.beans.factory.ObjectProvider<io.ontomato.dataengine.service.agent.KnowledgeGovernanceService> governance;
     final io.ontomato.dataengine.schedules.TaskStore scheduledTasks;
 
@@ -427,7 +427,7 @@ public class UserSvcImpl implements UserSvc {
             if (SystemUtils.isEmpty(userIds)) return;
             // One transaction: the account and its durable deletion event commit together.
             transactions.executeWithoutResult(status -> {
-                deletionEvents.lockDeletionStream();
+                platformEvents.lockStream();
                 for (String id : userIds) {
                     SystemUtils.assertNotEmpty(userDao.getById(id), "User not found!");
                     SystemUtils.assertTrue(!builtIn(id), "The built-in system account cannot be deleted!");
@@ -438,7 +438,7 @@ public class UserSvcImpl implements UserSvc {
                 for (SysDomainMembership row : rows) removeFromDomain(Set.of(row.getUserId()), row.getDomainId());
                 userDao.deleteByIds(userIds);
                 userIds.forEach(scheduledTasks::deleteUser);
-                deletionEvents.append(userIds);
+                platformEvents.appendAccountDeleted(userIds);
             });
             for (String userId : userIds) {
                 try { governance.getObject().deleteByUser(userId); }

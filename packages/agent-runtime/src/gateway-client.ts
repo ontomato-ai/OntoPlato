@@ -1,8 +1,11 @@
+import { Agent } from "undici";
 import { modelDescriptionResponseSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsResponseSchema, type RuntimeEmbeddingsResponse } from "@ontomato/contracts/runtime-embeddings";
 import type { RuntimeModelDiscoveryRequest, RuntimeModelDiscoveryResponse } from "@ontomato/contracts/runtime-model-test";
 import { RuntimeError } from "./errors";
 import type { LitellmEntry, ModelLease } from "./model";
+
+const gatewayDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 /**
  * The runtime's side of the model gateway. Every model call of a domain goes through it: a lease names the models the
@@ -99,7 +102,8 @@ export class ModelGatewayClient {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${lease.token}`, "X-Correlation-Id": correlationId },
       body: JSON.stringify(body),
       signal,
-    });
+      dispatcher: gatewayDispatcher,
+    } as NonNullable<Parameters<typeof fetch>[1]> & { dispatcher: Agent });
   }
 
   /** The body of a successful answer; the gateway's own error text and status otherwise. */

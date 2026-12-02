@@ -10,7 +10,6 @@ public class ApplicationIdentityUpgrade implements InitializingBean {
     public ApplicationIdentityUpgrade(JdbcTemplate jdbc) { this.jdbc = jdbc; }
     public void afterPropertiesSet() {
         jdbc.execute("""
-            CREATE TABLE IF NOT EXISTS sys_account_deletion_event(sequence bigserial PRIMARY KEY,user_id varchar(128) NOT NULL,occurred_at timestamptz NOT NULL DEFAULT now());
             DELETE FROM sys_application WHERE id IN ('platform','workbench','governance');
             """);
     }

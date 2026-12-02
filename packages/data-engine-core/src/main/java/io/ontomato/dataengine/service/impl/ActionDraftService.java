@@ -189,15 +189,18 @@ public class ActionDraftService {
     action.setStatus(Action.STATUS_PENDING_REVIEW);
     action.setDomainId(owner.domainId());
     action.setCreatedBy(owner.userId());
+    function.setCreatedBy(owner.userId());
     action.setSubmissionCriteria(result.getJSONObject("submissionCriteria"));
     action.setTarget(result.getObject("target", io.ontomato.dataengine.bean.action.ActionTarget.class));
     actionDao.validateDefinition(action);
     boolean explanationMissing = false;
-    try {
-      actions.explainForDraft(action, lang);
-    } catch (Exception error) {
-      explanationMissing = true;
-      log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+    if (!actions.reuseExplanationForDraft(action)) {
+      try {
+        actions.explainForDraft(action, lang);
+      } catch (Exception error) {
+        explanationMissing = true;
+        log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+      }
     }
     if (!explanationMissing) {
       function.setCodeHash(codeHash);
@@ -310,6 +313,7 @@ public class ActionDraftService {
     action.setDomainId(owner.domainId());
     if (!FunctionPackage.isExplanationReady(function)) ActionServiceImpl.clearExplanation(action);
     action.setCreatedBy(owner.userId());
+    function.setCreatedBy(owner.userId());
     action.setCoauthorIds(null);
     action.setReviewedBy(null);
     action.setStatus(Action.STATUS_PENDING_REVIEW);

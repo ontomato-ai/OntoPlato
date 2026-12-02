@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,6 +12,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
+import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.ExecutedQueryTracker.ExecutedQuery;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
@@ -53,6 +55,9 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
   private final JSONRuleDao schemas;
   private final LangService languages;
   private final OntologyAgentModelSettings agentModels;
+
+  @Autowired(required = false)
+  private FunctionDao functionDao;
 
   @Autowired
   public FunctionCodeExplanationServiceImpl(OntologyGenerationService generations, AgentRuntimeClient runtime,
@@ -181,6 +186,58 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
   private static JSONObject payload(String operation, JSONArray segments, BusinessMeaning meaning, JSONObject graph) {
     return JSONObject.of("operation", operation, "codeSegments", segments, "businessMeaning", meaning,
         "sourceAnalysis", graph);
+  }
+
+  @Override
+  public ExplainedFunction findReusableExplanation(
+      String domainId, String operation, List<FunctionFile> files, JSONObject columnLabels) {
+    if (functionDao == null || domainId == null || domainId.isBlank()
+        || files == null || files.isEmpty()) {
+      return null;
+    }
+    if (!Function.OPERATION_READ.equals(operation) && !Function.OPERATION_WRITE.equals(operation)) {
+      return null;
+    }
+    String hash = FunctionPackage.hash(files);
+    Function candidate = functionDao.findReadyExplanationByCodeHash(
+        domainId, operation, hash, Function.EXPLANATION_VERSION);
+    if (candidate == null || !domainId.equals(candidate.getDomainId())
+        || !operation.equals(candidate.getOperation())
+        || !FunctionPackage.isExplanationReady(candidate)) {
+      return null;
+    }
+    JSONArray segments = candidate.getCodeSegments() == null
+        ? null
+        : JSON.parseArray(JSON.toJSONString(candidate.getCodeSegments(), JSONWriter.Feature.WriteMapNullValue));
+    if (segments != null) {
+      try {
+        segments = FunctionCodeExplanationValidator.verifiedSegments(files, segments);
+      } catch (IllegalArgumentException invalid) {
+        return null;
+      }
+    }
+    BusinessMeaning meaning = candidate.getBusinessMeaning() == null
+        ? null
+        : JSON.parseObject(
+            JSON.toJSONString(candidate.getBusinessMeaning(), JSONWriter.Feature.WriteMapNullValue),
+            BusinessMeaning.class);
+    JSONObject graph = null;
+    if (Function.OPERATION_READ.equals(operation)) {
+      if (candidate.getReturnDef() == null || candidate.getReturnDef().getSourceAnalysis() == null) {
+        return null;
+      }
+      graph = JSON.parseObject(JSON.toJSONString(
+          candidate.getReturnDef().getSourceAnalysis(), JSONWriter.Feature.WriteMapNullValue));
+      try {
+        FunctionPackage.validateSourcesExistInSchema(graph, context(domainId).classes());
+      } catch (RuntimeException invalid) {
+        return null;
+      }
+      if (columnLabels != null && !columnLabels.isEmpty()) {
+        FunctionPackage.applyLabels(graph, columnLabels);
+      }
+    }
+    return new ExplainedFunction(null, segments, meaning, graph, hash, Function.EXPLANATION_VERSION);
   }
 
   @Override

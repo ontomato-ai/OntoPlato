@@ -3,7 +3,7 @@
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
 #   scripts/registry.sh build <arch>    build the five final images for one architecture
-#   scripts/registry.sh license <arch>  add the OntoPlato LICENSE/NOTICE layer and labels
+#   scripts/registry.sh license <arch>  verify every image carries LICENSE/NOTICE and OCI labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
 #   scripts/registry.sh index <file>    combine both architectures into <version> and <build> tags
@@ -53,21 +53,32 @@ build() {
   done
 }
 
-# A one-line layer so every image carries this distribution's license and points GHCR at
-# this repository from its very first push.
+# Verify every built image carries this distribution's LICENSE/NOTICE and OCI labels
+# directly from its own cached Dockerfile layers (without stacking an uncached layer).
 license() {
-  local arch=$1 entry local_name context
-  context=$(mktemp -d)
-  trap 'rm -rf "$context"' RETURN
-  cp LICENSE NOTICE "$context/"
-  # Pin permissions and timestamps so unchanged LICENSE/NOTICE keep one layer digest across builds.
-  chmod 0644 "$context/LICENSE" "$context/NOTICE"
-  TZ=UTC touch -t 198001010000 "$context/LICENSE" "$context/NOTICE" "$context"
+  local arch=$1 entry local_name ref licenses_label source_label cid tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
   for entry in "${IMAGES[@]}"; do
     read -r _ local_name _ <<< "$entry"
-    printf 'FROM %s\nCOPY LICENSE NOTICE /licenses/\nLABEL org.opencontainers.image.licenses="%s" org.opencontainers.image.source="%s"\n' \
-      "$local_name:deploy-$arch" "$LICENSE_ID" "$SOURCE_URL" |
-      docker build --quiet --platform "linux/$arch" -t "$local_name:deploy-$arch" -f - "$context" > /dev/null
+    ref="$local_name:deploy-$arch"
+    licenses_label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$ref")
+    source_label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$ref")
+    if [ "$licenses_label" != "$LICENSE_ID" ] || [ "$source_label" != "$SOURCE_URL" ]; then
+      echo "$ref has unexpected OCI labels: licenses=$licenses_label source=$source_label" >&2
+      return 1
+    fi
+    rm -f "$tmp/LICENSE" "$tmp/NOTICE"
+    cid=$(docker create --platform "linux/$arch" "$ref")
+    if ! docker cp "$cid:/licenses/LICENSE" "$tmp/LICENSE" >/dev/null 2>&1 \
+      || ! docker cp "$cid:/licenses/NOTICE" "$tmp/NOTICE" >/dev/null 2>&1 \
+      || ! cmp -s LICENSE "$tmp/LICENSE" \
+      || ! cmp -s NOTICE "$tmp/NOTICE"; then
+      docker rm -f "$cid" >/dev/null 2>&1 || true
+      echo "$ref is missing matching /licenses/LICENSE or /licenses/NOTICE" >&2
+      return 1
+    fi
+    docker rm -f "$cid" >/dev/null 2>&1 || true
   done
 }
 
@@ -156,7 +167,7 @@ index() {
     sources=()
     for arch in "${ARCHES[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
     # The per-architecture images are Docker manifests, so the list cannot carry OCI
-    # annotations; source and licenses come from each image's labels (license layer).
+    # annotations; source and licenses come from each image's OCI labels.
     "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
   moving=()

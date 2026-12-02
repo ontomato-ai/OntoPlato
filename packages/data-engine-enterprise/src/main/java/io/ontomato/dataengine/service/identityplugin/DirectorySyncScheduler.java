@@ -8,7 +8,6 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Component;
 
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -31,10 +30,7 @@ public class DirectorySyncScheduler {
 
     @PostConstruct
     public void scheduleConfiguredPlugins() {
-        for (IdentityPluginConfig plugin : registry.enabled()) {
-            if (!plugin.allows(Capability.DIRECTORY)) {
-                continue;
-            }
+        for (IdentityPluginConfig plugin : registry.directoryPlugins()) {
             String cron = plugin.directoryPolicy().cron();
             if (cron == null || cron.isBlank() || "-".equals(cron.trim())) {
                 continue;

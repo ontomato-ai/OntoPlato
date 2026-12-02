@@ -15,7 +15,7 @@ import { planReferenceDashboard } from "../dashboard/reference-planning";
 import { createDashboard } from "../dashboard/store";
 import { validatePersonalDashboardMetrics } from "../dashboard/validation";
 import { exportMarkdown } from "./export";
-import { exportAssistantReportChartTheme } from "../chart-theme";
+import { dataAgentReportChartTheme } from "@ontomato/design-tokens";
 import { assistantService } from "./service";
 import type { AssistantOwner } from "./store";
 
@@ -30,7 +30,7 @@ async function readReport(sessionId: string, artifactId: string, owner: Assistan
 
 export async function downloadAssistantReport(sessionId: string, artifactId: string, owner: AssistantOwner, locale?: string) {
   const report = await readReport(sessionId, artifactId, owner);
-  const markdown = await exportMarkdown(sessionId, report.artifact.runId, report.markdown, owner, undefined, undefined, locale, exportAssistantReportChartTheme());
+  const markdown = await exportMarkdown(sessionId, report.artifact.runId, report.markdown, owner, undefined, undefined, locale, dataAgentReportChartTheme);
   const bytes = await exportMarkdownPdf({ title: report.title, markdown, locale, offline: true, renderInlineCharts: true });
   const extension = ".pdf";
   const basename = report.title.replace(/[/\\\p{Cc}\p{Cs}]/gu, "_").replace(/^[.\s]+/u, "").trimEnd()

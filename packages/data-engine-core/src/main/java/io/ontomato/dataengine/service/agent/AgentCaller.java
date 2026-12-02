@@ -6,12 +6,15 @@ import io.ontomato.dataengine.service.IdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.time.Instant;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /** Owns caller identity and expiry. Retrieval-specific context remains with the retrieval host. */
 @Service
 public class AgentCaller {
+  private static final Logger LOG = LoggerFactory.getLogger(AgentCaller.class);
   private final JdbcTemplate jdbc;
   private final ScheduleIdentity identities;
   private final IdentityService identity;
@@ -69,12 +72,17 @@ public class AgentCaller {
   public void requireQueryUser(io.ontomato.dataengine.core.bean.User user) {identity.requireQueryAccess(user.getId(),user.getDomainId());}
   public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return query(ref,domain,language,authority,requestedBy,root,null); }
   public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return generation(ref,domain,language,authority,requestedBy,root,null); }
-  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.QUERY); }
-  public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.GENERATION); }
+  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.QUERY,false); }
+  public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.GENERATION,false); }
   /** Retrieval admission handles the parent class ceiling and the executor's permissions together. */
   public OntologyAgentAccess.Context retrieval(JSONObject ref,String domain,String language,JSONObject authority,
       JSONObject requestedBy,JSONObject root,JSONObject executionActor) {
-    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL);
+    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL,false);
+  }
+  /** Listed target-list delegation skips retriever USE while keeping initiator/executor identity and data permissions. */
+  public OntologyAgentAccess.Context retrieval(JSONObject ref,String domain,String language,JSONObject authority,
+      JSONObject requestedBy,JSONObject root,JSONObject executionActor,boolean skipUseCheck) {
+    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL,skipUseCheck);
   }
 
   private enum Purpose { QUERY, GENERATION, RETRIEVAL }
@@ -84,13 +92,24 @@ public class AgentCaller {
     if(!actor.owner().domainId().equals(executionActor.getString("domainId"))) throw new AgentHttpException(403,"CROSS_DOMAIN","Execution user belongs to another domain");
     return executions.require(actor.owner().domainId(), AgentJson.text(executionActor,"userId"));
   }
-  private OntologyAgentAccess.Context execution(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor,Purpose purpose) {
+  private OntologyAgentAccess.Context execution(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor,Purpose purpose,boolean skipUseCheck) {
     var actor=restore(ref,domain);
     var executor=executionUser(actor,executionActor);
     boolean query = purpose != Purpose.GENERATION;
     if (purpose == Purpose.QUERY) requireQueryUser(executor);
-    if (purpose == Purpose.RETRIEVAL)
-      retrieverAccess.require(retrieverAccess.subject(new OntologyAgentStore.Owner(executor.getId(), domain)), Verb.USE);
+    if (purpose == Purpose.RETRIEVAL) {
+      if (skipUseCheck) {
+        var parentSession = requestedBy == null ? null : requestedBy.getJSONObject("session");
+        LOG.info("Delegated retrieval admitted via target-list grant: domain={}, initiator={}, executor={}, parentProvider={}, parentSession={}, parentRun={}, target={}",
+            domain, actor.owner().userId(), executor.getId(),
+            parentSession == null ? null : parentSession.getString("providerId"),
+            parentSession == null ? null : parentSession.getString("sessionId"),
+            requestedBy == null ? null : requestedBy.getString("runId"),
+            OntologyAgentStore.RETRIEVER);
+      } else {
+        retrieverAccess.require(retrieverAccess.subject(new OntologyAgentStore.Owner(executor.getId(), domain)), Verb.USE);
+      }
+    }
     var permission=identities.dataPermission(domain,executor.getId());
     var classes=authority.getList("classNames",String.class);
     if(purpose == Purpose.QUERY) classes=io.ontomato.dataengine.service.QueryAccessService.classScope(permission,classes);

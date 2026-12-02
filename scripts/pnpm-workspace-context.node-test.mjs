@@ -352,6 +352,10 @@ test("workspaceOwners derives transitive workspace dependencies and scopes insta
     dependencies: { "@ontomato/shared": "workspace:*" },
   });
   text(join(root, "packages/contracts/src/index.ts"), "export const contracts = 1;\n");
+  text(join(root, "packages/contracts/src/index.node-test.ts"), "export const t = 1;\n");
+  text(join(root, "packages/contracts/src/index.spec.ts"), "export const s = 1;\n");
+  text(join(root, "packages/contracts/gateway/test_helper.py"), "assert True\n");
+  text(join(root, "apps/praxis/test/server.test.ts"), "export const pt = 1;\n");
   json(join(root, "packages/shared/package.json"), { name: "@ontomato/shared" });
   text(join(root, "packages/shared/src/index.ts"), "export const shared = 1;\n");
   json(join(root, "apps/workbench/package.json"), { name: "@enterprise/workbench" });
@@ -369,6 +373,10 @@ test("workspaceOwners derives transitive workspace dependencies and scopes insta
   copyWorkspaceWithInstallMetadata(root, context, record, owners);
   assert.equal(existsSync(join(context, "workspace/apps/praxis/src/index.ts")), true);
   assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.ts")), true);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.node-test.ts")), false);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.spec.ts")), false);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/gateway/test_helper.py")), false);
+  assert.equal(existsSync(join(context, "workspace/apps/praxis/test/server.test.ts")), false);
   assert.equal(existsSync(join(context, "workspace/packages/shared/src/index.ts")), true);
   assert.equal(existsSync(join(context, "workspace/apps/workbench/package.json")), true);
   assert.equal(existsSync(join(context, "workspace/apps/workbench/src/index.ts")), false);

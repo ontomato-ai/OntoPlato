@@ -397,7 +397,7 @@ panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (
   }
   const preview = run.channel.authority.executionKind === "preview";
   if (preview && (!isLivePresentationEligibleRun({
-    host: "workbench", owner, runId: input.agentRun.runId, sessionId: run.sessionId, channel: run.channel,
+    host: "workbench", owner, sessionId: run.sessionId, channel: run.channel,
   }) || !hasActivePresentationForRun("workbench", owner, input.agentRun.runId))) {
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
   }

@@ -90,7 +90,7 @@ class MemberApiBatchTest {
 
     UserSvcImpl service() {
         return new UserSvcImpl(userDao, null, null, null, memberships, membershipDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
     }
 
     SysUser stored(String id) {
@@ -396,7 +396,7 @@ class MemberApiBatchTest {
                         .proxy(SysDomainDao.class),
                 userDao);
         UserSvcImpl racy = new UserSvcImpl(userDao, null, null, null, racyMemberships, racyMembers,
-                transactions, io.ontomato.dataengine.test.EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                transactions, io.ontomato.dataengine.test.EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
         List<ApiKeyBatchResult> racyFirst;
         List<ApiKeyBatchResult> racySecond;
         try (var pool = Executors.newFixedThreadPool(2)) {

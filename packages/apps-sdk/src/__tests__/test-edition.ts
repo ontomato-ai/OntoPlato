@@ -1,12 +1,12 @@
 import en from "element-plus/es/locale/lang/en";
 import type { SdkEdition } from "../edition";
-import { ossBrand } from "@ontomato/design-tokens/oss";
+import { ontomatoBrand } from "@ontomato/design-tokens";
 import { englishMessages } from "@ontomato/ontology-manager/i18n";
 import publicEn from "@ontomato/workbench-ui/locales/en";
 
 /** Minimal English SdkEdition fixture for package-level unit and build tests inside ontomato/. */
 export default {
-  brand: ossBrand,
+  brand: ontomatoBrand,
   language: {
     supported: ["en"],
     defaultLocale: "en",

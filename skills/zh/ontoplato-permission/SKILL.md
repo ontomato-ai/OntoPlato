@@ -19,7 +19,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 - [权限体系配置指南](references/permission-guide.md)：面向管理员的组织、岗位、授权与 API Key 配置手册；
 - [用户属性行权限操作手册](references/user-attribute-row-permissions.md)：动态参数行权限规则与排查。
 
-所有 HTTP 路径均经平台前端基础地址转发：`<envUrl>/api/data-query<接口路径>`。按需核对目标部署的返回契约：组织快照应含 `grantScopes` 且成员行含 `locked`（`0`/`1`，无主次之分），参数目录 `account` 项含 `reference`/`type`；外部认证与花名册同步统一通过部署登记的进程外身份插件（`backend_data/identity-plugins.yaml`）接入。
+所有 HTTP 路径均经平台前端基础地址转发：`<envUrl>/api/data-query<接口路径>`。按需核对目标部署的返回契约：组织快照应含 `grantScopes` 且成员行含 `locked`（`0`/`1`，无主次之分），参数目录 `account` 项含 `reference`/`type`；外部认证与花名册同步统一通过部署目录 JAR 身份插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）接入。
 
 ## 权限模型总览
 

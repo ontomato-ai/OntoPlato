@@ -115,7 +115,7 @@ public class QueryAccessService {
       this(user,permission,grant,credential,expiresAt,classNames,ExecutionTarget.LIVE);
     }
     public Access withTarget(ExecutionTarget value) {
-      return new Access(user,permission,grant,credential,expiresAt,!value.classNames().isEmpty()?value.classNames():classNames,value,
+      return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
           value.initiatorUserId()!=null?value.executionUserId():executionUserId,value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {

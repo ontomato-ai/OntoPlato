@@ -59,9 +59,7 @@ public class WriteFunctionOperationController {
     }
 
     private void checkClasses(String... names) {
-        List<String> scope = grant().getList("classNames", String.class);
-        if (scope != null && !scope.isEmpty()) for (String name : names)
-            if (!scope.contains(name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
+        QueryGrantService.requireWriteClasses(grant(), names);
     }
 	
 	@Autowired

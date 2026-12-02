@@ -159,7 +159,7 @@ export function displayQuestions(
             current.page.value?.instance === bound.pageInstance
             && current.pageInstanceId.value === bound.pageInstanceId;
           if (!sameSession || !samePage) {
-            const reason = "The page or conversation changed after confirmation was requested.";
+            const reason = "The page or conversation changed after confirmation was requested. Page content has changed; re-observe the current page before continuing.";
             await bound.confirmation.cancel({ code: "FORM_CONFIRMATION_STALE", message: reason }).catch(() => undefined);
             return base.answer(
               requestId,
@@ -169,12 +169,16 @@ export function displayQuestions(
           }
           const dispatched = await bound.confirmation.dispatch();
           const codePrefix = !dispatched.ok && dispatched.code ? `${dispatched.code}: ` : "";
+          const staleHint = !dispatched.ok && dispatched.reason === "stale"
+            && !/observe_display|re-observe|reobserve/i.test(dispatched.message)
+            ? " Page content has changed; re-observe the current page before continuing."
+            : "";
           const savedSuffix = !dispatched.ok && dispatched.savedFields?.length
             ? ` (savedFields: ${dispatched.savedFields.join(", ")})`
             : "";
           const note = dispatched.ok
             ? `[intent=${dispatched.intentId}: executed - ${dispatched.summary}]`
-            : `[intent=${dispatched.intentId}: ${dispatched.reason} - ${codePrefix}${dispatched.message}${savedSuffix}]`;
+            : `[intent=${dispatched.intentId}: ${dispatched.reason} - ${codePrefix}${dispatched.message}${staleHint}${savedSuffix}]`;
           return base.answer(requestId, `${answer} ${note}`, selectedOption);
         }
         await bound.confirmation
@@ -184,7 +188,7 @@ export function displayQuestions(
       }
       if (panelOperations?.cancelPendingQuestionIntent) {
         const reason = selectedOption === 1
-          ? { code: "FORM_CONFIRMATION_STALE", message: "The original page instance is no longer open (reloaded, closed, or in another tab)." }
+          ? { code: "FORM_CONFIRMATION_STALE", message: "The original page instance is no longer open (reloaded, closed, or in another tab). Page content has changed; re-observe the current page before continuing." }
           : { code: "USER_CANCELLED", message: "User declined confirmation." };
         const checked = await panelOperations
           .cancelPendingQuestionIntent(requestId, reason)

@@ -246,9 +246,6 @@ class OrganizationMembershipTest {
         assertEquals(Map.of(), memberships("emp1"));
         assertEquals(Set.of(), positions("emp1"));
         assertEquals(Map.of("east", "unlocked"), memberships("emp2"));
-
-        w.organization.deleteDomainData("A");
-        assertEquals(Map.of(), memberships("emp2"));
     }
 
     @Test

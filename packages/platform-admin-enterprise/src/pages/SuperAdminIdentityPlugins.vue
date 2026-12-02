@@ -91,13 +91,11 @@ function capabilityLabel(capability: string): string {
 function pluginStatusLabel(status: string): string {
   const keys: Record<string, string> = {
     READY: "superAdmin.identityPlugins.statusReady",
-    DEGRADED: "superAdmin.identityPlugins.statusDegraded",
-    UNREACHABLE: "superAdmin.identityPlugins.statusUnreachable",
-    MISCONFIGURED: "superAdmin.identityPlugins.statusMisconfigured",
     DISABLED: "superAdmin.identityPlugins.statusDisabled",
-    UNCHECKED: "superAdmin.identityPlugins.statusUnchecked",
-    UNAVAILABLE: "superAdmin.identityPlugins.statusUnavailable",
+    UNCONFIGURED: "superAdmin.identityPlugins.statusUnconfigured",
     INCOMPATIBLE: "superAdmin.identityPlugins.statusIncompatible",
+    FAILED: "superAdmin.identityPlugins.statusFailed",
+    MISSING: "superAdmin.identityPlugins.statusMissing",
   };
   return t(keys[status] ?? "superAdmin.identityPlugins.statusUnknown");
 }
@@ -116,14 +114,11 @@ function statusTagType(status: string): "success" | "warning" | "danger" | "info
     case "READY":
     case "SUCCESS":
       return "success";
-    case "DEGRADED":
-    case "UNREACHABLE":
-    case "UNAVAILABLE":
     case "PARTIAL":
       return "warning";
-    case "MISCONFIGURED":
     case "INCOMPATIBLE":
     case "FAILED":
+    case "MISSING":
       return "danger";
     default:
       return "info";
@@ -179,20 +174,6 @@ async function loadPlugins(): Promise<void> {
     ElMessage.error(error.message || t("admin.requestFailed"));
   } finally {
     loading.value = false;
-  }
-}
-
-async function refreshManifest(row: IdentityPluginAdminView): Promise<void> {
-  pendingAction.value = actionKey(row, "refresh");
-  try {
-    const res = await adminApi.refreshIdentityPlugin(row.id);
-    const index = plugins.value.findIndex((plugin) => plugin.id === row.id);
-    if (index >= 0 && res.data) plugins.value.splice(index, 1, res.data);
-    ElMessage.success(t("superAdmin.identityPlugins.refreshDone"));
-  } catch (error: any) {
-    ElMessage.error(error.message || t("admin.requestFailed"));
-  } finally {
-    pendingAction.value = "";
   }
 }
 
@@ -300,9 +281,15 @@ onMounted(loadPlugins);
         <template #default="{ row }">
           <div class="policy-summary">
             <span>{{ t("superAdmin.identityPlugins.version", { version: row.pluginVersion || "—" }) }}</span>
-            <span>{{ t("superAdmin.identityPlugins.targetDomains", { count: row.directoryPolicy.targetDomainIds.length }) }}</span>
-            <span>{{ t("superAdmin.identityPlugins.cron", { cron: row.directoryPolicy.cron || t("superAdmin.identityPlugins.noSchedule") }) }}</span>
-            <span>{{ row.authPolicy.autoProvision ? t("superAdmin.identityPlugins.autoProvisionOn") : t("superAdmin.identityPlugins.autoProvisionOff") }}</span>
+            <span>{{ t("superAdmin.identityPlugins.pluginDir", { path: row.pluginDir }) }}</span>
+            <span>{{ t("superAdmin.identityPlugins.jarName", { name: row.jarName || "—" }) }}</span>
+            <span>{{ t("superAdmin.identityPlugins.declaredApiVersion", { version: row.declaredApiVersion || "—" }) }}</span>
+            <span>{{ t("superAdmin.identityPlugins.expectedApiVersion", { version: row.expectedApiVersion }) }}</span>
+            <template v-if="row.directoryPolicy">
+              <span>{{ t("superAdmin.identityPlugins.targetDomains", { count: row.directoryPolicy.targetDomainIds.length }) }}</span>
+              <span>{{ t("superAdmin.identityPlugins.cron", { cron: row.directoryPolicy.cron || t("superAdmin.identityPlugins.noSchedule") }) }}</span>
+            </template>
+            <span v-if="row.authPolicy">{{ row.authPolicy.autoProvision ? t("superAdmin.identityPlugins.autoProvisionOn") : t("superAdmin.identityPlugins.autoProvisionOff") }}</span>
           </div>
         </template>
       </el-table-column>
@@ -319,15 +306,6 @@ onMounted(loadPlugins);
 
       <el-table-column :label="t('common.operation')" width="310" fixed="right">
         <template #default="{ row }">
-          <el-button
-            link
-            type="primary"
-            :loading="isPending(row, 'refresh')"
-            :disabled="actionInProgress && !isPending(row, 'refresh')"
-            @click="refreshManifest(row)"
-          >
-            {{ t("superAdmin.identityPlugins.refreshManifest") }}
-          </el-button>
           <template v-if="hasDirectoryCapability(row)">
             <el-button
               link

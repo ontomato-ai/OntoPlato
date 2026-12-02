@@ -197,6 +197,4 @@ public interface OrganizationSvc {
     List<SharedScopeCoverage> getSharedGrantCoverages(List<OrganizationShareView> shares, String domainId);
 
     void deleteUserRelations(Set<String> userIds, String domainId);
-
-    void deleteDomainData(String domainId);
 }

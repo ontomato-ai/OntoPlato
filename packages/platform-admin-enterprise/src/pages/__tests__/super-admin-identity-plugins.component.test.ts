@@ -14,7 +14,6 @@ const t = i18n.global.t;
 
 const adminApi = {
   listIdentityPlugins: vi.fn(),
-  refreshIdentityPlugin: vi.fn(),
   previewIdentityPluginDirectory: vi.fn(),
   syncIdentityPluginDirectory: vi.fn(),
   listIdentityPluginDirectoryRuns: vi.fn(),
@@ -44,7 +43,10 @@ const plugin: IdentityPluginAdminView = {
   effectiveCapabilities: ["redirect", "directory"],
   pluginVersion: "1.2.0",
   displayName: { en: "Campus CAS", "zh-CN": "校园统一认证" },
-  checkedAt: null,
+  pluginDir: "campus-cas",
+  jarName: "campus-cas-1.2.0.jar",
+  declaredApiVersion: "1",
+  expectedApiVersion: 1,
   lastError: null,
   authPolicy: {
     autoProvision: true,
@@ -110,7 +112,6 @@ const actionButton = (wrapper: ReturnType<typeof mount>, key: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   adminApi.listIdentityPlugins.mockResolvedValue({ success: true, data: [plugin] });
-  adminApi.refreshIdentityPlugin.mockResolvedValue({ success: true, data: { ...plugin, status: "UNAVAILABLE", lastError: "upstream timeout" } });
   adminApi.previewIdentityPluginDirectory.mockResolvedValue({ success: true, data: report });
   adminApi.syncIdentityPluginDirectory.mockResolvedValue({ success: true, data: { ...report, mode: "SYNC" } });
   adminApi.listIdentityPluginDirectoryRuns.mockResolvedValue({ success: true, data: [run] });
@@ -132,6 +133,10 @@ describe("super admin identity plugins", () => {
     expect(text).toContain(t("superAdmin.identityPlugins.capabilityRedirect"));
     expect(text).toContain(t("superAdmin.identityPlugins.capabilityDirectory"));
     expect(text).toContain("Version 1.2.0");
+    expect(text).toContain("Plugin directory campus-cas");
+    expect(text).toContain("JAR campus-cas-1.2.0.jar");
+    expect(text).toContain("Declared API version 1");
+    expect(text).toContain("Expected API version 1");
     expect(text).toContain("2 target domains");
     expect(text).toContain("Schedule 0 2 * * *");
     expect(text).toContain("Auto-provisioning on");
@@ -141,8 +146,8 @@ describe("super admin identity plugins", () => {
     expect(text).not.toContain("sharedSecret");
   });
 
-  it("localizes every known plugin health status and falls back safely in Chinese and English", async () => {
-    const statuses = ["READY", "DEGRADED", "UNREACHABLE", "MISCONFIGURED", "DISABLED", "UNCHECKED", "UNAVAILABLE", "INCOMPATIBLE", "FUTURE"];
+  it("localizes every known plugin load status and falls back safely in Chinese and English", async () => {
+    const statuses = ["READY", "DISABLED", "UNCONFIGURED", "INCOMPATIBLE", "FAILED", "MISSING", "FUTURE"];
     adminApi.listIdentityPlugins.mockResolvedValue({
       success: true,
       data: statuses.map((status, index) => ({
@@ -156,8 +161,8 @@ describe("super admin identity plugins", () => {
     });
 
     const expectations = [
-      ["zh-CN", ["就绪", "降级", "不可达", "配置错误", "已停用", "未检查", "不可用", "不兼容", "未知状态"]],
-      ["en", ["Ready", "Degraded", "Unreachable", "Misconfigured", "Disabled", "Unchecked", "Unavailable", "Incompatible", "Unknown status"]],
+      ["zh-CN", ["就绪", "已停用", "未登记", "不兼容", "失败", "缺失", "未知状态"]],
+      ["en", ["Ready", "Disabled", "Unregistered", "Incompatible", "Failed", "Missing", "Unknown status"]],
     ] as const;
     for (const [locale, expected] of expectations) {
       const wrapper = await mountPage({ i18n: enterpriseI18n(locale) });
@@ -177,19 +182,52 @@ describe("super admin identity plugins", () => {
     });
     const wrapper = await mountPage();
     const buttons = wrapper.findAll("button");
-    expect(buttons.filter((button) => button.text() === t("superAdmin.identityPlugins.refreshManifest"))).toHaveLength(2);
     expect(buttons.filter((button) => button.text() === t("superAdmin.identityPlugins.previewSync"))).toHaveLength(1);
     expect(buttons.filter((button) => button.text() === t("superAdmin.identityPlugins.syncNow"))).toHaveLength(1);
     expect(buttons.filter((button) => button.text() === t("superAdmin.identityPlugins.syncHistory"))).toHaveLength(1);
+    expect(wrapper.text()).not.toContain("Refresh Manifest");
   });
 
-  it("refreshes a plugin manifest in place", async () => {
+  it("shows the plugin load reason with the load status", async () => {
+    adminApi.listIdentityPlugins.mockResolvedValue({
+      success: true,
+      data: [{
+        ...plugin,
+        status: "FAILED",
+        effectiveCapabilities: [],
+        lastError: "entry class failed to initialize",
+        latestRun: null,
+      }],
+    });
+
     const wrapper = await mountPage();
-    await actionButton(wrapper, "superAdmin.identityPlugins.refreshManifest").trigger("click");
-    await flushPromises();
-    expect(adminApi.refreshIdentityPlugin).toHaveBeenCalledWith("campus-cas");
-    expect(wrapper.text()).toContain("Unavailable");
-    expect(wrapper.text()).toContain("upstream timeout");
+    expect(wrapper.text()).toContain("Failed");
+    expect(wrapper.text()).toContain("entry class failed to initialize");
+  });
+
+  it("shows an unregistered plugin directory without platform policies", async () => {
+    adminApi.listIdentityPlugins.mockResolvedValue({
+      success: true,
+      data: [{
+        ...plugin,
+        status: "UNCONFIGURED",
+        allowedCapabilities: [],
+        effectiveCapabilities: [],
+        pluginVersion: null,
+        authPolicy: null,
+        directoryPolicy: null,
+        latestRun: null,
+      }],
+    });
+
+    const wrapper = await mountPage();
+    const text = wrapper.text();
+    expect(text).toContain("Unregistered");
+    expect(text).toContain("Plugin directory campus-cas");
+    expect(text).toContain("JAR campus-cas-1.2.0.jar");
+    expect(text).not.toContain("target domains");
+    expect(text).not.toContain("Auto-provisioning");
+    expect(wrapper.findAll("button").some((button) => button.text() === t("superAdmin.identityPlugins.previewSync"))).toBe(false);
   });
 
   it("previews directory sync and shows summary, per-domain metrics, non-blocking role hints, warnings and skipped items", async () => {

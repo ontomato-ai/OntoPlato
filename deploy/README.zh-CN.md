@@ -9,7 +9,7 @@
 - `docker-compose.yml`：主编排文件（`postgres`、`data-engine`、`agent-runtime`、`workbench`、`gateway`，以及可选的 `praxis` profile）
 - `docker-compose.registry.yml`：镜像仓库覆写编排文件（用于显式指定从镜像仓库拉取各应用镜像）
 - `docker-compose.autoupdate.yml`：可选自动更新编排（Watchtower）
-- `docker-compose.plugins.example.yml` 与 `identity-plugins.example.yaml`：统一认证插件挂载示例
+- `identity-plugins.example.yaml`：身份插件登记清单示例（配合 `backend_data/identity-plugins/<插件ID>/` 使用）
 - `.env.example`：环境变量配置模板（项目名、数据库角色与库名均只在此处配置）
 - `initdb.sh`：PostgreSQL 首次初始化脚本，用于按 `.env` 中的 `DATA_ENGINE_DB` 创建数据引擎库（默认 `ontoplato_engine`）
 - `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥（含 `data-engine` 与 `praxis` 共用的 `ONTOMATO_CASE_SIGNING_KEY`）并执行 `agent-runtime` 沙箱预检的脚本
@@ -64,6 +64,16 @@ docker compose restart data-engine
 
 目录结构、SPI 发现与接口版本约定见[数据适配器插件](../docs/zh/capabilities/data-adapter-plugins.md) / [Data adapter plugins](../docs/en/capabilities/data-adapter-plugins.md)。
 
+## 可选外部身份插件
+
+如需接入外部账密认证（如 LDAP）、跳转单点登录或目录同步，将身份插件子目录（含插件 JAR 与私有依赖 JAR）放入 `deploy/backend_data/identity-plugins/<插件ID>/`（容器内 `/deploy/identity-plugins/<插件ID>/`），在 `deploy/backend_data/identity-plugins.yaml` 中登记并在 `.env` 中配置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` 及相关凭据变量。修改 `.env` 后重建数据引擎容器使其生效：
+
+```bash
+docker compose up -d --force-recreate data-engine
+```
+
+安装说明、回调来源规则与 Java SPI 开发手册见[身份插件开发与安装](../docs/zh/identity-plugins/development-and-install.md) / [Identity plugin development and installation](../docs/en/identity-plugins/development-and-install.md)；官方标准 LDAP 插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
+
 ## 同发布线更新
 
 更新前先备份数据库与包含原盐的 `.env`，同时更新编排文件、`initdb.sh` 与 `.env` 中的 `ONTOMATO_VERSION`，然后执行：
@@ -81,4 +91,4 @@ docker compose up -d --wait
 - 安装与首次初始化：[安装部署](../docs/zh/deployment/install.md) / [Install](../docs/en/deployment/install.md)
 - 环境变量与密钥保管：[配置参考](../docs/zh/deployment/configuration.md) / [Configuration](../docs/en/deployment/configuration.md)
 - 日常运维与更新：[日常运维](../docs/zh/deployment/operations.md) / [Operations](../docs/en/deployment/operations.md)
-- 统一认证插件契约：[统一认证插件契约](../docs/zh/identity-plugins/contract-v1.md) / [Identity plugin contract v1](../docs/en/identity-plugins/contract-v1.md)（平台支持通过 HTTP 契约接入外部身份插件；官方身份插件目前不随开源版提供）
+- 身份插件开发与安装：[身份插件开发与安装](../docs/zh/identity-plugins/development-and-install.md) / [Identity plugin development and installation](../docs/en/identity-plugins/development-and-install.md)（部署目录 Java SPI JAR 形态；官方标准 LDAP 插件见 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)）

@@ -9,7 +9,7 @@ This directory contains the Docker Compose definitions, environment template, Po
 - `docker-compose.yml`: main Compose stack (`postgres`, `data-engine`, `agent-runtime`, `workbench`, `gateway`, and optional `praxis` profile)
 - `docker-compose.registry.yml`: registry overlay for pulling application images explicitly from a container registry
 - `docker-compose.autoupdate.yml`: optional automatic-update overlay (Watchtower)
-- `docker-compose.plugins.example.yml` and `identity-plugins.example.yaml`: external identity plugin examples
+- `identity-plugins.example.yaml`: external identity plugin registry template (used with `backend_data/identity-plugins/<plugin-id>/`)
 - `.env.example`: environment variable reference template (also the single place to configure deployment project and database names)
 - `initdb.sh`: first-run PostgreSQL initialization script that creates `DATA_ENGINE_DB` (default `ontoplato_engine`)
 - `prepare-env.py` and `runtime_policy.py`: scripts that generate internal runtime secrets in `.env` (including `ONTOMATO_CASE_SIGNING_KEY` shared by `data-engine` and `praxis`) and run the `agent-runtime` sandbox preflight
@@ -64,6 +64,16 @@ docker compose restart data-engine
 
 See [Data adapter plugins](../docs/en/capabilities/data-adapter-plugins.md) for directory layout, classloader isolation, and API version rules.
 
+## Optional External Identity Plugins
+
+To integrate external password authentication (such as LDAP), redirect single sign-on, or directory synchronization, place each plugin subdirectory (containing the plugin JAR and any private dependency JARs) under `deploy/backend_data/identity-plugins/<plugin-id>/` (mounted at `/deploy/identity-plugins/<plugin-id>/` inside `data-engine`), register it in `deploy/backend_data/identity-plugins.yaml`, and configure `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` plus any referenced credential variables in `.env`. Recreate `data-engine` after changing `.env`:
+
+```bash
+docker compose up -d --force-recreate data-engine
+```
+
+See [Identity plugin development and installation](../docs/en/identity-plugins/development-and-install.md) for installation, callback origin rules, and the Java SPI developer guide; the official standard LDAP plugin is hosted in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins).
+
 ## Updating Within the Same Release Line
 
 Back up PostgreSQL and your `.env` (which contains the authentication salt) first, update the Compose files and `initdb.sh` together with `ONTOMATO_VERSION` in `.env`, then run:
@@ -81,4 +91,4 @@ If you are updating an existing deployment whose PostgreSQL volume was initializ
 - Installation and first-time setup: [Install](../docs/en/deployment/install.md)
 - Environment variables and secret custody: [Configuration](../docs/en/deployment/configuration.md)
 - Operations, backups, and upgrades: [Operations](../docs/en/deployment/operations.md)
-- External identity plugin contract: [Identity plugin contract v1](../docs/en/identity-plugins/contract-v1.md) (official identity plugins are not bundled with the open-source distribution at this time)
+- External identity plugin development and installation: [Identity plugin development and installation](../docs/en/identity-plugins/development-and-install.md) (deployment-directory Java SPI JARs; official standard LDAP plugin at [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins))

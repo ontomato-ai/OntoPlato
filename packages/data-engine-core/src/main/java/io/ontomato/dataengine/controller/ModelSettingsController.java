@@ -251,6 +251,13 @@ public class ModelSettingsController {
             "applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
   }
 
+  @Bean
+  WorkbenchPanelRead agentDefinitionDelegationCandidates(ApplicationCatalog applications) {
+    return new WorkbenchPanelRead("platform:AgentDefinition", "delegationCandidates", (subject, parameters) ->
+        JSONObject.of("retriever", retrieverAccess.decide(subject, Verb.USE).allowed() ? readVisibleRetriever(subject) : null,
+            "applicationNames", applications.catalogueApplicationNames(subject, LocaleContextHolder.getLocale())));
+  }
+
   private JSONObject readVisibleRetriever(SubjectContext subject) {
     var model = agents.read(subject.identity().domainId(), OntologyAgentStore.RETRIEVER);
     model.put("editable", retrieverAccess.decide(subject, Verb.EDIT).allowed());

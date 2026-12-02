@@ -1092,6 +1092,14 @@
     "value": "أنشئ شرحًا للشفرة الحالية للإجراء قبل النشر."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "جارٍ إنشاء شرح الكود في الخلفية…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "فشل إنشاء شرح الكود"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "شغّل تجربة ناجحة لهذا الإجراء في البيئة المعزولة قبل النشر."
   },
@@ -1754,6 +1762,10 @@
   {
     "key": "OntologyAgent.action.description",
     "value": "صِف في المحادثة إجراءً يغيّر البيانات، وسيعدّه الوكيل ويختبره"
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "لا يملك الحساب الحالي صلاحية استخدام {agent}. يرجى التواصل مع المسؤول."
   },
   {
     "key": "KnowledgeGovernance.source.currentMessage",

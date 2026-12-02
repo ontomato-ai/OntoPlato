@@ -25,7 +25,7 @@ vi.mock("../../../infrastructure/postgres", () => ({
 }));
 vi.mock("../model-settings", () => ({ readDiagnosisModel: mocks.readModel }));
 vi.mock("../../assistant/store", () => ({
-  assistantStore: { opsDiagnosis: vi.fn(async () => ({ id: DIAGNOSIS_AGENT_ID })) },
+  assistantStore: { opsDiagnosis: vi.fn(async () => ({ id: DIAGNOSIS_AGENT_ID, enabled: true })) },
 }));
 vi.mock("../../../core/skills/registry/manager", () => ({
   skillRegistryManager: { publicSkills: mocks.publicSkills },

@@ -1,48 +1,21 @@
-# Example identity authentication and directory sync plugin registry manifest for OntoPlato.
-# Copy to ./backend_data/identity-plugins.yaml (mounted at /deploy/identity-plugins.yaml inside data-engine).
-# Use ${ENV_VAR} placeholders to reference secrets from .env instead of storing plaintext credentials here.
-
-contractVersion: v1
-
+# Copy to backend_data/identity-plugins.yaml and set ONTOMATO_IDENTITY_PLUGINS_CONFIG.
+# Install the provider and its private dependencies in backend_data/identity-plugins/<id>/.
+# Remove unused entries. The data engine resolves environment references from the site's .env.
 plugins:
-  # Example 1: External password authentication plugin (at most one active password plugin in contract v1;
-  # attach the container to ontoplato-network via docker-compose.plugins.yml).
-  - id: custom-password
-    enabled: false
-    baseUrl: http://my-password-plugin:8090
-    sharedSecret: "${PASSWORD_PLUGIN_SHARED_SECRET}"
+  - id: standard-ldap
+    enabled: true
     order: 10
-    allowedCapabilities:
-      - password
-    timeoutsMs:
-      manifest: 3000
-      password: 5000
-      directory: 60000
+    allowedCapabilities: [password]
     authPolicy:
       autoProvision: false
       provisionDomainIds: []
       provisionRoleNames: []
       allowedDomains: []
-
-  # Example 2: External SSO redirect and directory sync plugin container
-  # (attach to ontoplato-network via docker-compose.plugins.yml).
-  - id: campus-cas
-    enabled: false
-    baseUrl: http://identity-plugin-cas:8091
-    sharedSecret: "${CAS_PLUGIN_SHARED_SECRET}"
-    order: 20
-    allowedCapabilities:
-      - redirect
-      - directory
     timeoutsMs:
-      manifest: 3000
+      create: 5000
       password: 5000
-      directory: 60000
-    authPolicy:
-      autoProvision: false
-      allowedDomains: []
-    directoryPolicy:
-      cron: "-"
-      targetDomainIds: []
-      allowGlobalAccountDelete: false
-      allowDomainMembershipRevoke: false
+    settings:
+      url: ldaps://directory.example.com
+      searchBase: dc=example,dc=com
+      bindDn: uid=reader,ou=service,dc=example,dc=com
+      bindPassword: "${LDAP_BIND_PASSWORD}"

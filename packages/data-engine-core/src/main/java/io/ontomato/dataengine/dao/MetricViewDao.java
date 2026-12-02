@@ -464,6 +464,14 @@ public class MetricViewDao extends BaseDao {
         return new HashSet<>(jdbcTemplate.queryForList("SELECT function_id FROM metric_view", String.class));
     }
 
+    /** Returns true when any metric_view row (including unconverted legacy rows) still references the given function. */
+    public boolean referencesFunction(String functionId) {
+        if (functionId == null || functionId.isBlank()) return false;
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM " + TABLE_NAME + " WHERE function_id = ?)",
+                Boolean.class, functionId));
+    }
+
     public boolean exists(String id) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM metric_view WHERE id=?", Integer.class, id) > 0;
     }

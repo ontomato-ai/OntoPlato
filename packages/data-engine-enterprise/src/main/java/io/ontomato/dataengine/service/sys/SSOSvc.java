@@ -6,7 +6,7 @@ import java.util.Set;
 import org.springframework.http.ResponseEntity;
 
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.VerifiedExternalIdentity;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc.DomainOption;
 
 import jakarta.servlet.http.HttpServletRequest;

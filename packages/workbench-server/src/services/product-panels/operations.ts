@@ -597,7 +597,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     }
     const { run, channel, root } = await requireActivePageRun(owner, input.agentRun);
     const runPreview = channel.authority.executionKind === "preview";
-    if (runPreview && !isLivePresentationEligibleRun({ host: "workbench", owner, runId: run.id, sessionId: run.sessionId, channel }))
+    if (runPreview && !isLivePresentationEligibleRun({ host: "workbench", owner, sessionId: run.sessionId, channel }))
       throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
     // The operation is the preview's when either the run it is for or the trusted request preparing it is one: whoever
     // confirms it later, the write it executes reaches its entry as the preview.

@@ -19,7 +19,7 @@ This package ships complete HTTP contracts in local references (no standalone CL
 - [Permission Architecture Configuration Guide](references/permission-guide.md): administrator guide for organizations, positions, grants, and batch API Keys;
 - [User Attribute Row Permission Operations Manual](references/user-attribute-row-permissions.md): dynamic parameter row conditions and troubleshooting.
 
-All HTTP paths route through the platform frontend base URL: `<envUrl>/api/data-query<path>`. Verify task-relevant response contracts against the target deployment: organization snapshots include `grantScopes` and member rows include `locked` (`0`/`1`, no primary/secondary distinction), and parameter-catalog `account` entries carry `reference`/`type`. External authentication and directory synchronization integrate uniformly through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`.
+All HTTP paths route through the platform frontend base URL: `<envUrl>/api/data-query<path>`. Verify task-relevant response contracts against the target deployment: organization snapshots include `grantScopes` and member rows include `locked` (`0`/`1`, no primary/secondary distinction), and parameter-catalog `account` entries carry `reference`/`type`. External authentication and directory synchronization integrate uniformly through JAR identity plugins installed in `backend_data/identity-plugins/<id>/` and registered in `backend_data/identity-plugins.yaml`.
 
 ## Permission model overview
 

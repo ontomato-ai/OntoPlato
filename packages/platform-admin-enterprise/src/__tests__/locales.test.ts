@@ -35,6 +35,25 @@ describe("enterprise platform locales", () => {
     }
   });
 
+  it("holds every identity plugin load label in every locale", () => {
+    const keys = [
+      "superAdmin.identityPlugins.statusReady",
+      "superAdmin.identityPlugins.statusDisabled",
+      "superAdmin.identityPlugins.statusUnconfigured",
+      "superAdmin.identityPlugins.statusIncompatible",
+      "superAdmin.identityPlugins.statusFailed",
+      "superAdmin.identityPlugins.statusMissing",
+      "superAdmin.identityPlugins.pluginDir",
+      "superAdmin.identityPlugins.jarName",
+      "superAdmin.identityPlugins.declaredApiVersion",
+      "superAdmin.identityPlugins.expectedApiVersion",
+    ];
+    for (const [locale, { messages }] of Object.entries(enterpriseLocales)) {
+      const translated = leaves(messages);
+      expect(keys.filter((key) => !translated.has(key)), `${locale}: missing identity plugin statuses`).toEqual([]);
+    }
+  });
+
   it("carry each public key in the locale's own words, not in English", () => {
     // Values that read the same in every language: product and protocol names, punctuation, and each language's own
     // name in the language switcher (`lang.<code>`, written so a reader finds their language whatever the interface).

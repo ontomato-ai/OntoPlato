@@ -1,32 +1,28 @@
 package io.ontomato.dataengine.service.identityplugin;
 
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-
-/**
- * 单个已登记身份插件的不可变运行期配置（刻意屏蔽 sharedSecret 的 toString 输出）。
- */
+/** Parsed deployment settings. Plugin-owned values are kept out of diagnostics. */
 public final class IdentityPluginConfig {
+    public static final String ID_PATTERN = "[a-z0-9][a-z0-9-]{1,62}";
+    private static final Pattern ID = Pattern.compile(ID_PATTERN);
 
-    public static final int DEFAULT_MANIFEST_TIMEOUT_MS = 3000;
-    public static final int DEFAULT_PASSWORD_TIMEOUT_MS = 5000;
-    public static final int DEFAULT_DIRECTORY_TIMEOUT_MS = 60_000;
-    public static final int MIN_SECRET_BYTES = 32;
+    public enum Capability {
+        PASSWORD, REDIRECT, DIRECTORY;
 
-    public record Timeouts(int manifestMs, int passwordMs, int directoryMs) {
-        public static Timeouts defaults() {
-            return new Timeouts(DEFAULT_MANIFEST_TIMEOUT_MS, DEFAULT_PASSWORD_TIMEOUT_MS, DEFAULT_DIRECTORY_TIMEOUT_MS);
-        }
+        public String wireName() { return name().toLowerCase(Locale.ROOT); }
+    }
+
+    public record Timeouts(int createMs, int passwordMs, int beginLoginMs, int completeLoginMs, int directoryMs) {
+        public static Timeouts defaults() { return new Timeouts(5000, 5000, 5000, 10_000, 60_000); }
 
         public Timeouts {
-            if (manifestMs <= 0 || passwordMs <= 0 || directoryMs <= 0) {
+            if (createMs <= 0 || passwordMs <= 0 || beginLoginMs <= 0 || completeLoginMs <= 0 || directoryMs <= 0) {
                 throw new IllegalArgumentException("Plugin timeouts must be positive");
             }
         }
@@ -67,98 +63,40 @@ public final class IdentityPluginConfig {
 
     private final String id;
     private final boolean enabled;
-    private final String baseUrl;
-    private final String sharedSecret;
     private final int order;
     private final Set<Capability> allowedCapabilities;
     private final Timeouts timeouts;
     private final AuthPolicy authPolicy;
     private final DirectoryPolicy directoryPolicy;
+    private final Map<String, Object> settings;
 
-    public IdentityPluginConfig(
-            String id,
-            boolean enabled,
-            String baseUrl,
-            String sharedSecret,
-            int order,
-            Set<Capability> allowedCapabilities,
-            Timeouts timeouts,
-            AuthPolicy authPolicy,
-            DirectoryPolicy directoryPolicy) {
-        if (id == null || !IdentityPluginContract.PLUGIN_ID_PATTERN.matcher(id).matches()) {
+    public IdentityPluginConfig(String id, boolean enabled, int order, Set<Capability> allowedCapabilities,
+            Timeouts timeouts, AuthPolicy authPolicy, DirectoryPolicy directoryPolicy, Map<String, Object> settings) {
+        if (id == null || !ID.matcher(id).matches()) {
             throw new IllegalStateException("Invalid identity plugin id: " + id);
+        }
+        if (enabled && allowedCapabilities.isEmpty()) {
+            throw new IllegalStateException("Enabled identity plugin [" + id + "] must declare allowedCapabilities");
         }
         this.id = id;
         this.enabled = enabled;
-        this.baseUrl = validateBaseUrl(id, baseUrl);
-        this.sharedSecret = validateSecret(id, enabled, sharedSecret);
         this.order = order;
-        this.allowedCapabilities = allowedCapabilities == null
-                ? Set.of()
-                : Collections.unmodifiableSet(new LinkedHashSet<>(allowedCapabilities));
-        if (enabled && this.allowedCapabilities.isEmpty()) {
-            throw new IllegalStateException("Enabled identity plugin [" + id + "] must declare at least one allowedCapability");
-        }
-        this.timeouts = timeouts == null ? Timeouts.defaults() : timeouts;
-        this.authPolicy = authPolicy == null ? AuthPolicy.defaults() : authPolicy;
-        this.directoryPolicy = directoryPolicy == null ? DirectoryPolicy.defaults() : directoryPolicy;
+        this.allowedCapabilities = Set.copyOf(allowedCapabilities);
+        this.timeouts = timeouts;
+        this.authPolicy = authPolicy;
+        this.directoryPolicy = directoryPolicy;
+        this.settings = Collections.unmodifiableMap(settings);
     }
 
     public String id() { return id; }
     public boolean enabled() { return enabled; }
-    public String baseUrl() { return baseUrl; }
-    public String sharedSecret() { return sharedSecret; }
     public int order() { return order; }
     public Set<Capability> allowedCapabilities() { return allowedCapabilities; }
     public boolean allows(Capability capability) { return enabled && allowedCapabilities.contains(capability); }
     public Timeouts timeouts() { return timeouts; }
     public AuthPolicy authPolicy() { return authPolicy; }
     public DirectoryPolicy directoryPolicy() { return directoryPolicy; }
-
-    @Override
-    public String toString() {
-        return "IdentityPluginConfig{id='" + id + "', enabled=" + enabled
-                + ", baseUrl='" + baseUrl + "', order=" + order
-                + ", allowedCapabilities=" + allowedCapabilities + "}";
-    }
-
-    private static String validateBaseUrl(String id, String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalStateException("Identity plugin [" + id + "] baseUrl is required");
-        }
-        URI uri;
-        try {
-            uri = URI.create(raw.trim());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Identity plugin [" + id + "] baseUrl is invalid: " + raw, e);
-        }
-        String scheme = uri.getScheme();
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-            throw new IllegalStateException("Identity plugin [" + id + "] baseUrl must use http or https");
-        }
-        if (uri.getHost() == null || uri.getHost().isBlank()) {
-            throw new IllegalStateException("Identity plugin [" + id + "] baseUrl must include host");
-        }
-        if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
-            throw new IllegalStateException("Identity plugin [" + id + "] baseUrl must not include userinfo, query or fragment");
-        }
-        String normalized = raw.trim();
-        while (normalized.endsWith("/")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-        return normalized;
-    }
-
-    private static String validateSecret(String id, boolean enabled, String secret) {
-        if (!enabled) {
-            return secret == null ? "" : secret;
-        }
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException("Identity plugin [" + id + "] sharedSecret must be at least "
-                    + MIN_SECRET_BYTES + " bytes");
-        }
-        return secret;
-    }
+    public Map<String, Object> settings() { return settings; }
 
     private static Set<String> immutableSet(Set<String> input) {
         if (input == null || input.isEmpty()) {
@@ -171,28 +109,5 @@ public final class IdentityPluginConfig {
             }
         }
         return Collections.unmodifiableSet(cleaned);
-    }
-
-    static Set<String> toStringSet(List<String> input) {
-        if (input == null || input.isEmpty()) {
-            return Set.of();
-        }
-        LinkedHashSet<String> cleaned = new LinkedHashSet<>();
-        for (String v : input) {
-            if (v != null && !v.isBlank()) {
-                cleaned.add(v.trim());
-            }
-        }
-        return cleaned;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof IdentityPluginConfig other && Objects.equals(id, other.id);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(id);
     }
 }

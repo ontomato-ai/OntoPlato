@@ -1,7 +1,7 @@
 /**
- * Assembly prerequisites of the shared tests: like the open-source entry startWorkbenchWeb, install the auth host, error
- * punctuation, workbench content, brand source and language first so module-level code can read them at call time. Uses the
- * open-source app values (anonymous host, the real en messages, open-source workbench content); tests that need other
+ * Assembly prerequisites of the shared tests: like startWorkbenchWeb, install the auth host, error
+ * punctuation, workbench content, language first so module-level code can read them at call time. Uses the
+ * app values (anonymous host, the real en messages, open-source workbench content); tests that need other
  * values override the relevant item in their own file.
  */
 import en from "element-plus/es/locale/lang/en";
@@ -10,8 +10,6 @@ import { installWorkbenchI18n } from "../i18n";
 import { installAuthHost } from "../utils/auth";
 import { installErrorPunctuation } from "../utils/error-punctuation";
 import { installWorkbenchContent, type WorkbenchContent } from "../content";
-import { installWorkbenchBrand } from "../brand";
-import { ossBrand } from "@ontomato/design-tokens/oss";
 import type { WorkbenchAuthHost } from "../utils/auth";
 
 const testAuthHost: WorkbenchAuthHost = {
@@ -71,7 +69,6 @@ const testWorkbenchContent: WorkbenchContent = {
 installAuthHost(testAuthHost);
 installErrorPunctuation({ detailSeparator: ":", listSeparator: ";" });
 installWorkbenchContent(testWorkbenchContent);
-installWorkbenchBrand(ossBrand);
 installWorkbenchI18n({
   supported: ["en"],
   defaultLocale: "en",

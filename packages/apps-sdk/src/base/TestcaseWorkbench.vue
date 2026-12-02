@@ -391,12 +391,15 @@ function syncLocalDraft() {
   });
 }
 
+let editGeneration = 0;
+
 function applyValuesState(nextValues: PanelFormValues, options?: { syncJson?: boolean }) {
   const nextName = typeof nextValues.name === "string" ? nextValues.name : "";
   const nextCases = extractTestcases(nextValues, defaultJudgment.value);
   caseSetName.value = nextName;
   cases.value = nextCases;
   values.value = toCaseSetFormValues(nextName, nextCases, nextValues);
+  editGeneration += 1;
   if (nextCases.length === 0) {
     selectedCaseIndex.value = -1;
   } else if (selectedCaseIndex.value < 0 || selectedCaseIndex.value >= nextCases.length) {
@@ -502,6 +505,7 @@ function load(next: PanelFormTarget | null) {
     jsonError.value = "";
     restoredDraftState.value = null;
     draftBaselineHash = null;
+    editGeneration += 1;
     loading.value = false;
     return;
   }
@@ -581,6 +585,7 @@ function commitCasesMutation(nextCases: TestcaseEntry[], options?: { syncJson?: 
   cases.value = nextCases;
   values.value = toCaseSetFormValues(caseSetName.value, nextCases, values.value);
   submitted.value = new Set([...submitted.value, "/cases"]);
+  editGeneration += 1;
   refusal.value = null;
   if (options?.syncJson !== false && !isEditingJson.value) {
     jsonText.value = serializeTestcasesJson(nextCases);
@@ -659,6 +664,7 @@ function handleJsonInput(event: Event) {
   const parsed = parseTestcasesJson(nextText, defaultJudgment.value);
   if (!parsed.ok) {
     jsonError.value = parsed.error;
+    editGeneration += 1;
     return;
   }
   jsonError.value = "";
@@ -985,6 +991,7 @@ useProjectionForm({
     restore: (draft) => restoreRollback(draft as PanelFormDraft),
     clearLocalDraft: () => clearLocalDraft(target.value),
   },
+  revision: () => editGeneration,
   snapshot() {
     if (!ownerOpened.value) return null;
     const currentTarget = target.value;

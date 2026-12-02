@@ -59,7 +59,7 @@ public class FunctionDao {
 
 	private static final String TABLE_NAME = "function";
 
-	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, published";
+	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, published";
 
 	@PostConstruct
 	public void initIndex() {
@@ -87,10 +87,12 @@ public class FunctionDao {
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS business_meaning TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS code_hash VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS explanation_version INTEGER");
+		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS explanation_error TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS source_artifact JSONB");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE");
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_id ON " + TABLE_NAME + "(domain_id)");
+		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_op_hash ON " + TABLE_NAME + "(domain_id, operation, code_hash)");
 		log.info(">>>function table initialization complete");
 	}
 
@@ -122,16 +124,17 @@ public class FunctionDao {
 		String classNamesStr = buildClassNamesStr(function);
 
 		int updated = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, "
 						+ "description = EXCLUDED.description, operation = EXCLUDED.operation, "
 						+ "parameters = EXCLUDED.parameters, return_def = EXCLUDED.return_def, "
 						+ "files = EXCLUDED.files, code_segments = EXCLUDED.code_segments, "
 						+ "business_meaning = EXCLUDED.business_meaning, code_hash = EXCLUDED.code_hash, "
-						+ "explanation_version = EXCLUDED.explanation_version, "
+						+ "explanation_version = EXCLUDED.explanation_version, explanation_error = EXCLUDED.explanation_error, "
 						+ "logic = EXCLUDED.logic, class_names = EXCLUDED.class_names, "
 						+ "create_timestamp = EXCLUDED.create_timestamp, modify_timestamp = EXCLUDED.modify_timestamp, "
-						+ "domain_id = EXCLUDED.domain_id, source_artifact = EXCLUDED.source_artifact, published = EXCLUDED.published "
+						+ "domain_id = EXCLUDED.domain_id, source_artifact = EXCLUDED.source_artifact, "
+						+ "created_by = COALESCE(function.created_by, EXCLUDED.created_by), published = EXCLUDED.published "
 						+ "WHERE function.domain_id IS NOT DISTINCT FROM EXCLUDED.domain_id",
 				function.getId(), function.getName(), function.getOrigin(), function.getDescription(),
 				function.getOperation(),
@@ -142,6 +145,7 @@ public class FunctionDao {
 				function.getBusinessMeaning() == null ? null : JSON.toJSONString(function.getBusinessMeaning(), Feature.WriteMapNullValue),
 				function.getCodeHash(),
 				function.getExplanationVersion(),
+				function.getExplanationError(),
 				function.getLogic(), classNamesStr,
 				function.getCreateTimestamp(), function.getModifyTimestamp(), function.getDomainId(),
                 JSON.toJSONString(function.getSourceArtifact()), function.getCreatedBy(), function.isPublished());
@@ -175,7 +179,7 @@ public class FunctionDao {
 				"UPDATE " + TABLE_NAME
 						+ " SET code_segments = ?, business_meaning = ?, return_def = COALESCE(?, return_def), "
 						+ "class_names = COALESCE(?, class_names), "
-						+ "code_hash = ?, explanation_version = ?, modify_timestamp = ? "
+						+ "code_hash = ?, explanation_version = ?, explanation_error = NULL, modify_timestamp = ? "
 						+ "WHERE id = ? AND domain_id = ?",
 				codeSegments == null ? null : JSON.toJSONString(codeSegments, Feature.WriteMapNullValue),
 				businessMeaning == null ? null : JSON.toJSONString(businessMeaning, Feature.WriteMapNullValue),
@@ -183,6 +187,15 @@ public class FunctionDao {
 				classNames,
 				codeHash,
 				explanationVersion,
+				System.currentTimeMillis(),
+				id,
+				domainId);
+	}
+
+	public int updateExplanationError(String id, String domainId, String errorMessage) {
+		return jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET explanation_error = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				errorMessage,
 				System.currentTimeMillis(),
 				id,
 				domainId);
@@ -241,6 +254,27 @@ public class FunctionDao {
 
 	public void lock(String id) {
 		jdbcTemplate.queryForList("SELECT id FROM function WHERE id=? FOR UPDATE", String.class, id);
+	}
+
+	public Function findReadyExplanationByCodeHash(
+			String domainId, String operation, String codeHash, int explanationVersion) {
+		if (domainId == null || domainId.isBlank() || operation == null || operation.isBlank()
+				|| codeHash == null || codeHash.isBlank()) {
+			return null;
+		}
+		List<Function> candidates = jdbcTemplate.query(
+				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
+						+ " WHERE domain_id = ? AND operation = ? AND code_hash = ? AND explanation_version = ?"
+						+ " ORDER BY CASE WHEN code_segments IS NOT NULL AND code_segments <> '' AND code_segments <> '[]' THEN 0 ELSE 1 END,"
+						+ " modify_timestamp DESC NULLS LAST LIMIT 5",
+				(rs, rowNum) -> mapRow(rs),
+				domainId, operation, codeHash, explanationVersion);
+		for (Function candidate : candidates) {
+			if (FunctionPackage.isExplanationReady(candidate)) {
+				return candidate;
+			}
+		}
+		return null;
 	}
 
 	public Function queryById(String id) {
@@ -379,6 +413,7 @@ public class FunctionDao {
 		function.setBusinessMeaning(businessMeaning == null ? null : JSONObject.parseObject(businessMeaning, BusinessMeaning.class));
 		function.setCodeHash(rs.getString("code_hash"));
 		function.setExplanationVersion(rs.getObject("explanation_version") == null ? null : rs.getInt("explanation_version"));
+		function.setExplanationError(rs.getString("explanation_error"));
         function.setSourceArtifact(JSON.parseObject(rs.getString("source_artifact")));
 		function.setLogic(rs.getString("logic"));
 		function.setCreateTimestamp(rs.getObject("create_timestamp") == null ? null : rs.getLong("create_timestamp"));

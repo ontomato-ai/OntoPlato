@@ -38,6 +38,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationStore;
 import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
+import io.ontomato.dataengine.service.impl.DomainDataCleaner;
 import io.ontomato.dataengine.service.impl.DomainSvcImpl;
 import io.ontomato.dataengine.service.sys.*;
 import io.ontomato.dataengine.service.sys.bean.*;
@@ -457,7 +458,7 @@ public class DomainIdentityContractTest {
             roleSvc = new RoleSvcImpl(userDao, roleDao, roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     posts.proxy(SysPostDao.class), orgGrants.proxy(SysOrgRoleGrantDao.class), memberships, memberDao);
             userSvc = new UserSvcImpl(userDao, roleSvc, attrs.proxy(SysUserPermissionAttrDao.class), organization, memberships, memberDao,
-                    new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                    new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
             AdminService admin = stub(AdminService.class, (name, args) -> Map.of("classDef", List.of()));
             permissions = new UserPermissionSvcImpl(roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     data.proxy(SysDataPermissionDao.class),
@@ -473,9 +474,40 @@ public class DomainIdentityContractTest {
             memberships.add("admin-a", "A", true); memberships.add("only-b", "B", false);
             sso = new SSOSvcImpl(userSvc, permissions, props);
             ssoController = new SSOController(props, sso, userSvc, permissions);
+            DomainDataCleaner inMemoryCleaner = new DomainDataCleaner() {
+                @Override
+                public SysDomain sealDomain(String domainId) {
+                    SysDomain domain = domains.proxy(SysDomainDao.class).getById(domainId);
+                    if (domain == null) return null;
+                    memberDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual(domainId).build());
+                    return domain;
+                }
+
+                @Override
+                public void deleteDomainAtomically(String domainId, String domainName, String actorId, String actorLoginCode) {
+                    Set<String> roleIds = roles.records().stream()
+                            .filter(r -> domainId.equals(r.getDomainId())).map(SysRole::getId).collect(java.util.stream.Collectors.toSet());
+                    Set<String> postIds = posts.records().stream()
+                            .filter(p -> domainId.equals(p.getDomainId())).map(SysPost::getId).collect(java.util.stream.Collectors.toSet());
+                    data.records().removeIf(d -> postIds.contains(d.getPostId()));
+                    rolePosts.records().removeIf(rp -> roleIds.contains(rp.getRoleId()));
+                    roleUsers.records().removeIf(ru -> roleIds.contains(ru.getRoleId()));
+                    posts.records().removeIf(p -> domainId.equals(p.getDomainId()));
+                    roles.records().removeIf(r -> domainId.equals(r.getDomainId()));
+                    orgGrants.records().removeIf(g -> domainId.equals(g.getDomainId()));
+                    assignments.records().removeIf(a -> domainId.equals(a.getDomainId()));
+                    orgMembers.records().removeIf(m -> domainId.equals(m.getDomainId()));
+                    positions.records().removeIf(p -> domainId.equals(p.getDomainId()));
+                    units.records().removeIf(u -> domainId.equals(u.getDomainId()));
+                    attrs.records().removeIf(a -> domainId.equals(a.getDomainId()));
+                    scopes.records().removeIf(s -> domainId.equals(s.getDomainId()));
+                    memberDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual(domainId).build());
+                    domains.proxy(SysDomainDao.class).deleteById(domainId);
+                }
+            };
             domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, posts.proxy(SysPostDao.class),
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
-                    data.proxy(SysDataPermissionDao.class), organization, memberships, memberDao, agentPresets,
+                    inMemoryCleaner, memberships, memberDao, agentPresets,
                     new PresetAgentPolicies(authorizationStore, presetRoles),
                     entryPolicies);
             field(domainSvc, "adminService", admin);

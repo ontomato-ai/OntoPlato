@@ -7,7 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SyncRunRecord;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncRunRecord;
 import jakarta.annotation.PostConstruct;
 
 /**

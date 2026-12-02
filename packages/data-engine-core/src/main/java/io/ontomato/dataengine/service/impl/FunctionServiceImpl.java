@@ -249,12 +249,32 @@ public class FunctionServiceImpl implements FunctionService {
             if (read) {
                 FunctionDefinitionWriter.applyReadSourceAnalysis(function, explained.sourceAnalysis());
             }
-        } else if (function.isPublished()) {
-            String message = langService.get(lang, "Function.publishedNeedsExplanation");
-            if (message == null || message.isBlank() || "Function.publishedNeedsExplanation".equals(message)) {
-                message = "Published functions require a verified code explanation before saving.";
+        } else {
+            FunctionCodeExplanationService.ExplainedFunction reused = null;
+            if (explanationService != null) {
+                try {
+                    reused = explanationService.findReusableExplanation(
+                            function.getDomainId(), function.getOperation(), files, requestedLabels);
+                } catch (IllegalArgumentException error) {
+                    throw new OwnerFieldRefusal("FUNCTION_COLUMN_LABELS_INVALID", "/returnDef/columnLabels",
+                            "invalid_object", error.getMessage());
+                }
             }
-            throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", message);
+            if (reused != null) {
+                function.setCodeSegments(reused.codeSegments());
+                function.setBusinessMeaning(reused.businessMeaning());
+                function.setCodeHash(reused.codeHash());
+                function.setExplanationVersion(reused.explanationVersion());
+                if (read) {
+                    FunctionDefinitionWriter.applyReadSourceAnalysis(function, reused.sourceAnalysis());
+                }
+            } else if (function.isPublished()) {
+                String message = langService.get(lang, "Function.publishedNeedsExplanation");
+                if (message == null || message.isBlank() || "Function.publishedNeedsExplanation".equals(message)) {
+                    message = "Published functions require a verified code explanation before saving.";
+                }
+                throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", message);
+            }
         }
         return functionDao.save(function, lang);
     }

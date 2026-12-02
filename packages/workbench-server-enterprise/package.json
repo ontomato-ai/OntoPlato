@@ -12,8 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/contracts": "workspace:*",
+    "@ontomato/platform-schedules": "workspace:*",
     "@ontomato/workbench-server": "workspace:*",
     "express": "4.22.1",
     "zod": "3.25.76"

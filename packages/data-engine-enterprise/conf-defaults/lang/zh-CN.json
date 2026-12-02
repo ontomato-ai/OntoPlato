@@ -1092,6 +1092,14 @@
     "value": "请先为当前动作代码生成解读，再发布。"
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "正在后台生成代码解读…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "代码解读失败"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "发布前请在沙箱中成功试跑此动作。"
   },
@@ -1754,6 +1762,10 @@
   {
     "key": "OntologyAgent.action.description",
     "value": "根据对话描述编写并测试业务操作"
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "当前账号没有{agent}的使用权，请联系管理员"
   },
   {
     "key": "KnowledgeGovernance.source.currentMessage",

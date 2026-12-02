@@ -1,6 +1,5 @@
 import type { ManagerPresentation } from "@ontomato/ontology-manager";
-import { brandProperties } from "@ontomato/design-tokens";
-import { enterpriseBrand } from "@enterprise/brand-enterprise";
+import { brandProperties, ontomatoBrand } from "@ontomato/design-tokens";
 
 /**
  * Manager 组件专用属性，不是品牌色（c0287200）。2026-11-04 外壳统一：关系图标改用主色角色（原青色不在企业色板里），
@@ -13,15 +12,15 @@ const managerProperties = {
 };
 
 /**
- * 企业 Manager 的展示值，由 profile 交给组件。颜色变量与图谱节点色板都由企业品牌色源生成，与工作台主题同源；
+ * Manager 的展示值，由 profile 交给组件。颜色变量与图谱节点色板都由产品品牌色源生成，与工作台主题同源；
  * 其余为组件专用属性。
  */
-export const enterprisePresentation: ManagerPresentation = {
+export const managerPresentation: ManagerPresentation = {
   themeProperties: {
-    light: { ...brandProperties(enterpriseBrand, "light"), ...managerProperties },
-    dark: { ...brandProperties(enterpriseBrand, "dark"), ...managerProperties },
+    light: { ...brandProperties(ontomatoBrand, "light"), ...managerProperties },
+    dark: { ...brandProperties(ontomatoBrand, "dark"), ...managerProperties },
   },
-  nodePalette: enterpriseBrand.dataviz,
+  nodePalette: ontomatoBrand.dataviz,
   maxFitZoom: null,
   dataBrowserDescription: (objectLabel) => objectLabel || "",
   compactDialogs: false,

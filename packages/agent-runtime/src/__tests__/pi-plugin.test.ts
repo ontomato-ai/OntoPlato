@@ -310,36 +310,47 @@ describe("PI 1.4.0 RPC plugin", () => {
     }
   });
 
-  it("opens persisted native state, resumes the same ref and declarations, and signals missing state", async () => {
+  it("opens persisted native state, applies per-run tool declarations on resume without storing them, and signals missing state", async () => {
     const requests = await configure(() => ({ status: "answer", text: "Done" }));
     const session = await open();
-    expect(await readFile(join(directories.state, "pi.jsonl"), "utf8")).toContain(session.engineRef);
+    const persisted = await readFile(join(directories.state, "pi.jsonl"), "utf8");
+    expect(persisted).toContain(session.engineRef);
+    const metaLine = persisted.trim().split("\n").map(line => JSON.parse(line))
+      .find(entry => entry.type === "custom" && entry.customType === "ontomato.session");
+    expect(metaLine?.data).toEqual({ system: "Only use platform resources." });
     await session.close();
     expect(await processes[0]!.exited).toBe(0);
 
     const resumed = await open({ engineRef: session.engineRef, tools: [{ ...declaration, name: "new_tool" }] });
     expect(resumed.engineRef).toBe(session.engineRef);
     expect((await turn(resumed, host(), input("resume", "continue"))).stopReason).toBe("stop");
-    expect(requests[0]!.tools.map(tool => tool.function.name)).toContain("platform_probe");
-    expect(requests[0]!.tools.map(tool => tool.function.name)).not.toContain("new_tool");
+    expect(requests[0]!.tools.map(tool => tool.function.name)).toContain("new_tool");
+    expect(requests[0]!.tools.map(tool => tool.function.name)).not.toContain("platform_probe");
     await resumed.close();
 
     await rm(join(directories.state, "pi.jsonl"));
     await expect(open({ engineRef: session.engineRef })).rejects.toBeInstanceOf(NativeSessionMissing);
   });
 
-  it("keeps product sessions on platform tools after reopening", async () => {
+  it("matches each resumed run's engineTools and platform tool declarations", async () => {
     const requests = await configure(() => ({ status: "answer", text: "Done" }));
     const session = await open({ engineTools: false });
     expect((await turn(session, host(), input("first", "List the available tools"))).stopReason).toBe("stop");
     await session.close();
 
-    const resumed = await open({ engineRef: session.engineRef, engineTools: true });
-    expect((await turn(resumed, host(), input("resume", "List the tools again"))).stopReason).toBe("stop");
-    await resumed.close();
+    const resumedProduct = await open({ engineRef: session.engineRef, engineTools: false, tools: [] });
+    expect((await turn(resumedProduct, host(), input("resume-product", "List the tools again"))).stopReason).toBe("stop");
+    await resumedProduct.close();
 
-    expect(requests.map(request => request.tools.map(tool => tool.function.name)))
-      .toEqual([[declaration.name], [declaration.name]]);
+    const resumedFull = await open({ engineRef: session.engineRef, engineTools: true });
+    expect((await turn(resumedFull, host(), input("resume-full", "List all tools"))).stopReason).toBe("stop");
+    await resumedFull.close();
+
+    expect(requests[0]!.tools.map(tool => tool.function.name)).toEqual([declaration.name]);
+    expect(requests[1]!.tools ?? []).toEqual([]);
+    expect(requests[2]!.tools.map(tool => tool.function.name)).toEqual(
+      expect.arrayContaining([declaration.name, "read", "bash", "edit", "write"]),
+    );
   });
 
   it("awaits platform tool start and result, streams messages and usage, and consumes steer only at the next step", async () => {

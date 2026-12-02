@@ -5,7 +5,7 @@ import * as echarts from "echarts";
 import { getBrowser } from "./browser";
 import { chartMapGeojson } from "@ontomato/contracts/chart-maps";
 import { themedChartHtml } from "@ontomato/contracts/chart-presentation";
-import { exportChartTheme } from "../../chart-theme";
+import { ontomatoChartTheme } from "@ontomato/design-tokens";
 import { chartMapNames } from "./chart-export";
 
 
@@ -123,7 +123,7 @@ export async function renderChartHtmlToDataUrl(
       await chartPage.context().route("**/*", route => route.abort());
       await chartPage.routeWebSocket("**/*", socket => socket.close());
     }
-    let content = themedChartHtml(ensureChartDocument(inlineChartRuntime(html, echartsScript)), exportChartTheme());
+    let content = themedChartHtml(ensureChartDocument(inlineChartRuntime(html, echartsScript)), ontomatoChartTheme);
     if (options.offline) {
       const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none';">`;
       content = content.replace(/<head[^>]*>/i, match => match + policy);
