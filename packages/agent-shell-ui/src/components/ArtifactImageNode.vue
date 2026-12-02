@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { Maximize2, Table2 } from "lucide-vue-next";
 import { artifactPath } from "@ontomato/contracts/agent-artifact-markdown";
+import { openArtifactForReference } from "../artifact-trail";
 import { fileName } from "../artifacts";
 import { messageContextKey, shellContextKey } from "../context";
 import ArtifactView from "./ArtifactView.vue";
@@ -31,7 +32,7 @@ watch([path, shell.artifactRevision], resolve, { immediate: true });
 
 function expand() {
   if (path.value && artifact.value)
-    shell.openArtifact({ key: `${message.value.runId}:${path.value}`, artifact: artifact.value, title: title.value, caption: caption.value });
+    shell.openArtifact(openArtifactForReference({ artifact: artifact.value, referenceRunId: message.value.runId, title: title.value, caption: caption.value }));
 }
 </script>
 

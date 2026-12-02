@@ -9,6 +9,7 @@ function mountFileRenderer(presentation: "inline" | "panel", panelArtifactConten
   const app = createApp({
     render: () => h(FileRenderer, {
       artifact: { id: "a1", runId: "r1", path, size: 128, createdAt: "2026-11-29T00:00:00.000Z" } as never,
+      referenceRunId: "r1",
       title: "Archive",
       presentation,
       read: async () => new Blob(["zip"]),

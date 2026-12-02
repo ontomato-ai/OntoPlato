@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from "vue";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import { openArtifactForReference } from "../artifact-trail";
 import { resolveArtifactRenderer } from "../artifacts";
 import { shellContextKey } from "../context";
 import { defaultArtifactRenderers } from "../renderers";
@@ -60,10 +61,11 @@ const renderer = computed(() =>
 );
 const read = () => shell.readArtifact(resolved.value!);
 const openDetails = () =>
-  shell.openArtifact({ key: `${props.runId}:${props.path}`, artifact: resolved.value!, title: props.title, caption: props.caption });
+  shell.openArtifact(openArtifactForReference({ artifact: resolved.value!, referenceRunId: props.runId, title: props.title, caption: props.caption }));
 const fallbackComponent = computed(() => renderer.value.component ?? FileRenderer);
 const rendererProps = computed<ArtifactRendererProps>(() => ({
   artifact: resolved.value!,
+  referenceRunId: props.runId,
   title: props.title,
   presentation: props.presentation,
   read,

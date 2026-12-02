@@ -32,7 +32,7 @@ it("keeps a single lineage header under the table and collapses the graph with i
     },
   };
   const app = createApp({ render: () => h(TableRenderer, {
-    artifact: { id: "dataset", path: "outputs/example.dataset.json" } as never,
+    artifact: { id: "dataset", path: "outputs/example.dataset.json" } as never, referenceRunId: "run",
     title: "Example", presentation: "inline",
     read: async () => new Blob([JSON.stringify(dataset)]),
   }) });

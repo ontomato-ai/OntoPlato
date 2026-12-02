@@ -22,7 +22,7 @@ const { text, error } = useArtifactText(props);
       v-else
       :content="text"
       :final="true"
-      :run-id="artifact.runId"
+      :run-id="referenceRunId"
       :panel-artifact="panelArtifact"
     />
   </div>

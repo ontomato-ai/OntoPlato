@@ -3,6 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import { ChevronRight } from "lucide-vue-next";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { fileKind, fileName, formatSize } from "../artifacts";
+import { artifactReferenceKey, openArtifactForReference } from "../artifact-trail";
 import { shellContextKey } from "../context";
 import { artifactIcon } from "../icons";
 
@@ -11,7 +12,7 @@ const props = defineProps<{ runId: string; path: string; title: string }>();
 const shell = inject(shellContextKey)!;
 const artifact = ref<RuntimeArtifact | null>(null);
 const missing = ref(false);
-const key = computed(() => `${props.runId}:${props.path}`);
+const key = computed(() => artifactReferenceKey(props.runId, props.path));
 const active = computed(() => shell.openArtifactKey.value === key.value);
 const icon = computed(() => artifactIcon(props.path));
 
@@ -35,7 +36,7 @@ watch([active, () => props.title], ([shown, title]) => {
 
 function open() {
   if (artifact.value)
-    shell.openArtifact({ key: key.value, artifact: artifact.value, title: props.title });
+    shell.openArtifact(openArtifactForReference({ artifact: artifact.value, referenceRunId: props.runId, title: props.title }));
 }
 </script>
 

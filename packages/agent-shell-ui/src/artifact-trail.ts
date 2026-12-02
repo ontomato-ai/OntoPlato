@@ -40,11 +40,32 @@ export function nameArtifactInTrail(
   return [...trail.slice(0, -1), { ...current, title }];
 }
 
+/** The identity of one artifact reference in a conversation: the resolving parent run plus the referenced path. */
+export function artifactReferenceKey(runId: string, path: string): string {
+  return `${runId}:${path}`;
+}
+
+/** Builds the open artifact for a reference resolved within one conversation run. */
+export function openArtifactForReference(input: {
+  artifact: OpenArtifact["artifact"];
+  referenceRunId: string;
+  title: string;
+  caption?: string;
+}): OpenArtifact {
+  return {
+    key: artifactReferenceKey(input.referenceRunId, input.artifact.path),
+    artifact: input.artifact,
+    referenceRunId: input.referenceRunId,
+    title: input.title,
+    ...(input.caption ? { caption: input.caption } : {}),
+  };
+}
+
 /** Converts an open artifact into the serializable target shared between chat and preview components. */
 export function artifactTargetOf(open: OpenArtifact): AgentArtifactTarget {
   return {
     sessionId: open.artifact.sessionId,
-    runId: open.artifact.runId,
+    runId: open.referenceRunId,
     path: open.artifact.path,
     ...(open.title ? { title: open.title } : {}),
   };

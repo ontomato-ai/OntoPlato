@@ -8,6 +8,7 @@ import {
   AgentShell, useAgentNav, useConversationDisplay, useSessionRunFeed,
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
   type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  openArtifactForReference,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges, type PanelInstanceView } from "@ontomato/platform-shell";
 import "@ontomato/agent-shell-ui/style.css";
@@ -504,7 +505,7 @@ watch(() => conversationPanelState.value.artifact, async (value, _old, onCleanup
   try {
     const artifact = await client.resolveArtifact(target.sessionId, target.runId, target.path);
     if (!watching || conversationId.value !== target.sessionId) return;
-    if (!artifact || !await display.openArtifact({ artifact, key: `${artifact.runId}:${artifact.path}`, title: target.title ?? artifact.path.split("/").at(-1)! })) {
+    if (!artifact || !await display.openArtifact(openArtifactForReference({ artifact, referenceRunId: target.runId, title: target.title ?? artifact.path.split("/").at(-1)! }))) {
       if (watching) reportDisplayedArtifact();
     }
   } catch (error) {
