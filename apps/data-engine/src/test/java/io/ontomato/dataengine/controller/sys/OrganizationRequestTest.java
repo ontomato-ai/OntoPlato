@@ -49,9 +49,9 @@ class OrganizationRequestTest {
                     case "getDomainId" -> "A";
                     default -> null;
                 });
-        context.getBeanFactory().registerSingleton("identity", Proxy.newProxyInstance(
-                SaTokenIdentityService.class.getClassLoader(), new Class<?>[] { SaTokenIdentityService.class },
-                (proxy, method, args) -> "getCurrentUser".equals(method.getName()) ? admin : null));
+        var identity = org.mockito.Mockito.mock(SaTokenIdentityService.class);
+        org.mockito.Mockito.when(identity.getCurrentUser()).thenReturn(admin);
+        context.getBeanFactory().registerSingleton("identity", identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
         mvc = MockMvcBuilders.standaloneSetup(new OrganizationController(world.organization)).build();

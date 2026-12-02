@@ -492,9 +492,9 @@ class MemberApiBatchTest {
                     case "getDomainId" -> domainId;
                     default -> null;
                 });
-        context.getBeanFactory().registerSingleton("identity", Proxy.newProxyInstance(
-                SaTokenIdentityService.class.getClassLoader(), new Class<?>[] { SaTokenIdentityService.class },
-                (proxy, method, args) -> "getCurrentUser".equals(method.getName()) ? current : null));
+        var identity = org.mockito.Mockito.mock(SaTokenIdentityService.class);
+        org.mockito.Mockito.when(identity.getCurrentUser()).thenReturn(current);
+        context.getBeanFactory().registerSingleton("identity", identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
         action.run();

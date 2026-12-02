@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { applicationCatalogSchema } from "@ontomato/contracts/platform-identity";
-import { catalogFixture, readApplicationDeclarations } from "../../../../../../packages/platform-web/src/__tests__/fixtures";
+import { catalogFixture } from "../../../../../../packages/platform-web/src/__tests__/fixtures";
 
 const resources = join(__dirname, "../../../../../../packages/data-engine-core/src/main/resources");
 const extensionDirectory = join(resources, "application-permissions");
@@ -17,7 +17,7 @@ export const applicationPermissionCodes = Object.keys(builtinEntryDefaults);
 export function enterpriseApplicationCatalog(granted: readonly string[]) {
   const enabled = new Set([...granted, "domain-member"]);
   const keys = new Set(Object.entries(builtinEntryDefaults).flatMap(([code, rule]) => enabled.has(code) ? rule.keys : []));
-  const applications = catalogFixture(readApplicationDeclarations(join(resources, "applications"))).flatMap(app => {
+  const applications = catalogFixture().flatMap(app => {
     const extension = extensions.get(app.id);
     const entries = applicationCatalogSchema.element.shape.panelUses.parse([
       ...(app.panelUses ?? []), ...(extension?.panelUses ?? []),
