@@ -13,7 +13,7 @@ class ProductionLoginCipherTest {
     }
 
     @Test
-    void outboundPublicCipherDecryptsWithTheActiveEnterpriseLoginKey() {
+    void outboundPublicCipherDecryptsWithTheActiveLoginKey() {
         AuthCrypto crypto = AuthCryptoTestSupport.installEphemeral();
         String plain = "production-login";
         assertEquals(plain, UserEncryptUtil.decrypt(ProductionLoginCipher.encrypt(plain, crypto.publicKeyBase64())));

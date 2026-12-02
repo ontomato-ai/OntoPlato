@@ -68,8 +68,8 @@ configured. Domain comes from the current identity, never from the body. Runtime
 not user credentials for these APIs. Explicit model IDs are validated against runtime options
 before host settings are saved. Unknown agents return 404, absent referenced models 400;
 transport failures return 503 `DEPENDENCY_UNAVAILABLE`. New controller errors use non-2xx
-`{success:false,code,message}`. Enterprise's existing `system-config` guard owns management
-permissions; the options endpoint only requires identity. OSS keeps domain `1`.
+`{success:false,code,message}`. The existing `system-config` guard owns management
+permissions; the options endpoint only requires identity.
 
 Workbench owns `assistant_agents.model_selection` and `ops_diagnosis_settings.model_selection`.
 Assistant definitions expose `modelSelection` instead of `modelRole`; creation/omission defaults

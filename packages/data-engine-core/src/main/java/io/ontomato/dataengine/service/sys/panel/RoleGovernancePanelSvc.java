@@ -87,7 +87,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Enterprise panel owner for {@code platform:Role}. */
+/** Panel owner for {@code platform:Role}. */
 @Service
 @RequiredArgsConstructor
 public class RoleGovernancePanelSvc {

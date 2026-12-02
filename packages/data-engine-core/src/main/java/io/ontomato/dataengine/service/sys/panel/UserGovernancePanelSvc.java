@@ -75,7 +75,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Enterprise panel owner for {@code platform:User} (domain members, API Keys, and effective permissions). */
+/** Panel owner for {@code platform:User} (domain members, API Keys, and effective permissions). */
 @Service
 @RequiredArgsConstructor
 public class UserGovernancePanelSvc {

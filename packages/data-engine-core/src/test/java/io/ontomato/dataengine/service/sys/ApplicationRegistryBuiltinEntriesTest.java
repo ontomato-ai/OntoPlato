@@ -8,18 +8,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
-/** Verifies entries contributed by the enterprise edition. */
+/** Verifies entries contributed to built-in applications. */
 class ApplicationRegistryBuiltinEntriesTest {
 
     @Test
-    void settingsHasNoEnterpriseBuiltinEntries() {
+    void settingsHasNoAdditionalBuiltinEntries() {
         var registry = new ApplicationRegistry(mock(JdbcTemplate.class));
         assertTrue(registry.builtinEntries("settings").isEmpty());
         assertTrue(registry.builtinEntries("nonexistent-app").isEmpty());
     }
 
     @Test
-    void loadsEnterpriseGovernancePanelEntriesForOntology() {
+    void loadsGovernancePanelEntriesForOntology() {
         var registry = new ApplicationRegistry(mock(JdbcTemplate.class));
         var entries = registry.builtinEntries("ontology");
         assertEquals(7, entries.size());

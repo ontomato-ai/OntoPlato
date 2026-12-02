@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { englishMessages } from "@ontomato/ontology-manager/i18n";
-import { enterpriseMessages } from "../language";
+import { managerMessages } from "../language";
 import { objectViewMessages } from "../locales/object-views";
 
 it("assembles every object view translation with matching interpolation parameters", () => {
@@ -11,7 +11,7 @@ it("assembles every object view translation with matching interpolation paramete
     for (const key of keys) {
       expect(messages[key].trim()).not.toBe("");
       expect(parameters(messages[key])).toEqual(parameters(englishMessages.ontology[key]));
-      expect(enterpriseMessages[locale].ontology[key]).toBe(messages[key]);
+      expect(managerMessages[locale].ontology[key]).toBe(messages[key]);
     }
   }
 });

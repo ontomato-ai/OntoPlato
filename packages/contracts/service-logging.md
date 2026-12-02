@@ -82,8 +82,8 @@ Each endpoint queries only its service's PG table:
 | Agent runtime | `/v1/logs` | Existing validated host service credential |
 
 Logs remain environment evidence: `domainId` is an optional filter, not a new
-authorization rule. Workbench retains its observe gate, including enterprise
-domain + observer requirements. The new runtime endpoint grants authenticated
+authorization rule. Workbench retains its observe gate, including its domain + observer
+requirements. The new runtime endpoint grants authenticated
 hosts access to service logs only; session/run/artifact access remains host +
 domain scoped. Diagnostic skills reach it through an observe-authorized,
 single-service workbench proxy at `/api/observe/runtime-logs`; no service token

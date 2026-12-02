@@ -185,7 +185,7 @@ syncBuiltinESMExports();
   await import(pathToFileURL(join(context, "tools/workbench/stage-app.mjs")).href);
 });
 
-test("runtime production closure keeps only the runtime application and no enterprise package", () => {
+test("runtime production closure keeps only the runtime application", () => {
   const lock = yaml.parse(
     readFileSync(join(app.repoRoot, "pnpm-lock.yaml"), "utf8"),
   );
@@ -204,11 +204,6 @@ test("runtime production closure keeps only the runtime application and no enter
     assert.deepEqual(
       bindings.filter((binding) => binding.startsWith("apps/")),
       ["apps/agent-runtime"],
-    );
-    assert.equal(
-      bindings.some((binding) => binding.includes("enterprise")),
-      false,
-      bindings.join(","),
     );
     assert.ok(
       Object.keys(graph.packages).some((key) =>

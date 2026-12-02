@@ -10,7 +10,7 @@ status: Design and engineering implementation standard; page acceptance is track
 ## Product Design System & Implementation Standard
 
 Applies to Agent Platform, Ontology Service, Object Browser, Operations Diagnosis, Knowledge Governance, Dashboards,
-Scheduled Tasks, System Settings and Enterprise Edition. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
+Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
 ## 1. Purpose and objectives
@@ -177,7 +177,7 @@ Each application shows one frame in its area:
 | Application | Frame |
 |---|---|
 | Agent Platform, Operations Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
-| Ontology Service (Ontology Manager), System Settings, Permissions (enterprise) | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
+| Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
 | Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
 A menu application declares each page once, as a leaf of the navigation: its address, title, one line of description

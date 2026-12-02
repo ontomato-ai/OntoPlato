@@ -14,7 +14,7 @@ import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 
 /**
- * The enterprise snapshot: the signed-in member, their domain membership and the role codes in effect.
+ * The identity snapshot: the signed-in member, their domain membership and the role codes in effect.
  *
  * <p>Roles are reported as codes ({@code roleName}) because that is the vocabulary a workflow step and
  * a business rule are written in; ids would be unreadable to the program and unstable across domains.

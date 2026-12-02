@@ -14,8 +14,8 @@ import {
 } from "../src/assignment.js";
 import type { DomainSubject, GrantRow } from "../src/types.js";
 
-/** An enterprise-shaped domain: three accounts, two roles, one shared role code. */
-const enterpriseDirectory = (): RoleDirectory => ({
+/** A domain directory: three accounts, two roles, one shared role code. */
+const domainDirectory = (): RoleDirectory => ({
   subjects: [
     { id: "u1", loginCode: "rnd1", displayName: "研发一号", roleIds: ["r-rnd"] },
     { id: "u2", loginCode: "dept_leader1", displayName: "部门领导", roleIds: ["r-leader"] },
@@ -28,8 +28,8 @@ const enterpriseDirectory = (): RoleDirectory => ({
   singleSubject: null,
 });
 
-/** The open-source answer: no accounts at all, so no role can resolve. */
-const openSourceDirectory = (singleSubject: string | null): RoleDirectory => ({
+/** An empty directory: no accounts at all, so no role can resolve. */
+const emptyDirectory = (singleSubject: string | null): RoleDirectory => ({
   subjects: [],
   roleIdsByCode: new Map(),
   singleSubject,
@@ -58,18 +58,18 @@ describe("parseAssignee", () => {
 
 describe("candidatesForRole", () => {
   it("resolves a role code to the subjects holding it", () => {
-    expect(candidatesForRole(enterpriseDirectory(), "DEPT_LEADER").sort()).toEqual([
+    expect(candidatesForRole(domainDirectory(), "DEPT_LEADER").sort()).toEqual([
       "dept_leader1",
       "dept_leader2",
     ]);
   });
 
   it("does not let a case difference decide a permission", () => {
-    expect(candidatesForRole(enterpriseDirectory(), "dept_leader")).toHaveLength(2);
+    expect(candidatesForRole(domainDirectory(), "dept_leader")).toHaveLength(2);
   });
 
   it("returns nothing when the domain publishes no directory", () => {
-    expect(candidatesForRole(openSourceDirectory("admin"), "DEPT_LEADER")).toEqual([]);
+    expect(candidatesForRole(emptyDirectory("admin"), "DEPT_LEADER")).toEqual([]);
   });
 });
 
@@ -80,7 +80,7 @@ describe("resolveAssignment", () => {
       {
         requester: "rnd1",
         assignments: { s2: "dept_leader1" },
-        directory: enterpriseDirectory(),
+        directory: domainDirectory(),
       },
     );
     expect(result).toMatchObject({
@@ -95,7 +95,7 @@ describe("resolveAssignment", () => {
     expect(() =>
       resolveAssignment(
         { id: "s2", assignee: "role:DEPT_LEADER" },
-        { requester: "rnd1", assignments: { s2: "rnd1" }, directory: enterpriseDirectory() },
+        { requester: "rnd1", assignments: { s2: "rnd1" }, directory: domainDirectory() },
       ),
     ).toThrow(/not eligible for step s2/);
   });
@@ -107,7 +107,7 @@ describe("resolveAssignment", () => {
         {
           requester: "rnd1",
           assignments: { s2: "role:DEPT_LEADER" },
-          directory: enterpriseDirectory(),
+          directory: domainDirectory(),
         },
       ),
     ).toThrow(/must name a principal/);
@@ -118,7 +118,7 @@ describe("resolveAssignment", () => {
     // "least loaded" or "by subordination" unreachable without a code change.
     const result = resolveAssignment(
       { id: "s2", assignee: "role:DEPT_LEADER" },
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(result.assignedTo).toBeNull();
     expect(result.source).toBe("role-pool");
@@ -127,7 +127,7 @@ describe("resolveAssignment", () => {
   it("resolves the literal requester to a real principal", () => {
     const result = resolveAssignment(
       { id: "s3", assignee: "requester" },
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(result.assignedTo).toBe("rnd1");
     expect(result.source).toBe("declared-principal");
@@ -136,7 +136,7 @@ describe("resolveAssignment", () => {
   it("falls back to the sole subject only when no directory exists", () => {
     const degraded = resolveAssignment(
       { id: "s2", assignee: "role:DEPT_LEADER" },
-      { requester: "admin", directory: openSourceDirectory("admin") },
+      { requester: "admin", directory: emptyDirectory("admin") },
     );
     expect(degraded).toMatchObject({ assignedTo: "admin", source: "single-subject" });
 
@@ -144,7 +144,7 @@ describe("resolveAssignment", () => {
     // the constraint is real and unsatisfied, so the step stays unpinned.
     const noMembers = resolveAssignment(
       { id: "s2", assignee: "role:NOBODY" },
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(noMembers).toMatchObject({ assignedTo: null, source: "role-pool", candidates: [] });
   });
@@ -152,7 +152,7 @@ describe("resolveAssignment", () => {
 
 describe("assertEligible", () => {
   it("checks the pin before the declaration", () => {
-    const context = { requester: "rnd1", directory: enterpriseDirectory() };
+    const context = { requester: "rnd1", directory: domainDirectory() };
     expect(
       assertEligible(
         { stepRef: "s2", assignee: "role:DEPT_LEADER", assignedTo: "dept_leader2" },
@@ -174,7 +174,7 @@ describe("assertEligible", () => {
     const check = assertEligible(
       { stepRef: "s2", assignee: "role:DEPT_LEADER", assignedTo: null },
       "dept_leader1",
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(check).toMatchObject({ ok: true, mode: "directory" });
   });
@@ -183,7 +183,7 @@ describe("assertEligible", () => {
     const check = assertEligible(
       { stepRef: "s2", assignee: "role:DEPT_LEADER", assignedTo: null },
       "rnd1",
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(check.ok).toBe(false);
     expect(check.reason).toMatch(/Only dept_leader1, dept_leader2 may decide/);
@@ -193,18 +193,18 @@ describe("assertEligible", () => {
     const check = assertEligible(
       { stepRef: "s2", assignee: "requester", assignedTo: null },
       "someone_else",
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(check.ok).toBe(false);
   });
 
-  it("allows rather than blocks when the edition publishes no directory", () => {
-    // Refusing here would stop every workflow on an open-source install instead of enforcing a
-    // role that the edition does not have.
+  it("allows rather than blocks when the domain publishes no directory", () => {
+    // Refusing here would stop every workflow in a domain without a subject directory instead of
+    // enforcing a role constraint that cannot be evaluated.
     const check = assertEligible(
       { stepRef: "s2", assignee: "role:DEPT_LEADER", assignedTo: null },
       "admin",
-      { requester: "admin", directory: openSourceDirectory("admin") },
+      { requester: "admin", directory: emptyDirectory("admin") },
     );
     expect(check).toMatchObject({ ok: true, mode: "single-subject" });
   });
@@ -213,7 +213,7 @@ describe("assertEligible", () => {
     const check = assertEligible(
       { stepRef: "s2", assignee: "role:FINANCE", assignedTo: null },
       "rnd1",
-      { requester: "rnd1", directory: enterpriseDirectory() },
+      { requester: "rnd1", directory: domainDirectory() },
     );
     expect(check.ok).toBe(false);
     expect(check.reason).toMatch(/Role FINANCE has no members/);
@@ -224,14 +224,14 @@ describe("assertEligible", () => {
       assertEligible(
         { stepRef: "s2", assignee: "principal:Dept_Leader1", assignedTo: null },
         "dept_leader1",
-        { requester: "rnd1", directory: enterpriseDirectory() },
+        { requester: "rnd1", directory: domainDirectory() },
       ).ok,
     ).toBe(true);
     expect(
       assertEligible(
         { stepRef: "s2", assignee: "principal:dept_leader1x", assignedTo: null },
         "dept_leader1",
-        { requester: "rnd1", directory: enterpriseDirectory() },
+        { requester: "rnd1", directory: domainDirectory() },
       ).ok,
     ).toBe(false);
   });
@@ -239,15 +239,15 @@ describe("assertEligible", () => {
 
 describe("reportCandidates", () => {
   it("distinguishes an absent directory from a role with no members", () => {
-    const degraded = reportCandidates(openSourceDirectory("admin"), "DEPT_LEADER");
+    const degraded = reportCandidates(emptyDirectory("admin"), "DEPT_LEADER");
     expect(degraded).toMatchObject({ degraded: true, fallback: "admin", candidates: [] });
 
-    const empty = reportCandidates(enterpriseDirectory(), "FINANCE");
+    const empty = reportCandidates(domainDirectory(), "FINANCE");
     expect(empty).toMatchObject({ degraded: false, fallback: null, candidates: [] });
   });
 
   it("names each candidate with the roles it holds", () => {
-    const report = reportCandidates(enterpriseDirectory(), "DEPT_LEADER");
+    const report = reportCandidates(domainDirectory(), "DEPT_LEADER");
     expect(report.candidates.map((item) => item.principal).sort()).toEqual([
       "dept_leader1",
       "dept_leader2",
@@ -283,7 +283,7 @@ describe("requiresReassignAuthority", () => {
 });
 
 describe("live directory and step candidates", () => {
-  const subjects: DomainSubject[] = enterpriseDirectory().subjects;
+  const subjects: DomainSubject[] = domainDirectory().subjects;
   const grants: GrantRow[] = [
     { roleId: "r-leader", roleCode: "DEPT_LEADER" },
     { roleId: "r-leader-alt", roleCode: "dept_leader" },

@@ -8,67 +8,7 @@ The pre-merge snapshot was generated against product sources at `6a23a640` and c
 
 The [snapshot](resources/data-engine-endpoint-access.tsv) includes product Spring MVC mappings, explicit request conditions and shipped static files. Framework fallbacks and gateway rewrites are outside this capture. The test sends anonymous and Workbench service-token requests through the production Sa-Token filter. The handler column records registered management operations and the reviewed controller-owned credential rules. A filter pass is only admission to the handler. Query grants, the Praxis service token, per-object grants, data permission, request-specific checks and the controller-owned guard bodies are covered by their own tests and require the corresponding credential or fixture. `handler-owned` records the remaining local policies. Spring resolved the retired page as `GET /chat.html`. Removing that file subtracts one snapshot row, from 433 to 432. The retired page called `/chat`, which had no registered product mapping.
 
-The Bean test checks the production Spring definitions with no active profiles and database-backed work deferred. Account and data-permission lookups use test substitutes under their production Bean names. It checks uniqueness and the absence of `@Primary` or conditional selection on the registered types. The post-merge check counts the surviving concrete Beans. The release-only interfaces and the three host assembly classes have been removed. Full eager startup is covered by `DataEngineStartupAssemblyTest.fullApplicationStartsWithoutLazyBeansOrCircularReferences`, which requires a disposable pgvector PostgreSQL service.
-
-## Existing tests whose behavior the merge must preserve
-
-Names and locations below describe the pre-merge tree. Service-backed cases require CI or the specified test service.
-
-### Login, accounts and identity
-
-- Host: `EnterpriseStartupAssemblyTest`.
-- Core: `InternalDomainControllerTest`, `PrincipalDirectoryControllerTest`, `GovernanceDirectoryControllerTest`, `OntologyUserProvenanceReadsTest`, `QueryGrantScopeTest`, `OntologyAgentAccessTest`, `AgentClassScopeReadBoundaryTest`, `QueryRuntimeBoundaryTest`.
-- Extension: `ApiKeyLoginTest`, `ServiceTokenLoginTest`, `SessionRestartTest`, `InternalApiKeyTest`, `CredentialDeliveryTest`, `DataGovernanceSsoSvcTest`, `ExternalIdentityAndTicketFlowTest`, `IdentityPluginAdminControllerTest`, `IdentityPluginRegistryTest`, `DirectorySyncEngineTest`, `NotPermissionExceptionHandlerTest`, `EnterpriseAuthCryptoTest`, `ProductionLoginCipherTest`, `SuperAdminSeedTest`, `PlatformIdentityIntegrationTest`, `DomainIdentityContractTest`, `DomainAdminPermissionTest`, `DomainListWithAdminsTest`, `DomainSvcListIdsTest`, `GlobalAccountDeletionTest`, `MemberApiBatchTest`, `MemberPrincipalDirectoryTest`, `MemberSubjectDirectoryTest`, `QueryIdentityBoundaryTest`, `AuthorizationCacheTest`, `LegacyAdministratorRoleMergeTest`.
-
-### Object, application and management authorization
-
-- Core: `AuthorizationServiceTest`, `AuthorizationPoliciesTest`, `AuthorizationAccessInspectorTest`, `AuthorizationPolicyGovernanceControllerTest`, `ObjectAuthorizationControllerTest`, `DraftAuthorIdentityTest`, `EntryDependencyChangesTest`, `ManagementOperationsCatalogTest`, `WorkbenchManagementControllerTest`, `WorkbenchPanelReadsTest`, `WorkbenchPanelReadExecutorTest`, `ApplicationCatalogEntryMenuTest`, `ApplicationCatalogParityTest`, `ApplicationCatalogReconciliationTest`, `ApplicationEntryEventsTest`, `ApplicationIconTest`, `ApplicationStandaloneToggleTest`, `PublishedAgentPresetsControllerTest`, `ActionAuthorizationParityTest`, `ActionGrantGuardTest`, `ActionRefusalTest`, `ActionRuntimeGrantBoundaryTest`, `ActionTrialServiceTest`, `ActionWriteScopeFreezeTest`, `ActionFunctionAdmissionTest`, `ActionFileUploadGuardTest`, `ActionFileUploadEndpointTest`, `WriteClassScopeTest`, `WriteWhereBoundaryTest`, `PreviewBusinessWriteBoundaryTest`, `SandboxPermissionServiceTest`, `SandboxAuthoringCapabilityTest`, `GenerationSandboxScopeTest`, `CaseExecutionGuardTest`.
-- Extension: `ManagementRequestAccessTest`, `JdbcAuthorizationStoreTest`, `DomainDefaultObjectGrantsTest`, `EntryDependencyPublicationTest`, `LegacyAuthorizationUpgradeTest`, `PresetAgentRolePoliciesTest`, `ProductApplicationAccessTest`, `ApplicationRegistryBuiltinEntriesTest`, `MemberPermissionPolicyDirectoryTest`, `PermissionPolicyGovernancePanelSvcTest`, `RoleAndUserGovernancePanelTest`, `UserPanelReadsTest`, `GovernancePanelControllerTest`, `GovernancePanelReadsTest`, `GovernanceCountPanelReadsTest`, `FunctionExplanationBackfillControllerTest`, `DomainConfigControllerTest`, `DomainConfigImportServicePostgresTest`, `DomainDeletionPostgresTest`.
-
-### Data permission, row filtering and column masking
-
-- Core: `QueryPermissionPolicyTest`, `FieldPermissionTest`, `SubjectValueResolverTest`, `LiveInstanceGraphPermissionsTest`, `UnifiedQueryEntryContractTest`, `JSONRuleDaoRetiredPermissionFieldTest`.
-- Extension: `AccountFieldRowPermissionContractTest`, `ParameterizedRowConditionExecutionTest`, `RowConditionInMergeTest`, `ThreeOneRowConditionVectorsTest`, `MissingClassPermissionTest`, `OrganizationRelativeScopeTest`, `OrganizationPermissionContractTest`, `OrganizationPermissionUpgradeTest`, `OrganizationMembershipTest`, `MemberOrganizationDirectoryTest`, `PermissionAttributeImportTest`, `RoleAndPolicyStoredValidationTest`, `SchemaImportAuthorizationTest`.
-- `PermissionQueryFixture` shares the DuckDB adapter with `ParameterizedRowConditionExecutionTest`. The fixture, its dependent tests and their shared fixtures now live with the host tests.
-
-### Workflow assignment and schedule identity
-
-- Host: `WorkflowDaoDuckDbTest`.
-- Core: `WorkflowExecutionEndpointsTest`, `WorkflowServiceImplTest`, `WorkflowPanelFormTest`, `WorkflowPendingQueryTest`, `WorkflowCountBoundaryTest`, `PraxisStepCredentialControllerTest`, `AgentExecutionSettingsTest`, `PlatformScheduleTest`, `TaskStoreHostSessionTest`, `TaskMailTest`, `TriggerExecutionTest`, `TriggerFileActionRefusalTest`, `TriggerPanelReadsTest`, `TriggerUpgradeReferencesTest`, `TriggerUpgradePostgresTest`.
-- Extension: `MemberCapabilityGrantLookupTest`, `RoleCapabilityGrantTest`, `AgentExecutionPermissionTest`, `EnterpriseAgentExecutionIdentityTest`, `LegacyTriggerStagingTest`.
-
-### Assertions removed with edition machinery
-
-| Test | Retired fixture or contract |
-| --- | --- |
-| `AuthorizationAccessInspectorTest.explainsEntryOwnershipDistributionAndPoliciesUsingInspectedSubject` | `entryEntitlement` and `objectEntitlement` set true. The ownership and policy provenance remain asserted. |
-| `AuthorizationAccessInspectorTest.admitsWorkflowOnlyAndDistributionOnlyWhileKeepingSourcesSeparate` | `unrestrictedStandaloneActions` set true. The workflow admission and provenance assertions remain. |
-| `AuthorizationServiceTest.agentsResolveEachVerbFromObjectGrantsAndEditionEntitlements` | `domainWideObjectEntitlement` set true. The real per-verb object grant checks remain. |
-| `AuthorizationPolicyGovernanceControllerTest.returnsDomainEntryRootsAndPublishedActionAndWorkflowFacts` | `entryEntitlement` set true. The remaining entry, role, grant, and workflow assertions remain. |
-| `AssetLookupPostgresBoundaryTest.lookupsMapStoredRowsAndKeepDomainFiltersWithMissingTablesReturningNoAssets` | The test forces the lookup policy to deny reads of populated tables. The persistence, domain-filter, and missing-table assertions remain. |
-| `AssetLookupPolicyRequiredTest`, `EnterpriseAssetLookupAssemblyTest`, `ProductionEnvironmentLoginPolicyRequiredTest`, `OssIdentityTypesAbsentTest` | The tests exercise retired edition-specific startup wiring. |
-| `EnterpriseProductionEnvironmentLoginAssemblyTest` | The singleton assertion targets the removed login-policy Bean. The outbound HTTP login and refusal assertions remain in `ProductionEnvironmentLoginTest`. |
-| `EnterpriseSandboxCleanupTest` | Checks the SSO wrapper type. The merged test checks `SSOProps` and preserves the sandbox assertions. |
-| `KnowledgeTitlePersistenceTest` | The fixture selected an English title prefix. The title assertions now check the shipped prefix, with the persistence assertions unchanged. |
-
-Tests that used edition hooks to arrange ordinary product behavior now use the corresponding application entry grants, object grants or management policies. The list-query budget test uses the action authorization decision as its test boundary and retains the original budget assertions. The function publication test supplies a real audience and retains both the draft and publication assertions. The fixed-product access case still asserts the existing `distribution` wire source for an allowed fixed product.
-
-## Rename inventory
-
-| Before | Proposed name or destination |
-| --- | --- |
-| `EnterpriseAuthorizationSubjects` | `AuthorizationSubjects` after removing the interface |
-| `EnterpriseApplicationAccess` | `ApplicationAccess` after removing the interface |
-| `EnterpriseScheduleIdentity` | `ScheduleIdentity` after removing the interface |
-| `EnterpriseAgentExecutionIdentity` | `AgentExecutionIdentity` after removing the interface |
-| `EnterpriseAuthCrypto` | `AuthCrypto` |
-| `EnterpriseAuthExceptionHandler` | `AuthExceptionHandler` |
-| `DomainEnterpriseController` | Fold `listWithAdmins` into `DomainController` |
-| `io.ontomato.dataengine.applications.enterprise` | Move `ApplicationEntryController` into `io.ontomato.dataengine.applications` |
-| `EnterpriseIdentityRuntimeSettings` | Remove the wrapper and inject `SSOProps` |
-| `EnterpriseAssetLookupAssembly`, `EnterpriseKnowledgeTitleAssembly`, `EnterpriseProductionEnvironmentLoginAssembly` | Remove the assembly classes and retain the shipped choices in the owning code |
-| `EnterpriseAgentExecutionIdentityTest`, `EnterpriseAuthCryptoTest` | Rename with their types |
-| `EnterpriseStartupAssemblyTest`, `EnterpriseDataAdapterAssemblyTest`, `EnterpriseLangResourcesTest`, `EnterpriseSandboxCleanupTest`, `BussinessKnowledgeFormEnterpriseTest` | Drop the edition label |
+The Bean test checks the production Spring definitions with no active profiles and database-backed work deferred. Account and data-permission lookups use test substitutes under their production Bean names. It checks uniqueness and the absence of `@Primary` or conditional selection on the registered types. The post-merge check counts the surviving concrete Beans. The selection-only interfaces and the three host assembly classes have been removed. Full eager startup is covered by `DataEngineStartupAssemblyTest.fullApplicationStartsWithoutLazyBeansOrCircularReferences`, which requires a disposable pgvector PostgreSQL service.
 
 The deployment tools call these six fully qualified names.
 
@@ -92,7 +32,7 @@ The shipped filename `datarag-enterprise.properties` is preserved as a runtime e
 | Request identity | `SaTokenIdentityService` directly owns signed-in and API key identity and the Workbench subject ID. |
 | Data permission lookup | `UserPermissionSvc` exposes data permissions and retains its Sa-Token contract. |
 | Domain lifecycle | `DomainSvcImpl` serves the domain lifecycle and `listWithAdmins` under `DomainController`. |
-| Authorization subjects | `AuthorizationSubjects` resolves roles and organization roots directly. The five edition entitlement methods have been removed. |
+| Authorization subjects | `AuthorizationSubjects` resolves roles and organization roots directly. The five entitlement selection methods have been removed. |
 | Authorization storage and first publication | `JdbcAuthorizationStore` owns persistence. `AuthorizationPolicies` requires the first publication audience. |
 | Preset agent role grants | `PresetAgentPolicies` calls `PresetAgentRolePolicies` directly. |
 | Action and workflow step grants | `MemberCapabilityGrantLookup` owns admission, target constraints and step data. |

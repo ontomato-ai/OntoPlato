@@ -18,10 +18,9 @@ import {
   USER,
 } from "@ontomato/contracts/platform-object-types";
 
-const enterpriseRoot = resolve(__dirname, "../../../../../..");
-const publicRoot = enterpriseRoot;
+const repoRoot = resolve(__dirname, "../../../../../..");
 const panelDir = resolve(
-  enterpriseRoot,
+  repoRoot,
   "packages/platform-admin/resources/builtin-panels/governance-organization",
 );
 
@@ -30,17 +29,17 @@ const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] 
 describe("governance-organization built-in panel contract & packaging", () => {
   it("passes checkBuiltinPanelSource, projection expansion, reference checks, multi-locale parity, and avoids usePanelData", async () => {
     const { checkBuiltinPanelSource } = await import(
-      resolve(publicRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
+      resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
-    const { components } = await import(resolve(publicRoot, "packages/apps-sdk/src/catalogue.ts"));
+    const { components } = await import(resolve(repoRoot, "packages/apps-sdk/src/catalogue.ts"));
     const { platformTypeEntries } = await import(
-      resolve(publicRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")
+      resolve(repoRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")
     );
     const { validateProjectionComponent } = await import(
-      resolve(publicRoot, "packages/workbench-server/src/services/product-panels/component-catalogue.ts")
+      resolve(repoRoot, "packages/workbench-server/src/services/product-panels/component-catalogue.ts")
     );
     const { validateBuiltinProductReferences } = await import(
-      resolve(publicRoot, "packages/workbench-server/src/services/product-panels/references.ts")
+      resolve(repoRoot, "packages/workbench-server/src/services/product-panels/references.ts")
     );
 
     const typeMap = platformTypeEntries();
@@ -247,7 +246,7 @@ describe("governance-organization built-in panel contract & packaging", () => {
     const permissionsApp = builtinApplicationSchema.parse(
       JSON.parse(
         readFileSync(
-          resolve(enterpriseRoot, "packages/data-engine-core/src/main/resources/applications/permissions.json"),
+          resolve(repoRoot, "packages/data-engine-core/src/main/resources/applications/permissions.json"),
           "utf8",
         ),
       ),

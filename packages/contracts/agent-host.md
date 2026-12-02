@@ -149,7 +149,7 @@ slots and separate contracts, without extending this proxy protocol.
 ## Workbench browser transport
 
 Workbench tabs share one physical `GET /api/browser-events` SSE connection under
-the edition’s current request identity (enterprise credentials or public anonymous identity). The response supplies a connection ID.
+the current request identity. The response supplies a connection ID.
 The Workbench transport registers individual subscriptions by POSTing to the host
 paths above with the connection and subscription headers defined in
 [`browser-events.ts`](src/browser-events.ts). Each host applies its existing access

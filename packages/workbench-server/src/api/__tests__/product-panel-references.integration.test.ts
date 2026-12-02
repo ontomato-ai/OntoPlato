@@ -192,7 +192,7 @@ beforeAll(async () => {
   app.delete("/platform/applications/:id", (req, res) => {
     expect(req.get("tk")).toBe("author");
     expect(trialApplications.delete(req.params.id)).toBe(true);
-    // Enterprise application retirement removes the Java Grant indexed by this same domain and ID.
+    // Application retirement removes the Java Grant indexed by this same domain and ID.
     grants.delete(req.params.id);
     shared.delete(req.params.id);
     res.sendStatus(204);

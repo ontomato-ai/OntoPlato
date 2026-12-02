@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Shared builders for panel records, options, and form descriptions emitted by enterprise governance owners. */
+/** Shared builders for panel records, options, and form descriptions emitted by governance owners. */
 final class GovernancePanelFormHelper {
     private GovernancePanelFormHelper() {}
 

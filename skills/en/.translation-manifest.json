@@ -1,6 +1,6 @@
 {
   "ontoplato-adapter-builder/SKILL.md": "3b88f67679142c6ea72d2734dc6dafcf494374ba9d58b950c99648282361863a",
-  "ontoplato-adapter-builder/references/plugin-contract.md": "f2c7bf82258cd5e044c0634ab4d4d648712e81f2898166bc841198c6199e66eb",
+  "ontoplato-adapter-builder/references/plugin-contract.md": "1f0ea3178f8eb43c5b8de8bbba02ec22819a54e1d1eb5d65d66cf98315d98dd0",
   "ontoplato-agent-builder/SKILL.md": "8360b37866042f37f0a758f4549787051e1c59743ec864134d9d26d9dba82f6a",
   "ontoplato-agent-builder/references/forms.md": "4d04349a132e084d224cdb8bda5ea5e651a58bed46327bc7bdcae5811e7f515c",
   "ontoplato-agent-builder/references/pages.md": "2dcc1627622b2823231cf5b40e207446526b19319a8b9b22be6cfb6059ed237a",
@@ -37,7 +37,7 @@
   "ontoplato-app-builder/references/panel-authoring/recipes/save-a-form.md": "c10fb83bc644f81aedd80159b1dfb88571a5095e27c420d760d64fd0c3318b95",
   "ontoplato-app-builder/references/panel-authoring/recipes/troubleshooting.md": "90ac31d216cd971d3b210f617307e132bd81be276c15c258e632eadaeab7ccaf",
   "ontoplato-app-builder/references/panel-authoring/recipes/url-parameters.md": "6dec21a1e24aef1c8886853c2465a91459ab7dd9d1bf19e656b1c3d035199a90",
-  "ontoplato-app-builder/references/platform-development.md": "e03ac457d0f23c3b5986429311d06f7d11622ca26905a06f52738737c3aa403c",
+  "ontoplato-app-builder/references/platform-development.md": "df6479a1601c68ca0fa4fce38d14c69d94863904bbcfc7be0fcc4840d4b6aa46",
   "ontoplato-app-builder/references/standard.md": "dc85b2e8ac8b0d2f55c4627f3a73949100d1e6927d087e1e509d15b5cad15c69",
   "ontoplato-app-builder/references/templates/README.md": "556230e5ed22a441aacba1ee3d4b77fdb3e4289593df0e936f85c869c442e365",
   "ontoplato-app-builder/references/templates/app-frame/README.md": "85f458600933090c90ec59525c4aece68e70ccf3fdac0cb6a5e493fbddc41140",

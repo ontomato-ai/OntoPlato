@@ -1,4 +1,4 @@
-// The runtime is a public-only application, including in enterprise deliveries.
+// The runtime contains only public sources in every delivery.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

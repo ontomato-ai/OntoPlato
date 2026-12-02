@@ -1,4 +1,4 @@
-// E2E helper: logs into the enterprise stack via /api/auth/doLogin as a test client
+// E2E helper: logs into the OntoPlato stack via /api/auth/doLogin as a test client
 // (Praxis itself never stores user passwords or calls /api/auth/doLogin) and exposes a POST helper.
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";

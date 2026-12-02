@@ -21,7 +21,7 @@ import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.KnowledgeTagConfig;
 import io.ontomato.dataengine.service.impl.LangServiceImpl;
 
-/** The enterprise edition's tag values are its data; its language packs only name them. */
+/** The product's tag values are its data; its language packs only name them. */
 class BusinessKnowledgeDefaultTagsTest {
 
 	private static JSONObject field(JSONObject form, String path) {

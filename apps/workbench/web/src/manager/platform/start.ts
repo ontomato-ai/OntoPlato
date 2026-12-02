@@ -14,7 +14,7 @@ import {
 } from "@ontomato/platform-admin";
 import { platformExternalRenderers } from "../../edition/external-renderers";
 import { installExternalApps } from "../../edition/external";
-import { enterpriseProfile as profile } from "../profile";
+import { managerProfile as profile } from "../profile";
 
 export function platformServicePages(app: App, router: Router) {
   const auth = platformAuth();

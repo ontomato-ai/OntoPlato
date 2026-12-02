@@ -1,7 +1,7 @@
 /*
  * The panel's own words, by locale and key (`content.messages`). Field labels, choices and reasons are their owners';
- * these are only the titles and lines the panel's HTML lays out. The public edition writes English; the enterprise
- * edition adds its languages to the same keys.
+ * these are only the titles and lines the panel's HTML lays out. This example defines the English values;
+ * additional locales use the same keys.
  */
 export default {
   en: {

@@ -3,8 +3,9 @@ import { PlatformShellLayout } from "@ontomato/platform-web";
 import { useExternalApps } from "./external";
 
 /**
- * 企业版的平台外壳：公共的平台布局，加上企业版外部应用（数据治理平台）；权限管理已由目录声明与通用外框面板自驱。
- * 品牌标识用 public/ 里的图，按页面相对路径引用，随部署前缀；深色主题用深色版。
+ * The product platform shell: the shared platform layout plus product external applications (the data governance platform).
+ * Permission administration is driven by catalog declarations and generic frame panels. Brand assets live in public/,
+ * use page-relative paths so they follow the deployment prefix, and include a dark-theme variant.
  */
 const brand = { name: "OntoPlato", logo: "./ontoplato-mark.svg" };
 
@@ -12,15 +13,15 @@ const external = useExternalApps();
 </script>
 
 <template>
-  <PlatformShellLayout class="enterprise-branded-shell" :brand="brand" :renderers="external" />
+  <PlatformShellLayout class="product-branded-shell" :brand="brand" :renderers="external" />
 </template>
 <style scoped>
-.enterprise-branded-shell :deep(.rail-brand .brand-logo) {
+.product-branded-shell :deep(.rail-brand .brand-logo) {
   max-inline-size: 22px;
   max-block-size: 22px;
 }
 
-.enterprise-branded-shell :deep(.brand-name) {
+.product-branded-shell :deep(.brand-name) {
   color: transparent;
   background: var(--el-text-color-primary);
   mask: url('../../public/ontoplato-wordmark.svg') left center / contain no-repeat;

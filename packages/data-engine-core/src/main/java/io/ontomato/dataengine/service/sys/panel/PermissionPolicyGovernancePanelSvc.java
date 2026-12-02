@@ -68,7 +68,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Enterprise panel owner for {@code platform:PermissionPolicy} (backed by {@code sys_post}). */
+/** Panel owner for {@code platform:PermissionPolicy} (backed by {@code sys_post}). */
 @Service
 @RequiredArgsConstructor
 public class PermissionPolicyGovernancePanelSvc {

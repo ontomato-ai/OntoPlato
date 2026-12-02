@@ -13,7 +13,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Enterprise built-in application presentation. */
+/** Built-in application presentation. */
 @Service
 public class ApplicationRegistry {
     private static final ObjectReader EXTENSIONS = JsonMapper.builder()
@@ -48,7 +48,7 @@ public class ApplicationRegistry {
         }
     }
 
-    /** Enterprise entries contributed to a built-in application in the public catalogue. */
+    /** Entries contributed to a built-in application in the product catalogue. */
     public List<ApplicationPanelUse> builtinEntries(String applicationId) {
         var extension = builtinExtension(applicationId);
         return extension == null || extension.panelUses() == null ? List.of() : extension.panelUses();

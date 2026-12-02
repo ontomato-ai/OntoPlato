@@ -18,7 +18,7 @@ import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.sys.UserSvc;
 
 /**
- * The enterprise subject: the account profile of the signed-in member, plus the custom permission
+ * The subject attributes: the account profile of the signed-in member, plus the custom permission
  * attributes they carry in the current domain.
  *
  * <p>These values back an action's preconditions, so they are read from the authenticated request and

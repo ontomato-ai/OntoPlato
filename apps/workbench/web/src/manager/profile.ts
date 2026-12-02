@@ -1,10 +1,10 @@
 import type { ManagerShellProfile } from "@ontomato/platform-web";
-import { enterpriseMessages } from "./language";
+import { managerMessages } from "./language";
 import { managerPresentation } from "./presentation";
 
-export const enterpriseProfile: ManagerShellProfile = {
+export const managerProfile: ManagerShellProfile = {
   locale: "en",
-  messages: enterpriseMessages,
+  messages: managerMessages,
   dataFallbacks: {
     noBusinessDescription: "No business description provided",
     unnamedAsset: "Unnamed asset",

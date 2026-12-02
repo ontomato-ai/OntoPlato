@@ -116,7 +116,7 @@ async function startClient(
       },
     }
   );
-  const connectedClient = new Client({ name: "ops-mcp-enterprise-test", version: "1.0.0" });
+  const connectedClient = new Client({ name: "ops-mcp-access-test", version: "1.0.0" });
   await connectedClient.connect(transport);
   return connectedClient;
 }
@@ -127,7 +127,7 @@ function readToolPayload(result: unknown): any {
   return typeof text?.text === "string" ? JSON.parse(text.text) : result;
 }
 
-describe("ops agent MCP enterprise access", () => {
+describe("ops agent MCP access control", () => {
   it("asks for a credential when neither x-api-key nor tk is sent", async () => {
     client = await startClient("", {});
     const result = readToolPayload(

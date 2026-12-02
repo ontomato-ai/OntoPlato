@@ -10,7 +10,7 @@ type Messages = { [key: string]: string | Messages };
 type MissingKeyBaseline = Record<string, Record<string, { owner: string; keys: string[] }>>;
 
 const baselinePath = "packages/workbench-ui/src/locales/missing-key-baseline.json";
-const previousBaselinePath = "packages/workbench-ui-enterprise/src/locales/missing-key-baseline.json";
+const baselinePathspec = ":(glob)**/missing-key-baseline.json";
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const baseline = JSON.parse(readFileSync(new URL("../locales/missing-key-baseline.json", import.meta.url), "utf8")) as MissingKeyBaseline;
 
@@ -54,13 +54,11 @@ describe("工作台有效词包缺键棘轮", () => {
     const git = (...args: string[]) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" });
     expect(git("rev-parse", "--is-shallow-repository").trim(), "缺键棘轮需要完整提交历史").toBe("false");
 
-    const revisions = git("log", "--follow", "--first-parent", "--format=%H", "--reverse", "--", baselinePath).trim().split(/\s+/).filter(Boolean);
+    const revisions = git("log", "--first-parent", "--format=%H", "--reverse", "--", baselinePathspec).trim().split(/\s+/).filter(Boolean);
     const history = revisions.map(revision => {
-      const path = git("ls-tree", revision, "--", baselinePath).trim()
-        ? baselinePath
-        : git("ls-tree", revision, "--", previousBaselinePath).trim()
-          ? previousBaselinePath
-          : null;
+      const candidates = git("ls-tree", "-r", "--name-only", revision)
+        .trim().split(/\s+/).filter(path => path.endsWith("/missing-key-baseline.json")).sort();
+      const path = candidates.includes(baselinePath) ? baselinePath : candidates[0] ?? null;
       const snapshot: MissingKeyBaseline = path ? JSON.parse(git("show", `${revision}:./${path}`)) as MissingKeyBaseline : {};
       return { revision, snapshot };
     });

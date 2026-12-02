@@ -17,7 +17,7 @@ let pkg: string;
 let registry: DomainSkillRegistryManager;
 
 beforeAll(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), "enterprise-skills-auth-"));
+  root = await fs.mkdtemp(path.join(os.tmpdir(), "skills-auth-"));
   registry = new DomainSkillRegistryManager(path.join(root, "public"), path.join(root, "domains"));
   const builtinPkg = path.join(root, "public", "zh", "ontoplato-analyst", "SKILL.md");
   await fs.mkdir(path.dirname(builtinPkg), { recursive: true });

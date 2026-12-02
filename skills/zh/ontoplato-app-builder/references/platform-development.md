@@ -85,7 +85,7 @@ node <this-skill>/scripts/ontomato.mjs" panel check <panel-dir> --builtin --sdk-
 Use the release directory containing `sdk.json`. In Vitest, call `checkBuiltinPanelSource(directory, checks)`
 directly with the contracts checks and the owner draft-read operation IDs derived from the type table. Use
 the SDK catalogue and platform type entries when testing projection expansion.
-In an enterprise test, call `installContentLayout(...)` in `beforeAll`, then dynamically
+In a platform test, call `installContentLayout(...)` in `beforeAll`, then dynamically
 `await import(...)` the modules exporting `readBuiltinProducts` and `platformTypeEntries` inside the test.
 Their module initialization requires the installed layout.
 

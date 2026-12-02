@@ -36,7 +36,7 @@ OntoPlato-Adapter-Api-Version: 1
 | `org.slf4j:slf4j-api` | 与 Spring Boot `3.5.0` 对齐（`2.0.17`） | `provided` | 日志接口 |
 | `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 一致（如 `5.0.0-dev`） | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
 
-允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、企业私有模块或 Spring Bean）：
+允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、产品私有模块或 Spring Bean）：
 
 - **核心扩展点**：`DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi`、`DataAdapterPluginLoader`
 - **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`

@@ -41,7 +41,7 @@ class AgentAdmissionContextTest {
       io.ontomato.dataengine.controller.QueryGrantFilter.class,
       io.ontomato.dataengine.service.agent.GenerationOperations.class);
 
-  @Test void eagerlyCreatesEnterpriseAdmissionWithoutCircularReferences() {
+  @Test void eagerlyCreatesAgentAdmissionWithoutCircularReferences() {
     try(var context=new AnnotationConfigApplicationContext()) {
       context.setAllowCircularReferences(false);
       context.getBeanFactory().registerSingleton("jdbcInitDb",new Object());

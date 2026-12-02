@@ -45,7 +45,7 @@ describe("public health build facts", () => {
   it.each([
     { sources: [{ id: "ontoplato", revision: "a".repeat(40) }] },
     { sources: [{ id: "ontomato", revision: "a".repeat(40) }] },
-    { sources: [{ id: "ontomato", revision: "a".repeat(40) }, { id: "enterprise", revision: "b".repeat(40) }] },
+    { sources: [{ id: "ontomato", revision: "a".repeat(40) }, { id: "platform", revision: "b".repeat(40) }] },
   ])("returns the image's exact version and source revisions: %j", async ({ sources }) => {
     const build: BuildInfo = { version: "5.0.0-dev-ci418456-g889fe1c6e27f", sources };
     writeFileSync(join(root, "build-info.json"), JSON.stringify(build));

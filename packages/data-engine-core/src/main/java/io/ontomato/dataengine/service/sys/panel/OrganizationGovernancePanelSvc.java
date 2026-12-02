@@ -63,7 +63,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * Enterprise panel owner for {@code platform:OrgUnit}, {@code platform:OrgMembership},
+ * Panel owner for {@code platform:OrgUnit}, {@code platform:OrgMembership},
  * {@code platform:OrgPosition}, and {@code platform:OrgGrant}.
  */
 @Service
