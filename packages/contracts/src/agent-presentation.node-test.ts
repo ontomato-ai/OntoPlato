@@ -16,6 +16,12 @@ import {
   classifyPanelOperationOutcome,
 } from "./panel-agent";
 import {
+  COMPACT_FORM_FIELD_MAX_CHARS,
+  COMPACT_FORM_PREVIEW_MAX_CHARS,
+  COMPACT_FORM_TOTAL_MAX_CHARS,
+  compactDisplaySnapshot,
+  compactFormSnapshot,
+  detectFormRevisionDrift,
   displayPageAddressInputSchema,
   displaySnapshotSchema,
   fillFormRequestSchema,
@@ -26,6 +32,7 @@ import {
   presentationReceiptSchema,
   presentationResultSchema,
   presentRequestSchema,
+  stripInternalPresentationBinding,
   PANEL_LOAD_ERROR_CODES,
 } from "./agent-presentation";
 
@@ -473,3 +480,192 @@ test("shared panel operation classifier separates executed, failed (preserving c
   );
   assert.equal(unknownBatch.kind, "unknown");
 });
+
+test("compactFormSnapshot diffs nested paths, elides verbatim fill_form values, separates clear vs remove, and truncates large values", () => {
+  const before = {
+    member: "form",
+    formInstanceId: "form-1",
+    target: { kind: "draft" as const, objectType: "platform:MetricView" },
+    dirty: false,
+    values: {
+      name: "Old",
+      description: "Keep me",
+      function: {
+        name: "old_fn",
+        returnType: "scalar",
+        files: { "main.py": "x".repeat(4000) },
+      },
+      obsoleteFlag: true,
+    },
+  };
+  const after = {
+    member: "form",
+    formInstanceId: "form-1",
+    target: { kind: "draft" as const, objectType: "platform:MetricView" },
+    dirty: true,
+    dirtyFields: ["/function/name", "/function/returnType", "/description"],
+    values: {
+      name: "Old",
+      description: "",
+      function: {
+        name: "calc_revenue",
+        returnType: "table",
+        files: { "main.py": "x".repeat(4000) },
+      },
+    },
+  };
+
+  // fill_form: /function/name landed verbatim -> omitted from changedFields; linked /function/returnType & cleared /description stay; removed /obsoleteFlag goes to removedFields; unchanged /function/files omitted.
+  const fillCompact = compactFormSnapshot(before, after, {
+    requestedValues: { "/function/name": "calc_revenue" },
+    filledFields: ["/function/name"],
+  });
+  assert.deepEqual(fillCompact.changedFields, {
+    "/description": "",
+    "/function/returnType": "table",
+  });
+  assert.deepEqual(fillCompact.removedFields, ["/obsoleteFlag"]);
+  assert.equal("values" in fillCompact, false);
+  assert.equal("save" in fillCompact, false);
+  assert.equal(fillCompact.truncatedFields, undefined);
+
+  // Normalized fill_form value (requested lowercase, owner uppercased) IS reported in changedFields.
+  const normalizedCompact = compactFormSnapshot(before, after, {
+    requestedValues: { "/function/name": "CALC_REVENUE" },
+    filledFields: ["/function/name"],
+  });
+  assert.equal(normalizedCompact.changedFields?.["/function/name"], "calc_revenue");
+
+  // Newly opened / target-switched form (no matching before) sets valuesOmitted: true and omits full values.
+  const newlyOpened = compactFormSnapshot(null, after);
+  assert.equal(newlyOpened.valuesOmitted, true);
+  assert.equal(newlyOpened.changedFields, undefined);
+
+  // Single field > COMPACT_FORM_FIELD_MAX_CHARS (512) and cumulative > COMPACT_FORM_TOTAL_MAX_CHARS (2048) move to truncatedFields.
+  const oversizedString = "A".repeat(COMPACT_FORM_FIELD_MAX_CHARS + 50);
+  const mediumFields: Record<string, string> = {};
+  for (let i = 0; i < 8; i += 1) {
+    mediumFields[`field${i}`] = String(i).repeat(350);
+  }
+  const truncatedCompact = compactFormSnapshot(
+    { member: "form", formInstanceId: "form-1", dirty: false, values: {} },
+    {
+      member: "form",
+      formInstanceId: "form-1",
+      dirty: true,
+      values: {
+        small: "ok",
+        bigText: oversizedString,
+        ...mediumFields,
+      },
+    },
+  );
+  assert.equal(truncatedCompact.changedFields?.["/small"], "ok");
+  assert.equal(truncatedCompact.changedFields?.["/bigText"], undefined);
+  assert.ok(JSON.stringify(truncatedCompact.changedFields ?? {}).length <= COMPACT_FORM_TOTAL_MAX_CHARS);
+  const bigEntry = truncatedCompact.truncatedFields?.find((item) => item.path === "/bigText");
+  assert.deepEqual(bigEntry, {
+    path: "/bigText",
+    type: "string",
+    size: oversizedString.length,
+    preview: oversizedString.slice(0, COMPACT_FORM_PREVIEW_MAX_CHARS),
+  });
+  assert.ok((truncatedCompact.truncatedFields?.length ?? 0) >= 2);
+});
+
+test("compactFormSnapshot never leaks secret values into changedFields or truncatedFields even when an adapter fails to redact them", () => {
+  const leakedSecret = "sk-live-super-secret-" + "9".repeat(700);
+  const before = {
+    member: "form",
+    formInstanceId: "form-secret",
+    dirty: false,
+    values: { name: "Conn", auth: { apiKey: "old-secret-value" } },
+    secretFields: { "/auth/apiKey": true },
+  };
+  const after = {
+    member: "form",
+    formInstanceId: "form-secret",
+    dirty: true,
+    dirtyFields: ["/auth/apiKey", "/name"],
+    values: { name: "Conn2", auth: { apiKey: leakedSecret } },
+    secretFields: { "/auth/apiKey": true },
+  };
+  const compact = compactFormSnapshot(before, after);
+  const serialized = JSON.stringify(compact);
+  assert.equal(serialized.includes("sk-live-super-secret"), false);
+  assert.equal(serialized.includes("old-secret-value"), false);
+  assert.deepEqual(compact.changedSecretFields, ["/auth/apiKey"]);
+  assert.deepEqual(compact.changedFields, { "/name": "Conn2" });
+  assert.equal(compact.truncatedFields, undefined);
+});
+
+test("stripInternalPresentationBinding strips internal tokens from operation receipts while keeping observe_display full shape", () => {
+  const fullTarget = {
+    kind: "page" as const,
+    url: address,
+    label: "Tasks",
+    selection: [],
+    pageInstanceId: "page-1",
+    panelInstanceId: "panel-1",
+    memberInstances: { detail: "m-1" },
+    entryInstances: { "form.save": "e-1" },
+    formRevisions: { form: "f-1:3" },
+    forms: [
+      {
+        member: "form",
+        formInstanceId: "f-1",
+        dirty: true,
+        dirtyFields: ["/name"],
+        values: { name: "Alice" },
+      },
+    ],
+  };
+  const observed = stripInternalPresentationBinding({
+    status: "observed",
+    reason: "current_display",
+    current: {
+      known: true,
+      observedAt: "2026-12-02T10:00:00Z",
+      placement: "side",
+      target: fullTarget,
+      load: { status: "ready" },
+    },
+  });
+  assert.equal(observed.current.known, true);
+  assert.equal(observed.current.target?.kind, "page");
+  assert.equal("formRevisions" in observed.current.target, false);
+  assert.equal(observed.current.target.pageInstanceId, "page-1");
+  assert.deepEqual(observed.current.target.forms?.[0]?.values, { name: "Alice" });
+
+  const compactCurrent = compactDisplaySnapshot(null, {
+    known: true,
+    observedAt: "2026-12-02T10:00:00Z",
+    placement: "side",
+    target: fullTarget,
+    load: { status: "ready" },
+  });
+  const filled = stripInternalPresentationBinding({
+    status: "filled",
+    reason: "form_updated",
+    member: "form",
+    filledFields: ["/name"],
+    current: compactCurrent,
+  });
+  assert.equal(presentationResultSchema.safeParse(filled).success, true);
+  assert.equal(filled.current.target.kind, "page");
+  assert.equal("pageInstanceId" in filled.current.target, false);
+  assert.equal("panelInstanceId" in filled.current.target, false);
+  assert.equal("memberInstances" in filled.current.target, false);
+  assert.equal("entryInstances" in filled.current.target, false);
+  assert.equal("formRevisions" in filled.current.target, false);
+  assert.equal("formInstanceId" in (filled.current.target.forms?.[0] ?? {}), false);
+  assert.equal("values" in (filled.current.target.forms?.[0] ?? {}), false);
+  assert.equal(filled.current.target.forms?.[0]?.valuesOmitted, true);
+
+  // detectFormRevisionDrift distinguishes external edits vs replaced forms.
+  assert.equal(detectFormRevisionDrift({ form: "f-1:3" }, { form: "f-1:3" }), null);
+  assert.equal(detectFormRevisionDrift({ form: "f-1:3" }, { form: "f-1:4" })?.reason, "form_modified_externally");
+  assert.equal(detectFormRevisionDrift({ form: "f-1:3" }, { form: "f-2:1" })?.reason, "form_replaced");
+  assert.equal(detectFormRevisionDrift({ form: "f-1:3" }, {})?.reason, "form_replaced");
+});
+

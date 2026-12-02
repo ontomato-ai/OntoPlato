@@ -734,6 +734,7 @@ function tryRestoreLocalDraft(forTarget: PanelFormTarget, baseline: PanelFormDes
   submitted.value = restoredChanged;
   editedPaths.value = new Set(restoredChanged);
   userEditedPaths.value = new Set(restoredChanged);
+  editGeneration += 1;
   draftBaselineHash = stored.baselineHash;
   restoredDraftState.value = {
     stale,
@@ -1148,7 +1149,10 @@ async function refreshDraft(): Promise<void> {
   const previouslyPruned = prunedValues.value;
   ownerShown.value = answer;
   description.value = fixDescription(answer);
-  if (!jsonValuesEqual(previouslyPruned, prunedValues.value)) values.value = prunedValues.value;
+  if (!jsonValuesEqual(previouslyPruned, prunedValues.value)) {
+    values.value = prunedValues.value;
+    editGeneration += 1;
+  }
   errors.value = fieldMessages(answer.errors);
 }
 onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
@@ -1247,6 +1251,7 @@ async function drainFieldSaves() {
       } catch (reason) {
         if (reason instanceof FormSaveCancelled) {
           values.value = assignFormValue(values.value, path, baseline);
+          editGeneration += 1;
           clearCommittedFieldMarks([path]);
           syncLocalDraft();
           if (resolved.field.refreshOnChange) askOwner(path);
@@ -1455,7 +1460,9 @@ function askOwner(changedField: string, previousBranchKey: string | null = null)
       const kept = valueAt(localDraft, edited);
       return kept === undefined ? withoutValueAt(all, edited) : withValueAt(all, edited, kept);
     }, baseValues);
-    values.value = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
+    const nextValues = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
+    if (!jsonValuesEqual(localDraft, nextValues)) editGeneration += 1;
+    values.value = nextValues;
     errors.value = fieldMessages(answer.errors);
     syncLocalDraft();
   }, (reason) => {
@@ -2015,16 +2022,26 @@ useProjectionForm({
 
     while (pending.size > 0) {
       if (unmounted || targetKey(target.value) !== startTargetKey) {
-        rejectRemaining("unknown_field", (pointer) => `Field ${pointer} was not applied because the form target changed or closed.`);
-        break;
+        return {
+          ok: false,
+          reason: "stale",
+          ...(rejectedFields.length ? { rejectedFields } : {}),
+          message: "The form target changed or closed while filling fields. Call observe_display to inspect the current page.",
+        };
+      }
+      if (latestRead !== startReading) {
+        return {
+          ok: false,
+          reason: "stale",
+          ...(rejectedFields.length ? { rejectedFields } : {}),
+          message: "The form reloaded while filling fields. Call observe_display to inspect the current form.",
+        };
       }
       const loopFailure = failure.value as { reason: Error; retry: () => void } | null;
-      if (latestRead !== startReading || loopFailure || saving.value) {
+      if (loopFailure || saving.value) {
         const detail = loopFailure
           ? `form refresh failed: ${loopFailure.reason.message}`
-          : saving.value
-            ? "the form started saving"
-            : "the form reloaded during fill";
+          : "the form started saving";
         rejectRemaining("read_only", (pointer) => `Field ${pointer} was not applied because ${detail}.`);
         break;
       }
@@ -2045,12 +2062,20 @@ useProjectionForm({
         const editsAfter = edits;
         await waitForOwnerAsk();
         if (unmounted || targetKey(target.value) !== startTargetKey) {
-          rejectRemaining("unknown_field", (remaining) => `Field ${remaining} was not applied because the form target changed or closed.`);
-          break;
+          return {
+            ok: false,
+            reason: "stale",
+            ...(rejectedFields.length ? { rejectedFields } : {}),
+            message: "The form target changed or closed while refreshing fields. Call observe_display to inspect the current page.",
+          };
         }
         if (edits !== editsAfter) {
-          rejectRemaining("read_only", (remaining) => `Field ${remaining} was not applied because the form was edited during refresh.`);
-          break;
+          return {
+            ok: false,
+            reason: "stale",
+            ...(rejectedFields.length ? { rejectedFields } : {}),
+            message: "The form was edited externally while refreshing fields. Call observe_display to inspect the current form.",
+          };
         }
         continue;
       }
@@ -2140,6 +2165,7 @@ useProjectionForm({
     restore: (draft) => restoreDraft(draft as PanelFormDraft),
     clearLocalDraft: () => clearLocalDraft(target.value),
   },
+  revision: () => editGeneration,
   snapshot() {
     if (!opened.value) return null;
     const currentTarget = target.value;
@@ -2476,7 +2502,9 @@ async function write(
     if (isStillSameForm()) {
       if (refusalReason instanceof PlatformObjectRefusal) {
         if (paths && agentContext) {
-          for (const [path, value] of Object.entries(refusalReason.savedFields)) values.value = assignFormValue(values.value, path, value);
+          const savedEntries = Object.entries(refusalReason.savedFields);
+          for (const [path, value] of savedEntries) values.value = assignFormValue(values.value, path, value);
+          if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
       }

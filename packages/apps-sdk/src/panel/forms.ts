@@ -169,6 +169,8 @@ export interface PanelFormAdapter {
   editingTarget(): PanelFormTarget | null;
   /** Live snapshot of this form's current target, dirty state and values for page visibility; null while still loading. */
   snapshot?(): Omit<PageFormSnapshot, "member" | "memberPath"> | null;
+  /** Monotonic component-local edit generation counter for external drift detection (never stores form values). */
+  revision?(): number;
   readonly draft?: PanelFormAdapterDraft<unknown>;
 }
 
@@ -621,6 +623,21 @@ export class PanelFormAdapters {
         if (v !== undefined) cleanValues[k] = v;
       }
       result.push({ member: baseFormSlot(slot), ...snap, values: cleanValues });
+    }
+    return result;
+  }
+
+  /** Revision tokens (`"<formInstanceId>:<editGeneration>"`) for mounted forms keyed by base member slot. */
+  revisions(): Readonly<Record<string, string>> {
+    const result: Record<string, string> = {};
+    for (const slot of this.#orderedSlots(this.#bySlot.keys())) {
+      const adapter = this.#bySlot.get(slot)!;
+      const snap = adapter.snapshot ? adapter.snapshot() : null;
+      if (!snap && !adapter.handle?.values) continue;
+      const rev = adapter.revision?.();
+      const formInstanceId = snap?.formInstanceId ?? "";
+      if (rev === undefined && !formInstanceId) continue;
+      result[baseFormSlot(slot)] = `${formInstanceId}:${rev ?? 0}`;
     }
     return result;
   }

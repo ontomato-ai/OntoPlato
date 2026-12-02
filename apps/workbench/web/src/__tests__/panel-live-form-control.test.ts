@@ -346,4 +346,36 @@ describe("live form fillForm and executeAction confirmation lifecycle", () => {
       harness.unmount();
     }
   });
+
+  it("advances formRevisions on mounted ObjectForm edits, agent fills, and discards", async () => {
+    const harness = mountLiveForm({ autoMode: true });
+    try {
+      await vi.waitFor(() => expect(harness.element.querySelector('[data-field="/name"] input')).not.toBeNull());
+      const rev0 = harness.instance.formRevisions().form;
+      expect(rev0).toBeTruthy();
+
+      // Simulate manual user edit on /name input.
+      const input = harness.element.querySelector('[data-field="/name"] input') as HTMLInputElement;
+      input.value = "Edited by user";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextTick();
+      const revAfterUser = harness.instance.formRevisions().form;
+      expect(revAfterUser).toBeTruthy();
+      expect(revAfterUser).not.toBe(rev0);
+
+      // Agent fills a non-conflicting field /note -> revision advances again.
+      const filled = await harness.instance.fillForm({ member: "form", values: { "/note": "Agent note" } });
+      expect(filled).toMatchObject({ ok: true, filledFields: ["/note"] });
+      const revAfterFill = harness.instance.formRevisions().form;
+      expect(revAfterFill).not.toBe(revAfterUser);
+
+      // Discarding form edits advances revision again so external resets are detected.
+      await harness.instance.forms.reset("form");
+      await nextTick();
+      const revAfterReset = harness.instance.formRevisions().form;
+      expect(revAfterReset).not.toBe(revAfterFill);
+    } finally {
+      harness.unmount();
+    }
+  });
 });
