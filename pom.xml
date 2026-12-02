@@ -218,6 +218,7 @@
                                 <include>**/GeneralSettingsPanelContractTest.java</include>
                                 <include>**/DataAdapterRecordPanelContractTest.java</include>
                                 <include>**/DataAdapterPluginApiSignatureTest.java</include>
+                                <include>**/DataEngineAccessBaselineTest.java</include>
                                 <include>**/DataAdapterPluginLoaderTest.java</include>
                                 <include>**/ServiceLogJdbcTest.java</include>
                                 <include>**/OntologyRetrievalContractTest.java</include>
