@@ -1,7 +1,7 @@
 ---
 name: ontoplato-page-operator
 description: 发现 OntoPlato 应用与页面、读取当前页面投影数据、填写实时表单并调用已声明的页面操作。
-compatibility: 仅用于 OntoPlato 平台内实时页面上下文（需 Node.js 24 及宿主注入页面回调）。
+compatibility: 仅用于 OntoPlato 平台内实时页面上下文（需 Node.js 24+ 及宿主注入页面回调）。
 ---
 
 # 页面操作

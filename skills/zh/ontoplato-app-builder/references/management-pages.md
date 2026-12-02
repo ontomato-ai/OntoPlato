@@ -1,70 +1,56 @@
-# Start a management page
+# 管理页起手与常用接线
 
-Pick the matching layout from the [page templates](templates/README.md).
+先从[页面模板](templates/README.md)选择匹配版式：
 
-- Use a [two-entry catalog and detail](templates/two-entry-catalog-detail/README.md) for a multi-column catalog.
-- Use a [list and detail editor](templates/list-detail-edit/README.md) when the list stays beside the editor.
-- Use a [table and modal editor](templates/table-inline-modal-edit/README.md) for inline row operations and a tabbed editor.
-- Use an [application frame](templates/app-frame/README.md) for a value shared across entries.
+- 多列目录配全宽详情：选[双入口目录与详情](templates/two-entry-catalog-detail/README.md)。
+- 列表常驻编辑区旁：选[左列表与详情编辑](templates/list-detail-edit/README.md)。
+- 表格行内操作与弹窗分签编辑：选[表格与弹窗编辑](templates/table-inline-modal-edit/README.md)。
+- 多个入口共享同一上下文值：选[应用外框](templates/app-frame/README.md)。
 
-Generate a catalog and detail pair from the type table:
+按类型表生成目录页 + 详情页脚手架：
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" panel scaffold platform:AgentDefinition ./agents-panel --id app-my-agent-management
+node <this-skill>/scripts/ontomato.mjs panel scaffold platform:AgentDefinition ./agents-panel --id app-my-agent-management
 ```
 
-The application root has `application.json`, separate catalog and detail directories in `panels/`, and their definitions in `projections/`.
-Run `panel check ./agents-panel` and review the owner reads, columns and access in the candidate.
-After publishing through Application Builder, open the catalog at the path returned in `entry`.
-Use `panel type <type-id>` to inspect reads and operations:
-- For customer ontology classes (e.g., `Student`, `Order`), `panel type <class>` lists the platform's generic reads
-  (`query`, `record`, `form`, `createForm`), object-targeted Actions, and top-level targetless Actions whose `affects`
-  include `<class>` (under `targetlessOperations`, with `target: { source: "none" }` and `callTarget: null`). Run
-  `panel type --all` to inspect all top-level targetless Actions (including ones that did not declare `affects`).
-- For `platform:*` types (e.g., `platform:Relationship`, `platform:Application`), it lists built-in platform reads and
-  operations.
+生成目录包含根 `application.json`、`panels/` 下的目录与详情面板以及 `projections/` 下的投影定义。运行 `panel check ./agents-panel` 检查读法、列与准入，在应用构建器中发布后按 `entry` 返回路径打开。
 
-Use `--operation <owner operation ID>` to add a single-record `OperationButton` inside the detail `<page-header #actions>`
-and `--batch <owner operation ID>` for a toolbar button targeting checked rows. Repeat either flag to add more buttons.
+用 `panel type <type-id>` 核对读法与操作：
+- **客户本体类**（如 `Student`、`Order`）：列出平台通用读法（`query`、`record`、`form`、`createForm`）、目标动作以及 `affects` 包含该类的顶层无目标动作（`targetlessOperations`，`target: { source: "none" }`、`callTarget: null`）；运行 `panel type --all` 查看全部顶层无目标动作。
+- **`platform:*` 类型**（如 `platform:Relationship`、`platform:Application`）：列出平台内置读法与管理操作。
 
-## Effect and wiring
+`panel scaffold` 可重复传 `--operation <id>` 在详情 `<page-header #actions>` 中添加单记录 `OperationButton`，传 `--batch <id>` 为勾选行添加批量操作按钮。
 
-| Effect | What to write |
+## 常见效果与接线
+
+| 效果 | 写法 |
 | --- | --- |
-| Search this list | Set `data.rows` to a read with a `search` parameter (server search), or bind `state.search` / `searchable: true` on a complete unpaged `panelRecordList` (local text search). |
-| Share the search keyword or put it in the address | Connect `state.search` to a scalar panel state (`deepLink: true`). Reuse the same state on other members whose reads take `search`. |
-| Status tabs with counts | Use `SegmentedControl` with `data.counts` and `state.value` connected to status. Connect `state.status` on the list. |
-| List counts in headers/toolbars | Read `usePanelOutput("list", "total")` (strictly owner-reported total, `null` when unknown — never fake as `0` or `rows.length`), `loadedCount` (current batch/page rows), or `filteredCount` (local match count on complete unpaged lists only). |
-| Pagination | Use a paginated read (`panelRecordQuery`) for `ObjectList.data.rows`; set `config.pageSize` and `config.pagination` (`"pages"` or `"cursor"`) if needed. |
-| Server field filters & sort on customer classes | Declare `json` public state(s) (`default: null`) and bind `data.rows: { read: "query", params: { filters: { state: "listFilters" }, sort: { state: "listSort" } } }` (`filters` is `[{ field, operator, value? }]` AND-ed; `sort` is `{ field, order: "asc" \| "desc" }`; executed across the whole class before counting `total` and paging). Put filter/sort controls in `#filters` and clear on `@clear-filters`. |
-| Tab strip, dynamic columns, or CSV export | On `ObjectList`, use `config.layout: "tabs"` (with `#tabs-extra`) for a horizontal tab strip; set `dynamicColumns: true` to derive columns from owner `fieldLabels`/`fields`, `showColumnToggle: true` for column visibility, and `exportable: true` for current-page CSV export. |
-| Grouped draggable grid (e.g. dashboard cards) | Use `GroupedGrid` with `data.rows` (and optional parent `data.record` + `groupsField`), `#item` slot, explicit `{ type, operation, target: "row" }` for row actions, and `<projection ref>.refresh()` to refresh a single child member in place. |
-| Inline conversation entry page | Place a `ConversationEntry` projection with `presentation="inline"` and set `"pageComposer": "none"` on that entry in `panelUses` to hide the bottom floating composer. |
-| Full-width catalog → detail | Name both entries; set `inMenu: false` on the detail entry. On `@choose` in the catalog, build the flat URL with `panelAddress(DETAIL_PATH, { selected: item.primaryKey })` from `@ontomato/sdk/panel` and call `navigate(address)`. In the detail panel, place `<page-header :title="..." :back-label="..." :draft="formDraft" @back="goBack">` (`goBack` calls `navigateBack(CATALOG_PATH)` from `usePanelContext()`). The host steps back to the in-platform previous page when available and falls back to `CATALOG_PATH` when opened directly, retaining catalog state and refreshing the list on return. |
-| New in centered dialog, edit in `<page-header>` | Declare `creating` in `manifest.state` **without** `deepLink: true`. Open a centered `<sdk-dialog>` from the catalog header’s primary New button. Mount `createForm` with `v-if`, required fields only and `config.actions: "create-only"`. On `@saved`, close the dialog and navigate to detail using the owner-reported key when present. Wire the separate edit form to `usePanelFormDraft` for header actions. |
-| Pick items to add in a modal dialog | Use `PickerDialog` with `data.options` (`panelOptionList`) or `data.rows` (`panelRecordList` / `panelRecordQuery`), and bind `state.open` (boolean, `deepLink: false`) and `state.selected` (string list, `deepLink: false`). Search adapts automatically (local when complete, owner `keyword`/`search` when truncated). On `@confirm`, invoke a registered panel operation whose parameter reads from `selected`, or write into the form field; put extra controls in `#extra`. See [controls and guardrails](panel-authoring/recipes/controls-and-guardrails.md#pick-items-to-add-with-pickerdialog). |
-| Customer class edit & create forms | Bind `data: { form: "form" }` + an object-targeted write `Action` for edit (not just `form.save`; use `{ formField: "/ptr" }` / `{ formFields: { k: "/ptr" } }` when parameter names differ; unmapped attributes become read-only). Bind `data: { createForm: "createForm" }` + a targetless `Action` (`target: { source: "none" }`) for create. Review the 4 current runtime boundaries (restricted-scope `ACTION_TARGET_OUT_OF_SCOPE`, required `affects` for auto-refresh, `affected.objects: []` on targetless Actions, text clear submits `""`) in [customer ObjectType forms & Actions](panel-authoring/recipes/customer-object-forms-and-actions.md). |
-| Single operation in `<page-header>` | Declare an `OperationButton` member (`operation`, `target: "selected"`, optional `config: { label: "Delete", type: "danger", plain: true, icon: "trash", hideWhenUnavailable: true }`) and place `<projection slot="remove">` directly inside `<page-header #actions>`. |
-| Batch operation | Run `panel type <type-id>` to confirm the owner operation declares `batch: true`. Connect the list's `state.checked` and the button's `target` to the same list of object references. Put the button in `#batch-actions` so the list retains the dismissible receipt after the checks clear. |
-| Detail header inside split/card views | Use `ObjectHeader` with `target: "selected"`, `data.record`, and declared `operations`. Read `usePanelOutput("header", "label" \| "status" \| "errorMessage")` and any owner-declared scalar outputs. Pair with `ObjectSummary` (`config.showTitle: false`, optional `config.copyableFields`). |
-| Multi-metric KPI or sentence display | Bind `MetricCard` or `RecordTemplate` to a `platform:MetricView` (`data.result`) — owner provides numbers, component fills fixed `{field}` templates (`RecordTemplate`) or exact-match `valueMap`. Declare `sourceObjectTypes` on the metric so writes auto-refresh it. |
-| Carry view state in the address | Mark **only** view-restoration state (`selected`, `tab`, `search`, `filter`, `sort`) with `deepLink: true` in `manifest.state`. Never mark dialog toggles or active-edit trackers as `deepLink: true`. |
+| 列表搜索 | 服务端搜索将 `data.rows` 绑到带 `search` 参数的读法；完整未分页 `panelRecordList` 本地搜索绑定 `state.search` 或设 `searchable: true`。 |
+| 共享搜索词或写入地址 | 将 `state.search` 接到标量公开状态（`deepLink: true`），并复用到其他带 `search` 参数的成员。 |
+| 带计数的状态页签 | 使用 `SegmentedControl`（`data.counts` + `state.value`），列表同步接 `state.status`。 |
+| 页头/工具栏显示条数 | 读取 `usePanelOutput("list", "total")`（严格用属主返回总数，缺时为 `null`，绝不拿 `0` 或 `rows.length` 冒充）、`loadedCount`（当前页/批行数）或 `filteredCount`（仅完整未分页列表的本地匹配数）。 |
+| 分页 | `ObjectList.data.rows` 绑定分页读法（`panelRecordQuery`），按需配置 `config.pageSize` 与 `config.pagination`（`"pages"` 或 `"cursor"`）。 |
+| 客户类服务端字段筛选与排序 | 声明 `json` 公开状态（`default: null`），将 `data.rows` 绑定到 `{ read: "query", params: { filters: { state: "listFilters" }, sort: { state: "listSort" } } }`（`filters` 为 AND 组合数组，`sort` 为 `{ field, order: "asc" \| "desc" }`，在统计 `total` 与分页前全类执行）；控件放 `#filters`，`@clear-filters` 清空。 |
+| 页签条、动态列与 CSV 导出 | `ObjectList` 设 `config.layout: "tabs"`（配 `#tabs-extra`）呈水平页签；`dynamicColumns: true` 从属主 `fieldLabels`/`fields` 推导列；`showColumnToggle: true` 支持列显隐；`exportable: true` 导出当前页 CSV。 |
+| 分组拖拽网格（如仪表盘卡片） | 使用 `GroupedGrid`（`data.rows` 与可选父级 `data.record` + `groupsField`）、`#item` 插槽、显式 `{ type, operation, target: "row" }` 行操作，并用 `<projection ref>.refresh()` 原位刷新单个子成员。 |
+| 内联对话入口页 | 放置 `ConversationEntry`（`presentation="inline"`）并在 `panelUses` 中设 `"pageComposer": "none"` 隐藏底部悬浮输入框。 |
+| 全宽目录 → 详情 | 声明双入口并对详情设 `inMenu: false`。目录 `@choose` 用 `panelAddress(DETAIL_PATH, { selected: item.primaryKey })` 跳转；详情顶部放 `<page-header :title="..." :back-label="..." :draft="formDraft" @back="goBack">`，`goBack` 调用 `navigateBack(CATALOG_PATH)`。 |
+| 居中弹窗新建、页头保存编辑 | 声明 `creating`（`deepLink: false`），目录主按钮打开居中 `<sdk-dialog>`，用 `v-if` 挂载 `createForm`（仅必填字段、`config.actions: "create-only"`）；`@saved` 关窗并在返回主键时跳详情。独立编辑表单用 `usePanelFormDraft` 接入页头操作。 |
+| 弹窗选择添加项 | 使用 `PickerDialog` 绑 `data.options` 或 `data.rows` 及 `state.open`/`state.selected`（均为 `deepLink: false`），确认时调用已登记面板操作或写入表单字段，额外控件放 `#extra`（详见[控件与护栏](panel-authoring/recipes/controls-and-guardrails.md#用-pickerdialog-弹窗选择添加项)）。 |
+| 客户对象类表单与动作 | 详见[客户对象表单与动作](panel-authoring/recipes/customer-object-forms-and-actions.md)（字段接线、无目标动作与清空语义）。 |
+| 页头单个业务操作 | 声明 `OperationButton`（`operation`、`target: "selected"`、可选 `hideWhenUnavailable: true`）并放入 `<page-header #actions>`。 |
+| 批量操作 | 用 `panel type <type-id>` 确认操作声明 `batch: true`，将列表 `state.checked` 与按钮 `target` 接到同一对象引用列表，按钮放 `#batch-actions`。 |
+| 分栏/卡片内详情头 | 使用 `ObjectHeader`（`target: "selected"`、`data.record`、声明 `operations`），配合 `ObjectSummary`（`config.showTitle: false`、可选 `copyableFields`）。 |
+| 多指标 KPI 或句式展示 | `MetricCard` / `RecordTemplate` 绑定 `platform:MetricView`（`data.result`），在指标上声明 `sourceObjectTypes` 以支持写后自动刷新。 |
+| 地址中携带视图状态 | 遵循[公开状态与 `deepLink` 规则](panel-authoring/recipes/url-parameters.md#公开状态与-deeplink-规则权威规则)。 |
 
-Write the Vue template inside `<div id="app">` in `panel.html`, placing each member with `<projection slot="name">`.
-Write layout in normal HTML, CSS, and Vue (or `<two-pane-layout>` for master-detail split panes) using platform design tokens (`--page-gutter`,
-`--page-content-gap`, `--spacing-*`, `--sdk-border-color`) and CSS `@container` for responsive layouts. In `panel.mjs`,
-call `mountPanel` with `usePanelContext`, `usePanelFormDraft`, and (when needed) `usePanelBack`. Put
-assistant guidance in `recipes.md`.
+在 `panel.html` 的 `<div id="app">` 中用 `<projection slot="name">` 放置成员，使用常规 HTML/CSS（`@container`、设计变量 `--page-gutter`、`--page-content-gap`、`--spacing-*`、`--sdk-border-color`）或 `<two-pane-layout>` 排版；`panel.mjs` 中调用 `mountPanel`、`usePanelContext`、`usePanelFormDraft` 及按需 `usePanelBack`；常见助手操作步骤写入 `recipes.md`。
 
-Keep an explicitly selected object in place on missing or forbidden reads. Keep selection through list search,
-filters, sort and paging. Close a dirty form through the panel's confirmation first. See
-[availability and narrow containers](panel-authoring/recipes/availability-and-narrow-containers.md)
-and [projection outputs](panel-authoring/recipes/projection-outputs.md) (plus `sdk read docs/components/<Name>.md`).
+显式选中的对象缺失或无权时原位提示；列表搜索、筛选、排序与分页保留选中项；关闭脏表单前先经确认。详见[可用性与窄容器](panel-authoring/recipes/availability-and-narrow-containers.md)与[投影输出](panel-authoring/recipes/projection-outputs.md)。
 
-## Guard a form dialog
+## 保护表单弹窗
 
-Bind the declared open state one way. The same Back layer handles Cancel and close requests. The form's
-`@saved` handler can close immediately after success. Use `config.actions: "none"` when the footer owns Save.
+单向绑定弹窗开关状态，用同一 `usePanelBack` 层处理取消与关闭，`@saved` 直接关闭；自定义底栏保存时表单设 `config.actions: "none"`：
 
 ```js
 const draft = usePanelFormDraft("form");
@@ -87,21 +73,12 @@ const cancel = () => dialogBack.back();
 </sdk-dialog>
 ```
 
-To edit separate subsets of one owner form in different dialogs, configure each form's `groups` with its
-field pointers and set `unassignedFields: "omit"`. The owner applies the subset in `submittedFields`.
+要在不同弹窗里分别编辑同一属主表单的不同字段子集，为每个表单配置 `groups` 与 `unassignedFields: "omit"`，属主按 `submittedFields` 应用子集。
 
-## Reuse a catalog and detail across applications
+## 跨应用复用目录页与详情页
 
-Declare `detailPath` on the catalog and `catalogPath` on the detail as scalar string states with
-`external: true` and default paths. Read these states when navigating. Each application's `panelUse.inputs`
-can wire a sibling path, for example `{ detailPath: { literal: "/applications/app-examples/detail" } }`.
-The host removes wired inputs from the URL.
+在目录页声明 `detailPath`、详情页声明 `catalogPath` 为 `external: true` 的标量字符串状态（附默认路径），跳转时读取该状态；各应用在 `panelUse.inputs` 中接入同级路径（如 `{ detailPath: { literal: "/applications/app-examples/detail" } }`），宿主会自动从 URL 移除已接线输入。
 
-- To offer conversational creation, place a `ConversationEntry` in the catalog header and teach the
-  assistant to `present` the detail entry with `creating: true`. The detail panel declares `creating`
-  as public state with `deepLink: false`.
-- For a detail page with `detailMode` defaulting to `"view"` and `deepLink: false`, open the created object
-  with `navigate(panelAddress(detailPath, { selected: primaryKey }))` using the owner-reported key. The destination
-  starts in its default view mode. Keep the navigation state in declared inputs rather than in `sessionStorage`.
-- Use `ObjectList` with `showHeader: false`, `fallbackToFirst: true` and `#cell-path` for a selectable
-  hierarchy of object references. Use `ObjectTree` for an owner's `files` read and scalar file-path selection.
+- 对话式新建：在目录页头放置 `ConversationEntry`，在 `recipes.md` 中指导助手 `present` 详情入口并传 `creating: true`（详情页声明 `creating` 且 `deepLink: false`）。
+- 详情页 `detailMode` 默认 `"view"` 且 `deepLink: false` 时，用属主返回主键调用 `navigate(panelAddress(detailPath, { selected: primaryKey }))` 即可默认进入查看态；导航状态用声明输入传递，不要放进 `sessionStorage`。
+- 可选对象引用层级用 `ObjectList`（`showHeader: false`、`fallbackToFirst: true`、`#cell-path`）；属主 `files` 读法与标量路径选择用 `ObjectTree`。

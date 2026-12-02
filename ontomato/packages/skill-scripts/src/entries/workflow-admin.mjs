@@ -21,27 +21,32 @@
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  authenticateWithSso,
+  encryptRsaPkcs1,
+  fetchSsoPublicKey,
+  isPlatformCallbackMode,
+  resolveConnection,
+  resolveExternalUrls,
+} from '../shared/connection.mjs';
 
-const BASE = (process.env.OA_BASE || process.env.ONTOMATO_ONTOLOGY_URL || 'http://localhost:8080/api/data-query').replace(/\/+$/, '');
-const AUTH = process.env.OA_AUTH || 'http://localhost:8080/api/auth';
-const PRAXIS = (process.env.PRAXIS_BASE || `${BASE.replace(/\/api\/data-query$/, '')}/api/praxis`).replace(/\/+$/, '');
-const WORKBENCH = (process.env.ONTOMATO_WORKBENCH_URL || `${BASE.replace(/\/api\/data-query$/, '')}/api`).replace(/\/+$/, '');
-let DOMAIN = process.env.OA_DOMAIN || '';
-let CODE = process.env.OA_CODE || '';
-let PASS = process.env.OA_PASS || '';
-let TOKEN = process.env.OA_TOKEN || process.env.ONTOMATO_TK || '';
-let API_KEY = process.env.OA_API_KEY || process.env.ONTOMATO_API_KEY || '';
+const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_ARGV = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--token', '--api-key', '--user', '--password', '--domain']);
 function flagValue(name) {
   const index = RAW_ARGV.indexOf(name);
   return index >= 0 ? RAW_ARGV[index + 1] : undefined;
 }
-if (flagValue('--token')) TOKEN = flagValue('--token');
-if (flagValue('--api-key')) API_KEY = flagValue('--api-key');
-if (flagValue('--user')) CODE = flagValue('--user');
-if (flagValue('--password')) PASS = flagValue('--password');
-if (flagValue('--domain')) DOMAIN = flagValue('--domain');
+const CLI_TOKEN = flagValue('--token') || '';
+const CLI_API_KEY = flagValue('--api-key') || '';
+const CLI_USER = flagValue('--user') || '';
+const CLI_PASS = flagValue('--password') || '';
+let DOMAIN = flagValue('--domain') || process.env.OA_DOMAIN || '';
+let CODE = CLI_USER || process.env.OA_CODE || '';
+let PASS = CLI_PASS || process.env.OA_PASS || '';
+let EXPLICIT_USER_LOGIN = Boolean(CLI_USER || CLI_PASS);
 const DRY = RAW_ARGV.includes('--dry-run');
 const ARGV = [];
 for (let index = 0; index < RAW_ARGV.length; index += 1) {
@@ -53,36 +58,55 @@ for (let index = 0; index < RAW_ARGV.length; index += 1) {
   ARGV.push(RAW_ARGV[index]);
 }
 
-function toPublicKeyPem(key) {
-  const trimmed = String(key || '').trim();
-  return trimmed.includes('BEGIN PUBLIC KEY')
-    ? trimmed
-    : `-----BEGIN PUBLIC KEY-----\n${trimmed}\n-----END PUBLIC KEY-----`;
+function buildEffectiveEnv() {
+  const env = { ...process.env };
+  if (!isPlatformCallbackMode('ontology', env) && env.OA_BASE) {
+    env.ONTOMATO_ONTOLOGY_URL = env.OA_BASE;
+  }
+  if (!isPlatformCallbackMode('praxis', env) && env.PRAXIS_BASE) {
+    env.ONTOMATO_PRAXIS_URL = env.PRAXIS_BASE;
+  }
+  if (CLI_TOKEN) {
+    env.ONTOMATO_TK = CLI_TOKEN;
+    delete env.ONTOMATO_API_KEY;
+  } else if (CLI_API_KEY) {
+    env.ONTOMATO_API_KEY = CLI_API_KEY;
+  } else {
+    if (!env.ONTOMATO_API_KEY && env.OA_API_KEY) env.ONTOMATO_API_KEY = env.OA_API_KEY;
+    if (!env.ONTOMATO_TK && env.OA_TOKEN) env.ONTOMATO_TK = env.OA_TOKEN;
+  }
+  return env;
 }
 
-async function fetchPublicKey(url = `${AUTH}/publicKey`) {
-  const response = await fetch(url).catch((e) =>
-    die(`连不上登录公钥接口 ${url}（${e.cause ? e.cause.code || e.cause.message : e.message}）`),
-  );
-  const text = await response.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    die(`/publicKey 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 300));
-  }
-  const publicKey = json?.data?.publicKey;
-  if (!response.ok || json?.success === false || !publicKey) {
-    die('获取登录公钥失败', json);
-  }
-  return toPublicKeyPem(publicKey);
+const EXTERNAL_URLS = resolveExternalUrls({
+  env: buildEffectiveEnv(),
+  cwd: process.cwd(),
+  skillDir: SKILL_DIR,
+});
+const BASE = (
+  isPlatformCallbackMode('ontology')
+    ? process.env.ONTOMATO_ONTOLOGY_URL
+    : EXTERNAL_URLS.ontologyUrl || 'http://localhost:8080/api/data-query'
+).replace(/\/+$/, '');
+const AUTH = process.env.OA_AUTH || '';
+const PRAXIS = (
+  isPlatformCallbackMode('praxis')
+    ? process.env.ONTOMATO_PRAXIS_URL
+    : EXTERNAL_URLS.praxisUrl || `${BASE.replace(/\/api\/data-query$/, '')}/api/praxis`
+).replace(/\/+$/, '');
+function normalizeWorkbenchApiBase(raw) {
+  const clean = String(raw || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  return clean.endsWith('/api') ? clean : `${clean}/api`;
 }
 
-function enc(text, publicKeyPem) {
-  return crypto
-    .publicEncrypt({ key: publicKeyPem, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(text, 'utf8'))
-    .toString('base64');
-}
+const WORKBENCH = (
+  isPlatformCallbackMode('workbench')
+    ? process.env.ONTOMATO_WORKBENCH_URL
+    : normalizeWorkbenchApiBase(
+        EXTERNAL_URLS.workbenchUrl || EXTERNAL_URLS.envUrl || BASE.replace(/\/api\/data-query$/, ''),
+      )
+).replace(/\/+$/, '');
 
 function die(message, extra) {
   console.error(`✗ ${message}`);
@@ -91,12 +115,20 @@ function die(message, extra) {
 }
 
 function readJsonArg(arg) {
-  if (!arg) die('需要一个 JSON（文件路径、@内联 JSON，或直接给 {…}）');
+  if (!arg) die('需要一个 JSON（文件路径、@文件路径，或直接给 {…}）');
   const trimmed = arg.trim();
   let text;
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) text = trimmed;
-  else if (trimmed.startsWith('@')) text = trimmed.slice(1);
-  else {
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    text = trimmed;
+  } else if (trimmed.startsWith('@')) {
+    const rest = trimmed.slice(1).trim();
+    if (rest.startsWith('{') || rest.startsWith('[')) {
+      text = rest;
+    } else {
+      if (!rest || !fs.existsSync(rest)) die(`既不是 JSON 也不是存在的文件: ${arg}`);
+      text = fs.readFileSync(rest, 'utf8');
+    }
+  } else {
     if (!fs.existsSync(trimmed)) die(`既不是 JSON 也不是存在的文件: ${trimmed}`);
     text = fs.readFileSync(trimmed, 'utf8');
   }
@@ -107,73 +139,82 @@ function readJsonArg(arg) {
   }
 }
 
-let cachedToken = null;
+let cachedHeaders = null;
 let authMode = null;
 
-function configuredAuthMode() {
-  if (TOKEN) return 'token';
-  if (API_KEY) return 'apikey';
-  if (CODE && PASS) return 'password';
-  return null;
-}
-
 function authHeaders() {
-  if (authMode === 'apikey') return { 'x-api-key': API_KEY, 'Accept-Language': 'zh-CN' };
-  return { tk: cachedToken || TOKEN, 'Accept-Language': 'zh-CN' };
+  return { ...(cachedHeaders || { 'Accept-Language': process.env.ONTOMATO_LANGUAGE || 'zh-CN' }) };
 }
 
 async function currentUser(headers) {
   const response = await fetch(`${BASE}/user/getCur`, { headers }).catch((e) =>
-    die(`连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`),
+    die(`Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`),
   );
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`/user/getCur 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 300));
+    die(`/user/getCur returned non-JSON (HTTP ${response.status})`, text.slice(0, 300));
   }
   if (!response.ok || json.success === false || !json.data?.id) {
-    die('认证失败：凭据无效或已过期', json);
+    die('Authentication failed: invalid or expired credentials', json);
   }
   if (!DOMAIN && json.data.domainId) DOMAIN = String(json.data.domainId);
   return json.data;
 }
 
 async function login() {
-  if (cachedToken) return cachedToken;
-  const mode = configuredAuthMode();
-  if (!mode) {
-    die(
-      '未配置认证：设置 ONTOMATO_TK / OA_TOKEN、ONTOMATO_API_KEY / OA_API_KEY，或 OA_CODE/OA_PASS/OA_DOMAIN；' +
-        '也可用 --token/--api-key/--user/--password/--domain',
-    );
+  if (cachedHeaders) return cachedHeaders;
+  const env = buildEffectiveEnv();
+  const language = env.ONTOMATO_LANGUAGE || 'zh-CN';
+
+  // 1. In-platform callback mode always takes precedence.
+  if (isPlatformCallbackMode('ontology', env)) {
+    const conn = await resolveConnection('ontology', {
+      env,
+      cwd: process.cwd(),
+      skillDir: SKILL_DIR,
+      defaultLanguage: 'zh-CN',
+    });
+    cachedHeaders = conn.headers;
+    authMode = 'callback';
+    return cachedHeaders;
   }
-  authMode = mode;
-  if (mode === 'token' || mode === 'apikey') {
-    cachedToken = mode === 'token' ? TOKEN : API_KEY;
-    await currentUser(
-      mode === 'token'
-        ? { tk: TOKEN, 'Accept-Language': 'zh-CN' }
-        : { 'x-api-key': API_KEY, 'Accept-Language': 'zh-CN' },
-    );
-    return cachedToken;
+
+  // 2. Explicit username/password login (CLI flags, login command, or OA_CODE/OA_PASS without token/API key).
+  if (CODE && PASS && (EXPLICIT_USER_LOGIN || (!env.ONTOMATO_API_KEY && !env.ONTOMATO_TK))) {
+    if (!DOMAIN) die('Username/password login requires a domain ID: set OA_DOMAIN or pass --domain');
+    try {
+      const auth = await authenticateWithSso(
+        { ontologyUrl: BASE, user: CODE, password: PASS, domainId: DOMAIN },
+        { language, authUrl: AUTH || undefined },
+      );
+      cachedHeaders = { tk: auth.tk, 'Accept-Language': language };
+      authMode = 'password';
+      return cachedHeaders;
+    } catch (error) {
+      die(error instanceof Error ? error.message : String(error));
+    }
   }
-  if (!DOMAIN) die('用户名+密码模式缺域 id：设置 OA_DOMAIN 或 --domain');
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const publicKeyPem = await fetchPublicKey(`${AUTH}/publicKey`);
-    const r = await fetch(`${AUTH}/doLogin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ loginCode: enc(CODE, publicKeyPem), password: enc(PASS, publicKeyPem), domainId: DOMAIN }),
-    }).catch((e) => die(`连不上登录接口 ${AUTH}（${e.cause ? e.cause.code || e.cause.message : e.message}）`));
-    const j = await r.json();
-    if (j.success === false && j.data === 'AUTH_KEY_EXPIRED' && attempt === 0) continue;
-    if (!j.success || !j.data || !j.data.tk) die('登录失败（检查 OA_CODE/OA_PASS/OA_DOMAIN）', j);
-    cachedToken = j.data.tk;
-    return cachedToken;
+
+  // 3. External env vars (ONTOMATO_API_KEY / ONTOMATO_TK / OA_*) or application.yml (+ SSO).
+  let conn;
+  try {
+    conn = await resolveConnection('ontology', {
+      env: { ...env, ONTOMATO_ONTOLOGY_URL: BASE },
+      cwd: process.cwd(),
+      skillDir: SKILL_DIR,
+      defaultLanguage: 'zh-CN',
+      requireAuth: true,
+    });
+  } catch (error) {
+    die(error instanceof Error ? error.message : String(error));
   }
-  die('登录失败：刷新公钥重试后仍失败');
+  cachedHeaders = conn.headers;
+  authMode = conn.headers['X-API-Key'] ? 'apikey' : 'token';
+  await currentUser(cachedHeaders);
+  return cachedHeaders;
 }
 
 async function post(backendPath, body) {
@@ -314,9 +355,7 @@ async function praxisGet(path, domainId = DOMAIN) {
   const target = new URL(`${PRAXIS}${path}`);
   if (domainId && !target.searchParams.has('domainId')) target.searchParams.set('domainId', domainId);
   const response = await fetch(target, {
-    headers: authMode === 'apikey'
-      ? { 'x-api-key': API_KEY, 'Accept-Language': 'zh-CN' }
-      : { tk: cachedToken || TOKEN, 'Accept-Language': 'zh-CN' },
+    headers: authHeaders(),
   }).catch((error) => die(`连不上 Praxis 产品接口 ${PRAXIS}: ${error.message}`));
   const text = await response.text();
   let body;
@@ -493,7 +532,10 @@ function requireArg(args, index, usage) {
 const [cmd, ...args] = ARGV;
 
 if (cmd === 'login') {
-  if (args[0]) CODE = args[0];
+  if (args[0]) {
+    CODE = args[0];
+    EXPLICIT_USER_LOGIN = true;
+  }
   if (args[1]) PASS = args[1];
   if (args[2]) DOMAIN = args[2];
   await login();
@@ -517,8 +559,8 @@ if (cmd === 'login') {
   if (plainPasswd && !DRY) {
     await login();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const publicKeyPem = await fetchPublicKey(`${BASE}/sso/publicKey`);
-      const payload = { ...body, adminPassword: enc(plainPasswd, publicKeyPem) };
+      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || 'zh-CN' });
+      const payload = { ...body, adminPassword: encryptRsaPkcs1(plainPasswd, publicKeyPem) };
       const r = await fetch(`${BASE}/domain/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -670,8 +712,8 @@ if (cmd === 'login') {
   if (plainPasswd && !DRY) {
     await login();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const publicKeyPem = await fetchPublicKey(`${BASE}/sso/publicKey`);
-      const payload = { ...body, loginPasswd: enc(plainPasswd, publicKeyPem) };
+      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || 'zh-CN' });
+      const payload = { ...body, loginPasswd: encryptRsaPkcs1(plainPasswd, publicKeyPem) };
       const r = await fetch(`${BASE}/user/saveOrUpdate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },

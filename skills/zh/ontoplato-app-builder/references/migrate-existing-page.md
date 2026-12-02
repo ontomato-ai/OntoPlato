@@ -1,6 +1,6 @@
 # 把已经写好的页面搬进产品层
 
-手里已经有一张现成页面（例如旧业务系统页面、前端原型或独立 Vue 页面），要把它搬进 Ontomato 产品层变成标准面板应用时，按这篇指南一步步做。
+手里已经有一张现成页面（例如旧业务系统页面、前端原型或独立 Vue 页面），要把它搬进 OntoPlato 产品层变成标准面板应用时，按这篇指南一步步做。
 
 核心目标只有一条：**搬完以后，人能看到的内容、能做的操作不丢，同时智能体能用同一份表单、同一个按钮、同一个接口、同一份权限操作这张页面。**
 
@@ -34,7 +34,7 @@
 
 ## 3. 清单里的每一项如何落到产品层
 
-先把可见内容和操作清单逐项映射到产品层与能力层，再运行 `node "$SKILL/scripts/ontomato.mjs" panel type <类型ID>` 核对平台和本体里已有的读法与操作：
+先把可见内容和操作清单逐项映射到产品层与能力层，再运行 `node <this-skill>/scripts/ontomato.mjs panel type <类型ID>` 核对平台和本体里已有的读法与操作：
 
 | 原页面上的东西 | 落到产品层的哪里 |
 | --- | --- |
@@ -52,14 +52,9 @@
 
 ---
 
-## 4. 状态归哪里：公开状态 vs. `deepLink` vs. Vue 私有状态
+## 4. 状态归哪里：公开状态、`deepLink` 与 Vue 私有状态
 
-| 原页面里的状态 | 放哪里 | 是否标 `deepLink: true` | 说明 |
-| --- | --- | --- | --- |
-| 当前选中的对象（`selected`） | `manifest.state` | **是** | 别人打开链接要回到同一条记录。单类对象自动编码为 `?selected=<pk>`，多类 `object-union` 为 `?selected=<class>~<pk>`。 |
-| 页签（`tab`）、视图模式、搜索词（`search`）、筛选（`status`/`scope`）、排序（`sort`） | `manifest.state` | **是** | 决定读者看到哪一部分业务内容，也属于回到同一视图所需状态。 |
-| 新建弹窗开关（`creating`）、授权弹窗（`grantDialog`）、正在编辑哪一条（`editingEntryId`）、`dialog`、`compose` | `manifest.state` | **严禁标 `deepLink: true`** | 必须声明为公开状态，好让智能体也能打开弹窗/切换表单；但绝不能写进 URL。 |
-| 悬停高亮、帮助提示展开收起、滚动条位置、纯动画状态 | Vue `ref` / `reactive` | 不适用 | 不改变业务内容，也不需要智能体控制，留在组件内部即可。 |
+公开状态、`deepLink: true` 与禁止写入地址的弹窗/编辑态分工，遵循[扁平 URL 参数与 `deepLink` 规则](panel-authoring/recipes/url-parameters.md#公开状态与-deeplink-规则权威规则)。
 
 > 面板要用投影算好的只读信号（如选中的名称、列表 `total` / `loadedCount` / `filteredCount`、表单 `dirty`、属主声明的具名标量输出）时，用 `usePanelOutput(member, name)` 读取，不要建成可写公开状态。判断“有没有、是不是、是否为零”来控制 `v-if` 显隐，不属于业务计算。
 
@@ -67,19 +62,7 @@
 
 ## 5. 选组件与调外观的顺序
 
-每搬一块界面，严格按下面顺序走，前一步接得住就不要跳到下一步：
-
-1. **官方组件默认外观**：先放 `<projection>` 接好 `data`、`target` 和 `state`，看默认效果是否已经够用。
-2. **外观差异直接用面板样式与主题变量复写**：大小、间距、颜色、圆角、排列、某个内置部件显示不显示，直接在面板 `<style>` / `panel.css` 或 `theme` 里用普通后代选择器和 `--sdk-*` 变量复写（宿主用原生 `@scope` 自动限在本面板实例，不要写 `:deep` / `::v-deep`），**不找平台加外观配置项，也不因此自写组件**。优先使用本版组件单页文档（`sdk read docs/components/<Name>.md`）和 `components.json` 公布的部件名（未列出的内部类也可盖，属当前版本实现细节）。
-   - 隐藏内置按钮例：`[data-member="chat"] .sdk-agent-chat-header-actions > .sdk-agent-chat-btn { display: none; }`
-   - 调卡片高度例：`[data-member="history"] .sdk-object-list-card { min-height: 0; padding: 12px 16px; }`
-   - 换主色例：在 `application.json` / `panel.json` 的 `theme.light` / `theme.dark` 设置 `"--sdk-color-primary": "#5f4bff"`，或在局部容器 CSS 中覆写 `--sdk-color-primary`。
-3. **官方组件 `config` 配置（只管行为和数据）**：配置点了做什么、读哪条数据、显示哪些字段和操作——如列字段/精确 `valueMap`、`ObjectList` 的 `config.rowActions`（内置行操作列与更多菜单）、`ObjectSummary` 的 `fields`/`copyableFields`、`ObjectForm` 的 `presentation`（`cards` / `tabs` / `steps`）与 `groups`、`OperationButton` 的 `label`/`type`/`hideWhenUnavailable: true`。注意：隐藏一个按钮算外观，让本来不许点或不可用的操作能点不算外观（仍由属主与操作声明裁决）。
-4. **官方组件 Vue 插槽**：只有某一格、某一展开行或某一个表单字段配不出来时，才在 `#cell-<key>`、`#actions`、`#row-detail`、`#field-<dotPath>` 里放其他组件：
-   - 只展示官方组件传入的 `value`/`displayText`/`tone` 的小部件：用 `component register` 登记后在 `manifest.components` 声明，不登记投影；
-   - 需要另外读取本体数据的区域（例如展开行详情）：放成投影成员（`target: { fromSlot: true }`），在插槽里通过 `<projection slot="rowDetail" :inputs="{ target: ref }">` 接入；
-   - 注意：`ObjectList` 插槽绝不传整行原始记录，不要在模板里读记录字段或做计算。
-5. **自写整块组件并登记（最后手段）**：前 4 步都接不住时，才写一个独立域内组件并用 `node "$SKILL/scripts/ontomato.mjs" component register <目录>` 登记，写清 `meaning`、数据口、配置、输入输出与操作。绝不要把整张页面包成一个大组件。
+搬迁每块界面时，严格遵循[组件与资产复用顺序](panel-authoring/recipes/component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)（默认外观 → 面板 CSS/主题变量复写 → `config` → 官方 Vue 插槽 → 域组件最后手段）；常见 CSS 外观复写示例见[控件与护栏](panel-authoring/recipes/controls-and-guardrails.md#用面板-css-覆盖官方组件外观)。
 
 ---
 
@@ -108,7 +91,7 @@
 
 按下面五步逐项核验，全部通过才算搬完：
 
-1. **静态检查通过**：运行 `node "$SKILL/scripts/ontomato.mjs" panel check <应用源目录>`，无结构错误、无第三方组件/样式违规、无直调接口报错、无未解析引用。
+1. **静态检查通过**：运行 `node <this-skill>/scripts/ontomato.mjs panel check <应用源目录>`，无结构错误、无第三方组件/样式违规、无直调接口报错、无未解析引用。
 2. **预览与发布**：保留源提交，在应用构建页预览。智能体可按规范 2.4.2 发起发布请求，经用户本人确认后由页面提交。发布后打开目标入口。
 3. **逐项对照原页面清单**：拿着第 1 步列的“可见业务内容清单”和“可执行操作清单”，逐条验证在真实数据下都能看到、都能点通、且无权限时会被拥有者正确拒绝或隐藏。
 4. **双宽度检查**：同时在**整页宽度**和**对话旁窄宽度**下查看，确认无横向溢出、两栏自动折叠、弹窗可滚动、没有多余空白。

@@ -21,18 +21,10 @@ Full-width detail page for one domain member (`platform:User`).
 - Assistants may fill non-secret fields via `fill_form` and request saving via `page_action` on `editForm`.
 
 ## Inspecting effective permissions
-- `tab: "permissions"` opens with the access check and then the member's own rights in `effectiveAccessList` (`ObjectList` bound to `platform:User.effectiveAccess` with `category: accessCategory`), sharing the same owner read shape and table columns as the Role Detail "Permission summary" tab.
-- `effectiveAccessCounts` (`RecordTemplate` bound to `platform:User.effectiveAccessCounts`) renders the owner's total count and publishes per-category counts (`entryCount`, `systemInterfaceCount`, `productObjectCount`, `capabilityObjectCount`, `businessDataCount`, `workflowStepCount`, `totalCount`) for the category dropdown.
-  - `entry` — the entries he may open, with their application.
-  - `systemInterface` — the platform's management operations, read and change apart.
-  - `productObject` / `capabilityObject` — panels, projections, components, agents, applications, and actions (with their scope), metrics, read functions, workflows, write functions, triggers. Which kind sits in which layer is the policy page's own vocabulary.
-  - `businessData` — the object classes he sees, with the row rules and the field rules in force.
-  - `workflowStep` — the steps his roles take in published workflows. These come from the workflow definition, not from a policy, so they read on their own and name the role that holds the step.
+- `tab: "permissions"` opens with the entry access check (`accessInspect`) above `effectiveAccessList` (`ObjectList` bound to `platform:User.effectiveAccess` with `category: accessCategory`) and `effectiveAccessCounts` (`platform:User.effectiveAccessCounts`) for category counts (`entry`, `systemInterface`, `productObject`, `capabilityObject`, `businessData`, `workflowStep`).
 - Each row's `sources` column renders clickable `platform:Role` and `platform:PermissionPolicy` references that navigate to `<roleDetailPath>` and `<policyDetailPath>`.
-- `effectiveSourceBanner` + `effectiveSummary` (`platform:User.effectivePermissions`) name the member's roles and organization paths on `tab: "roles"`.
-- `effectiveOrgShares` (`platform:User.effectiveOrgShares`): the organization data shares that widen his business data, with the roles each share adds.
+- `effectiveSourceBanner` + `effectiveSummary` (`platform:User.effectivePermissions`) and `effectiveOrgShares` (`platform:User.effectiveOrgShares`) summarize roles, organization paths, and organization data shares on `tab: "roles"` (see `ontoplato-permission` for full permission semantics).
 
 ## Checking access to an entry
-- The check sits at the top of `tab: "permissions"`: `accessInspect.accessContext` (`users.accessContext`) reads the domain's application entries, the entry-and-object policies this member's own roles carry with the roles and people each one reaches, and whether the reader may change policies. The entry picker waits for the operation descriptor before it loads. `inspectPolicy` is preselected only when the member reaches that policy through his own roles; otherwise the page says why it is not preselected.
-- `accessInspect.inspectAccess` (`users.inspectAccess`) checks one entry for this member: whether he may enter, every object the entry brings with its level and source, and the grantable items he still lacks. Workflow-derived grants are reported, never filled here.
-- `accessInspect.grantAccess` (`users.grantAccess`) writes the missing entry and objects into the policy the reader picks, through the same owner write the policy page uses. Only a reader with the `权限与策略管理·更改` management operation sees the policy picker and the fill button.
+- `accessInspect.accessContext` (`users.accessContext`) loads entries and candidate policies; `inspectPolicy` is preselected when reached through the member's own roles.
+- `accessInspect.inspectAccess` (`users.inspectAccess`) checks one entry's reachability and missing grantable items; `accessInspect.grantAccess` (`users.grantAccess`) fills missing items into the chosen policy when the reader has permission to edit policies.

@@ -1,10 +1,10 @@
 ---
 name: ontoplato-page-operator
 description: Discover OntoPlato applications and pages, read the current page projections, fill live forms, and invoke declared page operations.
-compatibility: Only available inside a live OntoPlato platform page context (requires Node.js 24 and host-injected panel callbacks).
+compatibility: Only available inside a live OntoPlato platform page context (requires Node.js 24+ and host-injected panel callbacks).
 ---
 
-# OntoPlato Page Operator
+# Page Operator
 
 > This skill is only available inside a live OntoPlato platform page context (requires host-injected panel callbacks and live browser tools `present`, `observe_display`, `fill_form`, and `page_action`).
 

@@ -4,14 +4,52 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { readJsonArgument as readJson } from "./json-input.mjs";
-export { readJson };
+import {
+  authenticateWithSso,
+  isPlatformCallbackMode,
+  loadApplicationYml,
+  resolveConnection,
+  resolveExternalUrls,
+} from "./connection.mjs";
+export {
+  authenticateWithSso,
+  isPlatformCallbackMode,
+  loadApplicationYml,
+  readJson,
+  resolveConnection,
+  resolveExternalUrls,
+};
 function commandHeaders(headers) {
   return typeof headers === "function" ? headers() : headers;
 }
-async function agentHeaders(cfg,headers) {
-  const supplied=await commandHeaders(headers);
-  const credential=supplied.tk || supplied["X-API-Key"] ? {} : process.env.ONTOMATO_API_KEY ? {"X-API-Key":process.env.ONTOMATO_API_KEY} : process.env.ONTOMATO_TK || cfg.tk ? {tk:process.env.ONTOMATO_TK || cfg.tk} : {};
-  return {"Accept-Language":process.env.ONTOMATO_LANGUAGE ?? "en",...credential,...supplied};
+async function resolveExternalAgent(cfg = {}, headers = {}) {
+  const supplied = (await commandHeaders(headers)) ?? {};
+  const hasSuppliedCred = Boolean(
+    supplied.tk || supplied["X-API-Key"] || supplied["X-Ontomato-Callback-Credential"],
+  );
+  const env = {
+    ...process.env,
+    ...(cfg.ontologyUrl ? { ONTOMATO_ONTOLOGY_URL: cfg.ontologyUrl } : {}),
+    ...(cfg.envUrl ? { ONTOMATO_URL: cfg.envUrl } : {}),
+    ...(hasSuppliedCred
+      ? { ONTOMATO_API_KEY: "", ONTOMATO_TK: "", ONTOMATO_EXECUTION_CALLBACK: "" }
+      : {
+          ...(cfg.apiKey && !process.env.ONTOMATO_API_KEY ? { ONTOMATO_API_KEY: cfg.apiKey } : {}),
+          ...(cfg.tk && !process.env.ONTOMATO_TK ? { ONTOMATO_TK: cfg.tk } : {}),
+        }),
+  };
+  const conn = await resolveConnection("agent", {
+    env,
+    cwd: hasSuppliedCred ? "" : process.cwd(),
+    defaultLanguage: "en",
+    requireAuth: false,
+  });
+  const ontologyUrl = conn.baseUrl.replace(/\/platform\/agent-channel\/commands$/u, "");
+  return {
+    commandUrl: conn.baseUrl,
+    ontologyUrl,
+    headers: { ...conn.headers, ...supplied },
+  };
 }
 async function readJsonResponse(response) {
   const result = await response.json();
@@ -35,7 +73,6 @@ async function json(url, headers, body, signal) {
     method: body === undefined ? "GET" : "POST",
     headers: {
       "content-type": "application/json",
-      ...(process.env.ONTOMATO_EXECUTION_CALLBACK ? { "X-Ontomato-Callback-Credential": process.env.ONTOMATO_EXECUTION_CALLBACK } : {}),
       "X-Requested-With": "XMLHttpRequest",
       ...headers,
     },
@@ -312,18 +349,13 @@ async function followAgentTask(ontology,headers,taskId,files) {
 }
 /** Send one AgentChannelCommand through the platform run channel or the standalone ontology endpoint. */
 export async function sendAgentCommand(command, { cfg = {}, headers = {}, signal } = {}) {
-  if (process.env.ONTOMATO_SKILL_SCENARIO === "platform") {
-    const url = process.env.ONTOMATO_AGENT_COMMAND_URL;
-    const callback = process.env.ONTOMATO_AGENT_CALLBACK;
-    if (!url || !callback)
-      throw new Error("Platform agent commands require ONTOMATO_AGENT_COMMAND_URL and ONTOMATO_AGENT_CALLBACK");
-    const response = await fetch(url, {
+  if (isPlatformCallbackMode("agent", process.env)) {
+    const conn = await resolveConnection("agent", { defaultLanguage: "en" });
+    const response = await fetch(conn.baseUrl, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "en",
-        "X-Ontomato-Callback-Credential": callback,
-        ...(process.env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": process.env.ONTOMATO_CORRELATION_ID } : {}),
+        ...conn.headers,
       },
       body: JSON.stringify(command),
       redirect: "error",
@@ -331,12 +363,15 @@ export async function sendAgentCommand(command, { cfg = {}, headers = {}, signal
     });
     return readJsonResponse(response);
   }
-  const ontology = (cfg.ontologyUrl || `${cfg.envUrl}/api/data-query`).replace(/\/$/u, "");
-  return json(`${ontology}/platform/agent-channel/commands`, await agentHeaders(cfg, headers), command, signal);
+  if (process.env.ONTOMATO_SKILL_SCENARIO === "platform") {
+    throw new Error("Platform agent commands require ONTOMATO_AGENT_COMMAND_URL and ONTOMATO_AGENT_CALLBACK");
+  }
+  const { commandUrl, headers: resolvedHeaders } = await resolveExternalAgent(cfg, headers);
+  return json(commandUrl, resolvedHeaders, command, signal);
 }
 /** CLI transport for agent-channel commands in platform worker runs and standalone skill packages. */
 export async function agentChannelCommand(cfg,argv,headers={}) {
-  const platform=process.env.ONTOMATO_SKILL_SCENARIO==="platform";
+  const platform=isPlatformCallbackMode("agent", process.env) || process.env.ONTOMATO_SKILL_SCENARIO==="platform";
   const [op,...args]=argv;
   let command;
   const follow=flag(args,"--follow"),files=flag(args,"--files");
@@ -362,9 +397,8 @@ export async function agentChannelCommand(cfg,argv,headers={}) {
     console.log(JSON.stringify(await sendAgentCommand(command),null,2));
     return;
   }
-  const ontology=(cfg.ontologyUrl || `${cfg.envUrl}/api/data-query`).replace(/\/$/u,"");
-  const resolved=await agentHeaders(cfg,headers);
-  if(follow) return followAgentTask(ontology,resolved,command.taskId,files);
+  const { ontologyUrl, headers: resolved } = await resolveExternalAgent(cfg, headers);
+  if(follow) return followAgentTask(ontologyUrl,resolved,command.taskId,files);
   const result=await sendAgentCommand(command,{cfg,headers:resolved});
-  console.log(JSON.stringify(op==="read" && files ? await downloadAgentFiles(ontology,resolved,result) : result,null,2));
+  console.log(JSON.stringify(op==="read" && files ? await downloadAgentFiles(ontologyUrl,resolved,result) : result,null,2));
 }

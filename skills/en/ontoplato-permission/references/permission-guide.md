@@ -31,7 +31,7 @@ Provide the following roster to the Agent along with the target environment and 
 
 For interfaces and examples, see [General User and Credential APIs](api.md#general-user-and-credential-apis). Administrators can still maintain account profiles individually in "Permission Center → Members".
 
-External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See Section 9 and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
+External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See [SKILL.md](../SKILL.md) and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
 
 ## 3. Create Organizations, Add Members, and Assign Positions
 
@@ -43,7 +43,7 @@ Establish positions in "Permissions and Responsibilities" and manually select as
 
 The Agent maintains members using the same set of general interfaces; adjusting all affiliations for an individual at once uses [Complete Organization Membership Replacement](api.md#complete-organization-membership-replacement). For example, if an employee belongs to North Region per roster, is manually added to the Sales Department and locked, with positions manually assigned in both: transferring away from North Region revokes the North position, while the locked Sales Department relationship and position are preserved. Company synchronization does not automatically lock relationships or assign positions.
 
-When upgrading from formal 4.0.0/4.0.1 releases, existing memberships are preserved and unlocked by default. Before enabling company synchronization, explicitly lock extra affiliations that need long-term retention, without using source tags or secondary rosters.
+Before enabling directory plugin synchronization, explicitly lock extra affiliations that need long-term retention, without using source tags or secondary rosters.
 
 ## 4. Configure Grants Within the Same Organization
 

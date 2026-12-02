@@ -1,61 +1,113 @@
 ---
 name: ontoplato-capability-builder
-description: 编写、沙箱试跑、代码解释与质检 OntoPlato 能力层函数包（Action 与 MetricView），基于本体契约验证并交付最终结果。
-compatibility: 需要 Node.js 24 或更高版本。平台生成会话使用宿主注入的 ONTOMATO_GENERATION_URL 与回调凭据；平台外直连请使用公开 Action/MetricView 接口。
+description: "OntoPlato 能力层函数包（Action 与 MetricView）唯一开发规范：编写 # ontomato-python:2 或纯 DSL 函数包、沙箱试跑、代码解释、查询质检、数据集结算复用判据，以及平台统一的 Action 三步闭环（save -> trial -> publish）。"
+compatibility: Node.js 24+
 ---
 
 # 动作与指标开发
 
-> 沙箱生成命令（`source`/`explain`/`test`/`prepare`/`reset`/`query`/`helpers`）需在平台生成会话中运行（由宿主注入 `ONTOMATO_GENERATION_URL` 与会话回调凭据）；平台外开发与发布 Action/MetricView 请配合 `ontoplato-app-builder` 的公开 `action` / `metric-view` 命令。
+本技能是 OntoPlato 能力层函数包（Action 与 MetricView）的唯一权威开发规范，涵盖函数包格式、平台生成会话内的沙箱试跑与交付、代码解释（`explain`）、查询质检（`quality`）、数据集结算复用判据，以及全平台统一的 Action 三步发布闭环（`save -> trial -> publish`）。
 
-从工作区根目录执行 `node <this-skill>/scripts/generation.mjs <command> [arguments]`（`<this-skill>` 指本 `SKILL.md` 所在目录）。请同时阅读随包契约[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)。查询已授权的本体 Schema、关系与枚举值请使用 `ontoplato-query` 技能并遵循其 DSL 规范。
+## 运行模式与连接方式
 
-## 命令一览
+- **平台生成会话（沙箱开发模式）**：本技能随包脚本 `node <this-skill>/scripts/generation.mjs <command>`（`<this-skill>` 指本 `SKILL.md` 所在目录）依赖平台生成会话注入的 `ONTOMATO_GENERATION_URL` 与回调凭据 `ONTOMATO_EXECUTION_CALLBACK`，仅在活跃的平台生成会话内可用。
+- **平台外或常规管理场景**：Action 与 MetricView 的保存、沙箱试跑、刷新解释、发布与退休走平台公开接口，使用 `ontoplato-app-builder`（`action` / `metric-view` 命令）或 `ontoplato-workflow-admin`（`action-save` / `action-trial` / `action-reexplain` / `action-publish` / `action-retire` 命令）调用，并严格遵守本文「Action 三步发布闭环」规范。
+- **查询本体与 DSL**：探索已授权的本体 Schema、关系、枚举值或执行只读 DSL，使用 `ontoplato-query` 并遵循其 DSL 规范。
+- **随包契约**：编写任何函数包前，必须阅读随包参考文档[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)。Java 服务端路径不是工作区路径。
 
-| 命令 | 用途 |
+## 沙箱生成命令一览
+
+在工作区根目录执行 `node <this-skill>/scripts/generation.mjs <command> [arguments]`：
+
+| 命令 | 参数与用途 |
 | --- | --- |
-| `source [filePath]` | 列出源文件及其行数；传入路径读取该文件内容用于代码解释 |
-| `explain` | 在用户仅要求刷新最新草稿的结构化代码解释时执行（不要改动动作源码） |
-| `test outputs/main.py [支撑文件...] --parameters @parameters.json [--column-labels @labels.json]` | 测试确切文件与参数定义。读测试（MetricView）须附 `--column-labels @labels.json`；无参纯 DSL 读测试可直接传单个 DSL JSON 文件 |
-| `prepare data.json` | 校验 Action 沙箱夹具 `{objDatas,relDatas,vectorDatas}`（对象组含 `className` 与 `rows`，关系含 `relationName`/`sourceObjId`/`targetObjId`） |
-| `reset` | 清空 Action 沙箱并导入已准备好的夹具；每次独立测试前重复执行 |
-| `query dsl.json` | 查询 Action 沙箱数据以验证写入副作用 |
-| `helpers` | 返回当前闸口由单一 `python/query_runtime.py` 生成的精确 Python 助手签名与参数规则 |
+| `source [filePath]` | 不带参数时列出当前草稿源文件清单；传入 `filePath` 时读取该文件完整源码（用于 `explain` 等场景）。 |
+| `explain` | 调用 `explainDraft`，仅在用户明确要求刷新当前会话最新草稿的结构化代码解释时执行（不修改动作源码）。 |
+| `helpers` | 返回当前闸口由单一 `python/query_runtime.py` 生成的精确 Python 助手签名与参数规则；编写 Action 前必须先运行。 |
+| `prepare <data.json>` | 校验并暂存 Action 沙箱夹具 `{objDatas, relDatas, vectorDatas}`（`objDatas` 每组含 `className` 与 `rows`；`relDatas` 含 `relationName`/`sourceObjId`/`targetObjId`）。仅准备夹具，不自动导入沙箱。 |
+| `reset` | 清空 Action 沙箱并导入刚由 `prepare` 暂存的夹具；每次独立试跑前必须重新执行。 |
+| `query <dsl.json>` | 在 Action 沙箱内执行 DSL 查询，验证写入副作用是否符合预期。 |
+| `test <files...> [--parameters @parameters.json] [--column-labels @labels.json]` | 按确切文件内容与参数定义在沙箱内执行业务测试。MetricView 读测试须附 `--column-labels @labels.json`；无参纯 DSL 读测试可直接传入单个 DSL JSON 文件。 |
 
 ## 编写函数包
 
-- 遵循[函数包规范](references/function-package.md)，所有最终文件写在 `outputs/` 下。
-- **纯 DSL（无参 MetricView 首选）**：凡 DSL 能完整表达的无参读指标，直接提交单个 DSL JSON 文件（如 `outputs/query.json`）。
-- **Python 函数包（Action 或需入参/二次计算的 MetricView）**：编写首行为 `# ontomato-python:2` 的 `outputs/main.py` 并列出全部支撑文件。编写 Action 前务必先跑 `helpers` 获取实时签名；读取数据调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；业务参数从 `query_runtime.parameters` 读取；仅 `update` 和 `delete` 接受 `where` 参数。
-- 每次修改执行输入后必须用相同文件与参数重新跑 `test` 验证。
+遵循[函数包规范](references/function-package.md)，生成会话中的所有最终源文件放在 `outputs/` 目录下（使用相对 POSIX 路径，最多 64 个文件、总计不超过 1 MiB UTF-8；保留根路径 `query_runtime.py`、`parameters.json`、`identity.json`、`query-status.json` 及 `_uploads/` 前缀不得占用）：
 
-```sh
-# 无参纯 DSL MetricView 测试
+- **纯 DSL（无参 MetricView 首选）**：凡单个 DSL JSON 对象（含非空 `answer.steps`）即可完整表达的无参读指标，直接提交单个 `.json` 文件（如 `outputs/query.json`）。平台自动识别纯 DSL 入口，直接派生代码解释与输出列血缘（`returnDef.sourceAnalysis`），无需启动 Python。
+- **Python 函数包（Action，或需入参 / 多步合并 / 二次计算的 MetricView）**：
+  - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
+  - 编写 Action 前务必先跑 `helpers` 获取实时运行时签名；不要臆造助手名称或参数顺序。
+  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；业务入参从 `query_runtime.parameters` 读取；写函数中仅 `update` 和 `delete` 接受 `where` 参数。
+  - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。
+  - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
+- **修改即重测**：每次修改任一源文件、参数定义或列标签后，必须用完全相同的最终文件集合和参数重新执行 `test` 验证。
+
+```bash
+# 无参纯 DSL MetricView 沙箱测试
 node <this-skill>/scripts/generation.mjs test outputs/query.json --column-labels @labels.json
 
-# 带参 Python MetricView 测试
+# 带参 Python MetricView 沙箱测试
 node <this-skill>/scripts/generation.mjs test outputs/main.py outputs/queries/sales.json --parameters @parameters.json --column-labels @labels.json
 
-# Action 测试
+# Action 沙箱测试（先 prepare + reset，再 test + query 验证副作用）
+node <this-skill>/scripts/generation.mjs prepare sample.json
+node <this-skill>/scripts/generation.mjs reset
 node <this-skill>/scripts/generation.mjs test outputs/main.py --parameters @parameters.json
+node <this-skill>/scripts/generation.mjs query verify-dsl.json
 ```
 
-`parameters.json` 为带类型的参数定义与测试值数组；`labels.json` 将每个最终输出键映射到用户语言列标签。
+`parameters.json` 为带类型的参数定义与测试值数组（如 `[{"name":"limit","type":"TYPE_NUMBER","value":10}]`）；`labels.json` 将每个最终输出键映射到面向读者的语言列标签。
+
+## Action 三步发布闭环（全平台唯一权威口径）
+
+无论通过界面、`ontoplato-app-builder` 还是 `ontoplato-workflow-admin` 创建和发布 Action，必须严格按「**保存草稿 → 沙箱试跑 → 校验发布**」三步推进：
+
+1. **保存草稿（`POST /action/save`）**：
+   - 将动作保存为 `PENDING_REVIEW` 草稿；**新建严禁自编 `id`（以及 `function.id`）**，必须省略 `id` 由服务端生成并返回，仅修改已有草稿时才传 `id`。
+   - **严禁通过 `/action/save` 直接把 `status` 设为 `PUBLISHED`**。
+   - `/action/save` 立即返回草稿，函数侧（`Function`）的代码解释在后台异步生成并实时投影到动作。
+2. **沙箱试跑（`POST /action/trial`——唯一对外试跑入口）**：
+   - 面向已保存的动作（支持 `PENDING_REVIEW`）调用 `POST /action/trial`，载荷为 `{ "id": "<actionId>", "sample": { "objDatas": [...], "relDatas": [], "vectorDatas": [] }, "parameters": { ... } }`。
+   - 服务端一次完成：开业务库短表沙箱 → 载入样例 → 校验 `submissionCriteria` 并执行 → 按规范摘要落盘试跑回执 → 销毁沙箱（**绝不落入生产库**）。
+   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡涉及目标类或数据读写的动作，必须在 `sample.objDatas` 提供对应技术类名的样例行。
+   - 试跑未通过（`passed=false`）视为失败；常见拒码：`ACTION_NOT_FOUND`、`ACTION_TRIAL_INVALID`、`ACTION_TRIAL_FORBIDDEN`、`ACTION_TRIAL_SANDBOX_UNAVAILABLE`。
+   - **规范摘要与重跑口径**：试跑回执按 `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}])` 绑定（`codeHash` 为规范化排序后 `function.files` 的统一 SHA-256 哈希）。**修改包内任一文件、目标类/主键参数或参数声明结构，都会使旧试跑失效**，必须重新调用 `POST /action/trial`；仅更换试跑实参值不失效。
+3. **发布与退休（`POST /action/setStatus`）**：
+   - 发布（`status: "PUBLISHED"`）依次校验两道强制闸门：
+     1. **解释就绪闸门**：函数解读已生成且哈希与当前文件包一致（未就绪拒 `ACTION_EXPLANATION_REQUIRED` / `FUNCTION_EXPLANATION_REQUIRED`，可稍等或显式调用 `POST /action/reExplain` 传入 `{"ids":["<actionId>"],"missingOnly":true}`，或调用 `POST /function/reExplain` 补齐）；
+     2. **试跑通过闸门**：当前规范摘要最近一次试跑为通过（从未试跑或改定义后未重跑拒 `ACTION_TRIAL_REQUIRED`；最近一次试跑失败拒 `ACTION_TRIAL_FAILED`）。
+   - 查询动作详情会返回 `trialStatus`（`passed` | `failed` | `notRun`）、`trialStatusLabel`、`lastTrialAt`、`lastTrialError`、`publishBlockedCode`、`publishBlockedReason`，用于定位阻塞原因。
+   - 不再使用的已发布动作通过 `POST /action/setStatus` 置为 `UNUSED`（退休，不删除历史记录）。
+
+## 代码解释（`explain`）与查询质检（`quality`）
+
+- **代码解释（`explain`）**：先调用 `source` 列出全部源文件并逐个读取完整源码，再生成面向整个文件包的结构化解释（`segs` 标注每个代码段的文件与行号范围、`operations`、`negativeEffect`，读函数另含 `outputColumns`）。若用户仅要求刷新现有草稿解释，直接运行 `explain` 命令，切勿篡改源码。
+- **程序描述（`describe`）**：基于完整源码产出无提示词偏见的程序逻辑说明（`meaning`）与简短摘要（`summary`）。
+- **查询质检（`quality`）**：对照用户原始表述、最终结果与执行证据，严格按任务定义里的评分规则输出 `conclusion`、数值 `score` 与 `fittedQuestion`。
 
 ## 交付结果（`outputs/result.json`）
 
-将单个 JSON 对象写入 `outputs/result.json`。对于 Action 与 MetricView，`filePaths` 必须列出经测试的全部文件且带 `outputs/` 前缀（如 `["outputs/main.py", "outputs/queries/sales.json"]`），无参时 `parameters` 为 `[]`。
+平台生成会话结束前，将单个 JSON 对象写入 `outputs/result.json`。对于 Action 与 MetricView，`filePaths` 必须列出经 `test` 验证的全部文件并带 `outputs/` 前缀（例如 `["outputs/main.py", "outputs/queries/sales.json"]`），`parameters` 与测试所用定义完全一致（无参时为 `[]`）。
 
 | 任务类型 | `outputs/result.json` 必填字段 |
 | --- | --- |
-| `action` | `filePaths`、`parameters`、`classNames`（非空数组）、`name`、`logic`、可选 `target`（`{className, keyParameter}`）与可选 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`） |
+| `action` | `filePaths`、`parameters`（数组）、`classNames`（非空数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`） |
 | `metricview` | `filePaths`、`parameters`、`columnLabels`、`name`、`logic` |
-| `explain` | `segs`、`operations`、`negativeEffect` 及读函数的 `outputColumns`（先通过 `source` 读源码） |
+| `explain` | `segs`、`operations`、`negativeEffect`，以及读函数的 `outputColumns` |
 | `describe` | `meaning`（完整程序逻辑）、`summary` |
-| `quality` | `conclusion`、数值 `score`、`fittedQuestion`（严格遵守任务定义的评分规则） |
+| `quality` | `conclusion`、数值 `score`、`fittedQuestion` |
 
 ## 数据集结算（MetricView 复用判据）
 
-仅当宿主明确指明当前为**数据集结算（dataset-settlement）**任务时：先用 `ontoplato-query` 搜索已发布指标，逐项比对完整业务逻辑（粒度、人群范围、过滤条件、时间语义、分母与空值处理——仅预览数值一致不足以证明等价）。读取匹配指标的当前版本与参数定义；若完全等价，向 `outputs/result.json` 写出 `{"kind":"reuse","metricId":"...","revision":"...","parameters":{...}}`，不再新建函数包。
+仅当宿主明确指明当前为**数据集结算（dataset-settlement）**任务时执行以下判据：
 
-否则按上述流程生成并测试最终函数包，在 `outputs/result.json` 中同时写入 `kind: "create"` 及 `filePaths`、`parameters`、`columnLabels`、`name`、`logic`。指标包内完成业务分组、聚合、透视与统计计算（图表卡片只负责选列与展示排序/格式）；禁止在函数中调用另一指标，也不得用行数替代零值、空值或非数值结果。保存、采纳、发布、绑定与质检记录归属后端服务，切勿自行发布资产或伪造回执。
+1. 先用 `ontoplato-query` 搜索已发布 MetricView，读取候选指标的完整定义、当前 `revision` 与参数定义。
+2. 逐项比对完整业务逻辑：**粒度、人群/对象范围、过滤条件、时间语义、分子分母与空值处理**——仅预览数值碰巧相同不足以证明等价。
+3. **完全等价则复用**：向 `outputs/result.json` 写出 `{"kind":"reuse","metricId":"...","revision":"...","parameters":{...}}`，不再新建函数包。
+4. **不等价则新建**：按上文流程编写并测试最终函数包，在 `outputs/result.json` 中同时写入 `"kind": "create"` 及 `filePaths`、`parameters`、`columnLabels`、`name`、`logic`。
+
+通用硬约束：
+
+- 所有业务分组、聚合、透视与统计计算必须在 MetricView 函数包内完成（图表卡片只负责选列、排序与视觉格式）。
+- 禁止在函数内调用另一指标；禁止用行数替代零值、空值或非数值结果。
+- 资产的持久化保存、采纳、发布、绑定、质检记录与权限校验完全归属后端服务；生成会话内切勿自行发布资产或伪造回执。

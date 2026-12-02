@@ -1,13 +1,8 @@
-# Read-only projection outputs
+# 只读投影输出
 
-Render business data with projections. Use `usePanelOutput(member, name)` in synchronous Vue setup for a declared
-read-only output. It starts no reads. Only mounting the projection lets its component request its data. Keep the
-producer mounted with `v-show` when temporarily hidden and its output controls surrounding layout. Wrap trailing
-projections in a compact container (for example an inline-flex span inside `<app-menu #item-trailing>`) so the
-projection's box fits the slot. Mount dependent UI only when its inputs are ready.
+业务数据一律通过投影渲染。在同步 Vue `setup` 中使用 `usePanelOutput(member, name)` 读取已声明的只读输出——它不会主动发起请求，只有挂载对应投影后组件才会取数。当生产方暂时隐藏但输出仍控制外围布局时用 `v-show` 保留挂载；尾随投影（如 `<app-menu #item-trailing>` 内）放在紧凑容器中；依赖该输出的界面在其输入就绪后再挂载。
 
-Wire one member's read-only output directly to another member's inputs. For example, connect the
-`ObjectForm` member `form` to `AnnotatedCode.currentCode` inside the code member:
+可直接把一个成员的只读输出接到另一个成员的输入，例如将 `ObjectForm` 成员 `form` 接到 `AnnotatedCode.currentCode`：
 
 ```json
 {
@@ -18,21 +13,12 @@ Wire one member's read-only output directly to another member's inputs. For exam
 }
 ```
 
-(`AnnotatedCode` applies zero-dependency syntax highlighting automatically whenever a supported `language` is supplied
-via `config.language`, `inputs.language`, or the `content` datum.)
+（当 `config.language`、`inputs.language` 或 `content` 提供受支持语言时，`AnnotatedCode` 自动启用零依赖语法高亮。）
 
-Use a JSON Pointer for nested values and omit `path` for the whole output. Keep outputs such as
-`usePanelOutput("list", "listed")` and `usePanelOutput("form", "draft")` outside writable `manifest.state`.
-A member's `state` shorthand maps the named component inputs or writable outputs and owner read parameters
-to public state. It expands to the matching inputs and outputs declared by the component. Use `state` and,
-where explicit input sources are needed, `inputs` on inline shorthand members. The `outputs` key is reserved
-for formal placements.
+读取嵌套字段用 JSON Pointer，读取整个输出则省略 `path`。将 `usePanelOutput("list", "listed")`、`usePanelOutput("form", "draft")` 等只读输出留在可写 `manifest.state` 之外。内联简写成员上的 `state` 会展开为组件声明的对应输入/输出与读参数；`outputs` 键保留给正式放置。
 
-Read [the component reference](offline-check-and-sdk-docs.md) for data ports, props, configuration, slots,
-events, output types and defaults.
+完整组件数据端口、配置、插槽、事件与输出定义请直接查阅 SDK 目录（见[离线校验与 SDK 组件参考](offline-check-and-sdk-docs.md)）：
 
-For each component's full data ports, configuration, inputs, outputs, slots, and events, read the SDK catalogue directly instead of duplicating it here:
-
-- **Grouped overview (a few KB):** `node "$SKILL/scripts/ontomato.mjs" sdk read docs/components.md`
-- **Single component page:** `node "$SKILL/scripts/ontomato.mjs" sdk read docs/components/<ComponentId>.md` (for example `ObjectList.md`, `ObjectForm.md`, `OperationButton.md`, `ConversationEntry.md`)
-- **UI primitives & theme tokens:** `sdk read docs/components/ui-primitives.md` and `sdk read docs/components/theme-tokens.md`
+- **分组概览**：`node <this-skill>/scripts/ontomato.mjs sdk read docs/components.md`
+- **组件单页**：`node <this-skill>/scripts/ontomato.mjs sdk read docs/components/<ComponentId>.md`（如 `ObjectList.md`、`ObjectForm.md`、`OperationButton.md`、`ConversationEntry.md`）
+- **界面件与主题变量**：`sdk read docs/components/ui-primitives.md` 与 `sdk read docs/components/theme-tokens.md`

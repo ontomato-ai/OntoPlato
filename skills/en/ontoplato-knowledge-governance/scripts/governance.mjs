@@ -3,35 +3,295 @@
 // ontomato/packages/skill-scripts/src/entries/knowledge-governance.mjs
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-var base = process.env.ONTOMATO_ONTOLOGY_URL?.replace(/\/$/, "");
-if (!base) throw new Error("Set ONTOMATO_ONTOLOGY_URL (see SKILL.md)");
-var [command, arg] = process.argv.slice(2);
-var platform = process.env.ONTOMATO_SKILL_SCENARIO === "platform";
-var stateFile = platform ? "work/.governance-platform-window.json" : "work/.governance-run.json";
-var callback = process.env.ONTOMATO_EXECUTION_CALLBACK;
-var headers = {
-  "content-type": "application/json",
-  "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "en",
-  "X-Correlation-Id": process.env.ONTOMATO_CORRELATION_ID ?? randomUUID(),
-  ...platform ? { "X-Ontomato-Callback-Credential": callback } : {
-    tk: process.env.ONTOMATO_GOVERNANCE_TK ?? process.env.ONTOMATO_TK ?? "",
-    "X-API-Key": process.env.ONTOMATO_API_KEY ?? "",
-    ...process.env.ONTOMATO_RUN_ID ? { "X-Ontomato-Run-Id": process.env.ONTOMATO_RUN_ID } : {},
-    ...process.env.ONTOMATO_SESSION_ID ? { "X-Ontomato-Session-Id": process.env.ONTOMATO_SESSION_ID } : {}
-  }
+import path2 from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ontomato/packages/skill-scripts/src/shared/connection.mjs
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+var CHANNEL_CALLBACK_ENV = {
+  workbench: "ONTOMATO_WORKBENCH_URL",
+  ontology: "ONTOMATO_ONTOLOGY_URL",
+  praxis: "ONTOMATO_PRAXIS_URL",
+  "diagnosis-evidence": "ONTOMATO_WORKBENCH_URL",
+  agent: "ONTOMATO_AGENT_COMMAND_URL",
+  retrieval: "ONTOMATO_RETRIEVAL_CALLBACK_URL",
+  governance: "ONTOMATO_GOVERNANCE_WINDOW_URL",
+  "knowledge-submit": "ONTOMATO_KNOWLEDGE_SUBMIT_URL",
+  "page-control": "ONTOMATO_PANEL_OPERATIONS_URL",
+  generation: "ONTOMATO_GENERATION_URL",
+  authoring: "ONTOMATO_AUTHORING_URL"
 };
-async function call(route, body, extra = {}) {
-  const response = await fetch(base + "/ontology/ai/knowledge-governance" + route, {
-    method: "POST",
-    headers: { ...headers, ...!platform && state?.token ? { tk: state.token, "X-API-Key": "" } : {}, ...extra },
-    body: JSON.stringify(body),
+var PLATFORM_ONLY_ERRORS = {
+  "knowledge-submit": "knowledge-submit requires ONTOMATO_KNOWLEDGE_SUBMIT_URL and ONTOMATO_EXECUTION_CALLBACK inside a platform-managed conversation; outside the platform, use ontoplato-knowledge-governance.",
+  "page-control": "page-control requires ONTOMATO_PANEL_OPERATIONS_URL, ONTOMATO_EXECUTION_CALLBACK, and ONTOMATO_RUN_ID inside a live platform page context.",
+  generation: "generation sandbox commands require ONTOMATO_GENERATION_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform generation session; outside the platform, use the public action/metricView APIs.",
+  authoring: "authoring sandbox commands require ONTOMATO_AUTHORING_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform authoring session."
+};
+function trimSlash(value) {
+  return String(value ?? "").trim().replace(/\/+$/u, "");
+}
+function isWorkbenchCallbackPath(rawUrl, runId) {
+  if (!rawUrl) return false;
+  try {
+    const pathname = new URL(rawUrl).pathname;
+    if (runId && pathname.startsWith(`/api/assistant/executions/${runId}/`)) return true;
+    if (/\/business\/workbench\/?$/u.test(pathname)) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+function parseApplicationYml(text) {
+  const cfg = {};
+  for (const line of text.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const colon = trimmed.indexOf(":");
+    if (colon < 0) throw new Error(`application.yml line is not key: value: ${trimmed}`);
+    const key = trimmed.slice(0, colon).trim();
+    let value = trimmed.slice(colon + 1).trim();
+    if (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'")) {
+      value = value.slice(1, -1);
+    }
+    cfg[key] = value;
+  }
+  return cfg;
+}
+function loadApplicationYml({ cwd = process.cwd(), skillDir: skillDir2 } = {}) {
+  const candidates = [];
+  if (cwd) candidates.push(path.join(cwd, "application.yml"));
+  if (skillDir2) {
+    const skillCfg = path.join(skillDir2, "application.yml");
+    if (!candidates.includes(skillCfg)) candidates.push(skillCfg);
+  }
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      return parseApplicationYml(fs.readFileSync(file, "utf8"));
+    }
+  }
+  return {};
+}
+function toPublicKeyPem(key) {
+  const trimmed = String(key || "").trim();
+  return trimmed.includes("BEGIN PUBLIC KEY") ? trimmed : `-----BEGIN PUBLIC KEY-----
+${trimmed}
+-----END PUBLIC KEY-----`;
+}
+function encryptRsaPkcs1(plain, publicKeyPem) {
+  return crypto.publicEncrypt(
+    { key: publicKeyPem, padding: crypto.constants.RSA_PKCS1_PADDING },
+    Buffer.from(plain, "utf8")
+  ).toString("base64");
+}
+async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = fetch } = {}) {
+  const base = trimSlash(authBaseUrl);
+  if (!base) {
+    throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
+  }
+  const keyRes = await fetchImpl(`${base}/publicKey`, {
+    method: "GET",
+    headers: language ? { "Accept-Language": language } : {},
     redirect: "error"
   });
-  const data = response.status === 204 ? null : await response.json();
-  if (!response.ok)
-    throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
-  return data;
+  const keyText = await keyRes.text();
+  let keyJson = {};
+  if (keyText) {
+    try {
+      keyJson = JSON.parse(keyText);
+    } catch {
+      throw new Error(`/publicKey returned non-JSON (HTTP ${keyRes.status})`);
+    }
+  }
+  const rawKey = keyJson?.data?.publicKey;
+  if (!keyRes.ok || keyJson.success === false || !rawKey) {
+    throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
+  }
+  return toPublicKeyPem(rawKey);
 }
+async function authenticateWithSso(cfg, { language = "zh-CN", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
+  const ontologyBase = trimSlash(
+    cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : "")
+  );
+  const authBase = trimSlash(authUrl || (ontologyBase ? `${ontologyBase}/sso` : ""));
+  if (!authBase) {
+    throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
+  }
+  if (!cfg.user) {
+    throw new Error("Configure ONTOMATO_API_KEY, ONTOMATO_TK, or user/password in application.yml.");
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const publicKeyPem = await fetchSsoPublicKey(authBase, { language, fetchImpl });
+    const body = {
+      loginCode: encryptRsaPkcs1(cfg.user, publicKeyPem),
+      password: encryptRsaPkcs1(cfg.password ?? "", publicKeyPem),
+      ...cfg.domainId ? { domainId: cfg.domainId } : {}
+    };
+    const loginRes = await fetchImpl(`${authBase}/doLogin`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...language ? { "Accept-Language": language } : {}
+      },
+      body: JSON.stringify(body),
+      redirect: "error"
+    });
+    const loginText = await loginRes.text();
+    let loginJson = {};
+    if (loginText) {
+      try {
+        loginJson = JSON.parse(loginText);
+      } catch {
+        throw new Error(`/doLogin returned non-JSON (HTTP ${loginRes.status})`);
+      }
+    }
+    if (loginJson.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
+      continue;
+    }
+    if (!loginRes.ok || loginJson.success === false) {
+      throw new Error(loginJson?.message ?? `Login failed (HTTP ${loginRes.status})`);
+    }
+    if (loginJson.data?.requiresDomainSelection) {
+      if (allowDomainSelection) {
+        return { requiresDomainSelection: true, domains: loginJson.data.domains };
+      }
+      throw new Error(`Set domainId in application.yml: ${JSON.stringify(loginJson.data.domains)}`);
+    }
+    if (!loginJson.data?.tk) {
+      throw new Error("Login returned no token.");
+    }
+    return { tk: loginJson.data.tk };
+  }
+  throw new Error("Login failed after refreshing public key.");
+}
+function resolveExternalUrls({ env = process.env, cwd = process.cwd(), skillDir: skillDir2, fileCfg } = {}) {
+  const cfg = fileCfg ?? loadApplicationYml({ cwd, skillDir: skillDir2 });
+  const rawEnvUrl = trimSlash(env.ONTOMATO_URL || cfg.envUrl || "");
+  const workbenchUrl = trimSlash(env.ONTOMATO_WORKBENCH_URL || cfg.workbenchUrl || rawEnvUrl);
+  const envUrl = workbenchUrl || rawEnvUrl;
+  const ontologyUrl = trimSlash(
+    env.ONTOMATO_ONTOLOGY_URL || cfg.ontologyUrl || (rawEnvUrl ? `${rawEnvUrl}/api/data-query` : workbenchUrl ? `${workbenchUrl}/api/data-query` : "")
+  );
+  const derivedRoot = rawEnvUrl || workbenchUrl || (ontologyUrl ? ontologyUrl.replace(/\/api\/data-query$/u, "") : "");
+  const praxisUrl = trimSlash(
+    env.ONTOMATO_PRAXIS_URL || cfg.praxisUrl || (derivedRoot ? `${derivedRoot}/api/praxis` : "")
+  );
+  return { envUrl, workbenchUrl, ontologyUrl, praxisUrl, fileCfg: cfg };
+}
+function isPlatformCallbackMode(channel, env = process.env) {
+  if (channel === "agent") {
+    return Boolean(env.ONTOMATO_AGENT_COMMAND_URL && env.ONTOMATO_AGENT_CALLBACK);
+  }
+  const urlEnv = CHANNEL_CALLBACK_ENV[channel];
+  if (!urlEnv) throw new Error(`Unknown OntoPlato callback channel: ${channel}`);
+  if (channel === "page-control") {
+    return Boolean(env.ONTOMATO_EXECUTION_CALLBACK && env.ONTOMATO_RUN_ID && env[urlEnv]);
+  }
+  if (channel === "workbench") {
+    const callbackUrl = env.ONTOMATO_WORKBENCH_URL || env.ONTOMATO_URL;
+    if (!env.ONTOMATO_EXECUTION_CALLBACK || !callbackUrl) return false;
+    if (isWorkbenchCallbackPath(callbackUrl, env.ONTOMATO_RUN_ID)) return true;
+    const hasDistinctUserCred = Boolean(
+      env.ONTOMATO_API_KEY || env.ONTOMATO_TK && env.ONTOMATO_TK !== env.ONTOMATO_EXECUTION_CALLBACK
+    );
+    if (hasDistinctUserCred) return false;
+    return Boolean(env.ONTOMATO_RUN_ID);
+  }
+  return Boolean(env.ONTOMATO_EXECUTION_CALLBACK && env[urlEnv]);
+}
+async function resolveConnection(channel, {
+  env = process.env,
+  cwd = process.cwd(),
+  skillDir: skillDir2,
+  defaultLanguage = "zh-CN",
+  requireAuth = true,
+  fetchImpl = fetch
+} = {}) {
+  const language = env.ONTOMATO_LANGUAGE || defaultLanguage || "";
+  if (isPlatformCallbackMode(channel, env)) {
+    const urlEnv = CHANNEL_CALLBACK_ENV[channel];
+    const baseUrl2 = trimSlash(
+      env[urlEnv] || (channel === "workbench" ? env.ONTOMATO_URL : "")
+    );
+    const credential = channel === "agent" ? env.ONTOMATO_AGENT_CALLBACK : env.ONTOMATO_EXECUTION_CALLBACK;
+    const headers2 = {
+      "X-Ontomato-Callback-Credential": credential,
+      ...language ? { "Accept-Language": language } : {},
+      ...env.ONTOMATO_RUN_ID && channel !== "agent" ? { "X-Ontomato-Run-Id": env.ONTOMATO_RUN_ID } : {},
+      ...env.ONTOMATO_SESSION_ID && channel !== "agent" ? { "X-Ontomato-Session-Id": env.ONTOMATO_SESSION_ID } : {},
+      ...env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": env.ONTOMATO_CORRELATION_ID } : {},
+      ...env.ONTOMATO_RETRIEVAL_CALLER_ID && channel !== "agent" ? { "X-Ontomato-Retrieval-Caller-Id": env.ONTOMATO_RETRIEVAL_CALLER_ID } : {}
+    };
+    return { mode: "callback", channel, baseUrl: baseUrl2, headers: headers2, language };
+  }
+  if (PLATFORM_ONLY_ERRORS[channel]) {
+    throw new Error(PLATFORM_ONLY_ERRORS[channel]);
+  }
+  const { envUrl, ontologyUrl, praxisUrl, fileCfg } = resolveExternalUrls({ env, cwd, skillDir: skillDir2 });
+  let baseUrl;
+  switch (channel) {
+    case "workbench":
+      baseUrl = envUrl;
+      break;
+    case "ontology":
+      baseUrl = ontologyUrl;
+      break;
+    case "praxis":
+      baseUrl = praxisUrl;
+      break;
+    case "diagnosis-evidence":
+      baseUrl = envUrl ? envUrl.endsWith("/api/observe/evidence") ? envUrl : `${envUrl}/api/observe/evidence` : "";
+      break;
+    case "agent":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/platform/agent-channel/commands` : "";
+      break;
+    case "retrieval":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/ontology/retrievals` : "";
+      break;
+    case "governance":
+      baseUrl = ontologyUrl ? `${ontologyUrl}/ontology/ai/knowledge-governance` : "";
+      break;
+    default:
+      throw new Error(`Unknown OntoPlato callback channel: ${channel}`);
+  }
+  if (!baseUrl) {
+    throw new Error(
+      `Missing OntoPlato server URL for channel "${channel}": set ONTOMATO_URL (or envUrl in application.yml).`
+    );
+  }
+  const headers = {
+    ...language ? { "Accept-Language": language } : {},
+    ...env.ONTOMATO_RUN_ID && channel !== "agent" ? { "X-Ontomato-Run-Id": env.ONTOMATO_RUN_ID } : {},
+    ...env.ONTOMATO_SESSION_ID && channel !== "agent" ? { "X-Ontomato-Session-Id": env.ONTOMATO_SESSION_ID } : {},
+    ...env.ONTOMATO_CORRELATION_ID ? { "X-Correlation-Id": env.ONTOMATO_CORRELATION_ID } : {},
+    ...env.ONTOMATO_RETRIEVAL_CALLER_ID && channel !== "agent" ? { "X-Ontomato-Retrieval-Caller-Id": env.ONTOMATO_RETRIEVAL_CALLER_ID } : {}
+  };
+  if (env.ONTOMATO_API_KEY) {
+    headers["X-API-Key"] = env.ONTOMATO_API_KEY;
+  } else if (env.ONTOMATO_TK) {
+    headers.tk = env.ONTOMATO_TK;
+  } else if (fileCfg.apiKey) {
+    headers["X-API-Key"] = fileCfg.apiKey;
+  } else if (fileCfg.tk) {
+    headers.tk = fileCfg.tk;
+  } else if (fileCfg.user) {
+    const auth = await authenticateWithSso(
+      { ...fileCfg, envUrl, ontologyUrl },
+      { language: language || "zh-CN", fetchImpl }
+    );
+    headers.tk = auth.tk;
+  } else if (requireAuth) {
+    throw new Error(
+      "Missing OntoPlato credentials: set ONTOMATO_API_KEY, ONTOMATO_TK, or configure apiKey/tk/user in application.yml."
+    );
+  }
+  return { mode: "external", channel, baseUrl, headers, language };
+}
+
+// ontomato/packages/skill-scripts/src/entries/knowledge-governance.mjs
+var skillDir = path2.resolve(path2.dirname(fileURLToPath(import.meta.url)), "..");
+var [command, arg] = process.argv.slice(2);
 var actions = {
   "read-input": "read_input",
   "import-knowledge": "import_knowledge",
@@ -48,11 +308,57 @@ var actions = {
 if (!["begin", "close", ...Object.keys(actions)].includes(command))
   throw new Error("Unknown governance command; see SKILL.md");
 var args = arg ? JSON.parse(arg.startsWith("@") ? await readFile(arg.slice(1), "utf8") : arg) : {};
+var effectiveEnv = process.env.ONTOMATO_GOVERNANCE_TK ? { ...process.env, ONTOMATO_TK: process.env.ONTOMATO_GOVERNANCE_TK, ONTOMATO_API_KEY: "" } : process.env;
+var governanceConn = await resolveConnection("governance", {
+  env: effectiveEnv,
+  cwd: process.cwd(),
+  skillDir,
+  defaultLanguage: "en",
+  requireAuth: false
+});
+var platform = governanceConn.mode === "callback";
+var ontologyConn = platform ? await resolveConnection("ontology", {
+  env: effectiveEnv,
+  cwd: process.cwd(),
+  skillDir,
+  defaultLanguage: "en",
+  requireAuth: false
+}) : null;
+var stateFile = platform ? "work/.governance-platform-window.json" : "work/.governance-run.json";
+var correlationId = governanceConn.headers["X-Correlation-Id"] ?? randomUUID();
+var governanceHeaders = {
+  "content-type": "application/json",
+  ...governanceConn.headers,
+  "X-Correlation-Id": correlationId
+};
+var ontologyHeaders = platform ? {
+  "content-type": "application/json",
+  ...ontologyConn.headers,
+  "X-Correlation-Id": correlationId
+} : governanceHeaders;
+async function call(route, body, extra = {}) {
+  const baseUrl = platform ? `${ontologyConn.baseUrl}/ontology/ai/knowledge-governance` : governanceConn.baseUrl;
+  const reqHeaders = { ...ontologyHeaders, ...extra };
+  if (!platform && state?.token) {
+    reqHeaders.tk = state.token;
+    delete reqHeaders["X-API-Key"];
+  }
+  const response = await fetch(baseUrl + route, {
+    method: "POST",
+    headers: reqHeaders,
+    body: JSON.stringify(body),
+    redirect: "error"
+  });
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok)
+    throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
+  return data;
+}
 if (platform && command === "import-knowledge") {
-  const response = await fetch(base + "/admin/getBussinessKnowledge", {
+  const response = await fetch(`${ontologyConn.baseUrl}/admin/getBussinessKnowledge`, {
     method: "POST",
     redirect: "error",
-    headers,
+    headers: ontologyHeaders,
     body: "{}"
   });
   const result2 = await response.json();
@@ -86,10 +392,10 @@ try {
 if (platform) {
   if (command === "close") throw new Error("Platform write windows close with the real run; close is only for external work");
   const recordId = command === "begin" ? args.id : state?.id;
-  const response = await fetch(process.env.ONTOMATO_GOVERNANCE_WINDOW_URL, {
+  const response = await fetch(governanceConn.baseUrl, {
     method: "POST",
     redirect: "error",
-    headers,
+    headers: governanceHeaders,
     body: JSON.stringify(recordId ? { recordId } : {})
   });
   const result2 = await response.json();

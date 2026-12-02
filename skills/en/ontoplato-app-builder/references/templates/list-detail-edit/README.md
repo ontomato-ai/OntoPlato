@@ -13,8 +13,8 @@ The header shows unreadable or missing records at the supplied address. `listed`
 only at an opening without a selection.
 
 ```sh
-template="$SKILL/references/templates/list-detail-edit"
-node "$SKILL/scripts/ontomato.mjs" panel check "$template"
+template="<this-skill>/references/templates/list-detail-edit"
+node <this-skill>/scripts/ontomato.mjs" panel check "$template"
 ```
 
 After publishing through Application Builder, open `/applications/app-student-directory/students`.

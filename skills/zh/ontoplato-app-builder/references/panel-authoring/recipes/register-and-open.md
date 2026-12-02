@@ -1,67 +1,34 @@
-# Check and open an application
+# 检查、预览与发布应用
 
-## Preview and publish a local application tree
+## 预览并发布本地应用源码目录
 
-Use this flow for a directory with `application.json`, `panels/`, and any owned `projections/`. Connect the CLI to the
-same deployment and domain as your browser using the [connection guide](../../../GUIDE.md#connection-and-workspace).
-You need access to Application Builder and permission to publish the application.
+适用于包含 `application.json`、`panels/` 及可选 `projections/` 的目录。先按[连接与工作区](../../../GUIDE.md#连接与工作区)将 CLI 连接到与浏览器相同的部署和域（需要应用构建器访问权限与发布权限）：
 
-1. In **Application Builder**, select **New application** and open the resulting draft. Use the assigned `app-…` ID
-   shown in the selected draft's address for the application and entry paths under `/applications/<app-id>/`.
-   Write `entry` as `{ "path": "/applications/<app-id>", "renderer": "panels" }` (do not write `entry.home` — the
-   platform derives it from admitted entries), choose `icon` from `sdk icons`, and for the first publish set
-   `initialOpenEntryIds` in `application.json` to the entry IDs to open to the domain.
-2. From your terminal, check the complete local source against the target deployment.
+1. 在**应用构建器**中点击**新建应用**并打开草稿，记下分配的 `app-…` ID，将应用路径与入口路径统一放在 `/applications/<app-id>/` 下。`entry` 仅写 `{ "path": "/applications/<app-id>", "renderer": "panels" }`（不要写 `entry.home`），`icon` 从 `sdk icons` 选择，首次发布在 `application.json` 中设置 `initialOpenEntryIds`。
+2. 在终端对照目标部署检查完整本地源码：
 
    ```sh
-   node "$SKILL/scripts/ontomato.mjs" panel check "$APP_DIR"
+   node <this-skill>/scripts/ontomato.mjs panel check "$APP_DIR"
    ```
 
-   Set `APP_DIR` to the directory containing `application.json`. The component single page, `components.json`, and
-   this check share the camelCase `config` names. Use the keys listed in the error to correct an unpublished key.
-3. In the selected draft's Application Builder conversation, provide the local files with their relative paths and
-   ask the agent to copy them into the mounted `work/` directory and run `panel check` on that tree. The runtime
-   records a source commit after the run. Use **Files** to inspect the copied tree and **History** to identify the commit.
-   The CLI's `workspace create` and `workspace import` operate on personal workspaces. Application Builder's draft
-   source is stored in the application's workspace.
-4. Open the workspace pane and select **Preview**. Choose the entry to review. After user confirmation, use
-   **Publish** for the checked commit. If the page reports drift for an existing app, follow the
-   [Sync and Publish instructions](../../../GUIDE.md#check-preview-and-publish).
-5. Open the published app from Application Builder or navigate to its resolved entry path / `entry.path` from
-   `application.json` on the deployment. Check that the entry opens with the intended access.
+   将 `APP_DIR` 设为包含 `application.json` 的目录。组件单页文档、`components.json` 与 `panel check` 共用同一套驼峰 `config` 键；若报未公开键，按报错提示的允许键修正。
+3. 在对应草稿的应用构建器对话中提供本地文件及相对路径，让助手复制到挂载的 `work/` 并运行 `panel check`。运行时会在该轮结束后自动生成一条源码提交，可在**文件**与**历史**中确认（注：CLI 的 `workspace create`/`workspace import` 操作个人工作区，应用构建器草稿存放在应用工作区）。
+4. 打开工作区面板点击**预览**检查各入口；确认无误后在用户确认下点击**发布**。若对已发布应用报告存在漂移（drift），先按[检查、预览与发布](../../../GUIDE.md#检查预览与发布)执行**同步**并解决冲突后再发布。
+5. 从应用构建器或按 `application.json` 中的入口路径打开已发布应用，确认准入与展示符合预期。
 
-## Register an existing single-panel source
+## 登记旧单面板源码根目录
 
-For an existing root with `panel.json` and `panel.html` (where `panel.json` omits `name`, `description`, `visibility`
-and keeps them in the registration file), use a registration file that identifies the panel and, if it should open as an
-application entry, declares the application and its panel uses. Keep these constraints in mind:
+适用于旧的 `panel.json` + `panel.html` + `registration.json` 根目录（`name`、`description`、`visibility` 写在登记材料里）：
 
-- **One panel per workspace registration**: legacy `panel register` accepts **exactly one panel** per registration
-  material (`Workspace registration requires exactly one panel in the registration material`); split multiple panels
-  into separate registration materials, or use an `application.json` tree (`panels/<id>/`) for multi-panel apps.
-- **Check and register dependencies bottom-up**: when checking a standalone panel that nests another panel
-  (`target.panelId`), register the referenced child panel first (or check an application tree that contains both);
-  otherwise single-panel `panel check` fails with `panel <id> was not found in the material or on the platform`.
-- **Existing owner updates require current `revision`**: when `mode: "update"` updates an existing panel or
-  projection, fetch its current owner `revision` via `panel get <panel-id>` or `panel projection <projection-id>` and
-  include that positive integer in `registration.json` (omitting it causes
-  `Update requires a positive current owner revision`; a stale number causes `revision conflict`).
-- **Application entry fields**: `mode: "create"` requires `declaration` and `initialOpenEntryIds` alongside `entry`
-  and `panelUses`; `mode: "update"` accepts only `entry`, `panelUses`, and optional `framePanelId`, `theme`, `delivery`,
-  and partial `declaration` (`names`, `descriptions`, `icon`, `allowStandalone` — no `initialOpenEntryIds` or `groups`).
-
-Run the following with the authorized credentials, the panel's source directory as `PANEL_DIR`, and the registration
-file as `MATERIAL`.
+- **每份登记材料仅限一个面板**：旧 `panel register` 每次只接受单个面板；多面板应用请改用 `application.json` 目录树（`panels/<id>/`）。
+- **依赖自底向上登记**：若面板嵌套了另一张子面板（`target.panelId`），单面板模式需先登记子面板，否则 `panel check` 报未找到。
+- **更新既有对象须带当前 `revision`**：`mode: "update"` 更新已有面板或投影前，先通过 `panel get <id>` 或 `panel projection <id>` 获取当前正整数 `revision` 写入 `registration.json`（缺失或过期会报错/409 冲突）。
+- **应用入口字段**：`mode: "create"` 需提供 `entry`、`panelUses`、`declaration` 与 `initialOpenEntryIds`；`mode: "update"` 仅接受 `entry`、`panelUses` 及可选 `framePanelId`、`theme`、`delivery` 和部分 `declaration`（`names`、`descriptions`、`icon`、`allowStandalone`，不含 `initialOpenEntryIds` 与 `groups`）。
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" panel check "$PANEL_DIR" --material "$MATERIAL"
-node "$SKILL/scripts/ontomato.mjs" panel register "$PANEL_DIR" --material "$MATERIAL"
-node "$SKILL/scripts/ontomato.mjs" panel applications
+node <this-skill>/scripts/ontomato.mjs panel check "$PANEL_DIR" --material "$MATERIAL"
+node <this-skill>/scripts/ontomato.mjs panel register "$PANEL_DIR" --material "$MATERIAL"
+node <this-skill>/scripts/ontomato.mjs panel applications
 ```
 
-After the check passes, run registration with permission to write the declared resources. Open the registered
-application's declared entry from the deployment. `panel preview <working|commit> --workspace <id>` returns JSON
-for a single-panel candidate in a personal workspace. To inspect the candidate there, run `workspace create <name>`,
-import the single-panel root with `workspace import <id> <directory> --message <text>`, then pass the returned
-commit or `working` to `panel preview`. The candidate needs a runtime-ready `panel.json` whose manifest references
-existing authorized panels and projections. The **Preview** tab in Application Builder renders complete application trees.
+个人工作区中的单面板候选也可用 `workspace create` / `workspace import` 后执行 `panel preview <working|commit> --workspace <id>` 查看预览 JSON；完整应用目录树请在应用构建器的**预览**页签中渲染。

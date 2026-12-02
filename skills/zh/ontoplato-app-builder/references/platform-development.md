@@ -79,7 +79,7 @@ reports the existing result without re-executing.
 Build the SDK release from the checkout, then run:
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
+node <this-skill>/scripts/ontomato.mjs" panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
 ```
 
 Use the release directory containing `sdk.json`. In Vitest, call `checkBuiltinPanelSource(directory, checks)`

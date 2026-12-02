@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 import { readJson } from "../shared/client.mjs";
+import { resolveConnection } from "../shared/connection.mjs";
 
-const callback = process.env.ONTOMATO_KNOWLEDGE_SUBMIT_URL;
-if (!callback) throw new Error("ONTOMATO_KNOWLEDGE_SUBMIT_URL is required");
 const [command, input] = process.argv.slice(2);
 if (command !== "submit" || input === undefined || process.argv.length !== 4)
   throw new Error("Usage: submit <json|@file>");
 const value = readJson(input);
-const response = await fetch(callback, {
+const conn = await resolveConnection("knowledge-submit", { defaultLanguage: "en" });
+const response = await fetch(conn.baseUrl, {
   method: "POST",
   headers: {
     "content-type": "application/json",
-    "X-Ontomato-Callback-Credential": process.env.ONTOMATO_EXECUTION_CALLBACK ?? "",
+    ...conn.headers,
   },
   body: JSON.stringify(value),
   redirect: "error",

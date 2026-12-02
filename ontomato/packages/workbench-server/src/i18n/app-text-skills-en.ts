@@ -23,7 +23,6 @@ export const appTextSkillsEn = {
   "skills.resolve.categoryMismatch":
     "Skill {id} belongs to {actual} and cannot be used in the {expected} scenario",
   "skills.resolve.notSelected": "Skill {id} is not within the current agent's selection range",
-  "skills.resolve.disabled": "Skill {id} is globally disabled",
   "skills.thinking.noKnowledge": "○ No knowledge skills in this category",
   "skills.thinking.analyzing":
     "○ Analyzing the user's question and data characteristics, matching knowledge skills...",
@@ -45,7 +44,6 @@ export const appTextSkillsEn = {
   "skills.prompt.useCases": "  Use cases: {cases}",
   "skills.mgr.mdTemplate": "## Applicable scenarios\n\n- To be added\n\n## Input parameters\n\n- To be added\n\n## Output format\n\n- To be added\n",
   "skills.mgr.existsAsk": "Skill {id} already exists. Overwrite?",
-  "skills.mgr.publicReadOnly": "Public skills are read-only. Each domain can enable or disable them.",
   "skills.mgr.alreadyExists": "Skill {id} already exists",
   "skills.mgr.dirExists": "Directory {dir} already exists",
   "skills.mgr.createdInfo": "Skill {id} created successfully: {dir}",
@@ -68,8 +66,6 @@ export const appTextSkillsEn = {
   "skills.mgr.restoreOverwriteFail": "Failed to restore the pre-overwrite skill {id}",
   "skills.mgr.skillNotFound": "Skill {id} does not exist",
   "skills.mgr.exportNotFound": "Skill {id} does not exist",
-  "skills.mgr.toggleEnabled": "Skill {id} enabled",
-  "skills.mgr.toggleDisabled": "Skill {id} disabled",
   "skills.mgr.deleteCleanupWarn": "Skill {id} deleted, but the staging directory cleanup failed",
   "skills.mgr.deletedInfo": "Skill {id} deleted, and {n} agent references cleaned up",
   "skills.mgr.restoreRefsFail": "Failed to restore agent references for Skill {id}",

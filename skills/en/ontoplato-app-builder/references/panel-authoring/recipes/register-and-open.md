@@ -14,7 +14,7 @@ You need access to Application Builder and permission to publish the application
 2. From your terminal, check the complete local source against the target deployment.
 
    ```sh
-   node "$SKILL/scripts/ontomato.mjs" panel check "$APP_DIR"
+   node <this-skill>/scripts/ontomato.mjs" panel check "$APP_DIR"
    ```
 
    Set `APP_DIR` to the directory containing `application.json`. The component single page, `components.json`, and
@@ -54,9 +54,9 @@ Run the following with the authorized credentials, the panel's source directory 
 file as `MATERIAL`.
 
 ```sh
-node "$SKILL/scripts/ontomato.mjs" panel check "$PANEL_DIR" --material "$MATERIAL"
-node "$SKILL/scripts/ontomato.mjs" panel register "$PANEL_DIR" --material "$MATERIAL"
-node "$SKILL/scripts/ontomato.mjs" panel applications
+node <this-skill>/scripts/ontomato.mjs" panel check "$PANEL_DIR" --material "$MATERIAL"
+node <this-skill>/scripts/ontomato.mjs" panel register "$PANEL_DIR" --material "$MATERIAL"
+node <this-skill>/scripts/ontomato.mjs" panel applications
 ```
 
 After the check passes, run registration with permission to write the declared resources. Open the registered

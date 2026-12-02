@@ -1,31 +1,29 @@
-# Page: agent settings
+# Pages and Read Commands
 
 ## Addresses
 
 | Address | What it opens |
 | --- | --- |
-| `/agents/settings` | The agents of the domain (also available at `/ontology/agents`). |
-| `/agents/settings/<id>` | One agent, whose definition ID is `<id>`. |
-| `/agents/settings/new` | A new agent; nothing is selected yet. |
+| `/agents/settings` | Domain agent list (equivalent path `/ontology/agents` in Ontology Manager). |
+| `/agents/settings/<id>` | Single agent definition page, where `<id>` is the definition ID. |
+| `/agents/settings/new` | New agent page; nothing is selected initially. |
 
-Write a link in an answer as the page's path, for example `[Customer assistant](/agents/settings/<id>)`. The platform opens it beside the conversation.
+Write links in replies as site-relative paths, such as `[Customer assistant](/agents/settings/<id>)`; the platform opens them beside the conversation.
 
-## Reading
+## Read commands
 
 | Command | Interface | Returns |
 | --- | --- | --- |
-| `list` | `GET /api/assistant/agent-definitions` with `cursor` on subsequent pages | `{"agents":[...]}` — all summaries visible to the caller, each containing `id`, `name`, `description`, `icon`, and `enabled`. The command follows `nextCursor` until it is `null`. |
-| `get <id>` | `GET /api/assistant/agent-definitions/<id>` | The full definition, including the settings in [forms](forms.md) that are not in the list. |
-| `skills <id or draft>` | `GET /api/assistant/agent-skills?agentTarget=<id or draft>` | `{"skills":[{"skill":{"namespace":...,"name":...},"title":"...","description":"..."}]}` for the specified agent or a new agent. |
+| `list` | `GET /api/assistant/agent-definitions` (follows `nextCursor` automatically) | `{"agents":[...]}` containing `id`, `name`, `description`, `icon`, and `enabled` for all summaries visible to the caller. |
+| `get <id>` | `GET /api/assistant/agent-definitions/<id>` | Full definition, including `id` and every configuration field in [forms](forms.md). |
+| `skills <id or draft>` | `GET /api/assistant/agent-skills?agentTarget=<id or draft>` | `{"skills":[{"skill":{"namespace":...,"name":...},"title":"...","description":"..."}]}` — selectable skills visible to this caller for the target or new agent. |
 | `models` | `GET /api/data-query/model-options` | `{"models":[{"ref":"<provider>/<model>","name":"...","type":"chat",...}],"defaultModelId":...,"embeddingModelId":...}`. |
-| `execution-users [keyword]` | `GET /api/data-query/platform/agent-execution/options` | `{"canSetExecutionUser":boolean,"users":[{"id":"...","name":"..."}]}` — the real domain users a governance administrator may choose. |
+| `execution-users [keyword]` | `GET /api/data-query/platform/agent-execution/options` | `{"canSetExecutionUser":boolean,"users":[{"id":"...","name":"..."}]}` — enabled real domain users selectable by a domain governance administrator. |
 
-`skills` and `models` are the catalogs the page offers. A value that is not in them fails validation, so read them before proposing a model or a skill. Only `type: "chat"` models can be selected.
-
-`execution-users` is the list for `executionUserId`. When `canSetExecutionUser` is false the caller may not change that field and `users` is empty: say so instead of proposing a user. Only a governance administrator gets users, and only enabled members of the current domain are listed.
-
-`get` returns the whole definition, including `id`. An update sends the same fields back without `id`; read-only values are not fields of the form. Only `skills` may be left out, to keep the agent's stored skills — `get` shows only the skills this caller may see, so sending them back is an explicit whole-selection change. Naming them, `[]` included, replaces the whole selection.
+- `skills` and `models` are the authoritative catalogs; values outside them fail validation, and only `type: "chat"` models may be selected.
+- When `execution-users` returns `canSetExecutionUser: false`, the caller cannot change `executionUserId` and `users` is empty — state this plainly instead of proposing a user.
+- `get` returns the complete definition including `id`; strip `id` and read-only values on direct updates. Because `get` only returns skills visible to the current caller, omit `skills` when not changing skills.
 
 ## Page context
 
-A message may end with a line naming the current page and the selected item. On this page the selected item is an agent definition ID: the `:id` segment of `/agents/settings/<id>`. Use it with `get`; do not find the agent by name, because names need not be unique and may differ by language. On `/agents/settings` or `/agents/settings/new` no agent is selected, so ask the user or list the agents and choose by ID.
+When current page context names a selected item, it is the agent definition ID (the `:id` in `/agents/settings/<id>`), not the display name. Because names are not unique and may vary by language, always call `get <id>` directly. On `/agents/settings` or `/agents/settings/new` nothing is selected yet; ask the user or use `list` to identify the agent by ID.

@@ -5,7 +5,7 @@
 
 Direct panel modules can import `vue`, `@ontomato/sdk/panel`.
 
-For a domain application, choose `declaration.icon` from `node "$SKILL/scripts/ontomato.mjs" sdk icons` (all catalogue icons are available).
+For a domain application, choose `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons` (all catalogue icons are available).
 To show an application by its icon key, draw `<component :is="appIcon(key)" :size="16" />` with `appIcon` from
 `@ontomato/sdk/panel`: it is the platform's own icon for the key, and an unknown key draws the platform's fallback.
 
@@ -706,6 +706,6 @@ The value has `className` and `primaryKey`. Linking the graph and relation list 
 
 ## Application icons
 
-Choose an application's `declaration.icon` from `node "$SKILL/scripts/ontomato.mjs" sdk icons`.
+Choose an application's `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons`.
 To render an application icon by key in a catalog panel, draw `<component :is="appIcon(key)" :size="16" />` with
 `appIcon` from `@ontomato/sdk/panel`.

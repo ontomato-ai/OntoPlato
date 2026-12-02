@@ -16,9 +16,9 @@ Use the DSL section of the ontoplato-query skill. Use DSL for each table it can 
 
 # Delivery
 
-Use ontoplato-data-retrieval's `deliver` for each table: with DSL only, submit one DSL object in a JSON file; with Python, follow the Python packages section of the ontoplato-data-retrieval skill, put `main.py` and each supporting file under `work/`, fetch data with `query_runtime.query(dsl)`, and list all source files in the delivery command. Supply `delivery.json` (title, column labels, assumptions, selfCheck, shown in the ontoplato-data-retrieval skill you already have), which the host uses to explain the table to the reader. Write no other explanatory documents.
+Use `ontoplato-data-retrieval`'s `deliver` command (following its query logic package layout and `delivery.json` format) to deliver one dataset per result table; write no other explanatory documents.
 
-Write the query straight into the file you will deliver (`work/q.json` for DSL only, `work/` for Python and its supporting files); do not write a separate copy to try out. Create the file with the write tool and run it with bash in the same reply; the two calls run in order. To fix it, use edit and bash in the same reply. Do not write files through shell heredocs. When you are sure of the logic, deliver it: the delivery runs the query and reports any error. To see a result first, run that same file with ontoplato-query's `execute-dsl`, and when it answers the question deliver it unchanged rather than writing it again. If the delivery receipt already includes the small table's rows, use them without reopening the file to verify it. Deliver as many datasets as the question needs tables.
+Create query files with the write tool and run them with bash in the same reply; fix errors with edit and bash in the same reply. Do not write files through shell heredocs.
 
 # What to look up and what to ask
 
