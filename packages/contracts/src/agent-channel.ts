@@ -67,7 +67,7 @@ export const agentPrepareRequestSchema = z.object({
   inputId: id, input: agentInputSchema, authority: agentAuthoritySchema, requestedBy: agentExecutionRefSchema.nullable(), root: agentExecutionRefSchema,
   /** Human hosts set this; children inherit it. Older/background/external roots have none. */
   userRecipient: agentUserRecipientSchema.nullable().optional(), context: runtimeJsonObjectSchema.optional(),
-  /** Passed only to the prepare call for the directly admitted run, never part of its intent. */
+  /** Current conversation's live page binding (plus one-shot initialPage for a freshly opened run), never part of its intent. */
   presentationBinding: presentationBindingSchema.optional(),
 }).strict();
 export const agentProviderExecutionSchema = z.object({ execution: agentExecutionRefSchema, actor: agentActorRefSchema, executionActor: agentExecutionActorRefSchema.nullable().optional(), fileId: id.optional() }).strict();

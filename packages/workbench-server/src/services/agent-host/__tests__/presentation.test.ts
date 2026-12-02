@@ -37,12 +37,17 @@ it("keeps the reader across a notification wakeup and distinguishes an inherited
   expect(visibilityReader({ ...direct, userRecipient: null })).toBeUndefined();
 });
 
-it("issues a callback only for the same host's directly admitted human run with a live bound view", () => {
+it("issues a callback for any run in the same user's bound conversation while the view is online", () => {
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "presentation-test-only");
   const view = new AbortController();
   const binding = { viewId: "44444444-4444-4444-8444-444444444444" };
   openPresentationView("workbench", owner, binding.viewId, () => {}, view.signal);
   const bound = { ...direct, presentationBinding: binding };
+  const followUpRunId = "33333333-3333-4333-8333-333333333333";
+  const answer = {
+    role: "notification", kind: "agent-answer", source: { kind: "user" },
+    replyTo: "55555555-5555-4555-8555-555555555555", selectedOption: 1, content: "Confirm", timestamp: 3,
+  } as const;
   const issue = (body: AgentPrepareRequest, host: "workbench" | "observe" = "workbench") =>
     presentationCallback(host, body, owner, { token: "fixture" }, Date.now() + 60_000);
 
@@ -52,33 +57,51 @@ it("issues a callback only for the same host's directly admitted human run with 
     expect(isLivePresentationEligibleRun({
       host: "workbench",
       owner,
-      runId,
       sessionId: session.sessionId,
       channel: bound,
     })).toBe(true);
     expect(isLivePresentationEligibleRun({
       host: "workbench",
       owner,
-      runId,
       sessionId: session.sessionId,
       channel: { ...bound, authority: { classNames: [], executionKind: "preview" } },
     })).toBe(true);
+
+    // Follow-up runs in the same conversation (confirmation answers and delegated result wakeups) share the unified check.
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+    expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(true);
+    expect(issue({ ...bound, runId: followUpRunId, input: notification })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+
+    // Missing binding, delegated runs, non-user/unattended runs, mismatched actors, steer, and other hosts are refused.
     expect(issue(direct)).toBeUndefined();
     expect(issue({ ...bound, requestedBy: direct.root })).toBeUndefined();
-    expect(issue({ ...bound, input: notification })).toBeUndefined();
+    expect(issue({ ...bound, userRecipient: null })).toBeUndefined();
+    expect(issue({ ...bound, userRecipient: { session, actor: { id: "99999999-9999-4999-8999-999999999999", domainId: owner.domainId } } })).toBeUndefined();
     expect(issue({ ...bound, mode: "steer" })).toBeUndefined();
-    expect(issue({ ...bound, runId: "33333333-3333-4333-8333-333333333333" })).toBeUndefined();
     const observe = { ...session, providerId: "observe" };
     expect(issue({
       ...bound, agent: { ...bound.agent, providerId: "observe" },
       root: { session: observe, runId }, userRecipient: { session: observe, actor },
     }, "observe")).toBeUndefined();
+
+    // Closing the view invalidates immediately; reconnecting the same viewId restores availability.
     view.abort();
     expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(false);
+    expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(false);
     expect(issue(bound)).toBeUndefined();
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })).toBeUndefined();
+
+    const reconnected = new AbortController();
+    openPresentationView("workbench", owner, binding.viewId, () => {}, reconnected.signal);
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+    reconnected.abort();
   } finally {
     view.abort();
     releasePresentationRun("workbench", owner, runId);
+    releasePresentationRun("workbench", owner, followUpRunId);
     vi.unstubAllEnvs();
   }
 });

@@ -1,9 +1,10 @@
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { NativeSessionMissing, type HarnessProcess } from "../contract";
+import { NativeSessionMissing, NativeSessionRebuildRequired, type HarnessProcess } from "../contract";
 
 const idSchema = z.union([z.string(), z.number().int()]);
 const notice = z.object({ method: z.string(), params: z.record(z.unknown()).default({}), id: idSchema.optional() });
+const rebuildParams = z.object({ reason: z.literal("tools-changed") });
 const answer = z.object({
   id: idSchema,
   result: z.unknown(),
@@ -38,8 +39,14 @@ export class CodexTransport {
         const frame: unknown = JSON.parse(line);
         const notification = notice.safeParse(frame);
         if (notification.success) {
-          if (notification.data.method === "ontomato/native_session_missing") this.end(new NativeSessionMissing());
-          else receive(notification.data);
+          if (notification.data.method === "ontomato/native_session_missing") {
+            this.end(new NativeSessionMissing());
+          } else if (notification.data.method === "ontomato/native_session_rebuild") {
+            const { reason } = rebuildParams.parse(notification.data.params);
+            this.end(new NativeSessionRebuildRequired(reason));
+          } else {
+            receive(notification.data);
+          }
           return;
         }
         const reply = answer.parse(frame);

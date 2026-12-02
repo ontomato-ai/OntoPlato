@@ -92,23 +92,68 @@ type AgentNameLookup = {
 type Listener = () => void;
 type SealedCancellation = { scope: Scope; intent: AgentRunIntent; cancelHost: boolean; wasStarting: boolean };
 
+type RunInitialPage = { viewId: string; initialPage: NonNullable<PresentationBinding["initialPage"]> };
+
+function isHumanPageActionInput(input: AgentInput): boolean {
+  return input.role === "user"
+    || (input.role === "notification" && input.kind === "agent-answer" && "kind" in input.source && input.source.kind === "user");
+}
+
 export class AgentChannel {
   readonly facts: ChannelStore;
   /** PI returns the same queued object; preserve its receipt identity in the event sink. */
   private listeners = new Map<string, Set<Listener>>();
   private handoffListeners = new Map<string, Set<Listener>>();
-  private chains = new Map<string, { credential: AgentCredential; executions: Set<string>; presentationBinding?: PresentationBinding }>();
+  private chains = new Map<string, { credential: AgentCredential; executions: Set<string> }>();
+  /** Conversation-scoped active page view; changes only on a new human page action or session/domain deletion. */
+  private sessionPresentationViews = new Map<string, string>();
+  /** One-shot page baseline captured by a human page action, scoped strictly to the new run it opened. */
+  private runInitialPages = new Map<string, RunInitialPage>();
   private chainKey(channel: AgentRunContext) { return JSON.stringify([channel.actor.domainId,channel.root.session.providerId,channel.root.session.sessionId,channel.root.runId]); }
-  remember(channel: AgentRunContext, credential: AgentCredential, presentationBinding?: PresentationBinding) {
-    this.chains.set(this.chainKey(channel), { credential, executions: this.chains.get(this.chainKey(channel))?.executions ?? new Set(), presentationBinding });
+  private presentationSessionKey(domainId: string, session: AgentSessionRef) {
+    return JSON.stringify([domainId, session.providerId, session.sessionId]);
   }
-  /** A direct admission may wait for the previous run to finish sealing. Its binding is consumed once. */
-  private takePresentationBinding(intent: AgentRunIntent) {
-    if (intent.id !== intent.channel.root.runId) return;
-    const chain = this.chains.get(this.chainKey(intent.channel));
-    const binding = chain?.presentationBinding;
-    if (chain) delete chain.presentationBinding;
-    return binding;
+  private presentationRunKey(domainId: string, session: AgentSessionRef, runId: string) {
+    return JSON.stringify([domainId, session.providerId, session.sessionId, runId]);
+  }
+  remember(channel: AgentRunContext, credential: AgentCredential) {
+    this.chains.set(this.chainKey(channel), { credential, executions: this.chains.get(this.chainKey(channel))?.executions ?? new Set() });
+  }
+  private refreshPresentationView(
+    domainId: string,
+    session: AgentSessionRef,
+    channel: AgentRunContext,
+    presentationBinding?: PresentationBinding,
+  ) {
+    if (!presentationBinding || channel.requestedBy !== null || !isDirectUserRun(channel, session.sessionId)) return;
+    this.sessionPresentationViews.set(this.presentationSessionKey(domainId, session), presentationBinding.viewId);
+  }
+  private rememberRunInitialPage(
+    domainId: string,
+    session: AgentSessionRef,
+    runId: string,
+    channel: AgentRunContext,
+    presentationBinding?: PresentationBinding,
+  ) {
+    if (!presentationBinding?.initialPage || channel.requestedBy !== null || !isDirectUserRun(channel, session.sessionId)) return;
+    this.runInitialPages.set(this.presentationRunKey(domainId, session, runId), {
+      viewId: presentationBinding.viewId,
+      initialPage: presentationBinding.initialPage,
+    });
+  }
+  private dropRunInitialPage(intent: AgentRunIntent) {
+    this.runInitialPages.delete(this.presentationRunKey(intent.channel.actor.domainId, intent.session, intent.id));
+  }
+  private resolvePresentationBinding(intent: AgentRunIntent): PresentationBinding | undefined {
+    const runKey = this.presentationRunKey(intent.channel.actor.domainId, intent.session, intent.id);
+    const initial = this.runInitialPages.get(runKey);
+    this.runInitialPages.delete(runKey);
+    if (intent.cancelled || !isDirectUserRun(intent.channel, intent.session.sessionId)) return undefined;
+    const viewId = this.sessionPresentationViews.get(this.presentationSessionKey(intent.channel.actor.domainId, intent.session));
+    if (!viewId) return undefined;
+    return initial && initial.viewId === viewId
+      ? { viewId, initialPage: initial.initialPage }
+      : { viewId };
   }
   credential(channel: AgentRunContext) {
     const chain = this.chains.get(this.chainKey(channel));
@@ -119,6 +164,7 @@ export class AgentChannel {
     if (!intent.cancelled) this.chains.get(this.chainKey(intent.channel))?.executions.add(intent.id);
   }
   private release(intent: AgentRunIntent) {
+    this.dropRunInitialPage(intent);
     const key = this.chainKey(intent.channel), chain = this.chains.get(key);
     if (!chain) return;
     chain.executions.delete(intent.id);
@@ -168,18 +214,22 @@ export class AgentChannel {
     const providerIds = new Set(
       (this.runtime.options.agentProviders ?? []).filter(p => p.hostId === scope.hostId).map(p => p.id),
     );
-    for (const key of this.chains.keys()) {
-      const [domainId, providerId, rootSessionId] = JSON.parse(key) as [string, string, string, string];
-      if (domainId === scope.domainId && rootSessionId === sessionId && providerIds.has(providerId)) {
-        this.chains.delete(key);
+    for (const map of [this.chains, this.sessionPresentationViews, this.runInitialPages]) {
+      for (const key of [...map.keys()]) {
+        const [domainId, providerId, rootSessionId] = JSON.parse(key) as [string, string, string];
+        if (domainId === scope.domainId && rootSessionId === sessionId && providerIds.has(providerId)) {
+          map.delete(key);
+        }
       }
     }
   }
-  /** Drop all in-memory chains and listeners belonging to a deleted domain across all providers. */
+  /** Drop all in-memory chains, bindings and listeners belonging to a deleted domain across all providers. */
   releaseDomain(domainId: string) {
-    for (const key of [...this.chains.keys()]) {
-      const [entryDomainId] = JSON.parse(key) as [string];
-      if (entryDomainId === domainId) this.chains.delete(key);
+    for (const map of [this.chains, this.sessionPresentationViews, this.runInitialPages]) {
+      for (const key of [...map.keys()]) {
+        const [entryDomainId] = JSON.parse(key) as [string];
+        if (entryDomainId === domainId) map.delete(key);
+      }
     }
     for (const map of [this.listeners, this.handoffListeners]) {
       for (const key of [...map.keys()]) {
@@ -267,10 +317,10 @@ export class AgentChannel {
     await this.refusePreviewWrite(scope, sessionId, channel.authority);
     if (input.role === "notification" && input.kind === "agent-answer" && input.replyTo) {
       const question = await this.facts.question(scope.domainId,input.replyTo);
-      if (question.recipient === "user") return this.answerUserQuestion(scope,sessionId,runId,channel,input,credential);
+      if (question.recipient === "user") return this.answerUserQuestion(scope,sessionId,runId,channel,input,credential,presentationBinding);
     }
     const accepted=await this.accept({providerId:channel.agent.providerId,sessionId},channel.actor,input,{steer:true,web:{runId,channel,language,context,credential,executionUserId:inheritedExecutionUserId,
-      presentationBinding: input.role === "user" && channel.requestedBy === null && channel.userRecipient ? presentationBinding : undefined}});
+      presentationBinding: isHumanPageActionInput(input) && channel.requestedBy === null && isDirectUserRun(channel, sessionId) ? presentationBinding : undefined}});
     return {...accepted,delivery:accepted.delivery!};
   }
   /** Conversation writes use the latest identity; cancellation uses the already resolved run or intent. */
@@ -312,13 +362,14 @@ export class AgentChannel {
     return {questionId,source:body.source,recipient};
   }
   /** Store once in the human conversation, then deliver only to the questioning conversation. */
-  private async answerUserQuestion(scope: Scope, sessionId: string, inputId: string, channel: AgentRunContext, input: AgentNotification, credential: AgentCredential) {
+  private async answerUserQuestion(scope: Scope, sessionId: string, inputId: string, channel: AgentRunContext, input: AgentNotification, credential: AgentCredential, presentationBinding?: PresentationBinding) {
     const question = await this.facts.userQuestion(scope.domainId,input.replyTo!);
     if (question.scope.hostId !== scope.hostId || question.sessionId !== sessionId)
       throw new RuntimeError(400,"INVALID_REPLY","Question was addressed to another human conversation");
     const source = question.record.message.source as AgentExecutionRef;
     const origin = await this.facts.intent(this.scope(source.session,scope.domainId),source.runId);
     let replayed = false;
+    const humanSession: AgentSessionRef = { providerId: channel.agent.providerId, sessionId };
     const received = await this.runtime.locked(scope,sessionId,async () => {
       const previous = await this.facts.receipt(scope,inputId);
       if (previous) {
@@ -332,19 +383,30 @@ export class AgentChannel {
         throw new RuntimeError(400,"INVALID_REPLY","Question already has a human answer");
       if (input.selectedOption !== undefined && !question.record.message.options?.[input.selectedOption])
         throw new RuntimeError(400,"INVALID_REPLY","Selected option is outside the question");
-      return this.facts.receive(scope,sessionId,{...input,source:{kind:"user"},respondent:channel.actor},{id:inputId,outputRunId:question.record.runId});
+      const row = await this.facts.receive(scope,sessionId,{...input,source:{kind:"user"},respondent:channel.actor},{id:inputId,outputRunId:question.record.runId});
+      if (isHumanPageActionInput(input)) {
+        this.refreshPresentationView(scope.domainId, humanSession, channel, presentationBinding);
+      }
+      return row;
     });
     await this.runtime.questionsChanged(scope,sessionId);
     this.emitChange(scope,sessionId);
     // Existing transport credentials are scoped to this live delivery; no executor key or new credential store.
     this.remember(origin.channel,credential);
-    await this.deliver(source.session,channel.actor,{...received.message as AgentNotification,answerId:received.id},{steer:true});
+    const sameSession = this.sameSession(source.session, humanSession);
+    const presentationInitialPage = !replayed && sameSession && presentationBinding?.initialPage && isDirectUserRun(channel, sessionId)
+      ? { viewId: presentationBinding.viewId, initialPage: presentationBinding.initialPage }
+      : undefined;
+    await this.deliver(source.session,channel.actor,{...received.message as AgentNotification,answerId:received.id},{
+      steer:true,
+      ...(presentationInitialPage ? { presentationInitialPage } : {}),
+    });
     return {input:received,replayed,pendingQuestions:await this.facts.pendingQuestions(scope,sessionId),
-      delivery:{messageId:received.id,sessionRef:{providerId:channel.agent.providerId,sessionId},runId:question.record.runId,delivery:"receipt" as const,status:"completed" as const}};
+      delivery:{messageId:received.id,sessionRef:humanSession,runId:question.record.runId,delivery:"receipt" as const,status:"completed" as const}};
   }
   async prepare(intent: AgentRunIntent) {
     const scope = this.scope(intent.session, intent.channel.actor.domainId);
-    const presentationBinding = this.takePresentationBinding(intent);
+    const presentationBinding = this.resolvePresentationBinding(intent);
     let hostPrepared = false;
     try {
       const input = (await this.facts.pending(scope, intent.session.sessionId)).find(row => row.id === intent.inputId)!.message as AgentInput;
@@ -437,9 +499,10 @@ export class AgentChannel {
    */
   private async accept(target: AgentSessionRef, actor: AgentRunContext["actor"], input: AgentInput, options: {
     requestedBy?: AgentExecutionRef; resultRecipientRunId?: string; steer?: boolean; external?: ExternalAgentCaller; signal?: AbortSignal;
+    presentationInitialPage?: RunInitialPage;
     web?: {runId:string;channel:AgentRunContext;language:string;context:AgentRunIntent["context"];credential:AgentCredential;executionUserId?:string|null;presentationBinding?:PresentationBinding};
   } = {}) {
-    const {requestedBy,resultRecipientRunId,steer=false,external,web}=options, scope=this.scope(target,actor.domainId);
+    const {requestedBy,resultRecipientRunId,steer=false,external,presentationInitialPage,web}=options, scope=this.scope(target,actor.domainId);
     let launch: AgentRunIntent | undefined;
     type Accepted = { delivery: AgentInputDelivery | null; input: MessageRow; replayed: boolean };
     type PendingName = { lookup: AgentNameLookup; credential: AgentCredential };
@@ -495,6 +558,9 @@ export class AgentChannel {
       const receive = () => this.facts.receive(scope,target.sessionId,input,{mode:steer || (input.role==="notification" && input.replyTo)?"steer":"followup",...(web?{id:web.runId}:{}),intentId:existingRun ?? undefined});
       if(existingRun) {
         const received = await receive();
+        if (web && isHumanPageActionInput(input)) {
+          this.refreshPresentationView(scope.domainId, target, web.channel, web.presentationBinding);
+        }
         const running = existingRun === openRun;
         if(running) await this.runtime.inputReceived(scope,existingRun,received);
         return {input:received,replayed:false,delivery:{messageId:received.id,sessionRef:target,runId:existingRun,delivery:"steer",status:running?"running":"starting"}};
@@ -508,9 +574,10 @@ export class AgentChannel {
       const runId=web?.runId ?? randomUUID();
       const requesterRun=requestedBy ? (await this.runtime.store.run(this.scope(requestedBy.session,actor.domainId),requestedBy.runId)).run : null;
       const requester=requesterRun?.channel;
-      const baseChannel:AgentRunContext=web?.channel ?? {agent:binding.agent,actor:requestedBy || external || (input.role === "notification" && "kind" in input.source && input.source.kind === "user") ? actor : previous!.channel.actor,authority:external?.authority ?? requester?.authority ?? previous!.channel.authority,
+      const isUserAnswer = input.role === "notification" && "kind" in input.source && input.source.kind === "user";
+      const baseChannel:AgentRunContext=web?.channel ?? {agent:binding.agent,actor:requestedBy || external || isUserAnswer ? actor : previous!.channel.actor,authority:external?.authority ?? requester?.authority ?? previous!.channel.authority,
         requestedBy:external?null:requestedBy ?? previous!.channel.requestedBy,root:external?{session:target,runId}:requester?.root ?? previous!.channel.root,
-        userRecipient:external ? null : requester?.userRecipient ?? previous?.channel.userRecipient ?? null};
+        userRecipient:external ? null : requester?.userRecipient ?? (isUserAnswer && previous?.channel.userRecipient ? { ...previous.channel.userRecipient, actor } : previous?.channel.userRecipient ?? null)};
       const channel:AgentRunContext={...baseChannel,authority:{...baseChannel.authority,executionKind:latest?.channel.authority.executionKind ?? baseChannel.authority.executionKind}};
       const language = web?.language ?? external?.language ?? requesterRun?.language ?? previous!.language;
       const executionUserId = web ? web.executionUserId : external ? null : requesterRun ? requesterRun.executionUserId : previous?.executionUserId;
@@ -530,7 +597,13 @@ export class AgentChannel {
         queued, agentName,
     });
       if((web || external) && channel.root.runId===runId)
-        this.remember(channel,web?.credential ?? external!.credential,web?.presentationBinding);
+        this.remember(channel,web?.credential ?? external!.credential);
+      if (web && isHumanPageActionInput(input)) {
+        this.refreshPresentationView(scope.domainId, target, web.channel, web.presentationBinding);
+        this.rememberRunInitialPage(scope.domainId, target, runId, web.channel, web.presentationBinding);
+      } else if (presentationInitialPage && isDirectUserRun(channel, target.sessionId)) {
+        this.runInitialPages.set(this.presentationRunKey(scope.domainId, target, runId), presentationInitialPage);
+      }
       this.retain(intent);
       if(!queued) launch=intent;
       return {input:received,replayed:false,delivery:{messageId:received.id,sessionRef:target,runId,delivery:"run",status:"starting"}};
@@ -550,7 +623,7 @@ export class AgentChannel {
     const {id,runId,messageSeq,contextSeq,message}=accepted.input;
     return {...accepted,input:{id,runId,messageSeq,contextSeq,message},pendingQuestions:await this.facts.pendingQuestions(scope,target.sessionId)};
   }
-  async deliver(target: AgentSessionRef, actor: AgentRunContext["actor"], input: AgentNotification, options:{requestedBy?:AgentExecutionRef;resultRecipientRunId?:string;steer?:boolean;external?:ExternalAgentCaller;signal?:AbortSignal}={}) {
+  async deliver(target: AgentSessionRef, actor: AgentRunContext["actor"], input: AgentNotification, options:{requestedBy?:AgentExecutionRef;resultRecipientRunId?:string;steer?:boolean;external?:ExternalAgentCaller;signal?:AbortSignal;presentationInitialPage?:RunInitialPage}={}) {
     const accepted=await this.accept(target,actor,input,options);
     return {messageId:accepted.input.id,taskId:accepted.delivery?.delivery==="run"?accepted.delivery.runId:null,sessionRef:target};
   }
@@ -864,7 +937,7 @@ export class AgentChannel {
     const intent=await this.facts.intent(scope,runId);
     const children=await this.runtime.locked(scope,intent.session.sessionId,async()=>{
       const current=await this.facts.intent(scope,runId);current.cancelled=true;current.cancelMode="model";
-      this.takePresentationBinding(current);
+      this.dropRunInitialPage(current);
       if(current.status==="starting") current.status="cancelled";
       await this.facts.closePending(scope,current.session.sessionId,current.id);
       await this.facts.update(scope,current);
@@ -878,7 +951,7 @@ export class AgentChannel {
   }
   private async sealCancellation(scope: Scope, id: string): Promise<SealedCancellation> {
     const current = await this.facts.intent(scope, id);
-    this.takePresentationBinding(current);
+    this.dropRunInitialPage(current);
     const wasStarting = current.status === "starting";
     const cancelHost = !wasStarting
       && (current.status !== "cancelled" || current.cancelMode === "model")
