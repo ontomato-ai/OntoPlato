@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -46,7 +47,7 @@ class GovernanceWindowTest extends PostgresTestDatabase {
   private LangService language;
   private AgentExecutionAccess executions;
   private QueryGrantService grants;
-  private io.ontomato.dataengine.service.identity.ScheduleIdentity identities;
+  private ScheduleIdentity identities;
 
   @BeforeEach void setup() throws Exception {
     server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -77,7 +78,8 @@ class GovernanceWindowTest extends PostgresTestDatabase {
     language=mock(LangService.class);
     when(language.get(any(),anyString())).thenAnswer(call->call.getArgument(1));
     executions=mock(AgentExecutionAccess.class);
-    identities=mock(io.ontomato.dataengine.service.identity.ScheduleIdentity.class,CALLS_REAL_METHODS);
+    identities=mock(ScheduleIdentity.class);
+    doCallRealMethod().when(identities).hostOwner(anyString());
     var user = new QueryAccessService.GrantUser(owner.userId(),owner.domainId());
     when(identity.getCurrentUser()).thenReturn(user);
     when(identities.creator(owner.domainId(),owner.userId())).thenReturn(user);
