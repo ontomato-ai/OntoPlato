@@ -12,6 +12,9 @@ public class OntologyAgentLabels {
       ActionCreationService.AGENT,"OntologyAgent.action");
   private static final Map<String,String> DEFAULT_NAMES=Map.of(OntologyAgentStore.RETRIEVER,"Data retrieval",
       ActionCreationService.AGENT,"Action creation");
+  private static final Map<String,String> DEFAULT_DESCRIPTIONS=Map.of(
+      OntologyAgentStore.RETRIEVER,"Answer a data question using the ontology",
+      ActionCreationService.AGENT,"Describe a write action in conversation; the agent drafts and tests it");
   static final String USE_DENIED_KEY="OntologyAgent.useDenied";
   private final LangService language;
   public OntologyAgentLabels(LangService language) { this.language=language; }
@@ -31,11 +34,16 @@ public class OntologyAgentLabels {
     }
     return template.replace("{agent}",name);
   }
-  private String localizedName(String agentId,String locale) {
+  public String localizedName(String agentId,String locale) {
+    return localizedField(agentId,locale,".name",DEFAULT_NAMES.getOrDefault(agentId,agentId));
+  }
+  public String localizedDescription(String agentId,String locale) {
+    return localizedField(agentId,locale,".description",DEFAULT_DESCRIPTIONS.get(agentId));
+  }
+  private String localizedField(String agentId,String locale,String suffix,String fallback) {
     String prefix=BUILTINS.get(agentId);
-    String fallback=DEFAULT_NAMES.getOrDefault(agentId,agentId);
     if(prefix==null) return fallback;
-    String key=prefix+".name";
+    String key=prefix+suffix;
     String translated=language.get(locale,key);
     return translated==null || translated.isBlank() || key.equals(translated) ? fallback : translated;
   }

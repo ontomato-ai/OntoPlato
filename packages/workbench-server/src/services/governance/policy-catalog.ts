@@ -1,5 +1,6 @@
 import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
 import { currentProductRows } from "../../infrastructure/product-current";
+import { assistantDescription, assistantName } from "../assistant/labels";
 import { isPresetAgentKind, presetAgentDefinitions } from "../assistant/preset-definitions";
 import { assistantStore } from "../assistant/store";
 
@@ -100,11 +101,15 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
     panels: toOptions(panelRows.rows),
     projections: toOptions(projectionRows.rows),
     components: toOptions(componentRows.rows),
-    agents: agents.map(agent => ({
-      id: agent.id,
-      label: agent.name?.trim() || agent.id,
-      ...(agent.description?.trim() ? { description: agent.description.trim() } : {}),
-    })),
+    agents: agents.map(agent => {
+      const label = assistantName({ kind: agent.kind, name: agent.name ?? "" }, locale).trim() || agent.id;
+      const description = assistantDescription({ kind: agent.kind, description: agent.description ?? "" }, locale).trim();
+      return {
+        id: agent.id,
+        label,
+        ...(description ? { description } : {}),
+      };
+    }),
   };
   const ownerIds = {
     PANEL: new Map(panelRows.rows.map(row => [row.id, row.owner_id])),
@@ -115,7 +120,7 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
   const presetAgentIds = new Set<string>();
   if (includeDistribution) {
     for (const agent of Object.values(presetAgentDefinitions)) {
-      catalog.agents.push({ id: `preset:${agent.kind}`, label: agent.name });
+      catalog.agents.push({ id: `preset:${agent.kind}`, label: assistantName(agent, locale) });
     }
   }
   for (const agent of agents) {

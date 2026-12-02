@@ -32,4 +32,14 @@ class OntologyAgentLabelsTest {
     assertEquals("The current account does not have permission to use Data retrieval. Please contact an administrator.",
         labels.useDenied(OntologyAgentStore.RETRIEVER,"en"));
   }
+  @Test void localizedNameAndDescriptionTranslateBuiltinsAndFallBackToEnglishDefaults() {
+    var language=mock(LangService.class);
+    when(language.get("zh-CN","OntologyAgent.retrieval.name")).thenReturn("取数员");
+    when(language.get("zh-CN","OntologyAgent.retrieval.description")).thenReturn("基于当前本体回答完整的数据问题");
+    var labels=new OntologyAgentLabels(language);
+    assertEquals("取数员",labels.localizedName(OntologyAgentStore.RETRIEVER,"zh-CN"));
+    assertEquals("基于当前本体回答完整的数据问题",labels.localizedDescription(OntologyAgentStore.RETRIEVER,"zh-CN"));
+    assertEquals("Data retrieval",labels.localizedName(OntologyAgentStore.RETRIEVER,"en"));
+    assertEquals("Answer a data question using the ontology",labels.localizedDescription(OntologyAgentStore.RETRIEVER,"en"));
+  }
 }

@@ -30,6 +30,8 @@ import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.PanelFormFields;
+import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
+import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGrantVocabulary.Tab;
@@ -126,6 +128,7 @@ public class PermissionPolicyObjectForm {
     private final WorkflowDao workflowDao;
     private final PlatformTasks platformTasks;
     private final AdminService adminService;
+    private final OntologyAgentLabels ontologyAgentLabels;
 
     public record CatalogItem(String id, String label, String description) {}
 
@@ -276,7 +279,7 @@ public class PermissionPolicyObjectForm {
         describeTwoTierMatrix(COMPONENTS_FIELD, Kind.COMPONENT, copy.get("policy.field.componentGrants"), Tab.PRODUCT,
                 catalogFromWorkbench(workbenchCatalog, "components"),
                 verbsByKind.getOrDefault(Kind.COMPONENT, Map.of()), draft, copy, fields, values);
-        describeAgentMatrix(catalogFromWorkbench(workbenchCatalog, "agents"),
+        describeAgentMatrix(agentCatalog(workbenchCatalog, copy),
                 verbsByKind.getOrDefault(Kind.AGENT, Map.of()), draft, copy, fields, values);
         describeEditMatrix(APPLICATIONS_FIELD, Kind.APPLICATION, copy.get("policy.field.applicationGrants"), Tab.PRODUCT,
                 applicationCatalog(domainId, copy),
@@ -404,7 +407,7 @@ public class PermissionPolicyObjectForm {
             case PANELS_FIELD -> catalogFromWorkbench(workbenchCatalog, "panels");
             case PROJECTIONS_FIELD -> catalogFromWorkbench(workbenchCatalog, "projections");
             case COMPONENTS_FIELD -> catalogFromWorkbench(workbenchCatalog, "components");
-            case AGENTS_FIELD -> catalogFromWorkbench(workbenchCatalog, "agents");
+            case AGENTS_FIELD -> agentCatalog(workbenchCatalog, copy);
             case APPLICATIONS_FIELD -> applicationCatalog(domainId, copy);
             case ACTIONS_FIELD, ACTION_EDITS_FIELD -> actionCatalog(domainId);
             case METRICS_FIELD -> metricCatalog(domainId);
@@ -1209,7 +1212,7 @@ public class PermissionPolicyObjectForm {
             case PANEL -> catalogFromWorkbench(workbenchCatalog, "panels");
             case PROJECTION -> catalogFromWorkbench(workbenchCatalog, "projections");
             case COMPONENT -> catalogFromWorkbench(workbenchCatalog, "components");
-            case AGENT -> catalogFromWorkbench(workbenchCatalog, "agents");
+            case AGENT -> agentCatalog(workbenchCatalog, copy);
             case APPLICATION -> applicationCatalog(domainId, copy);
             case ACTION -> actionCatalog(domainId);
             case METRIC -> metricCatalog(domainId);
@@ -1297,6 +1300,19 @@ public class PermissionPolicyObjectForm {
                 .map(t -> new CatalogItem(t.id(), t.definition().title(), t.definition().description()))
                 .sorted(Comparator.comparing(CatalogItem::label, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    private List<CatalogItem> agentCatalog(JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+        List<CatalogItem> items = new ArrayList<>(catalogFromWorkbench(workbenchCatalog, "agents"));
+        boolean hasRetriever = items.stream().anyMatch(item -> OntologyAgentStore.RETRIEVER.equals(item.id()));
+        if (!hasRetriever) {
+            String locale = copy.tag();
+            items.add(new CatalogItem(
+                    OntologyAgentStore.RETRIEVER,
+                    ontologyAgentLabels.localizedName(OntologyAgentStore.RETRIEVER, locale),
+                    ontologyAgentLabels.localizedDescription(OntologyAgentStore.RETRIEVER, locale)));
+        }
+        return items;
     }
 
     private static List<CatalogItem> catalogFromWorkbench(JSONObject workbenchCatalog, String key) {
