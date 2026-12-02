@@ -60,5 +60,6 @@ docker compose up -d --wait
 2. 在 `.env` 中设置 `COMPOSE_FILE` 追加 `docker-compose.autoupdate.yml`（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`），然后执行 `docker compose up -d`。
 
 注意事项：
-- 该编排启动一个作用域限定在本 Compose 项目名（`COMPOSE_PROJECT_NAME`）的 Watchtower 容器（默认使用上游官方镜像 `nickfedor/watchtower:1.23.1`，国内网络拉不动时可配置 Docker 镜像加速或通过 `.env` 的 `WATCHTOWER_IMAGE` 覆盖），定期检查应用镜像标签是否指向新摘要；有更新时自动拉取、按原配置重建应用容器并清理旧镜像，**不触碰 `postgres`**。
-- 各个应用镜像独立重建，不保证瞬时同步切换；Compose 模板本身的新增服务、环境变量变化或宿主沙箱策略更新不会由 Watchtower 自动处理，需按上文手工更新步骤处理。生产环境建议始终使用固定版本号手工更新。
+- **仅替换容器镜像，不同步编排与配置**：Watchtower 只会按现有容器配置拉取并替换应用镜像，**不会**自动同步 `docker-compose.yml`（及叠加编排、`initdb.sh`）或 `.env` 配置的变化，也不会刷新宿主沙箱策略。
+- **跨编排变更版本必须手工更新**：凡是发版说明（Release Notes）中写明需要更新编排文件或 `.env` 的版本，**必须手工连同编排文件和 `.env`（如按需重跑 `python3 prepare-env.py .env` 及 `--sandbox-preflight`）一起按上文手工更新步骤升级**，不要单靠自动更新直接跨过带编排或配置变更的版本，否则可能因缺少新服务、新环境变量或新运行密钥导致服务启动失败或运行异常。
+- **作用范围与切换方式**：该编排启动一个作用域限定在本 Compose 项目名（`COMPOSE_PROJECT_NAME`）的 Watchtower 容器（默认使用上游官方镜像 `nickfedor/watchtower:1.23.1`，国内网络拉不动时可配置 Docker 镜像加速或通过 `.env` 的 `WATCHTOWER_IMAGE` 覆盖），定期检查应用镜像标签是否指向新摘要；有更新时自动拉取、按原配置重建应用容器并清理旧镜像，**不触碰 `postgres`**。各个应用镜像独立重建，不保证瞬时同步切换；生产环境建议始终使用固定版本号手工更新。

@@ -3,12 +3,19 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.registry.yml:docker-compose.autoupdate.yml
 # then run `docker compose up -d`.
 #
+# IMPORTANT: Watchtower ONLY replaces container images using each container's existing
+# configuration. It does NOT automatically sync changes to docker-compose.yml (or overlay
+# Compose files / initdb.sh) or .env, and does not refresh host sandbox policies.
+# Whenever Release Notes state that a version requires Compose or .env updates, update
+# manually together with the Compose files and .env (re-running `python3 prepare-env.py .env`
+# and `--sandbox-preflight` as needed) instead of relying on automatic updates alone to
+# cross releases with orchestration or configuration changes.
+#
 # Watchtower polls every 60 seconds to check whether the five application image tags (e.g. edge)
 # point to a new digest, pulls updates, recreates each container with its existing configuration,
 # and removes superseded images. PostgreSQL is excluded. The Watchtower scope follows
 # COMPOSE_PROJECT_NAME so multiple stacks on the same host stay isolated.
-# Containers update independently rather than atomically; changes to Compose templates or .env
-# variables are not applied automatically and must be updated manually per release notes.
+# Containers update independently rather than atomically.
 
 x-autoupdate-scope: &autoupdate-scope
   com.centurylinklabs.watchtower.scope: ${COMPOSE_PROJECT_NAME:-ontoplato}
