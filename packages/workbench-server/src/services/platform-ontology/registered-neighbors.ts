@@ -8,7 +8,7 @@ import { definitionVisibleInRange } from "../product-panels/access";
 import type { JavaPanelReadResult, JavaPanelViewer } from "../product-panels/java-panel-reads";
 import {
   knowledgeDirectorySchema, workflowDirectorySchema, workflowStepFactsSchema,
-  normalizeOntologySubjectId, ontologyApplicationName, orgGrantInstanceDirectorySchema,
+  ontologyApplicationName, orgGrantInstanceDirectorySchema,
   modelNeighborFactsSchema, modelScopeFactsSchema, modelNeighborsRead,
   PlatformOntologyOwnerReaders, readOntologyOwnerFact, readOntologyRoleNameFacts, readOntologyVisibilityFact,
   type OntologyReadFact, type OwnerReadResult, type ProjectionBindingSource, type RawDefinition, type RawProductPanel, type RawProductProjection,
@@ -41,7 +41,6 @@ const governanceCenter = z.object({ names: z.array(nameSchema), emptyDirectory: 
 const provenanceNames = z.object({ names: z.array(z.string()), total: z.number().int().nonnegative() });
 const userProvenance = z.record(z.object({ created: provenanceNames, reviewed: provenanceNames }));
 const userProvenanceSources = [ACTION, WORKFLOW, METRIC_VIEW] as const;
-const subjectsCount = z.object({ total: z.number().int().nonnegative() });
 const orgGrantRoleNames = ["orgGrantRoleDirectoryNames", "orgGrantWorkflowRoleNames"] as const;
 const workflowStepRelation = "role.owns-workflow-step";
 const workflowActionRelation = "workflow.step-references-action";
@@ -340,10 +339,6 @@ export async function prepareRegisteredOntologyNeighbors(owner: JavaPanelViewer,
   const executionMember = executionUserId ? add({
     call: { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: { className: USER, primaryKey: executionUserId } },
   }) : undefined;
-  // The scoped member lookup reports directory emptiness only when it looks up the viewer.
-  const executionMemberCount = executionUserId === "admin" && owner.userId === "system" ? add({
-    call: { type: ONTOLOGY_TYPE, name: "subjectsCount", parameters: {} },
-  }) : undefined;
 
   return {
     facts,
@@ -385,7 +380,6 @@ export async function prepareRegisteredOntologyNeighbors(owner: JavaPanelViewer,
         agentSharing: agentSharing === undefined ? undefined : results[agentSharing],
         executionUserId,
         executionMember: executionMember === undefined ? undefined : results[executionMember],
-        executionMemberCount: executionMemberCount === undefined ? undefined : results[executionMemberCount],
         relations: new Map([...relationPositions].map(([key, index]) => [key, results[index]])),
       }),
   };
@@ -420,7 +414,7 @@ async function presentNeighbors(
     panelSharing?: JavaPanelReadResult; appSharing?: JavaPanelReadResult;
     panelScope?: JavaPanelReadResult; projectionScope?: JavaPanelReadResult;
     agentScope?: JavaPanelReadResult; agentSharing?: JavaPanelReadResult;
-    executionUserId: string | null; executionMember?: JavaPanelReadResult; executionMemberCount?: JavaPanelReadResult;
+    executionUserId: string | null; executionMember?: JavaPanelReadResult;
     relations: ReadonlyMap<string, JavaPanelReadResult>;
   },
 ) {
@@ -488,12 +482,6 @@ async function presentNeighbors(
     return userOntologyObject(member, summarizeUserProvenance(combine("created"), combine("reviewed"), credentials.locale));
   }
   const executionMember = ownerFact(facts.executionMember, governanceCenter, "execution user");
-  const normalizeSubjectId = (id: string) => normalizeOntologySubjectId(id, viewer.userId, () => {
-    if (className === USER) return directory.ok && directory.data.emptyDirectory;
-    if (!executionMember.ok) return false;
-    const count = ownerFact(facts.executionMemberCount, subjectsCount, "subjectsCount");
-    return count.ok && count.data.total === 0;
-  });
 
   const agentRange = readOntologyVisibilityFact(facts.agentScope, "AGENT", "VIEW");
   const agentSharing = ownerFact(facts.agentSharing, z.array(id), "domainSharedUse");
@@ -731,10 +719,9 @@ async function presentNeighbors(
           ? { ok: true as const, data: [{ id: primaryKey, executionUserId: facts.executionUserId }] }
           : await readers.agentExecutionUserRelations(undefined, {
             view: agentRange.data,
-            executionUserIds: primaryKey === "system" && await normalizeSubjectId("admin") === primaryKey
-              ? [primaryKey, "admin"] : [primaryKey],
+            executionUserIds: [primaryKey],
           });
-        return evaluateAgentExecutionUser(input.node, agents, normalizeSubjectId);
+        return evaluateAgentExecutionUser(input.node, agents);
       }
       if (spec.id === "projection.uses-component") {
         const projections = className === SDK_COMPONENT ? await componentProjections() : await projectionCenter();

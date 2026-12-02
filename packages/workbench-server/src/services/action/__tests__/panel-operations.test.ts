@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ZodNull } from "zod";
 import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { reExplainPollOptions } from "../../metric-function/panel-operations";
@@ -18,10 +17,6 @@ vi.mock("../../assistant/skills", () => ({}));
  */
 
 // The impact description reads its localized summary through the installed English pack.
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
 
 type M6Operation = (typeof m6ServerOperations)[number];
 const checkPermission = m6ServerOperations.find((item): item is Extract<M6Operation, { targetSchema: ZodNull }> =>

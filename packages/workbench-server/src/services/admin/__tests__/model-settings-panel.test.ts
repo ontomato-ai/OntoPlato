@@ -18,7 +18,6 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import type { ModelDescription, ModelSettingsData, OntologyAgentModel } from "@ontomato/contracts/model-settings";
 import { panelFormDescriptionSchema, type PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { configureI18n } from "../../../i18n";
 import { en } from "../../../i18n/locales/en";
 import {
   modelSettingsDataReadRegistrations,
@@ -118,14 +117,6 @@ function readOp(id: string): PanelReadServerOperation {
 }
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: false,
-    packs: {
-      en: { messages: en, languageName: "English", outputInstruction: "", conclusionPrefix: "" },
-    },
-  });
 });
 
 beforeEach(() => {

@@ -1,4 +1,4 @@
 import { fileURLToPath } from "node:url";
 
-/** 企业产品根：本仓根目录（镜像内即 /app）。.env 与运行数据 data/ 都在这里。 */
+/** Product root: the repository root locally, and /app inside the container image. .env and runtime data/ live here. */
 export const productRoot = fileURLToPath(new URL("../../../", import.meta.url));

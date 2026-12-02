@@ -26,15 +26,14 @@ import { panelDefinitionSnapshotSchema } from "@ontomato/contracts/product-subsc
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
 import { panelStateKey } from "../../services/product-panels/personal-state-key";
 import { errorHandler } from "../middleware/error-handler";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { en } from "../../i18n/locales/en";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
 vi.mock("../../infrastructure/postgres", () => ({
@@ -84,8 +83,6 @@ const projectionInput = {
 };
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { messages: en, ...enLocaleMeta } } });
   state.schema = `product_panel_references_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
@@ -96,7 +93,7 @@ beforeAll(async () => {
 
   contentRoot = await mkdtemp(join(tmpdir(), "product-panel-references-"));
   await writeBundledAppSdkFixture(contentRoot);
-  installContentLayout({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
   const { panelOperationsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());

@@ -1,8 +1,7 @@
 import express from "express";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { configureI18n } from "../../../i18n";
+import { en } from "../../../i18n/locales/en";
 
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 
@@ -43,12 +42,6 @@ let server: Server;
 let base: string;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en",
-    languageSwitchEnabled: false,
-    appTextLocale: "en",
-    packs: { en: { messages: en, ...enLocaleMeta } },
-  });
   const app = express();
   app.use((req, _res, next) => {
     Object.assign(req, { domainId: "domain-1", userId: "viewer-1", locale: "en" });

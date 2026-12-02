@@ -4,8 +4,7 @@ import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contracts/product-panels";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from "../../../infrastructure/product-current";
 import { backendDelete, backendGet, backendPut } from "../../../utils/backend-client";
@@ -46,7 +45,6 @@ vi.mock("../../product-panels/current", async importOriginal => ({
 }));
 vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceSessions: vi.fn() } }));
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
 
 type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
 

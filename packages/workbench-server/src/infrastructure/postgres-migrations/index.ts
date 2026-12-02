@@ -39,7 +39,7 @@ import {
 } from "./20261112-skill-enable-retirement/migration";
 import { domainSkillsRoot } from "../../content/layout";
 import { REPORT_PPT_SKILL_NAME, REPORT_PPT_SKILL_VERSION, migrateReportPptSkill } from "./20261112-report-ppt-skill/migration";
-import { workbenchProduct } from "../../product/installed";
+const MIGRATION_LOCK_KEY = "data-agent:postgres-business-migrations";
 import { ensureAnalysisHarnessLinks } from "./20260923-analysis-harness-links/schema";
 import {
   PRESENTATION_CONTRACT_NAME,
@@ -410,7 +410,7 @@ export async function runPostgresBusinessMigrations(
   client: QueryableClient,
 ): Promise<void> {
   await client.query("SELECT pg_advisory_lock(hashtext($1::text))", [
-    workbenchProduct().migrationLockKey,
+    MIGRATION_LOCK_KEY,
   ]);
   try {
     await ensureMigrationTable(client);
@@ -423,7 +423,7 @@ export async function runPostgresBusinessMigrations(
     }
   } finally {
     await client.query("SELECT pg_advisory_unlock(hashtext($1::text))", [
-      workbenchProduct().migrationLockKey,
+      MIGRATION_LOCK_KEY,
     ]);
   }
 }

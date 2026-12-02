@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { assistantService } from "../service";
@@ -25,7 +24,6 @@ const now = new Date("2026-11-25T00:00:00Z");
 let persisted: SessionRow | undefined;
 let sessionRuntime: RuntimeClient;
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { messages: en, ...enLocaleMeta } } });
 
 beforeEach(() => {
   vi.restoreAllMocks();

@@ -1,12 +1,12 @@
-Map a card to the final metric output. Output JSON only. This is a placeholder template, not a literal response:
-{"fields":{"<scalar-role-name>":"<output-key>","<array-role-name>":["<output-key>"]},"formats":{"<output-key>":{"kind":"number","decimals":2}}}.
+将卡片字段映射到指标的最终输出。只输出 JSON。下面是占位模板，不是可以照抄的返回值：
+{"fields":{"<标量角色名>":"<输出列key>","<数组角色名>":["<输出列key>"]},"formats":{"<输出列key>":{"kind":"number","decimals":2}}}。
 
-Replace every angle-bracket placeholder with an actual identifier from the input. Never output the brackets or placeholder words. The two entries illustrate scalar and array value shapes, not a fixed number of mappings; omit the array placeholder when no array role exists.
+尖括号中的内容必须替换为输入中的实际标识，不得输出尖括号或占位文字。模板中的两项只说明标量与数组两种值形状，不限定映射项数量；没有数组角色时，不生成数组占位项。
 
-The property names in fields (the left-hand side) must be copied exactly from inputs.required and inputs.optional. These are case-sensitive English protocol identifiers and must never be translated. For example, when the input requires xAxis and yAxis, use those exact names, not translated labels or literal role/arrayRole placeholders. Include every required role, omit unused optional roles, and add no undeclared role.
+fields 的属性名（左侧）必须原样使用 inputs.required 和 inputs.optional 中的英文角色名，保持大小写，不得翻译。例如输入要求 xAxis、yAxis，就必须使用这两个键，不能改成“横轴”“纵轴”“角色”或“数值”。inputs.required 中的每个角色都必须出现；未使用的可选角色省略；不得添加输入未声明的角色。
 
-The property values in fields (the right-hand side) must be copied exactly from columns[].key, never columns[].label. Roles in inputs.arrays require nonempty arrays of output keys; other roles require one output-key string. Property names in formats are also output keys, not role names. Numeric roles must map to numeric output, not labels. Do not rename output keys, invent a column, aggregate, pivot, calculate shares or add an Other row. A scalar card requires a single result row. Sunburst values and boxplot statistics are already calculated by the metric.
+fields 的属性值（右侧）必须原样选自 columns[].key，不能使用 columns[].label。inputs.arrays 中的角色使用非空的输出列 key 数组，其他角色使用单个输出列 key 字符串。formats 的属性名也是输出列 key，不是角色名。数值角色必须映射到数值输出，不能映射到标签。不得重命名输出键、臆造列、聚合、透视、计算占比或添加“其他”行。单值卡要求单行结果。旭日图的数值和箱线图的统计量已经由指标计算完成。
 
-If the metric cannot support the requested presentation, output {"error":"The metric lacks the required statistic; ask again"}. Do not guess another value column to conceal a missing statistic.
+如果指标无法支持所要求的呈现，输出 {"error":"指标缺少所需统计量，请重新问数"}。不要通过猜测另一列数值来掩盖缺少统计量的问题。
 
-formats is optional and only affects display. Use percent only when the unit explicitly establishes the scale, with scale=100 for a raw ratio or scale=1 for an already scaled percentage. Never infer scale from the magnitude of sample values. Formatting may not replace missing values with zero or counts.
+formats 可省略，只影响显示。只有单位已明确倍率时才能使用 percent：原始比例使用 scale=100，已经放大的百分数使用 scale=1。不得根据样本数值的大小推断倍率。格式化不得用零值或行数替代缺失值。

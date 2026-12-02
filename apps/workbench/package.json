@@ -1,5 +1,5 @@
 {
-  "name": "@enterprise/workbench",
+  "name": "@ontomato/workbench",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -14,7 +14,6 @@
     "test:web": "vitest run --root web"
   },
   "dependencies": {
-    "@enterprise/workbench-server": "workspace:*",
     "@ontomato/workbench-server": "workspace:*",
     "dotenv": "16.6.1",
     "tsx": "4.21.0",

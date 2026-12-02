@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
-import { installContentLayout } from "../../../content/layout";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { contractInputs, fixedAvailabilityCases, rowAvailabilityCases, sampleObject, type BuiltinProducts } from "./operation-availability-contract.shared";
 
@@ -62,7 +61,6 @@ const credentials = { token: "reader-token", locale: "en" };
 const context = { owner: viewer, credentials, locale: "en" };
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ readBuiltinProducts } = await import("../builtin-products"));
   ({ prepareOperationDescriptions } = await import("../direct-operations"));
   ({ prepareRegisteredOperationRead } = await import("../registered-operation-reads"));
@@ -75,6 +73,7 @@ beforeAll(async () => {
     path.join(packagesRoot, "ontology-manager/resources/builtin-panels"),
     path.join(packagesRoot, "platform-schedules/resources/builtin-panels"),
     path.join(packagesRoot, "platform-admin/resources/builtin-panels"),
+    path.join(packagesRoot, "platform-admin-enterprise/resources/builtin-panels"),
     path.join(packagesRoot, "platform-shell/resources/builtin-panels"),
     path.join(packagesRoot, "workbench-ui/resources/builtin-panels"),
   ]);

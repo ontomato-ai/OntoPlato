@@ -603,20 +603,16 @@ type UserProvenance = z.infer<typeof userProvenanceSchema>[number];
  * drawn as an edge; the names stay readable on the user node instead.
  */
 async function collectUserProvenance(
-  readers: PlatformOntologyOwnerReaders, members: readonly RawMemberIdentity[], rows: readonly UserProvenance[],
+  readers: PlatformOntologyOwnerReaders, _members: readonly RawMemberIdentity[], rows: readonly UserProvenance[],
 ): Promise<ReadonlyMap<string, string[]>> {
   const locale = readers.credentials.locale;
-  const rawIds = new Set(rows.flatMap((row) => [row.createdBy, row.reviewedBy]).filter((id): id is string => Boolean(id)));
-  const userIds = new Map<string, string>();
-  for (const rawId of rawIds) userIds.set(rawId, await readers.normalizeSubjectId(rawId, members));
   const created = new Map<string, string[]>();
   const reviewed = new Map<string, string[]>();
   const add = (bucket: Map<string, string[]>, rawId: string | null | undefined, name: string) => {
     if (!rawId) return;
-    const key = userIds.get(rawId)!;
-    const names = bucket.get(key) ?? [];
+    const names = bucket.get(rawId) ?? [];
     names.push(name);
-    bucket.set(key, names);
+    bucket.set(rawId, names);
   };
   for (const row of rows) {
     add(created, row.createdBy, row.name);
@@ -1091,7 +1087,7 @@ export async function readPlatformOntologyStart(
 }
 
 export function platformOntologyStartNode(userId: string, viewerName?: string | null, memberName?: string): PlatformOntologyNode {
-  // OSS uses hostOwner (`system`), and enterprise callers without subject directory access still keep their real user ID.
+  // Callers without subject directory access still keep their real user ID as the default start node.
   return {
     className: USER,
     primaryKey: userId,
@@ -1332,16 +1328,15 @@ export function evaluateDefinitionObjectType(
   return { status: "ok", edges };
 }
 
-export async function evaluateAgentExecutionUser(
+export function evaluateAgentExecutionUser(
   node: PlatformOntologyNodeRef,
   agents: OwnerReadResult<readonly { id: string; name?: string; executionUserId: string | null }[]>,
-  normalizeSubjectId: (id: string) => Promise<string>,
-): Promise<RelationEvalResult> {
+): RelationEvalResult {
   if (!agents.ok) return { status: agents.status, reason: agents.reason, edges: [] };
   const edges: RawEdgeCandidate[] = [];
   for (const agent of agents.data) {
     if (!agent.executionUserId) continue;
-    const userId = await normalizeSubjectId(agent.executionUserId);
+    const userId = agent.executionUserId;
     if (
       (node.className === AGENT_DEFINITION && agent.id === node.primaryKey) ||
       (node.className === USER && userId === node.primaryKey)
@@ -1627,8 +1622,7 @@ async function evaluateRelationKind(
 
     case "agent.executes-as-user":
       return evaluateAgentExecutionUser(node,
-        await readers.agentExecutionUserRelations(node.className === AGENT_DEFINITION ? node.primaryKey : undefined),
-        rawId => readers.normalizeSubjectId(rawId));
+        await readers.agentExecutionUserRelations(node.className === AGENT_DEFINITION ? node.primaryKey : undefined));
 
     case "projection.uses-component":
       return evaluateProjectionComponent(node, await readers.productProjections());
@@ -1990,7 +1984,7 @@ export async function assemblePlatformOntologyNeighbors(
     const isSelfUser = className === USER && primaryKey === owner.userId;
     const centerRes = await sources.center();
     if (centerRes.ok) {
-      // The OSS subject directory is empty, but the authenticated user is still the default start.
+      // Allow the authenticated user's own node when the subject directory is empty.
       if (!centerRes.data.some((item) => item.node.primaryKey === primaryKey) &&
           !(isSelfUser && (centerRes.emptyDirectory ?? centerRes.data.length === 0))) {
         throw new HttpError(404, `Object not found: ${className}~${primaryKey}`, "OBJECT_NOT_FOUND");

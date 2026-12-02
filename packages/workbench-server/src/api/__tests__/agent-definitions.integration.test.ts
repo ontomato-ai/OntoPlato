@@ -50,10 +50,6 @@ vi.mock("../../services/assistant/model-panel-form", async original => ({
   ...await original<typeof import("../../services/assistant/model-panel-form")>(),
   readModelChoices: async () => ({ options: [] }),
 }));
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../identity/installed";
-import type { WorkbenchIdentity } from "../../identity/types";
 import assistantRouter from "../routes/assistant";
 import { HttpError } from "../../utils/errors";
 import { createAgentDefinition, filterReadableAgentDefinitions, saveAgentDefinition, saveAgentDefinitionSnapshot, validateAgentDefinition, type AgentDefinitionSkillSelection } from "../../services/assistant/definitions";
@@ -115,17 +111,7 @@ describe("agent definitions on PostgreSQL", () => {
     state.skillView.mockResolvedValue(certainSkillView);
     state.hiddenSkills.mockImplementation((_refs, skillView: { hidden?: boolean }) => skillView.hidden === true);
     state.visibleSkills.mockImplementation((refs, skillView: { hidden?: boolean }) => skillView.hidden ? [] : refs);
-    configureI18n({
-      defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-      packs: {
-        en: { messages: en, ...enLocaleMeta },
-        "zh-CN": { ...enLocaleMeta, messages: {
-          ...en, "panels.agentDefinition.presetCannotDelete": "此智能体为预置智能体",
-        } as typeof en },
-      },
-    });
 
-    installWorkbenchIdentity({ requireDomainId: () => owner.domainId } as unknown as WorkbenchIdentity);
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {

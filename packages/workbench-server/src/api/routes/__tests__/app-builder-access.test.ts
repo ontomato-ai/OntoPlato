@@ -5,13 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import { appBuilderRouter } from "../app-builder";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 const fixture = vi.hoisted(() => ({
   builderAgent: "11111111-1111-4111-8111-111111111111",
@@ -40,16 +36,9 @@ const builder: CatalogApplication = {
 };
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
   runtimeRoot = mkdtempSync(path.join(os.tmpdir(), "app-builder-access-"));
-  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot, skillsRoot: runtimeRoot, knowledgeRoot: runtimeRoot });
   const { default: assistantRouter } = await import("../assistant");
-  installWorkbenchIdentity({
-    requireDomainId: () => "domain-a",
-    requirePermission: () => {
-      throw new Error("App Builder must use application entry authorization");
-    },
-  } as unknown as WorkbenchIdentity);
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {

@@ -22,9 +22,9 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { z } from "zod";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n, tForLocale } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { tForLocale } from "../../../i18n";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { ObjectVisibilityRange } from "../../product-governance/authorization";
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
@@ -87,21 +87,14 @@ vi.mock("../../../platform/diagnosis/autotest/runner/run-controller", async orig
   getActiveRun: mocks.getActiveRun,
 }));
 
-const localizedWorkflowNotFound = "Workflow not found in the selected locale";
+const localizedWorkflowNotFound = "Processus introuvable";
 
 let prepareRegisteredDataReads: typeof import("../registered-read-plan").prepareRegisteredDataReads;
 let readPanelOwnerData: typeof import("../registered-read-plan").readPanelOwnerData;
 let runPreparedDataReads: typeof import("../registered-read-plan").runPreparedDataReads;
 let continuousRegistrationFor: typeof import("../registered-read-plan").continuousRegistrationFor;
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      fr: { ...enLocaleMeta, messages: { "panels.workflow.notFound": localizedWorkflowNotFound } },
-    },
-  });
+  overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ continuousRegistrationFor, prepareRegisteredDataReads, readPanelOwnerData, runPreparedDataReads } = await import("../registered-read-plan"));
 });
 
@@ -2404,7 +2397,7 @@ it("uses the matching batch management approval for ops reads and preserves file
     runId, domainId: viewer.domainId, caseSetId, caseSetName: "Smoke suite", status: "running",
     createdAt: date, updatedAt: date, summary: { total: 1, correct: 0, wrong: 0, abnormal: 0 },
   };
-  installContentLayout({ ...layout, runtimeRoot });
+  overrideContentPaths({ ...layout, runtimeRoot });
   try {
     vi.stubEnv("OBSERVE_TRACE_WORKSPACE_ROOT", join(runtimeRoot, "turns"));
     vi.stubEnv("DIAGNOSIS_RETENTION_FILE", join(runtimeRoot, "retention.json"));
@@ -2480,7 +2473,7 @@ it("uses the matching batch management approval for ops reads and preserves file
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     mocks.getActiveRun.mockReset();
-    installContentLayout({ ...layout, runtimeRoot: process.cwd() });
+    overrideContentPaths({ ...layout, runtimeRoot: process.cwd() });
     rmSync(runtimeRoot, { recursive: true, force: true });
   }
 });
@@ -2552,7 +2545,7 @@ it("describes registered ops evidence buttons from the read gate and local evide
   vi.stubGlobal("fetch", fetch);
   vi.stubEnv("OBSERVE_TRACE_WORKSPACE_ROOT", join(runtimeRoot, "turns"));
   vi.stubEnv("DIAGNOSIS_RETENTION_FILE", retentionFile);
-  installContentLayout({ ...layout, runtimeRoot });
+  overrideContentPaths({ ...layout, runtimeRoot });
   try {
     write(`turns/${turn}/manifest.json`, { workspaceId: turn, domainId: viewer.domainId, status: "ready" });
     write(`turns/${foreign}/manifest.json`, { workspaceId: foreign, domainId: "foreign-domain", evidence: {} });
@@ -2648,7 +2641,7 @@ it("describes registered ops evidence buttons from the read gate and local evide
     expect(reads[0].uses).toMatchObject([{ target: { kind: "PROJECTION", id: "evidence-button" } }]);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
-    installContentLayout({ ...layout, runtimeRoot: process.cwd() });
+    overrideContentPaths({ ...layout, runtimeRoot: process.cwd() });
     rmSync(runtimeRoot, { recursive: true, force: true });
   }
 });
@@ -2675,7 +2668,7 @@ it("presents registered autotest list operations only for admitted rows, includi
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   vi.stubEnv("DIAGNOSIS_RETENTION_FILE", retentionFile);
-  installContentLayout({ ...layout, runtimeRoot });
+  overrideContentPaths({ ...layout, runtimeRoot });
   try {
     mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
     const requests = [request, request];
@@ -2730,7 +2723,7 @@ it("presents registered autotest list operations only for admitted rows, includi
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     mocks.getActiveRun.mockReset();
-    installContentLayout({ ...layout, runtimeRoot: process.cwd() });
+    overrideContentPaths({ ...layout, runtimeRoot: process.cwd() });
     rmSync(runtimeRoot, { recursive: true, force: true });
   }
 });
@@ -4658,12 +4651,7 @@ it("presents masked adapter facts without coupling the connection form to the on
 });
 
 it("reads published MCP declarations after batch admission using the server request location", async () => {
-  const product = await import("../../../product/installed");
-  const analysis = "ontomato-analysis-agents";
-  const ops = "ontomato-ops-agent";
-  const identity = vi.spyOn(product, "workbenchProduct").mockReturnValue({
-    analysisMcpServerName: analysis, opsMcpServerName: ops,
-  } as ReturnType<typeof product.workbenchProduct>);
+  const { ANALYSIS_MCP_SERVER_NAME: analysis, OPS_MCP_SERVER_NAME: ops } = await import("../../mcp/catalog");
   const catalogue = vi.spyOn(await import("../../mcp/catalog"), "publishedMcpCatalogue");
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -4739,7 +4727,6 @@ it("reads published MCP declarations after batch admission using the server requ
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     catalogue.mockRestore();
-    identity.mockRestore();
   }
 });
 

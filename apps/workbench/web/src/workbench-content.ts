@@ -1,15 +1,14 @@
 import type { WorkbenchContent } from "@ontomato/workbench-ui";
-import { enterpriseProduct } from "../../src/product";
 
 /**
- * 本版工作台的静态内容（原值）。MCP 服务名与观测协议值直接取本版 Node product 的同一值；
- * 其余为迁出前网页源码里的原匹配规则与原句，不随界面语言变化。配色不在这里，由企业品牌色源生成。
+ * Static workbench web content (MCP server names, observe log source, and
+ * non-localized copy preserved from the web app).
  */
 export const workbenchContent: WorkbenchContent = {
-  analysisMcpServerName: enterpriseProduct.analysisMcpServerName,
-  opsMcpServerName: enterpriseProduct.opsMcpServerName,
+  analysisMcpServerName: "data-agent",
+  opsMcpServerName: "ops-agent",
   observe: {
-    appLogSource: enterpriseProduct.logSource,
+    appLogSource: "data-agent",
   },
   text: {
     createDashboardFailed: "创建仪表盘失败",

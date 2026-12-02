@@ -1,7 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { formatTimeLabel, renderDataAsTable, type FieldDisplayPlan } from "../adapter";
-import { installWorkbenchProduct } from "../../../product/installed";
-import type { WorkbenchProduct } from "../../../product/types";
 
 /**
  * Absolute timestamp inputs are displayed in the process time zone, including both sides of a
@@ -9,13 +7,6 @@ import type { WorkbenchProduct } from "../../../product/types";
  */
 
 const originalTz = process.env.TZ;
-
-beforeAll(() => {
-  installWorkbenchProduct({
-    groupColumnHeader: "group",
-    primaryDimensionHeaders: { exact: [], contains: [] },
-  } as unknown as WorkbenchProduct);
-});
 
 afterEach(() => {
   if (originalTz === undefined) delete process.env.TZ;

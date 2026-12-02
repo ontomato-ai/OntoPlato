@@ -2,8 +2,8 @@ import { SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { LogLevel, ParsedLogRecord } from "@ontomato/contracts/observe";
 import { subscribeLiveLogs } from "../../platform/diagnosis/observe/live-logs";
+import { WORKBENCH_LOG_SOURCE } from "../../platform/diagnosis/observe/service-logs";
 import { assertManagement } from "../../identity/management";
-import { workbenchProduct } from "../../product/installed";
 import { HttpError } from "../../utils/errors";
 import type { RegisteredContinuousReadSink, RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { localReadRegistration } from "../product-panels/registered-data-read";
@@ -26,7 +26,7 @@ async function openLiveLogRead(
   sink: RegisteredContinuousReadSink,
 ) {
   requireWorkbenchSource(context.params);
-  const source = workbenchProduct().logSource;
+  const source = WORKBENCH_LOG_SOURCE;
   const filter = filterFromParams(context.params);
   return subscribeLiveLogs(
     `panel-${context.owner.userId ?? "reader"}-${Date.now()}`,

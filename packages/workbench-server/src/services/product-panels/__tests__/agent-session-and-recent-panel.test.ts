@@ -5,10 +5,9 @@ import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { assistantStore } from "../../assistant/store";
-import { configureI18n } from "../../../i18n";
 import { HttpError } from "../../../utils/errors";
 import { isFavoriteTarget } from "../../platform-home/service";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost, PanelRecordTarget } from "../server-operations";
 
 const state = vi.hoisted(() => ({
@@ -90,12 +89,6 @@ import { recentVisitDataReadRegistrations } from "../../personal-workspace/recen
 import { PanelReadBatchCache } from "../member-path";
 import type { RegisteredDataReadContext } from "../registered-data-read";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const owner = { domainId: "domain-1", userId: "user-1" };
 const viewer = { token: "tok", locale: "en" };

@@ -1,16 +1,15 @@
-import { workbenchProduct } from "../../../../product/installed";
 import type { LogSource, LogSourceProbeResult } from "@ontomato/contracts/observe";
 import type { BackendNodeRequestOptions } from "./backend-node-client";
-import { queryWorkbenchServiceLogs, queryOntologyServiceLogs, queryRuntimeServiceLogs } from "../service-logs";
+import { queryWorkbenchServiceLogs, queryOntologyServiceLogs, queryRuntimeServiceLogs, WORKBENCH_APP_LOG_SOURCE_TYPE } from "../service-logs";
 import { getLogContext } from "../../../../logging/log-context";
 export function listLogSources(): LogSource[] {
-  return [{ sourceType: workbenchProduct().appLogSourceType, url: "/api/observe/logs", displayName: "Workbench", available: true },
+  return [{ sourceType: WORKBENCH_APP_LOG_SOURCE_TYPE, url: "/api/observe/logs", displayName: "Workbench", available: true },
     { sourceType: "backend-node-api", url: "/observe/logs", displayName: "Ontology", available: true },
     { sourceType: "agent-runtime", url: "/api/observe/runtime-logs", displayName: "Agent runtime", available: true }];
 }
 export async function probeLogSource(sourceType: LogSource["sourceType"], options: BackendNodeRequestOptions = {}): Promise<LogSourceProbeResult> {
   try {
-    if (sourceType === workbenchProduct().appLogSourceType) await queryWorkbenchServiceLogs({ limit: 1 });
+    if (sourceType === WORKBENCH_APP_LOG_SOURCE_TYPE) await queryWorkbenchServiceLogs({ limit: 1 });
     else if (sourceType === "backend-node-api") await queryOntologyServiceLogs({ limit: 1 }, options);
     else if (sourceType === "agent-runtime") await queryRuntimeServiceLogs({ limit: 1 }, getLogContext()?.domainId);
     else throw new Error("Unknown log source");

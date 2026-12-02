@@ -1,31 +1,31 @@
-# Mechanism Triage for Masked Placeholders Appearing in Results
+# 结果出现脱敏占位符的机制分流
 
-- **Scope**: a dataset, table, or reply contains `****`, and the source of that placeholder needs to be determined. Page/menu authorization failure is outside this entry.
-- **Mechanism source**: `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java` (`response` and `mask`).
+- **适用范围**：数据集、表格或回复中出现 `****`，需要判断占位符来源；页面/菜单级授权失败不属本条。
+- **机制来源**：`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java`（`response` 与 `mask`）。
 
-## Facts and Candidate Causes
+## 事实与候选原因
 
-In the current ontology query path, `****` is backend-produced data masking. After execution, `QueryPermissions.response` uses the output source analysis to decide whether each output column is allowed. A denied output is replaced with `****`; nested vector or bucket values can be partially masked when only some children are unauthorized.
+在现行本体查询链路中，`****` 是后端产生的数据脱敏。执行完成后，`QueryPermissions.response` 按输出来源分析判断每个输出列是否允许。未授权输出替换为 `****`；向量或分桶嵌套值在只有部分子项未授权时可部分脱敏。
 
-Two different situations must not be merged:
+两种情况不能混在一起：
 
-1. **`****` is inside the accepted dataset or query response.** This is a data-permission fact of that execution, unless the artifact itself is not the accepted source.
-2. **The reply only says that data is restricted, but the accepted dataset does not contain masked cells.** The wording is an answer-generation claim, not evidence that masking happened; investigate the actual retrieval or execution result first.
+1. **`****` 在被接受的数据集或查询响应里。** 只要产物确是接受来源，这就是该次执行的数据权限事实。
+2. **回复只说受数据权限限制，但被接受的数据集没有脱敏单元格。** 这只是答复生成的话术，不是发生脱敏的证据；先查实际取数或执行结果。
 
-## Distinguishing Characteristics
+## 区分特征
 
-- There is no dedicated log line for normal masking. “No `****` appears in logs” is not evidence either way.
-- Real column permission is stable for the same identity, class, field, and use. Different results under different identities can be evidence only when the query and data scope are otherwise the same.
-- Row permission removes rows rather than writing `****` into cells.
+- 正常脱敏没有专门日志行。“日志里没有 `****`”不是任何方向的证据。
+- 真实列权限对同一身份、类、字段和用途是稳定的。只有查询和数据范围其它条件相同，不同身份结果差异才可作为证据。
+- 行权限让行变少，不会把单元格写成 `****`。
 
-## Verification and Localization
+## 验证定位
 
-1. Open the accepted dataset or formal output artifact, not only the rendered reply. Confirm whether `****` is in `rows` and which output key it affects.
-2. Compare that output key with `sourceAnalysis`: class, attribute, and whether the use is detail, grouping, or aggregation.
-3. Have an authorized administrator confirm the current field permission, or compare the same narrow query under known identities without widening anyone's access.
-4. If the dataset itself failed or is absent, investigate retrieval/execution failure first; do not treat a generated “permission restriction” explanation as a conclusion.
+1. 打开被接受的数据集或正式输出产物，不只看渲染后的回复；确认 `****` 是否在 `rows` 里、影响哪个输出键。
+2. 将该输出键和 `sourceAnalysis` 对照：类、属性，以及用途是明细、分组还是聚合。
+3. 请授权管理员确认当前字段权限，或在不扩大任何人权限的前提下，用已知身份比较同一窄查询。
+4. 如果数据集本身失败或不存在，先查取数/执行失败；不要把生成的“权限限制”解释当结论。
 
-## When to Exclude
+## 何时排除
 
-- The whole page or API is denied — see [Missing permission configuration causes pages inaccessible or data masked](missing-permission-config-blocks-access-or-masks-data.md).
-- Rows are missing rather than cells masked — investigate row permission, filters, or data facts instead.
+- 整个页面或 API 被拒——转 [权限配置缺失导致页面不可访问或数据脱敏](missing-permission-config-blocks-access-or-masks-data.md)。
+- 行缺失而不是单元格脱敏——改查行权限、过滤条件或数据事实。

@@ -1,5 +1,4 @@
-import { configureI18n } from "../../../i18n";
-import { en,enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { beforeEach,expect,it,vi } from "vitest";
 import { agentChannelService } from "../channel";
 import { restoreAgentCaller } from "../caller";
@@ -12,10 +11,6 @@ vi.mock("../../assistant/authorization",() => ({ allowedAgents: async (agents: u
 vi.mock("../../assistant/store",() => ({ assistantStore: { channelAgents: vi.fn() } }));
 vi.mock("../../ops-diagnosis/service",() => ({ diagnosisService: { agents: vi.fn() },createDiagnosis: vi.fn(),prepareDiagnosis: vi.fn() }));
 vi.mock("../../../identity/management", () => ({ assertManagement }));
-configureI18n({defaultLocale:"en",appTextLocale:"en",languageSwitchEnabled:true,packs:{
-  en:{messages:en,...enLocaleMeta},
-  "zh-CN":{messages:{...en,"assistant.default.regular.name":"智能助手","assistant.default.regular.description":"业务数据助手"},...enLocaleMeta},
-}});
 const actor = { id: "11111111-1111-4111-8111-111111111111",domainId: "a" };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -47,7 +42,7 @@ it("lists authorized diagnosis agents without a management grant",async () => {
 it("uses the caller locale with the workbench's existing default label owner",async()=>{
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([{id:actor.id,kind:"regular",name:"Assistant",description:"Ask questions about your data",enabled:true} as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number]]);
   const result=await agentChannelService.list({providerId:"workbench",actor,language:"zh-CN"},"a");
-  expect(result.agents[0]).toMatchObject({name:"智能助手",description:"业务数据助手"});
+  expect(result.agents[0]).toMatchObject({name:"智能助手",description:"查询业务数据，解答你的问题"});
 });
 it("passes the caller locale to the diagnosis provider's own labels",async()=>{
   await agentChannelService.list({providerId:"observe",actor,language:"zh-CN"},"a");

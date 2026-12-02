@@ -40,13 +40,6 @@ import {
 import { tForLocale } from "../../i18n";
 import { parseTurnKey } from "../../logging/log-context";
 import { executeDslViaBackend, hasDslExecutionError } from "../data-query/dsl-executor";
-import {
-  collectDslResultSections,
-  describeDslResultSections,
-  registerDslResultSectionProvider,
-  type DslResultSectionContext,
-  type DslResultSectionProvider,
-} from "./dsl-result-sections";
 import { autotestConfig } from "../../platform/diagnosis/autotest/config";
 import {
   deleteRun,
@@ -848,6 +841,29 @@ function describeDslTable(locale?: string) {
   } as const;
 }
 
+/** Extract MQL statements from a normalized `/dsl/executeV1` response. */
+export function extractDslMqlText(payload: unknown): string {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return "";
+  }
+  const data = (payload as Record<string, unknown>).data;
+  if (!Array.isArray(data) || data.length === 0) return "";
+  const first = data[0];
+  if (!first || typeof first !== "object" || Array.isArray(first)) return "";
+  const mqls = (first as Record<string, unknown>).mqls;
+  return Array.isArray(mqls) ? mqls.join("\n\n") : "";
+}
+
+function describeDslMqlSection(locale?: string) {
+  return {
+    id: "mql",
+    label: tForLocale(locale, "panels.ops.dsl.mqlStatement"),
+    kind: "code",
+    language: "javascript",
+    emptyText: tForLocale(locale, "panels.ops.dsl.noMql"),
+  } as const;
+}
+
 function describeDslRawResponse(locale?: string) {
   return {
     id: "raw",
@@ -1040,7 +1056,7 @@ export const opsDiagnosisReadOperations = [
     inputSchema: panelReadOperationInputSchema,
     resultSchema: panelReadOperationSectionsResultSchema,
     describeResultSections(locale) {
-      return [describeDslTable(locale), ...describeDslResultSections(locale), describeDslRawResponse(locale)];
+      return [describeDslTable(locale), describeDslMqlSection(locale), describeDslRawResponse(locale)];
     },
     async execute(host, call) {
       await requireDslQueryAccess(workbenchManagement.opsDslExecute, host.executor.owner, host.executor.credentials);
@@ -1055,19 +1071,13 @@ export const opsDiagnosisReadOperations = [
         ...(hasError && { defaultSectionId: "raw" }),
         sections: [
           { ...describeDslTable(locale), ...extractDslAnswerTable(sectionPayload) },
-          ...collectDslResultSections({ payload: sectionPayload, locale }),
+          { ...describeDslMqlSection(locale), content: extractDslMqlText(sectionPayload) },
           { ...describeDslRawResponse(locale), value: toSafeRuntimeJsonValue(payload) },
         ],
       };
     },
   },
 ] satisfies readonly (PanelReadServerOperation & { labelKey: string })[];
-
-export {
-  registerDslResultSectionProvider,
-  type DslResultSectionContext,
-  type DslResultSectionProvider,
-};
 
 export const opsDiagnosisServerOperations: readonly PanelServerOperation[] = [
   ...opsDiagnosisWriteOperations,

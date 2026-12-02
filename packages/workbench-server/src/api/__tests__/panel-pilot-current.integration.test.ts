@@ -27,10 +27,9 @@ import { scheduledTaskPanelMessages, scheduledTaskPanelTextZhCn } from "@ontomat
 import examples from "../../../../contracts/examples/platform-schedules.json";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { en } from "../../i18n/locales/en";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
@@ -340,18 +339,6 @@ const panel = {
 };
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      "zh-CN": { ...enLocaleMeta, messages: {
-        ...scheduledTaskPanelMessages(scheduledTaskPanelTextZhCn),
-        "assistant.default.knowledge-governance.name": "知识治理",
-        "assistant.skills.unavailable.name": "技能不可用",
-        "assistant.skills.unavailable.reason": "你无法使用此技能。",
-      } },
-    },
-  });
   state.schema = `panel_pilot_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
@@ -382,7 +369,7 @@ beforeAll(async () => {
     "---\nname: ontoplato-knowledge-governance\ndescription: Govern business knowledge\n---\n# Knowledge governance\n",
   );
   await writeFile(path.join(enGovDir, "ontoplato.json"), JSON.stringify({ callbacks: ["governance"] }));
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot: contentRoot, skillsRoot: skillsFixture, knowledgeRoot: contentRoot, runtimeResources: [],
     prompts: [{ from: fileURLToPath(new URL("../../../prompts", import.meta.url)), to: "." }],
   });

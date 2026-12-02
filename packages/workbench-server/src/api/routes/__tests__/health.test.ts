@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BuildInfo, HealthResponse } from "@ontomato/contracts/health";
-import { installContentLayout } from "../../../content/layout";
+import { overrideContentPaths } from "../../../content/layout";
 import { createHealthRouter } from "../health";
 
 let root: string;
@@ -15,7 +15,7 @@ let server: Server;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "health-build-"));
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot: root,
     prompts: [],
     skillsRoot: root,

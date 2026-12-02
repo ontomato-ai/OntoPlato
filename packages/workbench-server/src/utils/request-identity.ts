@@ -4,7 +4,6 @@ import type { RequestIdentity } from "@ontomato/contracts/identity";
 import { Request } from "express";
 import {buildBackendHeaders} from "./backend-client";
 import { HttpError } from "./errors";
-import { workbenchIdentity } from "../identity/installed";
 
 export interface AuthenticatedRequest extends Request, RequestIdentity {
   token: string;
@@ -13,7 +12,8 @@ export interface AuthenticatedRequest extends Request, RequestIdentity {
 }
 
 export function requireDomainId(identity: { domainId?: string | null }): string {
-  return workbenchIdentity().requireDomainId(identity);
+  if (!identity.domainId) throw new HttpError(403, "A business domain is required");
+  return identity.domainId;
 }
 
 /** Preserve a caller's narrowing scope when a public Node capability calls Java. */

@@ -10,12 +10,9 @@ import type {
   AgentHostService,
   AgentHostOwner,
 } from "../../../services/agent-host/types";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 import { HttpError } from "../../../utils/errors";
 import { createAgentHostRouter } from "../agent-host";
-import { installContentLayout } from "../../../content/layout";
 import { assistantStore } from "../../../services/assistant/store";
 import { browserEventsRouter } from "../browser-events";
 import { openBrowserEventConnection } from "../../../__tests__/fixtures/browser-events";
@@ -35,14 +32,6 @@ const view = {
   updatedAt: "2026-10-30T00:00:00.000Z",
   latestRun: null,
 };
-
-/** A host without enterprise identity: a request is only authenticated when the fixture says so. */
-const identity = {
-  requireDomainId(value: { domainId?: string | null }) {
-    if (!value.domainId) throw new HttpError(401, "Domain required", "UNAUTHENTICATED");
-    return value.domainId;
-  },
-} as unknown as WorkbenchIdentity;
 
 /** Answers as the real service would: anything outside the owner set does not exist. */
 function fakeService() {
@@ -103,8 +92,6 @@ const writeRuntimeFrame = (response: ServerResponse, frame: unknown) =>
   response.write(`data: ${JSON.stringify(frame)}\n\n`);
 
 beforeAll(async () => {
-  installWorkbenchIdentity(identity);
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   const { default: assistantRouter } = await import("../assistant");
   fake = fakeService();
   runtimeServer = createServer(async (req, res) => {
@@ -197,7 +184,7 @@ const auth = { "fixture-auth": owner.userId, "Content-Type": "application/json" 
 
 it("refuses a request that never passed authentication", async () => {
   const response = await fetch(url + `/sessions/${sessionId}`);
-  expect(response.status).toBe(401);
+  expect(response.status).toBe(403);
   expect(fake.seen()).toEqual([]);
 });
 
@@ -419,7 +406,7 @@ it("refuses unauthenticated and foreign subscriptions before opening the runtime
   runtimeHeaderCalls = [];
   const connection = await openConnection();
   for (const [headers, status] of [
-    [{}, 401],
+    [{}, 403],
     [{ ...auth, "fixture-auth": "bob" }, 404],
     [{ ...auth, "fixture-domain": "domain-b" }, 404],
   ] as const) {

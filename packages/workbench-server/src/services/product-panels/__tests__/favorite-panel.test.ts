@@ -10,8 +10,7 @@ import {
   MOVE_FAVORITE,
   REMOVE_FAVORITE,
 } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { PanelOperationHost, PanelRecordTarget } from "../server-operations";
 
@@ -100,12 +99,6 @@ import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
 import { favoriteServerOperations } from "../favorite-panel";
 import { PanelReadBatchCache } from "../member-path";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok", locale: "en" };

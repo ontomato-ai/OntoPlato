@@ -27,15 +27,8 @@ vi.mock("@ontomato/workbench-server/services/assistant/store", async importOrigi
   };
 });
 
-import { installWorkbenchIdentity } from "@ontomato/workbench-server";
 import { HttpError } from "@ontomato/workbench-server/utils/errors";
-import { installWorkbenchProduct } from "@ontomato/workbench-server/product/installed";
 import opsAgentMcpRouter from "@ontomato/workbench-server/api/routes/ops-agent-mcp";
-import { enterpriseIdentity } from "@enterprise/workbench-server/identity";
-import { enterpriseProduct } from "../product";
-
-installWorkbenchIdentity(enterpriseIdentity);
-installWorkbenchProduct(enterpriseProduct);
 
 const originalFetch = globalThis.fetch;
 const diagnosisAgent = { id: "diagnosis-domain-a", domain_id: "domain-a", owner_id: null };

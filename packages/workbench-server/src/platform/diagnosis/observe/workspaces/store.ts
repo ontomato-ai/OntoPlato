@@ -26,30 +26,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { environment } from "../../../../config/environment";
 import { createLogger } from "../../../../logging/logger";
-import { workbenchProduct } from "../../../../product/installed";
 
 const logger = createLogger("observe:workspace-store");
 
 /* ================================================================== */
-/*  Chinese subdirectory name constants                               */
+/*  Workspace subdirectory name constants                             */
 /* ================================================================== */
 
 /**
- * Standard subdirectory names used within each observe workspace. They are persisted on
- * disk and referenced by each edition's knowledge and skills, so each application installs
- * its own historical names (see WorkbenchProduct.diagnosisWorkspaceNames).
+ * Standard subdirectory names persisted in each observe workspace and referenced by
+ * diagnosis knowledge and skills.
  */
 export const WORKSPACE_DIRS = {
-  get RAW_LOGS() {
-    return workbenchProduct().diagnosisWorkspaceNames.rawLogs;
-  },
-  get PROMPTS() {
-    return workbenchProduct().diagnosisWorkspaceNames.prompts;
-  },
-  get DIAGNOSTICS() {
-    return workbenchProduct().diagnosisWorkspaceNames.diagnostics;
-  },
-};
+  RAW_LOGS: "原始日志",
+  PROMPTS: "提示词",
+  DIAGNOSTICS: "诊断结果",
+} as const;
 
 /* ================================================================== */
 /*  Workspace paths                                                   */

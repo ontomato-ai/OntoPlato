@@ -2,9 +2,7 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -81,12 +79,6 @@ vi.mock("../application-use", () => ({
 
 export { mocks };
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const owner = { domainId: "d", userId: "U" };
@@ -293,7 +285,6 @@ export function customerActionDispatchFixture() {
 
 /** Run the Express route with an authenticated request at the middleware boundary, without opening a port. */
 export async function customerActionRequest(path: string, body: unknown) {
-  installContentLayout({ runtimeRoot: tmpdir(), skillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
   const { panelOperationsRouter: router } = await import("../../../api/routes/product-panels");
   return new Promise<unknown>((resolve, reject) => {
     const request = {

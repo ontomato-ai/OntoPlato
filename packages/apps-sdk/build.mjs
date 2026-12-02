@@ -116,17 +116,6 @@ async function draftReadOperationIds() {
   const { register } = await import(pathToFileURL(contractsRequire.resolve("tsx/esm/api")).href);
   const unregister = register();
   try {
-    // Loading the registry initializes the skill registry, which expects the Workbench content layout.
-    const { installContentLayout, resolveDefaultSkillsRoot } = await import("../workbench-server/src/content/layout.ts");
-    const { workbenchServerResourceRoot } = await import("../workbench-server/src/content/resources.ts");
-    const runtimeRoot = join(HERE, "../..");
-    installContentLayout({
-      runtimeRoot,
-      prompts: [{ from: join(workbenchServerResourceRoot, "prompts"), to: "." }],
-      skillsRoot: resolveDefaultSkillsRoot(runtimeRoot),
-      knowledgeRoot: join(workbenchServerResourceRoot, "data", "knowledge"),
-      runtimeResources: [{ from: join(workbenchServerResourceRoot, "data", "echart"), to: "echart" }],
-    });
     const { platformTypeEntries } = await import("../workbench-server/src/services/product-panels/type-table.ts");
     return [...platformTypeEntries().values()].flatMap(({ operations = [] }) =>
       operations.filter(({ effect, target }) => effect === "read" && target.source === "draft").map(({ id }) => id));

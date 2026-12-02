@@ -5,9 +5,8 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   requirePanelEntry: vi.fn(),
@@ -55,16 +54,7 @@ writeSkill(domainSkillsDir, "custom-governor", "Custom domain governor", "Custom
   callbacks: ["governance", "page-control"],
 });
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-    "zh-CN": { ...enLocaleMeta, messages: en },
-  },
-});
-installContentLayout({
+overrideContentPaths({
   runtimeRoot,
   prompts: [],
   skillsRoot,

@@ -6,13 +6,11 @@ import type { ServiceLogSourceRole } from "@ontomato/contracts/panel-projection"
 import { SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
 import type { ServiceLogEvent } from "@ontomato/contracts/service-logging";
 import { formatLine } from "@ontomato/service-logging";
-import type { WorkbenchProduct } from "../../../product/types";
 import type { RegisteredContinuousReadSink, RegisteredDataReadContext } from "../../product-panels/registered-data-read";
 
 type WorkbenchEvent = ServiceLogEvent & { line: string };
 type LogContext = Pick<ServiceLogEvent, "kind" | "correlationId" | "domainId" | "runId" | "sessionId" | "durationMs" | "stack">;
-const { listeners, product } = vi.hoisted(() => ({
-  product: { logSource: "ontomato" } as Pick<WorkbenchProduct, "logSource">,
+const { listeners } = vi.hoisted(() => ({
   listeners: new Set<(record: WorkbenchEvent) => void>(),
 }));
 vi.mock("../../../logging/logger", async (original) => {
@@ -28,9 +26,6 @@ vi.mock("../../../logging/logger", async (original) => {
     },
   };
 });
-vi.mock("../../../product/installed", () => ({
-  workbenchProduct: () => product,
-}));
 
 function serviceLogEvent(service: string, message: string, context?: LogContext): WorkbenchEvent {
   const record: ServiceLogEvent = {
@@ -61,7 +56,6 @@ function publishWorkbenchLog(message: string, context?: LogContext) {
 afterEach(async () => {
   const { shutdownLiveLogs } = await import("../../../platform/diagnosis/observe/live-logs");
   shutdownLiveLogs();
-  product.logSource = "ontomato";
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -160,7 +154,7 @@ it("delivers a retention gap as a valid append without moving the reader positio
   }));
   expect(frames[0]).toMatchObject({ gap: true });
   expect(frames.filter(frame => frame.gap)).toHaveLength(1);
-  expect(frames[0]?.items).toEqual([{ source: "ontomato", level: "warn", message: GAP_MESSAGE }]);
+  expect(frames[0]?.items).toEqual([{ source: "data-agent", level: "warn", message: GAP_MESSAGE }]);
   const invalidGap = productPanelLiveReadFrameSchema.safeParse(frames[0]).success ? undefined : frames[0]?.position;
   const invalidReplay = frames.slice(1).find(frame => !productPanelLiveReadFrameSchema.safeParse(frame).success)?.position;
   const backward = frames.find((frame, i) => Number(frame.position) < Number(frames[i - 1]?.position ?? position))?.position;
@@ -171,15 +165,14 @@ it("delivers a retention gap as a valid append without moving the reader positio
   expect(frames.at(-1)?.items).toMatchObject([{ message: "new live line after the gap" }]);
 });
 
-it.each(["ontomato", "data-agent"] as const)("delivers a workbench UUID log with the configured %s source", async source => {
-  product.logSource = source;
+it("delivers a workbench UUID log with the workbench source", async () => {
   const reader = await openLogs();
   const logId = publishWorkbenchLog("plain workbench line");
   expect(reader.append).toHaveBeenCalledTimes(1);
   const [items, position] = reader.append.mock.calls[0]!;
   const frame = productPanelLiveReadFrameSchema.parse({ kind: "append", index: 0, items, position });
   expect(frame).toMatchObject({
-    kind: "append", items: [{ source, message: "plain workbench line", logId }],
+    kind: "append", items: [{ source: "data-agent", message: "plain workbench line", logId }],
   });
   expect(items[0]).not.toHaveProperty("correlationId");
   expect(items[0]).not.toHaveProperty("durationMs");
@@ -250,7 +243,7 @@ it("detaches the workbench listener five seconds after the last reader and repor
   const resumed = await openLogs("workbench", position);
   const gapFrame = frameAt(resumed, 0);
   expect({ gap: gapFrame.gap, position: Number(gapFrame.position) }).toEqual({ gap: true, position: Number(position) });
-  expect(gapFrame.items[0]).toEqual({ source: "ontomato", level: "warn", message: GAP_MESSAGE });
+  expect(gapFrame.items[0]).toEqual({ source: "data-agent", level: "warn", message: GAP_MESSAGE });
 
   publishWorkbenchLog("first line after reopening");
   const liveFrame = frameAt(resumed, 1);
@@ -260,11 +253,10 @@ it("detaches the workbench listener five seconds after the last reader and repor
   expect(gapFrames(resumed)).toHaveLength(1);
 });
 
-it("formats the warning row with the edition workbench source of the read", async () => {
+it("formats the warning row with the workbench source of the read", async () => {
   vi.useFakeTimers();
-  product.logSource = "data-agent";
   const reader = await openLogs();
-  publishWorkbenchLog("enterprise line before everyone left");
+  publishWorkbenchLog("line before everyone left");
   const position = reader.append.mock.calls[0]![1];
   reader.stop();
   await vi.advanceTimersByTimeAsync(5_000);
@@ -302,7 +294,7 @@ it("reports the collection gap again only after collection stops again past the 
   const thirdResume = await openLogs("workbench", lastPosition);
   const gapFrame = frameAt(thirdResume, 0);
   expect({ gap: gapFrame.gap, position: Number(gapFrame.position) }).toEqual({ gap: true, position: Number(lastPosition) });
-  expect(gapFrame.items[0]).toEqual({ source: "ontomato", level: "warn", message: GAP_MESSAGE });
+  expect(gapFrame.items[0]).toEqual({ source: "data-agent", level: "warn", message: GAP_MESSAGE });
   expect(gapFrames(thirdResume)).toHaveLength(1);
   expect(gapFrames(secondResume)).toHaveLength(0);
 });

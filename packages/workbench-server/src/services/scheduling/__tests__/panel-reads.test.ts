@@ -2,8 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import examples from "../../../../../contracts/examples/platform-schedules.json";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { unwrapReadDirective } from "../../product-panels/read-directive";
 import { triggerDataReadRegistrations } from "../registered-trigger-reads";
 import { triggerFixture } from "./fixtures";
@@ -36,10 +35,6 @@ const catalogue = {
   })),
 };
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 afterEach(() => {
   vi.unstubAllGlobals();

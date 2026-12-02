@@ -1,29 +1,29 @@
-# Missing Data Relations or Identifier Inconsistency Causes Empty Query Results
+# 数据关系缺失或标识不一致导致查询无结果
 
-- **Scope**: metadata and query shape show no obvious problem, execution succeeds, but the result is empty or differs from the business baseline. This is data-fact and relationship-instance investigation.
-- **Implementation source**: the configured adapter execution path in `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/impl/DslServiceImpl.java` and the adapters under `packages/data-adapters/`.
+- **适用范围**：元数据和查询形状没有明显问题，执行也成功，但结果为空或与业务基准不一致；属于数据事实和关系实例核查。
+- **实现来源**：`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/impl/DslServiceImpl.java` 的当前适配器执行路径，以及 `packages/data-adapters/` 下的适配器。
 
-## Symptoms
+## 现象
 
-- The formal output or read-only preview succeeds with zero rows, fewer rows than expected, or a join result that misses expected objects.
-- Re-executing the same narrow query through authorized evidence still returns the same result.
+- 正式输出或只读预览成功，但零行、行数少于预期，或连接结果缺少应有对象。
+- 用授权证据重放同一窄查询仍得到同样结果。
 
-## Possible Causes
+## 可能原因
 
-- Filter values differ from the stored business values in case, whitespace, coded value, unit, or time representation.
-- The objects exist but the relationship instances needed by the query were never created, were attached to different identifiers, or do not satisfy the business rule the user meant.
-- Multi-source or adapter relationship mapping points to the wrong source or key mapping.
-- Several individually satisfiable conditions are combined, but no single object or path satisfies all of them at once.
+- 过滤值与存储的业务值在大小写、空白、编码值、单位或时间表示上不同。
+- 对象存在，但查询需要的关系实例没有创建、挂到了不同标识上，或不符合用户所指的业务规则。
+- 多源或适配器关系映射指到了错误数据源或键映射。
+- 每个条件单独都有结果，但组合后没有任何一个对象或路径同时满足。
 
-Do not assume one universal physical storage shape for relationships. The representation is adapter- and source-specific; use ontology metadata plus read-only query evidence rather than hard-coded table or graph idioms.
+不要假定关系只有一种物理存储形状。表示方式随适配器和数据源而变；核对要依靠本体元数据加只读查询证据，不套写死的表或图写法。
 
-## Verification and Localization
+## 验证定位
 
-1. Reduce the accepted query to the smallest read-only checks: base object exists, each filter value exists, one relationship hop connects, then the full combination.
-2. Compare the values used in the query artifact with actual stored values under the same caller permissions. Preserve truncation state; a preview cannot prove a full population count.
-3. When each single hop has rows but the combination is empty, verify whether the business baseline truly requires one object/path to satisfy all hops. If that baseline is missing, ask the user.
-4. Data repair belongs to the data owner and requires authorization. This entry only localizes the first missing fact.
+1. 把已接受查询拆成最小只读检查：基础对象存在、每个过滤值存在、单段关系能连上，最后再查完整组合。
+2. 在同一调用者权限下，比较查询产物中的值和实际存储值。保留截断状态；预览不能证明完整总体数量。
+3. 单段都有行而组合为空时，核对业务基准是否真的要求同一对象/路径同时满足所有段；基准缺失时问用户。
+4. 数据修复归数据所有者并需授权。本条只定位第一个缺失事实。
 
-## When to Exclude
+## 何时排除
 
-- The query is rejected, the adapter cannot resolve a name, or visible metadata is incomplete — first use [Schema/metadata inconsistency causes query anomalies](schema-metadata-mismatch-causes-query-errors.md) or the permission entries.
+- 查询被拒绝、适配器无法解析名字，或可见元数据不完整——先按 [Schema/元数据不一致导致查询异常](schema-metadata-mismatch-causes-query-errors.md) 或权限条目核对。

@@ -1,21 +1,21 @@
-# Configuration
+# 配置
 
-- **Scope**: the current effective non-secret configuration exposed to operations diagnosis, and the configuration-owned dependencies that can explain a failure stage. No environment's current values are stored here.
-- **Implementation source**: `packages/workbench-server/src/api/routes/ops-diagnosis.ts`, `packages/data-engine-core/src/main/java/io/ontomato/dataengine/controller/BusinessConfigController.java`, `service/impl/BusinessConfigServiceImpl.java`, and `config/BusinessConfig.java`.
+- **适用范围**：运维诊断能读到的当前有效非敏感配置，以及能解释失败阶段的配置依赖；不保存任何环境的当前值。
+- **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/controller/BusinessConfigController.java`、`service/impl/BusinessConfigServiceImpl.java`、`config/BusinessConfig.java`。
 
-## Role and Dependencies
+## 作用与依赖
 
-- `ops.mjs config '{}'` reads the ontology service's `/businessConfig/getConfigAndDesc`. `data.config` is the diagnostic non-secret view; `data.desc` is the backend's own description of how configuration is read and takes effect.
-- This view intentionally omits keys, passwords, raw headers, and model connection parameters. Model selection and embedding execution belong to the agent runtime; absence from this view is not evidence that a model is unconfigured.
-- Domain business configuration owns the selected data adapter, its saved connection facts, optional multi-source routing, business-language settings, and query/knowledge parameters. The diagnostic view exposes only named non-secret fields, so connection correctness still needs an authorized connection test or a concrete query error.
+- `ops.mjs config '{}'` 读取本体服务的 `/businessConfig/getConfigAndDesc`。`data.config` 是诊断用非敏感视图；`data.desc` 是后端给出的配置读取和生效说明。
+- 该视图有意不返回密钥、密码、原始请求头和模型连接参数。模型选择与向量化执行归 agent 运行时；视图里没有模型参数，不是“模型未配置”的证据。
+- 域业务配置拥有当前数据适配器、已保存连接事实、可选多源路由、业务语言和查询/知识参数。诊断视图只暴露指定的非敏感字段，连接是否正确仍需授权连接测试或具体查询错误证明。
 
-## On-Site Evidence
+## 现场证据
 
-- Treat the returned configuration as the effective fact of this read, not as a copy of a deployment template or another environment.
-- Distinguish three states: configuration read failed, a needed value is not configured, and configuration was read but the dependent call failed. Record which stage produced the error.
-- A suspicious value is only a candidate cause. Confirm it with the failing call, service logs, or an authorized management-page test.
+- 把返回配置当作本次读取到的有效事实，不把部署模板或别的环境当作现状。
+- 区分三种状态：配置读取失败、所需值未配置、配置已读到但依赖调用失败。记录错误发生在哪个阶段。
+- 可疑值只是候选原因，还要用失败调用、服务日志或授权管理入口的测试确认。
 
-## Deviation Propagation and Verification
+## 偏差传播与复核
 
-- Configuration deviation can surface as adapter creation failure, data-source connection failure, business knowledge embedding failure, or query execution failure. Do not expand the cause beyond the stage evidenced.
-- After an authorized change, first confirm that the effective value changed, then retest the original failing action. A successful connection test only proves that dependency can be reached; the original business link still needs separate verification.
+- 配置偏差可表现为适配器创建失败、数据源连接失败、业务知识向量化失败或查询执行失败。不要把原因扩到证据没有覆盖的阶段。
+- 授权修改后，先确认有效值已变化，再从原失败动作重测。连接测试成功只证明依赖可达，原业务链路仍要单独复核。
