@@ -1,21 +1,6 @@
-// Default report chart palette written into skills/{zh,en}/ontoplato-report/resources/chart-theme.json.
+// Match the categorical colors in platform/packages/brand-enterprise/src/index.ts.
 export const REPORT_CHART_THEME = {
-  color: [
-    "#5B3FFF",
-    "#36CFC9",
-    "#FF9F43",
-    "#06B6D4",
-    "#F56C6C",
-    "#7C66FF",
-    "#00B894",
-    "#FFD93D",
-    "#6C5CE7",
-    "#FD79A8",
-  ],
-  textStyle: { color: "#1F2329" },
-  visualMap: {
-    inRange: {
-      color: ["#E8F5FF", "#7FD3FF", "#36CFC9", "#5B3FFF", "#7C66FF", "#4328D9"],
-    },
-  },
+  color: ["#0869ed", "#28bd70", "#0aaeb2", "#ffb02e", "#e66b7a", "#8064c7", "#7bc8a4", "#8ab9fa"],
+  textStyle: { color: "#080808" },
+  visualMap: { inRange: { color: ["#eaf2fe", "#8ab9fa", "#0869ed"] } },
 };

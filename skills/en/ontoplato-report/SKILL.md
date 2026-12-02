@@ -14,7 +14,7 @@ Markdown report authoring uses ordinary file and shell tools with no server cred
 
 ## Report Writing Rules
 
-Write a report when the user explicitly requests one or when host instructions define a substantive analysis task as report delivery; simple questions and explicit chat-only requests do not need a report.
+Write a report when the user explicitly requests one or asks for a PPT based on data or when host instructions define a substantive analysis task as report delivery; simple questions and explicit chat-only requests do not need a report.
 
 - **Paths and artifacts**: Write the report to `outputs/reports/<name>/report.md` and link it in the final reply body; keep drafts and working records in `work/`. Build charts with `ontoplato-chart` and follow `ontoplato-analyst` for dataset reading and evidence citation rules.
 - **Organize around business questions**: Do not create one section per queried field. Open with a short decision summary (key finding, scope, material limit, and actionable next step), follow with only the relevant size, structure, distribution, or comparison sections, and close with limitations and recommendations. Place supporting tables and charts next to the findings they back; an optional final evidence appendix may link additional sources actually used, never every retrieved file.
@@ -55,7 +55,7 @@ The review must satisfy every check below:
 3. **Semantic and causal claims**: Distinguish direct evidence from assumptions or hypotheses. When evidence is insufficient, mark the claim `qualified` or `removed` rather than discarding the entire report. Never fabricate data, invent comparisons, or rerun a query merely to make a claim look verified.
 4. **Links and consistency**: Verify that every source link resolves to a real workspace file and that chat summary and report body report identical figures and limitations. Never describe this self-review in the final reply as a verified audit or proof of correctness.
 
-When a new or revised report is ready and the `present` tool is available, call `present` with the report's `outputs/` path before writing the final reply.
+When the requested deliverables are ready and the `present` tool is available, call `present` with their `outputs/` paths before writing the final reply.
 
 ## Revising the Same Objective
 
@@ -68,7 +68,7 @@ For follow-ups or edits targeting the same analysis objective (including shorter
 
 ## Presentation (PPTX, on Request)
 
-After completing a report, add one short sentence in the final reply (in the user's language) noting that the report can be turned into a PPT. **Generate PPT only when the user explicitly requests it; never generate one proactively.**
+When the user asks for a data analysis and a PPT, gather evidence, write and review the report, and export the deck in the same turn. Deliver both links together without asking the user to approve the intermediate report. If the user only requests the report, briefly mention that it can be turned into a PPT.
 
 > Writing Markdown reports requires no binaries. To render PPTX locally outside the platform, export the full `ontoplato-report` package from the Ontology Manager Skills page (bundling `scripts/render.cjs` and `vendor/`).
 
