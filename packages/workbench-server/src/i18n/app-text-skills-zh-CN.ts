@@ -1,4 +1,4 @@
-/** 企业 c0287200 技能包 manifest 固定文字。只叠进固定 appTextLocale=zh-CN。 */
+/** Fixed skill manifest text for appTextLocale=zh-CN. */
 export const appTextSkillsZhCN = {
   "skills.manifest.idPattern": "技能 ID 只能包含小写字母、数字和连字符",
   "skills.manifest.comboVizType": "可视化技能必须使用 executable 类型",

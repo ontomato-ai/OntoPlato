@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 import com.alibaba.fastjson2.JSONObject;
 
 /**
- * The monitoring timestamp carries the process time zone, which the deployment sets (UTC for the
- * open-source image, Asia/Shanghai for the enterprise image). The test moves the JVM default zone
+ * The monitoring timestamp carries the process time zone, which the deployment sets (Asia/Shanghai by
+ * default). The test moves the JVM default zone
  * instead of relying on the host's, and reads the offset back from the real JSON the endpoint serves.
  */
 class MaintenanceUtilTimeZoneTest {

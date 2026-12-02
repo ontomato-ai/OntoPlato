@@ -1,6 +1,6 @@
 /**
- * T5A 固定应用文字（企业私有中文值）。只叠进企业安装的固定 appTextLocale=zh-CN。
- * 键与公共 i18n/app-text-foundation-en.ts 一一对应；不并入公共 zh-CN 请求语言词包。
+ * Fixed Chinese application text for appTextLocale=zh-CN.
+ * Keys mirror app-text-foundation-en.ts and stay separate from request-locale packs.
  */
 export const appTextFoundationZhCN = {
   "foundation.domain.required": "当前身份没有所属域",

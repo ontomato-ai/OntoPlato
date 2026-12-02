@@ -11,7 +11,7 @@ import io.ontomato.dataengine.service.OrganizationScope;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 
 /**
- * The enterprise answer to "may this subject assign work to that one".
+ * Decides whether this subject may assign work to that one.
  *
  * <p>Authority is organizational, so it is read from the organization model rather than from capability grants: the
  * assigner's grants give them roots (the units they are responsible for), those roots expand down the tree, and the

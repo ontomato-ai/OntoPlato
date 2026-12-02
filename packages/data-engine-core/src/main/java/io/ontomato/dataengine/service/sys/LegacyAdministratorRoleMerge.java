@@ -13,7 +13,7 @@ import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The enterprise role owner's release-time merge of duplicate 4.1.9 domain administrators. */
+/** The release-time merge of duplicate 4.1.9 domain administrators. */
 public final class LegacyAdministratorRoleMerge {
     private static final List<Relation> RELATIONS = List.of(
             new Relation("sys_role_user_rlt", List.of("user_id")),

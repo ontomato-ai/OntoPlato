@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-OntoPlato 是基于开源本体底座 [Ontomato](https://github.com/ontomato-ai/Ontomato) 构建的开源企业级本体平台发行版，在 Ontomato 核心之上扩展了多域身份与 RBAC/ABAC 权限治理、组织数据范围、统一认证插件体系、企业级数据适配器、流程执行引擎（Praxis）与 OntoPlato 工作台发行套件。
+OntoPlato 是开源本体平台，提供多域身份与 RBAC/ABAC 权限治理、组织数据范围、身份与组织名录插件、数据适配器、流程执行引擎（Praxis）以及 OntoPlato 工作台。
 
 ## 快速开始
 

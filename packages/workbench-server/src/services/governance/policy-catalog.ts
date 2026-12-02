@@ -52,7 +52,7 @@ function descriptionText(definition: Record<string, unknown>): string | undefine
 }
 
 /**
- * Reads Workbench-owned object catalogs in the current domain so the enterprise policy form
+ * Reads Workbench-owned object catalogs in the current domain so the policy form
  * can present human-readable options without the Java authorization module reverse-querying Workbench.
  */
 export async function loadPolicyWorkbenchCatalog(

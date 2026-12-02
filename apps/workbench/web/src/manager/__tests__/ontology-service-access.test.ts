@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueEntryAccess, hasOntologyServiceEntry, useApplicationCatalog } from "@ontomato/platform-web";
-import { enterpriseApplicationCatalog } from "./application-catalog";
+import { productApplicationCatalog } from "./application-catalog";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@ontomato/workbench-ui", async importOriginal => ({
@@ -16,16 +16,16 @@ beforeEach(() => {
   catalog.error.value = null;
 });
 
-describe("企业本体服务入口", () => {
+describe("本体服务入口", () => {
   it("目录没有本体服务所属的获准应用时不显示入口", async () => {
-    const apps = enterpriseApplicationCatalog([]).filter(app => app.ownerService === "workbench");
+    const apps = productApplicationCatalog([]).filter(app => app.ownerService === "workbench");
     request.mockResolvedValue(Response.json({ success: true, data: apps }));
     await catalogueEntryAccess().load();
     expect(hasOntologyServiceEntry()).toBe(false);
   });
 
   it("功能区与后台页签读到的是同一个获准应用结果", async () => {
-    request.mockResolvedValue(Response.json({ success: true, data: enterpriseApplicationCatalog(["audit-logs"]) }));
+    request.mockResolvedValue(Response.json({ success: true, data: productApplicationCatalog(["audit-logs"]) }));
     expect(hasOntologyServiceEntry()).toBe(false);
     await catalogueEntryAccess().load();
     expect(hasOntologyServiceEntry()).toBe(true);

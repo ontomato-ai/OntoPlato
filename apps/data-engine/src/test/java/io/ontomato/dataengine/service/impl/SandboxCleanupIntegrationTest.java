@@ -31,7 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Enterprise application discovery, persisted configuration reads and real PostgreSQL deletion. */
+/** Application discovery, persisted configuration reads and real PostgreSQL deletion. */
 class SandboxCleanupIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"off", "enforced"})
@@ -41,7 +41,7 @@ class SandboxCleanupIntegrationTest {
         String user = System.getenv("ONTOMATO_TEST_POSTGRES_USER");
         String password = System.getenv("ONTOMATO_TEST_POSTGRES_PASSWORD");
         var admin = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
-        String schema = "enterprise_cleanup_" + UUID.randomUUID().toString().replace("-", "");
+        String schema = "sandbox_cleanup_" + UUID.randomUUID().toString().replace("-", "");
         admin.execute("CREATE SCHEMA " + schema);
         String sourceUrl = url + "?currentSchema=" + schema;
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(sourceUrl, user, password));

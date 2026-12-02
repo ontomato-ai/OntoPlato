@@ -2138,8 +2138,8 @@ describe("platform-ontology composite query", () => {
   });
 
   it("resolves default start node from subjects, keeps real userId on 403, and aligns OSS hostOwner", async () => {
-    const enterpriseStart = await readPlatformOntologyStart(owner, credentials, "Alice Fallback");
-    expect(enterpriseStart).toEqual({
+    const productStart = await readPlatformOntologyStart(owner, credentials, "Alice Fallback");
+    expect(productStart).toEqual({
       className: "platform:User",
       primaryKey: "user-1",
       label: "Alice",

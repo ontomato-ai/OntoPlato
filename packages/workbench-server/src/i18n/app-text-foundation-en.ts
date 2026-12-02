@@ -1,6 +1,6 @@
 /**
- * T5A fixed app text (English). The error/default-artifact copy where the enterprise-private values differ from the OSS public values across the two fixed sources.
- * Used only by the OSS app's fixed appTextLocale=en; the Chinese counterparts live in the enterprise-private locales/app-text-foundation-zh-CN.ts.
+ * Fixed English application text for appTextLocale=en.
+ * Keys mirror app-text-foundation-zh-CN.ts and stay separate from request-locale packs.
  */
 export const appTextFoundationEn = {
   "foundation.domain.required": "Current identity has no associated domain",

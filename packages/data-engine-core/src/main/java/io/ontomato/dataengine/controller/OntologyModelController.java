@@ -55,7 +55,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * The ontology model's resource interface; every operation is one typed read or one saved rule.
  *
- * <p>Paths are fixed and the identifier travels in the query or the body: the enterprise API-permission
+ * <p>Paths are fixed and the identifier travels in the query or the body: the API-permission
  * catalog grants routes by exact path, so a path variable could never be granted to a regular user.</p>
  */
 @RestController

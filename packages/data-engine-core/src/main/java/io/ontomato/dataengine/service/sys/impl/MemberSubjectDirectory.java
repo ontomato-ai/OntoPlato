@@ -18,7 +18,7 @@ import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 
 /**
- * The enterprise answer to "who can act here, and under which roles".
+ * The directory of who can act here, and under which roles.
  *
  * <p>Roles come from {@link UserPermissionSvc#getEffectiveRoleIds}, the same call the executor uses, so
  * the graph draw the same authority the platform enforces. Resolving membership rows first keeps the

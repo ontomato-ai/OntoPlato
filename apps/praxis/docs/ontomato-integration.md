@@ -1,9 +1,8 @@
 # Praxis × Ontomato 集成开发文档
 
-> 事实基线：企业仓 `feature/ontopraxis` @ `27db9bd6`，开源仓 `feature/ontopraxis` @ `47c1fe56`。
 > 本文只写代码里已经成立的行为。标注「未实现」「没有强制」的地方，是刻意留出的边界，不是遗漏。
-> 路径约定：`praxis/...` 指 `ontomato_enterprise/packages/praxis/...`，`core/...` 指
-> `ontomato/packages/data-engine-core/src/main/java/io/ontomato/dataengine/...`。
+> 路径约定：`praxis/...` 指 `apps/praxis/...`，`core/...` 指
+> `packages/data-engine-core/src/main/java/io/ontomato/dataengine/...`。
 
 ---
 
@@ -66,16 +65,16 @@ data-engine 内的 PlatformScheduler（Java，每秒）
 本地启动：
 
 ```bash
-# 企业版整栈（Java + workbench + gateway）
-cd ontomato_enterprise
-export PATH=/usr/local/opt/node@24/bin:$PATH   # 企业仓要求 Node >= 24
+# OntoPlato 整栈（Java + workbench + gateway）
+cd OntoPlato
+export PATH=/usr/local/opt/node@24/bin:$PATH   # 需要 Node >= 24
 pnpm dev:up
 
-# Praxis（独立进程；读 packages/praxis/.env）
+# Praxis（独立进程；读 apps/praxis/.env）
 pnpm dev:praxis
 ```
 
-Praxis 的环境变量见 `packages/praxis/.env.example`。关键项：
+Praxis 的环境变量见 `apps/praxis/.env.example`。关键项：
 
 | 变量 | 作用 | 当前默认 |
 |---|---|---|
@@ -253,8 +252,8 @@ Run 收口：completed（全部 done）或 failed（任一 failed / 驳回）
 }
 ```
 
-- 企业版：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承）。
-- 开源版：`AnonymousSubjectDirectory`，恒为空数组。
+- 产品侧：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承）。
+- 没有主体目录的域：结果为空数组。
 - Praxis 的 `RoleDirectoryLoader` 缓存这份结果（默认 5 秒）。
 
 ### 5.5 读角色-能力授权（roleCode → roleId 的翻译表）
@@ -289,7 +288,7 @@ Praxis **只用 `roleId` / `roleCode` 的映射**：步骤写的是 code，主�
 ```
 
 - `from` / `to` 可以是 loginCode 或 id，平台内部统一解析成 id（`WorkflowController.subjectId`）。
-- 规则来自企业版组织模型（`MemberAssignmentAuthority`）：甲的授权根节点向下展开，乙的所属单元必须在范围内。
+- 规则来自平台组织模型（`MemberAssignmentAuthority`）：甲的授权根节点向下展开，乙的所属单元必须在范围内。
 - 域内没有组织单元时，约束不成立（允许）；有单元但甲没有任何组织授权时，拒绝。
 - Praxis 只在 **显式指派** 时调用它（创建 Run 的 `assignments`、`/steps/:id/assign`）；定义里写死的
   `principal:` 不再校验，因为那不是“运行时有人在指派”。
@@ -365,7 +364,7 @@ Praxis 没有 OpenAPI，下面是 `src/server.ts` 的实际路由与 zod 校验�
 { "ok": true, "directory": true }
 ```
 
-`directory` 表示是否加载了 `RoleDirectoryLoader`（企业版为 true）。
+`directory` 表示是否加载了 `RoleDirectoryLoader`。
 
 ### 6.2 `POST /runs` — 创建一次执行
 
@@ -558,7 +557,7 @@ tk: <tk>
 1. `assigned_to` 有值 → 必须是这个人；
 2. `assignee = principal:<x>` → 必须是 x；
 3. `assignee = requester` → 必须是 Run 的申请人；
-4. 目录为空（开源版/未加载）→ **放行**，`mode=single-subject`；
+4. 目录为空或未加载 → **放行**，`mode=single-subject`；
 5. `assignee = role:<CODE>` → 取该角色的成员；空成员拒绝；成员不含决定人拒绝。
 
 `mode` 会写进 `step.refused` / 决策事件：
@@ -568,7 +567,7 @@ tk: <tk>
 - `directory`：因为这个人确实持有该角色；
 - `single-subject`：因为没有目录，约束不成立。
 
-第 4 条是刻意的：开源版没有账户目录，如果把“空集”当失败，所有流程都起不来。
+第 4 条是刻意的：域可能没有账户目录，如果把“空集”当失败，所有流程都起不来。
 
 ### 7.3 第三层：业务授权（Ontomato 的门）
 
@@ -871,7 +870,7 @@ assigned_to_self
 
 ---
 
-## 12. 存储：与企业版共用一个数据库
+## 12. 存储：与平台共用一个数据库
 
 ### 12.1 结构
 
@@ -906,7 +905,7 @@ ontoplato
 ### 12.2 开通一个域
 
 ```bash
-cd ontomato_enterprise
+cd OntoPlato
 export PATH=/usr/local/opt/node@24/bin:$PATH
 pnpm --filter @ontomato/praxis migrate --domain 429578005950000
 ```
@@ -1014,7 +1013,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
    - `runClassName=foo_request`，`runContract` 指到 `statusField/stepField/assigneeField`；
    - 步骤名必须非空且互不重复（`WorkflowStep.requireDistinctNames`）。
 4. **发布**：`/workflow/activate`，这一步才写授权；DRAFT 不产生 grant。
-5. **配角色/成员**（企业版）：给 EMPLOYEE / DEPT_LEADER 配人和组织范围。
+5. **配角色/成员**：给 EMPLOYEE / DEPT_LEADER 配人和组织范围。
 6. **开账本**：`pnpm --filter @ontomato/praxis migrate --domain <domainId>`。
 7. **配 multiDataSource**：见 §12.3，ledger 源指向平台主库（默认 `ontoplato`）；保存后重启数据引擎。
 8. **配 Praxis 环境**：`ONTOPRAXIS_ADMIN_TOKEN`、`ONTOPRAXIS_SECRET_KEY`、
@@ -1079,7 +1078,7 @@ curl -s -X POST 127.0.0.1:18600/steps/<stepId>/decide \
 2. 策略自己选（负载、从属、轮转）；
 3. `POST /runs` 的 `assignments: {"s2": "xxx"}` 或 `POST /steps/:id/assign` 把名字传进来。
 
-如果策略需要“按组织从属”选人，Ontomato 已有 `/organization/snapshot`（企业版），但 Praxis 目前**没有调用**它；
+如果策略需要“按组织从属”选人，Ontomato 已有 `/organization/snapshot`，但 Praxis 目前**没有调用**它；
 策略侧自己读，再把结果作为 `principal` 传入。
 
 ### 14.3 新增能力类型（MetricView / Function / Skill）
@@ -1204,7 +1203,7 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 25. **平台待办与 Praxis Inbox 不自动同步**：见 §11.3；不要假设两者一致。
 
-26. **节点版本**：企业仓要求 Node >= 24；本机默认 `node` 可能是 18，所有 pnpm 命令要显式 PATH。
+26. **节点版本**：仓库要求 Node >= 24；本机默认 `node` 可能是 18，所有 pnpm 命令要显式 PATH。
 
 27. **`scripts/e2e-verify.mjs` 是凭据改造前写的**：POST 不带 token，默认 `ONTOPRAXIS_REQUIRE_CREDENTIAL=true` 会 401。  
     复跑前要补 `Authorization`，或临时把 requireCredential 设为 false（仅沙箱）。
@@ -1287,7 +1286,7 @@ docker exec <pg容器> psql -U ontoplato -d ontoplato -tAc \
 
 ## 17. 文件索引
 
-### Praxis（企业仓）
+### Praxis
 
 | 文件 | 内容 |
 |---|---|
@@ -1307,7 +1306,7 @@ docker exec <pg容器> psql -U ontoplato -d ontoplato -tAc \
 | `scripts/migrate.mjs` | 开域 + 迁移 + 只读授权 |
 | `README.md` | 组件说明（本文是它的展开版） |
 
-### Ontomato（开源仓 / 企业仓）
+### Ontomato
 
 | 文件 | 内容 |
 |---|---|
@@ -1325,9 +1324,9 @@ docker exec <pg容器> psql -U ontoplato -d ontoplato -tAc \
 | `core/schedules/PlatformScheduler.java` | 到点扫描、准入与运行结算 |
 | `core/schedules/TaskStore.java` | 任务触发定义及运行记录 |
 | `core/service/identity/UserCredentials.java` | 执行人的后台凭据 |
-| 企业 `MemberSubjectDirectory.java` | 企业版主体与有效角色 |
-| 企业 `MemberAssignmentAuthority.java` | 组织范围的指派规则 |
-| 企业 `MemberCapabilityGrantQuery.java` | 企业版授权判定 |
+| `core/service/sys/impl/MemberSubjectDirectory.java` | 主体与有效角色 |
+| `core/service/sys/impl/MemberAssignmentAuthority.java` | 组织范围的指派规则 |
+| `core/service/sys/impl/MemberCapabilityGrantQuery.java` | 授权判定 |
 
 ---
 

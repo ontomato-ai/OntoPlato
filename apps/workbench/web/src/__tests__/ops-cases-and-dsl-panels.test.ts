@@ -650,7 +650,7 @@ describe("ops-dsl-console builtin panel (D6-4, D6-5, D6-6)", () => {
 
     const first = await openBuiltPanel(dslUse, builtDsl, { read: readHandler, readOp: readOpHandler });
 
-    // D6-5: Before executing, OperationResult renders all owner-declared tabs (including enterprise MQL) + empty state.
+    // D6-5: Before executing, OperationResult renders all owner-declared tabs (including MQL) + empty state.
     await vi.waitFor(() => {
       const tabs = Array.from(first.element.querySelectorAll<HTMLElement>(".el-tabs__item"))
         .map((el) => el.textContent?.trim());

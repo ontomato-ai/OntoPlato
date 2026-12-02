@@ -14,7 +14,7 @@ const domainDefaultObjectGrants: { entries: Record<string, { keys: string[] }> }
 export const builtinEntryDefaults: Record<string, { keys: string[] }> = domainDefaultObjectGrants.entries;
 export const applicationPermissionCodes = Object.keys(builtinEntryDefaults);
 
-export function enterpriseApplicationCatalog(granted: readonly string[]) {
+export function productApplicationCatalog(granted: readonly string[]) {
   const enabled = new Set([...granted, "domain-member"]);
   const keys = new Set(Object.entries(builtinEntryDefaults).flatMap(([code, rule]) => enabled.has(code) ? rule.keys : []));
   const applications = catalogFixture().flatMap(app => {

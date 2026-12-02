@@ -126,7 +126,7 @@ const LEGACY_DEFAULT_AGENT_DESCRIPTION_HASHES = new Set([
   "f5385034b0a20ba3bdbbbaefa19abad4eaf18df820e4eb0f056297d0df6f6817",
 ]);
 
-// SHA-256 digests of shipped v4.1.9 stage prompt templates (EN + Enterprise zh-CN,
+// SHA-256 digests of shipped v4.1.9 stage prompt templates (EN + zh-CN,
 // both raw `{{language}}` templates and rendered with all 8 v4.1.9 locale language names).
 const LEGACY_DEFAULT_ANALYSIS_DIMENSION_PROMPT_HASHES = new Set([
   // OSS EN template (raw + 8 locales)
@@ -139,7 +139,7 @@ const LEGACY_DEFAULT_ANALYSIS_DIMENSION_PROMPT_HASHES = new Set([
   "a74d90115b2a370ecabc42471fa012dac378ae17b0a0f17101f36c6a8bdb5c40",
   "a9dead534345722c386611da131a3a15db611a23eb992a495806881573a11bcc",
   "ec83fa2b29cc9835f948653821da95d205351d53fdd2446e005e3d7c917752de",
-  // Enterprise zh-CN template (raw + 8 locales)
+  // zh-CN template (raw + 8 locales)
   "12db451e33c8258dbb2b8bbd3167cadc2dcb6feedadb3c363392e44c44e174e4",
   "1a66e28e516eb5a941f9f375990429f8c8c6b30e44a61375f56585b1a23ee4da",
   "2c68fc0c30c23248ff43f69dc3dd629e2121f96e298f1d3d26ac1201b9d6d0f4",
@@ -161,7 +161,7 @@ const LEGACY_DEFAULT_SUMMARIZER_PROMPT_HASHES = new Set([
   "91f4140bcf4c517812999cafe4ff39be4a2dad44707b71c8c9e80e9c69903da1",
   "c490fa9213aa0f8b802c793103ff61362d33b229e4aacbccfa7c7da1f38a0e24",
   "ef5de4d1849440e4f9bab6f6de407d546174bd614a82f64ce32ead1f89c81eeb",
-  // Enterprise zh-CN template (raw + 8 locales)
+  // zh-CN template (raw + 8 locales)
   "1d2308de2ef66bd91ccdf0a44147c2b2c47b341dcdbd870cda7bec9e1eb8d34d",
   "2f472bb8bf31fe1dc637fd10d7b9591622384ca797f907abd811e1cbbdf11256",
   "754254cfc19af205fc6019b21be13a6d70dbcdb140b60b4826f7ac2f9fd5d3cb",
@@ -183,7 +183,7 @@ const LEGACY_DEFAULT_CONCLUSION_MAKER_PROMPT_HASHES = new Set([
   "9179080f8f7d106f40e04889b00322b7ba8d1b391078c8954383b8f84f30b033",
   "a0e2d5562d550d2d1d16442e0f051796262185db3251bf7c446aab972de0605a",
   "c42bf96ee6df3782b411f0e75530b09d983f74b316f69939f8ea4a6203c4b2d9",
-  // Enterprise zh-CN template (raw + 8 locales)
+  // zh-CN template (raw + 8 locales)
   "1489cb0598d2a4d5690d127b4b10c448ce79e9650a3164dc622b7970b4296ef5",
   "1d3f28021ff96803f03d0aa6af65629db3dc6cb44e8fb7aa4251856599b0b1d3",
   "47462e4bc67ce2fce3bcb519d625f976b54d9c2a1464706b25afc1e6d1fdc85f",
@@ -1960,7 +1960,7 @@ function parseCliArgs(argv: readonly string[]): { inputPath?: string; outputPath
   return { inputPath, outputPath };
 }
 
-/** Shared CLI entrypoint invoked by both OSS and Enterprise offline-upgrade wrappers. */
+/** Shared CLI entrypoint invoked by the offline-upgrade wrappers. */
 export async function runOfflineAgentsAndSkillsCli(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const { inputPath, outputPath } = parseCliArgs(argv);
   const rawJson = inputPath ? fs.readFileSync(inputPath, "utf8") : fs.readFileSync(0, "utf8");

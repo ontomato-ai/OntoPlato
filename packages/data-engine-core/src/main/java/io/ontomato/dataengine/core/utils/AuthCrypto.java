@@ -21,7 +21,7 @@ import cn.hutool.crypto.digest.DigestUtil;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Single owner of enterprise authentication cryptographic material:
+ * Single owner of authentication cryptographic material:
  * <ul>
  *   <li>Validates required {@code SA_TOKEN_JWT_SECRET} and {@code ONTOMATO_AUTH_SALT} at startup (fail-fast, never logging values).</li>
  *   <li>Owns the shared password and API Key hashing salt ({@code SHA-256(plain + "_" + salt)}).</li>
@@ -64,7 +64,7 @@ public class AuthCrypto {
         this.publicKey = keyPair.getPublic();
         this.publicKeyBase64 = Base64.getEncoder().encodeToString(this.publicKey.getEncoded());
         active = this;
-        log.info("Enterprise auth crypto initialized (rsaMode={}, keyBits={})",
+        log.info("Auth crypto initialized (rsaMode={}, keyBits={})",
                 configuredRsaPrivateKey != null ? "configured" : "ephemeral-in-memory",
                 ((RSAPrivateCrtKey) this.privateKey).getModulus().bitLength());
     }

@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-OntoPlato is an open-source ontology platform distribution built on top of [Ontomato](https://github.com/ontomato-ai/Ontomato). It extends the Ontomato core with multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity & roster plugins, enterprise data adapters, workflow execution (Praxis), and the OntoPlato workbench distribution.
+OntoPlato is an open-source ontology platform. It provides multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity and roster plugins, data adapters, workflow execution (Praxis), and the OntoPlato workbench.
 
 ## Quick Start
 

@@ -47,7 +47,7 @@ OntoPlato-Adapter-Api-Version: 1
 
 ## 插件允许使用的产品类
 
-开发外部适配器插件时，以 `<scope>provided</scope>` 编译依赖 `io.ontomato:data-engine-core`（不要将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录，运行期由后端提供）。插件**只允许使用**以下产品公开契约类，不得依赖 `service.*`、`controller.*`、`dao.*`（除签名参数 `VectorResourceDao`）、企业私有模块或 Spring 容器 Bean：
+开发外部适配器插件时，以 `<scope>provided</scope>` 编译依赖 `io.ontomato:data-engine-core`（不要将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录，运行期由后端提供）。插件**只允许使用**以下产品公开契约类，不得依赖 `service.*`、`controller.*`、`dao.*`（除签名参数 `VectorResourceDao`）、产品私有模块或 Spring 容器 Bean：
 
 | 分类 | 允许使用的类 |
 | --- | --- |

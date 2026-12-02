@@ -24,7 +24,7 @@ const labels: PlatformShellLabels = {
   externalLinkCopied: "External link copied",
 };
 
-/** The enterprise rail in display order: the ontology applications, the business ones, the platform's own settings. */
+/** The product rail in display order: the ontology applications, the business ones, the platform's own settings. */
 const apps: PlatformApp[] = [
   { id: "ontology", label: "Ontology manager", icon: "ontology", rail: "top" },
   { id: "objects", label: "Object browser", icon: "objects", rail: "top" },
@@ -38,8 +38,8 @@ const apps: PlatformApp[] = [
   { id: "settings", label: "System settings", icon: "settings", rail: "bottom" },
 ];
 
-/** The same rail without the enterprise edition's permission centre and external application. */
-const openSourceApps: PlatformApp[] = apps.filter((app) => app.id !== "permissions" && app.id !== "governance");
+/** The same rail without the permission centre and external application. */
+const reducedApps: PlatformApp[] = apps.filter((app) => app.id !== "permissions" && app.id !== "governance");
 
 function preferences(overrides: Partial<PlatformPreferences> = {}): PlatformPreferences {
   return {
@@ -142,7 +142,7 @@ describe("platform rail", () => {
   });
 
   it("draws no external application when the edition has none", async () => {
-    const root = await mount(PlatformRail, { apps: openSourceApps, activeAppId: "agents", account, preferences: preferences(), labels, collapsed: false });
+    const root = await mount(PlatformRail, { apps: reducedApps, activeAppId: "agents", account, preferences: preferences(), labels, collapsed: false });
     expect(root.querySelector(".rail-row.external")).toBeNull();
   });
 

@@ -3,7 +3,7 @@ import { appTextDiagnosisZhCN } from "./app-text-diagnosis-zh-CN";
 import { appTextFoundationZhCN } from "./app-text-foundation-zh-CN";
 import { appTextSkillsZhCN } from "./app-text-skills-zh-CN";
 import { appTextQueryZhCN } from "./app-text-query-zh-CN";
-/** 企业 c0287200 的 summary 与 threads 原文字。与公共 zh-CN 词包分开，只叠进固定 appTextLocale。 */
+/** Fixed summary and threads text. Kept separate from the request-locale zh-CN pack and only used for fixed appTextLocale. */
 export const appTextZhCN = {
   ...appTextDiagnosisZhCN,
   ...appTextAnalysisZhCN,

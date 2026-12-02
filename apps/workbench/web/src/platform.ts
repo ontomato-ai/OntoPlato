@@ -21,11 +21,11 @@ import { workbenchContent } from "./workbench-content";
 import { loadAndApplySiteTabAppearance, platformStandaloneRoutes } from "@ontomato/platform-admin";
 import { normalizeManagerEntry, readRuntimeConfig, reloadOnStaleBuild, unknownAddressRoute } from "@ontomato/platform-web";
 import { platformServicePages } from "./manager/platform/start";
-import EnterprisePlatformShell from "./edition/EnterprisePlatformShell.vue";
+import ProductPlatformShell from "./edition/ProductPlatformShell.vue";
 
 /**
- * 星空图已下线（DESIGN.md §10）：对象浏览器只有一个浏览器，分实例图谱与表格两种模式。只有企业版有过星空图，
- * 它的旧地址（工作台原来的 `/graph`、对象浏览器原来的 `/browser/graph`）由企业版自己转到对象浏览器。
+ * The star map is retired (DESIGN.md §10): the object browser has one browser with instance-graph and table modes.
+ * Its former addresses (the workbench `/graph` and the object browser `/browser/graph`) redirect to the object browser.
  */
 const retiredStarMapAddresses = ["/graph", "/browser/graph"];
 export function startPlatform() {
@@ -46,7 +46,7 @@ export function startPlatform() {
         ...schedulePages(),
         ...appBuilderPages(),
         ...platformServicePages(app, router),
-      ], EnterprisePlatformShell),
+      ], ProductPlatformShell),
       ...platformStandaloneRoutes, ...legacyAdminRoutes,
       ...retiredStarMapAddresses.map((path) => ({ path, redirect: "/browser/data" })),
       // 未知地址走平台唯一落点。

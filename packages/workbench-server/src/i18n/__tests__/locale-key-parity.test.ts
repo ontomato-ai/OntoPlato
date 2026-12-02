@@ -16,10 +16,10 @@ const isObjectDetailKey = (key: string) => key.startsWith("panels.objectDetail."
 const isOpsKey = (key: string) => key.startsWith("panels.ops.");
 const isPolicyOperationKey = (key: string) => key.startsWith("panels.governance.policy.operations.");
 const isActionTrialKey = (key: string) => key === "panels.action.operations.trial" || key.startsWith("panels.action.trial.");
-const enterpriseOpsKeys = ["panels.ops.dsl.mqlStatement", "panels.ops.dsl.noMql"] as const;
+const mqlOpsKeys = ["panels.ops.dsl.mqlStatement", "panels.ops.dsl.noMql"] as const;
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
 
-const enterpriseLocales = Object.entries({ ar, de, fr, it: italian, ja, "zh-CN": zhCN, "zh-TW": zhTW });
+const nonEnglishLocales = Object.entries({ ar, de, fr, it: italian, ja, "zh-CN": zhCN, "zh-TW": zhTW });
 
 function expectContainsEnglish(
   messages: Readonly<Record<string, unknown>>,
@@ -35,14 +35,14 @@ function expectContainsEnglish(
 }
 
 describe("动作试跑服务端词包", () => {
-  it.each(enterpriseLocales)("%s 含全部公共动作试跑词条和占位符", (_locale, messages: Readonly<Record<string, unknown>>) => {
+  it.each(nonEnglishLocales)("%s 含全部公共动作试跑词条和占位符", (_locale, messages: Readonly<Record<string, unknown>>) => {
     const english = Object.entries(en).filter(([key]) => isActionTrialKey(key));
     expectContainsEnglish(messages, english);
   });
 });
 
 describe("成员治理服务端词包", () => {
-  it.each(enterpriseLocales)(
+  it.each(nonEnglishLocales)(
     "%s 含全部公共成员治理词条和占位符",
     (_locale, messages: Readonly<Record<string, unknown>>) => {
       const english = Object.entries(en).filter(([key]) => isMemberKey(key));
@@ -52,7 +52,7 @@ describe("成员治理服务端词包", () => {
 });
 
 describe("能力图谱服务端词包", () => {
-  it.each(enterpriseLocales)(
+  it.each(nonEnglishLocales)(
     "%s 含全部公共能力图谱词条和占位符",
     (_locale, messages: Readonly<Record<string, unknown>>) => {
       const english = Object.entries(en).filter(([key]) => isPlatformOntologyKey(key));
@@ -62,18 +62,18 @@ describe("能力图谱服务端词包", () => {
 });
 
 describe("对象详情服务端词包", () => {
-  it.each(enterpriseLocales)("%s 含全部公共对象详情词条和占位符", (_locale, messages: Readonly<Record<string, unknown>>) => {
+  it.each(nonEnglishLocales)("%s 含全部公共对象详情词条和占位符", (_locale, messages: Readonly<Record<string, unknown>>) => {
     const english = Object.entries(en).filter(([key]) => isObjectDetailKey(key));
     expectContainsEnglish(messages, english);
   });
 });
 
 describe("运维诊断服务端词包", () => {
-  it.each(enterpriseLocales)("%s 含全部公共运维诊断词条与企业 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
+  it.each(nonEnglishLocales)("%s 含全部公共运维诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
     const english = Object.entries(en).filter(([key]) => isOpsKey(key));
     expectContainsEnglish(messages, english);
-    expect(enterpriseOpsKeys.filter((key) => !Object.hasOwn(messages, key))).toEqual([]);
-    for (const key of enterpriseOpsKeys) {
+    expect(mqlOpsKeys.filter((key) => !Object.hasOwn(messages, key))).toEqual([]);
+    for (const key of mqlOpsKeys) {
       expect(typeof messages[key], key).toBe("string");
       expect(String(messages[key]).trim(), key).not.toBe("");
     }
@@ -81,7 +81,7 @@ describe("运维诊断服务端词包", () => {
 });
 
 describe("权限策略面板操作词包", () => {
-  it.each(enterpriseLocales)(
+  it.each(nonEnglishLocales)(
     "%s 覆盖英文里每一类策略面板操作，缺一条服务端就会拒绝出标签",
     (_locale, messages: Readonly<Record<string, unknown>>) => {
       const english = Object.entries(en).filter(([key]) => isPolicyOperationKey(key));

@@ -1,4 +1,4 @@
-/** 诊断固定文字。中文是企业 c0287200 的原句，只叠进企业 appTextLocale=zh-CN。 */
+/** Fixed diagnosis text for appTextLocale=zh-CN. */
 export const appTextDiagnosisZhCN: Record<string, string> = {
   "diag.autotest.artifact-writer.0": "# 评测",
   "diag.autotest.artifact-writer.1": "## 评测结果",

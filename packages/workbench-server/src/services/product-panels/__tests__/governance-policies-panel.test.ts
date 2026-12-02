@@ -16,14 +16,13 @@ import {
   RESOLVE_PENDING_POLICY_GRANT,
 } from "@ontomato/contracts/platform-object-types";
 
-const enterpriseRoot = resolve(__dirname, "../../../../../..");
-const publicRoot = enterpriseRoot;
+const repoRoot = resolve(__dirname, "../../../../../..");
 const catalogPanelDir = resolve(
-  enterpriseRoot,
+  repoRoot,
   "packages/platform-admin/resources/builtin-panels/governance-policies",
 );
 const detailPanelDir = resolve(
-  enterpriseRoot,
+  repoRoot,
   "packages/platform-admin/resources/builtin-panels/governance-policy-detail",
 );
 
@@ -52,7 +51,7 @@ function pickerKindOptionsFor(tab: { key: string; kinds: unknown[] }) {
 vi.mock(
   "../../app-builder/sdk",
   async () => {
-    const { components } = await import(resolve(publicRoot, "packages/apps-sdk/src/catalogue.ts"));
+    const { components } = await import(resolve(repoRoot, "packages/apps-sdk/src/catalogue.ts"));
     return {
       readCurrentAppSdkComponents: async () => ({
         version: "1.5.2",
@@ -72,13 +71,13 @@ vi.mock(
 describe("governance-policies & governance-policy-detail built-in panel contract & packaging", () => {
   it("passes checkBuiltinPanelSource, readBuiltinProducts, 8-locale parity, permissions.json wiring, and avoids usePanelData", async () => {
     const { checkBuiltinPanelSource } = await import(
-      resolve(publicRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
+      resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const { platformTypeEntries } = await import(
-      resolve(publicRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")
+      resolve(repoRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")
     );
     const { readBuiltinProducts } = await import(
-      resolve(publicRoot, "packages/workbench-server/src/services/product-panels/builtin-products.ts")
+      resolve(repoRoot, "packages/workbench-server/src/services/product-panels/builtin-products.ts")
     );
 
     const typeMap = platformTypeEntries();
@@ -340,7 +339,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     const permissionsApp = builtinApplicationSchema.parse(
       JSON.parse(
         readFileSync(
-          resolve(enterpriseRoot, "packages/data-engine-core/src/main/resources/applications/permissions.json"),
+          resolve(repoRoot, "packages/data-engine-core/src/main/resources/applications/permissions.json"),
           "utf8",
         ),
       ),

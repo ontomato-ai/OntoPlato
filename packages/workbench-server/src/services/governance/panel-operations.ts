@@ -92,7 +92,7 @@ import {
 } from "./policy-access";
 
 /*
- * Enterprise governance owners as panel server operations: form saves, destructive/impactful actions with confirmation
+ * Governance owners as panel server operations: form saves, destructive/impactful actions with confirmation
  * inspection, permission-matrix writes, and organization membership/position/grant mutations. Every write posts through
  * the data-query governance owner, preserving coded refusals, field errors, and unavailability reasons in the caller's
  * locale.

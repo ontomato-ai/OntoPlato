@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ElMessage } from "element-plus";
-import { enterpriseCatalogFixture, matchEnterprisePanelApi } from "./catalog-fixture";
+import { productCatalogFixture, matchProductPanelApi } from "./catalog-fixture";
 import type { App } from "vue";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-identifiers";
 import { productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
@@ -15,9 +15,9 @@ import {
 } from "../../../../../../packages/platform-web/src/__tests__/fixtures";
 
 /*
- * 守的是什么：企业版每个应用自己的地址都把页面画进平台外壳的主区，侧栏每一行都能切过去。
+ * 守的是什么：每个应用自己的地址都把页面画进平台外壳的主区，侧栏每一行都能切过去。
  * 页面渲染时抛错只会让主区空着，页面自己的用例看不到；侧栏点了不动也只是卡在一个应用里，
- * 这两件都是外壳的缺陷，所以在企业版真实装配上逐个走一遍。
+ * 这两件都是外壳的缺陷，所以在真实产品装配上逐个走一遍。
  */
 
 // 重的页面（图谱库、Markdown）与平台自带页面用替身：这里核对的是外壳有没有把页面挂上去。
@@ -132,7 +132,7 @@ function stubFetch() {
     const batch = key === "POST /product-panels/read-batch"
       ? JSON.parse(typeof init?.body === "string" ? init.body : await request!.text())
       : undefined;
-    const panelResponse = matchEnterprisePanelApi(url, method, ALL_CODES, batch);
+    const panelResponse = matchProductPanelApi(url, method, ALL_CODES, batch);
     if (panelResponse?.ok && key === "GET " + APPLICATION_OPEN_PATH && url.searchParams.get("path") === "/agents/chat") {
       const opened = applicationOpenResponseSchema.parse(await panelResponse.json());
       return json({ ...opened, content: conversation });
@@ -210,7 +210,7 @@ beforeEach(() => {
   document.documentElement.className = "";
   window.__APP_CONFIG__ = { API_BASE: "/wenshu/api", INITIAL_ROUTE: "/playground" };
   watcher.start.mockReset();
-  // 有平台凭据：企业版没有账号只会去登录页，看不到任何页面。
+  // 有平台凭据：没有账号只会去登录页，看不到任何页面。
   localStorage.setItem("data_agent_token", "tok");
   localStorage.setItem("data_agent_user", JSON.stringify({ userId: "u1", userName: "Alice", domainId: "a" }));
   const auth = platformAuth();
@@ -242,8 +242,8 @@ const locationHash = () => window.location.hash.replace(/^#/, "").split("?")[0]!
 /** 当前装配真正提供的地址，每次打开页面后重读。 */
 let servedRoutes = new Set<string>();
 
-/** 企业版分区里的每个页面地址，按地址去重（含已退出 native-layouts 的权限管理面板入口）。 */
-const permissionPanelPaths = (enterpriseCatalogFixture(["user-management", "role-management", "position-management"])
+/** 权限管理分区里的每个页面地址，按地址去重（含已退出 native-layouts 的权限管理面板入口）。 */
+const permissionPanelPaths = (productCatalogFixture(["user-management", "role-management", "position-management"])
   .find((app) => app.id === "permissions")?.panelUses ?? [])
   .map((use: { path: string }) => use.path);
 
@@ -256,7 +256,7 @@ const pagePaths = [
   ]),
 ];
 
-describe.each(pagePaths)("企业版平台在 %s", (path) => {
+describe.each(pagePaths)("产品平台在 %s", (path) => {
   it("把页面画进主区", async () => {
     await open(path);
 
@@ -268,7 +268,7 @@ describe.each(pagePaths)("企业版平台在 %s", (path) => {
 
   /*
    * 没有路由的地址会落到对话，对话也会把主区画满，上一条用例查不出来；只有地址能说明画的是这一页
-   * （2026-11-06 企业 develop 的看板路由被删，侧栏点“看板”落到了 /agents/chat）。页面停在自己的地址，
+   * （2026-11-06 看板路由被删，侧栏点“看板”落到了 /agents/chat）。页面停在自己的地址，
    * 或停在它下面自己的某一屏。
    */
   it("停在自己的地址", async () => {
@@ -292,7 +292,7 @@ describe("对象浏览器只有一页", () => {
   });
 
   /*
-   * 只有企业版有过星空图：工作台原来的 /graph 与对象浏览器原来的 /browser/graph。打开这样的旧书签（刷新它也是
+   * 星空图旧地址是工作台原来的 /graph 与对象浏览器原来的 /browser/graph。打开这样的旧书签（刷新它也是
    * 这样打开）落在对象浏览器上。这是平台自己的书签，不经旧本体管理器的入口。
    */
   it.each(["/browser/graph", "/graph"])("星空图旧地址 %s 落到对象浏览器", async (path) => {
@@ -313,7 +313,7 @@ describe("对象浏览器只有一页", () => {
   });
 });
 
-describe("企业版平台的能力库旧链接", () => {
+describe("平台的能力库旧链接", () => {
   /*
    * 能力库的各个旧地址（智能体页的 `?tab=capabilities`、智能体设置里的技能和 MCP 页）还留在书签里。2026-11-12 起技能归
    * 本体管理器的能力层，外部 MCP 服务归系统设置，旧地址落到新位置。这是平台自己的书签，不经旧本体管理器的入口。
@@ -361,7 +361,7 @@ describe("技能与外部 MCP 服务的位置", () => {
   });
 });
 
-describe("企业版平台的对话", () => {
+describe("平台的对话", () => {
   // 验收发现智能体平台只画出外壳，没有可输入的对话。
   it("/agents/chat 画出能输入的对话", async () => {
     await open("/agents/chat");
@@ -374,7 +374,7 @@ describe("企业版平台的对话", () => {
 
   // 运维诊断由平台标准对话外壳承接：/ops/diagnosis 是应用登记的 frame-conversation 入口，不再重定向 /agents/chat。
   it("运维诊断 /ops/diagnosis 由目录 frame-conversation 入口承接，不再被静态路由重定向到 /agents/chat", async () => {
-    const operationsApp = enterpriseCatalogFixture(["observer", "user-feedback"]).find((app) => app.id === "operations")!;
+    const operationsApp = productCatalogFixture(["observer", "user-feedback"]).find((app) => app.id === "operations")!;
     expect(operationsApp.framePanelId).toBeUndefined();
     const diagnosisUse = (operationsApp.panelUses ?? []).find((use: { path: string }) => use.path === "/ops/diagnosis");
     expect(diagnosisUse).toMatchObject({
@@ -385,7 +385,7 @@ describe("企业版平台的对话", () => {
   });
 });
 
-describe("企业版平台的登录要求", () => {
+describe("平台的登录要求", () => {
   it("没有账号时定时任务页与其他七个应用一样去登录页", async () => {
     localStorage.removeItem("data_agent_token");
     localStorage.removeItem("data_agent_user");
@@ -435,7 +435,7 @@ it("DataAgent 子路径按正式 use 直接解析，不再改写为旧工作台�
   });
 });
 
-describe("企业版平台的侧栏", () => {
+describe("平台的侧栏", () => {
   it("每一行都能切到该应用的入口", async () => {
     await open("/");
     // 按页面上画出来的行走，不从一份手抄的名单推：应用增删由侧栏自己决定。
@@ -457,14 +457,14 @@ describe("企业版平台的侧栏", () => {
 });
 
 // 内置应用的面板入口和原生菜单表（大主控 2026-11-21）：进菜单的入口在表里有位置；表里每个地址要么是本版的原生页面，
-// 要么是声明了的面板入口，不能两样都是，也不能两样都不是。规则在公共的 nativeEntryConflicts 里，这里用企业版自己的路由核。
+// 要么是声明了的面板入口，不能两样都是，也不能两样都不是。规则在公共的 nativeEntryConflicts 里，这里用产品自己的路由核。
 // permissions.json 已退出 permission-layout / hostMenu，由通用外框直接按 panelUses（含 icon）画菜单。
 describe("内置应用的面板入口", () => {
   it("在原生菜单表里有位置，表里每个地址只有原生页面或面板入口之一", async () => {
     await open("/home");
-    const permissionsApp = enterpriseCatalogFixture(["user-management", "role-management", "position-management"])
+    const permissionsApp = productCatalogFixture(["user-management", "role-management", "position-management"])
       .find((app) => app.id === "permissions")!;
-    const enterprisePanelEntryPaths = new Set<string>(
+    const productPanelEntryPaths = new Set<string>(
       (permissionsApp.panelUses ?? []).map((use: { path: string }) => use.path),
     );
     const menuIcons = Object.fromEntries(
@@ -478,21 +478,21 @@ describe("内置应用的面板入口", () => {
       "/permissions/policies": "shield-check",
       "/permissions/organization": "building-2",
     });
-    expect(enterprisePanelEntryPaths.has("/permissions/members")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/members")).toBe(true);
     expect(servedRoutes.has("/permissions/members")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/members/detail")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/members/detail")).toBe(true);
     expect(servedRoutes.has("/permissions/members/detail")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/organization")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/organization")).toBe(true);
     expect(servedRoutes.has("/permissions/organization")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/roles")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/roles")).toBe(true);
     expect(servedRoutes.has("/permissions/roles")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/roles/detail")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/roles/detail")).toBe(true);
     expect(servedRoutes.has("/permissions/roles/detail")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/policies")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/policies")).toBe(true);
     expect(servedRoutes.has("/permissions/policies")).toBe(false);
-    expect(enterprisePanelEntryPaths.has("/permissions/policies/detail")).toBe(true);
+    expect(productPanelEntryPaths.has("/permissions/policies/detail")).toBe(true);
     expect(servedRoutes.has("/permissions/policies/detail")).toBe(false);
-    const ontologyApp = enterpriseCatalogFixture(["user-management", "role-management", "position-management"])
+    const ontologyApp = productCatalogFixture(["user-management", "role-management", "position-management"])
       .find((app) => app.id === "ontology")!;
     const ontologyPanelEntryPaths = new Set<string>(
       (ontologyApp.panelUses ?? []).map((use: { path: string }) => use.path),
@@ -521,7 +521,7 @@ describe("内置应用的面板入口", () => {
       expect(servedRoutes.has(path)).toBe(false);
     }
     // 运维诊断不再拥有专属外框；目录登记 frame-conversation /ops/diagnosis 与全量产品层面板（含 /ops/test、/ops/cases、/ops/live-logs 等）。
-    const operationsApp = enterpriseCatalogFixture(["observer", "user-feedback"]).find((app) => app.id === "operations")!;
+    const operationsApp = productCatalogFixture(["observer", "user-feedback"]).find((app) => app.id === "operations")!;
     expect(operationsApp.framePanelId).toBeUndefined();
     const operationsUses = operationsApp.panelUses ?? [];
     expect(operationsUses.find(use => use.path === "/ops/cases")).toMatchObject({
@@ -537,6 +537,6 @@ describe("内置应用的面板入口", () => {
     });
     expect(operationsUses.find(use => use.path === "/ops/diagnosis")).toMatchObject({ kind: "frame-conversation" });
     expect(servedRoutes.has("/ops/diagnosis")).toBe(false);
-    expect(nativeEntryConflicts(servedRoutes, builtinApplications(), (path) => !enterprisePanelEntryPaths.has(path))).toEqual([]);
+    expect(nativeEntryConflicts(servedRoutes, builtinApplications(), (path) => !productPanelEntryPaths.has(path))).toEqual([]);
   });
 });

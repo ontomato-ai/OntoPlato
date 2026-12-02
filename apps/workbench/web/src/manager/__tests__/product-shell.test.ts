@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ElMessage } from "element-plus";
-import { enterpriseCatalogFixture, matchEnterprisePanelApi } from "./catalog-fixture";
+import { productCatalogFixture, matchProductPanelApi } from "./catalog-fixture";
 import { defineComponent, h } from "vue";
 
 // 重的 Manager 页面（图谱库、Markdown）用替身；路由、布局、目录页与请求都是真代码。
@@ -90,7 +90,7 @@ function stubFetch() {
       const batch = parsedUrl.pathname.endsWith("/product-panels/read-batch")
         ? JSON.parse(init.body ?? await (input as Request).text())
         : undefined;
-      const panelResponse = matchEnterprisePanelApi(parsedUrl, method, granted.codes, batch);
+      const panelResponse = matchProductPanelApi(parsedUrl, method, granted.codes, batch);
       if (panelResponse) return panelResponse;
     }
     if (parsedUrl.pathname.endsWith("/api/data-query/ontology/ai/agent-models")) {
@@ -177,17 +177,17 @@ afterEach(async () => {
 it("按应用 ID 返回单个目录条目，并区分列表和缺失应用", async () => {
   const base = "https://fixture.example/api/data-query/platform/applications";
   const codes = ["data-browser"];
-  const lookup = (suffix: string) => matchEnterprisePanelApi(new URL(base + suffix), "GET", codes);
+  const lookup = (suffix: string) => matchProductPanelApi(new URL(base + suffix), "GET", codes);
 
   expect((await lookup("/browser")!.json()).data).toMatchObject({ id: "browser" });
   expect(lookup("/missing")!.status).toBe(404);
   expect((await lookup("?purpose=navigation")!.json()).data).toEqual(
-    enterpriseCatalogFixture(codes).map(({ panelUses: _omitted, ...summary }) => summary),
+    productCatalogFixture(codes).map(({ panelUses: _omitted, ...summary }) => summary),
   );
   expect(lookup("/browser?purpose=navigation")).toBeNull();
 });
 
-describe("企业本体服务页的登录分流", () => {
+describe("本体服务页的登录分流", () => {
   it("无凭据打开本体页时去登录页并回跳原地址", async () => {
     start("/wenshu/ontology-manager/#/assets/metrics");
     // 登录页与当前页同一文档：改地址后整页重新加载。
@@ -308,7 +308,7 @@ describe("企业本体服务页的登录分流", () => {
   });
 });
 
-describe("企业本体服务的一条侧栏", () => {
+describe("本体服务的一条侧栏", () => {
   it("本体管理器自己占满侧栏右侧的区域，画自己的菜单；平台只剩一层侧栏", async () => {
     signIn();
     granted.codes = ["ontology-modeling", "action-management", "data-browser", "business-knowledge", "user-feedback", "audit-logs", "user-management"];
@@ -460,7 +460,7 @@ describe("只有 system-config 的账号", () => {
   });
 });
 
-describe("企业工作台与面板路由的 401 失效跳转", () => {
+describe("工作台与面板路由的 401 失效跳转", () => {
   function startWorkbench(url: string) {
     resetPage();
     document.body.innerHTML = '<div id="app"></div>';
@@ -510,7 +510,7 @@ it.each([
   [["analysis-agent", "ontology-modeling"], ["/agents/settings", "/agents/settings/detail", "/ontology/agents", "/ontology/agents/detail"]],
   [[], []],
 ])("按入口权限裁剪共享智能体目录与详情面板 %j", (codes, expected) => {
-  const paths = enterpriseCatalogFixture(codes)
+  const paths = productCatalogFixture(codes)
     .flatMap(app => app.panelUses ?? [])
     .filter(use => "panelId" in use &&
       (use.panelId === "builtin-product-agent-settings" || use.panelId === "builtin-product-agent-detail"))

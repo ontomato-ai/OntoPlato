@@ -36,7 +36,7 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 | `org.slf4j:slf4j-api` | Aligned with Spring Boot `3.5.0` (`2.0.17`) | `provided` | Logging API |
 | `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0-dev`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
 
-Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, enterprise private modules, or Spring Beans):
+Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
 - **Core extension points**: `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DataAdapterPluginLoader`
 - **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`

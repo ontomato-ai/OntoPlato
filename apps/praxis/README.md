@@ -87,8 +87,8 @@ pnpm migrate --domain <ontomatoDomainId>
 建/改只读角色、重授权，可重复执行。5.0 单域环境仍可用 `ONTOMATO_DOMAIN_ID` 启动；
 只有一个域时请求头可以省略。
 
-开源版的域 id 是 `1`，schema 就是 `ledger_1`；企业版是 `ledger_429578005950000` 这类长 id。
-两者可并存，`control.ledger_domain` 本来就按域登记。
+每个域的 schema 都是 `ledger_<domainId>`（例如 `ledger_1`、`ledger_429578005950000`）。
+多个域可并存，`control.ledger_domain` 本来就按域登记。
 
 然后在 Ontomato 该域执行 `businessConfig/useMultiDataSource`，把业务类路由到 `business`、
 把 5 个 Ledger 类路由到 `ledger`，连接串写（库名与平台相同，只换 `currentSchema`）：
@@ -116,11 +116,11 @@ jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>
 
 ### 候选集为空 ≠ 无人可办
 
-开源版没有账户目录，`SubjectDirectory` 恒返回空列表。若把空集当失败，开源版所有流程都起
+域可能没有账户目录，此时 `SubjectDirectory` 返回空列表。若把空集当失败，这些域的所有流程都起
 不来。所以语义定成：
 
 - 有目录、但这个角色没人 → 池是空的，`decide` 拒绝并说明“该角色在域内无成员”；
-- 没有目录（开源版）→ 角色约束无从成立，钉子落到部署唯一主体（`ONTOPRAXIS_SINGLE_SUBJECT`）；
+- 没有目录 → 角色约束无从成立，钉子落到部署唯一主体（`ONTOPRAXIS_SINGLE_SUBJECT`）；
   未配置则该步保持池状，`decide` 放行并记 `mode=single-subject`。
 
 `mode` 会写进事件日志：**“因为没有目录而放行”和“因为这个人确实持有该角色”是同一个结论、
@@ -171,9 +171,9 @@ curl -s 127.0.0.1:18600/steps/<stepId>/assign -H 'content-type: application/json
 - **Ledger 类是投影**：保存、删除、写入这些类都不成立；真相在 Ontopraxis。
 - **未实现**：Trigger Scheduler、Skill、model 步、Agents/上下文装配的出境判定（表已建，
   但没有写入路径）。`context_assembly` 目前只是空表占位。
-- **候选集只在企业版有内容**：开源版 `AnonymousSubjectDirectory` 恒返回空列表，`/subjects`
+- **候选集取决于平台是否提供主体目录**：没有目录时 `/subjects`
   会回 `degraded: true`。这是退化实现，不是缺陷。
-- **从属关系未接入**：企业版已有 `/organization/snapshot`，但按从属选人仍留在策略侧；
+- **从属关系未接入**：平台已有 `/organization/snapshot`，但按从属选人仍留在策略侧；
   Ontopraxis 只提供候选集与钉人能力。
 - **旧数据**：`public` schema 里保留着切换前的 4 条历史 Run，业务角色无权限访问；确认无
   需保留后可删除。

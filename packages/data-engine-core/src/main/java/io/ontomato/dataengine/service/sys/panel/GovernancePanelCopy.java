@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 
-/** Localized copy for enterprise governance panel owners across the 8 supported product locales. */
+/** Localized copy for governance panel owners across the 8 supported product locales. */
 public final class GovernancePanelCopy {
     private static final List<Locale> LOCALES = List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")
             .stream().map(Locale::forLanguageTag).toList();

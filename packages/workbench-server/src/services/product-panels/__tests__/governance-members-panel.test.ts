@@ -21,13 +21,12 @@ vi.mock("../../app-builder/sdk", () => ({
 }));
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
-const ENTERPRISE_ROOT = path.resolve(__dirname, "../../../../../..");
-const PUBLIC_ROOT = ENTERPRISE_ROOT;
-const PANELS_ROOT = path.join(ENTERPRISE_ROOT, "packages/platform-admin/resources/builtin-panels");
+const REPO_ROOT = path.resolve(__dirname, "../../../../../..");
+const PANELS_ROOT = path.join(REPO_ROOT, "packages/platform-admin/resources/builtin-panels");
 const CATALOG_DIR = path.join(PANELS_ROOT, "governance-members");
 const DETAIL_DIR = path.join(PANELS_ROOT, "governance-member-detail");
 const PERMISSIONS_APP_FILE = path.join(
-  ENTERPRISE_ROOT,
+  REPO_ROOT,
   "packages/data-engine-core/src/main/resources/applications/permissions.json",
 );
 
@@ -56,7 +55,7 @@ describe("governance members built-in panels", () => {
       "../type-table"
     );
     const { checkBuiltinPanelSource } = await import(
-      path.resolve(PUBLIC_ROOT, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
+      path.resolve(REPO_ROOT, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const typeMap = platformTypeEntries();
     const draftReadOperationIds = [...typeMap.values()].flatMap(({ operations = [] }) =>
@@ -74,7 +73,7 @@ describe("governance members built-in panels", () => {
     }
 
     // 2. Full startup expansion and reference check through readBuiltinProducts.
-    const bundle = await mkdtemp(path.join(tmpdir(), "enterprise-governance-members-"));
+    const bundle = await mkdtemp(path.join(tmpdir(), "governance-members-panel-"));
     try {
       await symlink(CATALOG_DIR, path.join(bundle, "governance-members"));
       await symlink(DETAIL_DIR, path.join(bundle, "governance-member-detail"));
@@ -351,7 +350,7 @@ describe("governance members built-in panels", () => {
       }
 
       expect(
-        existsSync(path.join(ENTERPRISE_ROOT, "packages/platform-admin/src/permission-center/members/UserManager.vue")),
+        existsSync(path.join(REPO_ROOT, "packages/platform-admin/src/permission-center/members/UserManager.vue")),
       ).toBe(false);
     } finally {
       await rm(bundle, { recursive: true, force: true });

@@ -47,7 +47,7 @@ OntoPlato-Adapter-Api-Version: 1
 
 ## Product classes available to plugins
 
-Compile external adapter plugins against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory; the engine provides them at runtime). Plugins may depend **only** on the declared public contract classes below, and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private enterprise modules, or Spring container beans:
+Compile external adapter plugins against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory; the engine provides them at runtime). Plugins may depend **only** on the declared public contract classes below, and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private product modules, or Spring container beans:
 
 | Category | Allowed classes |
 | --- | --- |

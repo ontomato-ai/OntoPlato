@@ -35,7 +35,7 @@ test("the entry runs only when executed and answers help without building", () =
   assert.match(missing.stderr, /^\[build\] Required --arch/);
 });
 
-test("enterprise web consumes the shared browser plugin chain", async () => {
+test("workbench web consumes the shared browser plugin chain", async () => {
   const config = readFileSync(new URL("./web/vite.config.ts", import.meta.url), "utf8");
   assert.equal(config.includes("workbenchBrowserPlugins"), true);
   const edition = fileURLToPath(new URL("./web/src/sdk-edition.ts", import.meta.url));

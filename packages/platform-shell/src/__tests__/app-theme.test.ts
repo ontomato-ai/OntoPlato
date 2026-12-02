@@ -174,7 +174,7 @@ it("declares the shades of a colour the theme recolours in the area and its pop-
   expect(area().style.getPropertyValue("--el-color-primary-light-3")).toBe("");
 });
 
-// A theme rule the page's stylesheets work out on the root from the brand's colours (the enterprise edition's focus ring,
+// A theme rule the page's stylesheets work out on the root from the brand's colours (the product focus ring,
 // 2026-11-21) is worked out there once and inherited as it came out: the area declares it again, as it is written, so it
 // is worked out from the area's own colours — in the mode the page is in, and through every rule that leads to it.
 it("declares again in the area every root rule that is worked out from a colour the area recolours", async () => {
