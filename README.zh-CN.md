@@ -60,7 +60,7 @@ OntoPlato 内置开放数据源适配器，并支持通过标准 Java SPI 加载
 docker compose restart datarag
 ```
 
-目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)。
+目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)；达梦、IBM DB2、Oracle 等官方外部适配器见公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
 
 ## Agent 技能
 
