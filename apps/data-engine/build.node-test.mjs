@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { readAdapterApiVersion } from "../../scripts/data-engine/build-images.mjs";
-import { bakeDefinition, describe } from "./build.mjs";
+import { bakeCacheOverrides, bakeDefinition, describe } from "./build.mjs";
 
 const buildOptions = { "--arch": "amd64" };
 
@@ -76,4 +76,23 @@ test("data-engine bake definition forwards MVNW_REPOURL to the export stage when
 
   const withoutRepoUrl = bakeDefinition(app, image, {});
   assert.equal("MVNW_REPOURL" in withoutRepoUrl.target.export.args, false);
+});
+
+test("data-engine bake cache imports for every target and exports once from image", () => {
+  const ref = "ghcr.io/ontomato-ai/ontoplato-build-cache:data-engine-amd64";
+  assert.deepEqual(bakeCacheOverrides([]), []);
+  assert.deepEqual(
+    bakeCacheOverrides([
+      "--cache-from", `type=registry,ref=${ref}`,
+      "--cache-to", `type=registry,ref=${ref},mode=max`,
+    ]),
+    [
+      "--set", `*.cache-from=type=registry,ref=${ref}`,
+      "--set", `image.cache-to=type=registry,ref=${ref},mode=max`,
+    ],
+  );
+  assert.deepEqual(
+    bakeCacheOverrides(["--cache-from", `type=registry,ref=${ref}`]),
+    ["--set", `*.cache-from=type=registry,ref=${ref}`],
+  );
 });
