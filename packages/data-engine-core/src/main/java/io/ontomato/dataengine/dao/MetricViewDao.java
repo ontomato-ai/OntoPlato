@@ -384,35 +384,43 @@ public class MetricViewDao extends BaseDao {
 		return retrievalGate.read(domainId, () -> search(question, className, maxResult, minScore, domainId));
 	}
 
+	/**
+	 * Materialize the domain- and dimension-scoped rows before computing vector distance so the
+	 * planner can never evaluate {@code <->} against vectors stored for another domain.
+	 */
+	static String findSql(boolean filterClassName) {
+		return "WITH scoped AS MATERIALIZED ("
+				+ "SELECT " + COLUMNS + ", brief_vector FROM " + TABLE_NAME
+				+ " WHERE type = 'GENERAL' AND status = ?"
+				+ (filterClassName ? " AND class_names LIKE ?" : "")
+				+ " AND domain_id = ? AND brief_vector IS NOT NULL AND vector_dims(brief_vector) = ?"
+				+ ") "
+				+ "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM scoped"
+				+ " ORDER BY distance LIMIT ?";
+	}
+
 	/** Runs inside the read boundary: the query vector and the rows belong to one generation. */
 	private List<Object[]> search(String question, String className, int maxResult, double minScore, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
+		if (domainId == null || domainId.trim().isEmpty()) {
+			return oList;
+		}
 		try {
-			float[] embeddingResponse = embeddingService.embedding(question, domainId);
-			float[] findVector = embeddingResponse;
+			float[] findVector = embeddingService.embedding(question, domainId);
 			PGvector pgVector = new PGvector(findVector);
+			boolean filterClassName = className != null && !"".equals(className.trim());
 
-			StringBuilder whereSql = new StringBuilder("type = 'GENERAL' AND status = ?");
-			List<Object> params = new ArrayList<>();
-			params.add(MetricView.STATUS_PUBLISHED);
-			if (className != null && !"".equals(className.trim())) {
-				whereSql.append(" AND class_names LIKE ?");
-				params.add("%," + className.trim() + ",%");
-			}
-			if (domainId != null && !"".equals(domainId.trim())) {
-				whereSql.append(" AND domain_id = ?");
-				params.add(domainId.trim());
-			}
-
-			String sql = "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM " + TABLE_NAME
-					+ " WHERE " + whereSql + " AND brief_vector IS NOT NULL ORDER BY distance LIMIT ?";
-			// Bind in placeholder order: the SELECT's vector comes before the WHERE filters.
 			List<Object> queryParams = new ArrayList<>();
+			queryParams.add(MetricView.STATUS_PUBLISHED);
+			if (filterClassName) {
+				queryParams.add("%," + className.trim() + ",%");
+			}
+			queryParams.add(domainId.trim());
+			queryParams.add(findVector.length);
 			queryParams.add(pgVector);
-			queryParams.addAll(params);
 			queryParams.add(maxResult);
 
-			List<Object[]> rows = jdbcTemplate.query(sql,
+			List<Object[]> rows = jdbcTemplate.query(findSql(filterClassName),
 					(rs, rowNum) -> {
 						Object[] row = mapRowWithFunctionId(rs);
 						return new Object[] { row[0], row[1], rs.getDouble("distance") };
@@ -507,25 +515,49 @@ public class MetricViewDao extends BaseDao {
     }
 
     /**
+     * Materialize published metric and binding briefs of the target domain and dimension before
+     * evaluating {@code <->} or pushing down {@code distance <= ?}, so rows from domains using a
+     * different embedding width never reach the vector distance operator.
+     */
+    static String recallSql() {
+        return "WITH scoped AS MATERIALIZED ("
+            + "SELECT m.id AS metric_id, NULL::varchar AS binding_id, m.brief_vector AS candidate_vector"
+            + " FROM metric_view m"
+            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id"
+            + " WHERE m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
+            + " AND m.brief_vector IS NOT NULL AND vector_dims(m.brief_vector) = ?"
+            + " UNION ALL "
+            + "SELECT b.metric_view_id AS metric_id, b.id AS binding_id, b.brief_vector AS candidate_vector"
+            + " FROM metric_view_binding b"
+            + " JOIN metric_view m ON m.id = b.metric_view_id"
+            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id"
+            + " WHERE m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
+            + " AND b.brief_vector IS NOT NULL AND vector_dims(b.brief_vector) = ?"
+            + ") "
+            + "SELECT metric_id, binding_id, distance FROM ("
+            + "SELECT metric_id, binding_id, candidate_vector <-> ?::vector AS distance FROM scoped"
+            + ") hits WHERE distance <= ? ORDER BY distance, metric_id, binding_id NULLS FIRST LIMIT ?";
+    }
+
+    /**
      * One embedding of the question against both published briefs. Raw L2 distance is the whole ranking: a preset hit
      * and a metric hit compete on the same scale, so the nearest one names the preset a recall item carries. The cutoff,
      * the order and the row limit stay in SQL, so a growing catalogue never travels back to Java whole.
      */
     public List<MetricRecall> recall(String question, String domainId, double maxDistance, int maxRows) {
         return retrievalGate.read(domainId, () -> {
-            PGvector vector = new PGvector(embeddingService.embedding(question, domainId));
+            if (domainId == null || domainId.trim().isEmpty()) {
+                return List.of();
+            }
+            float[] embedding = embeddingService.embedding(question, domainId);
+            PGvector vector = new PGvector(embedding);
+            int dimensions = embedding.length;
             return jdbcTemplate.query(
-                "SELECT metric_id,binding_id,distance FROM ("
-                    + "SELECT m.id AS metric_id,NULL::varchar AS binding_id,m.brief_vector <-> ?::vector AS distance FROM metric_view m"
-                    + " JOIN function f ON f.id=m.function_id AND f.domain_id=m.domain_id WHERE m.type='GENERAL' AND m.status=?"
-                    + " AND f.operation=? AND m.domain_id=? AND m.brief_vector IS NOT NULL"
-                    + " UNION ALL SELECT b.metric_view_id,b.id,b.brief_vector <-> ?::vector FROM metric_view_binding b"
-                    + " JOIN metric_view m ON m.id=b.metric_view_id JOIN function f ON f.id=m.function_id AND f.domain_id=m.domain_id"
-                    + " WHERE m.type='GENERAL' AND m.status=? AND f.operation=? AND m.domain_id=? AND b.brief_vector IS NOT NULL"
-                    + ") hits WHERE distance<=? ORDER BY distance,metric_id,binding_id NULLS FIRST LIMIT ?",
+                recallSql(),
                 (rs, n) -> new MetricRecall(rs.getString(1), rs.getString(2), rs.getDouble(3)),
-                vector, MetricView.STATUS_PUBLISHED, Function.OPERATION_READ, domainId,
-                vector, MetricView.STATUS_PUBLISHED, Function.OPERATION_READ, domainId, maxDistance, maxRows);
+                MetricView.STATUS_PUBLISHED, Function.OPERATION_READ, domainId, dimensions,
+                MetricView.STATUS_PUBLISHED, Function.OPERATION_READ, domainId, dimensions,
+                vector, maxDistance, maxRows);
         });
     }
 

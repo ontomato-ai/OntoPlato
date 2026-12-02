@@ -457,35 +457,43 @@ public class ActionDao extends BaseDao {
 		return retrievalGate.read(domainId, () -> search(question, className, maxResult, minScore, domainId));
 	}
 
+	/**
+	 * Materialize the domain- and dimension-scoped rows before computing vector distance so the
+	 * planner can never evaluate {@code <->} against vectors stored for another domain.
+	 */
+	static String findSql(boolean filterClassName) {
+		return "WITH scoped AS MATERIALIZED ("
+				+ "SELECT " + COLUMNS + ", brief_vector FROM " + TABLE_NAME
+				+ " WHERE status = ?"
+				+ (filterClassName ? " AND class_names LIKE ?" : "")
+				+ " AND domain_id = ? AND brief_vector IS NOT NULL AND vector_dims(brief_vector) = ?"
+				+ ") "
+				+ "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM scoped"
+				+ " ORDER BY distance LIMIT ?";
+	}
+
 	/** Runs inside the read boundary: the query vector and the rows belong to one generation. */
 	private List<Object[]> search(String question, String className, int maxResult, double minScore, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
+		if (domainId == null || domainId.trim().isEmpty()) {
+			return oList;
+		}
 		try {
-			float[] embeddingResponse = embeddingService.embedding(question, domainId);
-			float[] findVector = embeddingResponse;
+			float[] findVector = embeddingService.embedding(question, domainId);
 			PGvector pgVector = new PGvector(findVector);
+			boolean filterClassName = className != null && !"".equals(className.trim());
 
-			StringBuilder whereSql = new StringBuilder("status = ?");
-			List<Object> params = new ArrayList<>();
-			params.add(Action.STATUS_PUBLISHED);
-			if (className != null && !"".equals(className.trim())) {
-				whereSql.append(" AND class_names LIKE ?");
-				params.add("%," + className.trim() + ",%");
-			}
-			if (domainId != null && !"".equals(domainId.trim())) {
-				whereSql.append(" AND domain_id = ?");
-				params.add(domainId.trim());
-			}
-
-			String sql = "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM " + TABLE_NAME
-					+ " WHERE " + whereSql + " AND brief_vector IS NOT NULL ORDER BY distance LIMIT ?";
-			// Bind in placeholder order: the SELECT's vector comes before the WHERE filters.
 			List<Object> queryParams = new ArrayList<>();
+			queryParams.add(Action.STATUS_PUBLISHED);
+			if (filterClassName) {
+				queryParams.add("%," + className.trim() + ",%");
+			}
+			queryParams.add(domainId.trim());
+			queryParams.add(findVector.length);
 			queryParams.add(pgVector);
-			queryParams.addAll(params);
 			queryParams.add(maxResult);
 
-			List<Object[]> rows = jdbcTemplate.query(sql,
+			List<Object[]> rows = jdbcTemplate.query(findSql(filterClassName),
 					(rs, rowNum) -> {
 						Object[] row = mapRowWithFunctionId(rs);
 						return new Object[] { row[0], row[1], rs.getDouble("distance") };

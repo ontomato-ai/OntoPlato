@@ -57,21 +57,35 @@ public class KnowledgeDao extends BaseDao {
         return retrievalGate.read(domainId, () -> searchKnowledge(question, maxResult, domainId));
     }
 
+    /**
+     * Materialize the domain- and dimension-scoped rows before computing vector distance so the
+     * planner can never evaluate {@code <->} against vectors stored for another domain.
+     */
+    static String searchSql() {
+        return "WITH scoped AS MATERIALIZED ("
+                + "SELECT " + COLUMNS + ", knowledge_vector FROM " + TABLE_NAME
+                + " WHERE status = 1 AND domain_id = ? AND knowledge_vector IS NOT NULL AND vector_dims(knowledge_vector) = ?"
+                + ") "
+                + "SELECT " + COLUMNS + " FROM scoped ORDER BY knowledge_vector <-> ?::vector LIMIT ?";
+    }
+
     /** Runs inside the read boundary: the query vector and the rows belong to one generation. */
     private List<KnowledgeEntity> searchKnowledge(String question, int maxResult, String domainId) {
         List<KnowledgeEntity> knowledgeEntities = new ArrayList<>();
+        if (domainId == null || domainId.trim().isEmpty()) {
+            return knowledgeEntities;
+        }
         float[] findVector = null;
         String queryString = "";
         try {
             float[] embeddingResponse = embeddingService.embedding(question, domainId);
             findVector = embeddingResponse;
 
-            queryString = "SELECT " + COLUMNS + " FROM " + TABLE_NAME
-                    + " WHERE status = 1 AND domain_id = ? AND knowledge_vector IS NOT NULL ORDER BY knowledge_vector <-> ?::vector LIMIT ?";
+            queryString = searchSql();
             PGvector pgVector = new PGvector(findVector);
 
             knowledgeEntities = jdbcTemplate.query(queryString,
-                    (rs, rowNum) -> mapRow(rs), domainId, pgVector, maxResult);
+                    (rs, rowNum) -> mapRow(rs), domainId, findVector.length, pgVector, maxResult);
 
             for (KnowledgeEntity e : knowledgeEntities) {
                 log.info(">>>Get business knowledge from the vector store:{} ", e.getKnowledgeTitle());
