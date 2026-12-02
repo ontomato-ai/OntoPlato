@@ -161,8 +161,8 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
     [victimSession, victim, survivorSession, survivor],
   );
   await state.pool.query(
-    `INSERT INTO ${t("ops_run_intents")} (session_id,run_id,actor_id) VALUES ($1,$2,'u1'),($3,$4,'u1')`,
-    [victimSession, randomUUID(), survivorSession, randomUUID()],
+    `INSERT INTO ${t("ops_run_intents")} (id,session_id,fingerprint,definition,language) VALUES ($1,$2,'fp','{}'::jsonb,'en'),($3,$4,'fp','{}'::jsonb,'en')`,
+    [randomUUID(), victimSession, randomUUID(), survivorSession],
   );
 
   const victimSkillFile = path.join(state.skillsRoot, victim, "custom", "SKILL.md");

@@ -107,7 +107,7 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   const scope = (req: Request) => {
     const { host, correlationId } = identity(req);
     const headers = runtimeRequestHeadersSchema.parse(req.headers);
-    runtime.assertDomainNotDeleting(headers["x-domain-id"]);
+    runtime.assertDomainNotDeleting?.(headers["x-domain-id"]);
     updateServiceLogContext({ domainId: headers["x-domain-id"] });
     return {
       host,
@@ -351,7 +351,7 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
         typeof req.headers["x-domain-id"] === "string"
           ? req.headers["x-domain-id"]
           : undefined;
-      if (domain) runtime.assertDomainNotDeleting(domain);
+      if (domain) runtime.assertDomainNotDeleting?.(domain);
       res
         .status(201)
         .json(

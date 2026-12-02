@@ -951,10 +951,15 @@ ${logs}`);
       expect(denied.status).toBe(403);
 
       // Seed victim domain across BOTH host "a" and host "b", plus model_settings, workspace, code execution, and domain skill.
-      expect((await api("/v1/models/settings", undefined, victimHeaders)).status).toBe(200);
+      expect((await api("/v1/models/settings", {
+        connections: { fixture: { provider: "custom_openai", apiBase: base + "/v1", apiKey: "sk-fixture-key-1234" } },
+        models: { "deepseek-chat": { connection: "fixture", model: "deepseek-chat", type: "chat",
+          maxOutputTokens: 4096, contextWindow: 16000 } },
+        defaultModel: "deepseek-chat", embeddingModel: null,
+      }, victimHeaders, "PUT")).status).toBe(200);
       const ws = await api("/v1/workspaces", { name: "victim-ws" }, { ...victimHeaders, "x-workspace-owner-id": "u1" }, "POST");
       expect(ws.status).toBe(201);
-      const wsId = ws.body.workspace.id as string;
+      const wsId = ws.body.id as string;
 
       const sessionA = randomUUID();
       expect((await api("/v1/sessions", {}, { ...victimHeaders, "idempotency-key": sessionA })).status).toBe(201);

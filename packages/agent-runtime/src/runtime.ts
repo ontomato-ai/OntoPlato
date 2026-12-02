@@ -225,7 +225,7 @@ export class AgentRuntime {
     await this.code.initialize();
   }
   assertDomainNotDeleting(domainId: string) {
-    if (this.deletingDomains.has(domainId)) {
+    if (this.deletingDomains?.has(domainId)) {
       throw new RuntimeError(409, "DOMAIN_DELETING", "Domain is being deleted");
     }
   }

@@ -180,7 +180,7 @@ class DomainDeletionPostgresTest {
         String victim = "dom_victim_1202";
         String survivor = "dom_survivor_1202";
         jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES ('u1', 'u1', 'User 1', 1, 1)");
-        jdbc.update("INSERT INTO sys_application(id, names, entry_path, sort, groups, kind) VALUES ('builtin-home', '{}'::jsonb, '/home', 1, '[]'::jsonb, 'native')");
+        jdbc.update("INSERT INTO sys_application(id, names, entry_path, sort, groups, kind, updated_at) VALUES ('builtin-home', '{}'::jsonb, '/home', 1, '[]'::jsonb, 'native', now())");
 
         seedDomain(victim);
         seedDomain(survivor);
@@ -304,10 +304,10 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO sys_post(id, post_name, post_type, domain_id) VALUES (?, 'p', 1, ?)", "post-" + d, d);
         jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES (?, ?, ?, 1)", "rp-" + d, "role-" + d, "post-" + d);
         jdbc.update("INSERT INTO sys_role_user_rlt(id, role_id, user_id) VALUES (?, ?, 'u1')", "ru-" + d, "role-" + d);
-        jdbc.update("INSERT INTO sys_data_permission(id, post_id, data_type, class_name, permission) VALUES (?, ?, 'ROW', '/c', '{}')", "dp-" + d, "post-" + d);
-        jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb) VALUES (?, ?, 'ACTION', 'a1', 'USE')", d, "post-" + d);
+        jdbc.update("INSERT INTO sys_data_permission(id, post_id, data_type, class_name, permission) VALUES (?, ?, 1, '/c', '{}')", "dp-" + d, "post-" + d);
+        jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
         jdbc.update("INSERT INTO management_policy_operation(domain_id, policy_id, operation_id) VALUES (?, ?, 'op.read')", d, "post-" + d);
-        jdbc.update("INSERT INTO pending_policy_grant(id, domain_id, policy_id, source, change_item_id, actor_id, entry_key, target_kind, target_key, verb) VALUES (?, ?, ?, 'app', 'c1', 'u1', 'e1', 'ACTION', 'a1', 'USE')", "pg-" + d, d, "post-" + d);
+        jdbc.update("INSERT INTO pending_policy_grant(domain_id, policy_id, source, change_item_id, actor_id, entry_key, target_kind, target_key, verb, scope) VALUES (?, ?, 'app', 'c1', 'u1', 'e1', 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, '{}')", d);
         jdbc.update("INSERT INTO business_config(id, content) VALUES (?, '{}')", d);
         jdbc.update("INSERT INTO \"function\"(id, name, domain_id) VALUES (?, 'fn', ?)", "fn-" + d, d);
@@ -317,7 +317,7 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO knowledgeindex(knowledge_id, knowledge_title, domain_id) VALUES (?, 'k', ?)", "k-" + d, d);
         jdbc.update("INSERT INTO vector_rebuild_state(domain_id, status, cleared) VALUES (?, 'READY', true)", d);
         jdbc.update("INSERT INTO audit_log(id, domain_id, bussiness, by_ai, user_id, operation) VALUES (?, ?, 'SCHEMA', false, 'u1', 'CREATE')", "al-" + d, d);
-        jdbc.update("INSERT INTO sys_application(id, names, entry_path, sort, groups, domain_id, kind) VALUES (?, '{}'::jsonb, '/p', 1, '[]'::jsonb, ?, 'product')", "app-" + d, d);
+        jdbc.update("INSERT INTO sys_application(id, names, entry_path, sort, groups, domain_id, kind, updated_at) VALUES (?, '{}'::jsonb, '/p', 1, '[]'::jsonb, ?, 'product', now())", "app-" + d, d);
         jdbc.update("INSERT INTO entry_dependency_publication_cursor(domain_id, source, sequence) VALUES (?, 'app', 1)", d);
         jdbc.update("INSERT INTO workflow(id, name, domain_id) VALUES (?, 'wf', ?)", "wf-" + d, d);
         jdbc.update("INSERT INTO workflow_version(id, workflow_id, domain_id, version) VALUES (?, ?, ?, 1)", "wfv-" + d, "wf-" + d, d);
@@ -325,6 +325,7 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO workflow_step_grant(domain_id, workflow_id, active_version, step_no, role_id, action_id, scope) VALUES (?, ?, 1, 1, ?, ?, 'all')", d, "wf-" + d, "role-" + d, "act-" + d);
         jdbc.update("INSERT INTO workflow_legacy_action_gate(domain_id, workflow_id) VALUES (?, ?)", d, "wf-" + d);
         jdbc.update("INSERT INTO trigger_def(id, domain_id, creator_id, executor_id, status, target_kind, target_id, title, content, summary, frequency, time_zone, enabled, next_run_at, locale) VALUES (?, ?, 'u1', 'u1', 'PUBLISHED', 'action', ?, 't', '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'UTC', true, now(), 'en')", "tr-" + d, d, "act-" + d);
+        jdbc.update("INSERT INTO trigger_def(id, domain_id, creator_id, executor_id, status, target_kind, target_id, title, content, summary, frequency, time_zone, enabled, pause_code, pause_message, next_run_at, locale) VALUES (?, ?, 'u1', 'u1', 'PUBLISHED', 'action', ?, 't-paused', '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'UTC', true, 'AUTH', 'paused', NULL, 'en')", "tr-paused-" + d, d, "act-" + d);
         jdbc.update("INSERT INTO trigger_run(id, task_id, definition_snapshot, trigger) VALUES (?::uuid, ?, '{}'::jsonb, 'schedule')", rId, "tr-" + d);
         jdbc.update("INSERT INTO platform_task_credential(domain_id, creator_id, valid) VALUES (?, 'u1', true)", d);
         jdbc.update("INSERT INTO action_drafts(id, domain_id) VALUES (?::uuid, ?)", rId, d);
@@ -339,7 +340,7 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO ontology_platform_authoring_runs(run_id, session_id, user_id, domain_id) VALUES (?::uuid, ?::uuid, 'u1', ?)", rId, sId, d);
         jdbc.update("INSERT INTO ontology_agent_sessions(id, user_id, domain_id, agent_id) VALUES (?::uuid, 'u1', ?, ?::uuid)", sId, d, sId);
         jdbc.update("INSERT INTO ontology_retrieval_callers(id, user_id, domain_id, input_hash, input, closed, deadline) VALUES (?::uuid, 'u1', ?, 'h', '{}'::jsonb, false, now())", sId, d);
-        jdbc.update("INSERT INTO ontology_agent_runs(id, session_id, input_hash, request, open, deadline, caller_id, external) VALUES (?::uuid, ?::uuid, 'h', '{}'::jsonb, true, now(), ?::uuid, false)", rId, sId, sId);
+        jdbc.update("INSERT INTO ontology_agent_runs(id, session_id, input_hash, request, open, deadline, caller_id, external, decision_revision) VALUES (?::uuid, ?::uuid, 'h', '{}'::jsonb, true, now(), ?::uuid, false, 0)", rId, sId, sId);
         jdbc.update("INSERT INTO ontology_action_creation_sessions(id, latest_run_id) VALUES (?::uuid, ?::uuid)", sId, rId);
         jdbc.update("INSERT INTO ontology_retrievals(id, input, current_run_id) VALUES (?::uuid, '{}'::jsonb, ?::uuid)", sId, rId);
         jdbc.update("INSERT INTO ontology_retrieval_outputs(id, run_id, input_hash, request) VALUES (?::uuid, ?::uuid, 'h', '{}'::jsonb)", oId, rId);

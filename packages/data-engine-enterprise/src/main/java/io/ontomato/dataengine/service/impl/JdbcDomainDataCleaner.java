@@ -55,10 +55,10 @@ public class JdbcDomainDataCleaner implements DomainDataCleaner {
                 jdbc.update("DELETE FROM sys_domain_membership WHERE domain_id = ?", domainId);
             }
             if (present.contains("trigger_def")) {
-                jdbc.update("UPDATE trigger_def SET enabled = false, next_run_at = NULL WHERE domain_id = ?", domainId);
+                jdbc.update("UPDATE trigger_def SET enabled = false, pause_code = NULL, pause_message = NULL, next_run_at = NULL WHERE domain_id = ?", domainId);
             }
             if (present.contains("platform_task")) {
-                jdbc.update("UPDATE platform_task SET enabled = false, next_run_at = NULL WHERE domain_id = ?", domainId);
+                jdbc.update("UPDATE platform_task SET enabled = false, pause_code = NULL, pause_message = NULL, next_run_at = NULL WHERE domain_id = ?", domainId);
             }
             if (present.contains("platform_task_credential")) {
                 jdbc.update("DELETE FROM platform_task_credential WHERE domain_id = ?", domainId);
