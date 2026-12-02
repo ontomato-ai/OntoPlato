@@ -6,12 +6,15 @@ This repository is the unified OntoPlato monorepo.
 
 | Directory / File | Role |
 | --- | --- |
-| `ontomato/` | Ontomato core engine: `workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, Apps SDK, and core UI packages. |
-| `platform/` | OntoPlato platform distribution layer: multi-domain identity & RBAC/ABAC governance, Praxis workflow engine, brand tokens, extended adapter (`m3`), agent skills, and final app entrypoints (`apps/workbench`, `apps/data-engine`). References the sibling core via `../ontomato`. |
+| `apps/` | Final application entrypoints: `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`. |
+| `packages/` | Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, UI packages, etc.). |
+| `applications/` | Built-in application sources (`data-agent`). |
+| `skills/` | Unified bilingual built-in Agent Skills (`skills/zh/` and `skills/en/`). |
 | `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sql`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
+| `docker/` & `dev/` | Container build Dockerfiles (`workbench`, `data-engine`, `gateway`) and local development Compose files (`postgres`, `gateway`). |
 | `docs/` | Bilingual documentation for operators, developers, and AI agents. |
-| `Makefile` | Thin root forwarding Makefile delegating image build targets (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`. |
-| `.github/` & `scripts/` | Public GitHub Actions workflows, GHCR image build/smoke/publish script (`scripts/registry.sh`), and workflow safety tests. |
+| `Makefile` | Root image build Makefile (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`). |
+| `.github/` & `scripts/` | Public GitHub Actions workflows, Maven CI settings, GHCR image build/smoke/publish script (`scripts/registry.sh`), dev/build tooling, and script/workflow tests. |
 | `CONTRIBUTING.md` & `SECURITY.md` | Contribution guidelines (including test writing rules and contributor license terms) and private security disclosure policy. |
 
 ## Engineering Conventions
@@ -32,7 +35,7 @@ This repository is public; every commit, pull request, and release artifact is v
 
 ## Common Local Commands
 
-- Platform workspace checks: `cd platform && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm test:scripts`
-- Core workspace checks: `cd ontomato && pnpm install --frozen-lockfile && pnpm test:scripts`
-- Java compilation (data-engine reactor): `cd platform && ../ontomato/mvnw -B -ntp -pl apps/data-engine -am -DskipTests package`
-- Container image builds: `make build` (from repository root) or `make -C platform <target>`
+- Workspace checks (from repository root): `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm test:scripts`
+- Skill build & parity check: `pnpm build:skills && pnpm check:skills`
+- Java compilation (data-engine reactor): `./mvnw -B -ntp -pl apps/data-engine -am -DskipTests package`
+- Container image builds: `make build` (or individual targets such as `make workbench`, `make data-engine`, `make agent-runtime`, `make gateway`, `make praxis`)

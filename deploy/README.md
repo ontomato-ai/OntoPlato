@@ -10,7 +10,7 @@
 - `docker-compose.plugins.example.yml` 与 `identity-plugins.example.yaml`：统一认证插件挂载示例
 - `.env.example`：环境变量配置模板
 - `initdb.sql`：PostgreSQL 首次初始化脚本
-- `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥与执行 `agent-runtime` 沙箱预检的脚本
+- `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥（含 DataRAG 与 Praxis 共用的 `ONTOMATO_CASE_SIGNING_KEY`）与执行 `agent-runtime` 沙箱预检的脚本
 
 ## 快速开始
 

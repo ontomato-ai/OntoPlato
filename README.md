@@ -89,21 +89,22 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 
 ## Repository Layout
 
-OntoPlato is a single monorepo containing both the Ontomato core and the OntoPlato platform distribution side by side (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
+OntoPlato is a single monorepo organized by function at the repository root (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
-- `ontomato/` — Ontomato core engine (`workbench-server`, `agent-runtime`, `data-engine-core`, `gateway`, open data adapters, SDK, and core packages)
-- `platform/` — OntoPlato platform distribution layer (`apps/` workbench & data-engine assembly, `applications/`, `packages/` identity/governance/Praxis/brand/extended adapter `m3`, and `dev/`); references the sibling core via `../ontomato`. OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `apps/` — Final application entrypoints (`workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`)
+- `packages/` — Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, and UI packages). OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `applications/` — Built-in application sources (`data-agent`)
 - `skills/` — Unified built-in Agent Skills (`skills/zh/` and `skills/en/`, 20 `ontoplato-*` skills shared across in-platform and external Agents; see [`skills/README.md`](skills/README.md))
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
+- `docker/` & `dev/` — Container build Dockerfiles and local development Compose files
 - `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
-- `Makefile` — Root build entry point forwarding image targets (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`) to `platform/`
+- `Makefile` — Root image build entry point (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`)
 
 ## Local Build & Development
 
-Clone this single repository — no separate core checkout is required:
+Clone this single repository and run commands directly from the repository root:
 
 ```bash
-cd platform
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
@@ -113,4 +114,4 @@ To build container images locally from the repository root, run `make build` (or
 
 ## License
 
-The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The core portion (`ontomato/`) was previously developed and published under the Apache License 2.0 in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato); versions published there remain available under that license.
+The entire OntoPlato repository is licensed under a modified Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and conditions. The earlier Ontomato core was previously developed and published under the Apache License 2.0 in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato); versions published there remain available under that license.

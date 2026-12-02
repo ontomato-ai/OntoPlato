@@ -41,7 +41,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 - 所有本体接口请求均经前端地址转发：`<envUrl>/api/data-query/<后端路径>`。
 - 脚本读取配置与凭据的优先级：
   1. 平台内托管回调（宿主注入 `ONTOMATO_EXECUTION_CALLBACK` 与 `ONTOMATO_ONTOLOGY_URL` 时自动优先使用）；
-  2. 外部环境变量：`ONTOMATO_URL`（或 `ONTOMATO_ONTOLOGY_URL`）与 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（`ONTOMATO_LANGUAGE` 设置 `Accept-Language`，默认 `en`，中文可用 `zh`）；
+  2. 外部环境变量：`ONTOMATO_URL`（或 `ONTOMATO_ONTOLOGY_URL`）与 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（`ONTOMATO_LANGUAGE` 可覆盖 `Accept-Language`，缺省跟随技能语言目录，无法识别时回退 `en`）；
   3. 当前工作目录或本技能目录下的 `application.yml`（可配置 `envUrl`、`ontologyUrl`、`apiKey`、`tk`，或配置 `user`/`password`/`domainId` 由脚本自动通过 SSO 公钥加密登录获取令牌；`user` 为空且无令牌时按匿名/免登录调用）。
 - 本技能既可在平台托管会话中使用，也可在平台外独立运行。涉及业务库数据写入（`db-sql`、`db-import`）时，需在 `application.yml` 配置 `databaseType` 和 `databaseCommand`。
 

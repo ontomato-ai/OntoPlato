@@ -1,8 +1,8 @@
 name: Checks
 
-# Two groups run side by side: the platform (platform/, with the core it builds on)
-# and the Ontomato core on its own (ontomato/, the checks it carried as a separate
-# repository). The image workflow calls this workflow before publishing.
+# Unified repository checks: Node lint/typecheck/unit/script tests and app Java tests,
+# plus Postgres-backed integration and Java contract tests. The image workflow calls
+# this workflow before publishing.
 on:
   pull_request:
     branches: ["develop", "main"]
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       arangodb:
-        description: Run the core ArangoDB adapter contract against a real database
+        description: Run the ArangoDB adapter contract against a real database
         type: boolean
         default: false
 
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  platform:
+  checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -30,14 +30,14 @@ jobs:
           # The baseline ratchets compare against first-parent history.
           fetch-depth: 0
 
-      # Node tests, typecheck, script tests and the Java tests, each inside the
-      # base image the product builds use.
+      # Node lint, typecheck, unit tests, script tests, and app Java tests, each inside
+      # the base image the product builds use.
       - name: Test
-        run: bash platform/scripts/ci-test.sh
+        run: bash scripts/ci-test.sh
 
       - name: Stop test containers
         if: always()
-        run: bash platform/scripts/ci-test.sh cleanup
+        run: bash scripts/ci-test.sh cleanup
 
       - name: Check the workflow guard
         run: node --test scripts/workflow-guard.node-test.mjs
@@ -62,59 +62,15 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.autoupdate.yml config --quiet
           rm .env
 
-  core:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ontomato
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-
-      - name: Install pnpm
-        run: npm install --global pnpm@9.15.9
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: |
-          pnpm lint:workbench
-          pnpm lint:runtime
-          pnpm lint:scripts
-
-      - name: Typecheck
-        run: |
-          pnpm typecheck:runtime
-          pnpm typecheck:workbench
-          pnpm --filter @ontomato/workbench typecheck:web
-          pnpm --filter @ontomato/foundation-ui --filter @ontomato/workbench-ui --filter @ontomato/ontology-manager --filter @ontomato/platform-admin --filter @ontomato/agent-shell-ui --filter @ontomato/service-logging --filter @ontomato/apps-sdk --filter @ontomato/platform-web --filter @ontomato/platform-shell --filter @ontomato/platform-schedules --filter @ontomato/design-tokens --filter @ontomato/markdown typecheck
-
-      - name: Test
-        run: |
-          pnpm test:runtime
-          pnpm test:workbench
-          pnpm --filter @ontomato/workbench test:web
-          pnpm --filter @ontomato/foundation-ui --filter @ontomato/workbench-ui --filter @ontomato/ontology-manager --filter @ontomato/platform-admin --filter @ontomato/agent-shell-ui --filter @ontomato/service-logging --filter @ontomato/design-tokens --filter @ontomato/markdown --filter @ontomato/platform-schedules --filter @ontomato/platform-shell --filter @ontomato/platform-web test
-          pnpm --filter @ontomato/platform-web test
-          pnpm test:scripts
-
-      # The offline export tools are not part of this repository; the deployment runtime
-      # checks for prepare-env.py and the Compose boundaries stay.
+      # Deployment runtime checks for prepare-env.py and Compose boundaries.
       - name: Check the deployment runtime
         run: python3 -B scripts/deploy-runtime_test.py
 
-  # The workbench integration tests and Java contract and permission-boundary
+  # The workbench/runtime integration tests and Java contract and permission-boundary
   # tests share this job's PostgreSQL service. The Java adapter contract suites
   # (Testcontainers), process suites and full reactor stay on demand with `./mvnw test`.
-  core-java:
+  integration:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ontomato
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -140,7 +96,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-          cache-dependency-path: ontomato/**/pom.xml
+          cache-dependency-path: "**/pom.xml"
 
       - uses: actions/setup-python@v5
         with:
@@ -175,9 +131,6 @@ jobs:
       - name: Test workbench server integration
         run: pnpm --filter @ontomato/workbench-server test:integration
 
-      - name: Test workbench web integration
-        run: pnpm --filter @ontomato/workbench test:web:integration
-
       - name: Install Python HTTP helper dependency
         run: python3 -m pip install requests==2.32.5
 
@@ -191,19 +144,9 @@ jobs:
 
           pnpm --filter @ontomato/workbench-server exec vitest run src/services/assistant/__tests__/ontology-wire.integration.test.ts src/services/admin/__tests__/audit-log-wire.integration.test.ts
 
-      # Match docker/workbench/Dockerfile and the public branch image build facts.
-      - name: Build the apps SDK
-        working-directory: ontomato/apps/workbench
-        env:
-          APPS_SDK_BUILD: '{"release":false,"product":"ontomato"}'
-        run: pnpm build:sdk
-
-  core-arangodb:
+  arangodb:
     if: inputs.arangodb
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ontomato
     services:
       arangodb:
         image: arangodb:3.12.4
@@ -212,9 +155,7 @@ jobs:
         ports: ["18529:8529"]
         options: >-
           --health-cmd "arangosh --server.password ontomato --javascript.execute-string 'db._version()'"
-          --health-interval 3s
-          --health-timeout 5s
-          --health-retries 20
+          --health-interval 3s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
 
@@ -223,7 +164,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-          cache-dependency-path: ontomato/**/pom.xml
+          cache-dependency-path: "**/pom.xml"
 
       - name: Run the ArangoDB adapter contract
         env:

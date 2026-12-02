@@ -4,9 +4,9 @@ Read this page to understand the monorepo source layout, build locally from sour
 
 ## Repository source layout
 
-OntoPlato keeps the core foundation ([`ontomato/`](../../../ontomato/)), the platform distribution layer ([`platform/`](../../../platform/)), and all 20 bilingual built-in Agent Skills ([`skills/`](../../../skills/README.md)) side by side inside a single repository. Cloning this repository alone is sufficient: `platform/` references the core tree directly through `../ontomato`, with no separate core checkout or pin file required.
+OntoPlato is organized by function at the repository root: final applications ([`apps/`](../../../apps/)), shared TypeScript/Vue/Java packages ([`packages/`](../../../packages/)), built-in application sources ([`applications/`](../../../applications/)), all 20 bilingual built-in Agent Skills ([`skills/`](../../../skills/README.md)), and public Docker Compose orchestration ([`deploy/`](../../../deploy/)). Cloning this single repository provides the complete pnpm workspace and Maven reactor with no separate checkout or pin file required.
 
-For the core foundation's directory structure and local development tools, see [`ontomato/docs/development.md`](../../../ontomato/docs/development.md).
+For local development tooling and full-stack setup, see [Local development](development.md).
 
 If you do not need to compile the source yourself and only want to pull pre-built images to start the services, see [Install](install.md) instead.
 

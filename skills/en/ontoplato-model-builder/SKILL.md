@@ -41,7 +41,7 @@ Boundaries with other skills (do not duplicate their procedures here):
 - All ontology API requests route through the frontend base URL: `<envUrl>/api/data-query/<backend path>`.
 - Connection and credential resolution priority:
   1. In-platform execution callback (automatically preferred when the host injects `ONTOMATO_EXECUTION_CALLBACK` and `ONTOMATO_ONTOLOGY_URL`);
-  2. External environment variables: `ONTOMATO_URL` (or `ONTOMATO_ONTOLOGY_URL`) plus `ONTOMATO_API_KEY` or `ONTOMATO_TK` (`ONTOMATO_LANGUAGE` sets `Accept-Language`, defaulting to `en`; use `zh` for Chinese);
+  2. External environment variables: `ONTOMATO_URL` (or `ONTOMATO_ONTOLOGY_URL`) plus `ONTOMATO_API_KEY` or `ONTOMATO_TK` (`ONTOMATO_LANGUAGE` overrides `Accept-Language`, which otherwise follows the skill's language directory and falls back to `en`);
   3. `application.yml` in the current working directory or this skill directory (supports `envUrl`, `ontologyUrl`, `apiKey`, `tk`, or `user`/`password`/`domainId` for automatic RSA SSO login; if `user` and tokens are omitted, calls run without authentication).
 - This skill works both inside platform-hosted runs and standalone outside the platform. Direct business database writes (`db-sql`, `db-import`) require `databaseType` and `databaseCommand` in `application.yml`.
 

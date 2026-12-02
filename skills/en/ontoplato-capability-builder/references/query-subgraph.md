@@ -11,14 +11,24 @@ Initial class scope remains `classNames`.
 ## Rendering and identity
 
 - `queries` identifies DSL query occurrences when the graph is derived from DSL.
-  For a Python [Function](function-package.md), Java converts accepted output
-  column sources and transformations into fields, operations and output nodes.
+  For a Python [Function](function-package.md), Java merges each executed (or
+  statically parsed) DSL query's classes, fields, ontology `relation` edges and
+  `filters` into the graph without copying internal DSL operations or outputs,
+  attaches validated cross-query `join` edges, and converts accepted output column
+  sources and transformations into operations and final output nodes.
 - `nodes` contains class occurrences (query, class and variable), extracted fields,
   operations and final output columns. Repeated classes/self joins have different
   IDs. Node/edge/filter/query IDs are unique within the graph, not ontology IDs.
 - `contains` edges attach each field to exactly one class occurrence.
-- `relation` edges carry ontology relationship name/type, label, direction and hop
-  bounds. Null maximum means unbounded; direction is relative to source/target.
+- `relation` edges carry ontology relationship name/type, label (relationship
+  description from domain metadata, falling back to internal `name`), direction
+  and hop bounds. Null maximum means unbounded; direction is relative to
+  source/target. Both endpoints must be `class` nodes in the same `queryId`.
+- `join` edges connect two `class` nodes (typically across different queries)
+  associated in Python code rather than via an ontology relationship. Each `join`
+  edge carries canonical `sourceAttr` and `targetAttr` plus a display `label`
+  derived from schema attribute labels (`<sourceAttr label> = <targetAttr label>`).
+  `join` edges are display-only and never alter column permission masking.
 - `dependency` edges connect fields/operations to operations/outputs. `value` is
   a value dependency; `group`, `filter`, `join` identify other contributions.
   Grouping and aggregation are explicit operation nodes, not inferred by the UI.

@@ -28,3 +28,4 @@ When modeling and connecting data, align these five things:
 
 - **Fields or relationships not found**: check the model definitions and field mappings in the Ontology manager first, then use [Identity and access](identity-and-access.md) to check whether the current account has read access to the corresponding classes and fields.
 - **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use this repository's [`ontoplato-adapter-builder` skill](../../../skills/en/ontoplato-adapter-builder/SKILL.md) to develop a standalone data adapter plugin.
+- **Customize how individual ontology objects render**: see [Configurable Object Views](object-views.md).

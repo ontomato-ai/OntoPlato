@@ -301,6 +301,15 @@
         "target": "budget-year"
       },
       {
+        "id": "edge-join-1",
+        "kind": "join",
+        "source": "payroll",
+        "target": "budgets",
+        "sourceAttr": "department",
+        "targetAttr": "department",
+        "label": "Department = Department"
+      },
+      {
         "id": "edge-6",
         "kind": "dependency",
         "source": "payroll-salary",

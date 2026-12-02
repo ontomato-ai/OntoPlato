@@ -22,8 +22,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 
 OntoPlato 单仓内置开源通用适配器与 M3，全部与外部插件共用同一套标准 Java SPI 发现机制：
 
-- **公开仓内置核心适配器**（`ontomato/packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb`。
-- **公开仓内置扩展适配器**（`platform/packages/data-adapters/`）：`m3`。
+- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
 - **独立外部插件**（如私有插件仓 `ontoplato-plugins` 中的达梦 DM、DB2、Oracle 或客户自定义数据源）：在产品仓之外独立维护与构建，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 ### 独立插件工程与 Manifest 契约
@@ -193,21 +192,21 @@ public class FooAdapterProvider implements DataAdapterProvider {
 
 ### OntoPlato 单仓编译与测试命令
 
-在单仓中使用 `ontomato/mvnw`，**切勿对 `-am` 运行未过滤的 `test`**（否则会触发上游数据库/模型集成测试）：
+在单仓根目录使用 `./mvnw`，**切勿对 `-am` 运行未过滤的 `test`**（否则会触发上游数据库/模型集成测试）：
 
 ```bash
 # 1. 安装核心契约与测试支撑到本地 Maven 仓（开发外部插件前执行一次）
-cd ontomato && ./mvnw -B -ntp -pl packages/data-engine-core,packages/data-adapter-test-support -am -DskipTests install
+./mvnw -B -ntp -pl packages/data-engine-core,packages/data-adapter-test-support -am -DskipTests install
 
-# 2. 编译平台 data-engine reactor（含内置适配器与 m3）
-cd platform && ../ontomato/mvnw -B -ntp -pl apps/data-engine -am -DskipTests package
+# 2. 编译 data-engine reactor（含内置适配器与 m3）
+./mvnw -B -ntp -pl apps/data-engine -am -DskipTests package
 
 # 3. 针对单个内置适配器运行指定测试类或方法
-cd ontomato && ./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
+./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
   -Dtest=PostgreAdapterTest -Dsurefire.failIfNoSpecifiedTests=false
 
 # 4. 针对 m3 运行指定测试
-cd platform && ../ontomato/mvnw -B -ntp -pl packages/data-adapters/m3 -am test \
+./mvnw -B -ntp -pl packages/data-adapters/m3 -am test \
   -Dtest=M3AdapterTest -Dsurefire.failIfNoSpecifiedTests=false
 
 # 5. 针对独立外部插件工程构建与测试（打包含 OntoPlato-Adapter-Api-Version 的插件 JAR）

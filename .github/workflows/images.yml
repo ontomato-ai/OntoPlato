@@ -5,7 +5,7 @@ name: Images
 # ci/** branch pushes build, smoke-test and rehearse the publish: they push the per-build
 # tags (which contain "-", so mirrors skipping "*-*" ignore them) and assemble the
 # multi-architecture <build> tag, but never move edge, latest or a version.
-# One checkout: the platform builds in platform/ on top of the core in ontomato/.
+# One checkout at repository root.
 # Steps live in scripts/registry.sh; this file only decides when and where they run.
 #
 # Checks and builds run side by side; nothing is published until both pass.
@@ -74,15 +74,15 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       # The data engine build passes ~/.m2/settings.xml as a BuildKit secret; use the
-      # public Maven Central mirror settings the Ontomato core builds with.
+      # public Maven Central mirror settings.
       - name: Prepare the Maven settings
         run: |
           mkdir -p ~/.m2
-          cp ontomato/.github/maven-settings.xml ~/.m2/settings.xml
+          cp .github/maven-settings.xml ~/.m2/settings.xml
           {
-            echo "MVNW_REPOURL=$(cat ontomato/.github/maven-wrapper-repo-url)"
+            echo "MVNW_REPOURL=$(cat .github/maven-wrapper-repo-url)"
             echo "CI_MAVEN_SETTINGS<<MAVEN_SETTINGS_EOF"
-            cat ontomato/.github/maven-settings.xml
+            cat .github/maven-settings.xml
             echo "MAVEN_SETTINGS_EOF"
           } >> "$GITHUB_ENV"
 
