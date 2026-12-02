@@ -33,17 +33,17 @@ function installed(t) {
   const runtime = join(dir, "runtime");
   const store = join(runtime, "node_modules/.pnpm");
   const hoist = join(store, "node_modules");
-  const server = join(sources, "ontomato/packages/workbench-server");
-  const ui = join(sources, "ontomato/packages/workbench-ui");
-  const keptMember = join(sources, "ontomato/packages/kept-in-store");
-  const enterprise = join(sources, "enterprise/packages/workbench-server-enterprise");
+  const server = join(sources, "packages/workbench-server");
+  const ui = join(sources, "packages/workbench-ui");
+  const keptMember = join(sources, "packages/kept-in-store");
+  const enterprise = join(sources, "packages/workbench-server-enterprise");
   const express = join(store, `${EXPRESS}/node_modules/express`);
   const sdk = join(store, `${SDK}/node_modules/@modelcontextprotocol/sdk`);
-  manifest(sources, "ontomato/packages/workbench-server", "@ontomato/workbench-server");
-  manifest(sources, "ontomato/packages/workbench-ui", "@ontomato/workbench-ui");
-  manifest(sources, "ontomato/packages/kept-in-store", "@ontomato/kept-in-store");
-  manifest(sources, "ontomato/packages/not-hoisted", "@ontomato/not-hoisted");
-  manifest(sources, "enterprise/packages/workbench-server-enterprise", "@enterprise/workbench-server-enterprise");
+  manifest(sources, "packages/workbench-server", "@ontomato/workbench-server");
+  manifest(sources, "packages/workbench-ui", "@ontomato/workbench-ui");
+  manifest(sources, "packages/kept-in-store", "@ontomato/kept-in-store");
+  manifest(sources, "packages/not-hoisted", "@ontomato/not-hoisted");
+  manifest(sources, "packages/workbench-server-enterprise", "@enterprise/workbench-server-enterprise");
   manifest(store, `${EXPRESS}/node_modules/express`, "express");
   manifest(store, `${SDK}/node_modules/@modelcontextprotocol/sdk`, "@modelcontextprotocol/sdk");
   writeFileSync(join(store, "lock.yaml"), "lockfileVersion: '9.0'\n");
@@ -79,7 +79,7 @@ function installed(t) {
       { name: "@ontomato/workbench-ui", absolute: ui },
       { name: "@ontomato/kept-in-store", absolute: keptMember },
       { name: "@enterprise/workbench-server-enterprise", absolute: enterprise },
-      { name: "@ontomato/not-hoisted", absolute: join(sources, "ontomato/packages/not-hoisted") },
+      { name: "@ontomato/not-hoisted", absolute: join(sources, "packages/not-hoisted") },
     ],
   };
 }
@@ -129,7 +129,7 @@ test("removes pnpm's own workspace links and locks, keeping third-party links an
   assert.equal(lstatSync(join(fixture.hoist, "@modelcontextprotocol/sdk")).isSymbolicLink(), true);
   assert.equal(existsSync(join(fixture.hoist, ".bin/tsx")), true);
   assert.equal(
-    readFileSync(join(fixture.sources, "ontomato/packages/workbench-server/package.json"), "utf8").length > 0,
+    readFileSync(join(fixture.sources, "packages/workbench-server/package.json"), "utf8").length > 0,
     true,
   );
 });
@@ -150,20 +150,20 @@ test("rejects a runtime link that leaves the runtime", (t) => {
 
 test("keeps a same-named link to another source directory and lets the link check reject it", (t) => {
   const fixture = installed(t);
-  manifest(fixture.sources, "ontomato/packages/impostor", "@ontomato/impostor");
+  manifest(fixture.sources, "packages/impostor", "@ontomato/impostor");
   const link = join(fixture.hoist, "@ontomato/workbench-server");
   rmSync(link);
-  symlinkSync(join(fixture.sources, "ontomato/packages/impostor"), link);
+  symlinkSync(join(fixture.sources, "packages/impostor"), link);
   assert.throws(() => finalize(fixture), /runtime link leaves the runtime/);
   assert.equal(lstatSync(link).isSymbolicLink(), true);
 });
 
 test("rejects a source link nested inside an installed store package", (t) => {
   const fixture = installed(t);
-  manifest(fixture.sources, "ontomato/packages/core", "@ontomato/core");
+  manifest(fixture.sources, "packages/core", "@ontomato/core");
   const nested = join(fixture.store, `${EXPRESS}/node_modules/express/node_modules`);
   mkdirSync(nested, { recursive: true });
-  symlinkSync(join(fixture.sources, "ontomato/packages/core"), join(nested, "core"));
+  symlinkSync(join(fixture.sources, "packages/core"), join(nested, "core"));
   assert.throws(() => finalize(fixture), /runtime link leaves the runtime/);
 });
 

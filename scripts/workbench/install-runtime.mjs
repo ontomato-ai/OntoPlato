@@ -129,7 +129,7 @@ function projects(root, args) {
 
 function main() {
   const record = JSON.parse(readFileSync("/inputs.json", "utf8"));
-  const root = join(SOURCES, record.workspaceId);
+  const root = SOURCES;
   const selection = ["--filter-prod", `${record.application}...`];
   mkdirSync(join(RUNTIME, "node_modules"), { recursive: true });
   process.chdir(root);
@@ -191,7 +191,7 @@ function main() {
   finalizeRuntime({ runtimeRoot: RUNTIME, members, index });
   writeFileSync(NPM_LICENSES, JSON.stringify(installedLicenseReport(licenseReport, RUNTIME, index), null, 2) + "\n");
   console.log(
-    `INSTALLED ${record.workspaceId} members=${members.length} selected=${selected.length} packages=${Object.keys(graph.packages).length}`,
+    `INSTALLED ${record.application} members=${members.length} selected=${selected.length} packages=${Object.keys(graph.packages).length}`,
   );
 }
 

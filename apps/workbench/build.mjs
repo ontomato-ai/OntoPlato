@@ -7,12 +7,8 @@ const repoRoot = resolve(appRoot, "../..");
 
 export const app = {
   repoRoot,
-  publicRoot: repoRoot,
   component: "data-agent",
-  workspaceId: "ontoplato",
   appImporter: "apps/workbench",
-  buildSourceId: "ontoplato",
-  sources: [{ id: "ontoplato", root: repoRoot }],
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url))

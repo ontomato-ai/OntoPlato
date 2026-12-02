@@ -1,10 +1,8 @@
 // Host builder for the workbench final image.
-// The app entry owns only its product name, sources and workspace selection.
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  buildInfoSources,
   buildStamp,
   docker,
   imageBuildArgs,
@@ -13,7 +11,7 @@ import {
   inspectImage,
   parseOptions,
   readRevision,
-  sampleSources,
+  sourceIdentity,
   stagingDirectory,
 } from "../build-support.mjs";
 import { collectMetadataContext, copyWorkspaceWithInstallMetadata } from "../pnpm-workspace-context.mjs";
@@ -38,24 +36,21 @@ function baseBuild(arch) {
   return ["buildx", "build", "--provenance=false", "--platform", `linux/${arch}`];
 }
 
-function copyLicenses(app, context) {
+function copyLicenses(repoRoot, context) {
   for (const name of ["LICENSE", "NOTICE"]) {
-    const local = join(app.publicRoot, name);
-    cpSync(existsSync(local) ? local : join(app.publicRoot, "..", name), join(context, name));
+    cpSync(join(repoRoot, name), join(context, name));
   }
 }
 
-function resolveSkillsRoot(app) {
-  const local = join(app.publicRoot, "skills");
-  if (existsSync(local)) return local;
-  const monorepo = join(app.publicRoot, "..", "skills");
-  if (existsSync(monorepo)) return monorepo;
-  throw new Error(`Skills directory not found at ${local} or ${monorepo}`);
+function resolveSkillsRoot(repoRoot) {
+  const skills = join(repoRoot, "skills");
+  if (existsSync(skills)) return skills;
+  throw new Error(`Skills directory not found at ${skills}`);
 }
 
-async function copyTools(app, context) {
+async function copyTools(repoRoot, context) {
   for (const rel of TOOLS) cpSync(join(SCRIPTS, rel), join(context, "tools", rel));
-  cpSync(join(app.publicRoot, "docker/workbench/launch.sh"), join(context, "launch.sh"));
+  cpSync(join(repoRoot, "docker/workbench/launch.sh"), join(context, "launch.sh"));
   // Module guards verify staged tools load without running main.
   await import(pathToFileURL(join(context, "tools/workbench/install-runtime.mjs")).href);
   await import(pathToFileURL(join(context, "tools/workbench/stage-app.mjs")).href);
@@ -88,46 +83,43 @@ export async function buildWorkbenchImage(app, args) {
   }
   const parsed = parseOptions(args, FLAGS);
   const arch = parsed["--arch"];
-  const version = readRevision(readFileSync(join(app.publicRoot, "pom.xml"), "utf8"));
-  const entries = sampleSources(app);
-  const stamp = buildStamp(version, app.repoRoot, entries);
+  const version = readRevision(readFileSync(join(app.repoRoot, "pom.xml"), "utf8"));
+  const source = sourceIdentity(app.repoRoot);
+  const stamp = buildStamp(version, source);
   const tag = `${app.component}:${stamp}-${arch}`;
   const alias = `${app.component}:deploy-${arch}`;
 
   const context = stagingDirectory(app.repoRoot, "workbench", arch, "image");
   const record = collectMetadataContext({
-    sources: app.sources,
-    workspaceId: app.workspaceId,
+    root: app.repoRoot,
     appImporter: app.appImporter,
     destination: context,
   });
   writeFileSync(join(context, "build-info.json"), `${JSON.stringify({
     version: stamp,
-    sources: buildInfoSources(entries, { monorepoId: app.buildSourceId }),
+    sources: [{ id: "ontoplato", revision: source.revision }],
   })}\n`);
-  copyWorkspaceWithInstallMetadata(app, context, record);
+  copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
   cpSync(
-    resolveSkillsRoot(app),
-    join(context, "workspace", app.workspaceId, "skills"),
+    resolveSkillsRoot(app.repoRoot),
+    join(context, "workspace", "skills"),
     { recursive: true },
   );
-  await copyTools(app, context);
-  writeFileSync(join(context, "tools/workbench/java-applications.json"), JSON.stringify(javaBuiltinApplications(app.sources)));
-  copyLicenses(app, context);
+  await copyTools(app.repoRoot, context);
+  writeFileSync(join(context, "tools/workbench/java-applications.json"), JSON.stringify(javaBuiltinApplications(app.repoRoot)));
+  copyLicenses(app.repoRoot, context);
   writeFileSync(
     join(context, "runtime-requirements.txt"),
-    readFileSync(join(app.publicRoot, "docker/workbench/requirements.txt")),
+    readFileSync(join(app.repoRoot, "docker/workbench/requirements.txt")),
   );
 
-  const dockerfile = join(app.publicRoot, "docker/workbench/Dockerfile");
+  const dockerfile = join(app.repoRoot, "docker/workbench/Dockerfile");
   console.log(`[build] workbench ${tag}`);
   docker([
     ...baseBuild(arch),
     ...imageCacheArgs(),
     ...imageBuildArgs(),
     "--load",
-    "--build-arg",
-    `WORKSPACE=${record.workspaceId}`,
     "--build-arg",
     `APPLICATION=${record.application}`,
     "--build-arg",
@@ -136,7 +128,7 @@ export async function buildWorkbenchImage(app, args) {
     "--build-arg",
     `APPS_SDK_BUILD=${JSON.stringify({
       release: isFormalSdkRelease(process.env),
-      product: app.workspaceId,
+      product: "ontoplato",
     })}`,
     ...imageLabels(app.component, version, stamp),
     "-t",
