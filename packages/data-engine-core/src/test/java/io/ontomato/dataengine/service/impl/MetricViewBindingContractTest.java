@@ -45,6 +45,10 @@ class MetricViewBindingContractTest {
   final Map<String, Function> functions = new LinkedHashMap<>();
   final MetricViewDao dao = mock(MetricViewDao.class);
   final FunctionDao functionDao = mock(FunctionDao.class);
+  final ActionDao actionDao = mock(ActionDao.class);
+  final io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences scheduledTasks =
+      mock(io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences.class);
+  final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
   final ABCProgramService execution = mock(ABCProgramService.class);
   final FunctionCodeExplanationService explainer = mock(FunctionCodeExplanationService.class);
   final User user = new QueryAccessService.GrantUser("reader", "domain-a");
@@ -54,13 +58,14 @@ class MetricViewBindingContractTest {
 
   @BeforeEach
   void setup() throws Exception {
-    var transactions = mock(PlatformTransactionManager.class);
     when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
     ReflectionTestUtils.setField(service, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "user-1"));
     ReflectionTestUtils.setField(service, "firstPublication", mock(io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.class));
     ReflectionTestUtils.setField(service, "transactionManager", transactions);
     ReflectionTestUtils.setField(service, "metricViewDao", dao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
+    ReflectionTestUtils.setField(service, "actionDao", actionDao);
+    ReflectionTestUtils.setField(service, "scheduledTasks", scheduledTasks);
     var admin = mock(AdminService.class);
     when(admin.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(
         JSONObject.of("className", "/Employee", "attrs", List.of(JSONObject.of("name", "salary"))))));
@@ -121,6 +126,14 @@ class MetricViewBindingContractTest {
       if (m != null && m.getDomainId().equals(call.getArgument(1))) metrics.remove(m.getId());
       return null;
     }).when(dao).delete(anyString(), anyString());
+    when(dao.referencesFunction(anyString())).thenAnswer(call -> {
+      String functionId = call.getArgument(0);
+      return metrics.values().stream().anyMatch(m -> m.getFunction() != null && functionId.equals(m.getFunction().getId()));
+    });
+    doAnswer(call -> {
+      functions.remove(call.getArgument(0));
+      return null;
+    }).when(functionDao).delete(anyString());
     when(execution.execute(anyString(), any(), anyString(), any(), isNull(), anyString(), anyInt(), anyString(), any(ABCProgramService.ExecutionContext.class)))
         .thenAnswer(call -> {
           Function f = call.getArgument(1);
@@ -564,5 +577,85 @@ class MetricViewBindingContractTest {
     assertEquals(detail, saveExplained(definition).getWorkflowSource());
     definition.setWorkflowSource(new MetricView.WorkflowSource("flow", 1, MetricView.WorkflowSource.Purpose.pending));
     assertRefusal("METRIC_VIEW_WORKFLOW_SOURCE", () -> saveExplained(definition));
+  }
+
+  @Test
+  void deleteRemovesUnreferencedBackingFunctionInSameTransaction() {
+    MetricView saved = saveExplained(metric("domain-a"));
+    String functionId = saved.getFunction().getId();
+    assertTrue(functions.containsKey(functionId));
+
+    clearInvocations(transactions, dao, functionDao);
+    service.delete(saved.getId(), "domain-a", "en");
+
+    assertFalse(metrics.containsKey(saved.getId()));
+    assertFalse(functions.containsKey(functionId));
+    var order = inOrder(transactions, dao, functionDao);
+    order.verify(transactions).getTransaction(any());
+    order.verify(dao).lock(saved.getId(), "domain-a");
+    order.verify(functionDao).lock(functionId);
+    order.verify(dao).delete(saved.getId(), "domain-a");
+    order.verify(functionDao).delete(functionId);
+    order.verify(transactions).commit(any());
+  }
+
+  @Test
+  void deletePreservesBackingFunctionWhenReferencedByAnotherMetricViewActionOrTrigger() {
+    MetricView first = saveExplained(metric("domain-a"));
+    String sharedFunctionId = first.getFunction().getId();
+    MetricView second = metric("domain-a");
+    second.setName("Revenue Copy");
+    second.getFunction().setId(sharedFunctionId);
+    MetricView savedSecond = saveExplained(second);
+
+    service.delete(first.getId(), "domain-a", "en");
+    assertFalse(metrics.containsKey(first.getId()));
+    assertTrue(metrics.containsKey(savedSecond.getId()));
+    assertTrue(functions.containsKey(sharedFunctionId));
+
+    when(actionDao.referencesFunction(sharedFunctionId)).thenReturn(true);
+    service.delete(savedSecond.getId(), "domain-a", "en");
+    assertFalse(metrics.containsKey(savedSecond.getId()));
+    assertTrue(functions.containsKey(sharedFunctionId));
+
+    when(actionDao.referencesFunction(sharedFunctionId)).thenReturn(false);
+    when(scheduledTasks.references(sharedFunctionId)).thenReturn(true);
+    MetricView third = metric("domain-a");
+    third.setName("Revenue Third");
+    third.getFunction().setId(sharedFunctionId);
+    MetricView savedThird = saveExplained(third);
+    service.delete(savedThird.getId(), "domain-a", "en");
+    assertFalse(metrics.containsKey(savedThird.getId()));
+    assertTrue(functions.containsKey(sharedFunctionId));
+
+    when(scheduledTasks.references(sharedFunctionId)).thenReturn(false);
+    MetricView fourth = metric("domain-a");
+    fourth.setName("Revenue Fourth");
+    fourth.getFunction().setId(sharedFunctionId);
+    MetricView savedFourth = saveExplained(fourth);
+    service.delete(savedFourth.getId(), "domain-a", "en");
+    assertFalse(metrics.containsKey(savedFourth.getId()));
+    assertFalse(functions.containsKey(sharedFunctionId));
+  }
+
+  @Test
+  void deletePreservesSystemBackingFunctionAndExpiredCleanupRemovesUnreferencedFunction() {
+    MetricView withSystemFn = saveExplained(metric("domain-a"));
+    String systemFunctionId = withSystemFn.getFunction().getId();
+    functions.get(systemFunctionId).setOrigin(Function.ORIGIN_SYSTEM);
+
+    service.delete(withSystemFn.getId(), "domain-a", "en");
+    assertFalse(metrics.containsKey(withSystemFn.getId()));
+    assertTrue(functions.containsKey(systemFunctionId));
+
+    MetricView draft = metric("domain-a");
+    draft.setStatus(MetricView.STATUS_PENDING_REVIEW);
+    MetricView savedDraft = saveExplained(draft);
+    metrics.get(savedDraft.getId()).setModifyTimestamp(1_000L);
+    String draftFunctionId = savedDraft.getFunction().getId();
+
+    service.deleteExpiredUnpublishedMetric(savedDraft.getId(), "domain-a", 100_000L, 10_000L);
+    assertFalse(metrics.containsKey(savedDraft.getId()));
+    assertFalse(functions.containsKey(draftFunctionId));
   }
 }
