@@ -487,6 +487,22 @@ public class QueryGrantService {
     }
   }
 
+  /**
+   * Enforces write-class scope and records the host-owned refusal message on the active runtime
+   * grant so {@code PythonExecuteServiceImpl} surfaces it through {@code ErrorText.pythonError}
+   * instead of collapsing the Python failure into a bare {@code RuntimeError} frame.
+   */
+  public void enforceWriteClasses(JSONObject claims, String lang, LangService langService, String... names) {
+    try {
+      requireWriteClasses(claims, lang, langService, names);
+    } catch (ResponseStatusException denied) {
+      if (claims != null && denied.getReason() != null && !denied.getReason().isBlank()) {
+        recordQueryError(claims, denied.getReason());
+      }
+      throw denied;
+    }
+  }
+
   private static String writeClassUnlistedMessage(String classes, String lang, LangService langService) {
     if (langService != null) {
       String template = langService.get(lang == null || lang.isBlank() ? "en" : lang, "Action.writeClassNotInExplanation");

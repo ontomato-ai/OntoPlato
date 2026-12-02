@@ -81,6 +81,7 @@ class ActionWriteScopeFreezeTest {
     WriteFunctionOperationService writeService = mock(WriteFunctionOperationService.class);
     WriteFunctionOperationController writeController = new WriteFunctionOperationController();
     ReflectionTestUtils.setField(writeController, "writeFunctionOperationService", writeService);
+    ReflectionTestUtils.setField(writeController, "queryGrantService", grants);
 
     // Code explanation ONLY lists Order (omits Task), while parameter AND returnDef list Task.
     Function fn = explainedWriteFunction(List.of("Order"));
@@ -116,6 +117,29 @@ class ActionWriteScopeFreezeTest {
         liveDenied.getString("message"));
     assertEquals(liveDenied.getString("message"), trialDenied.getString("message"));
     verify(writeService, never()).insert(eq("Task"), any(), any(), eq(DOMAIN));
+
+    // Host-owned write-scope refusals must be persisted on query_runtime_grants.query_error for BOTH
+    // live and trial so PythonExecuteServiceImpl + ErrorText.pythonError surfaces the guidance instead
+    // of collapsing the failure into a bare "RuntimeError at query_runtime.py line 29".
+    verify(jdbc).update(
+        contains("UPDATE query_runtime_grants SET query_error=?"),
+        eq(liveDenied.getString("message")),
+        anyString(),
+        eq(liveRun.toString()),
+        eq(DOMAIN),
+        anyLong());
+    verify(jdbc).update(
+        contains("UPDATE query_runtime_grants SET query_error=?"),
+        eq(trialDenied.getString("message")),
+        anyString(),
+        eq(trialRun.toString()),
+        eq(DOMAIN),
+        anyLong());
+    String surfaced = io.ontomato.dataengine.util.ErrorText.pythonError(
+        "Traceback (most recent call last):\n  File \"/job/query_runtime.py\", line 29, in _call\nRuntimeError: secret\n",
+        trialDenied.getString("message"),
+        List.of("main.py", "query_runtime.py"));
+    assertTrue(surfaced.contains("Code explanation did not list this write") && surfaced.contains("Task"), surfaced);
   }
 
   @Test
