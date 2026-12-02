@@ -24,12 +24,12 @@ import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import policiesPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.json";
-import policiesPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.html?raw";
-import policiesPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.mjs?raw";
-import policyDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.json";
-import policyDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.html?raw";
-import policyDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.mjs?raw";
+import policiesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.json";
+import policiesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.html?raw";
+import policiesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.mjs?raw";
+import policyDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.json";
+import policyDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.html?raw";
+import policyDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.mjs?raw";
 
 /*
  * 治理层「权限策略」双入口内置面板组件级回归测试：

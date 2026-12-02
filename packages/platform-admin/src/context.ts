@@ -1,7 +1,7 @@
 import { inject, type ComputedRef, type InjectionKey, type Ref } from "vue";
+import type { PlatformAuth } from "@ontomato/platform-auth";
 import type { PlatformAccess, PlatformLink, PlatformNavigation } from "./navigation";
 import type { PlatformApi } from "./api";
-import type { BusinessConfigProps } from "./config/business-config";
 
 export type PlatformTheme = "light" | "dark";
 
@@ -20,12 +20,9 @@ export interface PlatformPageHost<Api extends PlatformApi = PlatformApi> {
   access: PlatformAccess;
   api: Api;
   preferences: PlatformPreferences;
-  /**
-   * Navigation as displayed: the same pages and permissions the router guards, with group and page titles the host may
-   * resolve (the enterprise edition takes them from the registered application catalog).
-   */
+  /** Navigation as displayed: the same pages and permissions the router guards. */
   navigation: ComputedRef<PlatformNavigation>;
-  /** Signed-in account display name and sign-out; null in editions without sign-in. */
+  /** Signed-in account display name and sign-out. */
   account: { readonly userName: string; signOut(): void } | null;
   /** Links to the other applications at the top of the sidebar, in display order. */
   links: readonly PlatformLink[];
@@ -34,8 +31,6 @@ export interface PlatformPageHost<Api extends PlatformApi = PlatformApi> {
    * The host decides, because it owns permissions; a shell only renders the answer.
    */
   blocked?: ComputedRef<{ reason: "no-pages"; messageKey: string } | null>;
-  /** This edition's values for the system configuration page (backend languages, data adapter card layout). */
-  systemConfig: BusinessConfigProps;
   /** Punctuation between a message and its detail (`：` for Chinese-style text, `:` otherwise). */
   separators: { detail: string };
 }
@@ -43,7 +38,7 @@ export interface PlatformPageHost<Api extends PlatformApi = PlatformApi> {
 export const platformHostKey: InjectionKey<PlatformPageHost> = Symbol("platform-page-host");
 
 /** Provide map for mounting a platform page outside the platform app (component tests). */
-export function providePlatformHost(host: PlatformPageHost<any>) {
+export function providePlatformHost(host: PlatformPageHost) {
   return { [platformHostKey as symbol]: host };
 }
 
@@ -53,3 +48,24 @@ export function usePlatformHost<Api extends PlatformApi = PlatformApi>(): Platfo
   return host as PlatformPageHost<Api>;
 }
 
+/** Authentication instance of the platform administration pages. */
+export interface PlatformAdminContext {
+  auth: PlatformAuth;
+}
+
+export const platformAdminContextKey: InjectionKey<PlatformAdminContext> = Symbol("platform-admin");
+
+/** Provide map for mounting a platform administration page outside the platform app (component tests). */
+export function providePlatformAdminContext(context: PlatformAdminContext) {
+  return { [platformAdminContextKey as symbol]: context };
+}
+
+export function usePlatformAdminContext(): PlatformAdminContext {
+  const context = inject(platformAdminContextKey);
+  if (!context) throw new Error("Platform administration pages must be mounted inside the platform app");
+  return context;
+}
+
+export function usePlatformAdminApi(): PlatformApi {
+  return usePlatformHost<PlatformApi>().api;
+}

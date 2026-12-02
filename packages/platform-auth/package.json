@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@ontomato/contracts": "workspace:*",
-    "@ontomato/platform-admin": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
     "jsencrypt": "3.5.4"
   },

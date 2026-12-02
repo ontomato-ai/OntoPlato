@@ -6,7 +6,7 @@ import "@ontomato/design-tokens/foundation.css";
 import { computed } from "vue";
 import { useTheme } from "@ontomato/workbench-ui/composables/useTheme";
 import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
-import { managerDestination } from "@ontomato/platform-admin/legacy-manager";
+import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
 import {
   createManager,
   managerNavigation,
