@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "伺服器未回應，請檢查網路連線",
     "orOtherMethods": "或使用其他方式登入",
     "password": "請輸入密碼",
+    "passwordLabel": "密碼",
     "serverError": "伺服器內部錯誤",
     "serverResponseError": "伺服器回應異常，請稍後重試",
     "serverUnavailable": "伺服器暫不可用，請稍後重試",
-    "subtitle": "智慧資料分析平台",
+    "subtitle": "OntoPlato · 企業級本體智慧平台",
     "unknownError": "未知錯誤",
     "username": "請輸入使用者名稱",
+    "usernameLabel": "使用者名稱",
     "willEnter": "將進入：{name}"
   },
   "superAdmin": {

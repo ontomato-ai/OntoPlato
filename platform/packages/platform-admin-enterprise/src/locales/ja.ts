@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "サーバーからの応答がありません。ネットワーク接続を確認してください",
     "orOtherMethods": "または他の方法でログイン",
     "password": "パスワードを入力",
+    "passwordLabel": "パスワード",
     "serverError": "サーバー内部エラー",
     "serverResponseError": "サーバー応答異常。後でもう一度お試しください",
     "serverUnavailable": "サーバーが利用できません。後でもう一度お試しください",
-    "subtitle": "インテリジェントデータ分析プラットフォーム",
+    "subtitle": "OntoPlato · オントロジーインテリジェンスプラットフォーム",
     "unknownError": "不明なエラー",
     "username": "ユーザー名を入力",
+    "usernameLabel": "ユーザー名",
     "willEnter": "ログイン先：{name}"
   },
   "superAdmin": {

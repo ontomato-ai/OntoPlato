@@ -357,12 +357,14 @@ export default {
     "noServerResponse": "No server response, please check network connection",
     "orOtherMethods": "Or continue with",
     "password": "Please enter password",
+    "passwordLabel": "Password",
     "serverError": "Internal server error",
     "serverResponseError": "Server response error, please try again later",
     "serverUnavailable": "Server unavailable, please try again later",
-    "subtitle": "Intelligent Data Analysis Platform",
+    "subtitle": "OntoPlato · Ontology Intelligence Platform",
     "unknownError": "Unknown Error",
     "username": "Please enter username",
+    "usernameLabel": "Username",
     "willEnter": "Signing in to: {name}"
   },
   "superAdmin": {

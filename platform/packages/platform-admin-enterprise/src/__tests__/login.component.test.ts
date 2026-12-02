@@ -254,6 +254,28 @@ describe("platform login page", () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it("renders localized subtitle and distinct field labels and placeholders in English and Chinese", async () => {
+    const root = mountLogin();
+    await flushPromises();
+    expect(root.querySelector(".login-header p")?.textContent?.trim()).toBe(
+      "OntoPlato · Ontology Intelligence Platform",
+    );
+    expect(root.querySelector('label[for="login-username"]')?.textContent?.trim()).toBe("Username");
+    expect(root.querySelector<HTMLInputElement>("#login-username")?.placeholder).toBe("Please enter username");
+    expect(root.querySelector('label[for="login-password"]')?.textContent?.trim()).toBe("Password");
+    expect(root.querySelector<HTMLInputElement>("#login-password")?.placeholder).toBe("Please enter password");
+
+    i18n.global.locale.value = "zh-CN";
+    await flushPromises();
+    expect(root.querySelector(".login-header p")?.textContent?.trim()).toBe("OntoPlato · 企业级本体智能平台");
+    expect(root.querySelector('label[for="login-username"]')?.textContent?.trim()).toBe("用户名");
+    expect(root.querySelector<HTMLInputElement>("#login-username")?.placeholder).toBe("请输入用户名");
+    expect(root.querySelector('label[for="login-password"]')?.textContent?.trim()).toBe("密码");
+    expect(root.querySelector<HTMLInputElement>("#login-password")?.placeholder).toBe("请输入密码");
+
+    i18n.global.locale.value = "en";
+  });
+
   it("notes an unconfirmed server logout", async () => {
     const page = await submitLogin("x", undefined, "#/login?logout=unconfirmed");
     const note = page.root.querySelector('[role="status"]');
