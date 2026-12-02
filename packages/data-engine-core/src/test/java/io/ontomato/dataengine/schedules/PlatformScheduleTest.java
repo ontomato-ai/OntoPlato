@@ -534,7 +534,9 @@ class PlatformScheduleTest extends PostgresTestDatabase {
       assertEquals("live", verified.getString("target"));
       assertEquals("sales", verified.getString("domainId"));
       assertEquals("bob", verified.getString("userId"));
-      assertEquals(List.of("Ledger"), verified.getList("classNames", String.class));
+      assertEquals(QueryGrantService.SCOPE_CALLER, verified.getString("classScopeMode"));
+      assertEquals(List.of(), verified.getList("classNames", String.class));
+      assertEquals(List.of("Ledger"), verified.getList("writeClassNames", String.class));
       var actionExecution = verified.getJSONObject("actionExecution");
       assertEquals("a", actionExecution.getString("actionId"));
       assertNull(actionExecution.get("workflowStep"));
