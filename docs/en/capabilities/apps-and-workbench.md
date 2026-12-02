@@ -18,8 +18,9 @@ Application development details and the component list are maintained by the com
 
 | What you want to do | Where to look |
 | --- | --- |
-| Create an application, migrate old pages, or review the preview and publishing flow | [App Builder skill](../../../ontomato/agent-skills/ontomato-app-builder/SKILL.md) |
-| Choose a base component, or check which property configurations a component supports | Follow the [App Builder guide](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md) to read the component reference generated from the installed SDK |
-| Bind a query, metric, or business action to a projection on a panel | Use the target domain's author identity to find available capabilities via [business capability discovery](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md#discover-and-save-business-capabilities) in the guide |
+| Create an application, migrate old pages, or review the preview and publishing flow | [`ontoplato-app-builder` skill](../../../skills/en/ontoplato-app-builder/SKILL.md) |
+| Choose a base component, or check which property configurations a component supports | Follow the [`ontoplato-app-builder` skill](../../../skills/en/ontoplato-app-builder/SKILL.md) and its companion references to read the component reference generated from the installed SDK |
+| Bind a query, metric, or business action to a projection on a panel | Use the target domain's author identity to discover available capabilities per the [`ontoplato-app-builder` skill](../../../skills/en/ontoplato-app-builder/SKILL.md) |
+| Operate dashboard card layouts via CLI without a live page | [`ontoplato-dashboard` skill](../../../skills/en/ontoplato-dashboard/SKILL.md) |
 
-After publishing the application per [check, preview, and publish](../../../ontomato/agent-skills/ontomato-app-builder/GUIDE.md#check-preview-and-publish) in the guide, do not check it only with the author account. Open the entry from the **Application gallery** as a real target reader and confirm that the data display and permission boundaries match expectations.
+After publishing the application per the check, preview, and publish flow in [`ontoplato-app-builder`](../../../skills/en/ontoplato-app-builder/SKILL.md), do not check it only with the author account. Open the entry from the **Application gallery** as a real target reader and confirm that the data display and permission boundaries match expectations.

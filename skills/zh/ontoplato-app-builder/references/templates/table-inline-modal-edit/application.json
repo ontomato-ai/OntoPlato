@@ -1,0 +1,28 @@
+{
+  "entry": {
+    "path": "/applications/app-course-catalogue/courses",
+    "renderer": "panels"
+  },
+  "initialOpenEntryIds": [
+    "app-course-catalogue-courses"
+  ],
+  "declaration": {
+    "descriptions": {},
+    "groups": [],
+    "names": {
+      "en": "Course catalogue"
+    },
+    "icon": "book"
+  },
+  "panelUses": [
+    {
+      "id": "app-course-catalogue-courses",
+      "pageKey": "app-course-catalogue-courses",
+      "panelId": "template-course-catalogue",
+      "path": "/applications/app-course-catalogue/courses",
+      "names": {
+        "en": "Courses"
+      }
+    }
+  ]
+}

@@ -10,7 +10,10 @@ import { directPanelPortTypeSchema, panelChildObjectIdentitySchema, panelStateFi
 import { panelModuleSpecifiers } from "../src/panel-module.ts";
 import { SDK_COMPONENT } from "../src/platform-object-types.ts";
 
-const destination = new URL("../../../agent-skills/ontomato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url);
+const destinations = [
+  new URL("../../../../skills/zh/ontoplato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url),
+  new URL("../../../../skills/en/ontoplato-app-builder/references/panel-authoring/RUNTIME.md", import.meta.url),
+];
 const root = fileURLToPath(new URL("../../apps-sdk/", import.meta.url));
 const tsconfig = fileURLToPath(new URL("../../apps-sdk/tsconfig.json", import.meta.url));
 const source = fileURLToPath(new URL("../../apps-sdk/src/catalogue.ts", import.meta.url));
@@ -95,7 +98,7 @@ const contents = [
   "",
   `Direct panel modules can import ${inline(Object.values(panelModuleSpecifiers))}.`,
   "",
-  'For a domain application, choose `declaration.icon` from `node "$SKILL/scripts/ontomato.mjs" sdk icons` (all catalogue icons are available).',
+  'For a domain application, choose `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons` (all catalogue icons are available).',
   "To show an application by its icon key, draw `<component :is=\"appIcon(key)\" :size=\"16\" />` with `appIcon` from",
   "`@ontomato/sdk/panel`: it is the platform's own icon for the key, and an unknown key draws the platform's fallback.",
   "",
@@ -418,14 +421,18 @@ const contents = [
   "",
   "## Application icons",
   "",
-  'Choose an application\'s `declaration.icon` from `node "$SKILL/scripts/ontomato.mjs" sdk icons`.',
+  'Choose an application\'s `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons`.',
   "To render an application icon by key in a catalog panel, draw `<component :is=\"appIcon(key)\" :size=\"16\" />` with",
   "`appIcon` from `@ontomato/sdk/panel`.",
   "",
 ].join("\n");
 
 if (process.argv.includes("--check")) {
-  assert.equal(await readFile(destination, "utf8"), contents, "Regenerate the panel runtime reference");
+  for (const destination of destinations) {
+    assert.equal(await readFile(destination, "utf8"), contents, "Regenerate the panel runtime reference");
+  }
 } else {
-  await writeFile(destination, contents);
+  for (const destination of destinations) {
+    await writeFile(destination, contents);
+  }
 }

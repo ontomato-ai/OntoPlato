@@ -1,4 +1,4 @@
-import {needsRetrievalScope} from "../assistant/skills";
+import { skillsDeclareCallback } from "../assistant/skills";
 import { recentUserMessages } from "../assistant/user-quotes";
 import { OntologyRetrievalClient } from "../assistant/ontology-retrieval";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
@@ -54,7 +54,7 @@ export const agentChannelService = {
         const turn=await assistantStore.turn(body.runId,owner);
         const client=new RuntimeClient(owner.domainId,undefined,owner.userId);
         const current=await client.status(body.runId);
-        if (turn.retrieval_scope_id && needsRetrievalScope(current.resolvedSkills.map(entry=>entry.skill))) {
+        if (turn.retrieval_scope_id && await skillsDeclareCallback(owner.domainId, current.resolvedSkills.map(entry=>entry.skill), "retrieval", credentials.locale)) {
           const messages=(await client.session(body.sessionId)).messages;
           await new OntologyRetrievalClient(owner,turn.retrieval_scope_id).updateUserQuotes(recentUserMessages(messages,body.inputId),credentials);
         }

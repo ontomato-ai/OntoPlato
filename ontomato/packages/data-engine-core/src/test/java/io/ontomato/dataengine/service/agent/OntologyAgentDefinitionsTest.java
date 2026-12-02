@@ -7,27 +7,59 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.RuntimeCodeClient;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient.SkillVersion;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OntologyAgentDefinitionsTest {
-  private final AgentRuntimeClient runtime = mock(AgentRuntimeClient.class);
-  private final RuntimeCodeClient code = mock(RuntimeCodeClient.class);
-  private final OntologyAgentModelSettings models = mock(OntologyAgentModelSettings.class);
-  private final OntologyAgentDefinitions definitions = new OntologyAgentDefinitions(runtime, code, models);
-  private final List<List<Map<String, String>>> publications = new ArrayList<>();
+  @TempDir Path tempDir;
+
+  private AgentRuntimeClient runtime;
+  private RuntimeCodeClient code;
+  private OntologyAgentModelSettings models;
+  private OntologyAgentDefinitions definitions;
+  private List<Map<String, Object>> publishedRefs;
+  private List<List<Map<String, String>>> publishedFiles;
+
+  private void writeSkillFile(String relative, String content) throws Exception {
+    Path file = tempDir.resolve(relative);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, content, StandardCharsets.UTF_8);
+  }
 
   @BeforeEach
   void setup() throws Exception {
+    writeSkillFile("en/ontoplato-data-retrieval/SKILL.md", "# Data Retrieval EN\n");
+    writeSkillFile("en/ontoplato-data-retrieval/scripts/dataset.mjs", "console.log('ds');\n");
+    writeSkillFile("zh/ontoplato-data-retrieval/SKILL.md", "# 取数交付 ZH\n");
+    writeSkillFile("zh/ontoplato-data-retrieval/scripts/dataset.mjs", "console.log('ds');\n");
+    writeSkillFile("en/ontoplato-capability-builder/SKILL.md", "# Capability Builder EN\n");
+    writeSkillFile("en/ontoplato-capability-builder/references/function-package.md", "fn\n");
+    writeSkillFile("en/ontoplato-capability-builder/scripts/generation.mjs", "console.log('gen');\n");
+    writeSkillFile("zh/ontoplato-capability-builder/SKILL.md", "# 能力构建 ZH\n");
+    writeSkillFile("zh/ontoplato-capability-builder/scripts/generation.mjs", "console.log('gen');\n");
+
+    runtime = mock(AgentRuntimeClient.class);
+    code = mock(RuntimeCodeClient.class);
+    models = mock(OntologyAgentModelSettings.class);
+    definitions = new OntologyAgentDefinitions(runtime, code, models, new PlatformSkillLibrary(tempDir));
+    publishedRefs = new ArrayList<>();
+    publishedFiles = new ArrayList<>();
+
     String digest = "a".repeat(64);
-    when(code.registerSkill()).thenReturn(new SkillVersion(RuntimeCodeClient.SKILL, digest));
+    when(code.registerSkill(eq("ontoplato-query"), anyString()))
+        .thenReturn(new SkillVersion(RuntimeCodeClient.SKILL, digest));
     when(runtime.publishSkill(anyString(), anyMap(), anyList()))
         .thenAnswer(
             call -> {
-              publications.add(call.getArgument(2));
+              publishedRefs.add(call.getArgument(1));
+              publishedFiles.add(call.getArgument(2));
               return new SkillVersion(call.getArgument(1), digest);
             });
   }
@@ -37,27 +69,41 @@ class OntologyAgentDefinitionsTest {
   }
 
   @Test
-  void retrievalPublishesOntologyQueryAndDataRetrieval() throws Exception {
-    var skills = definitions.publish();
+  void retrievalPublishesPlatformQueryAndDataRetrievalForRequestedLanguage() throws Exception {
+    var skills = definitions.publish("zh-CN");
 
-    assertEquals(List.of("ontology-query", "data-retrieval"), names(skills));
-    assertEquals(1, publications.size());
-    var paths = publications.getFirst().stream().map(file -> file.get("path")).toList();
+    assertEquals(List.of("ontoplato-query", "ontoplato-data-retrieval"), names(skills));
+    verify(code).registerSkill("ontoplato-query", "zh-CN");
+    assertEquals(List.of(PlatformSkillLibrary.skillRef("ontoplato-data-retrieval")), publishedRefs);
     assertEquals(
-        List.of(
-            "SKILL.md",
-            "scripts/dataset.mjs"),
-        paths);
+        List.of("SKILL.md", "scripts/dataset.mjs"),
+        publishedFiles.getFirst().stream().map(file -> file.get("path")).toList());
+    assertEquals("# 取数交付 ZH\n", publishedFiles.getFirst().getFirst().get("content"));
   }
 
   @Test
-  void generationAgentsUseOntologyQueryAndTheirGenerationSkill() throws Exception {
+  void generationAgentsPublishPlatformQueryAndCapabilityBuilderWithoutDynamicInjection() throws Exception {
     assertEquals(
-        List.of("ontology-query", "ontology-generation"), names(definitions.publishGeneration()));
+        List.of("ontoplato-query", "ontoplato-capability-builder"),
+        names(definitions.publishGeneration("en")));
     assertEquals(
-        List.of("ontology-query", "metricview-generation"), names(definitions.publishMetricView()));
+        List.of("ontoplato-query", "ontoplato-capability-builder"),
+        names(definitions.publishMetricView("zh")));
     assertEquals(
-        List.of("ontology-query", "ontology-generation"), names(definitions.publishActionCreation()));
+        List.of("ontoplato-query", "ontoplato-capability-builder"),
+        names(definitions.publishActionCreation("zh-CN")));
+
+    verify(code).registerSkill("ontoplato-query", "en");
+    verify(code).registerSkill("ontoplato-query", "zh");
+    verify(code).registerSkill("ontoplato-query", "zh-CN");
+    assertEquals(
+        List.of("SKILL.md", "references/function-package.md", "scripts/generation.mjs"),
+        publishedFiles.get(0).stream().map(file -> file.get("path")).toList());
+    // Chinese fixture intentionally omits references/ to prove no dynamic sourceContract injection happens.
+    assertEquals(
+        List.of("SKILL.md", "scripts/generation.mjs"),
+        publishedFiles.get(1).stream().map(file -> file.get("path")).toList());
+    assertEquals("# 能力构建 ZH\n", publishedFiles.get(1).getFirst().get("content"));
   }
 
   @Test
@@ -84,7 +130,6 @@ class OntologyAgentDefinitionsTest {
         .getList("skills", SkillVersion.class);
     assertTrue(metric.getFirst().preload());
     assertFalse(definitions.generation("d", "action", "prompt", "en", 1000, generationSkills)
-        .getString("systemPrompt").contains("name: ontology-generation"));
+        .getString("systemPrompt").contains("name: ontoplato-capability-builder"));
   }
-
 }

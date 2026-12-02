@@ -7,8 +7,8 @@ and Agent Platform (`/agents/settings`), each wiring its own sibling `detailPath
 ## State
 
 - `search` (`string`, `deepLink: true`): local search query filtering agents by name, category, status, or description.
-- `creating` (`boolean`, `deepLink: true`): opens the centered creation dialog (`createForm`) in place (also reached via legacy `/ontology/agents/new` and `/agents/settings/new` redirects).
-- `detailPath` (`string`, `external: true`, `deepLink: false`): wired by the hosting application entry
+- `creating` (`boolean`, `deepLink: true` in `panel.json`): opens the centered creation dialog (`createForm`) in place. `deepLink: true` is kept here solely as a legacy compatibility exception for `/ontology/agents/new` and `/agents/settings/new` redirects (new panels keep dialog toggles non-deep-linked per `ontoplato-app-builder`).
+- `detailPath` (`string`, `external: true`; not deep-linked): wired by the hosting application entry
   (`/ontology/agents/detail` or `/agents/settings/detail`).
 
 ## Navigation and creation

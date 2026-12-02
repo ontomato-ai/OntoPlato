@@ -26,7 +26,12 @@ test("dev shares a persistent credential and keeps data in the calling checkout"
   assert.equal(statSync(join(root, ".secrets/enterprise-auth.env")).mode & 0o777, 0o600);
   assert.equal(configuration("server", product, first).env.ONTOMATO_MODEL_RUNTIME_TOKEN,
     second.ONTOMATO_MODEL_RUNTIME_TOKEN);
-  assert.equal(JSON.parse(first.AGENT_RUNTIME_HOSTS)[0].token, first.AGENT_RUNTIME_SERVICE_TOKEN);
+  const hosts = JSON.parse(first.AGENT_RUNTIME_HOSTS);
+  assert.equal(hosts[0].token, first.AGENT_RUNTIME_SERVICE_TOKEN);
+  assert.deepEqual(hosts.map(host => ({ id: host.id, providers: host.providers, publishProviders: host.publishProviders })), [
+    { id: "workbench", providers: ["platform"], publishProviders: ["platform"] },
+    { id: "ontology", providers: ["platform"], publishProviders: ["platform"] },
+  ]);
   assert.equal(first.AGENT_RUNTIME_DATABASE, "fixture_database");
   assert.equal(first.AGENT_RUNTIME_URL, "http://127.0.0.1:3131");
   assert.equal(new URL(first.AGENT_RUNTIME_CALLBACK_URL).origin, "http://host.docker.internal:3000");

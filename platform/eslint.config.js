@@ -46,8 +46,8 @@ export default [
     },
   },
   {
-    // 这些 .mjs 都运行在 Node（应用构建入口、开发入口及其测试、Agent 技能命令行）：只补 Node 全局。
-    files: ["apps/*/*.mjs", "scripts/**/*.mjs", "agent-skills/**/*.mjs"],
+    // These .mjs files run on Node (build entries, dev entries, and script tests).
+    files: ["apps/*/*.mjs", "scripts/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {

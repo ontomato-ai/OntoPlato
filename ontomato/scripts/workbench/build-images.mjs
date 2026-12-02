@@ -4,6 +4,7 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  buildInfoSources,
   buildStamp,
   docker,
   imageBuildArgs,
@@ -42,6 +43,14 @@ function copyLicenses(app, context) {
     const local = join(app.publicRoot, name);
     cpSync(existsSync(local) ? local : join(app.publicRoot, "..", name), join(context, name));
   }
+}
+
+function resolveSkillsRoot(app) {
+  const monorepo = join(app.publicRoot, "..", "skills");
+  if (existsSync(monorepo)) return monorepo;
+  const local = join(app.publicRoot, "skills");
+  if (existsSync(local)) return local;
+  throw new Error(`Skills directory not found at ${monorepo} or ${local}`);
 }
 
 async function copyTools(app, context) {
@@ -94,13 +103,12 @@ export async function buildWorkbenchImage(app, args) {
   });
   writeFileSync(join(context, "build-info.json"), `${JSON.stringify({
     version: stamp,
-    sources: entries.map(({ id, revision }) => ({ id, revision })),
+    sources: buildInfoSources(entries, { monorepoId: app.buildSourceId }),
   })}\n`);
   copyWorkspaceWithInstallMetadata(app, context, record);
-  const sharedSource = app.sources.find((source) => source.root === app.publicRoot);
   cpSync(
-    join(app.publicRoot, "agent-skills/ontomato-app-builder"),
-    join(context, "workspace", sharedSource.id, "agent-skills/ontomato-app-builder"),
+    resolveSkillsRoot(app),
+    join(context, "workspace", "skills"),
     { recursive: true },
   );
   await copyTools(app, context);

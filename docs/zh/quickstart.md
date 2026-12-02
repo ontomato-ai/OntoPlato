@@ -6,9 +6,9 @@
 
 ## 准备技能包与访问凭据
 
-1. **找部署或实施人员确认三件事**：带部署路径前缀的网关访问地址、要访问的目标域（域里需已配好本体和数据源），以及当前 OntoPlato 版本配对的 Ontomato 标签或提交号。如果还没有实例，先按[安装](deployment/install.md)部署一套。
-2. **获取配对版本的技能包**：打开 [Ontomato 仓库的 Ontology Query 技能目录](../../ontomato/agent-skills/ontology-query/SKILL.md)，切到与当前实例配对的版本标签或提交，在仓库根目录点 **Code → Download ZIP** 下载，或直接检出对应版本的源码。把整个 `agent-skills/ontology-query/` 目录完整留下来（不要只拷单个脚本），将其绝对路径设为环境变量 `ONTOLOGY_QUERY_SKILL_DIR`。本机需要 Node.js 18 或更高版本，下面的命令都在 Agent 的工作区根目录执行。
-3. **准备目标域凭据和网关地址**：请目标域的域管理员打开 **权限管理 → 成员**，找一个对目标类和字段有读取权限的成员。如果该成员还没有 API Key，点进成员详情，在 **更多 → 生成 API 密钥** 里签发一个，把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（须包含完整协议、端口以及 `.env` 中的 `PUBLIC_BASE_PATH` 部署前缀，例如 `http://<服务器地址>:3000`）。需要绕过网关单独指定本体服务地址时，见 [Ontology Query 配置说明](../../ontomato/agent-skills/ontology-query/SKILL.md#configuration)。
+1. **找部署或实施人员确认三件事**：带部署路径前缀的网关访问地址、要访问的目标域（域里需已配好本体和数据源），以及当前 OntoPlato 的版本标签或提交号。如果还没有实例，先按[安装](deployment/install.md)部署一套。
+2. **获取配对版本的 `ontoplato-query` 技能包**：可直接通过 `npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill ontoplato-query` 安装中文版（英文版用 `.../skills/en`），也可以在运行实例的 **本体管理器 → 能力层 → 技能** 导出 `ontoplato-query` 完整技能 ZIP，或从本仓检出对应版本的 [`skills/zh/ontoplato-query/`](../../skills/zh/ontoplato-query/SKILL.md) 完整目录（不要只拷单个脚本）。把技能目录的绝对路径设为环境变量 `ONTOPLATO_QUERY_SKILL_DIR`。本机需要 **Node.js 24 或更高版本**，下面的命令都在 Agent 的工作区根目录执行。
+3. **准备目标域凭据和网关地址**：请目标域的域管理员打开 **权限管理 → 成员**，找一个对目标类和字段有读取权限的成员。如果该成员还没有 API Key，点进成员详情，在 **更多 → 生成 API 密钥** 里签发一个，把密钥存入 Agent 环境的 `ONTOMATO_API_KEY`。如果手里已经有这个域的有效登录令牌，也可以改用 `ONTOMATO_TK`。接着把含部署路径前缀的完整网关地址设为 `ONTOMATO_URL`（须包含完整协议、端口以及 `.env` 中的 `PUBLIC_BASE_PATH` 部署前缀，例如 `http://<服务器地址>:3000`）。需要绕过网关单独指定本体服务地址时，见 [`ontoplato-query` 技能说明](../../skills/zh/ontoplato-query/SKILL.md)。
 
 <a name="discover-a-class-and-read-a-value"></a>
 
@@ -17,19 +17,19 @@
 先列出当前身份在目标域里有权查询的对象类：
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" classes
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" classes
 ```
 
 命令会返回一个 JSON 数组，每一项对应一个对象类。从中挑一个你想查的类，把它的 `name` 设为环境变量 `CLASS_NAME`，再查这个类的结构：
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" schema "$CLASS_NAME"
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" schema "$CLASS_NAME"
 ```
 
 返回结果包含 `classes`（类与属性定义）和 `relationships`（关系定义）。从该类的 `attrs` 列表里，看 `type` 挑一个当前账号有权读取的标量属性，把它的 `name` 设为环境变量 `FIELD_NAME`，读取最多 5 个不重复的样例值：
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" distinct-values "$CLASS_NAME" "$FIELD_NAME" --limit 5
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" distinct-values "$CLASS_NAME" "$FIELD_NAME" --limit 5
 ```
 
 ## 确认结果与排错

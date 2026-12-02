@@ -45,7 +45,7 @@ configureI18n({
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-pub-"));
-installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], publicSkillsRoot });
+installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: publicSkillsRoot });
 
 const { skillServerOperations, skillExportOperation } = await import("../panel-operations");
 const deleteOp = skillServerOperations.find((op): op is Extract<typeof op, { targetInput: string }> => op.handlerRef === DELETE_SKILL)!;
@@ -197,9 +197,19 @@ describe("skill panel server operations", () => {
 
   it("refuses deletion without change permission or for read-only public/provider packages", async () => {
     const domainSkill = await installDomainSkill("protected-check");
-    const pubDir = path.join(publicSkillsRoot, "builtin-skill");
-    await fs.mkdir(pubDir, { recursive: true });
-    await fs.writeFile(path.join(pubDir, "SKILL.md"), "---\nname: builtin-skill\ndescription: Builtin\n---\n");
+    for (const [name, config] of [
+      ["builtin-skill", undefined],
+      ["ontoplato-knowledge-governance", { callbacks: ["governance"] }],
+      ["ontoplato-ops-diagnosis", { callbacks: ["diagnosis-evidence"], selectionScope: "system-only" }],
+      ["ontoplato-page-operator", { callbacks: ["page-control"] }],
+    ] as const) {
+      const pubDir = path.join(publicSkillsRoot, name);
+      await fs.mkdir(pubDir, { recursive: true });
+      await fs.writeFile(path.join(pubDir, "SKILL.md"), `---\nname: ${name}\ndescription: Builtin ${name}\n---\n# ${name}\n`);
+      if (config) {
+        await fs.writeFile(path.join(pubDir, "ontoplato.json"), JSON.stringify(config));
+      }
+    }
 
     refused = skillLibraryChange.id;
     const target = { kind: "object" as const, objectType: SKILL, primaryKey: "protected-check" };
@@ -222,10 +232,10 @@ describe("skill panel server operations", () => {
 
     expect(await deleteRefusal("protected-check", allowed, "zh-CN")).toBeUndefined();
     expect(await deleteRefusal("builtin-skill", allowed, "zh-CN")).toEqual({ reason: "内置技能随产品提供，不能删除" });
-    expect(await deleteRefusal("knowledge-governance", allowed, "zh-CN")).toEqual({ reason: "内置技能随产品提供，不能删除" });
+    expect(await deleteRefusal("ontoplato-knowledge-governance", allowed, "zh-CN")).toEqual({ reason: "内置技能随产品提供，不能删除" });
     expect(await deleteRefusal("missing-skill")).toBeUndefined();
 
-    for (const primaryKey of ["builtin-skill", "knowledge-governance", "ops-diagnosis"]) {
+    for (const primaryKey of ["builtin-skill", "ontoplato-knowledge-governance", "ontoplato-ops-diagnosis"]) {
       expect(await deleteOp.execute(
         zhHost,
         { kind: "object", objectType: SKILL, primaryKey },
@@ -292,8 +302,8 @@ describe("skill panel server operations", () => {
       await expect(fs.stat(path.join(path.dirname(installed), "references", "old.md"))).rejects.toMatchObject({ code: "ENOENT" });
     });
 
-    it("refuses to overwrite generated and file-backed platform skills with a same-named upload", async () => {
-      for (const name of ["knowledge-governance", "ontomato-page-operator"]) {
+    it("refuses to overwrite built-in platform skills with a same-named upload", async () => {
+      for (const name of ["ontoplato-knowledge-governance", "ontoplato-page-operator"]) {
         const uploaded = zip(name, "Replacement");
         expect(await importOp.execute(host, null, call(uploaded, true))).toEqual({
           kind: "refusal",
@@ -301,6 +311,35 @@ describe("skill panel server operations", () => {
           message: "Built-in skills come with the product and cannot be deleted",
         });
       }
+    });
+
+    it("rejects domain skill imports with selectionScope: system-only or invalid ontoplato.json, while accepting declared callbacks", async () => {
+      const systemOnly = zip("custom-system-only", "# Custom System Only", {
+        "ontoplato.json": JSON.stringify({ callbacks: ["governance"], selectionScope: "system-only" }),
+      });
+      expect(await importOp.execute(host, null, call(systemOnly))).toMatchObject({
+        kind: "refusal",
+        code: "INVALID_SKILL_PACKAGE",
+      });
+
+      const invalidCallback = zip("custom-bad-callback", "# Bad Callback", {
+        "ontoplato.json": JSON.stringify({ callbacks: ["not-a-real-callback"] }),
+      });
+      expect(await importOp.execute(host, null, call(invalidCallback))).toMatchObject({
+        kind: "refusal",
+        code: "INVALID_SKILL_PACKAGE",
+      });
+
+      const allowedCallbacks = zip("custom-callbacks-skill", "# Custom Callbacks Skill", {
+        "ontoplato.json": JSON.stringify({
+          callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
+          selectionScope: "all",
+        }),
+      });
+      expect(await importOp.execute(host, null, call(allowedCallbacks))).toMatchObject({
+        kind: "success",
+        data: { id: "custom-callbacks-skill", title: "Custom Callbacks Skill" },
+      });
     });
 
     it("refuses an unreadable package and an import without permission", async () => {
@@ -320,18 +359,16 @@ describe("skill panel server operations", () => {
       });
     });
 
-  it("marks generated skills unavailable for export and refuses direct export calls", async () => {
-    const target = { kind: "object" as const, objectType: SKILL, primaryKey: "knowledge-governance" };
-    expect(skillExportOperation.handlerRef).toBe(EXPORT_SKILL);
-    const exportRefusals = async (primaryKey: string) => (await refusalsOf(skillExportOperation,
-      [{ ...target, primaryKey }], () => { throw new Error("Export availability reads nothing from Java"); })).refusals;
-    expect(await exportRefusals("knowledge-governance")).toEqual([{ reason: "Generated skills have no package files to export" }]);
-    await expect(skillExportOperation.execute(host, { target, input: {} })).rejects.toMatchObject({
-      status: 422,
-      code: "SKILL_EXPORT_UNAVAILABLE",
+    it("exports built-in platform skills as complete ZIP archives", async () => {
+      expect(skillExportOperation.handlerRef).toBe(EXPORT_SKILL);
+      for (const primaryKey of ["ontoplato-knowledge-governance", "ontoplato-page-operator"]) {
+        const target = { kind: "object" as const, objectType: SKILL, primaryKey };
+        const result = await skillExportOperation.execute(host, { target, input: {} });
+        expect(result.kind).toBe("file");
+        expect(result.suggestedName).toBe(`${primaryKey}.zip`);
+        const archive = new AdmZip(Buffer.from(result.bytes));
+        expect(archive.getEntries().map((entry) => entry.entryName).sort()).toEqual(["SKILL.md", "ontoplato.json"]);
+      }
     });
-
-    expect(await exportRefusals("ontomato-page-operator")).toEqual([undefined]);
-  });
   });
 });

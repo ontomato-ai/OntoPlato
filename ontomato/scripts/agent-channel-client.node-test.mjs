@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 async function withChannelServer(handler, body) {
   const requests = [];
@@ -32,13 +32,13 @@ async function withChannelServer(handler, body) {
   }
 }
 
-for (const [name, scriptDir] of [
-  ["ontomato-analyst", "."],
-  ["ontomato-app-builder", "scripts"],
-  ["ontomato-ontomap-builder", "."],
+for (const name of [
+  "ontoplato-analyst",
+  "ontoplato-app-builder",
+  "ontoplato-model-builder",
 ]) {
-  const cli = path.join(repoRoot, "agent-skills", name, scriptDir, "ontomato.mjs");
-  const client = await import(`../agent-skills/${name}/${scriptDir === "." ? "" : `${scriptDir}/`}client.mjs`);
+  const cli = path.join(monorepoRoot, "skills/en", name, "scripts/ontomato.mjs");
+  const client = await import(`../../skills/en/${name}/scripts/client.mjs`);
 
   test(`${name}: platform CLI routes agent commands to the current run channel without login or workspace`, async () => {
     const taskId = randomUUID(), sessionId = randomUUID();

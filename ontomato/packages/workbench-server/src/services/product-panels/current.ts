@@ -1,6 +1,5 @@
 import { fixedProductAllows } from "@ontomato/contracts/fixed-product-access";
 import { themeOverrideProblems } from "@ontomato/design-tokens/theme-overrides";
-import { PAGE_OPERATOR_SKILL, runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
 import {
   AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, chartProjectionSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
   type ApplicationPanelReferencesRequest, type ProductPanel, type ProductProjection,
@@ -26,6 +25,7 @@ import { currentDefinition, currentDefinitionAccess, definitionKinds, definition
 import { notifyProductDefinitionChanged } from "./definition-stream";
 import { assistantStore } from "../assistant/store";
 import { configuredAssistantSkills } from "../assistant/skill-selection";
+import { skillsDeclareCallback } from "../assistant/skills";
 import { resolveDefaultAgent } from "../assistant/default-agents";
 import { collectReferences, findPanelUsers, validateCurrentProductReferences } from "./references";
 import { validateProjectionComponent } from "./component-catalogue";
@@ -388,8 +388,7 @@ async function validateApplicationReferences(client: PoolClient,
     if ("reason" in choice) throw unavailable(choice.reason);
     if (choice.agent.application_id !== "agents") throw unavailable("wrongApplication");
 
-    const key = runtimeSkillKey(PAGE_OPERATOR_SKILL);
-    if (!configuredAssistantSkills(choice.agent).some(skill => runtimeSkillKey(skill) === key))
+    if (!(await skillsDeclareCallback(domainId, configuredAssistantSkills(choice.agent), "page-control", locale)))
       throw unavailable("missingSkill");
   }
   for (const id of delivery.panels)

@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TSX_LOADER = join(ROOT, "packages/contracts/node_modules/tsx/dist/loader.mjs");
-const PANEL_CHECK_URL = pathToFileURL(join(ROOT, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")).href;
+const PANEL_CHECK_URL = pathToFileURL(join(ROOT, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href;
 const CONTRACTS_CHECK_URL = pathToFileURL(join(ROOT, "packages/contracts/src/panel-check.ts")).href;
 
 // The author type-table fixture exposes the same schema as the metric owner's read.
@@ -458,7 +458,7 @@ test("panel check allows normal HTML/CSS layout, semantic buttons, and data-free
 
   const runCli = (...args) => execFileSync(
     process.execPath,
-    ["--import", TSX_LOADER, join(ROOT, "agent-skills/ontomato-app-builder/scripts/ontomato.mjs"), ...args],
+    ["--import", TSX_LOADER, join(ROOT, "../skills/en/ontoplato-app-builder/scripts/ontomato.mjs"), ...args],
     { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   );
 
@@ -650,7 +650,7 @@ test("every shipped skill template workspace passes checkPanelWorkspace", () => 
         },
       },
     };
-    const root = resolve(${JSON.stringify(ROOT)}, "agent-skills/ontomato-app-builder/references/templates");
+    const root = resolve(${JSON.stringify(ROOT)}, "../skills/en/ontoplato-app-builder/references/templates");
     const dirs = readdirSync(root, { recursive: true })
       .filter(file => file.endsWith("application.json"))
       .map(file => dirname(resolve(root, file)))

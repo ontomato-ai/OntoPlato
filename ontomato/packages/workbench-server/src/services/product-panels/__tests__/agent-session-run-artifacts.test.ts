@@ -30,7 +30,7 @@ let assistantService: typeof import("../../assistant/service").assistantService;
 let registeredDataReads: readonly RegisteredDataReadRegistration[];
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), publicSkillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
   ({ assistantService } = await import("../../assistant/service"));
   ({ registeredDataReads } = await import("../registered-data-reads"));

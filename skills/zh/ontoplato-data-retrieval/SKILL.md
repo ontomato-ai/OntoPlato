@@ -1,0 +1,98 @@
+---
+name: ontoplato-data-retrieval
+description: 将纯 DSL 或 Python 逻辑包在 OntoPlato 中以当前用户权限重新执行，并交付为带数据血缘与回执的正式数据集（.dataset.json）。
+compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
+---
+
+# 数据提取
+
+每张结果表都必须以正式数据集（`.dataset.json`）交付：服务端按当前用户权限重跑你的查询逻辑、记录列级血缘与执行回执，并写出不可篡改的结果文件。从工作区根目录执行 `node <this-skill>/scripts/dataset.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录；`@file` 路径相对于工作区根目录。
+
+## 连接与命令
+
+脚本按运行环境自动适配连接：
+
+- **平台内托管取数**：宿主自动注入 `ONTOMATO_RETRIEVAL_CALLBACK_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`，由平台管理本次取数生命周期。执行 `deliver` / `preview` 时加 `--active`，切勿调用 `begin` 或 `close`。
+- **平台外独立运行**：配置 `ONTOMATO_ONTOLOGY_URL`（或 `ONTOMATO_URL`，自动推导 `<ONTOMATO_URL>/api/data-query`）及 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（缺省时回退读取当前目录或技能目录 `application.yml`），可选 `ONTOMATO_LANGUAGE`、`ONTOMATO_CORRELATION_ID`、`ONTOMATO_OUTPUT_DIR`（默认 `outputs`）。省略 `--active`，交付前先运行 `begin @work/question.json`（内容形如 `{"question":"..."}`），完成后运行 `close`，并保留 `work/.retrieval-*.json` 与 `work/.dataset-*.json` 供外部对账。
+
+| 命令 | 用途 |
+| --- | --- |
+| `deliver <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--out outputs/<name>.dataset.json] [--active]` | 在当前用户权限下重跑逻辑包，将正式结果写入 `outputs/`（默认 `outputs/result-<hash>.dataset.json`），输出 `{path,rowCount,columns,truncation,receiptId,filesSha256}`（行数 ≤ 10 时同时附带 `rows`） |
+| `preview <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--active]` | 以相同参数预演执行并打印完整数据集 JSON，不写输出文件；仅对结果确有疑问时使用 |
+| `begin @work/question.json` | 平台外开启或续接一次取数会话（平台内禁用） |
+| `close` | 平台外关闭当前取数会话（平台内禁用） |
+
+所有待提交源文件必须位于 `work/` 目录下且不得为符号链接；`--out` 必须位于输出目录（默认 `outputs/`）内且以 `.dataset.json` 结尾。
+
+## 查询逻辑包
+
+选择能产出单张结果表的最小文件集合：
+
+- **纯 DSL（首选）**：`work/q.json` 是单个本体 DSL 对象（不是数组；DSL 语法与 `execute-dsl` 详见 `ontoplato-query` 技能）。单个纯 DSL 文件本身就是完整逻辑包。凡 DSL 能完整表达的计算一律使用纯 DSL——它在数据库内执行、血缘可追溯，质检与后续复用也能直接读取。
+- **Python + DSL**：仅当某一步无法用 DSL 表达时使用（例如对以文本存储的年龄求均值，或合并两次独立查询计算比值）。在 `work/` 下编写 `work/main.py` 与配套 Python 或 DSL JSON 文件，通过 `query_runtime.query(dsl)` 获取数据，并在 `deliver` 命令中列出全部源文件（例如 `node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active`）。业务参数通过 `--params @work/parameters.json`（JSON 对象）传入。具体结构见下方「Python 逻辑包」。
+
+## 交付元信息（`work/delivery.json`）
+
+`work/delivery.json` 面向读者描述该结果表，顶层字段固定为以下四项：
+
+```json
+{
+  "title": "在职员工人数",
+  "columnLabels": {"headcount": "在职员工人数"},
+  "assumptions": ["按业务知识默认口径，仅统计 status = active 的在职员工。"],
+  "selfCheck": {"scope": "", "filters": "", "grain": "", "denominator": "", "nullGroups": ""}
+}
+```
+
+- `title`：结果表标题。
+- `columnLabels`：为每个输出列键提供用户语言的列标签。
+- `assumptions`：列出你所做的每一项口径选择（过滤、去重、分组）及其依据。
+- `selfCheck`：每一项均为简短文本，分别说明覆盖人群（`scope`）、生效过滤条件（`filters`）、单行粒度（`grain`）、占比分母口径（`denominator`）以及空值/未知分组处理（`nullGroups`）；不适用时填写“不适用”。
+
+问题原文、决策记录、列级来源图谱、文件哈希与执行回执由宿主自动补齐。取数交付的是你自己的查询逻辑，不需要去搜索或复用已发布指标。
+
+## 交付规则
+
+- **一表一交付**：每次 `deliver` 产出一张表。需要多张表的问题分别多次 `deliver` 并指定不同 `--out`，不要用 Python 硬拼无关结果。
+- **直接写入待交付文件**：查询逻辑准备好即可直接交付，`deliver` 会亲自执行查询并报告任何错误。如需先核对数据，可用 `ontoplato-query` 的 `execute-dsl` 运行同一份文件，确认满足后原样交付，不要重写第二份。仅对结果确有疑问时再使用 `preview`。
+- **复用小表回执**：交付回执已返回小表 `rows`（≤ 10 行）时直接使用，无需再打开文件复读。
+- **严禁篡改产物**：在最终交付说明中引用返回的正式 `.dataset.json` 路径，严禁手工修改其中的数据行或回执。
+
+### 文件字段规则
+
+涉及明细记录时，检查本体 Schema 中与需求相关的文件字段，作为独立列返回并配好用户语言列标签。当用户要求查看、打开或下载源文件时，如实返回对应文件字段，保持原值并与所属记录关联；保留缺少附件的记录与空文件单元格，不要把文件值替换成文字说明、猜测 URL 或其他记录的链接。向量字段查询遵循 `ontoplato-query` 技能的 DSL 规范。若 Schema 未暴露所需文件字段或记录本身无文件，如实说明限制，切勿编造链接。
+
+## Python 逻辑包
+
+仅用于 DSL 无法完成的步骤。数据仍必须经 DSL 查询取得；把 `main.py` 与所有支撑文件放在 `work/` 下，并在 `deliver` 命令中列出全部源文件。提交给服务端的路径相对于 `work/`，Python 运行时从函数工作目录解析相对路径。
+
+```text
+work/main.py
+work/queries/staff.json    单个 DSL 对象，格式与 ontoplato-query 的 execute-dsl 一致
+```
+
+先用 `ontoplato-query` 的 `execute-dsl @work/queries/staff.json` 单独验证查询，再一次性交付：
+
+```sh
+node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active
+```
+
+`main.py` 示例：
+
+```python
+# ontomato-python:2
+import json
+from pathlib import Path
+from query_runtime import query
+
+dsl = json.loads(Path("queries/staff.json").read_text(encoding="utf-8"))
+rows = query(dsl)
+ages = [float(row["age"]) for row in rows if row["age"] not in (None, "")]
+print(json.dumps({"answer": [{"average_age": round(sum(ages) / len(ages), 2)}]}, ensure_ascii=False))
+```
+
+- 首行必须为 `# ontomato-python:2`；stdout 仅打印一个 JSON 对象 `{"answer": [rows]}`。
+- 每次调用 `query(dsl)` 传入一个非空 DSL 字典，返回以输出 `as` 别名作键的行数组。
+- 通过 `--params @work/parameters.json` 传入业务输入值时，从 `query_runtime` 导入 `parameters`。
+- 打印行的键集合必须与 `delivery.json` 中的 `columnLabels` 完全一致。
+- 服务端提供 `query_runtime`，在当前用户权限下执行查询、推导列级血缘并对最终输出做脱敏后交付。请完整保留空值、零值及部分结果的原意。

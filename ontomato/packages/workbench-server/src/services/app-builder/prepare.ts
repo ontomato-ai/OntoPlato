@@ -3,20 +3,22 @@ import { runDefinition } from "../../platform/agent-runtime/runtime";
 import { effectiveSystemPrompt } from "../assistant/prompts";
 import { executionBusinessCallbacks } from "../assistant/execution-callback";
 import type { AssistantPreparation } from "../assistant/prepare";
+import { publishPlatformSkillsForLocale, validateCurrentPageContext } from "../assistant/skills";
 import { APP_BUILDER } from "./definition";
 import { currentAppSdk } from "./sdk";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
-import { publishSkill, workbenchBuiltinSkillRoot } from "../agent-runtime/skills";
 
 export async function prepareAppBuilderRun({ a, turn, input, owner, credentials, reader, pageSkillContext }: AssistantPreparation, appId?: string): Promise<RuntimeStartRunRequest> {
   const sdk = await currentAppSdk();
-  const prepared = pageSkillContext
-    ? await (await import("../assistant/skills")).validateCurrentPageContext(owner.domainId, credentials, pageSkillContext, owner.userId)
-    : null;
-  const intrinsic = await Promise.all(APP_BUILDER.skills.map((ref) => publishSkill(workbenchBuiltinSkillRoot(ref), ref)));
+  const [prepared, published] = await Promise.all([
+    pageSkillContext
+      ? validateCurrentPageContext(owner.domainId, credentials, pageSkillContext, owner.userId)
+      : Promise.resolve(null),
+    publishPlatformSkillsForLocale(APP_BUILDER.skills, credentials.locale),
+  ]);
   const currentPage = prepared;
-  const pageControl = true;
-  const skills = intrinsic.map(({ skill, digest }) => ({ skill, digest }));
+  const pageControl = published.callbacks.has("page-control");
+  const skills = published.skills;
   return {
     language: credentials.locale ?? "en",
     input,

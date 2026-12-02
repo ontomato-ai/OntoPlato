@@ -60,8 +60,9 @@ it("tracks quality_pending on settled turns and clears it once quality finishes"
 it("seeds a stable governance preset in both existing and new domains",async()=>{
   await initializeDomainPresetAgents(owner.domainId);
   const first=(await assistantStore.agents(owner.domainId)).find(agent=>agent.kind==="knowledge-governance")!;
-  expect(first.enabled).toBe(true);expect(first.skills).toContainEqual({namespace:{kind:"provider",provider:"ontology"},name:"knowledge-governance"});
-  expect(first.skills).toContainEqual({namespace:{kind:"provider",provider:"workbench"},name:"assistant-report"});
+  expect(first.enabled).toBe(true);expect(first.skills).toContainEqual({namespace:{kind:"provider",provider:"platform"},name:"ontoplato-knowledge-governance"});
+  expect(first.skills).toContainEqual({namespace:{kind:"provider",provider:"platform"},name:"ontoplato-knowledge-submit"});
+  expect(first.skills).toContainEqual({namespace:{kind:"provider",provider:"platform"},name:"ontoplato-report"});
   await initializeDomainPresetAgents(owner.domainId);
   expect((await assistantStore.agents(owner.domainId)).find(agent=>agent.kind==="knowledge-governance")?.id).toBe(first.id);
   await initializeDomainPresetAgents("new-domain");

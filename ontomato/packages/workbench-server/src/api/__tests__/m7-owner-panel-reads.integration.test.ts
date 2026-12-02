@@ -72,7 +72,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 
 let server: Server | undefined;
 let contentRoot: string;
-let publicSkillsRoot: string;
+let skillsRoot: string;
 const resourceIds = new Set<string>();
 const domainId = "m7-owner-domain";
 const panelId = "panel-m7-owners";
@@ -264,13 +264,13 @@ beforeAll(async () => {
   await ensureAssistantSchema(state.pool);
 
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-m7-content-"));
-  publicSkillsRoot = await mkdtemp(path.join(os.tmpdir(), "panel-m7-public-"));
+  skillsRoot = await mkdtemp(path.join(os.tmpdir(), "panel-m7-public-"));
   await writeBundledAppSdkFixture(contentRoot);
-  installContentLayout({ runtimeRoot: contentRoot, publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  installContentLayout({ runtimeRoot: contentRoot, skillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
-  await mkdir(path.join(publicSkillsRoot, "builtin-skill"), { recursive: true });
+  await mkdir(path.join(skillsRoot, "builtin-skill"), { recursive: true });
   await writeFile(
-    path.join(publicSkillsRoot, "builtin-skill", "SKILL.md"),
+    path.join(skillsRoot, "builtin-skill", "SKILL.md"),
     "---\nname: builtin-skill\ndescription: Platform built-in skill\n---\nBuilt-in\n",
   );
 
@@ -516,7 +516,7 @@ afterAll(async () => {
     await state.pool.end();
   }
   if (contentRoot) await rm(contentRoot, { recursive: true, force: true });
-  if (publicSkillsRoot) await rm(publicSkillsRoot, { recursive: true, force: true });
+  if (skillsRoot) await rm(skillsRoot, { recursive: true, force: true });
 });
 
 function request(method: string, resource: string, body?: object, locale = "en", headers?: Record<string, string>) {

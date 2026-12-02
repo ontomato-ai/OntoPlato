@@ -3,7 +3,7 @@ import { mountWorkbenchPanelReadsOwner } from "../../__tests__/fixtures/workbenc
 import type { ObjectDecisionRequest } from "../../services/product-governance/authorization";
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { randomUUID } from "node:crypto";
-import { PAGE_OPERATOR_SKILL } from "../../services/assistant/page-operator";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -124,8 +124,17 @@ beforeAll(async () => {
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "direct-panel-host-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const publicSkillsRoot = path.join(contentRoot, "public-skills");
-  await mkdir(publicSkillsRoot);
-  installContentLayout({ runtimeRoot: contentRoot, publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  const operatorDir = path.join(publicSkillsRoot, "ontoplato-page-operator");
+  await mkdir(operatorDir, { recursive: true });
+  await writeFile(
+    path.join(operatorDir, "SKILL.md"),
+    "---\nname: ontoplato-page-operator\ndescription: Operate pages\n---\n# Operate pages\n",
+  );
+  await writeFile(
+    path.join(operatorDir, "ontoplato.json"),
+    JSON.stringify({ callbacks: ["page-control"] }),
+  );
+  installContentLayout({ runtimeRoot: contentRoot, skillsRoot: publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
   const { panelOperationsRouter, productPanelsInternalRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const { appBuilderRouter } = await import("../routes/app-builder");
@@ -1136,7 +1145,7 @@ it("rejects an unavailable default agent before accepting a proposed application
   });
   expect(saved.status, await saved.text()).toBe(200);
 
-  const ref = PAGE_OPERATOR_SKILL;
+  const ref = platformSkillRef("ontoplato-page-operator");
   const governanceId = randomUUID();
   const assistant = (id: string, kind: string, skills: unknown[]) => state.pool!.query(
     `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, system_prompt, skills)

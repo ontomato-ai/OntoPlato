@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { workbenchServerResourceRoot } from "../../../content/resources";
 
-const script = path.resolve(workbenchServerResourceRoot, "resources/runtime-skills/ontomato-agent-builder/scripts/page.mjs");
+const script = path.resolve(workbenchServerResourceRoot, "../../../skills/en/ontoplato-agent-builder/scripts/page.mjs");
 const agentId = "11111111-1111-4111-8111-111111111111";
 const servers: Server[] = [];
 afterEach(async () => {

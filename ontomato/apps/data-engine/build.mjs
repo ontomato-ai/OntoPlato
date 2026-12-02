@@ -8,6 +8,7 @@ import {
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(appRoot, "../..");
+const monorepoRoot = resolve(repoRoot, "..");
 const INSTALLED_ADAPTERS = [
   "postgresql",
   "mysql",
@@ -52,13 +53,6 @@ export const app = {
         "mvnw.cmd",
         ".mvn",
         "packages/data-engine-core/pom.xml",
-        "agent-skills/ontology-query",
-        "agent-skills/knowledge-submit",
-        "agent-skills/ontomato-analyst-assistant",
-        "agent-skills/data-retrieval",
-        "agent-skills/ontology-generation",
-        "agent-skills/metricview-generation",
-        "agent-skills/knowledge-governance",
         "packages/contracts/src/agent-artifact-markdown-prompt.json",
         "packages/contracts/src/agent-visibility-prompt.json",
         "packages/contracts/src/query-subgraph.schema.json",
@@ -103,6 +97,11 @@ export const app = {
       repoRoot,
       "packages/platform-schedules/resources/schedule-run-lang",
       "payload/conf-defaults/schedule-run-lang",
+    ],
+    [
+      monorepoRoot,
+      "skills",
+      "payload/skills",
     ],
   ],
   labels: {},

@@ -180,7 +180,7 @@ public class ActionCreationService {
               return false;
             });
     try {
-      var skills = definitions.publishActionCreation();
+      var skills = definitions.publishActionCreation(context.language());
       var row =
           store.one(
               "SELECT r.*,g.sandbox_id FROM ontology_agent_runs r JOIN ontology_generations g ON"

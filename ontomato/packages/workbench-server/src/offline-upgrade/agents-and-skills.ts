@@ -5,6 +5,7 @@ import { stringify as stringifyYaml } from "yaml";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import {
+  platformSkillRef,
   runtimeSkillKey,
   runtimeSkillRefSchema,
   runtimeSkillSelectionSchema,
@@ -16,7 +17,7 @@ import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-ch
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { defaultAssistantSkills } from "../config/assistant-defaults";
-import { promptSources, publicSkillsRoot } from "../content/layout";
+import { promptSources, skillsRootForLocale } from "../content/layout";
 import { SkillScanner } from "../core/skills/discovery/scanner";
 import { parseSkillMarkdown, parseSkillMarkdownFrontmatter } from "../core/skills/manifest";
 import { parseSkillPackage, readSkillPackage } from "../core/skills/package";
@@ -36,7 +37,6 @@ import {
 } from "../infrastructure/postgres-migrations/20261112-skill-enable-retirement/migration";
 import { ensureAgentExecutionSchema } from "../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { presetAgents } from "../services/assistant/preset-definitions";
-import { builtinSkillEntries } from "../services/skills/builtin-catalog";
 
 // Deterministic DNS namespace UUID used only when a legacy non-UUID agent ID must be converted.
 const LEGACY_AGENT_UUID_NAMESPACE = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
@@ -50,14 +50,12 @@ const LEGACY_DEFAULT_DISABLED_PUBLIC_SKILLS = new Set([
   "quality-trace-graph",
 ]);
 
-// Legacy v4.1.9 public skills that continue to exist under provider:workbench in 5.0.
-const SURVIVING_PUBLIC_WORKBENCH_SKILLS = new Set([
-  "growth-rate-calc",
+// Legacy v4.1.9 visualization skills consolidated into `ontoplato-chart` in 5.0.
+const LEGACY_CHART_SKILLS = new Set([
   "echarts",
   "leaflet",
   "admin-choropleth-map",
   "network-graph",
-  "quality-trace-graph",
 ]);
 
 const LEGACY_PUBLIC_VISUALIZATION_SKILLS = new Set([
@@ -70,17 +68,39 @@ const LEGACY_PUBLIC_VISUALIZATION_SKILLS = new Set([
 
 const LEGACY_PPT_SKILLS = new Set(["generate-ppt", "ppt-generation"]);
 
+// Fallback list of the 20 built-in 5.0 platform skill names used only when skillsRoot cannot be scanned.
+const FALLBACK_BUILTIN_SKILL_NAMES = [
+  "ontoplato-query",
+  "ontoplato-data-retrieval",
+  "ontoplato-analyst",
+  "ontoplato-knowledge-governance",
+  "ontoplato-knowledge-submit",
+  "ontoplato-capability-builder",
+  "ontoplato-model-builder",
+  "ontoplato-book-modeling",
+  "ontoplato-adapter-builder",
+  "ontoplato-app-builder",
+  "ontoplato-workflow-admin",
+  "ontoplato-workflow-operator",
+  "ontoplato-permission",
+  "ontoplato-domain-config",
+  "ontoplato-report",
+  "ontoplato-agent-builder",
+  "ontoplato-page-operator",
+  "ontoplato-ops-diagnosis",
+  "ontoplato-chart",
+  "ontoplato-dashboard",
+] as const;
+
 // Core 5.0 skills required by every migrated data-analysis agent.
 const CORE_ANALYST_SKILLS: readonly RuntimeSkillSelection[] = [
-  { namespace: { kind: "provider", provider: "ontology" }, name: "ontomato-analyst-assistant", preload: true },
-  { namespace: { kind: "provider", provider: "ontology" }, name: "ontology-query" },
-  { namespace: { kind: "provider", provider: "ontology" }, name: "knowledge-submit" },
+  { ...platformSkillRef("ontoplato-analyst"), preload: true },
+  platformSkillRef("ontoplato-query"),
+  platformSkillRef("ontoplato-knowledge-submit"),
 ];
 
-const ASSISTANT_REPORT_SKILL: RuntimeSkillSelection = {
-  namespace: { kind: "provider", provider: "workbench" },
-  name: "assistant-report",
-};
+const ONTOPLATO_REPORT_SKILL: RuntimeSkillSelection = platformSkillRef("ontoplato-report");
+const ONTOPLATO_CHART_SKILL: RuntimeSkillSelection = platformSkillRef("ontoplato-chart");
 
 // SHA-256 digests of shipped v4.1.9 default agent names (en, zh-CN, zh-TW, de, fr, it, ja, ar).
 const LEGACY_DEFAULT_AGENT_NAME_HASHES = new Set([
@@ -1238,11 +1258,12 @@ function resolveMigratedAgentSkills(
   agent: LegacyAnalysisAgentInput,
   enablement: DomainSkillEnablement | undefined,
   convertedSkills: Set<string>,
-): { skills: RuntimeSkillSelection[]; missingSkillIds: string[] } {
+): { skills: RuntimeSkillSelection[]; missingSkillIds: string[]; notices: string[] } {
   const selections: RuntimeSkillSelection[] = [];
   const seenKeys = new Set<string>();
   const seenNames = new Set<string>();
   const missingSkillIds: string[] = [];
+  const notices: string[] = [];
 
   const addSkill = (selection: RuntimeSkillSelection) => {
     const parsed = runtimeSkillSelectionSchema.parse(selection);
@@ -1272,12 +1293,23 @@ function resolveMigratedAgentSkills(
   }
 
   if (agent.report_deliverable_enabled !== false || hadEffectiveLegacyPpt) {
-    addSkill(ASSISTANT_REPORT_SKILL);
+    addSkill(ONTOPLATO_REPORT_SKILL);
   }
 
   for (const skillId of effectiveLegacySkills) {
-    if (SURVIVING_PUBLIC_WORKBENCH_SKILLS.has(skillId)) {
-      addSkill({ namespace: { kind: "provider", provider: "workbench" }, name: skillId });
+    if (LEGACY_CHART_SKILLS.has(skillId)) {
+      addSkill(ONTOPLATO_CHART_SKILL);
+      if (skillId === "network-graph") {
+        notices.push("Legacy network-graph skill mapped to ontoplato-chart (handled by the graph chart type)");
+      }
+      continue;
+    }
+    if (skillId === "quality-trace-graph") {
+      notices.push("Built-in quality-trace-graph skill is retired; import a domain custom skill if specialized trace charts are required");
+      continue;
+    }
+    if (skillId === "growth-rate-calc") {
+      notices.push("Built-in growth-rate-calc skill is retired; use a MetricView or ontology query instead");
       continue;
     }
     if (convertedSkills.has(skillId)) {
@@ -1287,17 +1319,18 @@ function resolveMigratedAgentSkills(
     missingSkillIds.push(skillId);
   }
 
-  return { skills: selections, missingSkillIds };
+  return { skills: selections, missingSkillIds, notices };
 }
 
 function resolveAnalysisPresetSkills(
   agent: LegacyAnalysisAgentInput,
   enablement: DomainSkillEnablement | undefined,
-): RuntimeSkillSelection[] {
+): { skills: RuntimeSkillSelection[]; notices: string[] } {
   const base = presetAgents.find((p) => p.kind === "analysis")?.skills ?? defaultAssistantSkills;
   const selections: RuntimeSkillSelection[] = [];
   const seenKeys = new Set<string>();
   const seenNames = new Set<string>();
+  const notices: string[] = [];
 
   const addSkill = (selection: RuntimeSkillSelection) => {
     const key = runtimeSkillKey(selection);
@@ -1307,28 +1340,33 @@ function resolveAnalysisPresetSkills(
     selections.push(selection);
   };
 
+  const enabledVizSkills = normalizeStringList(agent.enabled_visualization_skill_ids)
+    .filter((vizId) => isSkillEnabledInLegacyDomain(vizId, enablement));
+  const hasEnabledLegacyChart = enabledVizSkills.some((vizId) => LEGACY_CHART_SKILLS.has(vizId));
+
   for (const skill of base) {
     if (
-      skill.namespace.kind === "provider" &&
-      skill.namespace.provider === "workbench" &&
-      LEGACY_PUBLIC_VISUALIZATION_SKILLS.has(skill.name) &&
-      enablement?.disabledSkills.has(skill.name)
+      skill.name === ONTOPLATO_CHART_SKILL.name &&
+      enablement?.disabledSkills.has("echarts") &&
+      !hasEnabledLegacyChart
     ) {
       continue;
     }
     addSkill(skill);
   }
 
-  for (const vizId of normalizeStringList(agent.enabled_visualization_skill_ids)) {
-    if (
-      LEGACY_PUBLIC_VISUALIZATION_SKILLS.has(vizId) &&
-      isSkillEnabledInLegacyDomain(vizId, enablement)
-    ) {
-      addSkill({ namespace: { kind: "provider", provider: "workbench" }, name: vizId });
+  for (const vizId of enabledVizSkills) {
+    if (LEGACY_CHART_SKILLS.has(vizId)) {
+      addSkill(ONTOPLATO_CHART_SKILL);
+      if (vizId === "network-graph") {
+        notices.push("Legacy network-graph skill mapped to ontoplato-chart (handled by the graph chart type)");
+      }
+    } else if (vizId === "quality-trace-graph") {
+      notices.push("Built-in quality-trace-graph skill is retired; import a domain custom skill if specialized trace charts are required");
     }
   }
 
-  return selections;
+  return { skills: selections, notices };
 }
 
 async function loadDomainDefaultModelsFromRuntimeTable(
@@ -1401,18 +1439,20 @@ export async function runOfflineAgentsAndSkillsUpgrade(
     identities.push(record);
   };
 
-  // Discover all reserved 5.0 platform and public skill names for collision checks.
+  // Discover all reserved 5.0 platform skill names for collision checks from skillsRootForLocale.
   const reservedNames = new Set<string>();
-  for (const builtin of builtinSkillEntries()) reservedNames.add(builtin.skill.name);
   try {
-    const publicRoot = publicSkillsRoot();
-    if (fs.existsSync(publicRoot)) {
-      for (const pub of await new SkillScanner(publicRoot, true).scan()) {
+    const platformRoot = skillsRootForLocale(input.defaultLocale);
+    if (fs.existsSync(platformRoot)) {
+      for (const pub of await new SkillScanner(platformRoot, true).scan()) {
         reservedNames.add(pub.id);
       }
     }
   } catch {
-    for (const name of SURVIVING_PUBLIC_WORKBENCH_SKILLS) reservedNames.add(name);
+    // Content layout may not be installed in isolated callers; fall back to the 20 built-in names.
+  }
+  if (reservedNames.size === 0) {
+    for (const name of FALLBACK_BUILTIN_SKILL_NAMES) reservedNames.add(name);
   }
 
   // Sub-phase A: Customer skills on disk (preserving skill-states.json until DB commits).
@@ -1567,9 +1607,10 @@ export async function runOfflineAgentsAndSkillsUpgrade(
         const targetId = matchedThisPreset
           ? deterministicAgentUuid(domainId, matchedThisPreset.id)
           : randomUUID();
-        const skills = matchedThisPreset
+        const presetResolution = matchedThisPreset
           ? resolveAnalysisPresetSkills(matchedThisPreset, enablement)
-          : [...preset.skills];
+          : null;
+        const skills = presetResolution ? presetResolution.skills : [...preset.skills];
         const icon = "icon" in preset ? (preset.icon ?? null) : null;
 
         const inserted = (
@@ -1631,7 +1672,10 @@ export async function runOfflineAgentsAndSkillsUpgrade(
             materializedSubgraphCount: null,
             hotReportDisabled: false,
             summaryPositionTop: false,
-            notices: ["Unmodified 4.1.9 default analysis agent merged into 5.0 Analyst preset preserving original ID"],
+            notices: [
+              "Unmodified 4.1.9 default analysis agent merged into 5.0 Analyst preset preserving original ID",
+              ...(presetResolution?.notices ?? []),
+            ],
             missingMcpNames: [],
             missingSkillIds: [],
             legacyActionIds: [],
@@ -1761,7 +1805,8 @@ export async function runOfflineAgentsAndSkillsUpgrade(
           notices.push("Legacy summary_position=top retired in 5.0");
         }
 
-        const { skills, missingSkillIds } = resolveMigratedAgentSkills(domainId, row, enablement, convertedSkills);
+        const { skills, missingSkillIds, notices: skillNotices } = resolveMigratedAgentSkills(domainId, row, enablement, convertedSkills);
+        notices.push(...skillNotices);
         if (missingSkillIds.length > 0) {
           notices.push(`Removed unavailable or unconverted skill references: ${missingSkillIds.join(", ")}`);
         }

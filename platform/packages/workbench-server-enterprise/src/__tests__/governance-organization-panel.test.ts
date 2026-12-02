@@ -32,14 +32,14 @@ describe("governance-organization built-in panel contract & packaging", () => {
   it("passes checkBuiltinPanelSource, projection expansion, reference checks, multi-locale parity, and avoids usePanelData", async () => {
     installContentLayout({
       runtimeRoot: publicRoot,
-      publicSkillsRoot: publicRoot,
+      skillsRoot: publicRoot,
       prompts: [],
       knowledgeRoot: publicRoot,
       runtimeResources: [],
     });
 
     const { checkBuiltinPanelSource } = await import(
-      resolve(publicRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+      resolve(publicRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const { components } = await import(resolve(publicRoot, "packages/apps-sdk/src/catalogue.ts"));
     const { platformTypeEntries } = await import(

@@ -33,10 +33,10 @@
 
 ### 探索定义的工具
 你可以用下述工具多次获取你想知道的属性定义和关系定义
-- 获取对象类属性定义工具: `ontology-query schema`（指定类的属性定义）
-- 获取关系定义工具: `ontology-query relationships`（涉及指定类的直接关系）
+- 获取对象类属性定义工具: `ontoplato-query schema`（指定类的属性定义）
+- 获取关系定义工具: `ontoplato-query relationships`（涉及指定类的直接关系）
 
-DSL 写法见 ontology-query 技能的 DSL 一节。
+DSL 写法见 ontoplato-query 技能的 DSL 一节。
 
 ---
 
@@ -51,18 +51,14 @@ DSL 写法见 ontology-query 技能的 DSL 一节。
 
 你在生成写函数的过程中可以使用以下工具：
 
-1. **探索 schema**：`ontology-query schema`、`ontology-query relationships`，用于理解类定义、关系定义。
-2. **探索生产库数据**：`queryDistinctAttrValue`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
-Use `ontology-query execute-dsl @dsl.json` for a saved single DSL object. Add a limit when exploring production data.
-4. **沙箱工具**（用于构建测试环境和验证写结果）：
-   - `generation.mjs prepare data.json`：把待导入沙箱的对象数据、关系数据和向量数据持久化到 json 文件（** prepareTestData只是准备测试数据，并没有导入测试数据到沙箱中 **）。
-   - `generation.mjs reset`：清空沙箱数据后，把刚才 prepareTestData 持久化的数据导入沙箱。
-   - `generation.mjs query dsl.json`：在**沙箱**中执行本次工作区内的 DSL 文件，用于查看沙箱中的数据（只收文件相对路径）。
-用 `generation.mjs test outputs/main.py --parameters @parameters.json` 测试。参数文件是数组，无参时为 `[]`。如有辅助文件，将它们与 `outputs/main.py` 一起列出。源文件改动后测试最终版本。
+1. **探索 schema**：`ontoplato-query schema`、`ontoplato-query relationships`，用于理解类定义、关系定义。
+2. **探索生产库数据**：`ontoplato-query distinct-values <class> <attribute> [--like text] [--limit n]`（对某对象类的某属性做 like 过滤后去重查询），用于探测生产库中 varchar/text 类型属性的真实取值。
+3. **执行单条本体 DSL 查询**：`ontoplato-query execute-dsl @dsl.json`，探索生产数据时请加 `limit`。
+4. **沙箱与测试工具**：按 `ontoplato-capability-builder` 技能文档使用 `prepare`、`reset`、`query`、`helpers` 与 `test`；源文件或参数改动后须重新测试。
 
 ## Praxis 编排脚手架
 
-Action 需要启动或推进 Ontomato Workflow 时，使用 `query_runtime` 中的 helper；不要写死 Praxis
+Action 需要启动或推进 OntoPlato Workflow 时，使用 `query_runtime` 中的 helper；不要写死 Praxis
 地址、端口、域请求头或 caller token。平台注入 `ONTOMATO_PRAXIS_URL` 和当前登录人的
 `ONTOMATO_CALLER_TK`，两者都是运行时凭据，不能声明成 Action 参数或打印。
 
@@ -131,12 +127,12 @@ Action 的 `/action/trial`，它使用当前登录人的真实 token。
 2. **入参（可变部分）**：需求中哪些是"可变的"，它们将作为写函数的参数（如"新增员工的姓名"、"调到的目标部门"等）。
 3. **涉及的对象类**：写操作会触及哪些对象类。
 
-使用 `ontology-query schema` 和 `ontology-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用`queryDistinctAttrValue`探测生产库中的真实取值。
+使用 `ontoplato-query schema` 和 `ontoplato-query relationships` 工具理解相关类的属性、以及类之间的关系。对于涉及 varchar/text 类型属性的过滤条件，可用 `ontoplato-query distinct-values` 探测生产库中的真实取值。
 
 ## 步骤2：构建沙箱测试数据
 写函数的测试和 DEBUG 全部在**沙箱环境**中进行，你需要先准备沙箱里的测试数据：
 
-1. 用 `ontology-query execute-dsl @dsl.json` 工具从**生产库**查出与写操作相关的各对象类的小批量数据（**相关的每个类各 20 条左右**即可，注意控制数据量避免过大）。
+1. 用 `ontoplato-query execute-dsl @dsl.json` 工具从**生产库**查出与写操作相关的各对象类的小批量数据（**相关的每个类各 20 条左右**即可，注意控制数据量避免过大）。
 2. 用`generation.mjs prepare data.json`工具把这些数据持久化到 json 文件，其入参格式如下：
    - 对象数据（`objDatas`）：数组，每个元素含 `className` 和 `rows`，`rows` 是该类的一组记录，每条记录必须含 `id`（且所有类之间的 `id` 全局唯一、非空），记录的字段只能是该类已启用的属性。例如：
      ```json
@@ -197,7 +193,7 @@ The host supplies authorization and business parameters; do not accept user/doma
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
                            createEdge, deleteEdge, appendVector, updateVector, deleteVector)
-# 精确签名请先运行 ontology-generation 技能的 `helpers` 命令。
+# 精确签名请先运行 ontoplato-capability-builder 技能的 `helpers` 命令。
 # query(dsl) 只接收一个 DSL 对象，不是类名；where 只用于 update/delete。
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.
@@ -243,7 +239,7 @@ Vector helper arguments carry text or fileBase64; they do not reference Java hos
 - `objectParameter` 是指向对象的参数名，`className` 是该对象的类名。
 
 # 交付方式
-在 `outputs/result.json` 写一个 JSON 对象，包含 `filePaths`（例如 `["outputs/main.py", "outputs/queries/sales.json"]`）、`parameters`、`classNames`、`name`、`logic` 和 `submissionCriteria`。需要作用于现有对象时，按任务要求附上 `target`。交付文件及参数值须与通过测试的版本一致。正文只写简述。
+按 `ontoplato-capability-builder` 技能的 `action` 交付格式写入 `outputs/result.json`，包含 `submissionCriteria`，作用于现有对象时附上 `target`。交付文件及参数值须与通过测试的版本一致。正文只写简述。
 
 ---
 

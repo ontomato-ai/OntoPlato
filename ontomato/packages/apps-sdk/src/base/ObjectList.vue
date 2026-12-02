@@ -3069,7 +3069,7 @@ function onListItemClick(row: PlatformObjectRecord, event: MouseEvent) {
     toggleRowExpanded(row);
     return;
   }
-  if (rowSelectable) choose(row);
+  if (rowActivatable.value) choose(row);
 }
 
 function focusRowByIdentity(identity: string, mode: "table" | "cards" | "list") {
@@ -6105,7 +6105,7 @@ defineExpose({
             :ref="(el) => setRowElement(entry.key, el)"
             class="sdk-object-list-row"
             :data-expanded="isRowExpanded(entry.row) ? 'true' : undefined"
-            :class="{ chosen: entry.key === chosenIdentity, expanded: isRowExpandActivation && isRowExpanded(entry.row), 'is-non-selectable': !rowSelectable && !isRowExpandActivation }"
+            :class="{ chosen: entry.key === chosenIdentity, expanded: isRowExpandActivation && isRowExpanded(entry.row), 'is-non-selectable': !rowActivatable && !isRowExpandActivation }"
           >
             <div class="sdk-object-list-row-main">
               <button
@@ -6128,8 +6128,8 @@ defineExpose({
                 @change="toggleChecked(entry.row, ($event.target as HTMLInputElement).checked)"
               />
               <component
-                :is="(rowSelectable || isRowExpandActivation) ? 'button' : 'div'"
-                :type="(rowSelectable || isRowExpandActivation) ? 'button' : undefined"
+                :is="(rowActivatable || isRowExpandActivation) ? 'button' : 'div'"
+                :type="(rowActivatable || isRowExpandActivation) ? 'button' : undefined"
                 :role="rowSelectable ? 'option' : undefined"
                 class="sdk-object-list-item-btn"
                 :data-row-density="listHasTwoLines ? 'two-line' : 'single'"
@@ -6137,13 +6137,13 @@ defineExpose({
                 :aria-expanded="isRowExpandActivation ? isRowExpanded(entry.row) : undefined"
                 :class="{
                   chosen: entry.key === chosenIdentity,
-                  'is-non-selectable': !rowSelectable && !isRowExpandActivation,
+                  'is-non-selectable': !rowActivatable && !isRowExpandActivation,
                   'sdk-object-list-item-two-line': listHasTwoLines,
                   'has-leading': Boolean($slots['item-leading'] || showLeadingIcon),
                   'has-chevron': showListChevron,
                 }"
-                @click="(rowSelectable || isRowExpandActivation) ? onListItemClick(entry.row, $event) : undefined"
-                @keydown="(rowSelectable || isRowExpandActivation) ? onListItemKeydown(entry.row, $event) : undefined"
+                @click="(rowActivatable || isRowExpandActivation) ? onListItemClick(entry.row, $event) : undefined"
+                @keydown="(rowActivatable || isRowExpandActivation) ? onListItemKeydown(entry.row, $event) : undefined"
               >
                 <span v-if="$slots['item-leading']" class="sdk-object-list-item-leading" aria-hidden="true">
                   <list-row-slot-host

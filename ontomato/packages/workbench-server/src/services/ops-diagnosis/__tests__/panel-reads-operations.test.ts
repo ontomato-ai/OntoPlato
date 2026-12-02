@@ -89,7 +89,7 @@ vi.mock("../../../content/layout", async (importOriginal) => {
   return {
     ...actual,
     knowledgeDir: () => mocks.knowledgeDir,
-    publicSkillsRoot: () => mocks.knowledgeDir || os.tmpdir(),
+    skillsRoot: () => mocks.knowledgeDir || os.tmpdir(),
     domainSkillsRoot: () => mocks.knowledgeDir || os.tmpdir(),
     runtimeRoot: () => mocks.knowledgeDir || os.tmpdir(),
   };
@@ -196,7 +196,7 @@ function makeHost(domainId = "domain-a", locale = "en"): PanelOperationHost {
 
 it("validates the registered conversation panel and its application-provided diagnosis destination", async () => {
   const root = path.resolve(__dirname, "../../../../../..");
-  const { checkBuiltinPanelSource } = await import(path.join(root, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs"));
+  const { checkBuiltinPanelSource } = await import(path.resolve(root, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
   await checkBuiltinPanelSource(path.join(root, "packages/workbench-ui/resources/builtin-panels/agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
   const { workbenchApplications } = await import("../../applications/builtins");
@@ -807,7 +807,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
 
   it("validates ops-dsl-console builtin panel source with real draftReadOperationIds and 8-locale parity", async () => {
     const repoRoot = path.resolve(__dirname, "../../../../../..");
-    const { checkBuiltinPanelSource } = await import(path.resolve(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs"));
+    const { checkBuiltinPanelSource } = await import(path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
     const typeMap = platformTypeEntries();
     const draftReadOperationIds = [...typeMap.values()].flatMap(({ operations = [] }) =>
       operations.filter((op) => op.effect === "read" && op.target.source === "draft").map((op) => op.id),

@@ -1,40 +1,80 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
+import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import { installContentLayout } from "../../../content/layout";
 import { configureI18n } from "../../../i18n";
 import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { PAGE_OPERATOR_SKILL } from "../page-operator";
-import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
-import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 
 const mocks = vi.hoisted(() => ({
   requirePanelEntry: vi.fn(),
   publishSkill: vi.fn(),
   publishSkillPackage: vi.fn(),
-  publishOntologySkill: vi.fn(),
 }));
 
 vi.mock("../../product-panels/application-use", () => ({ requirePanelEntry: mocks.requirePanelEntry }));
-vi.mock("../../agent-runtime/skills", async original => ({
+vi.mock("../../agent-runtime/skills", async (original) => ({
   ...await original<typeof import("../../agent-runtime/skills")>(),
   publishSkill: mocks.publishSkill,
   publishSkillPackage: mocks.publishSkillPackage,
-  publishOntologySkill: mocks.publishOntologySkill,
 }));
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
+function writeSkill(root: string, name: string, description: string, heading: string, config?: Record<string, unknown>) {
+  const dir = path.join(root, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "SKILL.md"),
+    `---\nname: ${name}\ndescription: ${description}\n---\n# ${heading}\n\nBody.\n`,
+    "utf8",
+  );
+  if (config) {
+    fs.writeFileSync(path.join(dir, "ontoplato.json"), JSON.stringify(config), "utf8");
+  }
+}
+
+const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "page-operator-prepare-runtime-"));
+const skillsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "page-operator-prepare-public-"));
+const enRoot = path.join(skillsRoot, "en");
+const zhRoot = path.join(skillsRoot, "zh");
+writeSkill(enRoot, "ontoplato-page-operator", "Operate pages", "Page Operator", { callbacks: ["page-control"] });
+writeSkill(enRoot, "ontoplato-query", "Query ontology", "Ontology Query", { callbacks: ["retrieval"] });
+writeSkill(enRoot, "ontoplato-knowledge-submit", "Submit knowledge", "Knowledge Submit", { callbacks: ["knowledge-submit"] });
+writeSkill(enRoot, "ontoplato-knowledge-governance", "Govern knowledge", "Knowledge Governance", { callbacks: ["governance"] });
+writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Ops Diagnosis", {
+  callbacks: ["diagnosis-evidence"],
+  selectionScope: "system-only",
+});
+writeSkill(zhRoot, "ontoplato-page-operator", "操作页面", "页面操作", { callbacks: ["page-control"] });
+
+const domainId = "domain";
+const domainSkillsDir = path.join(runtimeRoot, "data", "domain-skills", domainId);
+writeSkill(domainSkillsDir, "custom-governor", "Custom domain governor", "Custom Governor", {
+  callbacks: ["governance", "page-control"],
+});
+
+configureI18n({
+  defaultLocale: "en",
+  appTextLocale: "en",
+  languageSwitchEnabled: true,
+  packs: {
+    en: { ...enLocaleMeta, messages: en },
+    "zh-CN": { ...enLocaleMeta, messages: en },
+  },
+});
 installContentLayout({
-  runtimeRoot: fs.mkdtempSync(path.join(os.tmpdir(), "page-operator-prepare-runtime-")),
+  runtimeRoot,
   prompts: [],
-  publicSkillsRoot: fs.mkdtempSync(path.join(os.tmpdir(), "page-operator-prepare-public-")),
+  skillsRoot,
   knowledgeRoot: process.cwd(),
   runtimeResources: [],
 });
+
 const { prepareAssistantSkills, validateAssistantSkills, validateCurrentPageContext } = await import("../skills");
 
-const domainId = "domain";
+const PAGE_OPERATOR_SKILL = platformSkillRef("ontoplato-page-operator");
 const credentials = { token: "token", locale: "en" };
 const placement = {
   applicationId: "app",
@@ -46,24 +86,52 @@ const placement = {
   memberPath: [],
 };
 
+afterAll(() => {
+  fs.rmSync(runtimeRoot, { recursive: true, force: true });
+  fs.rmSync(skillsRoot, { recursive: true, force: true });
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.publishSkill.mockImplementation(async (_root: string, skill: unknown) => ({ skill, digest: "a".repeat(64) }));
-  mocks.publishSkillPackage.mockImplementation(async (pkg: { skill: unknown }) => ({ skill: pkg.skill, digest: "a".repeat(64) }));
-  mocks.publishOntologySkill.mockImplementation(async (_domain: string, name: string) => ({
-    skill: { namespace: { kind: "provider", provider: "ontology" }, name },
-    digest: "b".repeat(64),
-  }));
+  mocks.publishSkillPackage.mockImplementation(async (pkg: { skill: unknown }) => ({ skill: pkg.skill, digest: "b".repeat(64) }));
 });
 
-it("gives page control to a custom agent only when the operator is explicitly selected", async () => {
+it("gives page control to a custom agent only when a selected skill declares page-control", async () => {
   const without = await prepareAssistantSkills(domainId, { kind: "custom", skills: [] }, credentials);
   expect(without.pageControl).toBe(false);
+  expect(without.callbacks.size).toBe(0);
   expect(without.skills).toEqual([]);
 
   const withOperator = await prepareAssistantSkills(domainId, { kind: "custom", skills: [PAGE_OPERATOR_SKILL] }, credentials);
   expect(withOperator.pageControl).toBe(true);
+  expect([...withOperator.callbacks]).toEqual(["page-control"]);
   expect(withOperator.skills.map(({ skill }) => skill)).toEqual([PAGE_OPERATOR_SKILL]);
+});
+
+it("unions declared callbacks across platform and domain custom skills alike", async () => {
+  const customGovernor = { namespace: { kind: "domain" as const, domainId }, name: "custom-governor" };
+  const query = platformSkillRef("ontoplato-query");
+  const submit = platformSkillRef("ontoplato-knowledge-submit");
+  const prepared = await prepareAssistantSkills(
+    domainId,
+    { kind: "custom", skills: [query, submit, customGovernor] },
+    credentials,
+  );
+  expect([...prepared.callbacks].sort()).toEqual(["governance", "knowledge-submit", "page-control", "retrieval"]);
+  expect(prepared.pageControl).toBe(true);
+  expect(mocks.publishSkill).toHaveBeenCalledTimes(2);
+  expect(mocks.publishSkillPackage).toHaveBeenCalledTimes(1);
+});
+
+it("publishes locale-matched platform skills from skills/{zh,en} directly", async () => {
+  const prepared = await prepareAssistantSkills(
+    domainId,
+    { kind: "custom", skills: [PAGE_OPERATOR_SKILL] },
+    { token: "token", locale: "zh-CN" },
+  );
+  expect(prepared.skills).toEqual([{ skill: PAGE_OPERATOR_SKILL, digest: "a".repeat(64) }]);
+  expect(mocks.publishSkill).toHaveBeenCalledWith(path.join(zhRoot, "ontoplato-page-operator"), PAGE_OPERATOR_SKILL);
 });
 
 it("keeps registered skill descriptions out of the prepared run definition", async () => {
@@ -105,8 +173,8 @@ it("accepts the exact admitted current placement and rejects mismatches as forbi
   }
 });
 
-it("keeps system-agent-only skills in the catalogue but rejects selecting them for a custom agent", async () => {
-  const opsSkill = { namespace: { kind: "provider" as const, provider: "workbench" }, name: "ops-diagnosis" };
+it("keeps system-only skills in the catalogue but rejects selecting them for a custom agent", async () => {
+  const opsSkill = platformSkillRef("ontoplato-ops-diagnosis");
   await expect(validateAssistantSkills(domainId, [opsSkill], credentials))
     .rejects.toMatchObject({ status: 400, code: "SKILL_NOT_FOUND" });
 
@@ -114,19 +182,4 @@ it("keeps system-agent-only skills in the catalogue but rejects selecting them f
   expect(prepared.skills).toEqual([]);
   expect(prepared.pageControl).toBe(false);
   expect(mocks.publishSkill).not.toHaveBeenCalledWith(expect.anything(), opsSkill);
-});
-
-it("asks ontology to publish every selected ontology-owned catalog skill by name", async () => {
-  for (const name of ["knowledge-governance", "ontomato-analyst-assistant", "ontology-query"]) {
-    const skill = { namespace: { kind: "provider" as const, provider: "ontology" }, name };
-    const prepared = await prepareAssistantSkills(domainId, { kind: "custom", skills: [skill] }, credentials);
-    expect(prepared.skills).toEqual([{ skill, digest: "b".repeat(64) }]);
-  }
-  expect(mocks.publishOntologySkill.mock.calls).toEqual([
-    [domainId, "knowledge-governance"],
-    [domainId, "ontomato-analyst-assistant"],
-    [domainId, "ontology-query"],
-  ]);
-  expect(mocks.publishSkill).not.toHaveBeenCalled();
-  expect(mocks.publishSkillPackage).not.toHaveBeenCalled();
 });

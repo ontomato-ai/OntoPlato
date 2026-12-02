@@ -1,11 +1,12 @@
-import {expect,it} from 'vitest';
-import path from 'node:path';
-import {readSkillMarkdown} from '../../../core/skills/manifest';
-import {workbenchServerResourceRoot} from '../../../content/resources';
-import {APPLICATION_DESIGN_SKILL,APP_BUILDER} from '../definition';
+import { expect, it } from "vitest";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { APP_BUILDER, APP_BUILDER_SKILL } from "../definition";
 
-it('loads the default builder design skill through the real standard-package parser',()=>{
-  const parsed=readSkillMarkdown(path.join(workbenchServerResourceRoot,'resources/runtime-skills/application-design/SKILL.md'));
-  expect(parsed?.manifest.name).toBe(APPLICATION_DESIGN_SKILL.name);
-  expect(APP_BUILDER.skills).toContainEqual(APPLICATION_DESIGN_SKILL);
+it("declares the unified platform skill set for the app-builder system agent", () => {
+  expect(APP_BUILDER_SKILL).toEqual(platformSkillRef("ontoplato-app-builder"));
+  expect(APP_BUILDER.skills).toEqual([
+    platformSkillRef("ontoplato-app-builder"),
+    platformSkillRef("ontoplato-query"),
+    platformSkillRef("ontoplato-page-operator"),
+  ]);
 });

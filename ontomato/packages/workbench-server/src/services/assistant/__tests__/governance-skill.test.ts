@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-const execute=promisify(execFile),script=path.resolve("../../agent-skills/knowledge-governance/scripts/governance.mjs");
+const execute=promisify(execFile),script=path.resolve("../../../skills/en/ontoplato-knowledge-governance/scripts/governance.mjs");
 const id="11111111-1111-4111-8111-111111111111",run="22222222-2222-4222-8222-222222222222";
 let server:Server,directory:string,url:string,windowRun:string;
 let calls:Array<{path:string;token?:string;run?:string;callback?:string}>;

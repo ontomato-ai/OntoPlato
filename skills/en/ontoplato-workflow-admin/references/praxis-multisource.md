@@ -1,0 +1,79 @@
+# Business DB and Praxis Ledger `multiSource`
+
+Business objects live in the business database, while Praxis Run/Step/Decision records live in `ledger_<domainId>`. OntoPlato reads both via `multiSource`; never write ledger rows back to the business database and never write cross-source JOIN DSL.
+
+## Read-only ledger views
+
+After domain provisioning, Praxis grants read access to 13 ledger views:
+
+```text
+workflow_run
+workflow_case
+step_run
+node_instance
+node_transition
+work_item
+artifact
+approval_decision
+model_decision
+context_assembly
+assignment_request
+agent_execution_request
+agent_mailbox_item
+```
+
+`workflow_case` uses the Run ID as its primary key `id`; `node_instance/node_transition/work_item/artifact` form the Workflow v2 execution chain; `step_run/assignment_request` are fixed-step compatibility projections; `agent_execution_request/agent_mailbox_item` record Agent execution requests and pull-based mailbox items. All 13 are read-only views—authoritative writes are owned by Praxis's own migrations and ledger logic. Ontology class names must match view names with string primary key `id`. Praxis creates the schema and reader grant; it does not auto-create OntoPlato ontology classes.
+
+## Save configuration
+
+Verify domain provisioning first:
+
+```bash
+node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
+```
+
+Then save dual-source routing (`businessClasses` must already exist in the domain):
+
+```bash
+node <this-skill>/scripts/client.mjs praxis-multisource-save '{
+  "business": {
+    "label": "Business DB",
+    "adapterType": "postgresql",
+    "connection": {
+      "url": "jdbc:postgresql://127.0.0.1:5432/business?currentSchema=public",
+      "user": "data_agent",
+      "password": "<business-db-password>"
+    }
+  },
+  "ledger": {
+    "label": "Praxis Ledger (read-only)",
+    "adapterType": "postgresql",
+    "connection": {
+      "url": "jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>",
+      "user": "ontopraxis_reader_<domainId>",
+      "password": "<reader-password>"
+    }
+  },
+  "businessClasses": ["leave_request", "employee"],
+  "relationships": []
+}'
+```
+
+The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 13 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist).
+
+## Verification
+
+```bash
+node <this-skill>/scripts/client.mjs praxis-multisource-check
+```
+
+This checks `dataAdapter=multi`, that both sources use installed non-`multi` adapters, writable `business`, read-only `ledger`, that all 13 ledger views route to `ledger`, and that all 13 ontology classes and 21 Praxis ontology relationships are persisted (flagging legacy 5/7-class deployments missing the new v2 views).
+
+After saving:
+1. Restart `data-engine` so live adapter connections reload.
+2. Query a business class to confirm it returns from `business`.
+3. Query `workflow_run` to confirm it returns from `ledger`.
+4. Query `node_instance/work_item/artifact` (Workflow v2 execution views) and `agent_execution_request/agent_mailbox_item` (Agent execution and mailbox views) to confirm they are readable.
+5. Correlate business record IDs with `workflow_run.acts_on_id` in two steps rather than a cross-source JOIN.
+
+Operational notes: saving validates the full ontomap against the new routing first and rejects without persisting on failure; `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text so do not filter them as structured JSON; connection passwords may be masked on round-trip—never store real passwords in skills, logs, or reports.

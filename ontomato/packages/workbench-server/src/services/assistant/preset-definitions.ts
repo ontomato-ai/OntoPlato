@@ -1,13 +1,14 @@
 import { defaultAssistantSkills } from "../../config/assistant-defaults";
-import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
-import { PAGE_OPERATOR_SKILL } from "./page-operator";
+
+const DEFAULT_PAGE_OPERATOR_SKILL = platformSkillRef("ontoplato-page-operator");
 
 const withPageOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillRef[] => [
-  ...skills.filter(skill => skill.name !== PAGE_OPERATOR_SKILL.name),
-  PAGE_OPERATOR_SKILL,
+  ...skills.filter(skill => skill.name !== DEFAULT_PAGE_OPERATOR_SKILL.name),
+  DEFAULT_PAGE_OPERATOR_SKILL,
 ];
 
 export const presetAgentDefinitions = {
@@ -23,7 +24,7 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Analyst",
     description: "Investigate questions and produce reports",
-    skills: defaultAssistantSkills.filter(skill => skill.name !== PAGE_OPERATOR_SKILL.name),
+    skills: defaultAssistantSkills.filter(skill => skill.name !== DEFAULT_PAGE_OPERATOR_SKILL.name),
   },
   [GOVERNANCE_KIND]: {
     kind: GOVERNANCE_KIND,

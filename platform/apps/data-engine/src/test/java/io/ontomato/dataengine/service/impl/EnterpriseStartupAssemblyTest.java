@@ -81,7 +81,7 @@ class EnterpriseStartupAssemblyTest {
                         + java.nio.file.Path.of("../../../ontomato/packages/data-engine-core/conf-defaults")
                                 .toRealPath();
         java.nio.file.Path log = directory.resolve("startup.log");
-        Process child =
+        ProcessBuilder builder =
                 new ProcessBuilder(
                                 java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                                 "-cp",
@@ -94,8 +94,10 @@ class EnterpriseStartupAssemblyTest {
                                 "io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl")
                         .directory(directory.toFile())
                         .redirectErrorStream(true)
-                        .redirectOutput(log.toFile())
-                        .start();
+                        .redirectOutput(log.toFile());
+        builder.environment()
+                .put("ONTOMATO_SKILLS_DIR", java.nio.file.Path.of("../../../skills").toRealPath().toString());
+        Process child = builder.start();
         try {
             assertTrue(
                     child.waitFor(90, java.util.concurrent.TimeUnit.SECONDS),

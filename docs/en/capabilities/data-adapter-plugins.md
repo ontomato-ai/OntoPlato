@@ -55,4 +55,4 @@ Compile external adapter plugins against `io.ontomato:data-engine-core` with `<s
 | Signature parameters and utilities | `io.ontomato.dataengine.config.DataRagConfig`, `BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission`, `io.ontomato.dataengine.util.DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`) |
 | Runtime-provided libraries | `com.alibaba.fastjson2.*`, `org.slf4j.*` |
 
-For the full DSL implementation guide and contract test workflow, see the [Adapter Builder skill](../../../platform/agent-skills/en/ontomato-adapter-builder/SKILL.md).
+For the full DSL implementation guide and contract test workflow, see the [`ontoplato-adapter-builder` skill](../../../skills/en/ontoplato-adapter-builder/SKILL.md).

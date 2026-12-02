@@ -33,20 +33,8 @@ export default [
       "**/dist/**",
       // Third-party minified libraries.
       "**/*.min.js",
-      // Same as the source repository: default runtime resources and skill packages are out
-      // of lint scope (the source eslint.config.js ignores data/** and skills/**).
+      // Default runtime resources are out of lint scope.
       "packages/workbench-server/data/**",
-      "packages/workbench-server/skills/**",
-      "packages/workbench-server/resources/runtime-skills/assistant-report/scripts/*.cjs",
-      "packages/workbench-server/resources/runtime-skills/assistant-report/vendor/**",
-      // Generated agent skill bundles; their source is packages/agent-skill-scripts.
-      "agent-skills/ontology-query/scripts/ontomato.mjs",
-      "agent-skills/data-retrieval/scripts/dataset.mjs",
-      "agent-skills/ontology-generation/scripts/generation.mjs",
-      "agent-skills/metricview-generation/scripts/generation.mjs",
-      "agent-skills/ontomato-analyst/client.mjs",
-      "agent-skills/ontomato-app-builder/scripts/client.mjs",
-      "agent-skills/ontomato-ontomap-builder/client.mjs",
       // Java modules.
       "packages/data-engine-core/**",
     ],
@@ -86,8 +74,8 @@ export default [
   },
   {
     // Every .mjs here runs on Node (build, packaging and development entries, their tests, and
-    // the agent skill CLIs): add only the Node globals.
-    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "agent-skills/**/*.mjs", "packages/agent-skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/workbench-server/resources/runtime-skills/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/workbench-server/report-skill/**/*.mjs", "packages/workbench-server/chart-skill/**/*.mjs", "packages/workbench-server/dashboard-skill/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
+    // the skill script sources): add only the Node globals.
+    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {

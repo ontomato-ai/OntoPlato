@@ -5,25 +5,41 @@ import io.ontomato.dataengine.service.RuntimeCodeClient;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient.SkillVersion;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** Ontology owns definitions and standard skill packages; runtime only executes them. */
+/** Ontology owns definitions and publishes unified platform skill packages; runtime only executes them. */
 @Service
 public class OntologyAgentDefinitions {
   private final AgentRuntimeClient runtime;
   private final RuntimeCodeClient code;
   private final OntologyAgentModelSettings models;
-  public static final Map<String, Object> DATASET_SKILL =
-      Map.of(
-          "namespace",
-          Map.of("kind", "provider", "provider", "ontology"),
-          "name",
-          "data-retrieval");
+  private final PlatformSkillLibrary skills;
 
-  public OntologyAgentDefinitions(AgentRuntimeClient runtime, RuntimeCodeClient code, OntologyAgentModelSettings models) {
+  public static final Map<String, Object> DATASET_SKILL =
+      PlatformSkillLibrary.skillRef("ontoplato-data-retrieval");
+  public static final Map<String, Object> CAPABILITY_BUILDER_SKILL =
+      PlatformSkillLibrary.skillRef("ontoplato-capability-builder");
+  public static final Map<String, Object> GENERATION_SKILL = CAPABILITY_BUILDER_SKILL;
+  public static final Map<String, Object> METRICVIEW_SKILL = CAPABILITY_BUILDER_SKILL;
+
+  @Autowired
+  public OntologyAgentDefinitions(
+      AgentRuntimeClient runtime,
+      RuntimeCodeClient code,
+      OntologyAgentModelSettings models,
+      PlatformSkillLibrary skills) {
     this.runtime = runtime;
     this.code = code;
     this.models = models;
+    this.skills = skills;
+  }
+
+  public OntologyAgentDefinitions(
+      AgentRuntimeClient runtime,
+      RuntimeCodeClient code,
+      OntologyAgentModelSettings models) {
+    this(runtime, code, models, new PlatformSkillLibrary());
   }
 
   /** Applies the provider entry's reader to the prepared run. Auxiliary callers use the definitions directly. */
@@ -52,51 +68,42 @@ public class OntologyAgentDefinitions {
     return resource(name).trim();
   }
 
-  private void sourceContract(List<Map<String, String>> files) throws Exception {
-    files.add(Map.of("path", "references/function-package.md", "content", resource("ontology-contracts/function-package.md")));
-    files.add(Map.of("path", "references/query-subgraph.md", "content", resource("ontology-contracts/query-subgraph.md")));
-    files.add(Map.of("path", "references/query-subgraphs.json", "content", resource("ontology-contracts/examples/query-subgraphs.json")));
-    files.add(Map.of("path", "references/query-subgraph.schema.json", "content", resource("ontology-contracts/query-subgraph.schema.json")));
-  }
-
   public List<SkillVersion> publish() throws Exception {
-    var files = new ArrayList<Map<String, String>>();
-    // The retriever's guide to Python packages is part of its SKILL.md; the developer contract stays with the generators.
-    for (String path : List.of("SKILL.md", "scripts/dataset.mjs"))
-      files.add(
-          Map.of("path", path, "content", resource("ontology-skills/data-retrieval/" + path)));
-    var dataset = runtime.publishSkill("ontology-retrieval-skills", DATASET_SKILL, files);
-    return List.of(code.registerSkill(), dataset);
+    return publish("en");
   }
 
-  public static final Map<String, Object> GENERATION_SKILL =
-      Map.of(
-          "namespace",
-          Map.of("kind", "provider", "provider", "ontology"),
-          "name",
-          "ontology-generation");
+  public List<SkillVersion> publish(String language) throws Exception {
+    var dataset = publishPlatformSkill("ontology-retrieval-skills", DATASET_SKILL, language);
+    return List.of(code.registerSkill((String) RuntimeCodeClient.SKILL.get("name"), language), dataset);
+  }
 
   public List<SkillVersion> publishGeneration() throws Exception {
-    return publishGenerationSkills(GENERATION_SKILL);
+    return publishGeneration("en");
+  }
+
+  public List<SkillVersion> publishGeneration(String language) throws Exception {
+    return publishGenerationSkills(GENERATION_SKILL, language);
   }
 
   public List<SkillVersion> publishActionCreation() throws Exception {
-    return publishGenerationSkills(GENERATION_SKILL);
+    return publishActionCreation("en");
   }
 
-  private List<SkillVersion> publishGenerationSkills(Map<String, Object> generator) throws Exception {
-    var skills = new ArrayList<SkillVersion>();
-    skills.add(code.registerSkill());
-    skills.add(publishGenerator(generator));
-    return skills;
+  public List<SkillVersion> publishActionCreation(String language) throws Exception {
+    return publishGenerationSkills(GENERATION_SKILL, language);
   }
 
-  private SkillVersion publishGenerator(Map<String, Object> skill) throws Exception {
-    var files = new ArrayList<Map<String, String>>();
-    for (String path : List.of("SKILL.md", "scripts/generation.mjs"))
-      files.add(Map.of("path", path, "content", resource("ontology-skills/" + skill.get("name") + "/" + path)));
-    sourceContract(files);
-    return runtime.publishSkill("ontology-generation-skills", skill, files);
+  private List<SkillVersion> publishGenerationSkills(Map<String, Object> generator, String language)
+      throws Exception {
+    return List.of(
+        code.registerSkill((String) RuntimeCodeClient.SKILL.get("name"), language),
+        publishPlatformSkill("ontology-generation-skills", generator, language));
+  }
+
+  private SkillVersion publishPlatformSkill(
+      String correlation, Map<String, Object> skill, String language) throws Exception {
+    var files = skills.readSkillFiles((String) skill.get("name"), language);
+    return runtime.publishSkill(correlation, skill, files);
   }
 
   /**
@@ -143,15 +150,12 @@ public class OntologyAgentDefinitions {
   /** The MetricView generator is the retrieval companion agent; it owns its prompt and skill. */
   public static final String METRICVIEW_AGENT = "2b25aca0-869c-4644-8783-4a53894068bc";
 
-  public static final Map<String, Object> METRICVIEW_SKILL =
-      Map.of(
-          "namespace",
-          Map.of("kind", "provider", "provider", "ontology"),
-          "name",
-          "metricview-generation");
-
   public List<SkillVersion> publishMetricView() throws Exception {
-    return publishGenerationSkills(METRICVIEW_SKILL);
+    return publishMetricView("en");
+  }
+
+  public List<SkillVersion> publishMetricView(String language) throws Exception {
+    return publishGenerationSkills(METRICVIEW_SKILL, language);
   }
 
   public JSONObject metricView(String domain, String prompt, String language, long remainingMs, List<SkillVersion> skills) {

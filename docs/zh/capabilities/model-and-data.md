@@ -21,10 +21,10 @@
 ## 连接数据源、导入与验证
 
 1. **检查或配置数据源连接**：打开 **系统设置 → 连接 → 数据适配器**，查看已有数据源或测试连通性。
-2. **接入与建模**：要新建数据源连接、导入本体或调整物理映射时，按本仓 [Ontomap Builder 的任务选择](../../../platform/agent-skills/zh/ontomato-ontomap-builder/SKILL.md#按本体任务选择做法) 找到对应操作流程。
+2. **接入与建模**：要新建数据源连接、导入本体或调整物理映射时，按本仓 [`ontoplato-model-builder` 技能](../../../skills/zh/ontoplato-model-builder/SKILL.md) 找到对应操作流程。
 3. **验证模型与数据通路**：导入完成后，先在 **本体管理器 → 事实层** 核对类、属性和关系定义，再到 **对象浏览器** 抽看样例记录；如果要确认 Agent 也能正常读取，直接用目标身份跑一遍[快速入门](../quickstart.md)。
 
 ## 排错与扩展
 
 - **查不到字段或关系**：先回本体管理器核对模型定义和字段映射是否完整，再按[身份与访问](identity-and-access.md)排查当前账号有没有对应类和字段的读取权限。
-- **需要接入平台尚未支持的数据源类型**：先看[数据适配器插件](data-adapter-plugins.md)了解插件目录、SPI 发现与接口版本约定，再按本仓 [Adapter Builder 技能](../../../platform/agent-skills/zh/ontomato-adapter-builder/SKILL.md) 开发独立数据适配器插件。
+- **需要接入平台尚未支持的数据源类型**：先看[数据适配器插件](data-adapter-plugins.md)了解插件目录、SPI 发现与接口版本约定，再按本仓 [`ontoplato-adapter-builder` 技能](../../../skills/zh/ontoplato-adapter-builder/SKILL.md) 开发独立数据适配器插件。

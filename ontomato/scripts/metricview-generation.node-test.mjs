@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { metricViewCommand } from "../agent-skills/metricview-generation/scripts/generation.mjs";
+import { metricViewCommand } from "../../skills/en/ontoplato-capability-builder/scripts/generation.mjs";
 
 const runId = "00000000-0000-4000-8000-000000000002";
 const env = { ONTOMATO_GENERATION_URL: "http://ontology.invalid/generation", ONTOMATO_EXECUTION_CALLBACK: "session-credential" };

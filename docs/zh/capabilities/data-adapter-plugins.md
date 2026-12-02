@@ -55,4 +55,4 @@ OntoPlato-Adapter-Api-Version: 1
 | 接口签名参数与工具 | `io.ontomato.dataengine.config.DataRagConfig`、`BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission`、`io.ontomato.dataengine.util.DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`） |
 | 运行期已提供三方库 | `com.alibaba.fastjson2.*`、`org.slf4j.*` |
 
-完整的实现规范、DSL 语义与测试流程见 [Adapter Builder 技能](../../../platform/agent-skills/zh/ontomato-adapter-builder/SKILL.md)。
+完整的实现规范、DSL 语义与测试流程见 [`ontoplato-adapter-builder` 技能](../../../skills/zh/ontoplato-adapter-builder/SKILL.md)。

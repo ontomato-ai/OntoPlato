@@ -33,7 +33,7 @@ vi.mock("../../app-builder/sdk", () => ({
 
 installContentLayout({
   runtimeRoot: process.cwd(),
-  publicSkillsRoot: process.cwd(),
+  skillsRoot: process.cwd(),
   prompts: [],
   knowledgeRoot: process.cwd(),
   runtimeResources: [],
@@ -513,7 +513,7 @@ describe("readBuiltinProducts", () => {
 
       const repoRoot = path.resolve(packagesRoot, "..");
       const { checkBuiltinPanelSource } = await import(
-        path.join(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs")
+        path.resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
       );
       await checkBuiltinPanelSource(
         path.join(packagesRoot, "platform-shell/resources/builtin-panels/application-gallery"),

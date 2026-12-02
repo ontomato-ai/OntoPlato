@@ -6,9 +6,9 @@ You already have a running OntoPlato instance and want to confirm that an Agent 
 
 ## Prepare the skill package and access credentials
 
-1. **Confirm three things with the deployment or implementation team**: the gateway URL including the deployment path prefix, the target domain to access (the domain must already have an ontology and data source configured), and the Ontomato tag or commit paired with the current OntoPlato version. If there is no instance yet, deploy one first per [Install](deployment/install.md).
-2. **Get the skill package for the paired version**: open the [Ontology Query skill directory in the Ontomato repository](../../ontomato/agent-skills/ontology-query/SKILL.md), switch to the version tag or commit paired with the current instance, click **Code → Download ZIP** at the repository root, or check out the source for that version directly. Keep the entire `agent-skills/ontology-query/` directory (do not copy only a single script), and set its absolute path as the `ONTOLOGY_QUERY_SKILL_DIR` environment variable. Node.js 18 or later is required. Run the commands below from the root of the Agent's workspace.
-3. **Prepare the target domain credentials and gateway URL**: ask the domain administrator of the target domain to open **Permissions → Members** and find a member with read access to the target classes and fields. If that member has no API key yet, open the member details, issue one under **More → Generate API Key**, and store the key in `ONTOMATO_API_KEY` in the Agent environment. If you already have a valid sign-in token for this domain, you can use `ONTOMATO_TK` instead. Then set `ONTOMATO_URL` to the full gateway URL including the deployment path prefix. It must contain the full protocol, the port, and the `PUBLIC_BASE_PATH` deployment prefix from `.env`, for example `http://<server-address>:3000`. To bypass the gateway and point directly at the ontology service, see the [Ontology Query configuration notes](../../ontomato/agent-skills/ontology-query/SKILL.md#configuration).
+1. **Confirm three things with the deployment or implementation team**: the gateway URL including the deployment path prefix, the target domain to access (the domain must already have an ontology and data source configured), and the current OntoPlato version tag or commit. If there is no instance yet, deploy one first per [Install](deployment/install.md).
+2. **Get the `ontoplato-query` skill package for the matching version**: install the English edition directly with `npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill ontoplato-query` (or `.../skills/zh` for Chinese), export the complete `ontoplato-query` skill ZIP from **Ontology manager → Capabilities → Skill** on your running instance, or check out the matching version of [`skills/en/ontoplato-query/`](../../skills/en/ontoplato-query/SKILL.md) from this repository (keep the entire directory—do not copy only a single script). Set its absolute path as the `ONTOPLATO_QUERY_SKILL_DIR` environment variable. **Node.js 24 or later** is required. Run the commands below from the root of the Agent's workspace.
+3. **Prepare the target domain credentials and gateway URL**: ask the domain administrator of the target domain to open **Permissions → Members** and find a member with read access to the target classes and fields. If that member has no API key yet, open the member details, issue one under **More → Generate API Key**, and store the key in `ONTOMATO_API_KEY` in the Agent environment. If you already have a valid sign-in token for this domain, you can use `ONTOMATO_TK` instead. Then set `ONTOMATO_URL` to the full gateway URL including the deployment path prefix. It must contain the full protocol, the port, and the `PUBLIC_BASE_PATH` deployment prefix from `.env`, for example `http://<server-address>:3000`. To bypass the gateway and point directly at the ontology service, see the [`ontoplato-query` skill documentation](../../skills/en/ontoplato-query/SKILL.md).
 
 <a name="discover-a-class-and-read-a-value"></a>
 
@@ -17,19 +17,19 @@ You already have a running OntoPlato instance and want to confirm that an Agent 
 First list the object classes that the current identity can query in the target domain:
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" classes
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" classes
 ```
 
 The command returns a JSON array with one entry per object class. Pick a class you want to query, set its `name` as the `CLASS_NAME` environment variable, then query the class structure:
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" schema "$CLASS_NAME"
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" schema "$CLASS_NAME"
 ```
 
 The result contains `classes` (class and attribute definitions) and `relationships` (relationship definitions). From the class's `attrs` list, use `type` to pick a scalar attribute the current account can read, set its `name` as the `FIELD_NAME` environment variable, and read up to 5 distinct sample values:
 
 ```sh
-node "$ONTOLOGY_QUERY_SKILL_DIR/scripts/ontomato.mjs" distinct-values "$CLASS_NAME" "$FIELD_NAME" --limit 5
+node "$ONTOPLATO_QUERY_SKILL_DIR/scripts/ontomato.mjs" distinct-values "$CLASS_NAME" "$FIELD_NAME" --limit 5
 ```
 
 ## Confirm the result and troubleshoot

@@ -4,19 +4,38 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
+import io.ontomato.dataengine.service.agent.PlatformSkillLibrary;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RuntimeSkillPublicationTest {
-  private final AgentRuntimeClient runtime = mock(AgentRuntimeClient.class);
-  private final RuntimeCodeClient code = new RuntimeCodeClient(runtime);
+  @TempDir Path tempDir;
+
+  private void writeSkillFile(String relative, String content) throws Exception {
+    Path file = tempDir.resolve(relative);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, content, StandardCharsets.UTF_8);
+  }
 
   @Test
-  void ontologyProviderSkillsComeFromOneNamedInventory() throws Exception {
+  void publishesPlatformSkillsFromDiskWithoutMutatingFiles() throws Exception {
+    writeSkillFile("en/ontoplato-query/SKILL.md", "# Query EN\n");
+    writeSkillFile("en/ontoplato-query/application.yml", "mode: external\n");
+    writeSkillFile("en/ontoplato-query/scripts/query.mjs", "console.log('query');\n");
+    writeSkillFile("zh/ontoplato-query/SKILL.md", "# 查询 ZH\n");
+    writeSkillFile("zh/ontoplato-query/scripts/query.mjs", "console.log('query');\n");
+    writeSkillFile("en/ontoplato-knowledge-governance/SKILL.md", "# Governance\n");
+    writeSkillFile("en/ontoplato-knowledge-governance/references/commands.md", "cmds\n");
+
+    var runtime = mock(AgentRuntimeClient.class);
+    var code = new RuntimeCodeClient(runtime, new PlatformSkillLibrary(tempDir));
     String digest = "a".repeat(64);
     var publications = new ArrayList<Map<String, Object>>();
     var files = new ArrayList<List<Map<String, String>>>();
@@ -28,20 +47,34 @@ class RuntimeSkillPublicationTest {
               return new AgentRuntimeClient.SkillVersion(call.getArgument(1), digest);
             });
 
-    for (String name : List.of("ontology-query", "ontomato-analyst-assistant", "knowledge-submit", "knowledge-governance"))
-      assertEquals(digest, code.registerSkill(name).digest());
+    assertEquals(digest, code.registerSkill().digest());
+    assertEquals(digest, code.registerSkill("ontoplato-query", "zh-CN").digest());
+    assertEquals(digest, code.registerSkill("ontoplato-knowledge-governance", "en").digest());
 
     assertEquals(
-        List.of("ontology-query", "ontomato-analyst-assistant", "knowledge-submit", "knowledge-governance"),
-        publications.stream().map(skill -> skill.get("name")).toList());
+        List.of(
+            PlatformSkillLibrary.skillRef("ontoplato-query"),
+            PlatformSkillLibrary.skillRef("ontoplato-query"),
+            PlatformSkillLibrary.skillRef("ontoplato-knowledge-governance")),
+        publications);
     assertEquals(
-        List.of("SKILL.md", "scripts/ontomato.mjs", "application.yml"),
+        List.of("SKILL.md", "application.yml", "scripts/query.mjs"),
         files.get(0).stream().map(file -> file.get("path")).toList());
-    assertEquals(List.of("SKILL.md"), files.get(1).stream().map(file -> file.get("path")).toList());
-    assertEquals(List.of("SKILL.md", "scripts/submit.mjs"), files.get(2).stream().map(file -> file.get("path")).toList());
+    assertEquals("# Query EN\n", files.get(0).get(0).get("content"));
     assertEquals(
-        List.of("SKILL.md", "scripts/governance.mjs", "references/commands.md", "references/extraction.md"),
-        files.get(3).stream().map(file -> file.get("path")).toList());
-    assertThrows(AgentHttpException.class, () -> code.registerSkill("unknown-skill"));
+        List.of("SKILL.md", "scripts/query.mjs"),
+        files.get(1).stream().map(file -> file.get("path")).toList());
+    assertEquals("# 查询 ZH\n", files.get(1).get(0).get("content"));
+    assertEquals(
+        List.of("SKILL.md", "references/commands.md"),
+        files.get(2).stream().map(file -> file.get("path")).toList());
+    assertThrows(IllegalStateException.class, () -> code.registerSkill("unknown-skill", "en"));
+  }
+
+  @Test
+  void pythonHelperStillReadsClasspathResource() throws Exception {
+    var runtime = mock(AgentRuntimeClient.class);
+    var code = new RuntimeCodeClient(runtime, new PlatformSkillLibrary(tempDir));
+    assertFalse(code.pythonHelper().isBlank());
   }
 }

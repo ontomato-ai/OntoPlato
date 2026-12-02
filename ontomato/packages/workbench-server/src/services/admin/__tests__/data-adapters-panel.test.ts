@@ -717,7 +717,7 @@ describe("dataAdapters.testConnection read operation", () => {
 describe("built-in data-adapters panel validation", () => {
   it("passes checkBuiltinPanelSource, projection expansion, reference checks, 8-locale parity, and settings.json registration", async () => {
     const repoRoot = resolve(__dirname, "../../../../../..");
-    const { checkBuiltinPanelSource } = await import(resolve(repoRoot, "agent-skills/ontomato-app-builder/scripts/panel-check.mjs"));
+    const { checkBuiltinPanelSource } = await import(resolve(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
     const { components } = await import(resolve(repoRoot, "packages/apps-sdk/src/catalogue.ts"));
 
     const typeMap = platformTypeEntries();

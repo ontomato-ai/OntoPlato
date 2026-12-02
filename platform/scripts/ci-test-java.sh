@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo_root=$PWD
 public_root=$(realpath ../ontomato)
+skills_root=$(realpath ../skills)
 jdk_image=$(sed -n 's/^ARG JDK_IMAGE=//p' "$public_root/docker/data-engine/Dockerfile")
 maven_cache="$repo_root/.build/ci-test/maven"
 mkdir -p "$maven_cache"
@@ -57,6 +58,7 @@ docker run --rm "$@" \
   --env STARTUP_TEST_DATABASE_URL=postgres://ontomato:ontomato@127.0.0.1:5432/ontomato \
   --volume "$repo_root:$repo_root" \
   --volume "$public_root:$public_root" \
+  --volume "$skills_root:$skills_root" \
   --workdir "$repo_root" \
   "$jdk_image" ../ontomato/mvnw -B -ntp \
   -gs ../ontomato/.github/maven-settings.xml \

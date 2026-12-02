@@ -15,9 +15,9 @@
     "dev:status": "node ../ontomato/scripts/dev-stack.mjs . status",
     "dev:logs": "node ../ontomato/scripts/dev-stack.mjs . logs",
     "typecheck": "pnpm --filter @enterprise/workbench-server --filter @enterprise/workbench --filter @enterprise/praxis --filter @enterprise/brand-enterprise --filter @enterprise/platform-auth-enterprise --filter @enterprise/platform-admin-enterprise --filter @enterprise/workbench-ui-enterprise typecheck && pnpm --filter @enterprise/workbench typecheck:web",
-    "test": "pnpm --filter @ontomato/workbench-server build:skills && pnpm --workspace-concurrency=1 --filter @enterprise/workbench-server --filter @enterprise/workbench --filter @enterprise/platform-auth-enterprise --filter @enterprise/brand-enterprise --filter @enterprise/workbench-ui-enterprise --filter @enterprise/platform-admin-enterprise --filter @enterprise/praxis run test --minWorkers=1 --maxWorkers=2 && pnpm --filter @enterprise/workbench run test:web --minWorkers=1 --maxWorkers=2 && pnpm --filter @ontomato/identity-plugin-sdk --filter @enterprise/identity-plugin-ldap run test",
+    "test": "pnpm --filter @ontomato/skill-scripts build && pnpm --workspace-concurrency=1 --filter @enterprise/workbench-server --filter @enterprise/workbench --filter @enterprise/platform-auth-enterprise --filter @enterprise/brand-enterprise --filter @enterprise/workbench-ui-enterprise --filter @enterprise/platform-admin-enterprise --filter @enterprise/praxis run test --minWorkers=1 --maxWorkers=2 && pnpm --filter @enterprise/workbench run test:web --minWorkers=1 --maxWorkers=2",
     "test:scripts": "node --test \"scripts/**/*.node-test.mjs\" \"apps/*/*.node-test.mjs\"",
-    "lint": "eslint packages/workbench-server-enterprise apps/workbench scripts \"apps/*/*.mjs\" agent-skills",
+    "lint": "eslint packages/workbench-server-enterprise apps/workbench scripts \"apps/*/*.mjs\"",
     "dev:agent-runtime": "node scripts/dev-command.mjs runtime",
     "dev:praxis": "pnpm --filter @enterprise/praxis start"
   },

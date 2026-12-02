@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { InvalidSkillPackageError, readSkillMarkdown } from "../manifest";
+import {
+  extractSkillHeading,
+  InvalidSkillPackageError,
+  readOntoplatoConfig,
+  readSkillMarkdown,
+} from "../manifest";
 import type { SkillMeta } from "../types";
 
 /** Discover packages without inferring identity or behavior from parent folders. */
@@ -16,8 +21,17 @@ export class SkillScanner {
         if (!parsed) return;
         if (path.basename(directory) !== parsed.manifest.name)
           throw new InvalidSkillPackageError(`Skill name must match its directory: ${directory}`);
-        skills.push({ id: parsed.manifest.name, path: directory, isPublic: this.isPublic,
-          manifest: parsed.manifest, skillMdPath: file });
+        const displayTitle = extractSkillHeading(parsed.content);
+        const config = readOntoplatoConfig(directory);
+        skills.push({
+          id: parsed.manifest.name,
+          path: directory,
+          isPublic: this.isPublic,
+          manifest: parsed.manifest,
+          ...(displayTitle ? { displayTitle } : {}),
+          config,
+          skillMdPath: file,
+        });
         return;
       }
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {

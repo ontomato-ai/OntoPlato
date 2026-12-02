@@ -44,7 +44,7 @@ const credentials = { token: "reader-token", locale: "zh-CN" };
 const context = { owner: viewer, credentials, locale: credentials.locale };
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: publicRoot, publicSkillsRoot: publicRoot, prompts: [], knowledgeRoot: publicRoot, runtimeResources: [] });
+  installContentLayout({ runtimeRoot: publicRoot, skillsRoot: publicRoot, prompts: [], knowledgeRoot: publicRoot, runtimeResources: [] });
   shared = await import("@ontomato/workbench-server/services/product-panels/__tests__/operation-availability-contract.shared");
   ({ readBuiltinProducts } = await import("@ontomato/workbench-server/services/product-panels/builtin-products"));
   ({ prepareOperationDescriptions } = await import("@ontomato/workbench-server/services/product-panels/direct-operations"));

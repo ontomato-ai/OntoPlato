@@ -1,7 +1,7 @@
 # Services
 
 - **Scope**: the browser, workbench Node service, ontology service, agent runtime, PostgreSQL, external data sources, and log evidence that diagnosis commonly depends on. This file does not describe any deployment's topology or current state.
-- **Implementation source**: `packages/workbench-server/src/api/routes/ops-diagnosis.ts`, `packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`, and `packages/workbench-server/resources/runtime-skills/ops-diagnosis/SKILL.md`.
+- **Implementation source**: `packages/workbench-server/src/api/routes/ops-diagnosis.ts`, `packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`, and `skills/en/ontoplato-ops-diagnosis/SKILL.md`.
 
 ## Operating Model
 

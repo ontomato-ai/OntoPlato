@@ -18,7 +18,7 @@ beforeEach(() => {
   installContentLayout({
     runtimeRoot: root,
     prompts: [],
-    publicSkillsRoot: root,
+    skillsRoot: root,
     knowledgeRoot: root,
     runtimeResources: [],
   });
@@ -43,6 +43,7 @@ async function health(): Promise<HealthResponse> {
 
 describe("public health build facts", () => {
   it.each([
+    { sources: [{ id: "ontoplato", revision: "a".repeat(40) }] },
     { sources: [{ id: "ontomato", revision: "a".repeat(40) }] },
     { sources: [{ id: "ontomato", revision: "a".repeat(40) }, { id: "enterprise", revision: "b".repeat(40) }] },
   ])("returns the image's exact version and source revisions: %j", async ({ sources }) => {
