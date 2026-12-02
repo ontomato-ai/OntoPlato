@@ -1,16 +1,18 @@
 import { contrastRatio, literalRgbTriplet, mix, rgbTriplet } from "./color";
+import { installPlatformAppearance, ontomatoBrand } from "./brand";
 
 /** Colour arithmetic for consumers that derive further shades from a brand source (chart gradients, ramps). */
 export { contrastRatio, mix, rgbTriplet } from "./color";
 export { rootComposites } from "./root-composites";
+export { dataAgentReportChartTheme, installPlatformAppearance, ontomatoBrand, ontomatoChartTheme } from "./brand";
 
 /*
  * @ontomato/design-tokens: the design foundation and the brand layer of docs/design/DESIGN.md as code, free of
  * application code, so the workbench and the Ontology Service page both depend on this package alone.
  *
- * Each edition keeps exactly one BrandSource (its colour roles in light and dark plus the categorical chart palette);
- * everything that needs a brand colour is generated from it here:
- * - the workbench stylesheet (`installBrandTheme`, called by `startWorkbenchWeb` in @ontomato/workbench-ui),
+ * The product keeps exactly one BrandSource (`ontomatoBrand`: its colour roles in light and dark plus the categorical
+ * chart palette); everything that needs a brand colour is generated from it here:
+ * - the workbench stylesheet (`installOntomatoTheme`, called by `startWorkbenchWeb`),
  * - the Ontology Service presentation (`brandProperties` per theme for `themeProperties`, `dataviz` for `nodePalette`).
  * The role → Element Plus mapping follows DESIGN.md "Colour roles → Element Plus". Foundation values (type, spacing,
  * shape, density, shell, elevation, motion) and the component variable rules live in ./foundation.css
@@ -70,7 +72,7 @@ export interface BrandColors {
    * as text on canvas, surface or raised.
    */
   link?: string;
-  /** The logo mark colour, when the edition defines one (never a text or button colour). */
+  /** The logo mark colour, when the product defines one (never a text or button colour). */
   brandMark?: string;
   accent: string;
   accentInk: string;
@@ -139,7 +141,7 @@ export function brandProperties(brand: BrandSource, mode: BrandMode): Record<str
     "--el-bg-color-page": c.workspace,
     "--el-bg-color": c.surface,
     "--el-bg-color-overlay": c.raised,
-    // A quiet scrim derived from the edition's neutral palette; loading masks remain independent.
+    // A quiet scrim derived from the product's neutral palette; loading masks remain independent.
     "--el-overlay-color-lighter": `color-mix(in srgb, ${mode === "dark" ? c.sunken : c.ink} ${mode === "dark" ? "48%" : "22%"}, transparent)`,
     "--el-overlay-color-light": `color-mix(in srgb, ${mode === "dark" ? c.sunken : c.ink} ${mode === "dark" ? "48%" : "22%"}, transparent)`,
     "--el-overlay-color": `color-mix(in srgb, ${mode === "dark" ? c.sunken : c.ink} ${mode === "dark" ? "48%" : "22%"}, transparent)`,
@@ -186,7 +188,7 @@ export function brandProperties(brand: BrandSource, mode: BrandMode): Record<str
     "--on-primary": c.onPrimary,
     "--brand-link": c.link ?? c.primary,
     // Soft fill of primary tags and plain primary buttons: primary at 10% over surface, like the status soft fills.
-    // It is not the selected background (primary-soft), which may be too strong for link text (enterprise dark 4.2:1).
+    // It is not the selected background (primary-soft), which may be too strong for link text (dark 4.2:1).
     "--brand-primary-tint": primaryTint(c),
     "--brand-accent": c.accent,
     "--brand-accent-ink": c.accentInk,
@@ -300,6 +302,12 @@ export function installBrandTheme(brand: BrandSource, doc: Document = document) 
   style.textContent = brandStylesheet(brand);
 }
 
+/** Installs the product theme in the platform document: neutral interaction roles first, then the generated brand. */
+export function installOntomatoTheme(doc: Document = document) {
+  installPlatformAppearance(doc);
+  installBrandTheme(ontomatoBrand, doc);
+}
+
 const BODY_TEXT = 4.5;
 const GRAPHIC = 3;
 /** Enough tone difference between two shell bands to see the edge with no divider drawn. */
@@ -358,7 +366,7 @@ export function brandContrastFailures(brand: BrandSource): string[] {
 }
 
 /**
- * Guard for "one brand source per edition": lists every declaration of a generated brand variable in the given source
+ * Guard for the product's one brand source: lists every declaration of a generated brand variable in the given source
  * files (`path → text`), as `path: --name`. CSS and Vue declarations (`--name:`) and TypeScript property keys
  * (`"--name":`) count; reading a variable with var() does not.
  */

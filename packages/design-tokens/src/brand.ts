@@ -1,4 +1,5 @@
-import { contrastRatio, mix, type BrandColors, type BrandSource } from "@ontomato/design-tokens";
+import { contrastRatio, mix } from "./color";
+import type { BrandColors, BrandSource } from "./index";
 
 // LobeHub DESIGN.md / DESIGN.dark.md. Keep the product's categorical data colors independent of UI accents.
 const primary = "#0869ed";
@@ -70,7 +71,7 @@ function colors(tokens: NeutralPalette, isDark: boolean): BrandColors {
   };
 }
 
-export const enterpriseBrand: BrandSource = {
+export const ontomatoBrand: BrandSource = {
   light: colors(light, false),
   dark: colors(dark, true),
   dataviz: {
@@ -81,15 +82,22 @@ export const enterpriseBrand: BrandSource = {
   sharedNavigationCanvas: true,
 };
 
-/** Legacy DataAgent report palette; isolated from the enterprise workbench's general chart palette. */
+/** Legacy DataAgent report palette; isolated from the product workbench's general chart palette. */
 export const dataAgentReportChartTheme = {
   color: ["#5B3FFF", "#36CFC9", "#FF9F43", "#06B6D4", "#F56C6C", "#7C66FF", "#00B894", "#FFD93D", "#6C5CE7", "#FD79A8"],
   textStyle: { color: "#1F2329" },
   visualMap: { inRange: { color: ["#E8F5FF", "#7FD3FF", "#36CFC9", "#5B3FFF", "#7C66FF", "#4328D9"] } },
 } as const;
 
-export function installEnterpriseAppearance(doc: Document = document) {
-  const id = "ontomato-enterprise-appearance";
+/** The product's light-mode chart theme for server-rendered charts. */
+export const ontomatoChartTheme = {
+  color: [...ontomatoBrand.dataviz.light],
+  textStyle: { color: ontomatoBrand.light.ink },
+  visualMap: { inRange: { color: [ontomatoBrand.dataviz.light[7], ontomatoBrand.light.primary] } },
+} as const;
+
+export function installPlatformAppearance(doc: Document = document) {
+  const id = "ontomato-platform-appearance";
   const style = doc.getElementById(id) ?? Object.assign(doc.createElement("style"), { id });
   style.textContent = `:root { ${appearance("light")} } html.dark { ${appearance("dark")} }`;
   if (!style.isConnected) doc.head.append(style);

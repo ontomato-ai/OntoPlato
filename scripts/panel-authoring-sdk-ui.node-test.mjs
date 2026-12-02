@@ -164,13 +164,12 @@ test("every published --sdk-* and platform theme token is backed by design-token
     import { readFileSync } from "node:fs";
     import { join } from "node:path";
     import { SDK_THEME_TOKENS, SDK_PLATFORM_THEME_TOKENS } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/contracts/src/sdk-ui-map.ts")).href)};
-    import { brandProperties } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/index.ts")).href)};
-    import { ossBrand } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/oss.ts")).href)};
+    import { brandProperties, ontomatoBrand } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/index.ts")).href)};
     const foundation = readFileSync(join(${JSON.stringify(ROOT)}, "packages/design-tokens/src/foundation.css"), "utf8");
     const cssDeclared = new Set([...foundation.matchAll(/(?:^|[\\s;{])(--[a-z0-9-]+)\\s*:/gmu)].map(match => match[1]));
     const missing = [];
     for (const mode of ["light", "dark"]) {
-      const properties = brandProperties(ossBrand, mode);
+      const properties = brandProperties(ontomatoBrand, mode);
       for (const token of SDK_THEME_TOKENS) {
         if (!Object.hasOwn(properties, token.sdk) && !cssDeclared.has(token.sdk)) missing.push(mode + ":" + token.sdk);
       }
