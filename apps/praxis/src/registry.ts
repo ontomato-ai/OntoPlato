@@ -84,6 +84,16 @@ export class DomainRegistry {
     );
     this.byDomain.set(domainId, schemaName);
   }
+
+  evict(domainId: string): void {
+    this.byDomain.delete(domainId);
+    for (const [runId, owner] of this.domainByRun) {
+      if (owner === domainId) this.domainByRun.delete(runId);
+    }
+    for (const [stepId, owner] of this.domainByStep) {
+      if (owner === domainId) this.domainByStep.delete(stepId);
+    }
+  }
 }
 
 /** A schema name is interpolated into SQL, so it is validated rather than escaped ad hoc. */

@@ -53,8 +53,9 @@ export class AssignmentWorker {
     this.draining = true;
     try {
       for (;;) {
+        if (this.stopped) break;
         const request = await this.ledger.claimAgentAssignment(this.domainId);
-        if (!request) break;
+        if (!request || this.stopped) break;
         let runId = request.runId;
         try {
           if (request.policy.mode !== "agent" || !request.policy.agentId) {

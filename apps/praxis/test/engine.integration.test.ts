@@ -428,15 +428,74 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
         expect.objectContaining({ id: runId }),
       ]);
 
-      const disabled = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
+      const deleted = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
         method: "DELETE",
         headers: { "x-ontopraxis-admin-token": "admin-token" },
       });
-      expect(disabled.status).toBe(200);
+      expect(deleted.status).toBe(200);
+      await expect(deleted.json()).resolves.toMatchObject({
+        domainId: dynamicDomain,
+        status: "deleted",
+        schemaName: dynamicSchema,
+        readerRole: "ontopraxis_reader_test_dynamic_domain",
+      });
       const health = await fetch(`${base}/health`);
       await expect(health.json()).resolves.toMatchObject({
         domains: expect.not.arrayContaining([dynamicDomain]),
       });
+
+      // Verify schema, control rows, and dedicated reader role are physically removed.
+      const schemaCount = await pool!.query(
+        "SELECT 1 FROM information_schema.schemata WHERE schema_name = $1",
+        [dynamicSchema],
+      );
+      expect(schemaCount.rowCount).toBe(0);
+      const roleCount = await pool!.query(
+        "SELECT 1 FROM pg_roles WHERE rolname = $1",
+        ["ontopraxis_reader_test_dynamic_domain"],
+      );
+      expect(roleCount.rowCount).toBe(0);
+      const praxisRowCount = await pool!.query(
+        "SELECT 1 FROM control.praxis_domain WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(praxisRowCount.rowCount).toBe(0);
+      const ledgerRowCount = await pool!.query(
+        "SELECT 1 FROM control.ledger_domain WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(ledgerRowCount.rowCount).toBe(0);
+      const migrationRowCount = await pool!.query(
+        "SELECT 1 FROM control.schema_migration WHERE schema_name = $1",
+        [dynamicSchema],
+      );
+      expect(migrationRowCount.rowCount).toBe(0);
+      const runIndexCount = await pool!.query(
+        "SELECT 1 FROM control.run_index WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(runIndexCount.rowCount).toBe(0);
+      const stepIndexCount = await pool!.query(
+        "SELECT 1 FROM control.step_index WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(stepIndexCount.rowCount).toBe(0);
+
+      // Repeating DELETE on an already deleted domain is idempotent.
+      const deletedAgain = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
+        method: "DELETE",
+        headers: { "x-ontopraxis-admin-token": "admin-token" },
+      });
+      expect(deletedAgain.status).toBe(200);
+
+      // Existing sibling test domains remain intact.
+      const siblingSchemas = await pool!.query(
+        "SELECT schema_name FROM information_schema.schemata WHERE schema_name = ANY($1::text[]) ORDER BY schema_name",
+        [[schema, secondSchema]],
+      );
+      expect(siblingSchemas.rows.map((row) => row.schema_name)).toEqual(
+        [schema, secondSchema].sort(),
+      );
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
