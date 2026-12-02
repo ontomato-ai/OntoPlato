@@ -661,4 +661,33 @@ class MetricViewBindingContractTest {
     assertFalse(metrics.containsKey(savedDraft.getId()));
     assertFalse(functions.containsKey(draftFunctionId));
   }
+
+  @Test
+  void publishWorkflowMetricGrantsDomainUseOnInitialPublishAndReactivation() {
+    var publication = (AuthorizationPolicies) ReflectionTestUtils.getField(service, "firstPublication");
+    clearInvocations(publication);
+    var pending = metric("domain-a");
+    pending.setCreatedBy("wf-author");
+    var det = FunctionPackage.buildPlatformGeneratedExplanation(
+        pending.getFunction().getFiles(), JSON.parseObject(BASE_DSL),
+        JSONObject.of("code", "Code"),
+        List.of(Map.of("className", "/Employee", "attrs", List.of(Map.of("name", "salary")))),
+        "Pending", "Pending", "en");
+    pending.getFunction().setCodeSegments(det.codeSegments());
+    pending.getFunction().setBusinessMeaning(det.businessMeaning());
+    pending.getFunction().setCodeHash(det.codeHash());
+    pending.getFunction().setExplanationVersion(det.explanationVersion());
+    pending.getFunction().getReturnDef().setSourceAnalysis(det.sourceAnalysis());
+    pending.setWorkflowSource(new MetricView.WorkflowSource("flow", 1, MetricView.WorkflowSource.Purpose.pending));
+
+    MetricView first = service.publishWorkflowMetric(pending, "en");
+    var expectedTarget = new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget(
+        "domain-a", io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind.METRIC, first.getId());
+    assertEquals("wf-author", first.getCreatedBy());
+    verify(publication, times(1)).grantDomainUse(expectedTarget);
+
+    first.setWorkflowSource(new MetricView.WorkflowSource("flow", 2, MetricView.WorkflowSource.Purpose.pending));
+    service.publishWorkflowMetric(first, "en");
+    verify(publication, times(2)).grantDomainUse(expectedTarget);
+  }
 }

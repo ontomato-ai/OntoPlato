@@ -234,4 +234,18 @@ class AuthorizationPoliciesTest {
         verify(store).grantObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
         verify(store).grantObject(panelGrant);
     }
+
+    @Test
+    void grantsDomainWideUseForPublishedMetricAndRejectsUnsupportedKinds() {
+        when(store.domainPolicy(DOMAIN)).thenReturn(new PolicyRef("domain-role", POLICY, PolicyKind.OBJECT));
+        var metric = new ObjectTarget(DOMAIN, Kind.METRIC, "metric-1");
+
+        policies.grantDomainUse(metric);
+
+        verify(store).grantObject(new ObjectGrant(POLICY, metric, Verb.USE, null));
+
+        var action = new ObjectTarget(DOMAIN, Kind.ACTION, "action-1");
+        var rejected = assertThrows(ResponseStatusException.class, () -> policies.grantDomainUse(action));
+        assertEquals(HttpStatus.BAD_REQUEST, rejected.getStatusCode());
+    }
 }

@@ -178,7 +178,9 @@ public class WorkflowServiceImpl implements WorkflowService {
             }
         } catch (RuntimeException error) {
             log.warn("Read capability generation failed for workflow {}", workflow.getId(), error);
-            workflow.setActivationNotes(List.of("查询能力生成失败: " + error.getMessage()));
+            String reason = error.getMessage();
+            workflow.setActivationNotes(List.of("查询能力生成失败: "
+                    + (reason == null || reason.isBlank() ? error.getClass().getSimpleName() : reason)));
         }
     }
 

@@ -109,6 +109,13 @@ public class AuthorizationPolicies {
         applyFirstPublication(subject, target, selection.policyId());
     }
 
+    /** Grant domain-wide USE on a platform-published capability (such as generated workflow queries). */
+    public void grantDomainUse(ObjectTarget target) {
+        if (!FIRST_PUBLICATION_KINDS.contains(target.kind()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This object kind has no initial use grant.");
+        store.grantObject(new ObjectGrant(store.domainPolicy(target.domainId()).policyId(), target, Verb.USE, null));
+    }
+
     private PublicationStatus applyFirstPublication(SubjectContext ctx, ObjectTarget target, String policyId) {
         if (!FIRST_PUBLICATION_KINDS.contains(target.kind()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This object kind has no initial use grant.");
