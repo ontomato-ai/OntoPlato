@@ -47,6 +47,7 @@ export function buildOfficePreviewSrcdoc(format: OfficePreviewFormat, nonce: str
 <style>
   body { margin: 0; background: #e5e9ef; font: 15px system-ui, sans-serif; }
   #output.pptx { width: min(calc(100% - 20px), 1280px); margin: 8px auto; }
+  #output.pptx .pptxjs-toolbar .pptxjs-fs-btn { display: none; }
   /* PPTXjs lets normal runs inherit the empty paragraph run's 100 weight; the missing-font fallback must be regular. */
   #output .pptxjs .slide-prgrph { font-weight: 400; }
   #output.docx { background: #fff; min-height: 100vh; }
