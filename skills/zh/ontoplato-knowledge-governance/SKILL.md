@@ -16,6 +16,9 @@ compatibility: 需要 Node.js 24+、OntoPlato 本体服务地址及具备治理�
 
 - **平台内托管运行**：宿主注入 `ONTOMATO_SKILL_SCENARIO=platform`、`ONTOMATO_GOVERNANCE_WINDOW_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`。每条涉及治理记录的命令自动经回调解析当前有效写入窗口，工作区在 `work/.governance-platform-window.json` 中跨轮仅保留记录 `id`，运行结束或停止时由宿主自动关闭写入窗口。**平台内运行切勿调用 `close` 或切换到外部 `begin`。**
 - **平台外独立运行**：配置 `ONTOMATO_ONTOLOGY_URL`（或 `ONTOMATO_URL`，自动推导 `/api/data-query`）及 `ONTOMATO_GOVERNANCE_TK` / `ONTOMATO_API_KEY` / `ONTOMATO_TK`（缺省时回退读取当前目录或技能目录 `application.yml`，可选 `ONTOMATO_LANGUAGE`、`ONTOMATO_CORRELATION_ID`）。执行 `begin`（`{"message":"待治理资料"}`，可带已有 `id` 续接）开启外部窗口（若尚未开启，首条常规命令也会自动开启；外部 `begin` 会替换上一个窗口、不创建运行时智能体，并以调用人自身权限执行），在 `work/.governance-run.json` 中保留返回 ID，完成后调用 `close`。窗口过期或关闭后写操作会返回 HTTP 409，须显式开启新一轮。
+- **目标域前置条件（向量模型与本地资料来源）**：
+  - 执行 `import-knowledge` / `import-pending` 写入待审业务知识前，**目标域必须已配置可用的 Embedding（向量）模型**（在系统设置 → 模型设置中配置 `baseUrl` / `modelName` / `dimensions`）；新建空域若未配置向量模型，导入接口会返回 HTTP `422 MODEL_NOT_CONFIGURED` 且不做任何写入。
+  - `read-input` 登记的是当前 `begin.message` 中的文本来源，不直接上传本地磁盘文件；在平台外治理本地短文档时可将原文放入 `begin.message`，若文档较长应按章节拆分多轮 `begin`（携带同一工作记录 `id`）或提炼关键摘录与章节出处登记来源。
 
 ## 审查与治理工作记录
 

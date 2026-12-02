@@ -68,4 +68,8 @@ After saving:
 2. Query a business class, `workflow_run`, `workflow_case`, and `assignment_request` separately.
 3. Correlate business record IDs with `workflow_run.acts_on_id` in two steps rather than a cross-source JOIN.
 
-Operational notes: saving validates the full ontomap against the new routing first and rejects without persisting on failure; `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text so do not filter them as structured JSON; connection passwords may be masked on round-trip—never store real passwords in skills, logs, or reports.
+Operational notes:
+- Saving validates the full ontomap against the new routing first and rejects without persisting on failure.
+- **`ontopraxis_reader_<domainId>` credentials**: in multi-domain mode, Praxis automatically provisions this read-only database role during domain onboarding (or `ONTOPRAXIS_READER_ROLE`, default `ontopraxis_reader`, in single-domain mode) with `SELECT`-only grants on `ledger_<domainId>` views. This CLI neither creates nor retrieves database passwords—obtain the reader password from the deployment administrator or secret store before saving.
+- A running `data-engine` holds adapter connections opened at startup, so saving `multiSource` **requires restarting `data-engine`** before new connections take effect (`praxis-multisource-check` verifies persisted configuration, not live reloaded connections).
+- `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text so do not filter them as structured JSON; connection passwords may be masked on round-trip—never store real passwords in skills, logs, or reports.

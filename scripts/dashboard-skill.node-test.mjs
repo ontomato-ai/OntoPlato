@@ -142,3 +142,65 @@ test("background callback base sends X-Ontomato-Callback-Credential and X-Ontoma
   assert.equal(api.calls[1].path,`/api/assistant/executions/${runId}/workbench/api/dashboards/modify`);
   assert.deepEqual(api.calls[1].body,form);
 });
+test("add-chart-file, add-dataset, create-from-dataset validate payloads before POSTing and link resolves table cards",async t=>{
+  const dir=await workspace(t);
+  const artifactId="00000000-0000-4000-8000-000000000003";
+  const reply={success:true,data:{id:"board:3",name:"Staff",groupId:"group:1",cardIds:["card:1"]}};
+  const api=await server(t,reply);
+
+  // Invalid UUID fails locally without hitting the server.
+  await assert.rejects(invoke(dir,api.base,["add-chart-file","--artifact-id","bad-uuid","--dashboard-id","board:3","--group-id","group:1"]));
+  await assert.rejects(invoke(dir,api.base,["add-dataset","--dataset-artifact-id","bad-uuid","--dashboard-id","board:3","--group-id","group:1"]));
+  assert.equal(api.calls.length,0);
+
+  // add-chart-file with flags defaults session/run from env and targets existing dashboard+group.
+  const addedChart=JSON.parse((await invoke(dir,api.base,[
+    "add-chart-file","--artifact-id",artifactId,"--dashboard-id","board:3","--group-id","group:1","--title","Top 5",
+  ])).stdout);
+  assert.deepEqual(addedChart,reply);
+  assert.equal(api.calls.at(-1).path,"/api/dashboards/add-chart-file");
+  assert.deepEqual(api.calls.at(-1).body,{
+    source:{sessionId,runId,artifactId},
+    title:"Top 5",
+    target:{dashboardId:"board:3",groupId:"group:1"},
+  });
+
+  // add-chart-file with --form targets a new dashboard by name.
+  await writeFile(path.join(dir,"chart-card.json"),JSON.stringify({
+    source:{sessionId,runId,artifactId},
+    target:{name:"New Chart Board"},
+  }));
+  await invoke(dir,api.base,["add-chart-file","--form","@chart-card.json"]);
+  assert.equal(api.calls.at(-1).path,"/api/dashboards/add-chart-file");
+  assert.deepEqual(api.calls.at(-1).body,{
+    source:{sessionId,runId,artifactId},
+    target:{name:"New Chart Board"},
+  });
+
+  // add-dataset and create-from-dataset post exact contract bodies.
+  await invoke(dir,api.base,[
+    "add-dataset","--dataset-artifact-id",artifactId,"--dashboard-id","board:3","--group-id","group:1","--name","Faculty table",
+  ]);
+  assert.equal(api.calls.at(-1).path,"/api/dashboards/add-dataset");
+  assert.deepEqual(api.calls.at(-1).body,{
+    sessionId,
+    datasetArtifactId:artifactId,
+    dashboardId:"board:3",
+    groupId:"group:1",
+    name:"Faculty table",
+  });
+
+  await invoke(dir,api.base,["create-from-dataset","--dataset-artifact-id",artifactId,"--name","Dataset Board"]);
+  assert.equal(api.calls.at(-1).path,"/api/dashboards/create-from-dataset");
+  assert.deepEqual(api.calls.at(-1).body,{
+    sessionId,
+    datasetArtifactId:artifactId,
+    name:"Dataset Board",
+  });
+
+  // link also finds table cards in group.tables.
+  const tableApi=await server(t,{data:{id:"board:3",name:"Staff",groups:[{charts:[],metrics:[],tables:[{id:"table:1",name:"Faculty table"}]}]}});
+  const linked=JSON.parse((await invoke(dir,tableApi.base,["link","--dashboard-id","board:3","--card-id","table:1"])).stdout);
+  assert.match(linked.link,/cardId=table%3A1/);
+  assert.match(linked.link,/cardName=Faculty\+table/);
+});

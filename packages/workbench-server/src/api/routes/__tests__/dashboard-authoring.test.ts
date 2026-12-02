@@ -1,8 +1,8 @@
 import express from "express";
 import {createServer} from "node:http";
 import {beforeEach,afterEach,expect,it,vi} from "vitest";
-const mocks=vi.hoisted(()=>({rename:vi.fn(),chart:vi.fn(),metric:vi.fn(),group:vi.fn(),layout:vi.fn(),parameters:vi.fn(),createFromDataset:vi.fn(),addDataset:vi.fn()}));
-vi.mock("../../../services/dashboard/mutations",()=>({renameDashboard:mocks.rename,renameDashboardChart:mocks.chart,renameDashboardMetric:mocks.metric,renameDashboardDimension:mocks.group,replaceDashboardLayout:mocks.layout,addDashboardDataset:mocks.addDataset,addDashboardChartFile:vi.fn(),createDashboardDimension:vi.fn(),createEmptyDashboard:vi.fn(),deleteDashboardById:vi.fn(),deleteDashboardChart:vi.fn(),deleteDashboardDimension:vi.fn(),deleteDashboardMetric:vi.fn()}));
+const mocks=vi.hoisted(()=>({rename:vi.fn(),chart:vi.fn(),metric:vi.fn(),group:vi.fn(),layout:vi.fn(),parameters:vi.fn(),createFromDataset:vi.fn(),addDataset:vi.fn(),addChartFile:vi.fn()}));
+vi.mock("../../../services/dashboard/mutations",()=>({renameDashboard:mocks.rename,renameDashboardChart:mocks.chart,renameDashboardMetric:mocks.metric,renameDashboardDimension:mocks.group,replaceDashboardLayout:mocks.layout,addDashboardDataset:mocks.addDataset,addDashboardChartFile:mocks.addChartFile,createDashboardDimension:vi.fn(),createEmptyDashboard:vi.fn(),deleteDashboardById:vi.fn(),deleteDashboardChart:vi.fn(),deleteDashboardDimension:vi.fn(),deleteDashboardMetric:vi.fn()}));
 vi.mock("../../../services/dashboard/store",()=>({getDashboard:vi.fn(),listDashboards:vi.fn()}));
 vi.mock("../../../services/dashboard/create-from-analysis",()=>({createDashboardFromDataset:mocks.createFromDataset}));
 vi.mock("../../../services/dashboard/metric-client",()=>({DashboardMetricClient:class{}}));
@@ -43,5 +43,35 @@ it("exposes direct dataset routes and removes legacy planning routes",async()=>{
   expect(mocks.addDataset).toHaveBeenCalledWith("reader","domain",{dashboardId:"board",groupId:"g1",sessionId,datasetArtifactId},expect.objectContaining({token:"caller"}));
   expect((await post("/create-from-analysis",{})).status).toBe(404);
   expect((await post("/add-chart",{})).status).toBe(404);
+});
+it("enforces the ontoplato-dashboard skill contract on POST /add-chart-file",async()=>{
+  const sessionId="11111111-1111-4111-8111-111111111111";
+  const runId="22222222-2222-4222-8222-222222222222";
+  const artifactId="33333333-3333-4333-8333-333333333333";
+  mocks.addChartFile.mockResolvedValue({id:"board",name:"Staff",groupId:"g1",cardIds:["c1"]});
+
+  const bad=await post("/add-chart-file",{source:{sessionId:"not-a-uuid",runId,artifactId},target:{dashboardId:"board",groupId:"g1"}});
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toMatchObject({code:"INVALID_REQUEST"});
+  expect(mocks.addChartFile).not.toHaveBeenCalled();
+
+  const existing=await post("/add-chart-file",{source:{sessionId,runId,artifactId},title:" Top 5 ",target:{dashboardId:"board",groupId:"g1"}});
+  expect(existing.status).toBe(200);
+  expect(await existing.json()).toEqual({success:true,data:{id:"board",name:"Staff",groupId:"g1",cardIds:["c1"]}});
+  expect(mocks.addChartFile).toHaveBeenCalledWith("reader","domain",{source:{sessionId,runId,artifactId},title:"Top 5",target:{dashboardId:"board",groupId:"g1"}},expect.objectContaining({token:"caller"}));
+
+  const created=await post("/add-chart-file",{source:{sessionId,runId,artifactId},target:{name:"New Board"}});
+  expect(created.status).toBe(200);
+  expect(mocks.addChartFile).toHaveBeenCalledWith("reader","domain",{source:{sessionId,runId,artifactId},target:{name:"New Board"}},expect.objectContaining({token:"caller"}));
+});
+it("enforces the ontoplato-dashboard skill contract on POST /add-dataset",async()=>{
+  const bad=await post("/add-dataset",{dashboardId:"board",groupId:"g1",sessionId:"bad",datasetArtifactId:"22222222-2222-4222-8222-222222222222"});
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toMatchObject({code:"INVALID_REQUEST"});
+  expect(mocks.addDataset).not.toHaveBeenCalled();
+
+  const extra=await post("/add-dataset",{dashboardId:"board",groupId:"g1",sessionId:"11111111-1111-4111-8111-111111111111",datasetArtifactId:"22222222-2222-4222-8222-222222222222",unexpected:true});
+  expect(extra.status).toBe(400);
+  expect(mocks.addDataset).not.toHaveBeenCalled();
 });
 it("retires the independent analysis endpoint",async()=>{expect((await post("/ai/analyze",{})).status).toBe(404);});

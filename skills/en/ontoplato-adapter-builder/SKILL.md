@@ -1,7 +1,7 @@
 ---
 name: ontoplato-adapter-builder
 description: Develop, package, or fix OntoPlato data adapter implementations under the plugin architecture (Java SPI, API version manifest, isolated plugin subdirectories, DSL read/write contracts, vector attributes, and contract tests). Use only when adding a new engine type or fixing an adapter; configuring an already supported database does not require this skill.
-compatibility: Requires Java 21+, Maven, an OntoPlato source workspace (or locally installed io.ontomato:data-engine-core artifacts), and access to a target test engine.
+compatibility: Requires Java 21+, Maven, an OntoPlato source workspace (or locally installed io.ontomato:data-engine-core and io.ontomato:data-adapter-test-support artifacts), and access to a target test engine.
 ---
 
 # Adapter Builder
@@ -27,26 +27,26 @@ The OntoPlato monorepo ships open-source core adapters and M3 using the exact sa
 
 ### Standalone plugin project and manifest contract
 
-Build external adapters as standalone Maven projects (see `docs/en/capabilities/data-adapter-plugins.md` for the full contract):
+Build external adapters as standalone Maven projects (see the bundled self-contained [Plugin Contract and Interface Signatures](references/plugin-contract.md) for directory layout, dependency versions, required vs. default `DataAdapter` methods, and `DataAdapterPluginLoader` signatures). Third-party plugins should use their own vendor Java package (for example `com.example.adapter.<name>`) rather than occupying `io.ontomato.dataengine.dataAdapter`, as long as `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` lists the provider's FQCN:
 
 ```text
 adapter-<name>/
 ├── pom.xml
 └── src/
     ├── main/
-    │   ├── java/io/ontomato/dataengine/dataAdapter/
+    │   ├── java/<vendor-package>/
     │   │   ├── <Engine>Adapter.java
     │   │   └── <Engine>AdapterProvider.java
     │   └── resources/META-INF/services/
     │       └── io.ontomato.dataengine.dataAdapter.DataAdapterProvider
-    └── test/java/io/ontomato/dataengine/dataAdapter/
+    └── test/java/<vendor-package>/
         ├── <Engine>AdapterTest.java
         └── <Engine>AdapterProviderTest.java
 ```
 
 Packaging and dependency requirements:
 
-- **`provided` compile dependency**: depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (install it once into the local Maven repository from the OntoPlato workspace); never bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory. Depend on `io.ontomato:data-adapter-test-support` with `<scope>test</scope>` when running `AbstractDataAdapterTest`.
+- **Compile and test dependencies**: depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (runtime already supplies `com.alibaba.fastjson2:fastjson2:2.0.57` and `org.slf4j:slf4j-api` aligned with Spring Boot `3.5.0`; declare them `provided` and never bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory). Running `AbstractDataAdapterTest` requires **`io.ontomato:data-adapter-test-support`** with `<scope>test</scope>` (that abstract test class is not inside `data-engine-core`; if `data-adapter-test-support` is absent in an isolated workspace, verify SPI, manifest gating, and `DataAdapterPluginLoader` using [Plugin Contract and Interface Signatures](references/plugin-contract.md) and explicitly report that the shared contract suite has not yet been run).
 - **Allowed product classes**: use only `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException`, `ConfigurationProblem`, `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`, `DataRagConfig`, `BusinessConfig`, `VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`), and runtime-provided `com.alibaba.fastjson2.*` and `org.slf4j.*`. Never depend on `service.*`, `controller.*`, other `dao.*`, or Spring container beans.
 - **Plugin API version manifest header**: plugins target `io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi.VERSION` (currently **`1`**) rather than product patch versions. Configure `maven-jar-plugin` in `pom.xml` to write `META-INF/MANIFEST.MF`:
 

@@ -20,7 +20,7 @@ All read-only observation evidence commands (the second argument is a JSON objec
 | Command | Example input | Purpose |
 | --- | --- | --- |
 | `resolve` | `{"kind":"assistant-run","sessionId":"...","runId":"..."}` | Resolve a target identity; also accepts `{"kind":"turn","turnKey":"..."}` and `{"kind":"autotest-case","testRunId":"...","caseId":"..."}`. |
-| `logs` | `{"service":"workbench","correlationId":"...","from":"2026-10-29T00:00:00.000Z","to":"2026-10-29T00:05:00.000Z","limit":20}` | Query logs for one service (`workbench`, `ontology`, or `agent-runtime`); `limit` defaults to 20. |
+| `logs` | `{"service":"workbench","correlationId":"...","from":"2026-10-29T00:00:00.000Z","to":"2026-10-29T00:05:00.000Z","limit":20}` | Query logs for one service. **`service` is required** (`workbench`, `ontology`, or `agent-runtime`; omitting it fails with `Unknown service`); `limit` defaults to 20. |
 | `session` | `{"owner":"workbench","sessionId":"..."}` | Read runtime session metadata (`owner` is `workbench` or `ontology`). |
 | `run` | `{"owner":"workbench","sessionId":"...","runId":"..."}` | Read a single runtime execution trace and tool facts. |
 | `artifact` | `{"owner":"ontology","sessionId":"...","artifactId":"...","content":true,"out":"work/source.ext"}` | Read artifact metadata by default; set `content:true` for immutable bytes and optional `out:"work/..."` to save to a relative workspace path (never reads host paths). |
@@ -43,7 +43,15 @@ node <this-skill>/scripts/ops.mjs metadata '{"format":"json"}'
 node <this-skill>/scripts/ops.mjs knowledge '{"path":"index.md"}'
 ```
 
-When a single response exceeds 30,000 characters, the CLI explicitly returns `abbreviated: true` with a preview slice; narrow your filters or time window instead of treating an abbreviated preview as complete evidence.
+When a single response exceeds 30,000 characters (common on large `metadata`, `session`, or `run` payloads), the CLI explicitly returns `abbreviated: true` with the first 30,000 characters; obtain concrete `artifactId` values from `resolve` and fetch artifacts individually with `artifact`, or narrow your log filters and time window instead of treating an abbreviated preview as complete evidence.
+
+### Allowed `logs` filter keys and pagination
+
+The `logs` endpoint enforces strict schema validation—passing undeclared keys (such as `q`, `search`, `path`, `kind`, `level`, `after`, or `nextCursor`) fails with `400 INVALID_LOG_QUERY`. Only these keys are accepted:
+
+- **Required**: `service` (`workbench` | `ontology` | `agent-runtime`).
+- **Optional filters**: `correlationId`, `runId`, `sessionId`, `domainId`, `userId`, `instanceId`, `module` (e.g. `http`), `minLevel`, `from`, `to` (ISO-8601 timestamps), `limit` (positive integer, default 20).
+- **Pagination input**: the response returns the cursor under `nextCursor`, and the next request must pass that token in the **`cursor`** key (not `nextCursor`) while keeping the exact same filters and `from`/`to` time window.
 
 ## Read-only DSL preview rules
 
@@ -54,7 +62,7 @@ When a single response exceeds 30,000 characters, the CLI explicitly returns `ab
 
 ## Investigation rules and evidence boundaries
 
-1. **Inspect each service independently**: query `workbench`, `ontology`, and `agent-runtime` separately, reusing the exact filters, time window, and `nextCursor` when paging.
+1. **Inspect each service independently**: query `workbench`, `ontology`, and `agent-runtime` separately, passing the previous page's `nextCursor` in the `cursor` input key while reusing the exact filters and time window.
 2. **Respect identity and retention semantics**: never guess identities from prefixes, overwrite a target's `correlationId`, or infer non-execution from empty logs. PostgreSQL log persistence is best-effort and subject to retention; runtime messages/artifacts and service logs belong to different owners and permission boundaries.
 3. **Report evidence gaps honestly**: an unavailable ontology source or inaccessible evidence stream is an evidence gap; never switch identities or probe privileged endpoints.
 4. **Cross-check multiple sources**: compare the user-visible outcome, runtime tool/artifact facts, relevant service errors, and current authorized data to locate the earliest point of deviation.

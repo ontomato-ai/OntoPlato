@@ -36,6 +36,8 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 ## 连接方式与前置条件
 
 - 运行环境需具备 Node.js 24+（脚本只使用 Node 内置模块），且目标 OntoPlato 服务已部署、持有**域管理员**账号。
+- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 的 `postType=3` 入口与对象策略接口 `POST /authorization/policies/entries:grant` 或 `/governance/policies` 为角色补齐 `CREATE` 授权）。
+- **多数据源生效边界**：通过 `praxis-multisource-save` / `datasource-multi` 切换或更新 `multiSource` 后，运行中的数据引擎必须重启后才会建立新连接；账本只读角色 `ontopraxis_reader_<domainId>` 的密码由部署运维提供，不由此 CLI 创建。
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不落库）。
 - 端点配置（以平台前端基础地址 `ONTOMATO_URL` / `<envUrl>` 如 `http://host:3000` 为准，缺省时回退读取当前目录或技能目录 `application.yml`）：
   - `ONTOMATO_ONTOLOGY_URL`（或 `OA_BASE`）：数据引擎入口，默认 `<envUrl>/api/data-query`；

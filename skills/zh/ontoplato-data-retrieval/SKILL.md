@@ -64,7 +64,10 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 ## Python 逻辑包
 
-仅用于 DSL 无法完成的步骤。数据仍必须经 DSL 查询取得；把 `main.py` 与所有支撑文件放在 `work/` 下，并在 `deliver` 命令中列出全部源文件。提交给服务端的路径相对于 `work/`，Python 运行时从函数工作目录解析相对路径。
+仅用于 DSL 无法完成的步骤。数据仍必须经 DSL 查询取得；把 `main.py` 与所有支撑文件放在 `work/` 下，并在 `deliver` 命令中列出全部源文件。提交给服务端的路径相对于 `work/`，Python 运行时从函数工作目录解析相对路径：
+
+- **入口文件必须位于 `work/main.py`（根路径）**：不要放在子目录（如 `work/map/main.py`），否则相对路径 `map/main.py` 会因找不到根目录 `main.py` 被服务端 `400` 拒绝。
+- **同一工作区交付多个 Python 逻辑包时**：每次 `deliver` 须分别覆盖 `work/main.py`（可将前一个版本另存为 `work/archive/<name>.py` 或改用独立工作目录，提交参数只传本次包内的 `work/main.py` 与对应支撑文件）。
 
 ```text
 work/main.py

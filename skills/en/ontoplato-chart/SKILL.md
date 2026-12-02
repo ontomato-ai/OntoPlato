@@ -115,9 +115,8 @@ Each `.chart.json` binds at most one formal source, explicitly supporting both *
 
 - **MetricView path**: When rows come from a published MetricView, write
   `"source": { "metric": { "metricId": "...", "parameters": { ... } } }`.
-  Copy `metricId` and `parameters` verbatim from the accepted dataset's metric recipe or from `ontoplato-query` (`metrics` / `execute-metric`); never invent them.
-- **Retrieval dataset path**: Reading a `dataset` file without an explicit `source` automatically records
-  `"dataset": { "path": "<dataset path>" }`; you may also bind explicitly via `"source": { "dataset": { "path": "outputs/...dataset.json" } }`.
+  This object uses a strict schema allowing **only `metricId` and `parameters`** (do not include extra keys such as `revision`). Copy `metricId` and `parameters` verbatim from the accepted dataset's metric recipe or from `ontoplato-query` (`metrics` / `execute-metric`); never invent them.
+- **Retrieval dataset path and `work/` vs. `outputs/` reuse boundary**: Reading a `dataset` file without an explicit `source` automatically records that path in `ontomato.dataset.path`, but only formal delivered artifacts (`outputs/*.dataset.json`) can be settled and reused by reports or dashboards. If you pass a temporary rows file under `work/` (e.g. `work/rows.json`), either pair it with an explicit `"source": { "metric": ... }` or read from the formal `outputs/*.dataset.json`—an auto-recorded `work/` path cannot be settled for dashboard/report reuse.
 - **Precedence and exclusivity**: An explicit `source` takes precedence over the auto-recorded `dataset`. `source` accepts only `metric` or `dataset`; specifying both or any other key is rejected.
 - **Unbound limitation**: Charts with neither `metric` nor `dataset` (such as inline `data` only) can only be previewed in the current conversation and cannot be added to dashboards or reused elsewhere.
 

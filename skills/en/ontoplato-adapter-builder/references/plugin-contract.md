@@ -1,0 +1,139 @@
+# Data Adapter Plugin Contract and Interface Signatures
+
+This reference is bundled inside `ontoplato-adapter-builder` so developers working in an isolated workspace without a full product source checkout still have the complete plugin directory contract, dependency versions, `DataAdapterProvider` / `DataAdapter` interface signatures, and `DataAdapterPluginLoader` test API.
+
+## 1. Directory Layout, SPI Discovery, and Manifest Version Gating
+
+On startup, `datarag` scans `adapters/` under its working directory (host path `backend_data/adapters/`, container mount `/deploy/adapters/`; overridable via environment variable `ONTOMATO_ADAPTER_PLUGINS_DIR` or JVM system property `ontomato.adapters.dir`, with the system property taking precedence):
+
+```text
+backend_data/adapters/
+└── <plugin-name>/
+    ├── ontoplato-adapter-<plugin-name>-api1.jar
+    └── <vendor-jdbc-driver>.jar
+```
+
+- Each plugin owns one immediate subdirectory; JARs dropped directly under `adapters/` are ignored with a warning log.
+- Keep vendor-signed JDBC drivers as separate JARs in the same plugin subdirectory—never shade them into the adapter JAR.
+- Discovery uses standard Java SPI: include `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` containing the provider FQCN (one per line, public no-arg constructor, no Spring `@Component`).
+- Third-party plugins should use their own vendor package (e.g. `com.example.adapter.<name>`) rather than occupying `io.ontomato.dataengine.dataAdapter`.
+- Every plugin JAR must declare the adapter API version header in `META-INF/MANIFEST.MF` (single source of truth: `DataAdapterPluginApi.VERSION = 1`):
+
+```text
+OntoPlato-Adapter-Api-Version: 1
+```
+
+- Before loading any bytecode, the loader inspects the JAR manifest: only matching versions receive an isolated `URLClassLoader` (auto-registering `java.sql.Driver` inside that subdirectory). Missing, malformed, incompatible versions or duplicate `type()` values are skipped safely with an explicit reason without breaking startup.
+
+## 2. Compile and Test Dependency Versions
+
+Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never** bundle product JARs, `fastjson2`, or `slf4j` into the plugin directory:
+
+| Dependency | Reference Version / Alignment | Scope | Purpose |
+| --- | --- | --- | --- |
+| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0-dev`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
+| `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
+| `org.slf4j:slf4j-api` | Aligned with Spring Boot `3.5.0` (`2.0.17`) | `provided` | Logging API |
+| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0-dev`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
+
+Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, enterprise private modules, or Spring Beans):
+
+- **Core extension points**: `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DataAdapterPluginLoader`
+- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException`, `ConfigurationProblem`
+- **Write actions & sandbox (optional)**: `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`
+- **Signature parameters & utilities**: `DataRagConfig`, `BusinessConfig`, `VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
+
+## 3. `DataAdapterProvider` Interface Signatures
+
+```java
+public interface DataAdapterProvider {
+    // Required abstract methods
+    String type();                                     // Saved and API type key, e.g. "postgresql"
+    String label();                                    // Display name, e.g. "PostgreSQL"
+    boolean requiresJoinFields();                      // Whether relationships need fromField/toField
+    List<String> connectionFields();                   // Connection configuration field names
+    Map<String, String> connectionExamples();          // Example hint per field
+    DataAdapter create(DataAdapterConnection connection, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
+
+    // Optional overrides (with defaults)
+    default List<DataAdapterConnectionField> connectionFieldDefinitions();
+    default DataAdapter create(BusinessConfig businessConfig, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
+}
+```
+
+## 4. `DataAdapter` Required vs. Default Methods
+
+When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish **required abstract methods** from **optional `default` methods** (read-only adapters must throw `UnsupportedDataAdapterOperationException` on every unsupported write method):
+
+### Required Abstract Methods
+
+| Area | Method Signature | Notes |
+| --- | --- | --- |
+| Connection | `Connection openConnection() throws SQLException` | Open JDBC connection; non-JDBC adapters throw `UnsupportedDataAdapterOperationException` |
+| Core read | `String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception` | Render and execute DSL, append generated statement(s) to `generatedMqls`, throw `DslContractViolationException` for unsupported constructs |
+| Sample & validation | `String getSampleDataFileName(String sampleDataDirName, String className)` | Return sample data filename |
+| Sample & validation | `String querySampleDataByClassName(String className, List<String> attrs)` | Read sample rows for one class |
+| Sample & validation | `void validateClassNameFormat(String className) throws Exception` | Validate physical class/table identifier |
+| Sample & validation | `void validatePrimaryKeyName(String attrName) throws Exception` | Validate primary key column identifier |
+| Namespace & DDL | `void createNamespace(String namespace)` / `truncateNamespace(String namespace)` / `dropNamespace(String namespace)` | Throw `UnsupportedDataAdapterOperationException` on read-only adapters |
+| Namespace & DDL | `void createClass(String namespace, Map<String, Object> classDef)` / `createEdgeType(String namespace, String edgeName)` | Same as above |
+| Data writes | `void insertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception` | Same as above |
+| Data writes | `void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where) throws Exception` | Same as above |
+| Data writes | `void deleteObjects(String namespace, Map<String, Object> classDef, JSONObject where) throws Exception` | Same as above |
+| Edge writes | `void createEdge(String namespace, String relationName, String sourceClassName, String sourceObjId, String targetClassName, String targetObjId) throws Exception` / `deleteEdge(...)` | Same as above |
+| Sandbox & vectors | `Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig) throws Exception` | Execute DSL in sandbox context |
+| Sandbox & vectors | `JSONArray queryVectorAttr(Map<String, Object> classDef, String attrName, String objectId) throws Exception` | Read vector attribute (including `name` parsing; throw `IllegalArgumentException` if object is missing) |
+| Sandbox identity | `String sandboxClassName(String namespace, String className)` / `String sandboxObjectId(String namespace, String objectId)` | Map physical sandbox class name and object ID |
+
+### Optional Default Methods (`default`)
+
+| Method Signature | Default Behavior |
+| --- | --- |
+| `default JSONObject testConnection() throws Exception` | Runs `DataAdapterConnectionTester` and returns a standard `catalog` structure (non-JDBC must override with `catalog` or `search` shape) |
+| `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | Defaults to `false` / `null` |
+| `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | Defaults to `false` (`supportsWriteActions()` delegates to `supportsSandbox()`) |
+| `default boolean supportsSandbox(List<String> classes)` | Delegates to `supportsSandbox()` |
+| `default SandboxCapability probeSandboxPermission(String deployTag)` | Probes via `JdbcSandboxArtifacts.probe(...)` when sandbox is supported, else `SandboxCapability.unsupported()` |
+| `default List<JSONObject> listSandboxArtifacts(String deploymentPrefix)` | Lists via `JdbcSandboxArtifacts.list(...)` when sandbox is supported, else empty list |
+| `default DataAdapter forSandbox(SandboxTarget target)` | Throws `UnsupportedOperationException` |
+| `default Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig, UserDataPermission userDataPermission) throws Exception` | Throws `UnsupportedOperationException` (override when supporting permission-scoped sandbox queries) |
+| `default List<ConfigurationProblem> validateOntoMap(Map<String, Object> jsonRule)` | Returns empty list (override to validate dialect/routing constraints) |
+| `default String sandboxVectorTable(...)` / `sandboxObjectId(namespace, className, objectId)` / `createRecordedClass(...)` / `validateSandboxClasses(...)` / `createRecordedNamespaces(...)` / `sandboxClassArtifact(...)` / `supportsSandboxRelationship(...)` / `requiresSandboxEdgeResource(...)` / `sandboxEdgeArtifact(...)` / `dropRecordedResource(...)` / `createNamespace(namespace, classes)` / `dropNamespace(namespace, classes)` | Sandbox write-action hooks; read-only adapters can inherit defaults |
+
+## 5. `DataAdapterPluginLoader` Verification Signatures
+
+In a standalone plugin's unit tests, call `DataAdapterPluginLoader` directly to verify plugin directory packaging, SPI loading, and manifest version rejection:
+
+```java
+package io.ontomato.dataengine.dataAdapter;
+
+public final class DataAdapterPluginLoader {
+    public record SkippedPlugin(
+        String pluginDir,
+        String jarName,
+        String declaredApiVersion,
+        int expectedApiVersion,
+        String reason
+    ) {}
+
+    public record LoadResult(
+        List<DataAdapterProvider> providers,
+        List<SkippedPlugin> skipped,
+        List<URLClassLoader> classLoaders
+    ) implements Closeable {
+        public static LoadResult empty();
+        @Override public void close();
+    }
+
+    public static Path resolvePluginsDir();
+    public static LoadResult load(
+        Path pluginsDir,
+        Set<String> alreadyInstalledTypes,
+        ClassLoader parentClassLoader
+    );
+}
+```
+
+Recommended loader assertions:
+1. Place the packaged plugin JAR (with `OntoPlato-Adapter-Api-Version: 1` and `META-INF/services/...DataAdapterProvider`) plus its JDBC driver JAR into a temp subdirectory `<tmp>/<name>/`, invoke `try (var result = DataAdapterPluginLoader.load(tmp, Set.of(), getClass().getClassLoader()))`, and assert `result.providers()` loads the expected `type()` with `result.skipped()` empty.
+2. Package a second JAR with `OntoPlato-Adapter-Api-Version: 999` in a separate subdirectory, run `load(...)`, and assert it is excluded from `providers()`, recorded in `skipped()` with `declaredApiVersion == "999"`, `expectedApiVersion == DataAdapterPluginApi.VERSION`, and an explicit incompatibility `reason`.
