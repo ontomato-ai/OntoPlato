@@ -11,7 +11,6 @@ import { registerPlatformRoutes } from "../../../../../packages/platform-web/src
 import { addressLandingGuard, panelEntryGuard } from "../../../../../packages/platform-web/src/panel-entries";
 import { resetEntryResolutionFailures } from "../../../../../packages/platform-web/src/entry-resolution-failure";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
-import { enterpriseSystemConfig } from "../manager/system-config";
 import { APPLICATION_ENTRY_PATH, installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot, type Sent } from "./panel-frame";
 
 const catalog = catalogFixture().filter((app) => app.id === "home");
@@ -62,12 +61,11 @@ async function open(address: string, answer: (request: Sent) => Response) {
   router.beforeResolve(addressLandingGuard(router));
   const sent = installPlatform(answer, router);
   const host: PlatformPageHost = {
-    api: { getServiceInfo: async () => ({}), getBusinessConfig: async () => ({}) },
+    api: { getServiceInfo: async () => ({}) } as never,
     access: { ready: true, error: null, canEnter: () => true, verifyEntry: async () => "allowed", load: async () => {} },
     navigation: computed(() => ({ groups: [], pages: [] })),
     account: null,
     links: [],
-    systemConfig: enterpriseSystemConfig,
     separators: { detail: ": " },
     preferences: { locales: ["en"], locale: ref("en"), setLocale: () => {}, theme: ref("light"), setTheme: () => {} },
   };

@@ -24,7 +24,7 @@ vi.mock("../../../../packages/workbench-server/src/services/app-builder/sdk", ()
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 const ENTERPRISE_ROOT = path.resolve(__dirname, "../../../..");
 const PUBLIC_ROOT = ENTERPRISE_ROOT;
-const PANELS_ROOT = path.join(ENTERPRISE_ROOT, "packages/platform-admin-enterprise/resources/builtin-panels");
+const PANELS_ROOT = path.join(ENTERPRISE_ROOT, "packages/platform-admin/resources/builtin-panels");
 const CATALOG_DIR = path.join(PANELS_ROOT, "governance-members");
 const DETAIL_DIR = path.join(PANELS_ROOT, "governance-member-detail");
 const PERMISSIONS_APP_FILE = path.join(
@@ -362,7 +362,7 @@ describe("governance members built-in panels", () => {
       }
 
       expect(
-        existsSync(path.join(ENTERPRISE_ROOT, "packages/platform-admin-enterprise/src/permission-center/members/UserManager.vue")),
+        existsSync(path.join(ENTERPRISE_ROOT, "packages/platform-admin/src/permission-center/members/UserManager.vue")),
       ).toBe(false);
     } finally {
       await rm(bundle, { recursive: true, force: true });

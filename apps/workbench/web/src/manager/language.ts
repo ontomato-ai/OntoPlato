@@ -34,8 +34,8 @@ function otherLocale(shared: PartialShared, locale: keyof typeof assetSubtitles)
 }
 
 /**
- * Platform Manager messages for all eight locales. Element Plus locales come from platform-admin-enterprise
- * (`enterpriseLocales`), keeping one bundle per page; unknown locales fall back to English.
+ * Platform Manager messages for all eight locales. Element Plus locales come from platform-admin
+ * (`platformLocales`), keeping one bundle per page; unknown locales fall back to English.
  */
 export const enterpriseMessages: Readonly<Record<string, ManagerMessages>> = {
   "zh-CN": { ontology: { ...englishMessages.ontology, ...ontologyZhCN, ...objectViewMessages["zh-CN"], ...productMessages['zh-CN'], ...assetSubtitles['zh-CN'] }, shared: sharedZhCN },

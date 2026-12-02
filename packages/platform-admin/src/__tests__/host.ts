@@ -12,20 +12,10 @@ import {
 } from "@ontomato/platform-shell";
 import { createPlatformI18n } from "../i18n";
 import { providePlatformHost, type PlatformPageHost } from "../context";
-import { ossPlatformPages, platformGroups } from "../pages";
+import { platformNativePages, platformGroups } from "../pages";
 import type { PlatformApi } from "../api";
-import type { BusinessConfigProps } from "../config/business-config";
-import platformEn from "../locales/en";
+import platformEn from "../locales/shared/en";
 
-const testSystemConfig: BusinessConfigProps = {
-  defaultLanguage: "en",
-  adapterDisplay: {
-    labelWidth: "150px",
-    urlSpan: 24,
-    credentialSpan: 12,
-  },
-  languageOptions: [{ value: "en", label: "English" }],
-};
 
 export function testI18n() {
   return createPlatformI18n({ en: { messages: platformEn, element: en } }, "en");
@@ -43,10 +33,9 @@ export function testHost(api: Partial<PlatformApi>, overrides: Partial<PlatformP
       theme: ref("light"),
       setTheme: () => {},
     },
-    navigation: computed(() => ({ groups: [platformGroups.platform], pages: ossPlatformPages })),
+    navigation: computed(() => ({ groups: [platformGroups.platform], pages: platformNativePages })),
     account: null,
     links: [],
-    systemConfig: testSystemConfig,
     separators: { detail: ": " },
     ...overrides,
   };
