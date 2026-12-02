@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readJsonArgument as readJson } from "./json-input.mjs";
 import {
   authenticateWithSso,
+  inferDefaultLanguage,
   isPlatformCallbackMode,
   loadApplicationYml,
   resolveConnection,
@@ -13,6 +14,7 @@ import {
 } from "./connection.mjs";
 export {
   authenticateWithSso,
+  inferDefaultLanguage,
   isPlatformCallbackMode,
   loadApplicationYml,
   readJson,

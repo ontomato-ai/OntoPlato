@@ -58,6 +58,16 @@ var PLATFORM_ONLY_ERRORS = {
 function trimSlash(value) {
   return String(value ?? "").trim().replace(/\/+$/u, "");
 }
+function inferDefaultLanguage({ skillDir: skillDir2 } = {}) {
+  if (!skillDir2) return "en";
+  const resolved = path.resolve(skillDir2);
+  for (const segment of [path.basename(path.dirname(resolved)), path.basename(resolved)]) {
+    const normalized = segment.toLowerCase();
+    if (normalized === "zh" || normalized === "zh-cn") return "zh-CN";
+    if (normalized === "en" || normalized === "en-us") return "en";
+  }
+  return "en";
+}
 function isWorkbenchCallbackPath(rawUrl, runId) {
   if (!rawUrl) return false;
   try {
@@ -111,7 +121,7 @@ function encryptRsaPkcs1(plain, publicKeyPem) {
     Buffer.from(plain, "utf8")
   ).toString("base64");
 }
-async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = fetch } = {}) {
+async function fetchSsoPublicKey(authBaseUrl, { language = "en", fetchImpl = fetch } = {}) {
   const base = trimSlash(authBaseUrl);
   if (!base) {
     throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
@@ -136,7 +146,7 @@ async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = 
   }
   return toPublicKeyPem(rawKey);
 }
-async function authenticateWithSso(cfg, { language = "zh-CN", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
+async function authenticateWithSso(cfg, { language = "en", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
   const ontologyBase = trimSlash(
     cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : "")
   );
@@ -230,11 +240,12 @@ async function resolveConnection(channel, {
   env = process.env,
   cwd = process.cwd(),
   skillDir: skillDir2,
-  defaultLanguage = "zh-CN",
+  defaultLanguage,
   requireAuth = true,
   fetchImpl = fetch
 } = {}) {
-  const language = env.ONTOMATO_LANGUAGE || defaultLanguage || "";
+  const fallbackLanguage = defaultLanguage === void 0 ? inferDefaultLanguage({ skillDir: skillDir2 }) : defaultLanguage || "";
+  const language = env.ONTOMATO_LANGUAGE || fallbackLanguage;
   if (isPlatformCallbackMode(channel, env)) {
     const urlEnv = CHANNEL_CALLBACK_ENV[channel];
     const baseUrl2 = trimSlash(
@@ -304,7 +315,7 @@ async function resolveConnection(channel, {
   } else if (fileCfg.user) {
     const auth = await authenticateWithSso(
       { ...fileCfg, envUrl, ontologyUrl },
-      { language: language || "zh-CN", fetchImpl }
+      { language: language || inferDefaultLanguage({ skillDir: skillDir2 }), fetchImpl }
     );
     headers.tk = auth.tk;
   } else if (requireAuth) {
@@ -449,7 +460,6 @@ async function recallMetrics(question) {
   const conn = await resolveConnection("ontology", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false
   });
   const signal = AbortSignal.timeout(3e3);
@@ -464,7 +474,6 @@ async function runMetric(selector, question) {
   const conn = await resolveConnection("retrieval", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false
   });
   const isCallback = conn.mode === "callback";
@@ -552,7 +561,6 @@ var run = unknown ? async () => {
   const conn = await resolveConnection("ontology", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false
   });
   return ontologyQueryCommand(

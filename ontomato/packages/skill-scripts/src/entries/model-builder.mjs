@@ -313,7 +313,6 @@ async function main() {
   const conn = await resolveConnection("ontology", {
     cwd: process.cwd(),
     skillDir: SKILL_DIR,
-    defaultLanguage: "en",
     requireAuth: false,
   });
   if (cmd === "list-datasources") {

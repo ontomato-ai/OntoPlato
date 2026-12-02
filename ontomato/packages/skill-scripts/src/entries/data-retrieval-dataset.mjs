@@ -15,14 +15,12 @@ const { files, options } = fileArguments(args, ["--meta", "--params", "--out"]);
 const retrievalConn = await resolveConnection("retrieval", {
   cwd: process.cwd(),
   skillDir,
-  defaultLanguage: "en",
   requireAuth: false,
 });
 const ontologyConn = active
   ? await resolveConnection("ontology", {
       cwd: process.cwd(),
       skillDir,
-      defaultLanguage: "en",
       requireAuth: false,
     })
   : null;

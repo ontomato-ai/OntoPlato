@@ -58,7 +58,7 @@ Prepare one non-secret JSON config per domain:
 ```
 
 - Domains on the same deployment must share the exact same canonical `url` (packages record this URL to prevent accidental cross-deployment imports).
-- Output defaults to Chinese; set `"locale": "en"` in the config JSON for English notices and reports.
+- Output language follows this skill's language directory by default (falling back to English when unrecognized); set `"locale": "en"` or `"locale": "zh-CN"` in the config JSON to override notices and reports explicitly.
 - To list domains accessible to an account, omit `domainId` and run:
 
 ```bash

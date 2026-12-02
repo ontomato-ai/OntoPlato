@@ -27,12 +27,14 @@ import {
   authenticateWithSso,
   encryptRsaPkcs1,
   fetchSsoPublicKey,
+  inferDefaultLanguage,
   isPlatformCallbackMode,
   resolveConnection,
   resolveExternalUrls,
 } from '../shared/connection.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_LANGUAGE = inferDefaultLanguage({ skillDir: SKILL_DIR });
 const RAW_ARGV = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--token', '--api-key', '--user', '--password', '--domain']);
 function flagValue(name) {
@@ -143,7 +145,7 @@ let cachedHeaders = null;
 let authMode = null;
 
 function authHeaders() {
-  return { ...(cachedHeaders || { 'Accept-Language': process.env.ONTOMATO_LANGUAGE || 'zh-CN' }) };
+  return { ...(cachedHeaders || { 'Accept-Language': process.env.ONTOMATO_LANGUAGE || DEFAULT_LANGUAGE }) };
 }
 
 async function currentUser(headers) {
@@ -167,7 +169,7 @@ async function currentUser(headers) {
 async function login() {
   if (cachedHeaders) return cachedHeaders;
   const env = buildEffectiveEnv();
-  const language = env.ONTOMATO_LANGUAGE || 'zh-CN';
+  const language = env.ONTOMATO_LANGUAGE || DEFAULT_LANGUAGE;
 
   // 1. In-platform callback mode always takes precedence.
   if (isPlatformCallbackMode('ontology', env)) {
@@ -175,7 +177,7 @@ async function login() {
       env,
       cwd: process.cwd(),
       skillDir: SKILL_DIR,
-      defaultLanguage: 'zh-CN',
+      defaultLanguage: DEFAULT_LANGUAGE,
     });
     cachedHeaders = conn.headers;
     authMode = 'callback';
@@ -205,7 +207,7 @@ async function login() {
       env: { ...env, ONTOMATO_ONTOLOGY_URL: BASE },
       cwd: process.cwd(),
       skillDir: SKILL_DIR,
-      defaultLanguage: 'zh-CN',
+      defaultLanguage: DEFAULT_LANGUAGE,
       requireAuth: true,
     });
   } catch (error) {
@@ -559,7 +561,7 @@ if (cmd === 'login') {
   if (plainPasswd && !DRY) {
     await login();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || 'zh-CN' });
+      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || DEFAULT_LANGUAGE });
       const payload = { ...body, adminPassword: encryptRsaPkcs1(plainPasswd, publicKeyPem) };
       const r = await fetch(`${BASE}/domain/create`, {
         method: 'POST',
@@ -712,7 +714,7 @@ if (cmd === 'login') {
   if (plainPasswd && !DRY) {
     await login();
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || 'zh-CN' });
+      const publicKeyPem = await fetchSsoPublicKey(`${BASE}/sso`, { language: process.env.ONTOMATO_LANGUAGE || DEFAULT_LANGUAGE });
       const payload = { ...body, loginPasswd: encryptRsaPkcs1(plainPasswd, publicKeyPem) };
       const r = await fetch(`${BASE}/user/saveOrUpdate`, {
         method: 'POST',

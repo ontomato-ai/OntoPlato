@@ -22,7 +22,6 @@ function getConnection(channel) {
       resolveConnection(channel, {
         cwd: process.cwd(),
         skillDir,
-        defaultLanguage: "en",
         requireAuth: false,
       }),
     );
