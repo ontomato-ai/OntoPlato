@@ -82,15 +82,21 @@ public class ABCProgramServiceImpl implements ABCProgramService {
     return new Object[]{null, result};
   }
 
-  /** Classes a write program may touch, in declaration order; shared with the stored scope rows. */
-  static List<String> writeClassScope(Function function) {
-    Set<String> names = new LinkedHashSet<>();
-    if (function.getParameters() != null)
-      for (var parameter : function.getParameters())
-        if (parameter.getClassNames() != null) names.addAll(parameter.getClassNames());
-    if (function.getReturnDef() != null && function.getReturnDef().getClassNames() != null)
-      names.addAll(function.getReturnDef().getClassNames());
-    return names.isEmpty() ? List.of() : List.copyOf(names);
+  /**
+   * Single write-scope exit shared by live execution, sandbox trials, and runtime grant issuance.
+   * Published actions execute strictly against their publish-time frozen snapshot; drafts and trials
+   * derive write classes exclusively from the current ready code explanation (never from parameters
+   * or returnDef.classNames).
+   */
+  public static List<String> writeClassScope(Function function) {
+    if (function == null) return List.of();
+    if (function.getFrozenWriteClasses() != null) {
+      return List.copyOf(function.getFrozenWriteClasses());
+    }
+    if (!FunctionPackage.isExplanationReady(function)) {
+      return List.of();
+    }
+    return ActionDefinitionProjector.writeClasses(function.getCodeSegments());
   }
 
   @Override

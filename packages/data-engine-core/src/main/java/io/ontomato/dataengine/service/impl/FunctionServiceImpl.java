@@ -204,6 +204,12 @@ public class FunctionServiceImpl implements FunctionService {
         function.setFiles(files);
         String newHash = FunctionPackage.hash(files);
         boolean read = Function.OPERATION_READ.equals(function.getOperation());
+        if (!read) {
+            if (function.getReturnDef() != null) {
+                function.getReturnDef().setClassNames(null);
+            }
+            function.setFrozenWriteClasses(stored == null ? null : stored.getFrozenWriteClasses());
+        }
 
         if (stored != null && Objects.equals(stored.getCodeHash(), newHash) && FunctionCodeExplanationValidator.ready(stored)) {
             function.setCodeSegments(stored.getCodeSegments());

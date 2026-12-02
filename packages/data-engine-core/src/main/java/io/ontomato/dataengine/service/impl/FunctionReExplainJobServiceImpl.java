@@ -415,13 +415,14 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
     returns.setSourceAnalysis(graph);
     if (Function.OPERATION_READ.equals(current.getOperation())) {
       returns.setClassNames(FunctionPackage.sourceClasses(graph));
-    } else if (graph != null) {
-      var classNames = new LinkedHashSet<>(FunctionPackage.sourceClasses(graph));
-      if (returns.getClassNames() != null) classNames.addAll(returns.getClassNames());
-      returns.setClassNames(List.copyOf(classNames));
     }
+    List<String> indexedWriteClasses = Function.OPERATION_WRITE.equals(current.getOperation())
+        ? (current.getFrozenWriteClasses() != null
+            ? current.getFrozenWriteClasses()
+            : ActionDefinitionProjector.writeClasses(explanation.codeSegments()))
+        : List.of();
     if (functions.updateExplanation(id, domain, explanation.codeSegments(), explanation.businessMeaning(),
-        returns, FunctionDao.buildClassNamesStr(current.getParameters(), returns),
+        returns, FunctionDao.buildClassNamesStr(current.getParameters(), returns, indexedWriteClasses),
         explanation.codeHash(), explanation.explanationVersion()) != 1)
       throw functionMissing();
     var result = explanation.codeSegments() == null ? ExplanationWrite.SAVED_WITHOUT_SEGMENTS : ExplanationWrite.SAVED;

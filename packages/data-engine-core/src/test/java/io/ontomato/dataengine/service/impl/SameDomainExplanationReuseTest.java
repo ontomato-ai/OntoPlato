@@ -54,6 +54,7 @@ class SameDomainExplanationReuseTest {
     return JSONArray.of(JSONObject.of(
         "id", "seg-1",
         "kind", "UPDATE_OBJECT",
+        "class", "Employee",
         "title", "Update employee",
         "file", FunctionPackage.ENTRY_PATH,
         "codeRange", JSONObject.of("start", 1, "end", 2)));
@@ -123,9 +124,10 @@ class SameDomainExplanationReuseTest {
     assertNotNull(reusedRead.sourceAnalysis());
     assertEquals("Average Salary", FunctionPackage.extractLabels(reusedRead.sourceAnalysis()).getString("avg"));
 
-    // If the referenced schema class was removed in the domain, read reuse returns null.
+    // If the referenced schema class was removed in the domain, both read and write reuse return null.
     when(schemas.query(DOMAIN_A)).thenReturn(Map.of("classDef", List.of()));
     assertNull(service.findReusableExplanation(DOMAIN_A, Function.OPERATION_READ, FILES, null));
+    assertNull(service.findReusableExplanation(DOMAIN_A, Function.OPERATION_WRITE, FILES, null));
   }
 
   @Test

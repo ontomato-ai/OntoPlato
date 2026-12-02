@@ -308,8 +308,6 @@ public class QueryGrantService {
     if (classScopeMode(claims) == ExecutionTarget.ClassScopeMode.RESTRICTED
         && claims.getList("classNames", String.class).isEmpty())
       throw forbidden();
-    if (call.operation().isWrite() && hasWriteClassScope(claims) && writeClassNames(claims).isEmpty())
-      throw forbidden();
     return claims;
   }
 
@@ -461,10 +459,14 @@ public class QueryGrantService {
   /**
    * Single write-class authorization gate shared by write-function and vector-resource endpoints.
    * Action executions (both live and sandbox trial) and any grant carrying explicit writeClassNames
-   * require every written class to be listed in non-empty {@code writeClassNames} and within any
-   * restricted caller/sandbox class ceiling.
+   * require every written class to be listed in {@code writeClassNames} and within any restricted
+   * caller/sandbox class ceiling.
    */
   public static void requireWriteClasses(JSONObject claims, String... names) {
+    requireWriteClasses(claims, null, null, names);
+  }
+
+  public static void requireWriteClasses(JSONObject claims, String lang, LangService langService, String... names) {
     if (claims == null)
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A scoped write grant is required");
     if (names == null || names.length == 0)
@@ -472,14 +474,31 @@ public class QueryGrantService {
     List<String> requested = List.of(names);
     if (hasWriteClassScope(claims)) {
       List<String> writeScope = writeClassNames(claims);
-      if (writeScope.isEmpty() || !writeScope.containsAll(requested)) {
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
+      List<String> unlisted = requested.stream().filter(name -> !writeScope.contains(name)).distinct().toList();
+      if (!unlisted.isEmpty()) {
+        String joined = String.join(", ", unlisted);
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            writeClassUnlistedMessage(joined, lang, langService));
       }
     }
     var target = target(claims);
     if (target.restricted() && !target.allowsClasses(requested)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
     }
+  }
+
+  private static String writeClassUnlistedMessage(String classes, String lang, LangService langService) {
+    if (langService != null) {
+      String template = langService.get(lang == null || lang.isBlank() ? "en" : lang, "Action.writeClassNotInExplanation");
+      if (template != null && !template.isBlank() && !"Action.writeClassNotInExplanation".equals(template)) {
+        return template.contains("{0}") ? template.replace("{0}", classes) : template + ": " + classes;
+      }
+    }
+    if (lang != null && lang.toLowerCase(java.util.Locale.ROOT).startsWith("zh")) {
+      return "解读没有列出这次写入：" + classes + "。请重新解读后重试；若反复解读仍无法识别动态写入类，请在代码中写明要写入的类。";
+    }
+    return "Code explanation did not list this write: " + classes
+        + ". Re-explain the action and retry; if dynamic write classes are still missed, make the written class explicit in code.";
   }
 
   /** Invoked after verifyRequest and edition-specific restoration of the credential's current caller. */

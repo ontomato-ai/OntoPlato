@@ -57,6 +57,11 @@
     background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
     color: var(--sdk-color-danger-text, var(--sdk-color-danger));
   }
+  .ac-explain-banner.is-warning {
+    border-color: var(--sdk-color-warning-light-7, var(--ui-divider));
+    background: var(--sdk-color-warning-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-warning-text, var(--sdk-color-warning));
+  }
   .ac-explain-banner-title {
     margin: 0;
     font-weight: var(--font-medium);
@@ -137,7 +142,7 @@
       </template>
       <template v-if="detailReady" #actions>
         <projection slot="reExplain" :values="{ disabled: draftDirty, title: draftDirty ? t('reExplainSaveFirst') : undefined }" @done="onReExplainDone"></projection>
-        <projection slot="trial" :values="{ disabled: draftDirty, title: draftDirty ? t('trialSaveFirst') : undefined }" @done="onTrialDone"></projection>
+        <projection slot="trial" :values="{ disabled: trialDisabled, title: trialDisabledReason || undefined }" @done="onTrialDone"></projection>
         <projection v-if="showPublish" slot="publish" :values="{ parameters: publishParameters, disabled: publishDisabled, title: publishDisabledReason || undefined }" @done="onPublishDone"></projection>
         <projection slot="remove" @done="onRemoveDone"></projection>
       </template>
@@ -162,6 +167,14 @@
     <section v-else class="ac-detail-body">
       <div v-if="detailReady" class="ac-trial-bar" role="group" :aria-label="t('trial')" :aria-busy="trialStatus == null">
         <projection slot="trialSummary"></projection>
+        <div
+          v-if="writeScopeDrift === true"
+          class="ac-explain-banner is-warning"
+          role="alert"
+        >
+          <p class="ac-explain-banner-title">{{ t("writeScopeDriftTitle") }}</p>
+          <p v-if="writeScopeDriftDetail" class="ac-explain-banner-detail">{{ writeScopeDriftDetail }}</p>
+        </div>
         <div
           v-if="explanationStatus === 'failed'"
           class="ac-explain-banner is-failed"

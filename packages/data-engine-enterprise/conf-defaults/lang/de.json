@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "Eine veröffentlichte Aktion kann nicht geändert werden. Veröffentlichen Sie eine neue Aktion."
+    "value": "Code und Schreibbereich einer veröffentlichten Aktion sind eingefroren und können nicht geändert werden; erstellen, testen und veröffentlichen Sie stattdessen eine neue Aktion."
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "Geänderte Objekttypen"
+    "value": "Diese Aktion schreibt nur in"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "Unbekannter Auslöser"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "Warten Sie, bis die Codeerklärung abgeschlossen ist, bevor Sie einen Sandbox-Test starten."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "Die Codeerklärung für die aktuellen Dateien liegt noch nicht vor. Führen Sie vor dem Test eine erneute Erklärung aus."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "Die Codeerklärung listet diesen Schreibzugriff nicht auf: {0}. Erstellen Sie die Erklärung neu und versuchen Sie es erneut; machen Sie dynamische Klassen ggf. explizit im Code."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "Diese Aktion schreibt nur in: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "Diese Aktion schreibt nur in: Keine (keine Objektschreibvorgänge)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "Die neueste Erklärung listet ({0}) auf und weicht vom bei der Veröffentlichung eingefrorenen Bereich ({1}) ab. Die Live-Ausführung erzwingt weiterhin den eingefrorenen Bereich; erstellen, testen und veröffentlichen Sie eine neue Aktion, um den neuen Bereich zu übernehmen."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "Diese Aktion schreibt nur in"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "Keine (keine Objektschreibvorgänge)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "Wartet auf Codeerklärung"
   }
 ]

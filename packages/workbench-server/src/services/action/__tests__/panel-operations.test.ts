@@ -308,18 +308,23 @@ describe("action panel server operations", () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "a1" });
   });
 
-  it("shows the owner's trial and missing explanation in the publication review", async () => {
+  it("shows the owner's write scope, trial and missing explanation in the publication review", async () => {
     const operation = batchAction(SET_ACTION_STATUS);
+    const writeScope = "This action will only write: Order";
     const trial = "Recorded trial result";
     const explanation = "Missing explanation";
     const { host, sent } = hostWith(() => Response.json({ success: true, data: {
-      name: "Approve order", sandboxTrialLabel: trial, explanationMissingLabel: explanation,
+      name: "Approve order", writeScopeSummaryLabel: writeScope,
+      sandboxTrialLabel: trial, explanationMissingLabel: explanation,
     } }));
 
-    const impact = await operation.inspectImpact.inspect(host, [
+    const impact = await operation.inspectImpact.inspect({ ...host, locale: "en" }, [
       { target: actionTarget, input: { status: "PUBLISHED" } },
     ]);
 
+    expect(impact?.summary).toContain("This action will only write");
+    expect(impact?.summary).toContain("freezes");
+    expect(impact?.objects[0]?.label).toContain(writeScope);
     expect(impact?.objects[0]?.label).toContain(trial);
     expect(impact?.objects[0]?.label).toContain(explanation);
     expect(sent[0]?.path).toBe("/api/data-query/action/queryById");

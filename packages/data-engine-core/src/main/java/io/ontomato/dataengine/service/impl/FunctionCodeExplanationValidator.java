@@ -8,7 +8,9 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.util.DBSchemaUtil;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +20,10 @@ public final class FunctionCodeExplanationValidator {
       "QUERY", "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT", "CREATE_EDGE", "DELETE_EDGE",
       "APPEND_VECTOR", "UPDATE_VECTOR", "DELETE_VECTOR", "COMPUTE", "EXTERNAL_CALL",
       "BRANCH", "LOOP", "TRY_CATCH", "ERROR_HANDLING", "CUSTOM");
+  private static final Set<String> SINGLE_CLASS_WRITE_KINDS = Set.of(
+      "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT",
+      "APPEND_VECTOR", "UPDATE_VECTOR", "DELETE_VECTOR");
+  private static final Set<String> EDGE_WRITE_KINDS = Set.of("CREATE_EDGE", "DELETE_EDGE");
 
   public record Accepted(JSONArray codeSegments, BusinessMeaning businessMeaning, JSONObject sourceAnalysis) {}
 
@@ -56,7 +62,97 @@ public final class FunctionCodeExplanationValidator {
     } catch (IllegalArgumentException invalid) {
       throw new OwnerRefusal("FUNCTION_EXPLANATION_BUSINESS_MEANING_INVALID", invalid.getMessage());
     }
+    if (Function.OPERATION_WRITE.equals(operation)) {
+      JSONArray codeSegments = segments(files, result.get("segs"));
+      validateWriteScope(codeSegments, classDefs);
+      return new Accepted(codeSegments, meaning, graph);
+    }
     return new Accepted(verifiedSegments(files, result.get("segs")), meaning, graph);
+  }
+
+  /**
+   * Validates that every write segment in a write Function's explanation names existing object
+   * classes from the domain schema and normalizes them to canonical schema spellings.
+   * Rejects any missing or fabricated class name (fail-closed).
+   */
+  public static List<String> validateWriteScope(JSONArray segments, List<Map<String, Object>> classDefs) {
+    if (segments == null || segments.isEmpty()) {
+      throw new OwnerRefusal("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID",
+          "Write function explanation must include non-empty code segments");
+    }
+    Set<String> schemaClasses = schemaClassNames(classDefs);
+    Set<String> writeClasses = new LinkedHashSet<>();
+    validateWriteSegments(segments, "segs", classDefs == null ? List.of() : classDefs, schemaClasses, writeClasses);
+    return List.copyOf(writeClasses);
+  }
+
+  private static void validateWriteSegments(
+      JSONArray segments,
+      String path,
+      List<Map<String, Object>> classDefs,
+      Set<String> schemaClasses,
+      Set<String> writeClasses) {
+    if (segments == null) return;
+    for (int i = 0; i < segments.size(); i++) {
+      String location = path + "[" + i + "]";
+      JSONObject segment = segments.getJSONObject(i);
+      if (segment == null) continue;
+      String kind = segment.getString("kind");
+      if (SINGLE_CLASS_WRITE_KINDS.contains(kind)) {
+        String canonical = requireSchemaWriteClass(segment.get("class"), location + ".class", classDefs, schemaClasses);
+        segment.put("class", canonical);
+        writeClasses.add(canonical);
+      } else if (EDGE_WRITE_KINDS.contains(kind)) {
+        String source = requireSchemaWriteClass(segment.get("sourceClass"), location + ".sourceClass", classDefs, schemaClasses);
+        String target = requireSchemaWriteClass(segment.get("targetClass"), location + ".targetClass", classDefs, schemaClasses);
+        segment.put("sourceClass", source);
+        segment.put("targetClass", target);
+        writeClasses.add(source);
+        writeClasses.add(target);
+      }
+      for (String key : List.of("children", "segs", "trySegs")) {
+        if (segment.getJSONArray(key) != null) {
+          validateWriteSegments(segment.getJSONArray(key), location + "." + key, classDefs, schemaClasses, writeClasses);
+        }
+      }
+      for (String key : List.of("branchArms", "catchs")) {
+        JSONArray arms = segment.getJSONArray(key);
+        if (arms == null) continue;
+        for (int j = 0; j < arms.size(); j++) {
+          JSONObject arm = arms.getJSONObject(j);
+          if (arm != null && arm.getJSONArray("segs") != null) {
+            validateWriteSegments(arm.getJSONArray("segs"), location + "." + key + "[" + j + "].segs",
+                classDefs, schemaClasses, writeClasses);
+          }
+        }
+      }
+    }
+  }
+
+  private static String requireSchemaWriteClass(
+      Object raw, String path, List<Map<String, Object>> classDefs, Set<String> schemaClasses) {
+    if (!(raw instanceof String text) || text.isBlank()) {
+      throw new OwnerRefusal("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID",
+          path + ": write segment must declare an object class from the domain schema");
+    }
+    String normalized = DBSchemaUtil.normalizeClassName(text.strip(), classDefs);
+    if (!schemaClasses.contains(normalized)) {
+      throw new OwnerRefusal("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID",
+          path + ": unknown object class '" + text.strip() + "' in domain schema");
+    }
+    return normalized;
+  }
+
+  private static Set<String> schemaClassNames(List<Map<String, Object>> classDefs) {
+    Set<String> names = new LinkedHashSet<>();
+    if (classDefs != null) {
+      for (Map<String, Object> def : classDefs) {
+        if (def != null && def.get("className") instanceof String name && !name.isBlank()) {
+          names.add(name);
+        }
+      }
+    }
+    return names;
   }
 
   public static JSONArray verifiedSegments(List<FunctionFile> files, Object value) {
@@ -101,6 +197,9 @@ public final class FunctionCodeExplanationValidator {
         FunctionPackage.validateSourcesExistInSchema(returns.getSourceAnalysis(), classDefs);
     } catch (IllegalArgumentException invalid) {
       throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", invalid.getMessage());
+    }
+    if (Function.OPERATION_WRITE.equals(function.getOperation())) {
+      validateWriteScope(function.getCodeSegments(), classDefs);
     }
   }
 

@@ -299,10 +299,22 @@ class ActionAuthorizationParityTest {
     var fn = new Function();
     fn.setDomainId(DOMAIN);
     fn.setOperation(Function.OPERATION_WRITE);
-    fn.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('ok')")));
-    var returns = new ReturnDef();
-    returns.setClassNames(writeClasses);
-    fn.setReturnDef(returns);
+    var files = List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('ok')"));
+    fn.setFiles(files);
+    JSONArray segments = new JSONArray();
+    if (writeClasses.isEmpty()) {
+      segments.add(JSONObject.of("id", "s1", "file", "main.py", "kind", "COMPUTE",
+          "title", "Compute only", "codeRange", JSONObject.of("start", 1, "end", 2)));
+    } else {
+      for (int i = 0; i < writeClasses.size(); i++) {
+        segments.add(JSONObject.of("id", "s" + (i + 1), "file", "main.py", "kind", "UPDATE_OBJECT",
+            "title", "Write " + writeClasses.get(i), "class", writeClasses.get(i),
+            "codeRange", JSONObject.of("start", 1, "end", 2)));
+      }
+    }
+    fn.setCodeSegments(segments);
+    fn.setCodeHash(FunctionPackage.hash(files));
+    fn.setExplanationVersion(Function.EXPLANATION_VERSION);
     return fn;
   }
 

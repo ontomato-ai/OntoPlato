@@ -357,7 +357,7 @@ class ActionTrialPostgresIntegrationTest {
         assertNotNull(metrics.testExecute(metric, null, values, "en", owner, permission, 1, target)[0]);
         assertNotNull(metrics.execute("metric-test", null, values, null, "en", owner, permission, 1, target)[0]);
       }
-      function.getReturnDef().setClassNames(List.of("contract_person", "contract_group"));
+      function.setFrozenWriteClasses(List.of("contract_person", "contract_group"));
       function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py",
           "# ontomato-python:2\nfrom query_runtime import deleteEdge, createEdge\ndeleteEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\ncreateEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\n")));
       result = actions.execute(action.getId(), JSONObject.of("id", "contract-person-1", "age", 99), "en", owner, permission, 1, target); assertNull(result.getError());
@@ -409,7 +409,7 @@ class ActionTrialPostgresIntegrationTest {
    jdbc.update("UPDATE data_sandboxes SET state='READY' WHERE id=?", id);
    int grantsBefore = jdbc.queryForObject("SELECT count(*) FROM query_runtime_grants WHERE context_id=?", Integer.class, id);
    var invalid=JSON.parseObject(JSON.toJSONString(function),Function.class);
-   invalid.getReturnDef().setClassNames(List.of("outside"));
+   invalid.setFrozenWriteClasses(List.of("outside"));
    expectCode("SANDBOX_FORBIDDEN",()->programs.execute(UUID.randomUUID().toString(),invalid,"builder",permission,target.sandboxId(),"en",1,"contract",new ABCProgramService.ExecutionContext(null, null, target)));
    var trialAccess = new QueryAccessService.Access(new QueryAccessService.GrantUser("builder", "contract"),
        permission, null, null, target.expiresAt(), target.classNames(), target);

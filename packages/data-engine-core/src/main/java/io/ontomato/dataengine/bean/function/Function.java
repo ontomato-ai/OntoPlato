@@ -35,6 +35,12 @@ public class Function {
 	private String codeHash;
 	private Integer explanationVersion;
 	private String explanationError;
+	/**
+	 * Publish-frozen write class allowlist for write Actions: null before publish (drafts/trials
+	 * derive write classes from the current ready code explanation); non-null (possibly empty) once
+	 * published, and immutable across subsequent re-explanations.
+	 */
+	private List<String> frozenWriteClasses;
 	private JSONObject sourceArtifact;
 
     public static Function fromAsset(JSONObject asset) {
@@ -71,6 +77,7 @@ public class Function {
         if (parsedFiles != null) function.setFiles(parsedFiles);
         function.setCreatedBy(null);
         function.setExplanationError(null);
+        function.setFrozenWriteClasses(null);
         function.setPublished(true);
         return function;
     }

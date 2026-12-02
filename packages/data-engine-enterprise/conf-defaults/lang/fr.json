@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "Une action publiée ne peut pas être modifiée. Publiez une nouvelle action."
+    "value": "Le code et le périmètre d’écriture d’une action publiée sont figés ; créez, testez et publiez une nouvelle action."
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "Types d'objets modifiés"
+    "value": "Cette action n’écrira que dans"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "Déclencheur inconnu"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "Attendez la fin de l’explication du code avant de lancer un essai en bac à sable."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "L’explication du code n’est pas prête pour les fichiers actuels. Relancez l’explication avant d’essayer."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "L’explication du code n’a pas listé cette écriture : {0}. Relancez l’explication et réessayez ; si une classe dynamique reste omise, rendez-la explicite dans le code."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "Cette action n’écrira que dans : {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "Cette action n’écrira que dans : Aucun (aucune écriture d’objet)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "La dernière explication liste ({0}), différent du périmètre figé à la publication ({1}). L’exécution en production continue d’appliquer le périmètre figé ; créez, testez et publiez une nouvelle action pour adopter le nouveau périmètre."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "Cette action n’écrira que dans"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "Aucun (aucune écriture d’objet)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "En attente d’explication"
   }
 ]

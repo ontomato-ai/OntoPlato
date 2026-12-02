@@ -559,7 +559,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     function.setDomainId("sales");
     function.setOperation(Function.OPERATION_WRITE);
     function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py", "# ontomato-python:2\nprint('done')")));
-    function.setReturnDef(com.alibaba.fastjson2.JSON.parseObject("{\"isVoid\":true,\"classNames\":[\"Ledger\"]}", ReturnDef.class));
+    function.setFrozenWriteClasses(List.of("Ledger"));
     function.setParameters(com.alibaba.fastjson2.JSON.parseArray("""
         [{"name":"org_id","type":"TYPE_STRING"},{"name":"up","type":"TYPE_NUMBER"},
          {"name":"tags","type":"TYPE_STRING_ARRAY"},{"name":"amounts","type":"TYPE_NUMBER_ARRAY"},

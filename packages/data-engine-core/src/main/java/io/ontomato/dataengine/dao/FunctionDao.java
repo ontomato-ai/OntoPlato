@@ -59,7 +59,7 @@ public class FunctionDao {
 
 	private static final String TABLE_NAME = "function";
 
-	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, published";
+	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, frozen_write_classes, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, published";
 
 	@PostConstruct
 	public void initIndex() {
@@ -88,6 +88,7 @@ public class FunctionDao {
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS code_hash VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS explanation_version INTEGER");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS explanation_error TEXT");
+		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS frozen_write_classes TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS source_artifact JSONB");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE");
@@ -124,13 +125,14 @@ public class FunctionDao {
 		String classNamesStr = buildClassNamesStr(function);
 
 		int updated = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, "
 						+ "description = EXCLUDED.description, operation = EXCLUDED.operation, "
 						+ "parameters = EXCLUDED.parameters, return_def = EXCLUDED.return_def, "
 						+ "files = EXCLUDED.files, code_segments = EXCLUDED.code_segments, "
 						+ "business_meaning = EXCLUDED.business_meaning, code_hash = EXCLUDED.code_hash, "
 						+ "explanation_version = EXCLUDED.explanation_version, explanation_error = EXCLUDED.explanation_error, "
+						+ "frozen_write_classes = EXCLUDED.frozen_write_classes, "
 						+ "logic = EXCLUDED.logic, class_names = EXCLUDED.class_names, "
 						+ "create_timestamp = EXCLUDED.create_timestamp, modify_timestamp = EXCLUDED.modify_timestamp, "
 						+ "domain_id = EXCLUDED.domain_id, source_artifact = EXCLUDED.source_artifact, "
@@ -146,6 +148,7 @@ public class FunctionDao {
 				function.getCodeHash(),
 				function.getExplanationVersion(),
 				function.getExplanationError(),
+				function.getFrozenWriteClasses() == null ? null : JSON.toJSONString(function.getFrozenWriteClasses()),
 				function.getLogic(), classNamesStr,
 				function.getCreateTimestamp(), function.getModifyTimestamp(), function.getDomainId(),
                 JSON.toJSONString(function.getSourceArtifact()), function.getCreatedBy(), function.isPublished());
@@ -201,6 +204,16 @@ public class FunctionDao {
 				domainId);
 	}
 
+	/** Freeze (non-null list, possibly empty) or clear (null) a write Function's publish-time write class scope. */
+	public int freezeWriteClasses(String id, String domainId, List<String> writeClasses) {
+		return jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET frozen_write_classes = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				writeClasses == null ? null : JSON.toJSONString(writeClasses),
+				System.currentTimeMillis(),
+				id,
+				domainId);
+	}
+
 	/** Backfill only code segments after commit when the file hash is unchanged, leaving sourceAnalysis untouched. */
 	public int updateCodeSegmentsOnly(String id, String domainId, String expectedCodeHash, JSONArray codeSegments) {
 		if (codeSegments == null || codeSegments.isEmpty()) return 0;
@@ -226,10 +239,17 @@ public class FunctionDao {
 	}
 
 	private String buildClassNamesStr(Function function) {
-		return buildClassNamesStr(function.getParameters(), function.getReturnDef());
+		return buildClassNamesStr(function.getParameters(), function.getReturnDef(),
+				Function.OPERATION_WRITE.equals(function.getOperation())
+						? io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(function)
+						: List.of());
 	}
 
 	public static String buildClassNamesStr(List<Parameter> parameters, ReturnDef returnDef) {
+		return buildClassNamesStr(parameters, returnDef, List.of());
+	}
+
+	public static String buildClassNamesStr(List<Parameter> parameters, ReturnDef returnDef, List<String> writeClasses) {
 		Set<String> classNames = new HashSet<String>();
 		if (parameters != null) {
 			for (Parameter parameter : parameters) {
@@ -240,6 +260,9 @@ public class FunctionDao {
 		}
 		if (returnDef != null && returnDef.getClassNames() != null) {
 			classNames.addAll(returnDef.getClassNames());
+		}
+		if (writeClasses != null) {
+			classNames.addAll(writeClasses);
 		}
 		StringBuilder sb = new StringBuilder(",");
 		for (String className : classNames) {
@@ -414,6 +437,8 @@ public class FunctionDao {
 		function.setCodeHash(rs.getString("code_hash"));
 		function.setExplanationVersion(rs.getObject("explanation_version") == null ? null : rs.getInt("explanation_version"));
 		function.setExplanationError(rs.getString("explanation_error"));
+		String frozenWriteClasses = rs.getString("frozen_write_classes");
+		function.setFrozenWriteClasses(frozenWriteClasses == null ? null : JSONArray.parseArray(frozenWriteClasses, String.class));
         function.setSourceArtifact(JSON.parseObject(rs.getString("source_artifact")));
 		function.setLogic(rs.getString("logic"));
 		function.setCreateTimestamp(rs.getObject("create_timestamp") == null ? null : rs.getLong("create_timestamp"));

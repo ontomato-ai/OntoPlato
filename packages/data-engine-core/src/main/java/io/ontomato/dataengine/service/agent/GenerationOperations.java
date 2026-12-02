@@ -382,12 +382,16 @@ public class GenerationOperations {
     return finishTest(window, execution, digest, result);
   }
 
-  private static String canonicalFilesDigestInput(List<FunctionFile> files) {
-    return FunctionPackage.hash(files);
-  }
-
   String actionFileDigest(String domain, List<FunctionFile> files, List<Parameter> parameters) {
-    return actionTrials.digest(domain, canonicalFilesDigestInput(files), null, parameters);
+    @SuppressWarnings("unchecked")
+    var classes = (List<Map<String, Object>>) schemas.query(domain).get("classDef");
+    var declared = (parameters == null ? List.<Parameter>of() : parameters).stream()
+        .map(parameter -> JSONObject.of("name", parameter.getName(), "type", parameter.getType(),
+            "classNames", parameter.getClassNames() == null ? List.of() : parameter.getClassNames().stream()
+                .map(name -> DBSchemaUtil.normalizeClassName(name, classes)).distinct().sorted().toList()))
+        .toList();
+    return AgentJson.hash(JSONObject.of("domainId", domain, "codeHash", FunctionPackage.hash(files),
+        "parameters", declared));
   }
 
   public static String readFileDigest(List<FunctionFile> files, List<Parameter> parameters, JSONObject values) {
@@ -435,8 +439,9 @@ public class GenerationOperations {
       window.gate().get();
       store.update("UPDATE ontology_generation_tests SET result=?::jsonb WHERE run_id=? AND execution_id=?",
           AgentJson.json(recorded), uuid(window.run()), uuid(execution));
-      if ("action".equals(window.kind()))
-        actionTrials.recordAuthoringTrial(window.owner().domainId(), digest, result, window.owner().userId());
+      // Authoring-session sandbox self-tests run before code explanation exists and belong solely
+      // to ontology_generation_tests; publishable trials must run via POST /action/trial after
+      // code explanation is ready so write-scope enforcement matches live execution.
       return new Receipt(execution, digest, recorded);
     });
   }

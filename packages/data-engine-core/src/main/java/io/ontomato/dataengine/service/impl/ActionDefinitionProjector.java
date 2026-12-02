@@ -23,7 +23,7 @@ import java.util.Set;
  * is recomputed from the stored segments and bound to the action's code hash, so a changed code
  * explanation naturally produces a different definition.
  */
-final class ActionDefinitionProjector {
+public final class ActionDefinitionProjector {
 
   private static final Set<String> OBJECT_KINDS =
       Set.of("CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT");
@@ -44,6 +44,15 @@ final class ActionDefinitionProjector {
           Map.entry(Parameter.TYPE_FILE, "FILE"));
 
   private ActionDefinitionProjector() {}
+
+  public static List<String> writeClasses(JSONArray segments) {
+    if (segments == null || segments.isEmpty()) {
+      return List.of();
+    }
+    List<JSONObject> effects = new ArrayList<>();
+    walk(segments, effects, new ArrayList<>());
+    return affectedTypes(effects);
+  }
 
   static JSONObject project(Action action) {
     JSONObject definition = new JSONObject();
@@ -144,6 +153,7 @@ final class ActionDefinitionProjector {
         reads.add(read(segment));
       }
       walk(segment.getJSONArray("segs"), effects, reads);
+      walk(segment.getJSONArray("children"), effects, reads);
       walk(segment.getJSONArray("trySegs"), effects, reads);
       for (String groupKey : List.of("catchs", "branchArms")) {
         JSONArray groups = segment.getJSONArray(groupKey);

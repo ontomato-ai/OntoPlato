@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "已发布的动作不可修改；请发布新动作。"
+    "value": "已发布动作的代码和写入范围已冻结，不可修改；如需变更，请新建动作并重新试跑后发布。"
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "会改动这些对象类型"
+    "value": "此动作只会写入"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "未知触发"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "正在等待代码解读完成，解读就绪后再执行沙箱试跑。"
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "当前代码的解读尚未就绪，请先点击「重新解读」后再试跑。"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "解读没有列出这次写入：{0}。请点击「重新解读」后重试；若反复解读仍无法识别动态写入类，请在代码中写明要写入的类。"
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "此动作只会写入：{0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "此动作只会写入：无（不修改本体对象）"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "最新代码解读列出的写入类（{0}）与发布时已冻结的写入范围（{1}）不一致。线上执行仍严格按已冻结范围生效；如需采用新范围，请新建动作并重新试跑后发布。"
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "此动作只会写入"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "无（不修改本体对象）"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "待代码解读生成"
   }
 ]

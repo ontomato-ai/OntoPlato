@@ -261,17 +261,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       if (!(envelope.get("files") instanceof List<?>)) throw new IllegalArgumentException("files: expected JSONArray of {path, content}; supply this field with its declared JSON type");
       if (!(envelope.get("name") instanceof String)) throw new IllegalArgumentException("name: expected String; supply this field with its declared JSON type");
       if (!(envelope.get("logic") instanceof String)) throw new IllegalArgumentException("logic: expected String; supply this field with its declared JSON type");
-      if (!(envelope.get("classNames") instanceof JSONArray)) throw new IllegalArgumentException("classNames: expected JSONArray; supply this field with its declared JSON type");
       Object rawParams = envelope.containsKey("parameters") ? envelope.get("parameters") : envelope.get("parameterDefs");
       if (!(rawParams instanceof JSONArray defsArray)) throw new IllegalArgumentException("parameters: expected JSONArray; supply this field with its declared JSON type");
       List<FunctionFile> rawFiles = FunctionPackage.parseFilesInput(envelope.get("files"));
       String name = envelope.getString("name");
       String logic = envelope.getString("logic");
-      JSONArray classNamesArray = envelope.getJSONArray("classNames");
       if (name == null || name.isBlank()) throw new IllegalArgumentException("name: expected a nonempty string");
       if (logic == null || logic.isBlank()) throw new IllegalArgumentException("logic: expected a nonempty string explaining the program");
-      if (classNamesArray == null || classNamesArray.isEmpty()) throw new IllegalArgumentException("classNames: expected a nonempty array of class names");
-      List<String> classNames = classNamesArray.toList(String.class);
       List<Parameter> parameterDefs =
           DBSchemaUtil.buildParameters(defsArray.toList(Map.class), classDefs);
       Function function = new Function();
@@ -285,7 +281,6 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
       ReturnDef returnDef = new ReturnDef();
       returnDef.setIsVoid(true);
-      returnDef.setClassNames(classNames);
       function.setReturnDef(returnDef);
 
       Action action = new Action();
@@ -360,6 +355,15 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       if (previous != null && Action.STATUS_PUBLISHED.equals(previous.getStatus()) && !sameFiles)
         throw new OwnerFieldRefusal("ACTION_PUBLISHED_FROZEN", "/function/files", "invalid_object",
             langService.get(lang, "Action.publishedIsFrozen"));
+      // Manual returnDef.classNames is retired for write Actions; write scope comes solely from
+      // code explanation and is frozen on publish.
+      if (function.getReturnDef() != null) {
+        function.getReturnDef().setClassNames(null);
+      }
+      function.setFrozenWriteClasses(
+          previous != null && Action.STATUS_PUBLISHED.equals(previous.getStatus()) && previous.getFunction() != null
+              ? previous.getFunction().getFrozenWriteClasses()
+              : null);
 
       // Explanations and the reviewer come from the owner, never from the save body.
       clearExplanation(action);
@@ -726,11 +730,29 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           function.setId(previous == null ? null : previous.getFunction().getId());
           action.setDomainId(domainId);
           function.setDomainId(domainId);
+          if (function.getReturnDef() != null) {
+            function.getReturnDef().setClassNames(null);
+          }
+          @SuppressWarnings("unchecked")
+          List<Map<String, Object>> classDefs = adminService == null
+              ? List.of() : (List<Map<String, Object>>) adminService.getJSONRule(domainId).get("classDef");
           if (FunctionDefinitionWriter.hasAnyExplanation(function)) {
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> classDefs = adminService == null
-                ? List.of() : (List<Map<String, Object>>) adminService.getJSONRule(domainId).get("classDef");
             FunctionCodeExplanationValidator.requireReady(function, classDefs);
+          }
+          if (previous != null && Action.STATUS_PUBLISHED.equals(previous.getStatus()) && previous.getFunction() != null) {
+            function.setFrozenWriteClasses(previous.getFunction().getFrozenWriteClasses());
+          } else if (Action.STATUS_PUBLISHED.equals(action.getStatus())) {
+            List<String> importedFrozen = trustedImport && rawFunction.get("frozenWriteClasses") instanceof List<?>
+                ? rawFunction.getList("frozenWriteClasses", String.class)
+                : null;
+            if (importedFrozen != null) {
+              function.setFrozenWriteClasses(validateSchemaWriteClasses(importedFrozen, classDefs));
+            } else if (FunctionPackage.isExplanationReady(function)) {
+              function.setFrozenWriteClasses(validateSchemaWriteClasses(
+                  ActionDefinitionProjector.writeClasses(function.getCodeSegments()), classDefs));
+            }
+          } else {
+            function.setFrozenWriteClasses(null);
           }
           action.setAdopted(true);
           // A domain transfer preserves the asset's status and records the importer as its reviewer.
@@ -942,7 +964,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     preconditions.requireCallerClasses(action, user.getDomainId(), target);
     checkExecutionTarget(action, param, lang, user, permission, target, admission, path);
     var grant = ActionRuntimeGrant.capture(action, user, param, path);
-    List<String> affectedTypes = ActionDefinitionProjector.project(action).getList("affects", String.class);
+    List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action.getFunction());
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
         new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
@@ -1159,6 +1181,22 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
             requireActionFunction(action.getFunction(), lang);
             actionTrials.requirePublishable(action, lang);
             action.setReviewedBy(userId);
+            if (!Action.STATUS_PUBLISHED.equals(action.getStatus())
+                || action.getFunction().getFrozenWriteClasses() == null) {
+              List<String> writeClasses = ActionDefinitionProjector.writeClasses(action.getCodeSegments());
+              if (adminService != null) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> classDefs =
+                    (List<Map<String, Object>>) adminService.getJSONRule(domainId).get("classDef");
+                writeClasses = validateSchemaWriteClasses(writeClasses, classDefs);
+              }
+              functionDao.freezeWriteClasses(action.getFunction().getId(), domainId, writeClasses);
+              action.getFunction().setFrozenWriteClasses(writeClasses);
+            }
+          } else if (Action.STATUS_PENDING_REVIEW.equals(status)
+              && action.getFunction() != null && action.getFunction().getFrozenWriteClasses() != null) {
+            functionDao.freezeWriteClasses(action.getFunction().getId(), domainId, null);
+            action.getFunction().setFrozenWriteClasses(null);
           }
           action.setStatus(status);
           return actionDao.updateStatus(action);
@@ -1171,6 +1209,31 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       }
     }
     return results;
+  }
+
+  private static List<String> validateSchemaWriteClasses(List<String> classes, List<Map<String, Object>> classDefs) {
+    if (classes == null || classes.isEmpty()) return List.of();
+    Set<String> schemaClasses = new LinkedHashSet<>();
+    if (classDefs != null) {
+      for (Map<String, Object> def : classDefs) {
+        if (def != null && def.get("className") instanceof String name && !name.isBlank()) {
+          schemaClasses.add(name);
+        }
+      }
+    }
+    Set<String> normalized = new LinkedHashSet<>();
+    for (String raw : classes) {
+      if (raw == null || raw.isBlank()) {
+        throw new OwnerRefusal("ACTION_WRITE_SCOPE_INVALID", "Write scope contains an empty class name.");
+      }
+      String canonical = DBSchemaUtil.normalizeClassName(raw.strip(), classDefs == null ? List.of() : classDefs);
+      if (!schemaClasses.contains(canonical)) {
+        throw new OwnerRefusal("ACTION_WRITE_SCOPE_INVALID",
+            "Write scope references unknown object class '" + raw.strip() + "' in domain schema.");
+      }
+      normalized.add(canonical);
+    }
+    return List.copyOf(normalized);
   }
 
   private static String failureMessage(Exception error) {
