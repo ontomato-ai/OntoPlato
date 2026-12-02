@@ -236,7 +236,7 @@ export const en = {
   "panels.agentDefinition.deleted": "Agent “{name}” deleted",
   "panels.confirmation.deleteMetricViewImpact": "This deletes the selected metric, together with its bindings ({bindings} in total).",
   "panels.confirmation.deleteFunctionImpact": "This deletes the selected function; the owner refuses one referenced by a metric, an action or a write task.",
-  "panels.confirmation.deleteActionImpact": "This deletes the selected action with its definition and code explanation; the write function it uses stays. The owner refuses a system action or one a scheduled task runs.",
+  "panels.confirmation.deleteActionImpact": "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
   "panels.confirmation.publishActionImpact": "Confirm publishing the selected actions. Publishing freezes both the code and the 'This action will only write' list; live execution only allows writes to the confirmed classes, and later re-explanations will not change the frozen scope.",
   "panels.confirmation.deleteTriggerImpact": "This deletes the selected trigger. If it is armed, scheduled executions stop immediately; the target action or workflow stays.",
   "panels.confirmation.activateWorkflowImpact": "Activate “{name}” and grant the step roles permission to run their actions?",

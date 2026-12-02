@@ -428,7 +428,7 @@ export const ja = {
   "panels.agentOptions.unavailable": "この選択肢は利用できなくなりました。",
   "panels.confirmation.deleteMetricViewImpact": "選択した指標を、そのバインドとともに削除します（合計 {bindings} 件）。",
   "panels.confirmation.deleteFunctionImpact": "選択した関数を削除します。指標、アクション、書き込みタスクから参照されている関数は拒否されます。",
-  "panels.confirmation.deleteActionImpact": "選択したアクションを、その定義とコード説明とともに削除します。使用している書き込み関数は残ります。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
+  "panels.confirmation.deleteActionImpact": "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
   "panels.confirmation.publishActionImpact": "選択したアクションの公開を確認します。公開するとコードと「このアクションが書き込む対象」一覧が固定され、本番実行では確認済みクラスのみへの書き込みが許可されます。その後の再説明で固定範囲は変更されません。",
   "panels.confirmation.deleteTriggerImpact": "選択したトリガーを削除します。有効化されている場合、スケジュール実行は直ちに停止します。対象のアクションやワークフローは残ります。",
   "panels.confirmation.activateWorkflowImpact": "「{name}」を有効にし、各ステップのロールにアクションの実行権限を付与しますか？",
