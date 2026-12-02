@@ -23,13 +23,11 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { skillEditorAccessRequestSchema } from "@ontomato/contracts/skill-editor-access";
 import { platformScheduleFormSchema, platformTaskListSchema, platformTaskRunSchema, platformTaskSchema, type PlatformTask } from "@ontomato/contracts/platform-schedules";
-import { scheduledTaskPanelMessages, scheduledTaskPanelTextZhCn } from "@ontomato/platform-schedules/panel-text";
 import examples from "../../../../contracts/examples/platform-schedules.json";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
-import { en } from "../../i18n/locales/en";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
@@ -1325,20 +1323,20 @@ it("reads agent settings and reference options with the panel viewer", async () 
     status: "ready", value: { save: { kind: "form.save", target: { source: "draft", slot: "definition" } } },
   });
   const disabled = { primaryKey: agentId, label: "Inventory analyst",
-    fields: { name: "Inventory analyst", description: "Inventory summary", icon: "", agentTitle: ["Inventory analyst", ""], enabled: "Disabled", enabledValue: false, delegationProviderId: "workbench", delegationAgentId: agentId, category: "Custom", applicationName: "智能体平台" }, tones: { enabled: "default" } };
+    fields: { name: "Inventory analyst", description: "Inventory summary", icon: "", agentTitle: ["Inventory analyst", ""], enabled: "停用", enabledValue: false, delegationProviderId: "workbench", delegationAgentId: agentId, category: "自建", applicationName: "智能体平台" }, tones: { enabled: "default" } };
   expect(await ready("agents", "rows")).toEqual(expect.arrayContaining([
     expect.objectContaining(disabled),
     expect.objectContaining({ primaryKey: RETRIEVAL_AGENT_ID, outputs: expect.objectContaining({ canEdit: false }) }),
   ]));
   expect(await ready("summary", "record", { agent })).toMatchObject({
-    ...disabled, fieldLabels: { description: "Description", enabled: "Enabled", category: "Category", applicationName: "Application" },
+    ...disabled, fieldLabels: { description: "描述", enabled: "启用", category: "类别", applicationName: "所属应用" },
   });
   const setEnabled = (enabled: boolean) => state.pool!.query(
     `UPDATE "${state.schema}".assistant_agents SET enabled=$2 WHERE id=$1`, [agentId, enabled],
   );
   await setEnabled(true);
   try {
-    const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "Enabled", enabledValue: true }, tones: { enabled: "success" } };
+    const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "启用", enabledValue: true }, tones: { enabled: "success" } };
     expect(await ready("agents", "rows")).toContainEqual(expect.objectContaining(enabled));
     expect(await ready("summary", "record", { agent })).toMatchObject(enabled);
   } finally {
@@ -1367,7 +1365,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   const unavailableId = randomUUID();
   expect(panelOptionListSchema.parse(await ready("tools", "selected", { values: [unavailableId, mcpServiceId, mcpServiceId] })).options)
     .toEqual([
-      { primaryKey: unavailableId, value: unavailableId, label: unavailableId, unavailable: { reason: "This option is no longer available." } },
+      { primaryKey: unavailableId, value: unavailableId, label: unavailableId, unavailable: { reason: "此选项已不可用。" } },
       service, service,
     ]);
   const users = panelOptionListSchema.parse(await ready("users", "options", { keyword: "Ada", page: { number: 2, size: 5 } }));
@@ -1383,7 +1381,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   }));
   const skills = panelOptionListSchema.parse(await ready("skills", "selected", { values: [missing, governance, missing] })).options;
   expect(skills.map(option => option.value)).toEqual([missing, governance, missing]);
-  expect(skills[0]).toMatchObject({ label: "技能不可用", unavailable: { reason: "你无法使用此技能。" } });
+  expect(skills[0]).toMatchObject({ label: "不可用技能", unavailable: { reason: "此技能当前不可用。" } });
   expect(skills[0]).toEqual(skills[2]);
   expect(panelOptionListSchema.parse(await ready("draftSkills", "options")).options).toContainEqual(expect.objectContaining({
     value: governance,
@@ -1519,15 +1517,15 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   expect(await read("components", "matches", { search: "oBJECTsUMMARY" })).toEqual({
     status: "ready", value: [{
       primaryKey: "@ontomato/sdk:ObjectSummary", label: "ObjectSummary",
-      fields: { package: "@ontomato/sdk", role: "Presentation", panelUsable: "Panel-usable", group: "Details" },
+      fields: { package: "@ontomato/sdk", role: "展示组件", panelUsable: "面板可用", group: "详情" },
       tags: { bindsElement: summary.bindsElement },
       tones: { role: "default", panelUsable: "success" },
       fieldLabels: {
-        package: "SDK package",
-        role: "Role",
-        panelUsable: "Availability",
-        group: "Purpose group",
-        bindsElement: "Applicable object types",
+        package: "SDK 包",
+        role: "角色",
+        panelUsable: "使用范围",
+        group: "用途分组",
+        bindsElement: "适用的对象类型",
       },
     }],
   });
@@ -1552,7 +1550,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
         package: "@ontomato/sdk",
         module: summary.module,
         exportName: summary.exportName,
-        role: "Presentation",
+        role: "展示组件",
         meaning: summary.meaning,
       },
       tags: { bindsElement: summary.bindsElement },
@@ -1560,7 +1558,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   });
   expect(await read("components", "dataRows", { component })).toMatchObject({
     status: "ready",
-    value: [expect.objectContaining({ primaryKey: "record", label: "record", fields: { required: "Yes" } })],
+    value: [expect.objectContaining({ primaryKey: "record", label: "record", fields: { required: "是" } })],
   });
   expect(await read("components", "configRows", { component })).toEqual({ status: "empty" });
   expect(await read("components", "outputRows", { component })).toMatchObject({
@@ -1572,7 +1570,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   });
   expect(await read("components", "operationRows", { component })).toEqual({ status: "empty" });
   expect(await read("components", "definition", { component: { ...component, primaryKey: "@ontomato/sdk:Missing" } })).toMatchObject({
-    status: "error", message: "SDK component '@ontomato/sdk:Missing' is not in the current release.",
+    status: "error", message: "当前发行中没有 SDK 组件“@ontomato/sdk:Missing”。",
   });
 });
 
