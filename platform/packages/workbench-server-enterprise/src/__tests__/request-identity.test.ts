@@ -1,6 +1,7 @@
 import type { NextFunction, Response } from "express";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticate } from "../authenticate";
+import { configureEnterpriseI18n } from "../i18n";
 import { enterpriseIdentity } from "../identity";
 import { expectComponentPackageMaintenance } from "@ontomato/workbench-server/__tests__/fixtures/component-packages";
 import type { AuthenticatedRequest } from "@ontomato/workbench-server/utils/request-identity";
@@ -31,7 +32,11 @@ async function run(headers: Record<string, string>) {
   return { req, next, ...output };
 }
 
-afterEach(() => void vi.unstubAllGlobals());
+beforeEach(() => configureEnterpriseI18n());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  configureEnterpriseI18n();
+});
 
 describe("trusted request identity", () => {
   it("installs a component package only as a verified super admin outside a domain", async () => {
