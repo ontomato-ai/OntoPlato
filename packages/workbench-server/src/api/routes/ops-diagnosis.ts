@@ -103,7 +103,7 @@ evidence.get("/config", readEvidence, wrap(async (req, res) => {
   z.object({}).strict().parse(req.query);
   res.json(diagnosticConfigResponseSchema.parse(await ontologyRead("/businessConfig/getConfigAndDesc", context(req).credentials)));
 }));
-const item = z.object({ name: z.string().optional(), status: z.string().optional(), pid: z.number().optional(), cpu_percent: z.number().optional(), memory_mb: z.number().optional(), uptime_seconds: z.number().optional() });
+const item = z.object({ name: z.string().optional(), status: z.string().optional(), pid: z.string().optional(), cpu_percent: z.number().optional(), memory_mb: z.number().optional(), uptime_seconds: z.number().optional() });
 const health = z.object({ hostname: z.string().optional(), timestamp: z.string().optional(), backend: z.object({ service: item.optional() }).optional(), server: z.object({ cpu: z.object({ userate: z.number().optional() }).optional(), memory: z.object({ total_gb: z.number().optional(), used_gb: z.number().optional(), usage_percent: z.number().optional() }).optional(), disk: z.array(z.object({ partition: z.string().optional(), usage_percent: z.number().optional() })).optional() }).optional() }).refine((v) => v.backend || v.server);
 evidence.get("/health", readEvidence, wrap(async (req, res) => {
   z.object({}).strict().parse(req.query);
