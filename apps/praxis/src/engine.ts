@@ -1,9 +1,9 @@
 import { samePrincipal } from "./assignment.js";
 import type { Ledger } from "./ledger.js";
 import type { OntomatoProvider } from "./provider.js";
-import type { ActorCredentialKind } from "./provider.js";
 import type {
   DomainSubject,
+  PlatformCredential,
   RunRecord,
   StepActorPolicy,
   StepRecord,
@@ -18,11 +18,10 @@ import {
   type TaskNode,
 } from "./workflow-model.js";
 
-type ActorCredential = {
-  token: string;
+export interface ActorCredential {
+  credential: PlatformCredential;
   principal: string;
-  credentialKind: ActorCredentialKind;
-};
+}
 
 export class Engine {
   constructor(
@@ -31,16 +30,18 @@ export class Engine {
       Partial<
         Pick<
           OntomatoProvider,
-          "resolveRuleActor" | "actorCandidates" | "resolveAgentActor" | "subjects"
+          "resolveRuleActor" | "actorCandidates" | "resolveAgentActor" | "stepCredential"
         >
       >,
   ) {}
 
   /**
-   * Advance a run as far as the current state allows.
+   * Advance a run as far as the current caller's identity and step state allow.
    *
-   * fixed steps execute; human steps wait for a decision; model steps are not part of this
-   * round and fail explicitly rather than silently blocking the run.
+   * Fixed steps execute only when the step's executor matches the current caller's verified
+   * credential; otherwise they pause in `waiting` (assigned to the required actor) until that
+   * actor resumes the run via `POST /runs/:id/tick`. Human steps wait for a decision; model steps
+   * fail explicitly.
    */
   async tick(runId: string, credential?: ActorCredential): Promise<RunRecord> {
     const lock = (this.ledger as Partial<Pick<Ledger, "withRunLock">>).withRunLock;
@@ -52,10 +53,10 @@ export class Engine {
     ) as Promise<RunRecord>);
   }
 
-  private async tickUnlocked(runId: string, credential?: ActorCredential): Promise<RunRecord> {
+  private async tickUnlocked(runId: string, actorCredential?: ActorCredential): Promise<RunRecord> {
     const initial = await this.ledger.getRun(runId);
     if (!initial) throw new Error(`Run not found: ${runId}`);
-    if (initial.model) return this.tickModel(runId, initial, credential);
+    if (initial.model) return this.tickModel(runId, initial, actorCredential);
     if (initial.status === "pending") {
       // A run that starts executing has a start time, even if its first step ends up waiting.
       await this.ledger.setRunStatus(runId, "running");
@@ -69,14 +70,21 @@ export class Engine {
         return run;
       }
 
-      const ready = run.steps.filter((step) => step.status === "ready");
-      if (ready.length === 0) break;
+      const runnable = run.steps.filter(
+        (step) =>
+          step.status === "ready" ||
+          (step.decider === "fixed" &&
+            step.status === "waiting" &&
+            actorCredential != null &&
+            samePrincipal(actorCredential.principal, this.executorOf(run, step))),
+      );
+      if (runnable.length === 0) break;
 
       let progressed = false;
-      for (const step of ready) {
+      for (const step of runnable) {
         if (step.decider === "fixed") {
-          await this.runFixed(run, step, credential);
-          progressed = true;
+          const ran = await this.runFixed(run, step, actorCredential);
+          if (ran) progressed = true;
         } else if (step.decider === "human") {
           if (step.invocationMode === "automatic") {
             await this.ledger.failStep(
@@ -88,7 +96,7 @@ export class Engine {
             continue;
           }
           if (step.decision) {
-            await this.runDecided(run, step, credential);
+            await this.runDecided(run, step, actorCredential);
           } else {
             let assignedTo = step.assignedTo;
             if (!step.assignedTo && step.actorPolicy.mode === "rule") {
@@ -99,11 +107,16 @@ export class Engine {
                 continue;
               }
               try {
+                if (!run.templateVersion) {
+                  throw new Error("The run has no frozen workflow version");
+                }
                 const resolved = await this.provider.resolveRuleActor(
                   step.actorPolicy,
-                  step.assignee,
                   {
                     runId: run.id,
+                    workflowId: run.templateRef.slice("workflow:".length),
+                    version: run.templateVersion,
+                    stepNo: Number(step.stepRef.slice(1)),
                     templateRef: run.templateRef,
                     requester: run.requester,
                     stepId: step.id,
@@ -118,6 +131,7 @@ export class Engine {
                         }
                       : null,
                   },
+                  actorCredential?.credential,
                 );
                 await this.ledger.assignStep(
                   step.id,
@@ -136,11 +150,7 @@ export class Engine {
               }
             }
             if (!assignedTo && step.actorPolicy.mode === "agent") {
-              await this.ledger.queueAgentAssignment(
-                run.id,
-                step.id,
-                step.actorPolicy,
-              );
+              await this.ledger.queueAgentAssignment(run.id, step.id, step.actorPolicy);
               progressed = true;
               await this.ledger.refreshReadiness(runId);
               continue;
@@ -202,7 +212,7 @@ export class Engine {
         const items = run.workItems.filter((item) => item.nodeInstanceId === nodeInstance.id);
         if (items.length === 0) {
           try {
-            await this.materializeNode(run, node, nodeInstance.id);
+            await this.materializeNode(run, node, nodeInstance.id, credential?.credential);
           } catch (error) {
             await this.ledger.setNodeStatus(runId, nodeInstance.id, "failed", {
               error: messageOf(error),
@@ -276,6 +286,7 @@ export class Engine {
     run: RunRecord,
     node: TaskNode,
     nodeInstanceId: string,
+    credential?: PlatformCredential,
   ): Promise<void> {
     const base = this.nodeInput(run, node);
     const actor = node.actor;
@@ -291,15 +302,15 @@ export class Engine {
     }
 
     const expression = eligibleExpression(actor.eligible);
-    let candidates = await this.candidates(run, actor.eligible);
+    const candidates = await this.candidates(run, node, actor.eligible, credential);
     const assignments = recordOf(run.runtimeInputs.assignments);
     const selected = assignments[node.id] ? [String(assignments[node.id])] : [];
 
     if (actor.expansion.kind === "none" && selected.length === 0) {
       if (actor.selector.kind === "rule") {
-        selected.push(await this.resolveRuleActor(run, node));
+        selected.push(await this.resolveRuleActor(run, node, credential));
       } else if (actor.selector.kind === "agent") {
-        selected.push(await this.resolveAgentActor(run, node, candidates, expression));
+        selected.push(await this.resolveAgentActor(run, node, candidates, expression, credential));
       }
     }
     if (
@@ -424,8 +435,7 @@ export class Engine {
         item.input,
         actor,
         execution,
-        credential?.principal === actor ? credential.token : undefined,
-        credential?.principal === actor ? credential.credentialKind : "token",
+        credential && samePrincipal(credential.principal, actor) ? credential.credential : undefined,
       );
       await this.bindActionTarget(run, output);
       await this.ledger.finishWorkItem(run.id, item.id, output);
@@ -462,8 +472,7 @@ export class Engine {
         input,
         actor,
         execution,
-        credential?.principal === actor ? credential.token : undefined,
-        credential?.principal === actor ? credential.credentialKind : "token",
+        credential && samePrincipal(credential.principal, actor) ? credential.credential : undefined,
       );
       await this.bindActionTarget(run, output);
       await this.ledger.finishWorkItem(run.id, item.id, output);
@@ -746,7 +755,12 @@ export class Engine {
       });
   }
 
-  private async candidates(run: RunRecord, eligible: EligibleSource): Promise<DomainSubject[]> {
+  private async candidates(
+    run: RunRecord,
+    node: TaskNode,
+    eligible: EligibleSource,
+    credential?: PlatformCredential,
+  ): Promise<DomainSubject[]> {
     if (eligible.kind === "requester") {
       return [{
         id: run.requester,
@@ -756,7 +770,7 @@ export class Engine {
       }];
     }
     if (eligible.kind === "itemOwner" || eligible.kind === "outcomeOwner") return [];
-    if (!this.provider.actorCandidates && !this.provider.subjects) {
+    if (!this.provider.actorCandidates) {
       if (eligible.kind === "principal") {
         return [{
           id: eligible.id,
@@ -769,20 +783,22 @@ export class Engine {
       throw new Error(`Candidate resolution is unavailable for ${eligible.kind}`);
     }
     const expression = eligibleExpression(eligible);
-    return this.provider.actorCandidates
-      ? this.provider.actorCandidates(expression)
-      : this.provider.subjects!();
+    return this.provider.actorCandidates(expression, modelStepCoordinates(run, node), credential);
   }
 
-  private async resolveRuleActor(run: RunRecord, node: TaskNode): Promise<string> {
+  private async resolveRuleActor(
+    run: RunRecord,
+    node: TaskNode,
+    credential?: PlatformCredential,
+  ): Promise<string> {
     const actor = node.actor!;
     if (!this.provider.resolveRuleActor) {
       throw new Error(`Rule selector on node ${node.id} is unavailable`);
     }
     const resolved = await this.provider.resolveRuleActor(
       selectorPolicy(actor),
-      eligibleExpression(actor.eligible),
       {
+        ...modelStepCoordinates(run, node),
         runId: run.id,
         templateRef: run.templateRef,
         requester: run.requester,
@@ -797,6 +813,7 @@ export class Engine {
             }
           : null,
       },
+      credential,
     );
     return resolved.principal;
   }
@@ -806,12 +823,20 @@ export class Engine {
     node: TaskNode,
     candidates: DomainSubject[],
     expression: string | null,
+    credential?: PlatformCredential,
   ): Promise<string> {
     const actor = node.actor!;
     if (!this.provider.resolveAgentActor) {
       throw new Error(`Agent selector on node ${node.id} is unavailable`);
     }
-    const resolved = await this.provider.resolveAgentActor(selectorPolicy(actor), {
+    const policy = selectorPolicy(actor);
+    if (policy.executionPrincipalId) {
+      if (!this.provider.stepCredential) throw new Error("Step credential resolution is unavailable");
+      const { workflowId, version, stepNo } = modelStepCoordinates(run, node);
+      credential = await this.provider.stepCredential(workflowId, version, stepNo);
+    }
+    if (!credential) throw new Error("A platform credential is required to resolve an Agent actor");
+    const resolved = await this.provider.resolveAgentActor(policy, {
       runId: run.id,
       stepId: node.id,
       stepRef: node.id,
@@ -827,7 +852,7 @@ export class Engine {
             targetId: run.actsOn[0].targetId,
           }
         : null,
-    });
+    }, credential);
     return resolved.principal;
   }
 
@@ -853,13 +878,9 @@ export class Engine {
     item: WorkItemRecord,
     actor: string,
   ): WorkflowStepExecution {
-    if (!run.model) throw new Error("The run has no canonical workflow model");
-    const index = run.model.nodes.findIndex((candidate) => candidate.id === node.id);
     return {
       runId: run.id,
-      workflowId: run.templateRef.slice("workflow:".length),
-      version: run.templateVersion ?? run.model.version,
-      stepNo: index + 1,
+      ...modelStepCoordinates(run, node),
       actor,
       nodeId: node.id,
       workItemId: item.id,
@@ -871,17 +892,20 @@ export class Engine {
    * The identity a step runs as. "requester" is resolved from the run, never left literal:
    * executing as a made-up principal would either fail or borrow the service account.
    */
-  private executorOf(run: RunRecord, step: StepRecord): string {
+  executorOf(run: RunRecord, step: StepRecord): string {
     if (!step.executor || step.executor === "requester") return run.requester;
     return step.executor;
   }
 
   /**
-   * A decided human step executes its capability with the decision, so the business object
-   * moves (for example an approval action writing status and approver). A rejection is
-   * recorded the same way, then ends the run as failed.
+   * A decided human step executes its capability with the decider's own credential so the business
+   * object moves (both approvals and rejections write back).
    */
-  private async runDecided(run: RunRecord, step: StepRecord, credential?: ActorCredential): Promise<void> {
+  private async runDecided(
+    run: RunRecord,
+    step: StepRecord,
+    actorCredential?: ActorCredential,
+  ): Promise<void> {
     const decision = step.decision!;
     if (!step.capabilityRef) {
       await this.ledger.failStep(step.id, `Step ${step.stepRef} has no capability`);
@@ -889,12 +913,11 @@ export class Engine {
     }
     if (!(await this.ledger.claimStep(step.id))) return;
     try {
-      // The action's run_id is the business object's key, not the ledger run id. The reference
-      // property on the run is the only place that key is available.
       const businessId =
         (step.input?.run_id as string | undefined) ?? run.actsOn[0]?.targetId ?? null;
-      if (step.assignedTo && !samePrincipal(step.assignedTo, decision.decider))
+      if (step.assignedTo && !samePrincipal(step.assignedTo, decision.decider)) {
         throw new Error("The decision no longer belongs to the assigned actor");
+      }
       await this.requireCaseActor(run, step, decision.decider);
       const extra: Record<string, unknown> = {
         decision: decision.verdict === "approve" ? "approved" : "rejected",
@@ -905,14 +928,16 @@ export class Engine {
       }
       const input = await this.bindCaseInput(run, step, extra);
       const execution = this.stepExecution(run, step, decision.decider);
+      const matchingCredential =
+        actorCredential && samePrincipal(actorCredential.principal, decision.decider)
+          ? actorCredential.credential
+          : undefined;
       const output = await this.provider.execute(
         step.capabilityRef,
         input,
-        // The approver acts, not the requester. Self-approval checks depend on this.
         decision.decider,
         execution,
-        credential?.principal === decision.decider ? credential.token : undefined,
-        credential?.principal === decision.decider ? credential.credentialKind : "token",
+        matchingCredential,
       );
       await this.bindActionTarget(run, output);
       if (decision.verdict === "approve") {
@@ -927,25 +952,50 @@ export class Engine {
     }
   }
 
-  private async runFixed(run: RunRecord, step: StepRecord, credential?: ActorCredential): Promise<void> {
+  /**
+   * Execute a fixed step when the step's actor is present; otherwise pause it in `waiting` so the
+   * actor can see it in the run details and inbox and resume it with their own credential.
+   */
+  private async runFixed(
+    run: RunRecord,
+    step: StepRecord,
+    actorCredential?: ActorCredential,
+  ): Promise<boolean> {
     if (!step.capabilityRef) {
       await this.ledger.failStep(step.id, `Step ${step.stepRef} has no capability`);
-      return;
+      return true;
     }
-    if (!(await this.ledger.claimStep(step.id))) return;
+    const actor = this.executorOf(run, step);
+    const matchingCredential =
+      actorCredential && samePrincipal(actorCredential.principal, actor)
+        ? actorCredential.credential
+        : undefined;
+    if (!matchingCredential) {
+      if (step.status === "ready") {
+        await this.ledger.waitFixedStep(step.id, actor);
+        await this.ledger.updateCaseStep(run.id, step.stepRef, actor);
+        return true;
+      }
+      return false;
+    }
+    if (!(await this.ledger.claimStep(step.id))) return false;
     try {
-      const actor = this.executorOf(run, step);
       await this.requireCaseActor(run, step, actor);
       const input = await this.bindCaseInput(run, step, {});
       const execution = this.stepExecution(run, step, actor);
-      const output = await this.provider.execute(step.capabilityRef, input, actor, execution,
-        credential?.principal === actor ? credential.token : undefined,
-        credential?.principal === actor ? credential.credentialKind : "token");
+      const output = await this.provider.execute(
+        step.capabilityRef,
+        input,
+        actor,
+        execution,
+        matchingCredential,
+      );
       await this.bindActionTarget(run, output);
       await this.ledger.finishStep(step.id, output);
     } catch (error) {
       await this.ledger.failStep(step.id, messageOf(error));
     }
+    return true;
   }
 
   private stepExecution(run: RunRecord, step: StepRecord, actor: string): WorkflowStepExecution {
@@ -960,10 +1010,6 @@ export class Engine {
     };
   }
 
-  /**
-   * A creating Action may announce the business object it created. Bind that object while the run
-   * is still unbound so later rule/Agent steps receive `$business.*` from the created record.
-   */
   private async bindActionTarget(run: RunRecord, output: unknown): Promise<void> {
     if (run.actsOn.length > 0 || output === null || typeof output !== "object") return;
     const result = output as Record<string, unknown>;
@@ -975,10 +1021,6 @@ export class Engine {
     await this.ledger.bindActsOn(run.id, { targetClass, targetId });
   }
 
-  /**
-   * The Case is the step-to-step carrier. Static input is the base; a declared binding overrides
-   * it; a locked field is always taken from the Case, so a caller cannot rewrite a submitted spec.
-   */
   private async bindCaseInput(
     run: RunRecord,
     step: StepRecord,
@@ -1000,7 +1042,6 @@ export class Engine {
     return input;
   }
 
-  /** Case-scoped steps need an open Case and the actor the Case is currently assigned to. */
   private async requireCaseActor(run: RunRecord, step: StepRecord, actor: string): Promise<void> {
     if (!step.caseScoped) return;
     const found = await this.ledger.getCase(run.id);
@@ -1013,8 +1054,9 @@ export class Engine {
       actor !== found.assignee &&
       actor !== step.assignedTo &&
       !decidedByActor
-    )
+    ) {
       throw new Error(`Case is not assigned to ${actor}`);
+    }
   }
 
   private async settle(runId: string): Promise<RunRecord> {
@@ -1035,11 +1077,11 @@ export class Engine {
           ? "completed"
           : routing
             ? "routing"
-          : waiting
-            ? "waiting"
-            : running || ready
-              ? "running"
-              : "failed";
+            : waiting
+              ? "waiting"
+              : running || ready
+                ? "running"
+                : "failed";
 
     if (status !== run.status) {
       await this.ledger.setRunStatus(runId, status);
@@ -1047,7 +1089,6 @@ export class Engine {
     const fresh = await this.ledger.getRun(runId);
     if (!fresh) throw new Error(`Run not found: ${runId}`);
     if (status === "failed" && !failed) {
-      // No runnable step and nothing waiting: the template cannot make progress.
       throw new Error(`Run ${runId} has no runnable step`);
     }
     return fresh;
@@ -1080,6 +1121,18 @@ function eligibleExpression(eligible: EligibleSource): string | null {
   if (eligible.kind === "principal") return `principal:${eligible.id}`;
   if (eligible.kind === "requester") return "requester";
   return null;
+}
+
+export function modelStepCoordinates(
+  run: Pick<RunRecord, "model" | "templateRef" | "templateVersion">,
+  node: TaskNode,
+) {
+  if (!run.model) throw new Error("The run has no canonical workflow model");
+  return {
+    workflowId: run.templateRef.slice("workflow:".length),
+    version: run.templateVersion ?? run.model.version,
+    stepNo: run.model.nodes.indexOf(node) + 1,
+  };
 }
 
 function selectorPolicy(actor: NonNullable<TaskNode["actor"]>): StepActorPolicy {

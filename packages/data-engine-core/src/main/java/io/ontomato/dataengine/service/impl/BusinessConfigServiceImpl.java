@@ -11,7 +11,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DaoConst;
 import io.ontomato.dataengine.config.DataRagConfig;
-import io.ontomato.dataengine.service.IdentityRuntimeSettings;
+import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.dao.BusinessConfigDao;
 import io.ontomato.dataengine.service.BusinessConfigService;
 
@@ -28,7 +28,7 @@ public class BusinessConfigServiceImpl implements BusinessConfigService {
 	private Environment environment;
 
 	@Autowired
-	private IdentityRuntimeSettings identityRuntimeSettings;
+	private SSOProps ssoProps;
 
 	@Override
 	public void set(BusinessConfig businessConfig, String domainId) {
@@ -76,7 +76,7 @@ public class BusinessConfigServiceImpl implements BusinessConfigService {
 		drc.setDslCookerTimeout(businessConfig.getDslCookerTimeout());
 		drc.setDataAdapter(businessConfig.getDataAdapter());
 		ontomato.put("data-engine", drc);
-		ontomato.put("sso", identityRuntimeSettings.ssoSettings());
+		ontomato.put("sso", ssoProps);
 		wholeConfig.put("ontomato", ontomato);
 
 		wholeConfig.put("subQueryCacheDir", new File("conf/" + DaoConst.SUB_QUERY_CACHE_DIR_NAME).getAbsolutePath());

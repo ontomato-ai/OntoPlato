@@ -78,6 +78,8 @@ export interface ArtifactActionsSlotScope {
 /** Props of every artifact renderer; the same renderer serves inline and panel views. */
 export interface ArtifactRendererProps {
   artifact: RuntimeArtifact;
+  /** The conversation run whose reference resolved this artifact; nested outputs/ references use the same identity. */
+  referenceRunId: string;
   title: string;
   presentation: ArtifactPresentation;
   read: () => Promise<Blob>;
@@ -477,6 +479,8 @@ export interface ShellTaskLabels {
 export interface OpenArtifact {
   key: string;
   artifact: RuntimeArtifact;
+  /** The conversation run whose reference resolved this artifact; the artifact's own run is provenance. */
+  referenceRunId: string;
   title: string;
   /** The caption provided by a Markdown image. */
   caption?: string;

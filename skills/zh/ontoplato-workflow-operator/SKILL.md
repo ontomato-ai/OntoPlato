@@ -18,12 +18,13 @@ compatibility: Node.js 24+
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不执行动作）。
 - 端点配置（基于平台前端基础地址 `ONTOMATO_URL` / `<envUrl>` 如 `http://host:3000`，缺省时回退读取当前目录或技能目录 `application.yml`）：
   - `ONTOMATO_ONTOLOGY_URL`（或 `OA_BASE`）：数据引擎入口，默认 `<envUrl>/api/data-query`；
-  - `ONTOMATO_PRAXIS_URL`（或 `PRAXIS_BASE`）：Praxis 产品统一鉴权入口，默认派生为 `<envUrl>/api/praxis`（脚本会自动从当前登录用户获取 `domainId`，无需手工拼接；仅 superAdmin 跨域操作时显式传 `--domain <domainId>`）；
+  - `ONTOMATO_PRAXIS_URL`（或 `PRAXIS_BASE`）：Praxis 产品统一鉴权入口，默认派生为 `<envUrl>/api/praxis`（脚本会自动从当前登录用户获取 `domainId`，无需手工拼接；必须使用目标域成员账号访问该域的 Praxis 接口）；
   - `OA_AUTH`（仅用户名 + 密码模式需要覆盖认证入口时配置）。
 - 认证方式（无默认账号；优先级：平台托管回调 `ONTOMATO_EXECUTION_CALLBACK` > 命令行参数 `--token` / `--api-key` / `--user`+`--password` > 环境变量 `ONTOMATO_API_KEY` > `ONTOMATO_TK` > `OA_CODE`+`OA_PASS`+`OA_DOMAIN` > `application.yml`）：
-  1. **OntoPlato API Key**：`ONTOMATO_API_KEY`（兼容 `OA_API_KEY`）或 `--api-key <key>`；
+  1. **OntoPlato API Key**：`ONTOMATO_API_KEY`（兼容 `OA_API_KEY`）或 `--api-key <key>`（与平台 token 同等适用于 OntoPlato 与 Praxis 全部读/写操作）；
   2. **平台 token**：`ONTOMATO_TK`（兼容 `OA_TOKEN`）或命令行 `--token <tk>`；
-  3. **用户名 + 密码**：`OA_CODE` + `OA_PASS` + `OA_DOMAIN` 或 `--user` / `--password` / `--domain`。
+  3. **用户名 + 密码**：`OA_CODE` + `OA_PASS` + `OA_DOMAIN` 或 `--user` / `--password` / `--domain`（客户端登录后自动获取平台 token）。
+  - **Praxis 认证口径**：Praxis 全部业务读/写接口（`template`、`runs`、`inbox`、`candidates`、`start`、`tick`、`decide`、`assign`、`case` 等）均要求携带当前域成员自己的**平台 token（`tk` / `Authorization: Bearer`）或 OntoPlato API Key（`X-API-Key`）**，不再依赖服务账号密码，且 `inbox` 仅返回当前调用主体自己的待办（跨人查询返回 403）。
 - 平台 Agent 运行时会自动注入回调地址与凭据；平台外独立运行时配置环境变量或 `application.yml` 即可，命令完全一致。
 - `ONTOMATO_CALLER_TK` 仅由数据引擎在 Action 运行时内部注入给 `query_runtime` 的 `praxis_*` 脚手架使用，不是使用方需要配置或传入的值。
 - 业务对象与账本由管理员配置为 `multiSource` 只读/可写路由；最新 Praxis 开放 13 个只读账本视图（Workflow v2 主链为 `workflow_run/workflow_case/node_instance/node_transition/work_item/artifact`，Agent 执行看 `agent_execution_request/agent_mailbox_item`，`step_run/assignment_request` 为固定步骤兼容投影）。使用方只读账本视图、不直接写账本表，也不改动适配器、schema 或 13 个 ledger 类路由。
@@ -139,7 +140,8 @@ node <this-skill>/scripts/client.mjs runs [status]
 node <this-skill>/scripts/client.mjs run-status <runId>
 ```
 
-- `decide` 的结论字段为 `verdict`（`approve` | `reject`），仅 `status=waiting` 的 `human` 步骤可执行；`decider` 必须与当前 token 一致。通过或驳回均会以决定人身份执行审批 Action（驳回带 `decision=rejected`）并推进/结束 Run；被拒绝尝试写入 `step.refused` 审计事件。
+- `decide` 的结论字段为 `verdict`（`approve` | `reject`），仅 `status=waiting` 的 `human` 步骤可执行；`decider` 必须与当前凭据（`tk` 或 `X-API-Key`）所属主体一致。通过或驳回均会以决定人身份执行审批 Action（驳回带 `decision=rejected`）并推进/结束 Run；被拒绝尝试写入 `step.refused` 审计事件。
+- 若审批通过后的下一步为 `fixed` 自动步骤且其执行主体不是当前决定人（例如 `requester`），该步骤不会越权代跑，而是暂停在 `waiting`（`assignedTo` 指向该执行主体），同时出现在 `run-status` 与执行主体的 `inbox`（`decider="fixed"`）中，由该执行主体使用本人凭据执行 `tick <runId>` 继续完成。
 - `assign` 受组织与改钉规则约束：已钉住的步骤仅当前承办人、Run 发起人或管理角色可改钉，同角色成员不得抢单；`--clear` 清空指派回到角色池。`candidates` 返回 `degraded=true` 表示未配置主体目录，不等于角色无人。
 - `run-status` 重点核对：`status`（`pending`/`running`/`waiting`/`completed`/`failed`/`cancelled`）、`steps[].status`（含 `routing` 表示规则或 Agent 正在选人）、`steps[].assignedTo` 与 `events[]`。
 
@@ -182,10 +184,10 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 
 | 返回 | 含义 | 下一步 |
 | --- | --- | --- |
-| 401 `未授权访问` / `A platform token is required...` | 缺少有效平台凭据或令牌过期 | 重新 `login` 或刷新 `ONTOMATO_TK` / `ONTOMATO_API_KEY` |
-| 403 `requested domain does not match` | 请求域与登录用户域不匹配 | 普通用户不跨域；superAdmin 使用目标域凭据或显式 `--domain` |
+| 401 `未授权访问` / `A platform credential (tk or X-API-Key) is required` | 缺少有效平台凭据或令牌过期 | 重新 `login` 或刷新 `ONTOMATO_TK` / `ONTOMATO_API_KEY` |
+| 403 `requested domain does not match` | 请求域与登录用户域不匹配 | 使用目标域成员账号，不要跨域访问 |
 | 404 `Domain ... is not served by this Praxis process` | 新域自动开通未完成或失败 | 等待重试并请管理员运行 `domain-praxis-check` 查日志，勿改环境变量或重启 Praxis |
-| 403 `The requester is X but the token belongs to Y` | 身份与令牌不一致 | 使用本人账号，不要代办冒充 |
+| 403 `The requester is X but the credential belongs to Y` | 身份与凭据不一致 | 使用本人账号，不要代办冒充 |
 | 403 `Not eligible to decide` | 当前非本人可决定的步骤 | 查看 `inbox` / `candidates`，交由有权承办人处理 |
 | 403 `Cannot reassign step ...` | 步骤已钉给他人且当前主体无改钉权 | 联系当前承办人、发起人或管理员，不要抢单 |
 | 403 `notGranted` / `Action.targetOutsideScope` | OntoPlato 授权或作用域拒绝（含直调 `caseScoped` Action） | 若为固定/Case 步骤回到 Praxis `inbox` → `decide`；否则联系管理员补权 |

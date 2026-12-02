@@ -23,7 +23,7 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 
 核心运行时规则：
 
-- **固定逻辑步骤**：Praxis 按冻结模板自动调用 OntoPlato Action，当前以 Run `requester` 作为执行主体。
+- **固定逻辑步骤**：Praxis 按冻结模板自动调用 OntoPlato Action，当前以 Run `requester` 作为执行主体；若当前请求调用方并非该执行主体，步骤暂停在 `waiting`（`assignedTo` 指向执行主体）并在其 `inbox` 中可见，待该主体携本人凭据调用 `tick` 继续。
 - **人工步骤**：Praxis 建 Run/Step 后等待办理。`actorPolicy.mode=none` 保持角色池；`rule` / `agent` 在进入 `waiting` 前解析出具体承办人。
 - **承办人改钉**：Praxis 提供 step assignment 接口；已钉住的步骤仅当前承办人、Run `requester` 或管理角色可改钉，同角色成员不可抢单。
 - **业务前置条件仍在 Action**：Praxis 管理运行账本和承办人，Action 的 `submissionCriteria` 继续判定业务对象是否处于可办理状态。
@@ -36,6 +36,9 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 ## 连接方式与前置条件
 
 - 运行环境需具备 Node.js 24+（脚本只使用 Node 内置模块），且目标 OntoPlato 服务已部署、持有**域管理员**账号。
+- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 在治理页 `/governance/policies` 的 `postType=3` 策略页面操作中为角色补齐 `CREATE` 授权，平台内可配合 `ontoplato-page-operator` 填表交用户确认）。
+- **业务库类型与类名格式前提**：对象类名须符合当前域所配业务库适配器的命名规范（例如域的业务库配置为 `m3` 时，类名须符合其 `/...` 路径格式；使用常规 SQL 风格类名须先确认域业务库已配置为关系型数据源）。
+- **多数据源生效边界**：通过 `praxis-multisource-save` / `datasource-multi` 切换或更新 `multiSource` 后，运行中的数据引擎必须重启后才会建立新连接；账本只读角色 `ontopraxis_reader_<domainId>` 的密码由部署运维提供，不由此 CLI 创建。
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不落库）。
 - 端点配置（以平台前端基础地址 `ONTOMATO_URL` / `<envUrl>` 如 `http://host:3000` 为准，缺省时回退读取当前目录或技能目录 `application.yml`）：
   - `ONTOMATO_ONTOLOGY_URL`（或 `OA_BASE`）：数据引擎入口，默认 `<envUrl>/api/data-query`；
@@ -167,7 +170,7 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 
 - `idField` 缺省为 `id`；其余字段缺省表示对应投影能力不可用。
 - `stepField` 与 `statusField` 必须是不同属性；`statusOpen` 至少一个值；开放 / 完成 / 驳回三组状态值不得重叠；激活时逐字段对照类定义校验。
-- 声明 `runContract` 后，激活会自动生成“我的待办”“单据详情”两个已发布 MetricView。
+- 声明 `runContract` 后，激活会自动生成“我的待办”“单据详情”两个已发布 MetricView（该自动生成要求目标域已配置可用 Embedding 向量模型；若未配置向量模型或生成失败，`wf-activate` 响应会在 `activationNotes` 中返回告警，该字段仅存在于 `wf-activate` 当次响应而不落库）。
 - 多个流程共用同一运行类时，必须声明 `workflowRefField`，并由发起 Action 写入流程 ID。
 - `scope` 使用 `self_organization` / `self_subtree` / `self_descendants` 须声明 `orgField`；`initiated_by_self` 须声明 `initiatorField`；`assigned_to_self` 须声明 `assigneeField`。
 
@@ -213,13 +216,13 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 - **`actorPolicy` 仅对 `human` 步骤生效**（`fixed` 步骤由 Praxis 按模板直接执行，不走 rule/agent 派单）：
   - `mode: "none"`：角色池自行领取。
   - `mode: "rule"`：必须提供 `metricViewId` 与 `metricRevision`；`principalField` 默认 `principal`，返回值可经 `valueMap` 映射后校验是否属于步骤候选集。支持 `parameterBindings` 将冻结上下文映射到 MetricView 参数（`$run.id`、`$run.templateRef`、`$run.requester`、`$step.id`、`$step.ref`、`$step.roleCode`、`$business.className`、`$business.id`、`$business.<字段>`，覆盖同名静态 `parameters`；使用 `$business.*` 前 Run 必须已绑定业务对象）。
-  - `mode: "agent"`：必须提供 `agentId` 和可选 `instruction`；Praxis AssignmentWorker 异步调用 Agent（传入 `runId` / `stepId` / `candidates`），Agent 必须从 `candidates` 中选择并仅返回 `{"assignedTo":"...","reason":"...","evidence":[...]}`，由 AssignmentWorker 将步骤从 `routing` 转为 `waiting`，Agent 不直接调用 `assign`。Agent 定义自身的 `executionUserId` 仍独立控制其工具权限。
-  - `actorPolicy.executionPrincipalId`（可选）：Praxis 执行 MetricView / Agent 派单请求时使用的主体（用户 ID 或 `loginCode`），留空则使用部署配置 `ONTOPRAXIS_SYSTEM_PRINCIPAL`；它不是最终被选中的办理人。
+  - `mode: "agent"`：必须提供 `agentId`、**必填的 `executionPrincipalId`**（域内启用成员的用户 ID 或 `loginCode`）及可选 `instruction`；Praxis AssignmentWorker 按流程坐标向平台申请该成员的后台内部 API Key 后异步调用 Agent（传入 `runId` / `stepId` / `candidates`），Agent 必须从 `candidates` 中选择并仅返回 `{"assignedTo":"...","reason":"...","evidence":[...]}`，由 AssignmentWorker 将步骤从 `routing` 转为 `waiting`，Agent 不直接调用 `assign`。Agent 定义自身的 `executionUserId` 仍独立控制其工具权限。
+  - `actorPolicy.executionPrincipalId`：`rule` 模式可选（留空默认使用当前触发/请求调用方凭据），`agent` 模式必填（激活时校验其为域内启用成员并预备该成员的后台内部 API Key）；它只决定派单阶段调用 MetricView/Agent 的身份，不是最终被选中的办理人，平台不再提供共享系统账号。
 - **`caseScoped=true` 执行边界（核心安全口径）**：
   - 凡使用 `actorPolicy.mode=rule|agent` 或要求把 `assignedTo` 当作执行权限边界的步骤，**必须配置 `caseScoped: true`**。
   - 激活时**不会**写入角色级 `role × action` 全局授权，Action 只能携带 Praxis 为当前 Run 与当前承办主体签发的 Case 执行凭证调用，防止同角色其他成员绕过 `assignedTo` 直接执行 Action。
   - 若某 Action 仅出现在 ACTIVE 版本的 `caseScoped` 步骤中，普通 `/action/execute` 不会回退到平台级 Action 权限，直接调用应返回未授权——**严禁通过补角色级授权来“绕过”该拦截**。
-  - **候选角色映射注意**：当前 Praxis 的 `roleCode → roleId` 候选人解析读取 in-force `/workflow/grants`；因 `caseScoped` 步骤本身不写角色授权行，当 `caseScoped=true` 且 `actorPolicy.mode=rule|agent` 时，同一角色需至少还有一条 in-force 普通授权才能解析出候选主体（`verify` 会专项检查此项）。
+  - 候选人解析由数据引擎 `POST /workflow/candidates` 直接按当前生效版本步骤的 `roleCode` 实时解析域内角色成员，不再依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
 - **`inputBindings` 与 `locked`**：`inputBindings` 从 Case `payload` 映射值写入 Action 参数；`locked` 列出的字段始终以 Case 为准，调用方不可覆盖。Run 仅在临时流程或至少含一个 `caseScoped` 步骤时自动创建 Case。
 - **`invocationMode`**：当前唯一可执行模式为 `manual`；`automatic` 虽可保存编译，但人工步骤运行时会明确拒绝，固定步骤会忽略该字段。
 
@@ -309,11 +312,11 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 node <this-skill>/scripts/client.mjs verify <workflowId>
 ```
 
-检查项包括：`status=ACTIVE`、`version>=1`、`activationNotes` 为空、`runContract` 或 `temporary=true` 已声明、每步 `roleCode` 在域内存在且有成员、`actionId` 非空、`invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId`），以及 `caseScoped=true` 搭配 `rule|agent` 时角色存在用于候选人解析的 in-force 授权。任一项失败必须先修正定义。
+检查项包括：`status=ACTIVE`、`version>=1`、`runContract` 或 `temporary=true` 已声明、声明 `runContract` 时当前生效版本对应的“我的待办（`pending`）”与“单据详情（`detail`）”两个已发布 MetricView 均已真实生成（`activationNotes` 仅随 `wf-activate` 当次响应返回、不落库，须在激活时直接核对并由 `verify` 实查生成产物）、每步 `roleCode` 在域内存在且有成员、`actionId` 非空、`invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId` 与必填 `executionPrincipalId`）。任一项失败必须先修正定义。
 
 ### 7.2 动态验收与域开通核对
 
-新域先确认 Praxis 自动开通完成（返回 `ok=true` 后再配双源与动态验收；404 时等待重试并排查日志，不要改环境变量或重启 Praxis）：
+新域先使用**该域的管理员/成员凭据**确认 Praxis 自动开通完成（返回 `ok=true` 后再配双源与动态验收；404 时等待重试并排查日志，不要改环境变量或重启 Praxis）：
 
 ```bash
 node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>

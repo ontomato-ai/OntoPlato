@@ -21,9 +21,8 @@ import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
-import { installContentLayout } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
 import { config } from "../../config/application";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../../services/product-panels/catalog-reads";
 import { readCurrentProjection } from "../../services/product-panels/current";
@@ -80,10 +79,6 @@ const content = {
 const manifest = { state: {}, members: {} };
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   state.schema = `m2_catalogue_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
@@ -142,7 +137,7 @@ beforeAll(async () => {
 
   root = await mkdtemp(join(tmpdir(), "m2-catalogue-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
   const { productPanelsRouter, panelOperationsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());

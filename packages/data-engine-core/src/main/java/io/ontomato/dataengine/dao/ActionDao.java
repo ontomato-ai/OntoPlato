@@ -40,9 +40,6 @@ public class ActionDao extends BaseDao {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@Autowired
-	private AssetLookupPolicy assetLookupPolicy;
-
 	@Autowired private AdminService admin;
 	@Autowired private FunctionDao functions;
 
@@ -170,7 +167,7 @@ public class ActionDao extends BaseDao {
 
 	private int insert(Action action, String brief, Object vector, String onConflict) {
 		Function function = action.getFunction();
-		String classNamesStr = buildClassNamesStr(function);
+		String classNamesStr = buildClassNamesStr(action);
 		return jdbcTemplate.update(
 				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::vector) "
 						+ onConflict,
@@ -181,8 +178,13 @@ public class ActionDao extends BaseDao {
 				action.getCreatedBy(), action.getReviewedBy(), action.getApprovalMode(), action.isAdopted(), action.getCoauthorIds() == null ? null : JSON.toJSONString(action.getCoauthorIds()), brief, vector);
 	}
 
-	private String buildClassNamesStr(Function function) {
+	private String buildClassNamesStr(Action action) {
 		Set<String> classNames = new HashSet<String>();
+		if (action != null && action.getTarget() != null && action.getTarget().className() != null
+				&& !action.getTarget().className().isBlank()) {
+			classNames.add(action.getTarget().className());
+		}
+		Function function = action == null ? null : action.getFunction();
 		if (function != null) {
 			List<Parameter> parameters = function.getParameters();
 			if (parameters != null) {
@@ -192,9 +194,7 @@ public class ActionDao extends BaseDao {
 					}
 				}
 			}
-			if (function.getReturnDef() != null && function.getReturnDef().getClassNames() != null) {
-				classNames.addAll(function.getReturnDef().getClassNames());
-			}
+			classNames.addAll(io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(function));
 		}
 		StringBuilder sb = new StringBuilder(",");
 		for (String className : classNames) {
@@ -215,12 +215,6 @@ public class ActionDao extends BaseDao {
 
 	public void delete(String id) {
 		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ?", id);
-	}
-
-	public void deleteExpiredCandidate(String id, long cutoff) {
-		jdbcTemplate.update("DELETE FROM " + TABLE_NAME
-				+ " WHERE id = ? AND status = ? AND NOT adopted AND modify_timestamp < ?",
-				id, Action.STATUS_PENDING_REVIEW, cutoff);
 	}
 
 	public void indexDraft(String id, String domainId, String name, String description) {
@@ -296,9 +290,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public Object[] queryById(String id) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return null;
-		}
 		Action action = null;
 		String functionId = null;
 		try {
@@ -322,9 +313,6 @@ public class ActionDao extends BaseDao {
 
 	public List<Object[]> queryList(String status, String functionId, String className, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return oList;
-		}
 		try {
 			Filter filter = filter(status, functionId, className, domainId);
 			oList = jdbcTemplate.query(
@@ -337,7 +325,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> provenanceCandidates(String domainId, Set<String> memberIds) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		var ids = memberIds.toArray();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + ", reviewed_by FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
@@ -349,7 +336,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<FunctionDependency<Action>> functionDependencies(String domainId, String centerId, boolean sourceCenter) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		String center = sourceCenter ? "id" : "function_id";
 		return jdbcTemplate.query(
 				"SELECT " + DIRECTORY_COLUMNS + ", function_id FROM " + TABLE_NAME
@@ -359,7 +345,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> workflowStepDefinitions(String domainId, String workflowId) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id IN (SELECT ref.action_id FROM workflow w CROSS JOIN LATERAL ("
 				+ WorkflowDao.EDITABLE_STEP_ACTIONS + ") ref WHERE w.domain_id = ? AND w.id = ?)",
@@ -367,14 +352,13 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Action> definitionDirectoryEntry(String domainId, String id) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id = ?",
 				(row, index) -> definitionFacts(row, domainId), domainId, id);
 	}
 
 	public List<Action> definitionDirectoryEntries(String domainId, Set<String> ids) {
-		if (ids.isEmpty() || !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
+		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query("SELECT " + DIRECTORY_COLUMNS + " FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND id = ANY (?)",
 				(row, index) -> definitionFacts(row, domainId), domainId, new SqlArrayValue("varchar", ids.toArray()));
@@ -383,7 +367,6 @@ public class ActionDao extends BaseDao {
 	public record ObjectTypeReference(Action definition, String className) {}
 
 	public List<ObjectTypeReference> objectTypeReferences(String domainId, String centerId, boolean outgoing) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		var sql = """
 				SELECT id, name, status, created_by, coauthor_ids, scope.class_name
 				FROM action
@@ -407,7 +390,6 @@ public class ActionDao extends BaseDao {
 	}
 
 	public List<Object[]> queryPublishedByIds(String domainId, List<String> ids) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		return jdbcTemplate.query(
 				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
 						+ " WHERE domain_id = ? AND status = ? AND id = ANY (?) ORDER BY modify_timestamp DESC",
@@ -419,11 +401,18 @@ public class ActionDao extends BaseDao {
 				(rs, rowNum) -> mapRowWithFunctionId(rs));
 	}
 
+	/** Returns true when any Action row references the given function. */
+	public boolean referencesFunction(String functionId) {
+		if (functionId == null || functionId.isBlank()) {
+			return false;
+		}
+		return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+				"SELECT EXISTS(SELECT 1 FROM " + TABLE_NAME + " WHERE function_id = ?)",
+				Boolean.class, functionId));
+	}
+
 	/** The number of Actions the list filters select, without loading their functions or definitions. */
 	public long count(String status, String functionId, String className, String domainId) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return 0L;
-		}
 		Filter filter = filter(status, functionId, className, domainId);
 		return jdbcTemplate.queryForObject(
 				"SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE " + filter.sql, Long.class, filter.params.toArray());
@@ -457,35 +446,43 @@ public class ActionDao extends BaseDao {
 		return retrievalGate.read(domainId, () -> search(question, className, maxResult, minScore, domainId));
 	}
 
+	/**
+	 * Materialize the domain- and dimension-scoped rows before computing vector distance so the
+	 * planner can never evaluate {@code <->} against vectors stored for another domain.
+	 */
+	static String findSql(boolean filterClassName) {
+		return "WITH scoped AS MATERIALIZED ("
+				+ "SELECT " + COLUMNS + ", brief_vector FROM " + TABLE_NAME
+				+ " WHERE status = ?"
+				+ (filterClassName ? " AND class_names LIKE ?" : "")
+				+ " AND domain_id = ? AND brief_vector IS NOT NULL AND vector_dims(brief_vector) = ?"
+				+ ") "
+				+ "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM scoped"
+				+ " ORDER BY distance LIMIT ?";
+	}
+
 	/** Runs inside the read boundary: the query vector and the rows belong to one generation. */
 	private List<Object[]> search(String question, String className, int maxResult, double minScore, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
+		if (domainId == null || domainId.trim().isEmpty()) {
+			return oList;
+		}
 		try {
-			float[] embeddingResponse = embeddingService.embedding(question, domainId);
-			float[] findVector = embeddingResponse;
+			float[] findVector = embeddingService.embedding(question, domainId);
 			PGvector pgVector = new PGvector(findVector);
+			boolean filterClassName = className != null && !"".equals(className.trim());
 
-			StringBuilder whereSql = new StringBuilder("status = ?");
-			List<Object> params = new ArrayList<>();
-			params.add(Action.STATUS_PUBLISHED);
-			if (className != null && !"".equals(className.trim())) {
-				whereSql.append(" AND class_names LIKE ?");
-				params.add("%," + className.trim() + ",%");
-			}
-			if (domainId != null && !"".equals(domainId.trim())) {
-				whereSql.append(" AND domain_id = ?");
-				params.add(domainId.trim());
-			}
-
-			String sql = "SELECT " + COLUMNS + ", brief_vector <-> ?::vector AS distance FROM " + TABLE_NAME
-					+ " WHERE " + whereSql + " AND brief_vector IS NOT NULL ORDER BY distance LIMIT ?";
-			// Bind in placeholder order: the SELECT's vector comes before the WHERE filters.
 			List<Object> queryParams = new ArrayList<>();
+			queryParams.add(Action.STATUS_PUBLISHED);
+			if (filterClassName) {
+				queryParams.add("%," + className.trim() + ",%");
+			}
+			queryParams.add(domainId.trim());
+			queryParams.add(findVector.length);
 			queryParams.add(pgVector);
-			queryParams.addAll(params);
 			queryParams.add(maxResult);
 
-			List<Object[]> rows = jdbcTemplate.query(sql,
+			List<Object[]> rows = jdbcTemplate.query(findSql(filterClassName),
 					(rs, rowNum) -> {
 						Object[] row = mapRowWithFunctionId(rs);
 						return new Object[] { row[0], row[1], rs.getDouble("distance") };

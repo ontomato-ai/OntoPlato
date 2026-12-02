@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -29,7 +32,7 @@ class PanelApplicationsTest {
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final ApplicationAccess access = mock(ApplicationAccess.class);
     private final PanelResources panels = mock(PanelResources.class);
-    private final IdentityPrincipalDirectory grants = mock(IdentityPrincipalDirectory.class);
+    private final MemberPrincipalDirectory grants = mock(MemberPrincipalDirectory.class);
     private final User user = mock(User.class);
     private final ApplicationCatalog catalog;
     private final io.ontomato.dataengine.service.authorization.AuthorizationService authorization =
@@ -244,7 +247,7 @@ class PanelApplicationsTest {
         var trialB = app("app-panel-b", "panels", List.of(at("b", "/summary")));
         doReturn(List.of(trialA, trialB)).when(catalog).all();
         EntryAuthorizationFixture.allowEdit(authorization, user, trialA);
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity, mock(WorkbenchServiceAuthentication.class)))
             .setControllerAdvice(new ApplicationErrors()).build();
@@ -260,7 +263,7 @@ class PanelApplicationsTest {
     @Test void createsANewPanelsApplicationThroughTheRealJacksonHttpBoundaryWithoutPersistingPageSkills() throws Exception {
         var application = app("app-panel-a", "panels", List.of(use("schedules-a", null)));
         doReturn(application).when(catalog).require("app-panel-a");
-        var identity = mock(IdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
+        var identity = mock(SaTokenIdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity, mock(WorkbenchServiceAuthentication.class))).build();
         var result = mvc.perform(put("/platform/applications/app-panel-a/panel-uses").contentType(MediaType.APPLICATION_JSON).content("""
             {"entry":{"path":"/applications/app-panel-a/","renderer":"panels"},"initialOpenEntryIds":["use-a"],
@@ -295,7 +298,7 @@ class PanelApplicationsTest {
         }).when(tx).executeWithoutResult(any());
         var application = app("app-panel-a", "panels", List.of(use("tasks", null)));
         doReturn(List.of(application)).when(catalog).all();
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
             mock(WorkbenchServiceAuthentication.class))).setControllerAdvice(new ApplicationErrors()).build();
@@ -323,7 +326,7 @@ class PanelApplicationsTest {
 
     @Test void refusesAnExistingLegacyApplicationBeforeReferenceOrPermissionSideEffects() throws Exception {
         doReturn(List.of(app("app-existing", "native", List.of()))).when(catalog).all();
-        var identity = mock(IdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
+        var identity = mock(SaTokenIdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity, mock(WorkbenchServiceAuthentication.class))).build();
         mvc.perform(put("/platform/applications/app-existing/panel-uses").contentType(MediaType.APPLICATION_JSON)
             .content("{\"entry\":{\"path\":\"/existing\",\"renderer\":\"panels\"},\"panelUses\":[]}"))
@@ -381,7 +384,7 @@ class PanelApplicationsTest {
         var application = app("app-panel-a", "panels", declared);
         application.put("panelSettings", JSONObject.of("framePanelId", "panel-frame"));
         doReturn(List.of(application)).when(catalog).all();
-        var identity = mock(IdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
+        var identity = mock(SaTokenIdentityService.class); when(identity.getCurrentUser()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity, mock(WorkbenchServiceAuthentication.class))).build();
 
         mvc.perform(get("/platform/applications").param("purpose", "navigation"))
@@ -450,7 +453,7 @@ class PanelApplicationsTest {
         var declared = app("app-panel-a", "panels", List.of(use("denied", null)));
         doReturn(List.of(connected, declared)).when(catalog).all();
         when(access.entryUser("verified-user")).thenReturn(user);
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var http = MockMvcBuilders.standaloneSetup(new AppEntryController(catalog, access),
             new ApplicationController(catalog, identity, new WorkbenchServiceAuthentication("service-fixture")))
@@ -489,7 +492,7 @@ class PanelApplicationsTest {
         builtin.put("domainId", null);
         builtin.put("names", JSONObject.of("en", "Ontology"));
         doReturn(List.of(local, foreign, builtin)).when(catalog).all();
-        var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, mock(IdentityService.class),
+        var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, mock(SaTokenIdentityService.class),
             new WorkbenchServiceAuthentication("service-fixture"))).build();
 
         mvc.perform(get(ApplicationController.PANEL_USES_BY_PANEL).param("domainId", "domain").param("panelId", "panel-p"))
@@ -522,7 +525,7 @@ class PanelApplicationsTest {
                 applications.set(List.of(builtin));
                 return 1;
             });
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
             new WorkbenchServiceAuthentication("service-fixture"))).build();

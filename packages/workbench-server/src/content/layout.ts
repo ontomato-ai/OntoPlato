@@ -9,33 +9,30 @@ export interface ResourceCopy {
   to: string;
 }
 
-/**
- * Installed by the app before startup according to its own location. Read-only default resources each have an explicit source;
- * runtime data is written only beneath the product runtime root the app provides.
- */
-export interface ContentLayout {
-  /** Product runtime root: runtime data under its data/, production web pages under its dist/web. */
-  runtimeRoot: string;
-  /** Default prompts, synced into data/prompts. */
-  prompts: readonly ResourceCopy[];
-  /** Built-in platform skill packages (either `<root>/{zh,en}/<id>/` or a flat test directory). */
+/** Optional path overrides used by tests to isolate filesystem I/O from the repository root. */
+export interface ContentPathOverrides {
+  runtimeRoot?: string;
+  prompts?: readonly ResourceCopy[];
   skillsRoot?: string;
-  /** Bundled operations knowledge, read directly in both the workbench and diagnostics. */
-  knowledgeRoot: string;
-  /** Default resources copied into runtime data/. */
-  runtimeResources: readonly ResourceCopy[];
+  knowledgeRoot?: string;
+  runtimeResources?: readonly ResourceCopy[];
 }
+
+const defaultRuntimeRoot = path.resolve(workbenchServerResourceRoot, "../..");
+const defaultPrompts: readonly ResourceCopy[] = [
+  { from: path.join(workbenchServerResourceRoot, "prompts"), to: "." },
+];
+const defaultKnowledgeRoot = path.join(workbenchServerResourceRoot, "data", "knowledge");
+const defaultRuntimeResources: readonly ResourceCopy[] = [
+  { from: path.join(workbenchServerResourceRoot, "data", "echart", "echarts.min.js"), to: "echart/echarts.min.js" },
+];
 
 function hasDirectory(dir: string): boolean {
   return Boolean(fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory());
 }
 
 function effectiveLocale(locale?: string): string {
-  try {
-    return resolveLocale(locale);
-  } catch {
-    return locale?.trim() || "en";
-  }
+  return resolveLocale(locale);
 }
 
 /**
@@ -45,10 +42,10 @@ function effectiveLocale(locale?: string): string {
  * 3. `<workbenchServerResourceRoot>/../../skills` (repository root when `runtimeRoot` is isolated)
  * 4. fallback `<runtimeRoot>/skills`
  */
-export function resolveDefaultSkillsRoot(runtimeRoot: string): string {
+export function resolveDefaultSkillsRoot(root: string): string {
   const configured = process.env.ONTOMATO_SKILLS_DIR?.trim();
   if (configured) return path.resolve(configured);
-  const bundled = path.join(runtimeRoot, "skills");
+  const bundled = path.join(root, "skills");
   if (fs.existsSync(bundled)) return bundled;
   const packageMonorepo = path.resolve(workbenchServerResourceRoot, "../../skills");
   if (fs.existsSync(packageMonorepo)) return packageMonorepo;
@@ -71,23 +68,18 @@ export function resolveSkillsRootForLocale(root: string, locale?: string): strin
   return hasEn ? enDir : zhDir;
 }
 
-let layout: ContentLayout | null = null;
+let overrides: ContentPathOverrides | null = null;
 
-export function installContentLayout(next: ContentLayout): void {
-  layout = next;
-}
-
-function installedLayout(): ContentLayout {
-  if (!layout) throw new Error("Workbench content layout is not installed");
-  return layout;
+export function overrideContentPaths(next: ContentPathOverrides | null): void {
+  overrides = next;
 }
 
 export function runtimeRoot(): string {
-  return installedLayout().runtimeRoot;
+  return overrides?.runtimeRoot ?? defaultRuntimeRoot;
 }
 
 export function runtimeDataDir(...segments: string[]): string {
-  return path.join(installedLayout().runtimeRoot, "data", ...segments);
+  return path.join(runtimeRoot(), "data", ...segments);
 }
 
 /** Where each domain's own skill packages live, one directory per domain. */
@@ -100,16 +92,15 @@ export function bundledAppsSdkDir(...segments: string[]): string {
 }
 
 export function webDistDir(): string {
-  return path.join(installedLayout().runtimeRoot, "dist", "web");
+  return path.join(runtimeRoot(), "dist", "web");
 }
 
 export function promptSources(): readonly ResourceCopy[] {
-  return installedLayout().prompts;
+  return overrides?.prompts ?? defaultPrompts;
 }
 
 export function skillsRoot(): string {
-  const current = installedLayout();
-  return current.skillsRoot ?? resolveDefaultSkillsRoot(current.runtimeRoot);
+  return overrides?.skillsRoot ?? resolveDefaultSkillsRoot(runtimeRoot());
 }
 
 export function skillsRootForLocale(locale?: string): string {
@@ -117,7 +108,7 @@ export function skillsRootForLocale(locale?: string): string {
 }
 
 export function runtimeResourceSources(): readonly ResourceCopy[] {
-  return installedLayout().runtimeResources;
+  return overrides?.runtimeResources ?? defaultRuntimeResources;
 }
 
 export function echartDir(): string {
@@ -125,7 +116,7 @@ export function echartDir(): string {
 }
 
 export function knowledgeDir(): string {
-  return installedLayout().knowledgeRoot;
+  return overrides?.knowledgeRoot ?? defaultKnowledgeRoot;
 }
 
 export function diagnosisSkillsDir(): string {

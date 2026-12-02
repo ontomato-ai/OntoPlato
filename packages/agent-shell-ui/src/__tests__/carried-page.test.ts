@@ -57,7 +57,7 @@ it("keeps a report mounted while its linked file is previewed, and restores it o
   app.mount(root);
   const report = { id: "report", sessionId, runId, path: "outputs/reports/test/report.md", createdAt: "2026-11-30T00:00:00.000Z",
     toolCallId: null, mediaType: "text/markdown", sha256: "f".repeat(64), size: 41, seq: 1 };
-  await display.openArtifact({ key: "report", artifact: report, title: "Report" });
+  await display.openArtifact({ key: "report", artifact: report, referenceRunId: report.runId, title: "Report" });
   const data = await vi.waitFor(() => {
     const card = [...root.querySelectorAll<HTMLButtonElement>(".side-panel .artifact-card")]
       .find(button => button.textContent?.includes("Source data"));

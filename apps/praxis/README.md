@@ -12,15 +12,18 @@
   `actionType` 派生 `fixed` / `human`，只有显式 `model` 才是 model 步；模板带内容哈希。
 - Run Ledger（`src/ledger.ts`）：`workflow_run`、`step_run`、`approval_decision`、
   `model_decision`、`context_assembly`，外加只追加的 `run_event`。
-- 执行引擎（`src/engine.ts`）：fixed 步以申请人身份执行；human 步等待决定，决定后仍由
-  引擎调用 Action 回写业务对象（批准与驳回都回写），再收口 Run。
+- 执行引擎（`src/engine.ts`）：fixed 步以申请人身份执行，调用方不是执行主体时自动暂停在
+  `waiting`（`assignedTo = actor`），待执行主体携带自身凭据调用 `POST /runs/:id/tick` 继续；
+  human 步等待决定，决定后仍由引擎以决定人凭据调用 Action 回写业务对象（批准与驳回都回写），再收口 Run。
 - 指派（`src/assignment.ts`）：把「指派动作 / 候选人解析 / 指派策略」拆开。动作与候选人
   解析在这里各做一次，策略不在产品里——调用方选好人，再把名字传进来。详见下文「指派」。
-- 能力提供者（`src/provider.ts`）：只经 Ontomato 的 HTTP 接口读写，不持有业务库连接。
-  按 principal 取凭据；未配置凭据直接拒绝，不回退服务账号。
+- 能力提供者（`src/provider.ts`）：只经 Ontomato 的 HTTP 接口读写，不持有业务库连接，
+  不保存任何平台用户密码，也不调用 `/api/auth/doLogin`。在线请求一律透传调用方自身的
+  `tk` 或 `X-API-Key`；后台自动派单步骤（声明 `executionPrincipalId` 的 `rule`/`agent`）
+  按流程坐标向 `data-engine` 内部接口申请该成员的后台内部 API Key。
 - HTTP（`src/server.ts`）：`/runs`、`/runs/:id`、`/runs/:id/tick`、`/runs/:id/acts-on`、
   `/steps/:id/decide`、`/steps/:id/assign`、`/steps/:id/candidates`、`/subjects`、`/inbox`、
-  `/workflows/:id/template`。
+  `/workflows/:id/template`（所有业务读/写接口均校验调用方 `tk` 或 `X-API-Key` 并核对域归属）。
 - 单进程多域（`src/domains.ts`）：一个 Praxis 进程可同时服务多个 Ontomato 域。集合类接口
   （`/runs`、`/inbox`、`/subjects`、`/workflows/:id/template`）用
   `X-Ontomato-Domain-Id` 选择域；Run/Step 资源接口由 `control.run_index` /
@@ -31,11 +34,11 @@
 
 Ledger 不进业务库，也不走 Ontomato 的 `createClass`。Praxis 自己拥有存储与迁移。
 
-OntoPlato 把 Praxis 作为 `apps/praxis` 应用交付，数据库与平台共用（`data_agent`），
+OntoPlato 把 Praxis 作为 `apps/praxis` 应用交付，数据库与平台共用（`POSTGRES_DB`，默认 `ontoplato`），
 隔离靠 schema 而不是靠独立数据库：
 
 ```
-data_agent (database, shared with the enterprise platform)
+ontoplato (database, shared with the platform; configurable via POSTGRES_DB)
 ├── control                     # 域注册表、域→schema 映射、run/step 索引、迁移记录
 ├── ledger_<domainId>/
 │   ├── _workflow_run           # 基表，写入目标
@@ -50,8 +53,8 @@ data_agent (database, shared with the enterprise platform)
 ```
 
 - **schema 就是隔离边界**：查询一律带 schema 限定，传错 id 会报“不存在”，不会读到别的域。
-- **一个进程可服务多个域**：每个域的 provider 凭据、平台 token 缓存、候选人目录和
-  assignment worker 分开；数据库仍按 schema 隔离，不增加 `domain_id` 业务字段。
+- **一个进程可服务多个域**：每个域的 provider 与 assignment worker 隔离；不缓存平台用户
+  token 或候选人目录，每次请求实时向平台验权；数据库仍按 schema 隔离，不增加 `domain_id` 业务字段。
 - **对外名字不带域**：Ontomato 的类名始终是 `workflow_run`，域信息只在连接串的
   `currentSchema` 里。问数的 Agent 不需要知道“域”存在。
 - **写保护有两层**：multiSource 把 ledger 源标为 `readOnly`，每个域的独立 reader 角色
@@ -59,7 +62,8 @@ data_agent (database, shared with the enterprise platform)
 
 ## 开通一个域
 
-域的运行配置存放在 `control.praxis_domain`，凭据由 `ONTOPRAXIS_SECRET_KEY` 加密。
+域的运行配置存放在 `control.praxis_domain`（仅保存域非密元信息与账本只读角色配置，
+敏感字段由 `ONTOPRAXIS_SECRET_KEY` 加密，绝不保存任何平台用户账号或密码）。
 Ontomato 创建域后调用内部开通接口，Praxis 会立即建 schema、跑迁移、创建独立 reader
 角色并把域加入运行时，不需要重启。
 
@@ -67,11 +71,7 @@ Ontomato 创建域后调用内部开通接口，Praxis 会立即建 schema、跑
 curl -X PUT 'http://127.0.0.1:18600/internal/domains/566158698250000' \
   -H 'content-type: application/json' \
   -H "x-ontopraxis-admin-token: $ONTOPRAXIS_ADMIN_TOKEN" \
-  -d '{
-    "loginCode":"new_demo",
-    "password":"admin",
-    "executorFallback":"deny"
-  }'
+  -d '{}'
 ```
 
 接口是幂等 `PUT`。未指定 `readerRole` 时按域名派生，未指定 `readerPassword` 时随机生成；
@@ -87,14 +87,14 @@ pnpm migrate --domain <ontomatoDomainId>
 建/改只读角色、重授权，可重复执行。5.0 单域环境仍可用 `ONTOMATO_DOMAIN_ID` 启动；
 只有一个域时请求头可以省略。
 
-开源版的域 id 是 `1`，schema 就是 `ledger_1`；企业版是 `ledger_429578005950000` 这类长 id。
-两者可并存，`control.ledger_domain` 本来就按域登记。
+每个域的 schema 都是 `ledger_<domainId>`（例如 `ledger_1`、`ledger_429578005950000`）。
+多个域可并存，`control.ledger_domain` 本来就按域登记。
 
 然后在 Ontomato 该域执行 `businessConfig/useMultiDataSource`，把业务类路由到 `business`、
 把 5 个 Ledger 类路由到 `ledger`，连接串写（库名与平台相同，只换 `currentSchema`）：
 
 ```
-jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>
+jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>
 ```
 
 ## 指派：谁是这一环的人
@@ -104,7 +104,7 @@ jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>
 | | 归属 | 谁实现 |
 |---|---|---|
 | 指派动作（把 step 钉到某主体） | `src/assignment.ts` + `assigned_to` 列 | 产品代码，一次 |
-| 候选人解析（role → 主体） | 平台 `/workflow/subjects`、`/workflow/grants` | 产品代码，一次 |
+| 候选人解析（流程步骤 → 实时候选主体） | 平台 `/workflow/candidates`（以及管理态 `/workflow/subjects`） | 产品代码，一次 |
 | 指派策略（负载最小/按从属/轮转） | **Skill** | 不写死 |
 
 ### 两个列，不是一个
@@ -116,11 +116,11 @@ jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>
 
 ### 候选集为空 ≠ 无人可办
 
-开源版没有账户目录，`SubjectDirectory` 恒返回空列表。若把空集当失败，开源版所有流程都起
+域可能没有账户目录，此时 `SubjectDirectory` 返回空列表。若把空集当失败，这些域的所有流程都起
 不来。所以语义定成：
 
 - 有目录、但这个角色没人 → 池是空的，`decide` 拒绝并说明“该角色在域内无成员”；
-- 没有目录（开源版）→ 角色约束无从成立，钉子落到部署唯一主体（`ONTOPRAXIS_SINGLE_SUBJECT`）；
+- 没有目录 → 角色约束无从成立，钉子落到部署唯一主体（`ONTOPRAXIS_SINGLE_SUBJECT`）；
   未配置则该步保持池状，`decide` 放行并记 `mode=single-subject`。
 
 `mode` 会写进事件日志：**“因为没有目录而放行”和“因为这个人确实持有该角色”是同一个结论、
@@ -135,18 +135,28 @@ jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>
 ### 调用方怎么用
 
 ```bash
-# 先问他能选谁（策略在这里做决定，不在产品里）
-curl -s '127.0.0.1:18600/subjects?role=DEPT_LEADER'
+# 先问能选谁（必须携带当前域成员的 tk 或 X-API-Key；/subjects 需域管理目录权限）
+curl -s '127.0.0.1:18600/subjects?role=DEPT_LEADER' \
+  -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>'
 # -> { candidates: [{principal, displayName, roleIds}], degraded: false, fallback: null }
+
+# 或按运行时步骤查最小候选集（普通参与人即可）
+curl -s '127.0.0.1:18600/steps/<stepId>/candidates' \
+  -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>'
+# -> { stepId, stepRef, assignee, assignedTo, roleCode, candidates: [{principal, displayName}], degraded: false, fallback: null }
 
 # 起 Run 时带上钉子；名字不在候选集里会被拒
 curl -s 127.0.0.1:18600/runs -H 'content-type: application/json' \
   -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'tk: <caller-token>' \
   -d '{"workflowId":"...","requester":"rnd1","assignments":{"s2":"dept_leader1"}}'
 
-# 运行中补钉或改钉（只对未执行的步骤生效）
+# 运行中补钉或改钉（只对未执行的步骤生效；也支持 X-API-Key）
 curl -s 127.0.0.1:18600/steps/<stepId>/assign -H 'content-type: application/json' \
   -H 'x-ontomato-domain-id: <domainId>' \
+  -H 'x-api-key: <caller-api-key>' \
   -d '{"principal":"dept_leader2","assignedBy":"supervisor1"}'
 ```
 
@@ -161,9 +171,9 @@ curl -s 127.0.0.1:18600/steps/<stepId>/assign -H 'content-type: application/json
 - **Ledger 类是投影**：保存、删除、写入这些类都不成立；真相在 Ontopraxis。
 - **未实现**：Trigger Scheduler、Skill、model 步、Agents/上下文装配的出境判定（表已建，
   但没有写入路径）。`context_assembly` 目前只是空表占位。
-- **候选集只在企业版有内容**：开源版 `AnonymousSubjectDirectory` 恒返回空列表，`/subjects`
+- **候选集取决于平台是否提供主体目录**：没有目录时 `/subjects`
   会回 `degraded: true`。这是退化实现，不是缺陷。
-- **从属关系未接入**：企业版已有 `/organization/snapshot`，但按从属选人仍留在策略侧；
+- **从属关系未接入**：平台已有 `/organization/snapshot`，但按从属选人仍留在策略侧；
   Ontopraxis 只提供候选集与钉人能力。
 - **旧数据**：`public` schema 里保留着切换前的 4 条历史 Run，业务角色无权限访问；确认无
   需保留后可删除。

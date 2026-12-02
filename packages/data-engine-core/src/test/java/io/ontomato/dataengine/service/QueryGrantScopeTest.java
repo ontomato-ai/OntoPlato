@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -145,7 +147,7 @@ class QueryGrantScopeTest {
 
   @Test void filterRechecksCurrentSubjectAndQueryPermissionAndExposesOnlyDataScope() throws Exception {
     var executions = mock(AgentExecutionAccess.class);
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     var filter = new QueryGrantFilter(grants, executions, identity);
     var token = grants.issue("user", "domain", "retrieval-exploration", "run", deadline, List.of("Order"), null);
     var request = request(token);

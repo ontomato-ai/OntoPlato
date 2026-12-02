@@ -23,15 +23,14 @@ import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
-import io.ontomato.dataengine.service.UntitledKnowledgeTitlePrefix;
 
 class KnowledgeTitlePersistenceTest {
 
     @Test
-    void emptyTitlePersistsTheSuppliedPrefixAndTrimsTheId() {
-        Inserted inserted = insert("Business knowledge ", null, "  id-1  ", "body");
+    void emptyTitleUsesTheProductPrefixAndTrimsTheId() {
+        Inserted inserted = insert(null, "  id-1  ", "body");
         assertEquals("id-1", inserted.id);
-        assertEquals("Business knowledge id-1", inserted.title);
+        assertEquals("业务知识id-1", inserted.title);
         assertEquals("body", inserted.text);
         assertEquals(List.of("tag"), inserted.tags);
         assertEquals(AuditLog.BUSSINESS_BKNOWLEDGE, inserted.audit.getBussiness());
@@ -41,21 +40,21 @@ class KnowledgeTitlePersistenceTest {
     }
 
     @Test
-    void blankTitlePersistsTheEnterprisePrefixAndGeneratesAnId() {
-        Inserted inserted = insert("Business knowledge ", "", null, "text");
+    void blankTitleUsesTheProductPrefixAndGeneratesAnId() {
+        Inserted inserted = insert("", null, "text");
         assertTrue(inserted.id.startsWith("knowledge_"));
-        assertEquals("Business knowledge " + inserted.id, inserted.title);
+        assertEquals("业务知识" + inserted.id, inserted.title);
     }
 
     @Test
     void suppliedTitleIsStoredUnchanged() {
-        Inserted inserted = insert("Business knowledge ", "  Named  ", "  id-2  ", "kept");
+        Inserted inserted = insert("  Named  ", "  id-2  ", "kept");
         assertEquals("id-2", inserted.id);
         assertEquals("  Named  ", inserted.title);
         assertEquals("kept", inserted.text);
     }
 
-    private Inserted insert(String prefix, String title, String id, String text) {
+    private Inserted insert(String title, String id, String text) {
         KnowledgeDao knowledgeDao = mock(KnowledgeDao.class);
         AuditLogDao auditLogDao = mock(AuditLogDao.class);
         BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
@@ -69,7 +68,7 @@ class KnowledgeTitlePersistenceTest {
         when(user.getId()).thenReturn("user-1");
         when(user.getUserName()).thenReturn("ada");
 
-        KnowledgeServiceImpl service = new KnowledgeServiceImpl(new UntitledKnowledgeTitlePrefix(prefix));
+        KnowledgeServiceImpl service = new KnowledgeServiceImpl();
         ReflectionTestUtils.setField(service, "knowledgeDao", knowledgeDao);
         ReflectionTestUtils.setField(service, "auditLogDao", auditLogDao);
         ReflectionTestUtils.setField(service, "businessConfigService", businessConfigService);

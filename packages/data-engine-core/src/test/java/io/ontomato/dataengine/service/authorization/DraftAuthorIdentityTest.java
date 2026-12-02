@@ -13,7 +13,7 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -46,8 +46,8 @@ class DraftAuthorIdentityTest {
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles(any(), any()))
             .thenReturn(new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-        authorization = new AuthorizationService(subjects, mock(AuthorizationStore.class), null, null, null);
-        definitions = new CapabilityDefinitions(authorization, mock(IdentityService.class));
+        authorization = new AuthorizationService(subjects, mock(JdbcAuthorizationStore.class), null, null, null);
+        definitions = new CapabilityDefinitions(authorization, mock(SaTokenIdentityService.class));
         actions = new ActionAuthorization(authorization, mock(AdminService.class));
         rest = authorization.resolveSubject(new VerifiedIdentity("1", "admin", CredentialLimit.UNRESTRICTED));
         panel = authorization.resolveSubject(new VerifiedIdentity("1", "system", CredentialLimit.UNRESTRICTED)).withJavaUserId("admin");

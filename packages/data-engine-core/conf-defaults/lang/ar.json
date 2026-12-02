@@ -1,0 +1,2730 @@
+[
+  {
+    "key": "panels.modelSettings.modelCount",
+    "value": "{count} نماذج"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.ready",
+    "value": "جاهز"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.incomplete",
+    "value": "غير مكتمل"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.draft",
+    "value": "مسودة"
+  },
+  {
+    "key": "panels.modelSettings.providers.openai",
+    "value": "OpenAI / متوافق مع OpenAI (Responses)"
+  },
+  {
+    "key": "panels.modelSettings.providers.azure",
+    "value": "Azure OpenAI"
+  },
+  {
+    "key": "panels.modelSettings.providers.bigmodel",
+    "value": "Zhipu AI (BigModel)"
+  },
+  {
+    "key": "panels.modelSettings.providers.volcengine",
+    "value": "Volcengine Ark"
+  },
+  {
+    "key": "panels.modelSettings.providers.deepseek",
+    "value": "DeepSeek"
+  },
+  {
+    "key": "panels.modelSettings.providers.dashscope",
+    "value": "Alibaba DashScope"
+  },
+  {
+    "key": "panels.modelSettings.providers.moonshot",
+    "value": "Moonshot (Kimi)"
+  },
+  {
+    "key": "panels.modelSettings.providers.custom_openai",
+    "value": "متوافق مع OpenAI (Chat Completions)"
+  },
+  {
+    "key": "panels.modelSettings.providers.anthropic",
+    "value": "Anthropic"
+  },
+  {
+    "key": "panels.modelSettings.providers.gemini",
+    "value": "Google Gemini"
+  },
+  {
+    "key": "panels.modelSettings.types.chat",
+    "value": "محادثة"
+  },
+  {
+    "key": "panels.modelSettings.types.embedding",
+    "value": "تضمين"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultChat",
+    "value": "المحادثة الافتراضي"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultEmbedding",
+    "value": "تضمين"
+  },
+  {
+    "key": "panels.modelSettings.fields.connectionName",
+    "value": "اسم المزوّد"
+  },
+  {
+    "key": "panels.modelSettings.fields.provider",
+    "value": "نوع المزوّد"
+  },
+  {
+    "key": "panels.modelSettings.fields.apiBase",
+    "value": "عنوان URL الأساسي لواجهة API"
+  },
+  {
+    "key": "panels.modelSettings.capability.vision",
+    "value": "إدخال الصور"
+  },
+  {
+    "key": "panels.modelSettings.capability.reasoning",
+    "value": "الاستدلال"
+  },
+  {
+    "key": "panels.modelSettings.capability.toolUse",
+    "value": "استدعاء الأدوات"
+  },
+  {
+    "key": "panels.modelSettings.fields.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.modelSettings.fields.models",
+    "value": "النماذج"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelType",
+    "value": "نوع النموذج"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelName",
+    "value": "الاسم العام للنموذج"
+  },
+  {
+    "key": "panels.modelSettings.fields.upstreamModel",
+    "value": "معرّف النموذج الأصلي"
+  },
+  {
+    "key": "panels.modelSettings.fields.specs",
+    "value": "المواصفات"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultRole",
+    "value": "الدور الافتراضي"
+  },
+  {
+    "key": "panels.agentDefinition.actionCreationName",
+    "value": "إنشاء Action بالمحادثة"
+  },
+  {
+    "key": "panels.agentDefinition.actionName",
+    "value": "توليد شيفرة Action"
+  },
+  {
+    "key": "panels.agentDefinition.retrievalName",
+    "value": "استرجاع البيانات"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningDefault",
+    "value": "افتراضي (دون إرسال)"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningUnavailable",
+    "value": "مستوى الاستدلال هذا غير متاح للنموذج المحدد. اختر مستوى آخر."
+  },
+  {
+    "key": "panels.modelSettings.usage.followLevelUnavailable",
+    "value": "اتباع الافتراضي للنطاق يأخذ مستوى الاستدلال الخاص به أيضًا. اختر نموذجًا لتعيين مستوى."
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.ontologyAgents",
+    "value": "وكلاء خدمة الأنطولوجيا"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.default",
+    "value": "افتراضي"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.none",
+    "value": "إيقاف"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.minimal",
+    "value": "أدنى مستوى"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.low",
+    "value": "منخفض"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.medium",
+    "value": "متوسط"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.high",
+    "value": "مرتفع"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.xhigh",
+    "value": "مرتفع جداً"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.max",
+    "value": "أقصى مستوى"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModel",
+    "value": "نموذج المحادثة الافتراضي للنطاق"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModelHelp",
+    "value": "تستخدمه الوكلاء التي تتبع الإعداد الافتراضي للنطاق."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModel",
+    "value": "نموذج التضمين للنطاق"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModelHelp",
+    "value": "يُستخدم للبحث الدلالي وفهرسة المتجهات."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingRebuildHint",
+    "value": "يتطلب تغيير نموذج التضمين أو أبعاده إعادة بناء متجهات النطاق."
+  },
+  {
+    "key": "panels.modelSettings.specs.dimensions",
+    "value": "{n} بُعد"
+  },
+  {
+    "key": "panels.modelSettings.usages.where",
+    "value": "مُستخدم بواسطة"
+  },
+  {
+    "key": "panels.modelSettings.usages.model",
+    "value": "النموذج"
+  },
+  {
+    "key": "panels.modelSettings.usage.noDefaultChat",
+    "value": "لا يوجد نموذج محادثة افتراضي"
+  },
+  {
+    "key": "panels.modelSettings.usage.noEmbedding",
+    "value": "لا يوجد نموذج تضمين"
+  },
+  {
+    "key": "panels.modelSettings.usage.defaultChatUnset",
+    "value": "لم يتم تعيين نموذج محادثة افتراضي. لا يمكن للوكلاء التي تتبع الافتراضي للنطاق العمل حتى يتم اختيار نموذج."
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailable",
+    "value": "{name} (غير متاح)"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailableReason",
+    "value": "لم يعد هذا النموذج مُعدّاً."
+  },
+  {
+    "key": "panels.modelSettings.usage.missingWarning",
+    "value": "لم يعد النموذج «{name}» مُعدّاً. اختر نموذجاً متاحاً."
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefault",
+    "value": "اتباع الافتراضي للنطاق"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultNamed",
+    "value": "اتباع الافتراضي للنطاق · {name}"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultCurrent",
+    "value": "اتباع الافتراضي للنطاق ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultLevel",
+    "value": "مستوى النطاق الافتراضي: {level}"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.defaults",
+    "value": "النماذج الافتراضية للنطاق"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasks",
+    "value": "مهام النظام في الخلفية"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasksHint",
+    "value": "تتبع المهام غير المخصصة نموذج المحادثة الافتراضي للنطاق."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.label",
+    "value": "فحص جودة السؤال"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.help",
+    "value": "يراجع وضوح السؤال ويقترح توضيحات قبل استرجاع البيانات."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.label",
+    "value": "وصف البرنامج"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.help",
+    "value": "يلخص برامج الاستعلام والمؤشرات المولدة بلغة طبيعية."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.label",
+    "value": "شرح كود Action"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.help",
+    "value": "يشرح منطق كود الدوال وإجراءات Action. عند تركه غير محدد، تستخدم شروحات الاستعلامات الفورية أدنى مستوى تفكير يدعمه النموذج للسرعة، بينما تستخدم الدوال المحفوظة المستوى الافتراضي للنموذج؛ وإذا حُجبت أعمدة التجميع بالخطأ بعد تغيير النموذج، ارفع المستوى من هنا."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.label",
+    "value": "استخلاص مؤشرات لوحة المعلومات"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.help",
+    "value": "يستخلص عروض مؤشرات قابلة لإعادة الاستخدام من نتائج تحليل لوحة المعلومات."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.state",
+    "value": "حالة إعادة البناء"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.progress",
+    "value": "التقدم"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.detail",
+    "value": "التفاصيل"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.unconfigured",
+    "value": "لم يتم إعداد نموذج تضمين لفهرسة المتجهات."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.UNCONFIGURED",
+    "value": "غير مُعدّ"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.READY",
+    "value": "جاهز"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PENDING",
+    "value": "تجب إعادة البناء"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.RUNNING",
+    "value": "جارٍ إعادة البناء"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSING",
+    "value": "جارٍ الإيقاف المؤقت"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSED",
+    "value": "متوقف مؤقتاً"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.INTERRUPTED",
+    "value": "متقطع"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.FAILED",
+    "value": "فشل"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.READY",
+    "value": "جميع متجهات النطاق محدّثة ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PENDING",
+    "value": "تغيّر إعداد التضمين؛ أعد بناء المتجهات لتفعيل البحث المتجهي ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.RUNNING",
+    "value": "جارٍ إعادة بناء متجهات النطاق ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSING",
+    "value": "جارٍ إيقاف إعادة البناء مؤقتاً بعد العنصر الحالي ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSED",
+    "value": "إعادة بناء المتجهات متوقفة مؤقتاً ({done}/{total}). استأنف للإكمال."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.INTERRUPTED",
+    "value": "تمت مقاطعة إعادة بناء المتجهات ({done}/{total}). استأنف للمتابعة."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.failed",
+    "value": "فشلت إعادة بناء المتجهات أثناء {step} ({done}/{total}): {reason}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.CLEAR",
+    "value": "مسح المتجهات الحالية"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.READ",
+    "value": "قراءة {type}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.EMBED",
+    "value": "تضمين {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.SAVE",
+    "value": "حفظ {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.KNOWLEDGE",
+    "value": "معرفة"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.EXAMPLE",
+    "value": "مثال"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.SPLIT_EXAMPLE",
+    "value": "مثال تقسيم"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.ACTION",
+    "value": "إجراء"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.METRIC_VIEW",
+    "value": "عرض مؤشر"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.RESOURCE",
+    "value": "مورد"
+  },
+  {
+    "key": "panels.objectDetail.graphUnavailable",
+    "value": "الرسم البياني للمثيلات غير متاح."
+  },
+  {
+    "key": "panels.objectDetail.graphVersionChanged",
+    "value": "تغيّرت الأنطولوجيا. أعد تحميل النظرة العامة."
+  },
+  {
+    "key": "panels.objectDetail.graphSampleExpired",
+    "value": "انتهت صلاحية عيّنة الرسم البياني. أعد تحميل النظرة العامة."
+  },
+  {
+    "key": "panels.objectDetail.graphReadFailed",
+    "value": "تعذّرت قراءة بيانات الرسم البياني للمثيلات. يُرجى المحاولة لاحقًا."
+  },
+  {
+    "key": "panels.objectDetail.relationMissingJoinFields",
+    "value": "لا تُعلن هذه العلاقة عن حقول ربط؛ أضفها لتتمكّن من قراءتها."
+  },
+  {
+    "key": "panels.objectDetail.relationGraphTypeUnsupported",
+    "value": "أُعلنت هذه العلاقة من نوع رسم بياني لا يستطيع مصدر الأعمدة المفتاحية عبوره؛ اضبط حقول ربط أو جدول وصل لقراءتها."
+  },
+  {
+    "key": "panels.objectDetail.relationCrossSourceUnsupported",
+    "value": "تربط هذه العلاقة بين نوعي كائنات في مصدرَي بيانات مختلفين، ولا يُدعم العبور عبر المصادر."
+  },
+  {
+    "key": "panels.objectDetail.relationSourceUnsupported",
+    "value": "لا يدعم مصدر البيانات الحالي قراءة هذه العلاقة؛ تحقّق من تعريفها وإعدادات المصدر."
+  },
+  {
+    "key": "panels.objectDetail.relationForbidden",
+    "value": "ليس لديك صلاحية لعرض هذه العلاقة."
+  },
+  {
+    "key": "panels.objectDetail.relationReadFailed",
+    "value": "فشلت قراءة هذه العلاقة. يُرجى المحاولة لاحقًا."
+  },
+  {
+    "key": "panels.objectDetail.className",
+    "value": "اسم الفئة"
+  },
+  {
+    "key": "panels.objectDetail.classLabel",
+    "value": "الاسم المعروض للفئة"
+  },
+  {
+    "key": "panels.objectDetail.primaryKey",
+    "value": "المفتاح الأساسي"
+  },
+  {
+    "key": "panels.objectDetail.instanceCount",
+    "value": "عدد المثيلات"
+  },
+  {
+    "key": "panels.objectDetail.sampleCount",
+    "value": "العينة"
+  },
+  {
+    "key": "panels.ontologyModel.objectTypeUnavailable",
+    "value": "نوع الكائن هذا لم يعد موجودًا."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeUnavailable",
+    "value": "هذه السمة غير متاحة."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.alreadyPrimaryKey",
+    "value": "هذه السمة مفتاح أساسي بالفعل."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.primaryKeyInvalid",
+    "value": "لا يمكن تعيين مفتاح أساسي إلا من السمات النصية المفعّلة (varchar)."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.cannotDeletePrimaryKey",
+    "value": "لا يمكن حذف سمة تمثل مفتاحًا أساسيًا."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeInUse",
+    "value": "تستخدم هذه العلاقات السمة: {relationships}."
+  },
+  {
+    "key": "panels.agentOptions.executionOwn",
+    "value": "استخدام صلاحيات القارئ نفسه"
+  },
+  {
+    "key": "panels.agentOptions.unavailable",
+    "value": "لم يعد هذا الخيار متاحًا."
+  },
+  {
+    "key": "panels.agentOptions.disabled",
+    "value": "هذا المستخدم معطّل."
+  },
+  {
+    "key": "panels.agentOptions.deleted",
+    "value": "حُذف هذا المستخدم."
+  },
+  {
+    "key": "panels.agentOptions.not-member",
+    "value": "لم يعد هذا المستخدم عضوًا في هذا النطاق."
+  },
+  {
+    "key": "GeneralSettings.title",
+    "value": "الإعدادات العامة"
+  },
+  {
+    "key": "GeneralSettings.invalidValue",
+    "value": "أدخل قيمة إعداد صالحة."
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResult",
+    "value": "الحد الأقصى لنتائج قاعدة المعرفة"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResultHint",
+    "value": "أقصى عدد من مدخلات المعرفة يعيده بحث واحد."
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSeconds",
+    "value": "مهلة توليد DSL (ثانية)"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSecondsHint",
+    "value": "أطول مدة مسموحة لتوليد DSL واحد قبل إيقافه."
+  },
+  {
+    "key": "GeneralSettings.lang",
+    "value": "لغة الخلفية"
+  },
+  {
+    "key": "GeneralSettings.langHint",
+    "value": "اللغة التي يجيب بها محرك البيانات؛ ولغة الواجهة تُضبط هنا أيضًا."
+  },
+  {
+    "key": "platformSchedules.form.memberUnavailable",
+    "value": "لم يعد العضو المحدد متاحًا"
+  },
+  {
+    "key": "scheduledTasks.mail.completedSubject",
+    "value": "اكتمل مشغّل المهام: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.failedSubject",
+    "value": "فشل مشغّل المهام: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.completedStatus",
+    "value": "اكتمل مشغّل المهام"
+  },
+  {
+    "key": "scheduledTasks.mail.failedStatus",
+    "value": "فشل مشغّل المهام"
+  },
+  {
+    "key": "scheduledTasks.mail.agent",
+    "value": "الوكيل"
+  },
+  {
+    "key": "scheduledTasks.mail.prompt",
+    "value": "المهمة"
+  },
+  {
+    "key": "scheduledTasks.mail.error",
+    "value": "الخطأ"
+  },
+  {
+    "key": "scheduledTasks.mail.noAnswer",
+    "value": "انتهى التشغيل دون إجابة نصية."
+  },
+  {
+    "key": "scheduledTasks.mail.openHint",
+    "value": "المحادثة الكاملة متاحة في منصة الوكلاء ضمن مشغّلات المهام."
+  },
+  {
+    "key": "scheduledTasks.mail.footer",
+    "value": "أُرسلت هذه الرسالة تلقائيًا من منصة الوكلاء"
+  },
+  {
+    "key": "scheduledTasks.error.credential_invalid",
+    "value": "لم تعد بيانات اعتماد التشغيل في الخلفية صالحة. افتح مشغّلات المهام بعد تسجيل الدخول لتجديدها."
+  },
+  {
+    "key": "scheduledTasks.error.target_unavailable",
+    "value": "الهدف المحدد معطل أو غير موجود أو لم يعد مدعومًا."
+  },
+  {
+    "key": "scheduledTasks.error.creator_unavailable",
+    "value": "لم يعد منشئ المهمة عضوًا نشطًا في هذا النطاق."
+  },
+  {
+    "key": "scheduledTasks.error.permission_denied",
+    "value": "لم يعد منشئ المهمة يملك صلاحية تنفيذها."
+  },
+  {
+    "key": "scheduledTasks.error.definition_changed",
+    "value": "تغير تعريف التنفيذ. راجع المهمة واحفظها مجددًا."
+  },
+  {
+    "key": "scheduledTasks.error.application_unavailable",
+    "value": "لم يعد تطبيق المهمة مثبتًا."
+  },
+  {
+    "key": "scheduledTasks.error.cancelled",
+    "value": "تم إلغاء التنفيذ."
+  },
+  {
+    "key": "scheduledTasks.error.legacy_failure",
+    "value": "فشلت عملية تنفيذ قديمة. راجع الخطأ المسجل للاطلاع على التفاصيل."
+  },
+  {
+    "key": "scheduledTasks.error.dependency_unavailable",
+    "value": "كانت إحدى الخدمات المطلوبة غير متاحة."
+  },
+  {
+    "key": "scheduledTasks.error.start_failed",
+    "value": "تعذّر بدء المحادثة."
+  },
+  {
+    "key": "scheduledTasks.error.run_failed",
+    "value": "انتهى التشغيل بخطأ."
+  },
+  {
+    "key": "scheduledTasks.error.interrupted",
+    "value": "تمت مقاطعة التشغيل."
+  },
+  {
+    "key": "lang",
+    "value": "阿拉伯语"
+  },
+  {
+    "key": "Abc.notInService",
+    "value": "ABC غير متاح مؤقتًا"
+  },
+  {
+    "key": "Data.query.error",
+    "value": "فشل الاستعلام عن مصدر البيانات"
+  },
+  {
+    "key": "Data.dataPermission.noPermission",
+    "value": "ليس لديك صلاحية الوصول إلى البيانات"
+  },
+  {
+    "key": "Data.object.notExist",
+    "value": "الكائن غير موجود"
+  },
+  {
+    "key": "Dashboard.data.error",
+    "value": "فشل استرداد البيانات"
+  },
+  {
+    "key": "Dashboard.param.error",
+    "value": "المعلمات المخصصة غير صالحة"
+  },
+  {
+    "key": "Admin.relationship.nameError",
+    "value": "تنسيق اسم العلاقة غير صالح"
+  },
+  {
+    "key": "Admin.relationship.fromClassNotFound",
+    "value": "الفئة المصدر غير موجودة"
+  },
+  {
+    "key": "Admin.relationship.toClassNotFound",
+    "value": "الفئة الهدف غير موجودة"
+  },
+  {
+    "key": "Admin.relationship.exist",
+    "value": "العلاقة موجودة بالفعل"
+  },
+  {
+    "key": "Admin.class.exist",
+    "value": "الفئة موجودة بالفعل"
+  },
+  {
+    "key": "Admin.class.notFound",
+    "value": "الفئة غير موجودة"
+  },
+  {
+    "key": "Admin.attr.formatError",
+    "value": "تنسيق السمة غير صالح"
+  },
+  {
+    "key": "Admin.class.nameRequired",
+    "value": "اسم فئة الكائن واسم العرض مطلوبان"
+  },
+  {
+    "key": "Admin.knowledge.textRequired",
+    "value": "محتوى معرفة الأعمال مطلوب"
+  },
+  {
+    "key": "Admin.knowledge.idRequired",
+    "value": "معرّف معرفة الأعمال مطلوب"
+  },
+  {
+    "key": "Admin.knowledge.form.id",
+    "value": "معرّف المعرفة"
+  },
+  {
+    "key": "Admin.knowledge.form.title",
+    "value": "عنوان المعرفة"
+  },
+  {
+    "key": "Admin.knowledge.form.titlePlaceholder",
+    "value": "أدخل عنوان المعرفة"
+  },
+  {
+    "key": "Admin.knowledge.form.content",
+    "value": "محتوى المعرفة"
+  },
+  {
+    "key": "Admin.knowledge.form.contentPlaceholder",
+    "value": "أدخل محتوى المعرفة"
+  },
+  {
+    "key": "Admin.knowledge.form.tags",
+    "value": "الوسوم"
+  },
+  {
+    "key": "Admin.knowledge.form.tagsPlaceholder",
+    "value": "اختر أو أدخل الوسوم"
+  },
+  {
+    "key": "Admin.knowledge.form.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "Admin.knowledge.form.pending",
+    "value": "قيد المراجعة"
+  },
+  {
+    "key": "Admin.knowledge.form.approved",
+    "value": "تمت الموافقة"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidTarget",
+    "value": "الهدف المحدد في نموذج معرفة الأعمال غير صالح"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidValues",
+    "value": "القيم المدخلة في نموذج معرفة الأعمال غير صالحة"
+  },
+  {
+    "key": "Admin.knowledge.panel.statusAll",
+    "value": "الكل"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionConversation",
+    "value": "المحادثة"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionQuote",
+    "value": "صياغة المستخدم"
+  },
+  {
+    "key": "Admin.knowledge.tag.general",
+    "value": "عام"
+  },
+  {
+    "key": "Admin.knowledge.tag.business",
+    "value": "أعمال"
+  },
+  {
+    "key": "Admin.knowledge.tag.tech",
+    "value": "تقني"
+  },
+  {
+    "key": "Admin.class.primaryKeyRequired",
+    "value": "يجب تحديد اسم حقل المفتاح الأساسي لفئة الكائن الجديدة"
+  },
+  {
+    "key": "Admin.attr.primaryKeyLocked",
+    "value": "لا يمكن حذف المفتاح الأساسي الحالي أو تعطيله؛ انقل المفتاح الأساسي إلى حقل آخر أولاً"
+  },
+  {
+    "key": "Admin.attr.primaryKeyInvalid",
+    "value": "يجب أن يكون المفتاح الأساسي حقلاً مفعّلاً من نوع varchar"
+  },
+  {
+    "key": "Admin.attr.typeError",
+    "value": "نوع السمة غير صالح"
+  },
+  {
+    "key": "Admin.attr.exist",
+    "value": "السمة موجودة بالفعل"
+  },
+  {
+    "key": "Admin.attr.notFound",
+    "value": "السمة غير موجودة"
+  },
+  {
+    "key": "Admin.indicator.exist",
+    "value": "المؤشر موجود بالفعل"
+  },
+  {
+    "key": "Admin.relationship.notFound",
+    "value": "العلاقة غير موجودة"
+  },
+  {
+    "key": "Admin.relationship.nameRequired",
+    "value": "اسم العلاقة مطلوب"
+  },
+  {
+    "key": "Admin.relationship.fromClassRequired",
+    "value": "فئة المصدر مطلوبة"
+  },
+  {
+    "key": "Admin.relationship.toClassRequired",
+    "value": "فئة الهدف مطلوبة"
+  },
+  {
+    "key": "Admin.relationship.descRequired",
+    "value": "وصف العلاقة مطلوب"
+  },
+  {
+    "key": "Admin.relationship.fromFieldRequired",
+    "value": "مصدر البيانات هذا يتطلب حقل ربط المصدر"
+  },
+  {
+    "key": "Admin.relationship.toFieldRequired",
+    "value": "مصدر البيانات هذا يتطلب حقل ربط الهدف"
+  },
+  {
+    "key": "Admin.relationship.fromFieldInvalid",
+    "value": "يجب أن يكون حقل ربط المصدر سمة من سمات فئة المصدر"
+  },
+  {
+    "key": "Admin.relationship.toFieldInvalid",
+    "value": "يجب أن يكون حقل ربط الهدف سمة من سمات فئة الهدف"
+  },
+  {
+    "key": "Admin.attr.nameRequired",
+    "value": "اسم السمة مطلوب"
+  },
+  {
+    "key": "Admin.attr.showNameRequired",
+    "value": "اسم عرض السمة مطلوب"
+  },
+  {
+    "key": "Admin.attr.typeRequired",
+    "value": "نوع السمة مطلوب"
+  },
+  {
+    "key": "Admin.field.booleanRequired",
+    "value": "قيمة صواب أو خطأ مطلوبة"
+  },
+  {
+    "key": "Admin.attr.inUse",
+    "value": "تُستخدم السمة كحقل ربط بواسطة هذه العلاقات"
+  },
+  {
+    "key": "Admin.validation.failed",
+    "value": "بعض الحقول غير صالحة"
+  },
+  {
+    "key": "PythonExecutor.execute.timeout",
+    "value": "انتهت مهلة تنفيذ Python (دقائق)"
+  },
+  {
+    "key": "QuestionCard.originCondition",
+    "value": "الشرط الأصلي"
+  },
+  {
+    "key": "QuestionCard.replaceTo",
+    "value": "تم الاستبدال بـ"
+  },
+  {
+    "key": "QuestionCard.totalNum",
+    "value": "إجمالي السجلات"
+  },
+  {
+    "key": "QuestionCard.showNum",
+    "value": "عرض السجلات"
+  },
+  {
+    "key": "QuestionCard.canGetByUrl",
+    "value": "يمكن الوصول إلى جميع البيانات عبر رابط الاستعلام"
+  },
+  {
+    "key": "AuditLog.datasetDesc.upd",
+    "value": "تعديل وصف مجموعة البيانات"
+  },
+  {
+    "key": "AuditLog.relationship.add",
+    "value": "إضافة نوع علاقة"
+  },
+  {
+    "key": "AuditLog.relationship.del",
+    "value": "حذف نوع علاقة"
+  },
+  {
+    "key": "AuditLog.relationship.upd",
+    "value": "تعديل نوع علاقة"
+  },
+  {
+    "key": "AuditLog.class.add",
+    "value": "إضافة فئة كائن"
+  },
+  {
+    "key": "AuditLog.class.del",
+    "value": "حذف فئة كائن"
+  },
+  {
+    "key": "AuditLog.class.upd",
+    "value": "تعديل فئة كائن"
+  },
+  {
+    "key": "AuditLog.class",
+    "value": "فئة الكائن"
+  },
+  {
+    "key": "AuditLog.attr.add",
+    "value": "إضافة سمة"
+  },
+  {
+    "key": "AuditLog.attr.del",
+    "value": "حذف سمة"
+  },
+  {
+    "key": "AuditLog.attr.upd",
+    "value": "تعديل سمة"
+  },
+  {
+    "key": "AuditLog.attr",
+    "value": "السمة"
+  },
+  {
+    "key": "AuditLog.indicator.add",
+    "value": "إضافة مؤشر"
+  },
+  {
+    "key": "AuditLog.indicator.del",
+    "value": "حذف مؤشر"
+  },
+  {
+    "key": "AuditLog.indicator.upd",
+    "value": "تعديل مؤشر"
+  },
+  {
+    "key": "AuditLog.businessExample.add",
+    "value": "إضافة مثال تجاري"
+  },
+  {
+    "key": "AuditLog.businessExample.upd",
+    "value": "تعديل مثال تجاري"
+  },
+  {
+    "key": "AuditLog.businessExample.del",
+    "value": "حذف مثال تجاري"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.add",
+    "value": "إضافة معرفة تجارية"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.upd",
+    "value": "تعديل معرفة تجارية"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.del",
+    "value": "حذف معرفة تجارية"
+  },
+  {
+    "key": "AuditLog.business.analysis",
+    "value": "إدارة التحليل"
+  },
+  {
+    "key": "AuditLog.business.example",
+    "value": "قاعدة الأمثلة"
+  },
+  {
+    "key": "AuditLog.business.glossary",
+    "value": "قاموس المصطلحات"
+  },
+  {
+    "key": "AuditLog.business.knowledge",
+    "value": "قاعدة المعرفة"
+  },
+  {
+    "key": "AuditLog.field.business",
+    "value": "فئة الأعمال"
+  },
+  {
+    "key": "AuditLog.field.byAi",
+    "value": "عملية بالذكاء الاصطناعي"
+  },
+  {
+    "key": "AuditLog.field.description",
+    "value": "الوصف"
+  },
+  {
+    "key": "AuditLog.field.operateTime",
+    "value": "وقت العملية"
+  },
+  {
+    "key": "AuditLog.field.operation",
+    "value": "العملية"
+  },
+  {
+    "key": "AuditLog.field.parameters",
+    "value": "المعلمات"
+  },
+  {
+    "key": "AuditLog.field.userId",
+    "value": "معرّف المستخدم"
+  },
+  {
+    "key": "AuditLog.field.userName",
+    "value": "منفّذ العملية"
+  },
+  {
+    "key": "AuditLog.operation.add",
+    "value": "إضافة"
+  },
+  {
+    "key": "AuditLog.operation.delete",
+    "value": "حذف"
+  },
+  {
+    "key": "AuditLog.operation.modify",
+    "value": "تعديل"
+  },
+  {
+    "key": "Action.notGenerated",
+    "value": "لم يتم إنشاء الإجراء"
+  },
+  {
+    "key": "Action.notFound",
+    "value": "الإجراء غير موجود"
+  },
+  {
+    "key": "Action.cannotModifySystem",
+    "value": "لا يمكن تعديل الإجراء النظامي"
+  },
+  {
+    "key": "Action.cannotDeleteSystem",
+    "value": "لا يمكن حذف الإجراء النظامي"
+  },
+  {
+    "key": "Action.domainMismatch",
+    "value": "مجال الإجراء غير متطابق"
+  },
+  {
+    "key": "Action.unsupportedFunction",
+    "value": "يتطلب الإجراء دالة من نوع OPERATION_WRITE مع مجموعة ملفات صالحة. استخدم عرض المقاييس للاستعلامات المخصصة للقراءة فقط."
+  },
+  {
+    "key": "Action.preconditionFailed",
+    "value": "لم تتحقق الشروط المسبقة للإجراء"
+  },
+  {
+    "key": "Action.targetOutsideScope",
+    "value": "لا يمكن قراءة الهدف أو أنه خارج النطاق المسموح لدورك"
+  },
+  {
+    "key": "Action.notGranted",
+    "value": "ليس لأي من أدوار المستخدم الحالي تفويض سارٍ لتنفيذ هذا الإجراء"
+  },
+  {
+    "key": "Action.publishedIsFrozen",
+    "value": "تم تجميد شيفرة الإجراء المنشور ونطاق كتابته ولا يمكن تعديلهما؛ أنشئ إجراءً جديداً وجرّبه ثم انشره."
+  },
+  {
+    "key": "Action.notPublished",
+    "value": "الإجراء غير منشور"
+  },
+  {
+    "key": "Action.explanationMissing",
+    "value": "لم يُنشأ الشرح"
+  },
+  {
+    "key": "Action.explanationRequired",
+    "value": "أنشئ شرحًا للشفرة الحالية للإجراء قبل النشر."
+  },
+  {
+    "key": "Action.explanationRunning",
+    "value": "جارٍ إنشاء شرح الكود في الخلفية…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "فشل إنشاء شرح الكود"
+  },
+  {
+    "key": "Action.trialRequired",
+    "value": "شغّل تجربة ناجحة لهذا الإجراء في البيئة المعزولة قبل النشر."
+  },
+  {
+    "key": "Action.trialFailed",
+    "value": "فشلت آخر تجربة في البيئة المعزولة. أصلح المشكلة وأعد التجربة قبل النشر."
+  },
+  {
+    "key": "Action.trialSandboxUnavailable",
+    "value": "البيئة المعزولة لتجربة هذا الإجراء غير متاحة"
+  },
+  {
+    "key": "panels.action.fields.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.action.fields.origin",
+    "value": "المصدر"
+  },
+  {
+    "key": "panels.action.fields.createdBy",
+    "value": "أنشأه"
+  },
+  {
+    "key": "panels.action.fields.reviewedBy",
+    "value": "راجعه"
+  },
+  {
+    "key": "panels.action.fields.function",
+    "value": "الدالة"
+  },
+  {
+    "key": "panels.action.fields.updatedAt",
+    "value": "آخر تحديث"
+  },
+  {
+    "key": "panels.action.derived.fields.derivationStatus",
+    "value": "حالة التحقق"
+  },
+  {
+    "key": "panels.action.derived.fields.declaredTarget",
+    "value": "الهدف المعلن"
+  },
+  {
+    "key": "panels.action.derived.fields.affects",
+    "value": "سيكتب هذا الإجراء فقط في"
+  },
+  {
+    "key": "panels.action.derived.fields.group",
+    "value": "الفئة"
+  },
+  {
+    "key": "panels.action.derived.fields.kind",
+    "value": "النوع"
+  },
+  {
+    "key": "panels.action.derived.fields.target",
+    "value": "الهدف"
+  },
+  {
+    "key": "panels.action.derived.fields.locate",
+    "value": "مصدر التحديد"
+  },
+  {
+    "key": "panels.action.derived.fields.fields",
+    "value": "الحقول"
+  },
+  {
+    "key": "panels.action.derived.fields.guards",
+    "value": "عمليات التحقق"
+  },
+  {
+    "key": "panels.action.derived.fields.paramType",
+    "value": "النوع"
+  },
+  {
+    "key": "panels.action.derived.fields.required",
+    "value": "مطلوب"
+  },
+  {
+    "key": "panels.action.derived.fields.objectTypes",
+    "value": "أنواع الكائنات"
+  },
+  {
+    "key": "panels.action.derived.fields.sample",
+    "value": "مثال"
+  },
+  {
+    "key": "panels.action.derived.fields.constraints",
+    "value": "القيود"
+  },
+  {
+    "key": "panels.action.derived.fields.codeLocations",
+    "value": "مواضع الاستخدام في الشيفرة"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionKind",
+    "value": "النوع"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionJoin",
+    "value": "الربط"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionExpression",
+    "value": "الشرط"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionDetail",
+    "value": "التفاصيل"
+  },
+  {
+    "key": "panels.action.derived.unverified",
+    "value": "مستنتج · غير متحقق منه"
+  },
+  {
+    "key": "panels.action.derived.noTarget",
+    "value": "بلا هدف: يعمل الإجراء بالمعاملات فقط"
+  },
+  {
+    "key": "panels.action.derived.noAffects",
+    "value": "لا يوجد"
+  },
+  {
+    "key": "panels.action.derived.groups.create",
+    "value": "إنشاء"
+  },
+  {
+    "key": "panels.action.derived.groups.update",
+    "value": "تحديث"
+  },
+  {
+    "key": "panels.action.derived.groups.delete",
+    "value": "حذف"
+  },
+  {
+    "key": "panels.action.derived.groups.link",
+    "value": "العلاقات"
+  },
+  {
+    "key": "panels.action.derived.groups.vector",
+    "value": "حقول المتجهات"
+  },
+  {
+    "key": "panels.action.derived.groups.other",
+    "value": "تأثيرات أخرى"
+  },
+  {
+    "key": "panels.action.derived.targetObject",
+    "value": "كائن"
+  },
+  {
+    "key": "panels.action.derived.targetSource",
+    "value": "المصدر"
+  },
+  {
+    "key": "panels.action.derived.targetTarget",
+    "value": "الهدف"
+  },
+  {
+    "key": "panels.action.derived.targetText",
+    "value": "نص"
+  },
+  {
+    "key": "panels.action.derived.targetFile",
+    "value": "ملف"
+  },
+  {
+    "key": "panels.action.derived.and",
+    "value": "و"
+  },
+  {
+    "key": "panels.action.derived.or",
+    "value": "أو"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.rule",
+    "value": "قاعدة"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.custom",
+    "value": "تحقق مخصص"
+  },
+  {
+    "key": "panels.action.derived.yes",
+    "value": "نعم"
+  },
+  {
+    "key": "panels.action.derived.no",
+    "value": "لا"
+  },
+  {
+    "key": "panels.action.explanation.details.class",
+    "value": "الفئة"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceClass",
+    "value": "فئة المصدر"
+  },
+  {
+    "key": "panels.action.explanation.details.targetClass",
+    "value": "فئة الهدف"
+  },
+  {
+    "key": "panels.action.explanation.details.relation",
+    "value": "العلاقة"
+  },
+  {
+    "key": "panels.action.explanation.details.fields",
+    "value": "الحقول"
+  },
+  {
+    "key": "panels.action.explanation.details.checks",
+    "value": "عمليات التحقق"
+  },
+  {
+    "key": "panels.action.explanation.details.objectFrom",
+    "value": "مصدر الكائن"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceFrom",
+    "value": "مصدر معرف المصدر"
+  },
+  {
+    "key": "panels.action.explanation.details.targetFrom",
+    "value": "مصدر معرف الهدف"
+  },
+  {
+    "key": "panels.action.explanation.details.textFrom",
+    "value": "مصدر النص"
+  },
+  {
+    "key": "panels.action.explanation.details.fileFrom",
+    "value": "مصدر الملف"
+  },
+  {
+    "key": "panels.action.explanation.details.objects",
+    "value": "الكائنات المقروءة"
+  },
+  {
+    "key": "panels.action.explanation.details.outputFields",
+    "value": "حقول الإخراج"
+  },
+  {
+    "key": "panels.action.explanation.details.groupBy",
+    "value": "تجميع حسب"
+  },
+  {
+    "key": "panels.action.explanation.details.sortBy",
+    "value": "الترتيب"
+  },
+  {
+    "key": "panels.action.explanation.details.limit",
+    "value": "الحد الأقصى"
+  },
+  {
+    "key": "panels.action.explanation.summary.operations",
+    "value": "ما يفعله"
+  },
+  {
+    "key": "panels.action.explanation.summary.negativeEffect",
+    "value": "ما قد يحدث بشكل خاطئ"
+  },
+  {
+    "key": "panels.action.trial.fields.status",
+    "value": "التجربة في البيئة المعزولة"
+  },
+  {
+    "key": "panels.action.trial.fields.testedAt",
+    "value": "آخر تجربة"
+  },
+  {
+    "key": "panels.action.trial.fields.detail",
+    "value": "التفاصيل"
+  },
+  {
+    "key": "panels.action.trial.readyToPublish",
+    "value": "جاهز للنشر."
+  },
+  {
+    "key": "panels.action.trial.alreadyPublished",
+    "value": "نُشر الإجراء بالفعل."
+  },
+  {
+    "key": "Action.sandboxTrial.notRun",
+    "value": "التجربة في البيئة المعزولة: لم تُجرَ لهذا التعريف"
+  },
+  {
+    "key": "Action.sandboxTrial.passed",
+    "value": "التجربة في البيئة المعزولة: نجحت"
+  },
+  {
+    "key": "Action.sandboxTrial.failed",
+    "value": "التجربة في البيئة المعزولة: فشلت"
+  },
+  {
+    "key": "Action.sandboxTrial.incomplete",
+    "value": "التجربة في البيئة المعزولة: لا توجد نتيجة مكتملة"
+  },
+  {
+    "key": "Action.parseCodeExplainFailed",
+    "value": "فشل تحليل نتيجة شرح الكود"
+  },
+  {
+    "key": "panels.function.fields.operation",
+    "value": "نوع العملية"
+  },
+  {
+    "key": "Function.notFound",
+    "value": "الدالة غير موجودة"
+  },
+  {
+    "key": "Function.cannotBeEmpty",
+    "value": "لا يمكن أن تكون الدالة فارغة"
+  },
+  {
+    "key": "Function.notWrite",
+    "value": "الدالة ليست دالة كتابة"
+  },
+  {
+    "key": "Function.notRead",
+    "value": "الدالة ليست دالة قراءة"
+  },
+  {
+    "key": "Function.cannotModifySystem",
+    "value": "لا يمكن تعديل الدالة النظامية"
+  },
+  {
+    "key": "Function.cannotDeleteSystem",
+    "value": "لا يمكن حذف الدالة النظامية"
+  },
+  {
+    "key": "Function.cannotDeleteProduct",
+    "value": "دالة المنتج المنشورة محفوظة في سجلات إصدارها ولا يمكن حذفها"
+  },
+  {
+    "key": "Function.domainMismatch",
+    "value": "مجال الدالة غير متطابق"
+  },
+  {
+    "key": "Function.referencedByMetricView",
+    "value": "لا يمكن تعديل أو حذف الدالة المشار إليها بواسطة MetricView"
+  },
+  {
+    "key": "Function.referencedByAction",
+    "value": "لا يمكن تعديل أو حذف الدالة المشار إليها بواسطة Action"
+  },
+  {
+    "key": "Function.referencedByWriteTask",
+    "value": "لا يمكن تعديل أو حذف الدالة المشار إليها بواسطة WriteTask"
+  },
+  {
+    "key": "Function.explanationRequired",
+    "value": "لم تُشرح الدالة لهذه الملفات الحالية، لذا لا يمكن تنفيذها."
+  },
+  {
+    "key": "Function.publishedNeedsExplanation",
+    "value": "يلزم شرح معتمد للتعليمات البرمجية قبل حفظ الدوال والمقاييس المنشورة."
+  },
+  {
+    "key": "MetricView.notGenerated",
+    "value": "لم يتم إنشاء MetricView"
+  },
+  {
+    "key": "panels.metricView.fields.function",
+    "value": "الدالة"
+  },
+  {
+    "key": "panels.metricView.fields.origin",
+    "value": "المصدر"
+  },
+  {
+    "key": "panels.metricView.fields.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.metricView.fields.createdBy",
+    "value": "أنشأه"
+  },
+  {
+    "key": "panels.metricView.fields.reviewedBy",
+    "value": "راجعه"
+  },
+  {
+    "key": "panels.metricView.fields.modified",
+    "value": "آخر تحديث"
+  },
+  {
+    "key": "MetricView.notFound",
+    "value": "MetricView غير موجود"
+  },
+  {
+    "key": "MetricView.cannotModifySystem",
+    "value": "لا يمكن تعديل MetricView النظامي"
+  },
+  {
+    "key": "MetricView.cannotDeleteSystem",
+    "value": "لا يمكن حذف MetricView النظامي"
+  },
+  {
+    "key": "MetricView.domainMismatch",
+    "value": "مجال MetricView غير متطابق"
+  },
+  {
+    "key": "MetricView.notPublished",
+    "value": "MetricView غير منشور"
+  },
+  {
+    "key": "MetricView.snapshotNotFound",
+    "value": "لقطة نتيجة البيانات الساخنة غير موجودة أو انتهت صلاحيتها"
+  },
+  {
+    "key": "MetricView.snapshotUnreadable",
+    "value": "فشل قراءة لقطة نتيجة البيانات الساخنة"
+  },
+  {
+    "key": "PanelForm.name",
+    "value": "الاسم"
+  },
+  {
+    "key": "PanelForm.description",
+    "value": "الوصف"
+  },
+  {
+    "key": "PanelForm.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "PanelForm.status.pendingReview",
+    "value": "بانتظار المراجعة"
+  },
+  {
+    "key": "PanelForm.status.published",
+    "value": "منشور"
+  },
+  {
+    "key": "PanelForm.status.unused",
+    "value": "غير مستخدم"
+  },
+  {
+    "key": "PanelForm.matchQuestions",
+    "value": "أسئلة المطابقة"
+  },
+  {
+    "key": "PanelForm.functionName",
+    "value": "اسم الدالة"
+  },
+  {
+    "key": "PanelForm.files",
+    "value": "الملفات"
+  },
+  {
+    "key": "PanelForm.columnLabels",
+    "value": "تسميات الأعمدة"
+  },
+  {
+    "key": "PanelForm.logic",
+    "value": "وصف المنطق"
+  },
+  {
+    "key": "PanelForm.metricBindingsHelp",
+    "value": "تشترك الروابط في طريقة حساب هذا المؤشر وحالة نشره، وأي تغيير في التعريف ينطبق على كل الروابط. أدخل قيم المعاملات بصيغة JSON، مثل \"نص\" أو 12 أو null أو [1, 2]؛ الأمثلة للاسترشاد فقط."
+  },
+  {
+    "key": "PanelForm.bindings",
+    "value": "الارتباطات"
+  },
+  {
+    "key": "PanelForm.bindingId",
+    "value": "معرّف الارتباط"
+  },
+  {
+    "key": "PanelForm.operation",
+    "value": "نوع العملية"
+  },
+  {
+    "key": "PanelForm.operation.read",
+    "value": "قراءة"
+  },
+  {
+    "key": "PanelForm.operation.write",
+    "value": "كتابة"
+  },
+  {
+    "key": "PanelForm.parameters",
+    "value": "المعلمات"
+  },
+  {
+    "key": "PanelForm.parameter.type",
+    "value": "النوع"
+  },
+  {
+    "key": "PanelForm.parameter.type.string",
+    "value": "نص"
+  },
+  {
+    "key": "PanelForm.parameter.type.number",
+    "value": "رقم"
+  },
+  {
+    "key": "PanelForm.parameter.type.time",
+    "value": "وقت"
+  },
+  {
+    "key": "PanelForm.parameter.type.stringArray",
+    "value": "مصفوفة نصوص"
+  },
+  {
+    "key": "PanelForm.parameter.type.numberArray",
+    "value": "مصفوفة أرقام"
+  },
+  {
+    "key": "PanelForm.parameter.type.timeArray",
+    "value": "مصفوفة أوقات"
+  },
+  {
+    "key": "PanelForm.parameter.type.file",
+    "value": "ملف"
+  },
+  {
+    "key": "PanelForm.parameter.description",
+    "value": "الوصف"
+  },
+  {
+    "key": "PanelForm.parameter.sample",
+    "value": "مثال"
+  },
+  {
+    "key": "PanelForm.parameter.classNames",
+    "value": "الفئات"
+  },
+  {
+    "key": "PanelForm.returnClassNames",
+    "value": "فئات الإرجاع"
+  },
+  {
+    "key": "PanelForm.action.target",
+    "value": "الكائن الهدف"
+  },
+  {
+    "key": "PanelForm.action.targetHelp",
+    "value": "يغيّر الإجراء كائنًا موجودًا من هذه الفئة، ويُعطى مفتاحه الأساسي بمعامل نصي."
+  },
+  {
+    "key": "PanelForm.action.targetClass",
+    "value": "الفئة الهدف"
+  },
+  {
+    "key": "PanelForm.action.targetKey",
+    "value": "معامل المفتاح الأساسي"
+  },
+  {
+    "key": "PanelForm.code",
+    "value": "شيفرة Python"
+  },
+  {
+    "key": "PanelForm.readOnly.workflowPending",
+    "value": "حرّر سير العمل لتغيير الاستعلام المعلّق"
+  },
+  {
+    "key": "PanelForm.readOnly.operation",
+    "value": "لا يمكن تغيير نوع عملية دالة محفوظة"
+  },
+  {
+    "key": "PanelForm.readOnly.product",
+    "value": "لا يمكن تغيير دالة منتج منشورة"
+  },
+  {
+    "key": "PanelForm.origin.system",
+    "value": "النظام"
+  },
+  {
+    "key": "PanelForm.origin.user",
+    "value": "المستخدم"
+  },
+  {
+    "key": "PanelForm.operation.product",
+    "value": "منتج"
+  },
+  {
+    "key": "PanelForm.sourceArtifact",
+    "value": "عنصر المنتج"
+  },
+  {
+    "key": "WriteFunctionOperation.classNotExist",
+    "value": "الفئة غير موجودة"
+  },
+  {
+    "key": "WriteFunctionOperation.relationNotExist",
+    "value": "العلاقة غير موجودة"
+  },
+  {
+    "key": "WriteFunctionOperation.vectorAttrNotAllowed",
+    "value": "لا يمكن كتابة سمات المتجه عبر هذه الواجهة"
+  },
+  {
+    "key": "Vector.rebuildRequired",
+    "value": "البحث المتجهي في هذا النطاق متوقف حتى تتم إعادة بناء جميع المتجهات وفق إعدادات التضمين الحالية. ابدأ إعادة البناء أو استأنفها في تكوين النموذج."
+  },
+  {
+    "key": "Vector.saveRefusedWhileRebuilding",
+    "value": "إعادة بناء متجهات هذا النطاق جارية؛ أوقفها مؤقتًا قبل تعديل إعدادات التضمين."
+  },
+  {
+    "key": "Vector.rebuildNotNeeded",
+    "value": "لا تحتاج متجهات هذا النطاق إلى إعادة البناء."
+  },
+  {
+    "key": "Vector.rebuildAlreadyRunning",
+    "value": "إعادة بناء متجهات هذا النطاق جارية بالفعل."
+  },
+  {
+    "key": "Vector.rebuildNotRunning",
+    "value": "لا توجد إعادة بناء جارية لمتجهات هذا النطاق."
+  },
+  {
+    "key": "AgentRole.notConfigured",
+    "value": "لم يتم تكوين أي نموذج للدور \"{0}\". يرجى اختيار واحد في تكوين النموذج."
+  },
+  {
+    "key": "AgentRole.query",
+    "value": "الاستعلام"
+  },
+  {
+    "key": "AgentRole.coding",
+    "value": "الترميز والحوسبة"
+  },
+  {
+    "key": "AgentRole.general",
+    "value": "عام"
+  },
+  {
+    "key": "AgentRole.diagnosis",
+    "value": "وكيل العمليات"
+  },
+  {
+    "key": "AgentRole.knowledgeGovernance",
+    "value": "وكيل حوكمة المعرفة"
+  },
+  {
+    "key": "OntologyAgent.retrieval.name",
+    "value": "استرجاع البيانات"
+  },
+  {
+    "key": "OntologyAgent.retrieval.description",
+    "value": "الإجابة عن سؤال يتعلق بالبيانات بالاستناد إلى الأنطولوجيا"
+  },
+  {
+    "key": "OntologyAgent.governance.name",
+    "value": "حوكمة معرفة الأعمال"
+  },
+  {
+    "key": "OntologyAgent.governance.description",
+    "value": "مراجعة معرفة الأعمال وحفظ التوصيات"
+  },
+  {
+    "key": "OntologyAgent.action.name",
+    "value": "إنشاء إجراء"
+  },
+  {
+    "key": "OntologyAgent.action.description",
+    "value": "صِف في المحادثة إجراءً يغيّر البيانات، وسيعدّه الوكيل ويختبره"
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "لا يملك الحساب الحالي صلاحية استخدام {agent}. يرجى التواصل مع المسؤول."
+  },
+  {
+    "key": "KnowledgeGovernance.source.currentMessage",
+    "value": "رسالة المستخدم الحالية"
+  },
+  {
+    "key": "KnowledgeGovernance.source.externalMaterial",
+    "value": "مواد الحوكمة الخارجية"
+  },
+  {
+    "key": "Admin.form.className",
+    "value": "اسم API"
+  },
+  {
+    "key": "Admin.form.primaryKeyName",
+    "value": "اسم المفتاح الأساسي"
+  },
+  {
+    "key": "Admin.form.showName",
+    "value": "الاسم المعروض"
+  },
+  {
+    "key": "Admin.form.desc",
+    "value": "الوصف"
+  },
+  {
+    "key": "Admin.form.options",
+    "value": "القيم الاختيارية"
+  },
+  {
+    "key": "Admin.form.optionValue",
+    "value": "القيمة"
+  },
+  {
+    "key": "Admin.form.optionLabel",
+    "value": "اسم العرض"
+  },
+  {
+    "key": "Admin.form.optionTone",
+    "value": "اللون الدلالي"
+  },
+  {
+    "key": "Admin.tone.default",
+    "value": "افتراضي"
+  },
+  {
+    "key": "Admin.tone.info",
+    "value": "معلومات"
+  },
+  {
+    "key": "Admin.tone.success",
+    "value": "نجاح"
+  },
+  {
+    "key": "Admin.tone.warning",
+    "value": "تحذير"
+  },
+  {
+    "key": "Admin.tone.danger",
+    "value": "خطر"
+  },
+  {
+    "key": "Admin.form.ownerType",
+    "value": "نوع الكائن المالك"
+  },
+  {
+    "key": "Admin.form.name",
+    "value": "اسم API"
+  },
+  {
+    "key": "Admin.form.type",
+    "value": "نوع البيانات"
+  },
+  {
+    "key": "Admin.form.enable",
+    "value": "مفعّل"
+  },
+  {
+    "key": "Admin.form.businessKey",
+    "value": "مفتاح العمل"
+  },
+  {
+    "key": "Admin.form.primaryKey",
+    "value": "المفتاح الأساسي"
+  },
+  {
+    "key": "Admin.form.relationship",
+    "value": "اسم العلاقة"
+  },
+  {
+    "key": "Admin.form.fromclass",
+    "value": "نوع المصدر"
+  },
+  {
+    "key": "Admin.form.fromField",
+    "value": "حقل المصدر"
+  },
+  {
+    "key": "Admin.form.toclass",
+    "value": "نوع الهدف"
+  },
+  {
+    "key": "Admin.form.toField",
+    "value": "حقل الهدف"
+  },
+  {
+    "key": "Admin.form.apiName",
+    "value": "اسم API"
+  },
+  {
+    "key": "Admin.form.relationDesc",
+    "value": "وصف العلاقة"
+  },
+  {
+    "key": "Admin.form.selectFromclass",
+    "value": "اختر نوع الكائن المصدر"
+  },
+  {
+    "key": "Admin.form.enterFromField",
+    "value": "اختر حقل المصدر"
+  },
+  {
+    "key": "Admin.form.selectToclass",
+    "value": "اختر نوع الكائن الهدف"
+  },
+  {
+    "key": "Admin.form.enterToField",
+    "value": "اختر حقل الهدف"
+  },
+  {
+    "key": "Admin.form.businessDesc",
+    "value": "وصف العمل"
+  },
+  {
+    "key": "Admin.form.exampleClassName",
+    "value": "مثال: equipment"
+  },
+  {
+    "key": "Admin.form.examplePrimaryKey",
+    "value": "مثال: code؛ تستخدم مصادر M3 القيمة id"
+  },
+  {
+    "key": "Admin.form.exampleShowName",
+    "value": "مثال: جهاز"
+  },
+  {
+    "key": "Admin.form.objectDescPlaceholder",
+    "value": "اشرح معنى كائن العمل هذا"
+  },
+  {
+    "key": "Admin.form.selectOwnerType",
+    "value": "اختر نوع الكائن المالك"
+  },
+  {
+    "key": "Admin.form.exampleAttrName",
+    "value": "مثال: serial_number"
+  },
+  {
+    "key": "Admin.form.exampleAttrShowName",
+    "value": "مثال: الرقم التسلسلي"
+  },
+  {
+    "key": "Admin.form.primaryKeyEnableLocked",
+    "value": "لا يمكن تعطيل سمة المفتاح الأساسي"
+  },
+  {
+    "key": "Admin.form.primaryKeySwitchHint",
+    "value": "غيّر المفتاح الأساسي باستخدام إجراء «تعيين كمفتاح أساسي»"
+  },
+  {
+    "key": "ActionSegment.kind.QUERY",
+    "value": "استعلام"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_OBJECT",
+    "value": "إنشاء كائن"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_OBJECT",
+    "value": "تحديث كائن"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_OBJECT",
+    "value": "حذف كائن"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_EDGE",
+    "value": "إنشاء علاقة"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_EDGE",
+    "value": "حذف علاقة"
+  },
+  {
+    "key": "ActionSegment.kind.APPEND_VECTOR",
+    "value": "إلحاق ملف متجه"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_VECTOR",
+    "value": "تحديث ملف متجه"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_VECTOR",
+    "value": "حذف ملف متجه"
+  },
+  {
+    "key": "ActionSegment.kind.COMPUTE",
+    "value": "حساب"
+  },
+  {
+    "key": "ActionSegment.kind.EXTERNAL_CALL",
+    "value": "استدعاء خارجي"
+  },
+  {
+    "key": "ActionSegment.kind.BRANCH",
+    "value": "تفرع"
+  },
+  {
+    "key": "ActionSegment.kind.LOOP",
+    "value": "حلقة"
+  },
+  {
+    "key": "ActionSegment.kind.TRY_CATCH",
+    "value": "التقاط الاستثناء"
+  },
+  {
+    "key": "ActionSegment.kind.ERROR_HANDLING",
+    "value": "معالجة الأخطاء"
+  },
+  {
+    "key": "ActionSegment.kind.CUSTOM",
+    "value": "أخرى"
+  },
+  {
+    "key": "Authoring.writeSandboxActionOnly",
+    "value": "وضع الحماية القابل للكتابة متاح لتوليد الإجراءات فقط"
+  },
+  {
+    "key": "Authoring.sampleOutsideScope",
+    "value": "فئة العينة خارج نطاق التأليف: {className}"
+  },
+  {
+    "key": "Authoring.prepareFirst",
+    "value": "جهّز بيانات الاختبار أولاً"
+  },
+  {
+    "key": "Authoring.resetFailed",
+    "value": "فشلت إعادة التعيين: {reason}"
+  },
+  {
+    "key": "Authoring.parameterDefsRequired",
+    "value": "parameterDefs مطلوبة"
+  },
+  {
+    "key": "Authoring.businessTestRequired",
+    "value": "يجب أن تجتاز الشيفرة المصدرية والمعلمات نفسها تماماً اختبار أعمال"
+  },
+  {
+    "key": "Action.functionMissing",
+    "value": "لم تعد دالة هذا الإجراء موجودة، لذا لا يمكن تنفيذه"
+  },
+  {
+    "key": "Admin.class.formatError",
+    "value": "يبدأ اسم فئة الكائن بحرف أو شرطة سفلية ولا يحتوي إلا على حروف وأرقام وشرطات سفلية"
+  },
+  {
+    "key": "PanelForm.trigger.namePlaceholder",
+    "value": "مثال: فحص المخزون الليلي"
+  },
+  {
+    "key": "PanelForm.trigger.frequency",
+    "value": "تكرار الجدولة"
+  },
+  {
+    "key": "PanelForm.trigger.timeZone",
+    "value": "المنطقة الزمنية"
+  },
+  {
+    "key": "PanelForm.trigger.effectKind",
+    "value": "التأثير"
+  },
+  {
+    "key": "PanelForm.trigger.action",
+    "value": "الإجراء المستهدف"
+  },
+  {
+    "key": "PanelForm.trigger.workflow",
+    "value": "سير العمل المستهدف"
+  },
+  {
+    "key": "PanelForm.trigger.parameters",
+    "value": "معلمات الإجراء (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.parametersHelp",
+    "value": "كائن JSON اختياري يُمرر كمعلمات عند تنفيذ الإجراء"
+  },
+  {
+    "key": "PanelForm.trigger.inputs",
+    "value": "مدخلات سير العمل (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.inputsHelp",
+    "value": "كائن JSON اختياري يُمرر كمدخلات أولية عند بدء سير العمل"
+  },
+  {
+    "key": "PanelForm.trigger.executor",
+    "value": "المنفّذ"
+  },
+  {
+    "key": "PanelForm.trigger.executorPlaceholder",
+    "value": "اتركه فارغاً للتنفيذ بصلاحية المنشئ، أو أدخل principal:<id>"
+  },
+  {
+    "key": "PanelForm.trigger.executorHelp",
+    "value": "الهوية المستخدمة للتحقق من الصلاحية وتشغيل التأثير"
+  },
+  {
+    "key": "PanelForm.trigger.targetMissing",
+    "value": "لم يعد الهدف موجوداً في هذا النطاق"
+  },
+  {
+    "key": "Trigger.notFound",
+    "value": "لم يتم العثور على المشغّل"
+  },
+  {
+    "key": "Trigger.statusInvalid",
+    "value": "يجب أن تكون حالة المشغّل PENDING_REVIEW أو PUBLISHED أو UNUSED"
+  },
+  {
+    "key": "Trigger.condition.time",
+    "value": "جدولة زمنية"
+  },
+  {
+    "key": "Trigger.condition.unsupported",
+    "value": "يتم دعم المشغّلات الزمنية فقط حالياً"
+  },
+  {
+    "key": "Trigger.effect.action",
+    "value": "إجراء"
+  },
+  {
+    "key": "Trigger.effect.workflow",
+    "value": "سير عمل"
+  },
+  {
+    "key": "platformSchedules.panelFields.allApplications",
+    "value": "الكل"
+  },
+  {
+    "key": "platformSchedules.targetKind.application",
+    "value": "تطبيق"
+  },
+  {
+    "key": "platformSchedules.targetKind.workflow",
+    "value": "سير عمل"
+  },
+  {
+    "key": "platformSchedules.attention.issues",
+    "value": "يحتاج متابعة"
+  },
+  {
+    "key": "platformSchedules.attention.results",
+    "value": "النتائج الأخيرة"
+  },
+  {
+    "key": "platformSchedules.attention.running",
+    "value": "قيد التشغيل"
+  },
+  {
+    "key": "platformSchedules.frequency.aboveMaximum",
+    "value": "يجب أن يكون الرقم أقل من أو يساوي {limit}"
+  },
+  {
+    "key": "platformSchedules.frequency.belowMinimum",
+    "value": "يجب أن يكون الرقم أكبر من أو يساوي {limit}"
+  },
+  {
+    "key": "Trigger.effect.unsupported",
+    "value": "يتم دعم تأثيرات الإجراء وسير العمل فقط"
+  },
+  {
+    "key": "Trigger.cadence.interval",
+    "value": "كل {every} {unit}"
+  },
+  {
+    "key": "Trigger.cadence.daily",
+    "value": "يومياً الساعة {time}"
+  },
+  {
+    "key": "Trigger.cadence.weekly",
+    "value": "كل {weekday} الساعة {time}"
+  },
+  {
+    "key": "Trigger.cadence.monthly",
+    "value": "شهرياً في اليوم {day} الساعة {time}"
+  },
+  {
+    "key": "Trigger.unit.minute",
+    "value": "دقيقة"
+  },
+  {
+    "key": "Trigger.unit.hour",
+    "value": "ساعة"
+  },
+  {
+    "key": "Trigger.unit.day",
+    "value": "يوم"
+  },
+  {
+    "key": "Trigger.weekday.1",
+    "value": "الإثنين"
+  },
+  {
+    "key": "Trigger.weekday.2",
+    "value": "الثلاثاء"
+  },
+  {
+    "key": "Trigger.weekday.3",
+    "value": "الأربعاء"
+  },
+  {
+    "key": "Trigger.weekday.4",
+    "value": "الخميس"
+  },
+  {
+    "key": "Trigger.weekday.5",
+    "value": "الجمعة"
+  },
+  {
+    "key": "Trigger.weekday.6",
+    "value": "السبت"
+  },
+  {
+    "key": "Trigger.weekday.7",
+    "value": "الأحد"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.title",
+    "value": "تجربة الإجراءات وأذونات بيئة الاختبار"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.detail",
+    "value": "التفاصيل"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passed",
+    "value": "نجح التحقق"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failed",
+    "value": "فشل التحقق"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupported",
+    "value": "للقراءة فقط"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unchecked",
+    "value": "لم يتم التحقق بعد"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passedDetail",
+    "value": "تم إنشاء جدول التحقق وحذفه بنجاح."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failedDetail",
+    "value": "لا يمكن تجربة الإجراءات أو نشرها حتى يتم منح أذونات إنشاء الجداول وحذفها. {reason}"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupportedDetail",
+    "value": "هذا النوع من مصادر البيانات لا يدعم إجراءات الكتابة. لا يُنشأ أي كائن للتحقق في مصدر للقراءة فقط."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.uncheckedDetail",
+    "value": "لم يتم التحقق من أذونات بيئة الاختبار لهذا الاتصال بعد."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unconfiguredDetail",
+    "value": "اضبط مصدر بيانات الأعمال قبل التحقق من الأذونات."
+  },
+  {
+    "key": "panels.dataAdapters.multiSourceNoSources",
+    "value": "لم يتم تكوين أي مصادر بيانات بعد."
+  },
+  {
+    "key": "panels.dataAdapters.record.adapterType",
+    "value": "نوع المحول"
+  },
+  {
+    "key": "panels.dataAdapters.record.displayName",
+    "value": "المحول"
+  },
+  {
+    "key": "panels.dataAdapters.record.mode",
+    "value": "الوضع"
+  },
+  {
+    "key": "panels.dataAdapters.record.summary",
+    "value": "الملخص"
+  },
+  {
+    "key": "panels.dataAdapters.record.unconfigured",
+    "value": "غير مهيأ"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeSingle",
+    "value": "مصدر واحد"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeMulti",
+    "value": "متعدد المصادر"
+  },
+  {
+    "key": "panels.dataAdapters.record.multiSummary",
+    "value": "{count} مصدر: {sources}"
+  },
+  {
+    "key": "panels.dataAdapters.record.singleSummaryWithEndpoint",
+    "value": "{name} · {endpoint}"
+  },
+  {
+    "key": "panels.productCatalog.grantView",
+    "value": "عرض"
+  },
+  {
+    "key": "panels.productCatalog.application.grantDomain",
+    "value": "أعضاء النطاق"
+  },
+  {
+    "key": "panels.productCatalog.application.grantVerb",
+    "value": "الصلاحية"
+  },
+  {
+    "key": "panels.productCatalog.application.grantUse",
+    "value": "استخدام"
+  },
+  {
+    "key": "panels.productCatalog.application.grantEdit",
+    "value": "إدارة"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantDomain",
+    "value": "أعضاء النطاق"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantVerb",
+    "value": "الإذن"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantUse",
+    "value": "استخدام"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantEdit",
+    "value": "تعديل"
+  },
+  {
+    "key": "panels.workflow.fields.name",
+    "value": "اسم سير العمل"
+  },
+  {
+    "key": "panels.workflow.fields.description",
+    "value": "وصف العمل"
+  },
+  {
+    "key": "panels.workflow.fields.runContract",
+    "value": "ربط كائن المعاملة"
+  },
+  {
+    "key": "panels.workflow.fields.className",
+    "value": "فئة كائن المعاملة"
+  },
+  {
+    "key": "panels.workflow.fields.idField",
+    "value": "حقل المفتاح الأساسي"
+  },
+  {
+    "key": "panels.workflow.fields.stepField",
+    "value": "حقل الخطوة الحالية"
+  },
+  {
+    "key": "panels.workflow.fields.statusField",
+    "value": "حقل الحالة"
+  },
+  {
+    "key": "panels.workflow.fields.orgField",
+    "value": "حقل رمز المؤسسة"
+  },
+  {
+    "key": "panels.workflow.fields.initiatorField",
+    "value": "حقل مقدّم الطلب"
+  },
+  {
+    "key": "panels.workflow.fields.assigneeField",
+    "value": "حقل المسؤول الحالي"
+  },
+  {
+    "key": "panels.workflow.fields.workflowRefField",
+    "value": "حقل معرّف سير العمل (فئة معاملات مشتركة)"
+  },
+  {
+    "key": "panels.workflow.fields.statusOpen",
+    "value": "قيم الحالة المفتوحة"
+  },
+  {
+    "key": "panels.workflow.fields.steps",
+    "value": "الخطوات"
+  },
+  {
+    "key": "panels.workflow.fields.stepName",
+    "value": "اسم الخطوة"
+  },
+  {
+    "key": "panels.workflow.fields.roleCode",
+    "value": "رمز الدور"
+  },
+  {
+    "key": "panels.workflow.fields.actionName",
+    "value": "الإجراء"
+  },
+  {
+    "key": "panels.workflow.fields.scope",
+    "value": "نطاق الإذن"
+  },
+  {
+    "key": "panels.workflow.fields.invocationChoice",
+    "value": "طريقة التنفيذ"
+  },
+  {
+    "key": "panels.workflow.fields.caseScoped",
+    "value": "إذن لكل معاملة"
+  },
+  {
+    "key": "panels.workflow.fields.actorPolicy",
+    "value": "سياسة اختيار المنفّذ"
+  },
+  {
+    "key": "panels.workflow.fields.policyMode",
+    "value": "وضع السياسة"
+  },
+  {
+    "key": "panels.workflow.fields.metricViewId",
+    "value": "معرّف MetricView"
+  },
+  {
+    "key": "panels.workflow.fields.metricRevision",
+    "value": "إصدار MetricView"
+  },
+  {
+    "key": "panels.workflow.fields.principalField",
+    "value": "حقل الهوية"
+  },
+  {
+    "key": "panels.workflow.fields.executionPrincipalId",
+    "value": "هوية تنفيذ السياسة"
+  },
+  {
+    "key": "panels.workflow.fields.parameters",
+    "value": "معلمات المؤشر (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.parameterBindings",
+    "value": "ارتباطات المعلمات الديناميكية (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.valueMap",
+    "value": "تعيين القيم (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.agentId",
+    "value": "معرّف الوكيل"
+  },
+  {
+    "key": "panels.workflow.fields.instruction",
+    "value": "تعليمات الإسناد"
+  },
+  {
+    "key": "panels.workflow.fields.capabilities",
+    "value": "القدرات"
+  },
+  {
+    "key": "panels.workflow.scope.all",
+    "value": "كل الكائنات القابلة للقراءة"
+  },
+  {
+    "key": "panels.workflow.scope.self_organization",
+    "value": "مؤسستي"
+  },
+  {
+    "key": "panels.workflow.scope.self_subtree",
+    "value": "مؤسستي ووحداتها الفرعية"
+  },
+  {
+    "key": "panels.workflow.scope.self_descendants",
+    "value": "الوحدات التابعة لمؤسستي"
+  },
+  {
+    "key": "panels.workflow.scope.initiated_by_self",
+    "value": "بدأته بنفسي"
+  },
+  {
+    "key": "panels.workflow.scope.assigned_to_self",
+    "value": "مسند إليّ"
+  },
+  {
+    "key": "panels.workflow.invocation.manual",
+    "value": "يدوي"
+  },
+  {
+    "key": "panels.workflow.invocation.automatic",
+    "value": "تلقائي"
+  },
+  {
+    "key": "panels.workflow.invocation.fixed",
+    "value": "منطق ثابت"
+  },
+  {
+    "key": "panels.workflow.policy.none",
+    "value": "بلا سياسة (مجموعة الدور)"
+  },
+  {
+    "key": "panels.workflow.policy.rule",
+    "value": "قاعدة (حتمية)"
+  },
+  {
+    "key": "panels.workflow.policy.agent",
+    "value": "وكيل (اتخاذ القرار)"
+  },
+  {
+    "key": "panels.workflow.namePlaceholder",
+    "value": "مثال: الموافقة على الشراء"
+  },
+  {
+    "key": "panels.workflow.systemPrincipal",
+    "value": "المتصل الحالي (وضع القاعدة فقط)"
+  },
+  {
+    "key": "panels.workflow.executionPrincipalHelp",
+    "value": "تُنفّذ السياسة بأذونات هذا العضو. مطلوبة لتعيين الوكيل؛ اترك الحقل فارغًا في خطوة القاعدة لاستخدام المتصل الحالي."
+  },
+  {
+    "key": "panels.workflow.automaticReserved",
+    "value": "التنفيذ التلقائي محجوز للاستخدام مستقبلًا."
+  },
+  {
+    "key": "panels.workflow.fields.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.workflow.fields.statusBadges",
+    "value": "الحالة"
+  },
+  {
+    "key": "panels.workflow.fields.version",
+    "value": "الإصدار"
+  },
+  {
+    "key": "panels.workflow.fields.activeGrantVersion",
+    "value": "إصدار الصلاحية النشط"
+  },
+  {
+    "key": "panels.workflow.fields.statusCode",
+    "value": "رمز الحالة"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraft",
+    "value": "توجد مسودة"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraftLabel",
+    "value": "مسودة"
+  },
+  {
+    "key": "panels.workflow.fields.stepsSummary",
+    "value": "الخطوات"
+  },
+  {
+    "key": "panels.workflow.fields.grantsSummary",
+    "value": "الأذونات"
+  },
+  {
+    "key": "panels.workflow.fields.createdBy",
+    "value": "أنشأه"
+  },
+  {
+    "key": "panels.workflow.fields.reviewedBy",
+    "value": "آخر من فعّله"
+  },
+  {
+    "key": "panels.workflow.fields.canActivate",
+    "value": "يمكن تفعيله"
+  },
+  {
+    "key": "panels.workflow.fields.canDeactivate",
+    "value": "يمكن إلغاء تفعيله"
+  },
+  {
+    "key": "panels.workflow.status.ACTIVE",
+    "value": "نشط"
+  },
+  {
+    "key": "panels.workflow.status.INACTIVE",
+    "value": "غير نشط"
+  },
+  {
+    "key": "panels.workflow.status.DRAFT",
+    "value": "مسودة"
+  },
+  {
+    "key": "panels.workflow.noSteps",
+    "value": "لم تحدَّد أي خطوات"
+  },
+  {
+    "key": "panels.workflow.noGrants",
+    "value": "لا توجد أذونات"
+  },
+  {
+    "key": "panels.workflow.grantsSummary",
+    "value": "مُنحت {capabilities} قدرة إلى {roles} أدوار"
+  },
+  {
+    "key": "panels.workflow.caseScopedSummary",
+    "value": "{steps} خطوات تستخدم إذنًا لكل معاملة"
+  },
+  {
+    "key": "panels.workflow.grantsUnavailable",
+    "value": "تعذّرت قراءة الأذونات"
+  },
+  {
+    "key": "panels.workflow.unspecified",
+    "value": "غير محدّد"
+  },
+  {
+    "key": "panels.workflow.unavailable.alreadyActive",
+    "value": "سير العمل مفعّل بالفعل ولا توجد مسودة."
+  },
+  {
+    "key": "panels.workflow.unavailable.notActive",
+    "value": "يمكن إلغاء تفعيل سير العمل النشط فقط."
+  },
+  {
+    "key": "panels.workflow.unavailable.activeCannotDelete",
+    "value": "ألغِ تفعيل سير العمل قبل حذفه."
+  },
+  {
+    "key": "platformSchedules.runFields.status",
+    "value": "الحالة"
+  },
+  {
+    "key": "platformSchedules.runFields.trigger",
+    "value": "المشغّل"
+  },
+  {
+    "key": "platformSchedules.runFields.startedAt",
+    "value": "بدأت في"
+  },
+  {
+    "key": "platformSchedules.runFields.scheduledAt",
+    "value": "مجدولة في"
+  },
+  {
+    "key": "platformSchedules.runFields.duration",
+    "value": "المدة"
+  },
+  {
+    "key": "platformSchedules.runFields.error",
+    "value": "الخطأ"
+  },
+  {
+    "key": "platformSchedules.runFields.resultSummary",
+    "value": "الملخص"
+  },
+  {
+    "key": "platformSchedules.runFields.snapshotSummary",
+    "value": "الإعدادات عند التشغيل"
+  },
+  {
+    "key": "platformSchedules.runFields.result",
+    "value": "النتيجة"
+  },
+  {
+    "key": "platformSchedules.runFields.executionDetails",
+    "value": "تفاصيل التنفيذ"
+  },
+  {
+    "key": "platformSchedules.runFields.resultPath",
+    "value": "رابط النتيجة"
+  },
+  {
+    "key": "platformSchedules.runFields.timeZone",
+    "value": "المنطقة الزمنية"
+  },
+  {
+    "key": "platformSchedules.runFields.executorId",
+    "value": "المنفّذ"
+  },
+  {
+    "key": "platformSchedules.runFields.unknownExecutor",
+    "value": "منفّذ غير معروف"
+  },
+  {
+    "key": "platformSchedules.runFields.version",
+    "value": "الإصدار"
+  },
+  {
+    "key": "platformSchedules.runFields.workflowRunId",
+    "value": "معرّف تشغيل سير العمل"
+  },
+  {
+    "key": "platformSchedules.trigger.manual",
+    "value": "يدوي"
+  },
+  {
+    "key": "platformSchedules.trigger.schedule",
+    "value": "مجدول"
+  },
+  {
+    "key": "platformSchedules.trigger.unknown",
+    "value": "مشغّل غير معروف"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "يرجى انتظار اكتمال شرح الشيفرة قبل تشغيل تجربة بيئة الاختبار."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "شرح الشيفرة غير جاهز للملفات الحالية. أعد الشرح قبل التجربة."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "لم يذكر شرح الشيفرة هذه الكتابة: {0}. أعد شرح الإجراء وحاول مرة أخرى؛ وإذا استمر فقدان الفئة الديناميكية فاجعلها صريحة في الشيفرة."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "سيكتب هذا الإجراء فقط في: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "سيكتب هذا الإجراء فقط في: لا شيء (بدون كتابة كائنات)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "يذكر أحدث شرح للشيفرة ({0}) وهو يختلف عن نطاق الكتابة المجمّد عند النشر ({1}). يواصل التنفيذ الفعلي فرض النطاق المجمّد؛ لاعتماد النطاق الجديد أنشئ إجراءً جديداً وجرّبه وانشره."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "سيكتب هذا الإجراء فقط في"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "لا شيء (بدون كتابة كائنات)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "بانتظار شرح الشيفرة"
+  }
+]

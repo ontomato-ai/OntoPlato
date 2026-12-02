@@ -9,6 +9,7 @@ import { createApp } from "../src/server.js";
 import type {
   CapabilityDescription,
   DomainSubject,
+  PlatformCredential,
   WorkflowDefinition,
 } from "../src/types.js";
 import type {
@@ -706,7 +707,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     async workflow(id: string) {
       const found = workflows[id];
       if (!found) throw new Error(`Workflow not found: ${id}`);
-      return found;
+      return { ...found, id };
     },
     async describe(ref: string): Promise<CapabilityDescription> {
       return { ref, approvalMode: "auto", deterministic: true };
@@ -806,8 +807,16 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     async canReassign() {
       return { allowed: true, reason: null };
     },
-    async whoami() {
-      return null;
+    async stepCandidates(workflowId: string, version: number, stepNo: number) {
+      const eligible = workflows[workflowId]?.definition?.nodes[stepNo - 1]?.actor?.eligible;
+      const roleCode = eligible?.kind === "role" ? eligible.roleCode : null;
+      return {
+        workflowId, version, stepNo, roleCode, degraded: false,
+        candidates: roleCode ? await provider.actorCandidates(`role:${roleCode}`) : [],
+      };
+    },
+    async whoami([credential]: PlatformCredential[]) {
+      return credential ? { id: credential.value, loginCode: credential.value, credential } : null;
     },
   };
   const ledger = new MemoryWorkflowLedger();
@@ -858,9 +867,13 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   const base = `http://127.0.0.1:${address.port}`;
 
   async function request(path: string, body: Record<string, unknown>) {
+    const principal = body.requester ?? body.decider ?? body.assignedBy ?? body.actor;
     const response = await fetch(`${base}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(typeof principal === "string" ? { tk: principal } : {}),
+      },
       body: JSON.stringify(body),
     });
     const result = await response.json() as Record<string, unknown>;

@@ -51,9 +51,9 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeDetails } from "@ontomato/contracts/platform-type-details";
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n, tForLocale } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { tForLocale } from "../../../i18n";
+import { en } from "../../../i18n/locales/en";
 import { assertManagement } from "../../../identity/management";
 import { getPostgresPool } from "../../../infrastructure/postgres";
 import { AuthFailedError, BackendResponseError, backendGet, backendPost } from "../../../utils/backend-client";
@@ -136,26 +136,8 @@ const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok-1", locale: "zh-CN" };
 
 const skillFixtureRoot = await mkdtemp(join(tmpdir(), "ontology-query-skills-"));
-installContentLayout({ runtimeRoot: skillFixtureRoot, skillsRoot: skillFixtureRoot, prompts: [], knowledgeRoot: skillFixtureRoot, runtimeResources: [] });
+overrideContentPaths({ runtimeRoot: skillFixtureRoot, skillsRoot: skillFixtureRoot, prompts: [], knowledgeRoot: skillFixtureRoot, runtimeResources: [] });
 afterAll(() => rm(skillFixtureRoot, { recursive: true, force: true }));
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-    "zh-CN": {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "platformOntology.domainShared": "全本域可用",
-        "platformOntology.orgGrantScope.organization": "组织",
-        "platformOntology.orgGrantScope.subtree": "组织含下级",
-        "platformOntology.orgGrantScope.position": "岗位",
-      },
-    },
-  },
-});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -1137,26 +1119,20 @@ describe("platform-ontology composite query", () => {
     const legacy = await prepare(AGENT_DEFINITION, "legacy", oss);
     expect(legacy.facts.slice(2)).toEqual([
       { call: { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: { className: USER, primaryKey: "admin" } } },
-      { call: { type: ONTOLOGY_TYPE, name: "subjectsCount", parameters: {} } },
     ]);
     const absentAdmin = { status: "ready", payload: { names: [], emptyDirectory: false } } as const;
-    const empty = { status: "ready", payload: { total: 0 } } as const;
-    const occupied = { status: "ready", payload: { total: 1 } } as const;
-    expect(await graph(legacy, [scope, shared, absentAdmin, empty], oss)).toMatchObject({
-      edges: [{ to: { primaryKey: "system" } }],
-    });
-    expect(await graph(legacy, [scope, shared, absentAdmin, occupied], oss)).toMatchObject({
+    expect(await graph(legacy, [scope, shared, absentAdmin], oss)).toMatchObject({
       edges: [{ to: { primaryKey: "admin" } }],
     });
-    expect(await graph(legacy, [scope, shared, noMembers, empty], oss)).toMatchObject({
+    expect(await graph(legacy, [scope, shared, noMembers], oss)).toMatchObject({
       neighbors: [{ primaryKey: "admin", label: "admin" }],
     });
     const ossCenter = await prepare(USER, "system", oss);
     const ossFacts = { status: "ready", payload: { names: [], emptyDirectory: true } } as const;
-    expect((await graph(ossCenter, [ossFacts, scope, shared], oss)).neighbors.map(node => node.primaryKey)).toEqual(["legacy", "direct"]);
+    expect((await graph(ossCenter, [ossFacts, scope, shared], oss)).neighbors.map(node => node.primaryKey)).toEqual(["direct"]);
     expect((await graph(ossCenter, [noMembers, scope, shared], oss)).neighbors.map(node => node.primaryKey)).toEqual(["direct"]);
     expect(pgQueryMock.mock.calls.filter(([sql]) => sql.includes("a.execution_user_id = ANY")).map(([, params]) => params[2]))
-      .toEqual([["user-1"], ["system", "admin"], ["system"]]);
+      .toEqual([["user-1"], ["system"], ["system"]]);
     expect(backendGet).not.toHaveBeenCalled();
     expect(backendPost).not.toHaveBeenCalled();
     expect(listAgentSkillRelations).not.toHaveBeenCalled();
@@ -1406,7 +1382,7 @@ describe("platform-ontology composite query", () => {
       );
     }
     const ready = [member, action, workflow, metric, admitted];
-    const detail = "alice · Created: First、Same、Same +2 · Reviewed: Review flow、Total";
+    const detail = "alice · 创建了: First、Same、Same +2 · 审核了: Review flow、Total";
     await expect(out.present(owner, ready)).resolves.toMatchObject({
       neighbors: [{ ...user, label: "Alice", detail }],
     });
@@ -1414,7 +1390,7 @@ describe("platform-ontology composite query", () => {
       node: { ...user, label: "Alice", detail }, edges: [{ relationKind, direction: "incoming" }],
     });
     await expect(out.present(owner, [member, action, failed, metric, admitted])).resolves.toMatchObject({
-      neighbors: [{ label: "Alice", detail: "alice · Created: First、Same、Total +1 · Reviewed: Total" }],
+      neighbors: [{ label: "Alice", detail: "alice · 创建了: First、Same、Total +1 · 审核了: Total" }],
     });
     await expect(out.present(owner, [denied, action, workflow, metric, admitted])).resolves.toMatchObject({
       edges: [{ relationKind, to: user }], neighbors: [{ ...user, label: user.primaryKey }],
@@ -1762,7 +1738,7 @@ describe("platform-ontology composite query", () => {
       { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: role },
     ]);
     const authorization = {
-      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "Own organization", scopeField: "Order.orgId",
+      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
     };
     await expect(outgoing.present(owner, [
       { status: "ready", payload: { links, workflows: workflows.payload } }, roleCenter,
@@ -1984,7 +1960,7 @@ describe("platform-ontology composite query", () => {
     ]));
     expect(page).toMatchObject({ total: 1, hasMore: false, rows: [{
       className: USER, primaryKey: "user-1", label: "Alice",
-      fields: { detail: "alice · Created: Approve Order、Order Total · Reviewed: Order Approval、Order Total" },
+      fields: { detail: "alice · 创建了: Approve Order、Order Total · 审核了: Order Approval、Order Total" },
     }] });
     expect(backendPost).not.toHaveBeenCalled();
     expect(backendGet).not.toHaveBeenCalled();
@@ -2002,7 +1978,7 @@ describe("platform-ontology composite query", () => {
     ])).rejects.toMatchObject({ status: 403, message: "Members refused" });
     await expect(plan.present(viewer, [
       { status: "ready", payload: [{ id: "admin", loginCode: "admin" }] }, actionRefused, workflowFailed, metric,
-    ])).resolves.toMatchObject({ total: 1, rows: [{ primaryKey: "admin", fields: { detail: "admin · Created: Order Total" } }] });
+    ])).resolves.toMatchObject({ total: 1, rows: [{ primaryKey: "admin", fields: { detail: "admin · 创建了: Order Total" } }] });
     await expect(plan.present(viewer, [
       { status: "ready", payload: [] }, actionRefused, workflowFailed, metric,
     ])).resolves.toMatchObject({ total: 0, rows: [] });
@@ -2162,8 +2138,8 @@ describe("platform-ontology composite query", () => {
   });
 
   it("resolves default start node from subjects, keeps real userId on 403, and aligns OSS hostOwner", async () => {
-    const enterpriseStart = await readPlatformOntologyStart(owner, credentials, "Alice Fallback");
-    expect(enterpriseStart).toEqual({
+    const productStart = await readPlatformOntologyStart(owner, credentials, "Alice Fallback");
+    expect(productStart).toEqual({
       className: "platform:User",
       primaryKey: "user-1",
       label: "Alice",
@@ -2272,7 +2248,7 @@ describe("platform-ontology composite query", () => {
       "user.holds-role:r-1",
     ]);
     expect(res.node.detail).toBe(
-      "alice · Created: Approve Order、Order Approval、Order Total · Reviewed: Approve Order、Order Total",
+      "alice · 创建了: Approve Order、Order Approval、Order Total · 审核了: Approve Order、Order Total",
     );
     expect(res.neighbors).toContainEqual({
       className: ROLE,
@@ -3025,7 +3001,7 @@ describe("platform-ontology composite query", () => {
           direction: "outgoing",
           from: { className: ROLE, primaryKey: "r-1" },
           to: { className: WORKFLOW, primaryKey: "wf-1" },
-          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "All data" },
+          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "全部数据" },
         }),
       ]),
     );
@@ -3113,7 +3089,7 @@ describe("platform-ontology composite query", () => {
           stepNo: 2,
           version: 3,
           scope: "self_organization",
-          scopeLabel: "Own organization",
+          scopeLabel: "本人所在组织",
           scopeField: "Order.orgId",
         },
       }),
@@ -3586,7 +3562,7 @@ describe("platform-ontology composite query", () => {
       }),
     );
 
-    expect(policyCenter.node.detail).toBe("Can create: Workflow");
+    expect(policyCenter.node.detail).toBe("可新建: 流程");
     expect(policyCenter.edges.map((edge) => `${edge.relationKind}:${edge.to.primaryKey}`).sort()).toEqual([
       "permission-policy.can-enter-application:app-1",
       "permission-policy.can-execute-action:act-1",
@@ -3596,17 +3572,17 @@ describe("platform-ontology composite query", () => {
       "permission-policy.can-use-object:wf-1",
     ]);
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-enter-application")
-      ?.authorization).toEqual({ verb: "ENTER", verbLabel: "Enter", entry: "app-1/use-main", entryLabel: "use-main" });
+      ?.authorization).toEqual({ verb: "ENTER", verbLabel: "可进入", entry: "app-1/use-main", entryLabel: "use-main" });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-execute-action")
       ?.authorization).toEqual({
       verb: "EXECUTE",
-      verbLabel: "Execute",
+      verbLabel: "可执行",
       scope: "self_organization",
-      scopeLabel: "Own organization",
+      scopeLabel: "本人所在组织",
       scopeField: "Order.orgId",
     });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-use-object"
-      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "Edit" });
+      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "可编辑" });
 
     // The edges read the same way from their target side.
     const appIncoming = await readPlatformOntologyNeighbors(owner, credentials, {
@@ -3639,8 +3615,8 @@ describe("platform-ontology composite query", () => {
     const grant = { policyId: "pol-1", targetKind: "ENTRY", targetKey: "app-1/use-main/legacy", verb: "ENTER",
       scope: { kind: "self_organization", className: "Order", field: "orgId" } };
     const authorization = {
-      verb: "ENTER", verbLabel: "Enter", entry: grant.targetKey, entryLabel: "use-main",
-      scope: "self_organization", scopeLabel: "Own organization", scopeField: "Order.orgId",
+      verb: "ENTER", verbLabel: "可进入", entry: grant.targetKey, entryLabel: "use-main",
+      scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
     };
     const ends = { from: PERMISSION_POLICY, to: APPLICATION };
     const outgoing = (await prepareRegisteredOntologyRead(selection, owner, credentials,
@@ -3705,9 +3681,9 @@ describe("platform-ontology composite query", () => {
     ]);
     await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, actionNames])).resolves.toMatchObject({
       total: 2, edges: [
-        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "Edit" } },
+        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "可编辑" } },
         { relationKind: actionKind, direction: "outgoing", authorization: {
-          verb: "EXECUTE", scope: "self_organization", scopeLabel: "Own organization", scopeField: "Order.orgId",
+          verb: "EXECUTE", scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
         } },
       ], neighbors: [{ ...action, label: actionName.name }, { primaryKey: "act-2", label: "act-2" }],
     });
@@ -3767,7 +3743,7 @@ describe("platform-ontology composite query", () => {
       readGrant, writeGrant, { ...writeGrant, targetKey: "fn-2" }, { ...writeGrant, targetKey: "", verb: "CREATE" },
     ] } as const;
     await expect(fnPlan.present(owner, [functionEdges, policyReply, policyLabels, fnLabel])).resolves.toMatchObject({
-      node: { detail: "Can create: Workflow" }, total: 2, nextOffset: 1,
+      node: { detail: "可新建: 流程" }, total: 2, nextOffset: 1,
       edges: [{ to: fn, authorization: { verb: "EDIT" } }], neighbors: [{ ...fn, label: fnName.name }],
     });
     await expect(fnPlan.present(owner, [functionEdges, policyReply, policyLabels, { status: "error", error: "Names unavailable" }]))
@@ -3778,7 +3754,7 @@ describe("platform-ontology composite query", () => {
     expect(objectReverse.facts.map(({ call }) => call?.name)).toEqual([objectRelation, "functionCenter", "objectGrantPolicies"]);
     await expect(objectReverse.present(owner, [functionEdges, fnLabel, policyLabels])).resolves.toMatchObject({
       node: { label: fnName.name }, total: 1, edges: [{ direction: "incoming", authorization: { verb: "EDIT" } }],
-      neighbors: [{ ...policy, label: policyName.name, detail: "Can create: Workflow" }],
+      neighbors: [{ ...policy, label: policyName.name, detail: "可新建: 流程" }],
     });
     await expect(objectReverse.present(owner, [functionEdges, fnLabel, { status: "forbidden", error: "Policy names denied" }]))
       .resolves.toMatchObject({ neighbors: [{ label: "pol-1" }], relations: [{ status: "ok", edgeCount: 1 }] });

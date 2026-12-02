@@ -2,23 +2,23 @@ package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
 import io.ontomato.dataengine.service.OntologyNeighborFacts;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Link;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
-import io.ontomato.dataengine.service.OrganizationDirectory;
-import io.ontomato.dataengine.service.OrganizationDirectory.MemberRelation;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory.PolicyDataNeighbor;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.PlatformAccessQuery.RoleName;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory.MemberRelation;
+import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory.PolicyDataNeighbor;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery.RoleName;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,16 +46,16 @@ public class OntologyGovernanceNeighborReads {
 
     public record Center(List<Name> names, boolean emptyDirectory) {}
 
-    private final SubjectDirectory members;
-    private final PlatformAccessQuery roles;
-    private final CapabilityGrantQuery grants;
-    private final PermissionPolicyDirectory policies;
-    private final OrganizationDirectory organization;
+    private final MemberSubjectDirectory members;
+    private final MemberPlatformAccessQuery roles;
+    private final MemberCapabilityGrantQuery grants;
+    private final MemberPermissionPolicyDirectory policies;
+    private final MemberOrganizationDirectory organization;
     private final ManagementRequestAccess management;
     private final AuthorizationService authorization;
 
-    OntologyGovernanceNeighborReads(SubjectDirectory members, PlatformAccessQuery roles, CapabilityGrantQuery grants,
-            PermissionPolicyDirectory policies, OrganizationDirectory organization, ManagementRequestAccess management,
+    OntologyGovernanceNeighborReads(MemberSubjectDirectory members, MemberPlatformAccessQuery roles, MemberCapabilityGrantQuery grants,
+            MemberPermissionPolicyDirectory policies, MemberOrganizationDirectory organization, ManagementRequestAccess management,
             AuthorizationService authorization) {
         this.members = members;
         this.roles = roles;
@@ -109,7 +109,7 @@ public class OntologyGovernanceNeighborReads {
     }
 
     @Bean
-    WorkbenchPanelRead ontologyEntryGrantPolicyNames(AuthorizationStore store) {
+    WorkbenchPanelRead ontologyEntryGrantPolicyNames(JdbcAuthorizationStore store) {
         return new WorkbenchPanelRead(ONTOLOGY, "entryGrantPolicyNames", (subject, parameters) -> {
             var scope = OntologyNeighborScope.parse(parameters, POLICY, APPLICATION);
             if (!scope.incoming())
@@ -123,7 +123,7 @@ public class OntologyGovernanceNeighborReads {
     }
 
     @Bean
-    WorkbenchPanelRead ontologyActionGrantPolicyNames(AuthorizationStore store) {
+    WorkbenchPanelRead ontologyActionGrantPolicyNames(JdbcAuthorizationStore store) {
         return new WorkbenchPanelRead(ONTOLOGY, "actionGrantPolicyNames", (subject, parameters) -> {
             var scope = OntologyNeighborScope.parse(parameters, POLICY, ACTION);
             if (!scope.incoming())
@@ -309,7 +309,7 @@ public class OntologyGovernanceNeighborReads {
             .map(member -> new Name(member.id(), member.displayName(), member.loginCode())).toList();
     }
 
-    private static Name memberName(SubjectDirectory.Subject member) {
+    private static Name memberName(MemberSubjectDirectory.Subject member) {
         return new Name(member.id(), member.displayName(), member.loginCode());
     }
 

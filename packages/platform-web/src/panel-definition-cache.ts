@@ -5,18 +5,17 @@ import type {
 } from "@ontomato/contracts/product-panels";
 import type { PanelDefinitionSnapshot } from "@ontomato/contracts/product-subscriptions";
 import { PanelMemberUnavailable } from "@ontomato/apps-sdk/direct";
-import { authHost, type WorkbenchAuthHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 
 /*
  * Revision-checked client cache for registered panel and projection definitions.
  *
  * Only definitions (panel records and authorized projection render payloads) are cached here — never business data.
- * Entries are scoped to the active auth host, credential, user and domain: signing out, switching accounts or domains,
- * or installing a new auth host clears the cache immediately. Candidate previews never read or write this cache.
+ * Entries are scoped to the active credential, user and domain: signing out, switching accounts or domains clears
+ * the cache immediately. Candidate previews never read or write this cache.
  */
 
 export interface DefinitionCacheScope {
-  readonly host: WorkbenchAuthHost;
   readonly key: string;
 }
 
@@ -36,26 +35,20 @@ const projections = new Map<string, CachedProjectionEntry>();
 const inFlightProjections = new Map<string, Promise<ProductProjectionRenderResponse>>();
 
 function sameScope(a: DefinitionCacheScope | null, b: DefinitionCacheScope | null): boolean {
-  return a !== null && b !== null && a.host === b.host && a.key === b.key;
+  return a !== null && b !== null && a.key === b.key;
 }
 
-/** Captures the active reader's auth/domain identity, or `null` when no auth host is installed. */
+/** Captures the active reader's auth/domain identity. */
 export function currentDefinitionCacheScope(): DefinitionCacheScope | null {
-  let host: WorkbenchAuthHost;
-  try {
-    host = authHost();
-  } catch {
-    return null;
-  }
-  const user = host.getUserInfo();
+  const user = workbenchAuth.getUserInfo();
   const key = JSON.stringify([
-    host.getToken() ?? "",
-    host.getApiKey() ?? "",
+    workbenchAuth.getToken() ?? "",
+    workbenchAuth.getApiKey() ?? "",
     user?.userId ?? "",
     user?.loginCode ?? "",
     user?.domainId ?? "",
   ]);
-  return { host, key };
+  return { key };
 }
 
 /** Ensures the cache belongs to the current auth/domain scope, clearing all entries if the scope changed. */

@@ -19,10 +19,8 @@ import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-grant-check";
 import { config } from "../../config/application";
-import { installContentLayout } from "../../content/layout";
-import { configureI18n } from "../../i18n";
-import { appTextEn } from "../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
 import pg from "pg";
 import { ensureCoreSchemaBaseline } from "../../infrastructure/postgres-migrations/20260827-core-schema-baseline/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -82,10 +80,6 @@ let root: string;
 const previousQueryUrl = config.dataQuery.baseUrl;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en",
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-  });
   state.schema = `chart_sources_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
@@ -94,7 +88,7 @@ beforeAll(async () => {
 
   root = await mkdtemp(join(tmpdir(), "chart-sources-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
   const { default: dashboardsRouter } = await import("../routes/dashboards");
   const { createChartProjectionsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const app = express();

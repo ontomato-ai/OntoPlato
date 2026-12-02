@@ -11,7 +11,7 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
-    <artifactId>data-engine-enterprise-app</artifactId>
+    <artifactId>data-engine-app</artifactId>
 
     <properties>
         <spring-boot.run.skip>false</spring-boot.run.skip>
@@ -23,12 +23,7 @@
             <artifactId>data-engine-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>io.ontomato</groupId>
-            <artifactId>data-engine-enterprise</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <!-- Installed data adapters: this list alone decides which ones the edition reports and offers. -->
+        <!-- Installed data adapter implementations. -->
         <dependency>
             <groupId>io.ontomato</groupId>
             <artifactId>data-adapter-m3</artifactId>
@@ -94,6 +89,11 @@
             <groupId>io.ontomato</groupId>
             <artifactId>data-adapter-arangodb</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

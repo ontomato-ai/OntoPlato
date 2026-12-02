@@ -1,10 +1,12 @@
-import { workbenchProduct } from "../../product/installed";
 import type { SystemMcpTool, SystemMcpService, SystemMcpToolsResponse } from "@ontomato/contracts/mcp";
 import type { McpToolDesc } from "@ontomato/contracts/mcp";
 import { environment } from "../../config/environment";
 import { config } from "../../config/application";
 import { getAnalysisAgentMcpUrlOverride } from "../../config/mcp";
 import { tForLocale } from "../../i18n";
+
+export const ANALYSIS_MCP_SERVER_NAME = "data-agent-analysis-agents";
+export const OPS_MCP_SERVER_NAME = "data-agent-ops-agent";
 
 const ANALYSIS_AGENT_MCP_SUFFIX = "/mcp/analysis-agents";
 const OPS_AGENT_MCP_SUFFIX = "/mcp/ops-agent";
@@ -78,16 +80,15 @@ export async function buildMcpSystemToolsResponse(
 ): Promise<SystemMcpToolsResponse> {
   const analysisMcpUrl = getAnalysisAgentMcpUrl(req);
   const opsMcpUrl = getOpsAgentMcpUrl(req);
-  const product = workbenchProduct();
   const services: SystemMcpService[] = [
     {
-      name: product.analysisMcpServerName,
+      name: ANALYSIS_MCP_SERVER_NAME,
       title: tForLocale(locale, "mcp.catalog.analysisTitle"),
       mcpUrl: analysisMcpUrl,
       tools: analysisAgentMcpTools.map(toolToClient),
     },
     {
-      name: product.opsMcpServerName,
+      name: OPS_MCP_SERVER_NAME,
       title: tForLocale(locale, "mcp.catalog.opsTitle"),
       mcpUrl: opsMcpUrl,
       tools: opsAgentMcpTools.map(toolToClient),

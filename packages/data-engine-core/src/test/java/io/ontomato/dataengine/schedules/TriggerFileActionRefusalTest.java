@@ -58,7 +58,7 @@ class TriggerFileActionRefusalTest {
         .thenReturn(List.of(fileAction, plainAction));
     when(workflows.queryList(any(), eq("d1"))).thenReturn(List.of());
     when(actionAccess.standalone(any(), any(), eq(ExecutionTarget.LIVE)))
-        .thenReturn(new io.ontomato.dataengine.service.CapabilityGrantLookup.Admission(true, List.of()));
+        .thenReturn(new io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission(true, List.of()));
 
     var def = new TaskDefinition(
         "t1", null, ScheduleJson.object("parameters", ScheduleJson.object()), "1",

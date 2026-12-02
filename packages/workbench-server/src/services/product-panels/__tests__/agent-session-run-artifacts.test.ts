@@ -2,9 +2,6 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { AGENT_SESSION, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import { assistantStore } from "../../assistant/store";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { PanelReadBatchCache } from "../member-path";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../registered-data-read";
@@ -30,8 +27,6 @@ let assistantService: typeof import("../../assistant/service").assistantService;
 let registeredDataReads: readonly RegisteredDataReadRegistration[];
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
   ({ assistantService } = await import("../../assistant/service"));
   ({ registeredDataReads } = await import("../registered-data-reads"));
 });

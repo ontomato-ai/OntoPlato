@@ -38,6 +38,7 @@ export {
   type DisplayTarget,
   type DisplayView,
 } from "./conversation-display";
+export { artifactReferenceKey, openArtifactForReference } from "./artifact-trail";
 export { useAgentNav, type AgentNav, type AgentNavOptions } from "./useAgentNav";
 export { useSessionRunFeed, type SessionRunFeedOptions } from "./useSessionRunFeed";
 export {

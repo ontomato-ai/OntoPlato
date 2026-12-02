@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, nextTick } from "vue";
-import elementEn from "element-plus/es/locale/lang/en";
 import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { PanelHostPort } from "@ontomato/platform-shell";
@@ -80,15 +79,7 @@ import {
   type ResolvedPreviewTarget,
 } from "../panel-preview";
 
-const i18n = installWorkbenchI18n({
-  supported: ["en"],
-  defaultLocale: "en",
-  initialLocale: "en",
-  switchEnabled: false,
-  save: null,
-  messages: { en },
-  elementLocale: () => elementEn,
-});
+const i18n = installWorkbenchI18n()
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;

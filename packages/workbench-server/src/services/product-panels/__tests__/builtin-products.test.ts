@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { PERMISSION_POLICY, SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
 import { workbenchApplications } from "../../applications/builtins";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknown[]], void>() }));
@@ -31,13 +30,6 @@ vi.mock("../../app-builder/sdk", () => ({
   }),
 }));
 
-installContentLayout({
-  runtimeRoot: process.cwd(),
-  skillsRoot: process.cwd(),
-  prompts: [],
-  knowledgeRoot: process.cwd(),
-  runtimeResources: [],
-});
 
 const { readBuiltinProducts, registerBuiltinProducts } = await import("../builtin-products");
 

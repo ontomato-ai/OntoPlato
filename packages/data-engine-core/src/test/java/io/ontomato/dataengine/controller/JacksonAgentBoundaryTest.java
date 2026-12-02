@@ -1,11 +1,13 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,7 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -25,7 +26,6 @@ import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorRebuildState;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.agent.ActionCreationService;
-import io.ontomato.dataengine.service.agent.AgentCaller;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
@@ -36,7 +36,7 @@ import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.agent.OntologyRetrievalService;
 import io.ontomato.dataengine.service.agent.PlatformAuthoringService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.vector.VectorRetrievalGate;
 import java.util.List;
@@ -54,11 +54,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class JacksonAgentBoundaryTest {
   @Test
   void agentCatalogueUsesCurrentDomainActionCreateWithoutConsultingKnowledgePermissions() throws Exception {
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     var caller = new OntologyAgentStore.Owner("creator", "domain-a");
     when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser(caller.userId(), caller.domainId()));
     var subjects = mock(AuthorizationSubjects.class);
-    var policies = mock(AuthorizationStore.class);
+    var policies = mock(JdbcAuthorizationStore.class);
     var roles = Set.of("member");
     var policy = "action-policy";
     when(subjects.resolveRoles(caller.domainId(), caller.userId()))
@@ -168,7 +168,7 @@ class JacksonAgentBoundaryTest {
     when(generation.executionAccess("domain-a")).thenReturn(access);
     when(metrics.appendBinding(eq("metric-1"), any(), eq("domain-a"))).thenReturn(metric);
     var settlement = new MetricSettlementService(metrics, ontology, generation,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     var sessions = mock(BackendSessionEntrance.class);
     when(sessions.beginNewSession(any())).thenReturn("settlement-session");
     var controller = new MetricSettlementController(mock(WorkbenchServiceAuthentication.class),
@@ -206,7 +206,7 @@ class JacksonAgentBoundaryTest {
     when(generation.executionAccess("domain-a")).thenReturn(access);
     when(metrics.appendBinding(eq("metric-1"), any(), eq("domain-a"))).thenReturn(metric);
     var settlement = new MetricSettlementService(metrics, ontology, generation,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     var sessions = mock(BackendSessionEntrance.class);
     when(sessions.beginNewSession(any())).thenReturn("settlement-session");
     var controller = new MetricSettlementController(mock(WorkbenchServiceAuthentication.class),
@@ -237,7 +237,7 @@ class JacksonAgentBoundaryTest {
     var ontology = mock(OntologyQueryService.class);
     when(ontology.metric(eq("metric-1"), eq("revision-1"), any())).thenReturn(boundaryMetric());
     var forms = new MetricParameterForms(mock(MetricViewService.class), ontology,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     var outputs = mock(QueryOutputService.class);
     var controller = new OntologyQueryController(authorization, ontology, outputs, mock(QueryJobService.class));
     ReflectionTestUtils.setField(controller, "metricForms", forms);
@@ -356,7 +356,7 @@ class JacksonAgentBoundaryTest {
 
   private static OntologyAgentAccess boundaryAccess(
       OntologyAgentStore.Owner owner, OntologyAgentStore store) {
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     when(identity.getCurrentUser())
         .thenReturn(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()));
     return new OntologyAgentAccess(

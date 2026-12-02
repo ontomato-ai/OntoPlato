@@ -130,7 +130,7 @@ it("binds the existing agents home to conversation content without changing the 
 it("keeps the native chat route when its admitted panel entry or the warm catalogue is served", () => {
   const component = { render: () => null };
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { ...platformRoutes.layout, component, children: workbenchPages(component) },
+    { ...platformRoutes.layout, component, children: workbenchPages() },
   ] });
   const address = platformRoutes.chat.path + "?prefill=draft";
   const native = router.resolve(address).matched.at(-1);
@@ -169,7 +169,11 @@ it("mounts the chat panel from the navigation's admitted content without reopeni
       return () => h(props.conversationPanel, { display, feed, chat: {} });
     },
   });
-  const router = createRouter({ history: createMemoryHistory(), routes: workbenchPages(native) });
+  const pageRoutes = workbenchPages();
+  const chatRoute = pageRoutes.find((route) => route.path === platformRoutes.chat.path);
+  if (!chatRoute || !("component" in chatRoute)) throw new Error("The native chat route is missing");
+  chatRoute.component = native;
+  const router = createRouter({ history: createMemoryHistory(), routes: pageRoutes });
   const panel = {
     id: chatUse.panelId, name: "Chat", description: "", revision: 1, visibility: "platform" as const, editable: false as const,
     domainId: null, ownerId: null, createdAt: "", updatedAt: "",
@@ -220,7 +224,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const session = { className: "platform:AgentSession", primaryKey: randomUUID() };
   const queuedRunId = randomUUID();
   const prefill = "Review these figures";
-  const router = createRouter({ history: createMemoryHistory(), routes: workbenchPages(BusinessWorkbench) });
+  const router = createRouter({ history: createMemoryHistory(), routes: workbenchPages() });
   router.beforeEach(to => { to.meta.openedPanelEntry = opened; });
   await router.push({ path: chatUse.path, query: wholeWorkbench ? { agentId: agent.primaryKey, prefill } : {} });
   const acceptedInputs: { id: string; runId: string; messageSeq: number; contextSeq: number;

@@ -9,7 +9,7 @@ import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -41,9 +41,9 @@ public class ApplicationController {
     public static final String DECLARATIONS = "/platform/applications/self/declarations";
     public static final String PANEL_USES_BY_PANEL = "/platform/applications/panel-uses/by-panel";
     private final ApplicationCatalog catalog;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final WorkbenchServiceAuthentication authentication;
-    public ApplicationController(ApplicationCatalog catalog, IdentityService identity, WorkbenchServiceAuthentication authentication) {
+    public ApplicationController(ApplicationCatalog catalog, SaTokenIdentityService identity, WorkbenchServiceAuthentication authentication) {
         this.catalog = catalog; this.identity = identity; this.authentication = authentication;
     }
     private User current() {

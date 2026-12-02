@@ -21,12 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserCredentials {
   private static final SecureRandom RANDOM = new SecureRandom();
   private final JdbcTemplate db;
-  private final UserCredentialIdentity identity;
+  private final ScheduleIdentity identity;
   private final String secret;
 
   public UserCredentials(
       JdbcTemplate db,
-      UserCredentialIdentity identity,
+      ScheduleIdentity identity,
       @Value("${AGENT_RUNTIME_ONTOLOGY_TOKEN:}") String secret) {
     this.db = db;
     this.identity = identity;

@@ -121,6 +121,7 @@ public final class FunctionDefinitionWriter {
     function.setBusinessMeaning(null);
     function.setCodeHash(null);
     function.setExplanationVersion(null);
+    function.setExplanationError(null);
     if (function.getReturnDef() != null) {
       function.getReturnDef().setSourceAnalysis(null);
     }
@@ -132,6 +133,7 @@ public final class FunctionDefinitionWriter {
     function.setBusinessMeaning(det.businessMeaning());
     function.setCodeHash(det.codeHash());
     function.setExplanationVersion(det.explanationVersion());
+    function.setExplanationError(null);
     applyReadSourceAnalysis(function, det.sourceAnalysis());
   }
 

@@ -5,16 +5,8 @@ import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { WORKFLOW } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
 
 beforeAll(() => {
-  installContentLayout({
-    runtimeRoot: process.cwd(),
-    skillsRoot: process.cwd(),
-    prompts: [],
-    knowledgeRoot: process.cwd(),
-    runtimeResources: [],
-  });
 });
 
 describe("built-in workflows panel validation", () => {

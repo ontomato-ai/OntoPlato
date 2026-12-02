@@ -38,7 +38,7 @@ public final class ActionForm {
                 "origin", Function.ORIGIN_USER,
                 "operation", Function.OPERATION_WRITE,
                 "parameters", new JSONArray(),
-                "returnDef", JSONObject.of("isVoid", true, "classNames", new JSONArray()),
+                "returnDef", JSONObject.of("isVoid", true),
                 "files", JSONArray.of(JSONObject.of("path", FunctionPackage.ENTRY_PATH, "content", "")),
                 "logic", ""));
   }
@@ -118,17 +118,6 @@ public final class ActionForm {
             true));
     fields.add(
         PanelFormFields.field(
-            "/function/returnDef/classNames",
-            text(langService, lang, "PanelForm.returnClassNames"),
-            PanelFormFields.stringArray(),
-            PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-            false,
-            readOnlyReason != null,
-            readOnlyReason,
-            null,
-            false));
-    fields.add(
-        PanelFormFields.field(
             "/function/logic",
             text(langService, lang, "PanelForm.logic"),
             PanelFormFields.text(true),
@@ -169,9 +158,7 @@ public final class ActionForm {
     if (function != null) {
       if (!Function.OPERATION_WRITE.equals(function.get("operation")))
         errors.invalidOption("/function/operation", "expected OPERATION_WRITE");
-      JSONObject returnDef = errors.objectField(function, "returnDef", "/function/returnDef");
-      if (returnDef != null)
-        errors.stringArray(returnDef, "classNames", "/function/returnDef/classNames");
+      errors.objectField(function, "returnDef", "/function/returnDef");
       FunctionForm.checkFiles(function.get("files"), errors, "/function");
       FunctionForm.checkParameters(function.get("parameters"), errors, "/function", true);
     }

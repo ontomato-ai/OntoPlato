@@ -20,9 +20,9 @@ Read this reference when an Action starts or advances an OntoPlato Workflow. Alw
 | `praxis_bind_run(run_id, target_class, target_id)` | Run ID and one business object | Updated `RunRecord` |
 | `praxis_assign_step(step_id, principal=None, assigned_by=None)` | Runtime step ID; `principal=None` clears assignment | Updated `RunRecord` |
 | `praxis_decide_step(step_id, verdict, comment=None)` | Runtime step ID; `verdict` is `approve` or `reject` | Decided & ticked `RunRecord` |
-| `praxis_inbox(assignee=None)` | Optional principal (defaults to signed-in caller) | `InboxItem[]` |
-| `praxis_subjects(role=None)` | Optional role code | `CandidateReport` |
-| `praxis_step_candidates(step_id)` | Runtime step ID | `CandidateReport` plus step fields |
+| `praxis_inbox(assignee=None)` | Optional principal matching the signed-in caller (defaults to caller) | `InboxItem[]` |
+| `praxis_subjects(role=None)` | Optional role code (requires domain member directory permission) | `CandidateReport` |
+| `praxis_step_candidates(step_id)` | Runtime step ID | Minimal `CandidateReport` plus step fields |
 | `praxis_case(run_id)` | Run ID | `CaseRecord` |
 | `praxis_case_submit(run_id, payload)` | Run ID and payload object | Updated `CaseRecord` |
 | `praxis_case_fill(run_id, payload)` | Run ID and payload object | Updated `CaseRecord` |
@@ -53,8 +53,8 @@ Obtain `candidate.principal` (typically `loginCode`) from `praxis_step_candidate
 
 - `RunSummary`: `id, templateRef, status, requester, createdAt, updatedAt` (no `steps`; call `praxis_get_run` before acting on steps).
 - `RunRecord`: `id, status, requester, actsOn, steps` where each step has `id` (runtime step ID for assign/decide), `stepRef` (template step key such as `s1`), `status`, `assignee`, `assignedTo`, `decision`, `output`, `error`. Never confuse `steps[].id` with `steps[].stepRef`.
-- `CandidateReport`: `roleCode, degraded, fallback, candidates[{principal, displayName, roleIds}]` (step candidate reports also include `stepId`, `stepRef`, `assignee`, `assignedTo`; `degraded: true` means no subject directory is configured, not that the role has no members).
-- `InboxItem`: `runId, stepId, stepRef, assignee, assignedTo, capabilityRef, input, waitingSince`.
+- `CandidateReport`: `roleCode, degraded, fallback, candidates[{principal, displayName}]` (`/subjects` also includes `roleIds`; `praxis_step_candidates` returns minimal `{principal, displayName}` plus `stepId`, `stepRef`, `assignee`, `assignedTo`; `degraded: true` means no subject directory is configured, not that the role has no members).
+- `InboxItem`: `runId, stepId, stepRef, decider, assignee, assignedTo, capabilityRef, input, waitingSince`.
 - `CaseRecord`: `id, runId, workflowId, formSchema, payload, status, currentStep, requester, assignee, actsOnRefs, createdAt, updatedAt`.
 
 ## Idempotency

@@ -40,6 +40,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
+import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
+import io.ontomato.dataengine.service.impl.ActionDefinitionProjector;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
@@ -50,6 +53,7 @@ import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenie
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ActionTrialService;
 import io.ontomato.dataengine.service.ActionTrialStore;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.ActionDerivedPanelPresentation;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
@@ -57,15 +61,14 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.SandboxPermissionPresentation;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.agent.ActionCreationService;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.impl.ActionDraftService;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup.Admission;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
-import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -96,7 +99,7 @@ public class ActionController {
     }
 
 	@Autowired
-    private IdentityService identityService;
+    private SaTokenIdentityService identityService;
 	
 	@Autowired
 	private BusinessConfigService businessConfigService;
@@ -129,8 +132,10 @@ public class ActionController {
 
 	@Autowired private ActionTrialStore actionTrialStore;
 
+	@Autowired(required = false) private FunctionExplanationStatus explanationStatus;
+
 	@Autowired
-	private SubjectDirectory subjectDirectory;
+	private MemberSubjectDirectory subjectDirectory;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -338,8 +343,11 @@ public class ActionController {
                 ObjectNode display = readDefinition(action, user.getDomainId(), lang, subject, publicationReview);
 				if (publicationReview) {
 					display.set("sandboxTrialLabel", display.get("trialStatusLabel"));
-					if (action.getCodeSegments() == null || action.getCodeSegments().isEmpty())
+					if (!FunctionPackage.isExplanationReady(action.getFunction()))
 						display.put("explanationMissingLabel", langService.get(lang, "Action.explanationMissing"));
+					String writeScopeSummary = writeScopeSummaryLabel(action, lang);
+					if (writeScopeSummary != null)
+						display.put("writeScopeSummaryLabel", writeScopeSummary);
 				}
 				ret.put("data", display);
 			}
@@ -650,7 +658,8 @@ public class ActionController {
 		var outputs = objectMapper.createObjectNode();
 		outputs.set("actionStatus", action.get("status"));
 		for (String key : List.of("trialStatus", "trialStatusLabel", "lastTrialAt", "lastTrialError",
-				"publishBlockedCode", "publishBlockedReason"))
+				"publishBlockedCode", "publishBlockedReason", "explanationStatus", "explanationError",
+				"writeScopeDrift", "writeScopeDriftDetail"))
 			outputs.set(key, action.get(key));
 		return outputs;
 	}
@@ -658,11 +667,22 @@ public class ActionController {
 	private ObjectNode actionTrialSummary(ObjectNode action, String lang) {
 		var record = actionRecordIdentity(action);
 		var labels = record.putObject("fieldLabels");
+		labels.put("writeScope", langService.get(lang, "panels.action.trial.fields.writeScope"));
 		labels.put("trialStatus", langService.get(lang, "panels.action.trial.fields.status"));
 		labels.put("lastTrialAt", langService.get(lang, "panels.action.trial.fields.testedAt"));
 		labels.put("trialDetail", langService.get(lang, "panels.action.trial.fields.detail"));
 		var outputs = actionTrialOutputs(action);
 		var fields = record.putObject("fields");
+		JsonNode effectiveWriteClasses = action.path("effectiveWriteClasses");
+		boolean writeScopeKnown = !action.path("frozenWriteClasses").isMissingNode() && !action.path("frozenWriteClasses").isNull()
+				|| "ready".equals(outputs.path("explanationStatus").asText());
+		if (effectiveWriteClasses.isArray() && !effectiveWriteClasses.isEmpty()) {
+			record.putObject("tags").set("writeScope", effectiveWriteClasses);
+		} else if (writeScopeKnown) {
+			fields.put("writeScope", langService.get(lang, "panels.action.trial.writeScopeNone"));
+		} else {
+			fields.put("writeScope", langService.get(lang, "panels.action.trial.writeScopePending"));
+		}
 		fields.set("trialStatus", outputs.get("trialStatusLabel"));
 		fields.put("lastTrialAt", outputs.get("lastTrialAt").asText("—"));
 		String trialStatus = outputs.get("trialStatus").asText();
@@ -762,7 +782,7 @@ public class ActionController {
                 "status", action.getStatus(), "description", action.getDescription(),
                 "codeHash", action.getCodeHash(), "approvalMode", action.getApprovalMode(),
                 "agentAvailable", !hasFileParam,
-                "definition", JSONObject.of("affects", action.getDefinition().get("affects")),
+                "definition", JSONObject.of("affects", executionAffects(action)),
                 "function", function == null ? null : JSONObject.of("parameters", function.getParameters()));
         if (hasFileParam) {
             def.put("maxFileBytes", ActionExecutionFiles.MAX_FILE_BYTES);
@@ -931,7 +951,7 @@ public class ActionController {
                 actionDef.put("status", action.getStatus());
 				actionDef.put("parameters", action.getFunction().getParameters());
 				actionDef.put("returnDef", action.getFunction().getReturnDef());
-				actionDef.put("definition", JSONObject.of("affects", action.getDefinition().get("affects")));
+				actionDef.put("definition", JSONObject.of("affects", executionAffects(action)));
                 actionDef.put("agentAvailable", !hasFileParam);
                 if (hasFileParam) {
                     actionDef.put("maxFileBytes", ActionExecutionFiles.MAX_FILE_BYTES);
@@ -1168,9 +1188,62 @@ public class ActionController {
 		item.put("lastTrialError", "failed".equals(trialStatus) ? latest.error() : null);
 		item.put("publishBlockedCode", block == null ? null : block.code());
 		item.put("publishBlockedReason", block == null ? null : block.reason());
+		item.put("explanationStatus", FunctionExplanationStatus.statusOf(explanationStatus, action.getFunction()));
+		item.put("explanationError", FunctionExplanationStatus.visibleError(explanationStatus, action.getFunction()));
+		Function fn = action.getFunction();
+		List<String> frozenWriteClasses = fn == null ? null : fn.getFrozenWriteClasses();
+		List<String> explainedWriteClasses = FunctionPackage.isExplanationReady(fn)
+				? ActionDefinitionProjector.writeClasses(fn.getCodeSegments())
+				: null;
+		List<String> effectiveWriteClasses = ABCProgramServiceImpl.writeClassScope(fn);
+		boolean writeScopeDrift = frozenWriteClasses != null && explainedWriteClasses != null
+				&& !java.util.Set.copyOf(frozenWriteClasses).equals(java.util.Set.copyOf(explainedWriteClasses));
+		item.set("frozenWriteClasses", objectMapper.valueToTree(frozenWriteClasses));
+		item.set("explainedWriteClasses", objectMapper.valueToTree(explainedWriteClasses));
+		item.set("effectiveWriteClasses", objectMapper.valueToTree(effectiveWriteClasses));
+		item.put("writeScopeDrift", writeScopeDrift);
+		item.put("writeScopeDriftDetail", writeScopeDrift
+				? writeScopeDriftDetail(explainedWriteClasses, frozenWriteClasses, lang) : null);
 		labelKinds(item.path("codeSegments"), lang);
 		labelKinds(item.path("definition").path("effects"), lang);
 		return item;
+	}
+
+	private static Object executionAffects(Action action) {
+		Function function = action.getFunction();
+		if (function != null && (function.getFrozenWriteClasses() != null || FunctionPackage.isExplanationReady(function))) {
+			return ABCProgramServiceImpl.writeClassScope(function);
+		}
+		return action.getDefinition() == null ? List.of() : action.getDefinition().get("affects");
+	}
+
+	private String writeScopeSummaryLabel(Action action, String lang) {
+		Function fn = action.getFunction();
+		if (fn == null) return null;
+		boolean known = fn.getFrozenWriteClasses() != null || FunctionPackage.isExplanationReady(fn);
+		if (!known) return null;
+		List<String> scope = ABCProgramServiceImpl.writeClassScope(fn);
+		if (scope.isEmpty()) {
+			return langService.get(lang, "Action.writeScopeNone");
+		}
+		String separator = lang != null && lang.toLowerCase(java.util.Locale.ROOT).startsWith("zh") ? "、" : ", ";
+		String joined = String.join(separator, scope);
+		String template = langService.get(lang, "Action.writeScopeSummary");
+		if (template != null && template.contains("{0}")) return template.replace("{0}", joined);
+		return (template == null || template.isBlank() ? "Action.writeScopeSummary" : template) + ": " + joined;
+	}
+
+	private String writeScopeDriftDetail(List<String> explained, List<String> frozen, String lang) {
+		String separator = lang != null && lang.toLowerCase(java.util.Locale.ROOT).startsWith("zh") ? "、" : ", ";
+		String none = langService.get(lang, "panels.action.trial.writeScopeNone");
+		String explainedText = explained == null || explained.isEmpty() ? none : String.join(separator, explained);
+		String frozenText = frozen == null || frozen.isEmpty() ? none : String.join(separator, frozen);
+		String template = langService.get(lang, "Action.writeScopeDriftDetail");
+		if (template != null && template.contains("{0}")) {
+			return template.replace("{0}", explainedText).replace("{1}", frozenText);
+		}
+		return (template == null || template.isBlank() ? "Action.writeScopeDriftDetail" : template)
+				+ " (" + explainedText + " / " + frozenText + ")";
 	}
 
 	/** Each explained code segment at every depth, and each derived effect, named by its kind in the reader's language. */

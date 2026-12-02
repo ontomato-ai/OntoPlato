@@ -4,26 +4,30 @@ import { writeSync } from "node:fs";
 import { join } from "node:path";
 
 const { ONTOMATO_CODEX_BOOT: boot, CODEX_GATEWAY_TOKEN, ...environment } = process.env;
-const { binary, directories, model, engineTools, resume } = JSON.parse(boot);
+const { binary, directories, model, engineTools, toolSurface, resume } = JSON.parse(boot);
 const codexHome = directories.state;
 const home = join(codexHome, "home");
 const codexEnvironment = { ...environment, CODEX_HOME: codexHome, HOME: home, CODEX_GATEWAY_TOKEN };
 const mounted = join(home, ".agents", "skills");
-const engineFlag = join(codexHome, "engine-tools");
-let nativeTools = engineTools;
+const surfaceFile = join(codexHome, "tool-surface");
+const nativeTools = engineTools;
 if (resume) {
-  let stored;
+  let storedSurface;
   try {
-    stored = await readFile(engineFlag, "utf8");
+    storedSurface = await readFile(surfaceFile, "utf8");
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     writeSync(1, JSON.stringify({ jsonrpc: "2.0", method: "ontomato/native_session_missing" }) + "\n");
     process.exit(0);
   }
-  nativeTools = JSON.parse(stored);
-  if (typeof nativeTools !== "boolean") throw new Error("Invalid Codex engine-tools setting");
+  if (storedSurface !== toolSurface) {
+    writeSync(1, JSON.stringify({
+      jsonrpc: "2.0", method: "ontomato/native_session_rebuild", params: { reason: "tools-changed" },
+    }) + "\n");
+    process.exit(0);
+  }
 } else {
-  await writeFile(engineFlag, JSON.stringify(nativeTools));
+  await writeFile(surfaceFile, toolSurface);
 }
 await mkdir(mounted, { recursive: true });
 const desired = new Map(directories.skills.map(skill => [skill.name, skill.directory]));

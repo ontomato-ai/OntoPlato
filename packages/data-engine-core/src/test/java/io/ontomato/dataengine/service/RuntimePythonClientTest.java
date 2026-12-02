@@ -91,7 +91,7 @@ class RuntimePythonClientTest {
         .thenReturn("{\"truncated\":true,\"rowLimit\":1000,\"truncationHint\":\"Processing cap\"}");
     var executor = new PythonExecuteServiceImpl(runtime, grants);
     org.springframework.test.util.ReflectionTestUtils.setField(
-        executor, "workbenchInternalUrl", "http://data-agent:3000/");
+        executor, "workbenchInternalUrl", "http://workbench:3000/");
     var result = executor.execute(
         "session",
         "# ontomato-python:2\nfrom query_runtime import query",
@@ -120,7 +120,7 @@ class RuntimePythonClientTest {
         "caller-session-token",
         body.getJSONObject("environment").getJSONObject("secrets").getString("ONTOMATO_CALLER_TK"));
     assertEquals(
-        "http://data-agent:3000/api/praxis",
+        "http://workbench:3000/api/praxis",
         body.getJSONObject("environment").getJSONObject("values").getString("ONTOMATO_PRAXIS_URL"));
     var files = body.getJSONArray("files").stream().map(JSONObject::from).toList();
     assertTrue(files.stream().filter(file -> "parameters.json".equals(file.getString("path")))

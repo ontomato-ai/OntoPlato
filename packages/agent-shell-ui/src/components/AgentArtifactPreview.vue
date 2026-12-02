@@ -6,6 +6,7 @@ import type { DisplayLoad } from "@ontomato/contracts/agent-presentation";
 import { fileName } from "../artifacts";
 import {
   artifactTargetOf,
+  openArtifactForReference,
   nameArtifactInTrail,
   popArtifactTrail,
   pushArtifactTrail,
@@ -135,11 +136,11 @@ watch(
         emit("loaded", { status: "error", error: { code: "artifact_missing", message: target.path } });
         return;
       }
-      trail.value = [{
-        key: `${target.runId}:${target.path}`,
+      trail.value = [openArtifactForReference({
         artifact: resolved,
+        referenceRunId: target.runId,
         title: target.title || fileName(target.path),
-      }];
+      })];
       resolveState.value = "ready";
     } catch (error) {
       if (seq !== resolveSeq) return;

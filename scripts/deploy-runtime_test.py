@@ -66,7 +66,7 @@ class RuntimeDeployment(unittest.TestCase):
             self.assertNotIn("fixture-legacy-salt-1", str(ctx.exception))
             self.assertNotIn("different-fixture-salt", str(ctx.exception))
 
-    def test_compose_templates_share_credentials_and_isolate_runtime_storage(self):
+    def _render_compose(self, extra_env="", overlay_files=("docker-compose.registry.yml",), resolve_env_file=False):
         with tempfile.TemporaryDirectory() as temp:
             # Compose reads the service-level `env_file: .env` relative to the project
             # directory, not the --env-file override, so the project has to own the
@@ -74,7 +74,7 @@ class RuntimeDeployment(unittest.TestCase):
             # deploy/.env that a checkout does not contain.
             project = Path(temp) / "deploy"
             project.mkdir()
-            for name in ("docker-compose.yml", "docker-compose.registry.yml", "initdb.sql"):
+            for name in ("docker-compose.yml", "docker-compose.registry.yml", "docker-compose.autoupdate.yml", "initdb.sh"):
                 (project / name).write_bytes((ROOT / "deploy" / name).read_bytes())
             env = project / ".env"
             env.write_text(
@@ -82,6 +82,7 @@ class RuntimeDeployment(unittest.TestCase):
                 + "\nARCH=amd64\nPOSTGRES_PASSWORD=test-pg\nPUBLIC_HOST=127.0.0.1\n"
                 + "ONTOMATO_MODEL_RUNTIME_TOKEN=test-model-key\nONTOMATO_VERSION=fixture-version\n"
                 + "COMPOSE_PROFILES=praxis\n"
+                + extra_env
             )
             prepare.prepare(env)
             help_result = subprocess.run(
@@ -93,16 +94,27 @@ class RuntimeDeployment(unittest.TestCase):
                 "docker", "compose", "--project-directory", str(project),
                 "--env-file", str(env),
                 "-f", str(project / "docker-compose.yml"),
-                "-f", str(project / "docker-compose.registry.yml"),
-                "config",
             ]
-            if "--no-env-resolution" in help_result.stdout:
+            for overlay in overlay_files:
+                config_args.extend(["-f", str(project / overlay)])
+            config_args.append("config")
+            if not resolve_env_file and "--no-env-resolution" in help_result.stdout:
                 config_args.append("--no-env-resolution")
             config_args.extend(["--format", "json"])
+            strip_keys = {
+                "AGENT_RUNTIME_SERVICE_TOKEN",
+                "ONTOMATO_CASE_SIGNING_KEY",
+                "COMPOSE_PROJECT_NAME",
+                "POSTGRES_USER",
+                "POSTGRES_DB",
+                "DATA_ENGINE_DB",
+                "AGENT_RUNTIME_DATABASE",
+                "ONTOMATO_LOG_DIR",
+            }
             filtered_env = {
                 key: value
                 for key, value in os.environ.items()
-                if key not in ("AGENT_RUNTIME_SERVICE_TOKEN", "ONTOMATO_CASE_SIGNING_KEY")
+                if key not in strip_keys
             }
             result = subprocess.run(
                 config_args,
@@ -111,26 +123,94 @@ class RuntimeDeployment(unittest.TestCase):
                 env=filtered_env,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            services = json.loads(result.stdout)["services"]
-            workbench = services["data-agent"]
-            runtime = services["agent-runtime"]
-            settings = runtime["environment"]
-            hosts = json.loads(settings["AGENT_RUNTIME_HOSTS"])
-            self.assertEqual(hosts[0]["token"], workbench["environment"]["AGENT_RUNTIME_SERVICE_TOKEN"])
-            for host in hosts:
-                self.assertEqual(host["providers"], ["platform"])
-                self.assertEqual(host["publishProviders"], ["platform"])
-            self.assertEqual(services["datarag"]["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
-            self.assertEqual(workbench["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
-            self.assertEqual(settings["AGENT_RUNTIME_DATABASE"], "data_agent")
-            self.assertEqual(settings["AGENT_RUNTIME_SCHEMA"], "agent_runtime")
-            self.assertNotIn("ports", runtime)
-            self.assertEqual(runtime["volumes"][0]["target"], "/data")
-            self.assertIn("/ontoplato-agent-runtime:", runtime["image"])
-            self.assertIn("agent-runtime", workbench["depends_on"])
-            case_signing_key = services["datarag"]["environment"]["ONTOMATO_CASE_SIGNING_KEY"]
-            self.assertTrue(case_signing_key)
-            self.assertEqual(case_signing_key, services["praxis"]["environment"]["ONTOMATO_CASE_SIGNING_KEY"])
+            return json.loads(result.stdout)
+
+    def test_compose_templates_share_credentials_and_isolate_runtime_storage(self):
+        rendered = self._render_compose(overlay_files=("docker-compose.registry.yml", "docker-compose.autoupdate.yml"))
+        self.assertEqual(rendered["name"], "ontoplato")
+        self.assertIn("ontoplato-network", rendered["networks"])
+        self.assertNotIn("data-agent-network", rendered["networks"])
+        self.assertIn("postgres18_data", rendered["volumes"])
+
+        services = rendered["services"]
+        self.assertNotIn("data-agent", services)
+        self.assertNotIn("datarag", services)
+        for name, service in services.items():
+            self.assertNotIn("container_name", service, f"service {name} must not hardcode container_name")
+
+        postgres = services["postgres"]
+        self.assertEqual(postgres["environment"]["POSTGRES_USER"], "ontoplato")
+        self.assertEqual(postgres["environment"]["POSTGRES_DB"], "ontoplato")
+        self.assertEqual(postgres["environment"]["DATA_ENGINE_DB"], "ontoplato_engine")
+        self.assertTrue(
+            any(v["target"] == "/docker-entrypoint-initdb.d/create-databases.sh" for v in postgres["volumes"])
+        )
+
+        workbench = services["workbench"]
+        data_engine = services["data-engine"]
+        runtime = services["agent-runtime"]
+        praxis = services["praxis"]
+        gateway = services["gateway"]
+
+        settings = runtime["environment"]
+        hosts = json.loads(settings["AGENT_RUNTIME_HOSTS"])
+        self.assertEqual(hosts[0]["token"], workbench["environment"]["AGENT_RUNTIME_SERVICE_TOKEN"])
+        for host in hosts:
+            self.assertEqual(host["providers"], ["platform"])
+            self.assertEqual(host["publishProviders"], ["platform"])
+        self.assertEqual(data_engine["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
+        self.assertEqual(data_engine["environment"]["DATA_ENGINE_DB"], "ontoplato_engine")
+        self.assertEqual(data_engine["environment"]["POSTGRES_USER"], "ontoplato")
+        self.assertEqual(data_engine["environment"]["POSTGRES_DB"], "ontoplato")
+        self.assertEqual(data_engine["environment"]["WORKBENCH_INTERNAL_URL"], "http://workbench:3000")
+        self.assertEqual(data_engine["environment"]["ONTOMATO_QUERY_CALLBACK_URL"], "http://data-engine:18087")
+        self.assertEqual(data_engine["environment"]["NODE_ID"], "data-engine")
+        self.assertEqual(workbench["environment"]["ONTOMATO_SKILLS_DIR"], "/app/skills")
+        self.assertEqual(workbench["environment"]["DATA_QUERY_BASE_URL"], "http://data-engine:18087")
+        self.assertEqual(workbench["environment"]["AGENT_RUNTIME_CALLBACK_URL"], "http://workbench:3000")
+        self.assertEqual(workbench["environment"]["POSTGRES_USER"], "ontoplato")
+        self.assertEqual(workbench["environment"]["POSTGRES_DB"], "ontoplato")
+        self.assertEqual(settings["AGENT_RUNTIME_DATABASE"], "ontoplato")
+        self.assertEqual(settings["AGENT_RUNTIME_SCHEMA"], "agent_runtime")
+        self.assertEqual(settings["POSTGRES_USER"], "ontoplato")
+        self.assertEqual(settings["POSTGRES_DB"], "ontoplato")
+        self.assertNotIn("ports", runtime)
+        self.assertEqual(runtime["volumes"][0]["target"], "/data")
+        self.assertIn("/ontoplato-agent-runtime:", runtime["image"])
+        self.assertIn("agent-runtime", workbench["depends_on"])
+        self.assertIn("data-engine", workbench["depends_on"])
+        case_signing_key = data_engine["environment"]["ONTOMATO_CASE_SIGNING_KEY"]
+        self.assertTrue(case_signing_key)
+        self.assertEqual(case_signing_key, praxis["environment"]["ONTOMATO_CASE_SIGNING_KEY"])
+        self.assertEqual(praxis["environment"]["POSTGRES_USER"], "ontoplato")
+        self.assertEqual(praxis["environment"]["POSTGRES_DB"], "ontoplato")
+        self.assertEqual(gateway["environment"]["WORKBENCH_UPSTREAM"], "workbench:3000")
+        self.assertEqual(gateway["environment"]["JAVA_UPSTREAM"], "data-engine:18087")
+        self.assertEqual(gateway["environment"]["LEGACY_API_PREFIX"], "data-agent")
+        self.assertEqual(services["watchtower"]["environment"]["WATCHTOWER_SCOPE"], "ontoplato")
+
+    def test_compose_templates_propagate_custom_deployment_and_database_names(self):
+        rendered = self._render_compose(
+            extra_env=(
+                "COMPOSE_PROJECT_NAME=legacy-site\n"
+                "POSTGRES_USER=legacy_user\n"
+                "POSTGRES_DB=legacy_platform\n"
+                "DATA_ENGINE_DB=legacy_engine\n"
+                "ONTOMATO_LOG_DIR=/var/log/ontoplato\n"
+            ),
+            overlay_files=("docker-compose.registry.yml", "docker-compose.autoupdate.yml"),
+            resolve_env_file=True,
+        )
+        self.assertEqual(rendered["name"], "legacy-site")
+        services = rendered["services"]
+        for name in ("postgres", "data-engine", "agent-runtime", "workbench", "praxis"):
+            self.assertEqual(services[name]["environment"]["POSTGRES_USER"], "legacy_user", name)
+            self.assertEqual(services[name]["environment"]["POSTGRES_DB"], "legacy_platform", name)
+        self.assertEqual(services["postgres"]["environment"]["DATA_ENGINE_DB"], "legacy_engine")
+        self.assertEqual(services["data-engine"]["environment"]["DATA_ENGINE_DB"], "legacy_engine")
+        self.assertEqual(services["agent-runtime"]["environment"]["AGENT_RUNTIME_DATABASE"], "legacy_platform")
+        self.assertEqual(services["workbench"]["environment"]["ONTOMATO_LOG_DIR"], "/var/log/ontoplato")
+        self.assertEqual(services["watchtower"]["environment"]["WATCHTOWER_SCOPE"], "legacy-site")
 
 
 if __name__ == "__main__":

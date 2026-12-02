@@ -1,21 +1,20 @@
 import { followThemeChanges, initializePlatformTheme } from "@ontomato/workbench-ui/composables/useTheme";
-import { createApp, defineAsyncComponent, type App as VueApp } from "vue";
+import { createApp, type App as VueApp } from "vue";
 import { installProductEmbedding } from './app-host';
-import { createPinia, type Pinia } from "pinia";
+import { createPinia } from "pinia";
 import ElementPlus from "element-plus";
 import { createRouter, createWebHashHistory, type Router, type RouteRecordRaw } from "vue-router";
 import App from "./App.vue";
-import { installWorkbenchI18n, type WorkbenchI18n, type WorkbenchLanguage } from "@ontomato/workbench-ui/i18n";
-import { installAuthHost, type WorkbenchAuthHost } from "@ontomato/workbench-ui/utils/auth";
+import { installWorkbenchI18n, workbenchLanguage, type WorkbenchI18n } from "@ontomato/workbench-ui/i18n";
 import {
-  installErrorPunctuation,
+  installWorkbenchGuards,
   installWorkbenchContent,
-  type ErrorPunctuation,
+  ontologyServiceAccessKey,
+  startWorkbenchSessionWatcher,
+  type OntologyServiceAccess,
   type WorkbenchContent,
 } from "@ontomato/workbench-ui";
-import { ontologyServiceAccessKey, type OntologyServiceAccess } from "@ontomato/workbench-ui";
-import { installBrandTheme, type BrandSource } from "@ontomato/design-tokens";
-import { installWorkbenchBrand } from "@ontomato/workbench-ui/brand";
+import { installOntomatoTheme } from "@ontomato/design-tokens";
 import { installPanelBackPopStateListener } from "@ontomato/platform-shell";
 import { resetApplicationCatalog } from "./catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "./detail-selection";
@@ -25,36 +24,24 @@ import { installCatalogueEntryGuard } from "./entry-access";
 import { legacyAgentSettingsTab } from "./workbench-routes";
 
 export interface WorkbenchWebOptions {
-  /** This edition's brand source; the workbench colour variables and the chart colours are generated from it. */
-  brand: BrandSource;
-  language: WorkbenchLanguage;
-  auth: WorkbenchAuthHost;
-  errorPunctuation: ErrorPunctuation;
   /** Static workbench content (original matching rules and sentences; module-level code reads it at call time). */
   content: WorkbenchContent;
   /** Visibility of the entries that open the Ontology Service (function-area link and admin tab). */
   ontologyService: OntologyServiceAccess;
   routes: (app: VueApp, router: Router, i18n: WorkbenchI18n) => RouteRecordRaw[];
-  /** App navigation guards; the Pinia instance is passed explicitly so stores in guards do not depend on mount timing. */
-  installGuards?: (router: Router, pinia: Pinia) => void;
-  /** App-level startup before mounting (e.g. a session watcher, originally started once in App setup). */
-  beforeMount?: () => void;
 }
 
 /**
- * The single web startup order: install the brand colours, the host, punctuation, workbench content and language first
- * (module-level code reads them at call time), then create Pinia and the router and install app guards, and finally
- * install everything into the app and mount; the router's first navigation happens after Pinia is installed.
+ * The single web startup order: install the product theme, workbench content and language first (module-level code
+ * reads them at call time), then create Pinia and the router and install app guards, and finally install everything
+ * into the app and mount; the router's first navigation happens after Pinia is installed.
  */
 export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   resetApplicationCatalog();
   initializePlatformTheme();
-  installBrandTheme(options.brand);
-  installWorkbenchBrand(options.brand);
-  installAuthHost(options.auth);
-  installErrorPunctuation(options.errorPunctuation);
+  installOntomatoTheme();
   installWorkbenchContent(options.content);
-  const i18n = installWorkbenchI18n(options.language);
+  const i18n = installWorkbenchI18n();
   const pinia = createPinia();
   // Install before Vue Router attaches its window `popstate` listener so dirty panel-local Back prompts run first.
   installPanelBackPopStateListener();
@@ -64,15 +51,15 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   router.beforeEach(detailSelectionGuard(DETAIL_SELECTIONS));
   // A built-in application's panel entry opens at its own address, through the panel route.
   router.beforeEach(panelEntryGuard(router));
-  options.installGuards?.(router, pinia);
+  installWorkbenchGuards(router);
   installCatalogueEntryGuard(router);
-  // An address nothing serves for this reader, after every guard above and the edition's: the landing.
+  // An address nothing serves for this reader, after every guard above: the landing.
   router.beforeResolve(addressLandingGuard(router));
 
   const app = createApp(App);
   const followPreferences = (event: StorageEvent) => {
     followThemeChanges(event);
-    const locale = options.language.storedChange?.(event);
+    const locale = workbenchLanguage().storedChange?.(event);
     if (locale) i18n.global.locale.value = locale;
   };
   window.addEventListener("storage", followPreferences);
@@ -83,7 +70,7 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   app.use(pinia);
   registerPlatformRoutes(router, options.routes(app, router, i18n));
   app.use(router);
-  options.beforeMount?.();
+  startWorkbenchSessionWatcher();
   installProductEmbedding(app);
   app.mount("#app");
 }

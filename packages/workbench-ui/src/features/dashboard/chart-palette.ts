@@ -1,11 +1,10 @@
-import { rgbTriplet, type BrandMode, type BrandSource } from "@ontomato/design-tokens";
-import { workbenchBrand } from "../../brand";
+import { ontomatoBrand, rgbTriplet, type BrandMode, type BrandSource } from "@ontomato/design-tokens";
 
 /**
- * The chart roles the edition's brand fills in one mode, all derived from its brand source (DESIGN.md "Charts and the
+ * The chart roles the product brand fills in one mode, all derived from its brand source (DESIGN.md "Charts and the
  * ontology graph"): series take `dataviz` in its fixed order, labels use the ink roles and the rest uses the neutral
  * roles. Charts are drawn in the platform's chart theme (`@ontomato/foundation-ui/chart`), which reads the same brand
- * from its stylesheet; these roles are what a reader of the brand expects a chart to be made of.
+ * from its stylesheet; these roles are what a chart is made of.
  */
 export interface ChartPalette {
   /** Categorical series colours, the brand's `dataviz` for this mode. */
@@ -40,7 +39,7 @@ export function currentMode(): BrandMode {
   return typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-/** The palette of the installed brand in the mode the workbench shows now. */
+/** The product brand palette in the mode the workbench shows now. */
 export function currentChartPalette(): ChartPalette {
-  return chartPalette(workbenchBrand(), currentMode());
+  return chartPalette(ontomatoBrand, currentMode());
 }

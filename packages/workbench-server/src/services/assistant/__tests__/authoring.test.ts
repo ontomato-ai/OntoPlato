@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
+import { overrideContentPaths } from "../../../content/layout";
 import { APP_BUILDER_SKILL } from "../../app-builder/definition";
-installContentLayout({ runtimeRoot: fs.mkdtempSync(path.join(os.tmpdir(), "authoring-runtime-")), prompts: [], skillsRoot: fs.mkdtempSync(path.join(os.tmpdir(), "authoring-public-")), knowledgeRoot: process.cwd(), runtimeResources: [] });
+overrideContentPaths({ runtimeRoot: fs.mkdtempSync(path.join(os.tmpdir(), "authoring-runtime-")), prompts: [], skillsRoot: fs.mkdtempSync(path.join(os.tmpdir(), "authoring-public-")), knowledgeRoot: process.cwd(), runtimeResources: [] });
 const { adoptAppBuilderDefinition, executeAuthoring } = await import("../authoring");
 
 const mocks = vi.hoisted(() => ({

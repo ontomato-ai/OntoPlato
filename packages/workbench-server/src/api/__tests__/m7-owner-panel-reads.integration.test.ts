@@ -20,9 +20,8 @@ import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import { installContentLayout } from "../../content/layout";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { HttpError } from "../../utils/errors";
@@ -57,14 +56,6 @@ vi.mock("../../config/environment", () => ({
 vi.mock("../../utils/request-identity", async original => ({
   ...await original<typeof import("../../utils/request-identity")>(),
   requireDomainId: (req: { domainId: string }) => req.domainId,
-}));
-vi.mock("../../identity/installed", async original => ({
-  ...await original<typeof import("../../identity/installed")>(),
-  assertPermission: async (_identity: { token?: string }, keys: readonly string[]) => {
-    if (!keys.every(key => state.permissions.has(key))) {
-      throw new HttpError(403, `Missing ${keys.join(", ")} permission`, "PERMISSION_DENIED");
-    }
-  },
 }));
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
@@ -232,30 +223,6 @@ const panel = productPanelInputSchema.parse({
 });
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: true,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      "zh-CN": {
-        ...enLocaleMeta,
-        messages: {
-          ...en,
-          "panels.feedback.all": "全部",
-          "api.feedback.sources.qa": "问答",
-          "api.feedback.sources.analysis_task": "分析任务",
-          "api.feedback.ratings.like": "点赞",
-          "api.feedback.ratings.dislike": "点踩",
-          "panels.skill.delete": "删除",
-          "panels.skill.readOnlyPublic": "内置技能随产品提供，不能删除",
-          "panels.skill.readOnlyProvider": "由 {provider} 提供，不能在这里删除",
-          "panels.confirmation.deleteSkillImpact": "此操作将删除所选技能，并清理 {count} 个智能体对它的引用。",
-          "panels.confirmation.overwriteSkillImpact": "将用上传的技能包覆盖已有技能 {skill}。",
-        } as typeof en,
-      },
-    },
-  });
 
   state.schema = `panel_m7_owners_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
@@ -266,7 +233,7 @@ beforeAll(async () => {
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-m7-content-"));
   skillsRoot = await mkdtemp(path.join(os.tmpdir(), "panel-m7-public-"));
   await writeBundledAppSdkFixture(contentRoot);
-  installContentLayout({ runtimeRoot: contentRoot, skillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
   await mkdir(path.join(skillsRoot, "builtin-skill"), { recursive: true });
   await writeFile(

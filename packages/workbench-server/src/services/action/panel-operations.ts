@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DATA_QUERY_GATEWAY, DELETE_ACTION, FUNCTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DATA_QUERY_GATEWAY, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
 import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
 import { panelFormDescriptionSchema, panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
@@ -22,6 +22,7 @@ import {
   valuesForTarget, type DataQueryOperationHost as Host,
 } from "../product-panels/data-query-operations";
 import { readRefusal } from "./object-actions";
+import { pollReExplainJob, reExplainInputSchema, reExplainResultSchema } from "../metric-function/panel-operations";
 
 /*
  * The action owner as panel server operations: the form save the coordinator dispatches for a person's or an agent's
@@ -254,6 +255,7 @@ const publishReviewSchema = z.object({
   name: z.string(),
   sandboxTrialLabel: z.string(),
   explanationMissingLabel: z.string().optional(),
+  writeScopeSummaryLabel: z.string().nullish(),
   publishBlockedReason: z.string().nullish(),
 });
 
@@ -271,11 +273,12 @@ const publishActionImpact: PanelImpactInspector = {
       const action = publishReviewSchema.parse(result.data);
       return {
         target: { objectType: target.objectType, primaryKey: target.primaryKey },
-        label: [action.name, action.sandboxTrialLabel, action.explanationMissingLabel].filter(Boolean).join(" · "),
+        label: [action.name, action.writeScopeSummaryLabel, action.sandboxTrialLabel, action.explanationMissingLabel]
+          .filter(Boolean).join(" · "),
       };
     }));
     return {
-      summary: tForLocale(host.locale, "panels.action.operations.setStatus"),
+      summary: tForLocale(host.locale, "panels.confirmation.publishActionImpact"),
       objects,
       total: objects.length,
     };
@@ -345,7 +348,7 @@ export const m6ServerOperations = [
     availability: refusalRead(ACTION, "deleteRefusal"),
     async execute(host: Host, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
       if (target.kind !== "object") throw new Error("Delete acts on a selected action");
-      return remove(host, "/action/delete", target, "ACTION_DELETE_FAILED");
+      return remove(host, "/action/delete", target, "ACTION_DELETE_FAILED", [ACTION, FUNCTION]);
     },
   },
   {
@@ -412,6 +415,40 @@ export const m6ServerOperations = [
       }
       if (!envelope.success) return ownerWriteFailure(envelope, "ACTION_TRIAL_FAILED", "The owner could not run the action trial");
       return { kind: "success", data: trialReceiptSchema.parse(envelope.data), affected: affected(ACTION, target.primaryKey, [ACTION]) };
+    },
+  },
+  {
+    handlerRef: RE_EXPLAIN_ACTION,
+    labelKey: "panels.action.operations.reExplain",
+    kind: "action",
+    binding: { kind: "PlatformOperation", id: RE_EXPLAIN_ACTION },
+    effect: "write",
+    batch: false,
+    targetType: ACTION,
+    targetSchema: actionObjectTarget,
+    inputSchema: reExplainInputSchema,
+    resultSchema: reExplainResultSchema,
+    targetInput: "action",
+    targetLabel: (host: Host, target: PanelRecordTarget) => targetLabel(host, target, "/action/queryById", "ACTION_UNAVAILABLE"),
+    async execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown> = {}): Promise<SinglePanelOperationOutcome> {
+      if (target.kind !== "object") throw new Error("Re-explain acts on a selected action");
+      const { missingOnly } = reExplainInputSchema.parse(input);
+      const envelope = await ownerPost(
+        host,
+        "/action/re-explain",
+        { ids: [target.primaryKey], missingOnly: missingOnly ?? false },
+        ownerEnvelopeSchema,
+      );
+      if (!envelope.success) return ownerWriteFailure(envelope, "ACTION_RE_EXPLAIN_FAILED", "The owner could not re-explain the action");
+      return pollReExplainJob(host, reExplainResultSchema.parse(envelope.data), {
+        timeoutCode: "ACTION_REEXPLAIN_TIMEOUT",
+        timeoutMessage: "Action re-explanation timed out",
+        failedCode: "ACTION_REEXPLAIN_FAILED",
+        failedMessage: "The owner failed to re-explain the action",
+        interruptedCode: "ACTION_REEXPLAIN_INTERRUPTED",
+        interruptedMessage: "Action re-explanation was interrupted before completion",
+        affected: affected(ACTION, target.primaryKey, [ACTION, FUNCTION]),
+      });
     },
   },
   {

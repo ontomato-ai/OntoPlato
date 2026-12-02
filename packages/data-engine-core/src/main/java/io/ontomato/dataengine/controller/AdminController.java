@@ -38,7 +38,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OntologyModelService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.config.ControllerConst;
@@ -69,7 +69,7 @@ public class AdminController {
 	private KnowledgeService knowledgeService;
 
 	@Autowired
-	private IdentityService identityService;
+	private SaTokenIdentityService identityService;
 
 	@Autowired
 	private LangService langService;

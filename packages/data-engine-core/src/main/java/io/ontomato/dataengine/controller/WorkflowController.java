@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -33,12 +34,12 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.AssignmentAuthority;
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.LangService;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
@@ -97,47 +98,51 @@ public class WorkflowController {
     private WorkflowDao workflowDao;
 
     @Autowired
-    private CapabilityGrantQuery grants;
+    private MemberCapabilityGrantQuery grants;
 
     @Autowired
-    private PlatformAccessQuery platformAccess;
+    private MemberPlatformAccessQuery platformAccess;
 
     @Autowired
-    private SubjectDirectory subjects;
+    private MemberSubjectDirectory subjects;
 
     @Autowired
-    private AssignmentAuthority assignmentAuthority;
+    private MemberAssignmentAuthority assignmentAuthority;
 
     /**
-     * May one subject assign work to another?
+     * May the signed-in caller assign work to another member?
      *
-     * <p>Asked by the execution plane before it pins a step, so the answer comes from the same organization model the
-     * platform enforces everywhere else, instead of the caller re-deriving it.</p>
+     * <p>The assigner is always the authenticated caller, never an arbitrary subject from the
+     * request body, so the answer comes from the platform's organization model without allowing
+     * one member to probe another member's scope.</p>
      */
     @PostMapping("/workflow/can-assign")
     @ResponseBody
     public JSONObject canAssign(@RequestBody JSONObject param) {
         JSONObject ret = new JSONObject();
         try {
-            User user = SystemUtils.getCurUser();
+            User user = requireDomainUser();
             String domainId = user.getDomainId();
-            // The caller may name a subject by id or by login code: the execution plane knows login codes, the platform
-            // stores ids. Resolving here keeps one vocabulary per side instead of making every caller learn the other.
-            String from = subjectId(domainId, param.getString("from"));
-            String to = subjectId(domainId, param.getString("to"));
+            String claimedFrom = param == null ? null : param.getString("from");
+            if (claimedFrom != null && !claimedFrom.isBlank()
+                    && !claimedFrom.equals(user.getId())
+                    && (user.getLoginCode() == null || !claimedFrom.equalsIgnoreCase(user.getLoginCode()))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The assigner must match the current user");
+            }
+            String to = subjectId(domainId, param == null ? null : param.getString("to"));
             JSONObject data = new JSONObject();
-            if (from == null || to == null) {
+            if (to == null) {
                 data.put("allowed", false);
-                data.put("reason", from == null
-                        ? "the assigner is not a subject of this domain"
-                        : "the assignee is not a subject of this domain");
+                data.put("reason", "the assignee is not a subject of this domain");
             } else {
-                var decision = assignmentAuthority.canAssign(domainId, from, to);
+                var decision = assignmentAuthority.canAssign(domainId, user.getId(), to);
                 data.put("allowed", decision.allowed());
                 data.put("reason", decision.reason());
             }
             ret.put("data", data);
             ret.put("success", true);
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             log.error(e.getMessage(), e);
             ret.put("success", false);
@@ -146,10 +151,118 @@ public class WorkflowController {
         return ret;
     }
 
+    /**
+     * May the signed-in caller override an existing step pin?
+     *
+     * <p>Evaluates live management-role membership for the current caller only; accepts no subject
+     * parameter from the request.</p>
+     */
+    @PostMapping("/workflow/can-reassign")
+    @ResponseBody
+    public JSONObject canReassign() {
+        JSONObject ret = new JSONObject();
+        try {
+            User user = requireDomainUser();
+            var subject = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
+                    user.getDomainId(), user.getId(), AuthorizationService.CredentialLimit.UNRESTRICTED));
+            boolean allowed = subject.roles().administrator();
+            ret.put("success", true);
+            ret.put("data", JSONObject.of(
+                    "allowed", allowed,
+                    "reason", allowed ? null : "The assigner does not hold a management role"));
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error(e.getMessage(), e);
+            ret.put("success", false);
+            ret.put("message", e.getMessage());
+        }
+        return ret;
+    }
+
+    /**
+     * Eligible candidates for one step of an active workflow revision visible in the caller's domain.
+     *
+     * <p>Accepts only workflow coordinates ({@code workflowId}, {@code version}, {@code stepNo}) and
+     * never arbitrary role codes, reading the step role from the platform's own frozen active
+     * definition so member-directory permissions cannot be bypassed.</p>
+     */
+    @PostMapping("/workflow/candidates")
+    @ResponseBody
+    public JSONObject candidates(@RequestBody JSONObject param) {
+        JSONObject ret = new JSONObject();
+        try {
+            User user = requireDomainUser();
+            String domainId = user.getDomainId();
+            String workflowId = param == null ? null : param.getString("workflowId");
+            Integer version = param == null ? null : param.getInteger("version");
+            Integer stepNo = param == null ? null : param.getInteger("stepNo");
+            if (workflowId == null || workflowId.isBlank()
+                    || version == null || version < 1
+                    || stepNo == null || stepNo < 1) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "workflowId, version, and stepNo are required");
+            }
+            Workflow active = workflowService.queryActiveById(workflowId.trim(), domainId);
+            if (active == null || !Objects.equals(active.getVersion(), version)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Active workflow revision not found");
+            }
+            WorkflowStep step = workflowSteps(active).stream()
+                    .filter(candidate -> Objects.equals(candidate.getStepNo(), stepNo))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow step not found"));
+
+            String roleCode = step.getRoleCode();
+            List<MemberSubjectDirectory.Subject> domainSubjects = subjects.subjectsInDomain(domainId);
+            boolean degraded = domainSubjects.isEmpty();
+            JSONArray candidates = new JSONArray();
+            if (!degraded && roleCode != null && !roleCode.isBlank()) {
+                Set<String> matchingRoleIds = platformAccess.rolesInDomain(domainId).stream()
+                        .filter(role -> role.roleCode() != null
+                                && role.roleCode().trim().equalsIgnoreCase(roleCode.trim()))
+                        .map(MemberPlatformAccessQuery.RoleAccess::roleId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                for (MemberSubjectDirectory.Subject subject : domainSubjects) {
+                    if (subject.roleIds().stream().anyMatch(matchingRoleIds::contains)) {
+                        candidates.add(JSONObject.of(
+                                "id", subject.id(),
+                                "loginCode", subject.loginCode(),
+                                "displayName", subject.displayName()));
+                    }
+                }
+            }
+            ret.put("success", true);
+            ret.put("data", JSONObject.of(
+                    "workflowId", active.getId(),
+                    "version", active.getVersion(),
+                    "stepNo", step.getStepNo(),
+                    "roleCode", roleCode,
+                    "degraded", degraded,
+                    "candidates", candidates));
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error(e.getMessage(), e);
+            ret.put("success", false);
+            ret.put("message", e.getMessage());
+        }
+        return ret;
+    }
+
+    private User requireDomainUser() {
+        User user = SystemUtils.getCurUser();
+        if (user == null || user.getId() == null || user.getId().isBlank()
+                || user.getDomainId() == null || user.getDomainId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A current domain credential is required");
+        }
+        return user;
+    }
+
     /** A subject id from either its id or its login code; null when this domain publishes no such subject. */
     private String subjectId(String domainId, String name) {
         if (name == null || name.isBlank()) return null;
-        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
             if (name.equals(subject.id()) || name.equalsIgnoreCase(subject.loginCode())) return subject.id();
         }
         return null;
@@ -257,7 +370,7 @@ public class WorkflowController {
 
     private JSONArray subjectRows(String domain, boolean includeRoles) {
         JSONArray data = new JSONArray();
-        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
             var item = JSONObject.of("id", subject.id(), "loginCode", subject.loginCode(), "displayName", subject.displayName());
             if (includeRoles) item.put("roleIds", JSONArray.of(subject.roleIds().toArray()));
             data.add(item);
@@ -338,7 +451,7 @@ public class WorkflowController {
         try {
             User user = SystemUtils.getCurUser();
             JSONArray data = new JSONArray();
-            for (PlatformAccessQuery.RoleAccess role : platformAccess.rolesInDomain(user.getDomainId())) {
+            for (MemberPlatformAccessQuery.RoleAccess role : platformAccess.rolesInDomain(user.getDomainId())) {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
@@ -638,7 +751,7 @@ public class WorkflowController {
         });
     }
 
-    private JSONArray panelGrantRows(SubjectContext subject, Predicate<CapabilityGrantQuery.Grant> includes, String tone) {
+    private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
         var catalogue = actionNames(subject);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
@@ -672,7 +785,7 @@ public class WorkflowController {
         return workflowSteps(workflow).stream().filter(step -> Boolean.TRUE.equals(step.getCaseScoped())).toList();
     }
 
-    static String panelGrantRole(CapabilityGrantQuery.Grant grant) {
+    static String panelGrantRole(MemberCapabilityGrantQuery.Grant grant) {
         return orElse(grant.roleCode(), orElse(grant.roleId(), "-"));
     }
 
@@ -715,7 +828,7 @@ public class WorkflowController {
 
     private JSONArray grantRows(String domain) {
         JSONArray data = new JSONArray();
-        for (CapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
+        for (MemberCapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
             JSONObject item = new JSONObject();
             item.put("roleId", grant.roleId());
             item.put("roleCode", grant.roleCode());

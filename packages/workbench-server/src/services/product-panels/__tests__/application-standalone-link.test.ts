@@ -1,15 +1,6 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applicationStandaloneLink, toApplicationPanelRecord } from "../application-catalogue";
-
-beforeAll(() => configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-}));
 
 const java = vi.hoisted(() => ({ form: vi.fn(), saveIdentity: vi.fn(), saveEntries: vi.fn() }));
 vi.mock("../application-catalogue", async importOriginal => ({

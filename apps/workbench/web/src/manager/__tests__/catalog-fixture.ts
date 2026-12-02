@@ -4,7 +4,7 @@ import { allowsStandalone } from "@ontomato/contracts/platform-identity";
 import {
   APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema, applicationOpenResponseSchema, isApplicationPanelUse,
 } from "@ontomato/contracts/product-panels";
-import { enterpriseApplicationCatalog } from "./application-catalog";
+import { productApplicationCatalog } from "./application-catalog";
 import ontologyFrameSource from "../../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.json";
 import ontologyFrameHtml from "../../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.html?raw";
 import ontologyFrameModule from "../../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.mjs?raw";
@@ -20,27 +20,27 @@ import publishedMcpPanelModule from "../../../../../../packages/platform-admin/r
 import externalMcpPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.json";
 import externalMcpPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.html?raw";
 import externalMcpPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.mjs?raw";
-import membersPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-members/panel.json";
-import membersPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-members/panel.html?raw";
-import membersPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-members/panel.mjs?raw";
-import memberDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.json";
-import memberDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.html?raw";
-import memberDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
-import orgPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-organization/panel.json";
-import orgPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-organization/panel.html?raw";
-import orgPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-organization/panel.mjs?raw";
-import rolesPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.json";
-import rolesPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.html?raw";
-import rolesPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.mjs?raw";
-import roleDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.json";
-import roleDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.html?raw";
-import roleDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
-import policiesPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.json";
-import policiesPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.html?raw";
-import policiesPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policies/panel.mjs?raw";
-import policyDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.json";
-import policyDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.html?raw";
-import policyDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail/panel.mjs?raw";
+import membersPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-members/panel.json";
+import membersPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-members/panel.html?raw";
+import membersPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-members/panel.mjs?raw";
+import memberDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.json";
+import memberDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.html?raw";
+import memberDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
+import orgPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.json";
+import orgPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.html?raw";
+import orgPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.mjs?raw";
+import rolesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.json";
+import rolesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.html?raw";
+import rolesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.mjs?raw";
+import roleDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.json";
+import roleDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.html?raw";
+import roleDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
+import policiesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.json";
+import policiesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.html?raw";
+import policiesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policies/panel.mjs?raw";
+import policyDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.json";
+import policyDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.html?raw";
+import policyDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-policy-detail/panel.mjs?raw";
 import dataBrowserPanelSource from "../../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.json";
 import dataBrowserPanelHtml from "../../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.html?raw";
 import dataBrowserPanelModule from "../../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.mjs?raw";
@@ -52,8 +52,8 @@ import schedulesPanelHtml from "../../../../../../packages/platform-schedules/re
 import schedulesPanelModule from "../../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.mjs?raw";
 
 /** Native applications use the same declarations as the product assembly. */
-export function enterpriseCatalogFixture(codes: string[]) {
-  return enterpriseApplicationCatalog(codes);
+export function productCatalogFixture(codes: string[]) {
+  return productApplicationCatalog(codes);
 }
 
 const STAMP = "2026-11-23T00:00:00.000Z";
@@ -151,8 +151,8 @@ const FRAME_PANELS = new Map([
   ["builtin-product-scheduled-tasks", buildFrameRecord("builtin-product-scheduled-tasks", "定时任务", schedulesPanelSource as never, schedulesPanelHtml, schedulesPanelModule)],
 ]);
 
-/** 为企业测试提供内置外框面板与入口解析的最小替身响应；不匹配时返回 null 交回原 stub。 */
-export function matchEnterprisePanelApi(url: URL, method: string, codes: string[], body?: { reads: ProductPanelReadRequest[] }): Response | null {
+/** Minimal built-in frame-panel and entry-resolution responses for product tests; return null to fall back to the original stub. */
+export function matchProductPanelApi(url: URL, method: string, codes: string[], body?: { reads: ProductPanelReadRequest[] }): Response | null {
   const apiPath = url.pathname.replace(/^(?:\/wenshu)?\/api(?=\/)/, "");
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -178,7 +178,7 @@ export function matchEnterprisePanelApi(url: URL, method: string, codes: string[
   }
   if (method === "GET" && apiPath === APPLICATION_OPEN_PATH) {
     const query = applicationEntryResolutionQuerySchema.parse(Object.fromEntries(url.searchParams));
-    for (const app of enterpriseCatalogFixture(codes)) {
+    for (const app of productCatalogFixture(codes)) {
       const uses = app.panelUses ?? [];
       const matched = uses.find(use =>
         "path" in query ? panelUsePath(use.path) === query.path : app.id === query.applicationId && use.id === query.useId
@@ -204,7 +204,7 @@ export function matchEnterprisePanelApi(url: URL, method: string, codes: string[
     return json({ error: { code: "PANEL_ENTRY_UNAVAILABLE", message: "Entry not found" } }, 404);
   }
   if (method === "GET" && apiPath === "/data-query/platform/applications") {
-    const apps = enterpriseCatalogFixture(codes);
+    const apps = productCatalogFixture(codes);
     if (url.searchParams.get("purpose") === "navigation") {
       return json({ success: true, data: apps.map(({ panelUses: _omitted, ...summary }) => summary) });
     }
@@ -213,7 +213,7 @@ export function matchEnterprisePanelApi(url: URL, method: string, codes: string[
   const appUsesMatch = apiPath.match(/^\/data-query\/platform\/applications\/([^/]+)\/panel-uses$/);
   if (appUsesMatch) {
     const appId = decodeURIComponent(appUsesMatch[1]!);
-    const app = enterpriseCatalogFixture(codes).find((entry) => entry.id === appId);
+    const app = productCatalogFixture(codes).find((entry) => entry.id === appId);
     if (app) {
       return json({
         success: true,
@@ -224,7 +224,7 @@ export function matchEnterprisePanelApi(url: URL, method: string, codes: string[
   const appMatch = apiPath.match(/^\/data-query\/platform\/applications\/([^/]+)$/);
   if (method === "GET" && appMatch && appMatch[1] !== "resolve-entry" && !url.searchParams.has("purpose")) {
     const appId = decodeURIComponent(appMatch[1]!);
-    const app = enterpriseCatalogFixture(codes).find((entry) => entry.id === appId);
+    const app = productCatalogFixture(codes).find((entry) => entry.id === appId);
     return app ? json({ success: true, data: app })
       : json({ success: false, error: { message: "Application not found" } }, 404);
   }

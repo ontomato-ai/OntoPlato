@@ -5,7 +5,15 @@ import path from "node:path";
 import type { RuntimeAgentDefinition, RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
 import { isDirectUserRun } from "@ontomato/contracts/agent-visibility";
-import { NativeSessionMissing, type HarnessOpenRequest, type HarnessPlugin, type HarnessSession } from "./adapters/contract";
+import {
+  NativeSessionMissing,
+  NativeSessionRebuildRequired,
+  toolSurfaceSignature,
+  type HarnessOpenRequest,
+  type HarnessPlugin,
+  type HarnessSession,
+  type NativeSessionRebuildReason,
+} from "./adapters/contract";
 import { HarnessRegistry } from "./adapters/registry";
 import { RuntimeError } from "./errors";
 import { runtimeLogger } from "./logging";
@@ -47,6 +55,7 @@ interface LiveSession {
   sandbox: OpenSessionSandbox;
   lease: ModelLease;
   launchModel: Pick<ResolvedChatModel, "name" | "contextWindow" | "maxOutputTokens">;
+  toolSurface: string;
   leaseEntry: LitellmEntry;
   exited(): boolean;
   credential: Buffer;
@@ -105,9 +114,15 @@ export class SessionEngines {
     const existing = this.live.get(sessionKey);
     const config = request.config;
     const launchModel = { name: config.name, contextWindow: config.contextWindow, maxOutputTokens: config.maxOutputTokens };
+    const toolSurface = toolSurfaceSignature(request.tools, request.engineTools);
     const leaseEntry = litellmEntry(config);
     const models = { [config.name]: leaseEntry };
-    if (existing && !this.needsOpen(scope, id) && canonical(existing.launchModel) === canonical(launchModel)) {
+    if (
+      existing
+      && !this.needsOpen(scope, id)
+      && canonical(existing.launchModel) === canonical(launchModel)
+      && existing.toolSurface === toolSurface
+    ) {
       if (canonical(existing.leaseEntry) !== canonical(leaseEntry)) {
         await this.gateway.replace(existing.lease, models);
         existing.leaseEntry = leaseEntry;
@@ -192,24 +207,33 @@ export class SessionEngines {
       };
 
       let opened;
-      let rebuilt = false;
+      let rebuildReason: "missing" | NativeSessionRebuildReason | null = null;
       try {
         opened = await openNative(engineRef);
       } catch (error) {
-        if (!(error instanceof NativeSessionMissing) || engineRef === null) throw error;
+        if (engineRef === null) throw error;
+        if (error instanceof NativeSessionMissing) {
+          rebuildReason = "missing";
+        } else if (error instanceof NativeSessionRebuildRequired) {
+          rebuildReason = error.reason;
+        } else {
+          throw error;
+        }
         await sandbox!.stop();
         sandbox = undefined;
         opened = await openNative(null);
-        rebuilt = true;
       }
       handle = opened.handle;
-      if (engineRef === null || rebuilt) {
+      if (engineRef === null || rebuildReason !== null) {
         // A turn can use the new session only after its native reference is committed.
         await this.store.saveEngineRef(scope, id, handle.engineRef);
-        if (rebuilt)
+        if (rebuildReason === "missing") {
           runtimeLogger.warn(`NATIVE_SESSION_REBUILT ${request.plugin.id} ${engineRef} -> ${handle.engineRef}`);
+        } else if (rebuildReason !== null) {
+          runtimeLogger.info(`NATIVE_SESSION_REBUILT reason=${rebuildReason} ${request.plugin.id} ${engineRef} -> ${handle.engineRef}`);
+        }
       }
-      const entry = { scope, id, lease, launchModel, leaseEntry, credential, ...opened };
+      const entry = { scope, id, lease, launchModel, toolSurface, leaseEntry, credential, ...opened };
       this.live.set(sessionKey, entry);
       return entry;
     } catch (error) {
@@ -282,6 +306,14 @@ export class SessionEngines {
   async remove(scope: Scope, id: string) {
     await this.store.deleteSession(scope, id, () => this.release(scope, id));
     await removeWorkerFiles(sessionSandboxDirectory(this.root, scope, id));
+  }
+
+  async releaseDomain(domainId: string) {
+    const entries = [...this.live.values()].filter((entry) => entry.scope.domainId === domainId);
+    const outcomes = await Promise.allSettled(entries.map(({ scope, id }) => this.release(scope, id)));
+    for (const result of outcomes) {
+      if (result.status === "rejected") this.onCloseError(result.reason);
+    }
   }
 
   async close() {

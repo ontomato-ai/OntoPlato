@@ -10,9 +10,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const listCurrentProductsMock = vi.hoisted(() => vi.fn());
 const listProjectionFilterFacetsMock = vi.hoisted(() => vi.fn());
@@ -75,15 +73,6 @@ vi.mock("../../../utils/backend-client", async original => ({
 
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../catalog-reads";
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-  },
-});
 
 const { productCatalogServerOperations } = await import("../catalog-operations");
 

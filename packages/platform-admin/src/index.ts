@@ -1,4 +1,13 @@
-export { installPlatformPages, type PlatformAdminOptions } from "./app";
+export {
+  createPlatformSession,
+  handleAuthFailure,
+  installPlatformAdmin,
+  platformStandaloneRoutes,
+  type PlatformAdminOptions,
+  type PlatformOntologyArea,
+  type PlatformSession,
+} from "./start";
+export { platformLocales } from "./messages";
 export {
   availableGroups,
   availablePages,
@@ -30,18 +39,4 @@ export {
   type PlatformPreferences,
   type PlatformTheme,
 } from "./context";
-export {
-  formerParentRoutes,
-  ossPlatformPages,
-  pageRoutes,
-  platformGroups,
-  platformPageComponents,
-  platformPages,
-  sharedPageRoutes,
-  systemMonitorPanel,
-} from "./pages";
-export type {
-  BusinessConfigAdapterDisplay,
-  BusinessConfigLanguageOption,
-  BusinessConfigProps,
-} from "./config/business-config";
+export { loadAndApplySiteTabAppearance, type SiteTabAppearance } from "./site-appearance";

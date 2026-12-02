@@ -1,8 +1,6 @@
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const java = vi.hoisted(() => ({ form: vi.fn(), saveEntries: vi.fn() }));
 const agents = vi.hoisted(() => ({ list: vi.fn() }));
@@ -43,10 +41,6 @@ async function readForm(payload: unknown) {
   const plan = await registration.plan(context);
   return panelFormDescriptionSchema.parse(await plan.present([{ status: "ready", payload }], context));
 }
-
-beforeAll(() => configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-}));
 
 beforeEach(() => {
   vi.resetAllMocks();

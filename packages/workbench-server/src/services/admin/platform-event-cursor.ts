@@ -1,6 +1,6 @@
 import { getPostgresPool, qualifiedTable } from "../../infrastructure/postgres";
 
-const consumerKey = "account-deletion/workbench";
+const consumerKey = "platform-events/workbench";
 export const platformEventCursor = {
   async readCursor(): Promise<string> {
     const result = await getPostgresPool().query(

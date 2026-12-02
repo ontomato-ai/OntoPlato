@@ -30,18 +30,12 @@ function setup() {
       initial: [
         {
           domainId: "domain-a",
-          loginCode: "service-a",
-          password: "a",
-          executorFallback: "deny",
           singleSubject: null,
           readerRole: null,
           readerPassword: null,
         },
         {
           domainId: "domain-b",
-          loginCode: "service-b",
-          password: "b",
-          executorFallback: "deny",
           singleSubject: null,
           readerRole: null,
           readerPassword: null,
@@ -95,9 +89,6 @@ describe("PraxisDomains", () => {
       initial: [
         {
           domainId: "domain-a",
-          loginCode: "service-a",
-          password: "a",
-          executorFallback: "deny",
           singleSubject: null,
           readerRole: null,
           readerPassword: null,
@@ -109,7 +100,7 @@ describe("PraxisDomains", () => {
     ).rejects.toBeInstanceOf(DomainNotConfiguredError);
   });
 
-  it("keeps the legacy 5.0 domain while registered domains load from the table", async () => {
+  it("keeps the single-domain env fallback while registered domains load from the table", async () => {
     const config = loadConfig({ DATABASE_URL: "postgresql://unused" });
     const store = {
       listActive: async () => [
@@ -122,9 +113,6 @@ describe("PraxisDomains", () => {
           lastError: null,
           config: {
             domainId: "table-domain",
-            loginCode: "table-admin",
-            password: "table-password",
-            executorFallback: "deny",
             singleSubject: null,
             readerRole: "reader_table",
             readerPassword: "reader-password",
@@ -141,9 +129,6 @@ describe("PraxisDomains", () => {
 
     await domains.initialize({
       domainId: "legacy-domain",
-      loginCode: "legacy-admin",
-      password: "legacy-password",
-      executorFallback: "deny",
       singleSubject: null,
       readerRole: null,
       readerPassword: null,

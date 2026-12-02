@@ -27,15 +27,8 @@ vi.mock("@ontomato/workbench-server/services/assistant/store", async importOrigi
   };
 });
 
-import { installWorkbenchIdentity } from "@ontomato/workbench-server";
 import { HttpError } from "@ontomato/workbench-server/utils/errors";
-import { installWorkbenchProduct } from "@ontomato/workbench-server/product/installed";
 import opsAgentMcpRouter from "@ontomato/workbench-server/api/routes/ops-agent-mcp";
-import { enterpriseIdentity } from "@enterprise/workbench-server/identity";
-import { enterpriseProduct } from "../product";
-
-installWorkbenchIdentity(enterpriseIdentity);
-installWorkbenchProduct(enterpriseProduct);
 
 const originalFetch = globalThis.fetch;
 const diagnosisAgent = { id: "diagnosis-domain-a", domain_id: "domain-a", owner_id: null };
@@ -123,7 +116,7 @@ async function startClient(
       },
     }
   );
-  const connectedClient = new Client({ name: "ops-mcp-enterprise-test", version: "1.0.0" });
+  const connectedClient = new Client({ name: "ops-mcp-access-test", version: "1.0.0" });
   await connectedClient.connect(transport);
   return connectedClient;
 }
@@ -134,7 +127,7 @@ function readToolPayload(result: unknown): any {
   return typeof text?.text === "string" ? JSON.parse(text.text) : result;
 }
 
-describe("ops agent MCP enterprise access", () => {
+describe("ops agent MCP access control", () => {
   it("asks for a credential when neither x-api-key nor tk is sent", async () => {
     client = await startClient("", {});
     const result = readToolPayload(

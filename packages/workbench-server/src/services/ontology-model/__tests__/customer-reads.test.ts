@@ -1,13 +1,8 @@
 import { expect, it } from "vitest";
 import { panelFormDescriptionSchema, panelRelationNeighborsSchema } from "@ontomato/contracts/panel-projection";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { customerClassPageRequest, customerRecordFact, prepareCustomerNeighborsRead, presentCustomerCreateForm, presentCustomerEditForm } from "../customer-reads";
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const personAttributes = [
   { className: "person", name: "id", showName: "ID", type: "varchar", attrDesc: "", enable: true, businessKey: false, primaryKey: true },

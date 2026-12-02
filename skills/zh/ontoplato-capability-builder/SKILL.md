@@ -11,9 +11,9 @@ compatibility: Node.js 24+
 ## 运行模式与连接方式
 
 - **平台生成会话（沙箱开发模式）**：本技能随包脚本 `node <this-skill>/scripts/generation.mjs <command>`（`<this-skill>` 指本 `SKILL.md` 所在目录）依赖平台生成会话注入的 `ONTOMATO_GENERATION_URL` 与回调凭据 `ONTOMATO_EXECUTION_CALLBACK`，仅在活跃的平台生成会话内可用。
-- **平台外或常规管理场景**：Action 与 MetricView 的保存、沙箱试跑、刷新解释、发布与退休走平台公开接口，使用 `ontoplato-app-builder`（`action` / `metric-view` 命令）或 `ontoplato-workflow-admin`（`action-save` / `action-trial` / `action-reexplain` / `action-publish` / `action-retire` 命令）调用，并严格遵守本文「Action 三步发布闭环」规范。
+- **平台外或常规管理场景（含无生成会话的普通页面助手）**：若当前环境未注入 `ONTOMATO_GENERATION_URL`（非系统级生成会话），不要强行调用 `generation.mjs`；请按本技能规范在页面表单直接操作，或通过 `ontoplato-app-builder`（`action` / `metric-view` 命令）与 `ontoplato-workflow-admin`（`action-save` / `action-trial` / `action-reexplain` / `action-publish` / `action-retire` 命令）调用平台公开接口完成保存、沙箱试跑、刷新解释、发布与退休。
 - **查询本体与 DSL**：探索已授权的本体 Schema、关系、枚举值或执行只读 DSL，使用 `ontoplato-query` 并遵循其 DSL 规范。
-- **随包契约**：编写任何函数包前，必须阅读随包参考文档[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)。Java 服务端路径不是工作区路径。
+- **随包契约**：编写任何函数包前，必须阅读随包参考文档[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)（两份文件由 `@ontomato/contracts` 单源镜像，保持英文原文契约以避免技术语义漂移）。Java 服务端路径不是工作区路径。
 
 ## 沙箱生成命令一览
 
@@ -65,18 +65,20 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 1. **保存草稿（`POST /action/save`）**：
    - 将动作保存为 `PENDING_REVIEW` 草稿；**新建严禁自编 `id`（以及 `function.id`）**，必须省略 `id` 由服务端生成并返回，仅修改已有草稿时才传 `id`。
    - **严禁通过 `/action/save` 直接把 `status` 设为 `PUBLISHED`**。
-   - `/action/save` 立即返回草稿，函数侧（`Function`）的代码解释在后台异步生成并实时投影到动作。
+   - **不再手填「返回类」（`returnDef.classNames`）**：动作的写入范围唯一来源于代码解读产出的结构化写操作对象类（参数 `classNames` 也不再算入写入范围），并经域 `classDef` 校验（出现域内不存在的类会直接判解读不合格）。
+   - `/action/save` 立即返回草稿，函数侧（`Function`）的代码解释在后台异步生成并实时投影到动作；同域内相同 `codeHash` 的已就绪解读会自动复用，不重复调用模型。
 2. **沙箱试跑（`POST /action/trial`——唯一对外试跑入口）**：
-   - 面向已保存的动作（支持 `PENDING_REVIEW`）调用 `POST /action/trial`，载荷为 `{ "id": "<actionId>", "sample": { "objDatas": [...], "relDatas": [], "vectorDatas": [] }, "parameters": { ... } }`。
-   - 服务端一次完成：开业务库短表沙箱 → 载入样例 → 校验 `submissionCriteria` 并执行 → 按规范摘要落盘试跑回执 → 销毁沙箱（**绝不落入生产库**）。
-   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡涉及目标类或数据读写的动作，必须在 `sample.objDatas` 提供对应技术类名的样例行。
-   - 试跑未通过（`passed=false`）视为失败；常见拒码：`ACTION_NOT_FOUND`、`ACTION_TRIAL_INVALID`、`ACTION_TRIAL_FORBIDDEN`、`ACTION_TRIAL_SANDBOX_UNAVAILABLE`。
-   - **规范摘要与重跑口径**：试跑回执按 `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}])` 绑定（`codeHash` 为规范化排序后 `function.files` 的统一 SHA-256 哈希）。**修改包内任一文件、目标类/主键参数或参数声明结构，都会使旧试跑失效**，必须重新调用 `POST /action/trial`；仅更换试跑实参值不失效。
+   - 必须在**代码解读就绪后**对已保存的动作（支持 `PENDING_REVIEW`）调用 `POST /action/trial`，载荷为 `{ "id": "<actionId>", "sample": { "objDatas": [...], "relDatas": [], "vectorDatas": [] }, "parameters": { ... } }`（解读尚未就绪时拒 `ACTION_EXPLANATION_REQUIRED` 或 `ACTION_EXPLANATION_FAILED`）。
+   - 服务端一次完成：开业务库短表沙箱 → 载入样例 → 校验 `submissionCriteria` 并执行（**读操作跟执行人自身权限走且不超出样例，写操作严格按当前解读列出的写入类卡控，与线上授权完全一致**）→ 按规范摘要落盘试跑回执 → 销毁沙箱（**绝不落入生产库**）。
+   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡声明了 `target`、或涉及数据读写的写动作，须在 `sample.objDatas` 提供对应技术类名的样例行，并在 `parameters` 中提供匹配的实参（无 `target` 的写动作空样例试跑可能失败，建议明确声明 `target` 并附对应样例行）。
+   - 试跑未通过（`passed=false`）视为失败；若代码尝试写入解读未列出的对象类，试跑与线上均会直接拦截并报错「解读没有列出这次写入：<类名>」——不提供手工改写入范围的入口，须点击「重新解读」（`POST /action/re-explain`）刷新解读，若反复解读仍漏报动态类名则需在代码中把写入类写明。常见拒码：`ACTION_NOT_FOUND`、`ACTION_EXPLANATION_REQUIRED`、`ACTION_EXPLANATION_FAILED`、`ACTION_TRIAL_INVALID`、`ACTION_TRIAL_FORBIDDEN`、`ACTION_TRIAL_SANDBOX_UNAVAILABLE`。
+   - **规范摘要与重跑口径**：试跑回执按 `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}], writeClasses)` 绑定（`codeHash` 为规范化排序后 `function.files` 的统一 SHA-256 哈希，`writeClasses` 为解读提取的写入类集合）。**修改包内任一文件、目标类/主键参数、参数声明结构或重解后写入类清单发生变化，都会使旧试跑失效**，必须重新调用 `POST /action/trial`；仅更换试跑实参值不失效。平台生成会话内的 `generation.mjs test` 仅是解读前的编写期自测，不替代 `POST /action/trial`。
 3. **发布与退休（`POST /action/setStatus`）**：
    - 发布（`status: "PUBLISHED"`）依次校验两道强制闸门：
-     1. **解释就绪闸门**：函数解读已生成且哈希与当前文件包一致（未就绪拒 `ACTION_EXPLANATION_REQUIRED` / `FUNCTION_EXPLANATION_REQUIRED`，可稍等或显式调用 `POST /action/reExplain` 传入 `{"ids":["<actionId>"],"missingOnly":true}`，或调用 `POST /function/reExplain` 补齐）；
-     2. **试跑通过闸门**：当前规范摘要最近一次试跑为通过（从未试跑或改定义后未重跑拒 `ACTION_TRIAL_REQUIRED`；最近一次试跑失败拒 `ACTION_TRIAL_FAILED`）。
-   - 查询动作详情会返回 `trialStatus`（`passed` | `failed` | `notRun`）、`trialStatusLabel`、`lastTrialAt`、`lastTrialError`、`publishBlockedCode`、`publishBlockedReason`，用于定位阻塞原因。
+     1. **解释就绪闸门**：函数解读已生成、通过域 Schema 写范围校验且哈希与当前文件包一致（未就绪拒 `ACTION_EXPLANATION_REQUIRED` / `ACTION_EXPLANATION_FAILED`，可稍等或显式调用 `POST /action/re-explain` 传入 `{"ids":["<actionId>"],"missingOnly":true}`，或调用 `POST /function/reExplain` 补齐）；
+     2. **试跑通过闸门**：当前规范摘要最近一次试跑为通过（从未试跑或改定义/改写入清单后未重跑拒 `ACTION_TRIAL_REQUIRED`；最近一次试跑失败拒 `ACTION_TRIAL_FAILED`）。
+   - **发布确认并冻结写入范围**：发布确认页与动作详情页均明示「此动作只会写入：……」。发布成功后，写入范围清单与代码一并冻结，线上只按冻结清单执行；已发布动作后续若再次重新解读且新解读清单与冻结值不同，页面仅提示差异、**绝不改动已冻结的运行期写入范围**（如需采用新范围，须新建动作并重新试跑后发布）。
+   - 查询动作详情会返回 `effectiveWriteClasses`、`frozenWriteClasses`、`explainedWriteClasses`、`writeScopeDrift`、`writeScopeDriftDetail`、`trialStatus`（`passed` | `failed` | `notRun`）、`trialStatusLabel`、`lastTrialAt`、`lastTrialError`、`publishBlockedCode`、`publishBlockedReason`、`explanationStatus` 与 `explanationError`，用于定位阻塞原因。
    - 不再使用的已发布动作通过 `POST /action/setStatus` 置为 `UNUSED`（退休，不删除历史记录）。
 
 ## 代码解释（`explain`）与查询质检（`quality`）
@@ -91,7 +93,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 | 任务类型 | `outputs/result.json` 必填字段 |
 | --- | --- |
-| `action` | `filePaths`、`parameters`（数组）、`classNames`（非空数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`） |
+| `action` | `filePaths`、`parameters`（数组）、`name`、`logic`，可选 `target`（`{className, keyParameter}`）与 `submissionCriteria`（`operator`、`conditions`、`unrepresentable`）（写入范围由代码解读自动提取，无需手填 `classNames`） |
 | `metricview` | `filePaths`、`parameters`、`columnLabels`、`name`、`logic` |
 | `explain` | `segs`、`operations`、`negativeEffect`，读函数的 `outputColumns`（有 Python 查询间关联时可选 `joins`） |
 | `describe` | `meaning`（完整程序逻辑）、`summary` |

@@ -19,7 +19,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 - [权限体系配置指南](references/permission-guide.md)：面向管理员的组织、岗位、授权与 API Key 配置手册；
 - [用户属性行权限操作手册](references/user-attribute-row-permissions.md)：动态参数行权限规则与排查。
 
-所有 HTTP 路径均经平台前端基础地址转发：`<envUrl>/api/data-query<接口路径>`。按需核对目标部署的返回契约：组织快照应含 `grantScopes` 且成员行含 `locked`（`0`/`1`，无主次之分），参数目录 `account` 项含 `reference`/`type`；外部认证与花名册同步统一通过部署登记的进程外身份插件（`backend_data/identity-plugins.yaml`）接入。
+所有 HTTP 路径均经平台前端基础地址转发：`<envUrl>/api/data-query<接口路径>`。按需核对目标部署的返回契约：组织快照应含 `grantScopes` 且成员行含 `locked`（`0`/`1`，无主次之分），参数目录 `account` 项含 `reference`/`type`；外部认证与花名册同步统一通过部署目录 JAR 身份插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）接入。
 
 ## 权限模型总览
 
@@ -75,7 +75,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 - **管理操作策略（`postType=1`）**：先查属主登记的管理操作目录，按全量替换语义更新策略绑定的查看/更改操作 ID。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
-- **入口与对象策略（`postType=3`）**：管理具体入口及入口带出的面板、投影、组件、智能体、动作与指标授权。
+- **入口与对象策略（`postType=3`）**：管理具体入口及入口带出的面板、投影、组件、智能体、动作、流程、触发器与指标授权（包括 `ACTION` / `WORKFLOW` / `AGENT` 等对象类型的 `CREATE` 能力与已发布 `ACTION` 的 `EXECUTE` 授权）。授权变更须经人确认，通过治理页 `/governance/policies` 的页面操作（平台内配合 `ontoplato-page-operator`）及产品对象自身授权接口完成，不提供数据引擎直调写接口；详见 [API 参考](references/api.md#管理入口与对象策略posttype3)。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。
 
 ## 外部身份插件目录同步

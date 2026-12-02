@@ -31,7 +31,7 @@
 
 接口与样例见 [通用用户与凭据接口](api.md#通用用户与凭据接口)。管理员仍可在“权限中心 → 成员”中单独维护账号资料。
 
-外部认证（LDAP / CAS / OIDC 等）与花名册同步通过部署侧 `backend_data/identity-plugins.yaml` 登记的独立身份插件接入；是否首次登录自动开户、目标域、缺席撤域与全局删号均由部署策略统一控制。目录插件同步说明见 [SKILL.md](../SKILL.md) 与 [目录插件同步接口](api.md#目录插件同步)。
+外部认证（LDAP / CAS / OIDC 等）与花名册同步通过部署目录中的 JAR 身份插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）接入；是否首次登录自动开户、目标域、缺席撤域与全局删号均由部署策略统一控制。目录插件同步说明见 [SKILL.md](../SKILL.md) 与 [目录插件同步接口](api.md#目录插件同步)。
 
 ## 3. 建组织、加成员、安排岗位
 

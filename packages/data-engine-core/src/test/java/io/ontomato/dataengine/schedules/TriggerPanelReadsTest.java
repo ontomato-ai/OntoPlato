@@ -11,9 +11,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead.ValueResult;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory.PrincipalOption;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory.PrincipalOption;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -35,11 +35,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TriggerPanelReadsTest {
   private final TaskStore store = mock(TaskStore.class);
-  private final IdentityService identity = mock(IdentityService.class);
+  private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
   private final UserCredentials credentials = mock(UserCredentials.class);
   private final CapabilityDefinitions definitions = mock(CapabilityDefinitions.class);
   private final TriggerCapabilities capabilities = mock(TriggerCapabilities.class);
-  private final IdentityPrincipalDirectory principalNames = mock(IdentityPrincipalDirectory.class);
+  private final MemberPrincipalDirectory principalNames = mock(MemberPrincipalDirectory.class);
   private final TriggerPanelReads reads = new TriggerPanelReads(
       new PlatformTasks(store, identity, null, credentials, null, capabilities, definitions, null));
   private final SubjectContext subject = new SubjectContext(
@@ -411,7 +411,7 @@ class TriggerPanelReadsTest {
 
   @Test
   void searchesMembersInTheVerifiedDomainAndSlicesTheDirectoryOrder() {
-    var directory = mock(IdentityPrincipalDirectory.class);
+    var directory = mock(MemberPrincipalDirectory.class);
     var handler = reads.triggerMemberOptions(directory).handler();
     when(directory.searchPrincipals("tenant", "Kai", 50))
         .thenReturn(List.of(new PrincipalOption("member-k", "Kai")));
@@ -430,7 +430,7 @@ class TriggerPanelReadsTest {
 
   @Test
   void resolvesHeldMemberIdsByExactMatchInInputOrderIncludingUnavailableDuplicates() {
-    var directory = mock(IdentityPrincipalDirectory.class);
+    var directory = mock(MemberPrincipalDirectory.class);
     var langService = mock(LangService.class);
     var handler = reads.triggerMemberResolve(directory, langService).handler();
     var jordan = new PrincipalOption("member-jordan", "Jordan");

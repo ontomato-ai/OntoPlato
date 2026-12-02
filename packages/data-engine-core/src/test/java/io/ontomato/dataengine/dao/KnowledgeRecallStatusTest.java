@@ -23,12 +23,12 @@ class KnowledgeRecallStatusTest {
     ReflectionTestUtils.setField(dao, "retrievalGate", gate);
     when(embedding.embedding("question", "domain")).thenReturn(new float[] { 1f });
     when(gate.read(eq("domain"), any())).thenAnswer(call -> call.getArgument(1, java.util.function.Supplier.class).get());
-    when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any(), any())).thenReturn(List.of());
+    when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any(), any(), any())).thenReturn(List.of());
 
     dao.findKnowledge("question", 10, "domain");
 
     var sql = ArgumentCaptor.forClass(String.class);
-    verify(jdbc).query(sql.capture(), any(org.springframework.jdbc.core.RowMapper.class), any(), any(), any());
+    verify(jdbc).query(sql.capture(), any(org.springframework.jdbc.core.RowMapper.class), eq("domain"), eq(1), any(), eq(10));
     assertTrue(sql.getValue().contains("WHERE status = 1 AND domain_id = ?"));
     assertFalse(sql.getValue().contains("status = 0"));
   }

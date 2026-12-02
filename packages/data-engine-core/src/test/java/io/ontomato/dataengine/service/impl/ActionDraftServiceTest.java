@@ -15,7 +15,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.FunctionPackage;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentJson;
@@ -38,7 +38,7 @@ class ActionDraftServiceTest {
   AdminService admin;
   ActionServiceImpl actions;
   LangService lang;
-  IdentityService identity;
+  SaTokenIdentityService identity;
   ActionDao actionDao;
   ActionDraftService service;
   final String code = "# ontomato-python:2\nfrom helpers.calc import value\nprint(value)\n";
@@ -54,7 +54,7 @@ class ActionDraftServiceTest {
     admin = mock(AdminService.class);
     actions = mock(ActionServiceImpl.class);
     lang = mock(LangService.class);
-    identity = mock(IdentityService.class);
+    identity = mock(SaTokenIdentityService.class);
     actionDao = mock(ActionDao.class);
     service =
         new ActionDraftService(store, runtime, admin, actions, lang, identity, actionDao);

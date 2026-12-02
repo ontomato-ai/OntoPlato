@@ -6,19 +6,21 @@
  * one place so backend evidence resolution cannot drift across code paths.
  */
 
-import { workbenchProduct } from "../../../../product/installed";
-
 const SESSION_ID_FIELDS = ["sessionId", "session_id"] as const;
 const BACKEND_NODE_ID_FIELDS = ["backendNodeId", "backend_node_id"] as const;
+const LOG_ID_PATTERNS = {
+  sessionId: /session[\s_-]*id\s*[=：:-]\s*([a-zA-Z0-9_-]+)/i,
+  backendNodeId: /backend[\s_-]*node[\s_-]*id\s*[=：:-]\s*([a-zA-Z0-9_.:-]+)/i,
+};
 
 export function extractSessionIdFromText(text?: string): string | undefined {
   if (!text) return undefined;
-  return text.match(workbenchProduct().logIdPatterns.sessionId)?.[1]?.trim() || undefined;
+  return text.match(LOG_ID_PATTERNS.sessionId)?.[1]?.trim() || undefined;
 }
 
 export function extractBackendNodeIdFromText(text?: string): string | undefined {
   if (!text) return undefined;
-  return text.match(workbenchProduct().logIdPatterns.backendNodeId)?.[1]?.trim() || undefined;
+  return text.match(LOG_ID_PATTERNS.backendNodeId)?.[1]?.trim() || undefined;
 }
 
 export function extractSessionIdFromObject(value: unknown): string | undefined {

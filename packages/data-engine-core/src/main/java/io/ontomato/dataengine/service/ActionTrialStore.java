@@ -10,6 +10,7 @@ import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.agent.AgentJson;
+import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import jakarta.annotation.PostConstruct;
 import java.sql.ResultSet;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ public class ActionTrialStore {
   private final JdbcTemplate jdbc;
   private final JSONRuleDao schemas;
   private final LangService messages;
+  @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
   public ActionTrialStore(JdbcTemplate jdbc, JSONRuleDao schemas, LangService messages) {
     this.jdbc = jdbc;
@@ -70,15 +73,20 @@ public class ActionTrialStore {
         """);
   }
 
-  public String digest(String domainId, List<FunctionFile> files, ActionTarget target, List<Parameter> parameters) {
-    return digest(domainId, files, target, parameters, classes(domainId));
+  public String digest(Action action) {
+    if (action == null || action.getFunction() == null) return null;
+    Function function = action.getFunction();
+    return digest(action.getDomainId(), function.getFiles(), action.getTarget(), function.getParameters(),
+        ABCProgramServiceImpl.writeClassScope(function), classes(action.getDomainId()));
   }
 
-  /** Transitional overload for parallel W1-C authoring callers; hashes a single main.py file bundle. */
-  @Deprecated
-  public String digest(String domainId, String code, ActionTarget target, List<Parameter> parameters) {
-    return digest(domainId, List.of(new FunctionFile(FunctionPackage.ENTRY_PATH, code == null ? "" : code)),
-        target, parameters, classes(domainId));
+  public String digest(String domainId, List<FunctionFile> files, ActionTarget target, List<Parameter> parameters) {
+    return digest(domainId, files, target, parameters, List.of(), classes(domainId));
+  }
+
+  public String digest(String domainId, List<FunctionFile> files, ActionTarget target, List<Parameter> parameters,
+      List<String> writeClasses) {
+    return digest(domainId, files, target, parameters, writeClasses, classes(domainId));
   }
 
   @SuppressWarnings("unchecked")
@@ -87,7 +95,7 @@ public class ActionTrialStore {
   }
 
   private String digest(String domainId, List<FunctionFile> files, ActionTarget target, List<Parameter> parameters,
-      List<Map<String, Object>> classes) {
+      List<String> writeClasses, List<Map<String, Object>> classes) {
     var declared = (parameters == null ? List.<Parameter>of() : parameters).stream()
         .map(parameter -> JSONObject.of("name", parameter.getName(), "type", parameter.getType(),
             "classNames", parameter.getClassNames() == null ? List.of() : parameter.getClassNames().stream()
@@ -95,20 +103,23 @@ public class ActionTrialStore {
         .toList();
     var normalizedTarget = target == null ? null : JSONObject.of(
         "className", DBSchemaUtil.normalizeClassName(target.className(), classes), "keyParameter", target.keyParameter());
+    var normalizedWriteClasses = (writeClasses == null ? List.<String>of() : writeClasses).stream()
+        .map(name -> DBSchemaUtil.normalizeClassName(name, classes)).distinct().sorted().toList();
     String filesHash = files == null || files.isEmpty()
         ? FunctionPackage.hash(List.of(new FunctionFile(FunctionPackage.ENTRY_PATH, "")))
         : FunctionPackage.hash(files);
     return AgentJson.hash(JSONObject.of("domainId", domainId, "codeHash", filesHash,
-        "target", normalizedTarget, "parameters", declared));
+        "target", normalizedTarget, "parameters", declared, "writeClasses", normalizedWriteClasses));
   }
 
   public TrialSummary latest(Action action) {
     if (action == null || action.getFunction() == null) return null;
     Function function = action.getFunction();
-    String digest = digest(action.getDomainId(), function.getFiles(), action.getTarget(), function.getParameters());
+    String digest = digest(action.getDomainId(), function.getFiles(), action.getTarget(), function.getParameters(),
+        ABCProgramServiceImpl.writeClassScope(function), classes(action.getDomainId()));
     var rows = jdbc.query("""
         SELECT id, status, result_json, error_message, spend_time_ms, created_at
-        FROM action_trials WHERE domain_id=? AND digest=? AND (action_id=? OR action_id IS NULL)
+        FROM action_trials WHERE domain_id=? AND digest=? AND action_id=?
         ORDER BY created_at DESC, id DESC LIMIT 1
         """, (row, index) -> summary(row), action.getDomainId(), digest, action.getId());
     return rows.isEmpty() ? null : rows.getFirst();
@@ -119,7 +130,8 @@ public class ActionTrialStore {
     if (executable.isEmpty()) return Map.of();
     var classes = classes(domainId);
     var candidates = executable.stream().map(action -> JSONObject.of("action_id", action.getId(), "digest",
-        digest(domainId, action.getFunction().getFiles(), action.getTarget(), action.getFunction().getParameters(), classes)))
+        digest(domainId, action.getFunction().getFiles(), action.getTarget(), action.getFunction().getParameters(),
+            ABCProgramServiceImpl.writeClassScope(action.getFunction()), classes)))
         .toList();
     var latest = new HashMap<String, TrialSummary>();
     jdbc.query("""
@@ -129,7 +141,7 @@ public class ActionTrialStore {
         CROSS JOIN LATERAL (
           SELECT id, status, result_json, error_message, spend_time_ms, created_at
           FROM action_trials WHERE domain_id=? AND digest=candidate.digest
-            AND (action_id=candidate.action_id OR action_id IS NULL)
+            AND action_id=candidate.action_id
           ORDER BY created_at DESC, id DESC LIMIT 1
         ) trial
         """, row -> { latest.put(row.getString("action_id"), summary(row)); },
@@ -157,18 +169,23 @@ public class ActionTrialStore {
   }
 
   private PublishBlock publicationRequirements(Action action, Supplier<TrialSummary> lookup, String lang) {
-    if (!FunctionPackage.isExplanationReady(action.getFunction()))
+    Function function = action.getFunction();
+    if (!FunctionPackage.isExplanationReady(function)) {
+      String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
+      if (FunctionExplanationStatus.RUNNING.equals(status))
+        return new PublishBlock("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.explanationRunning"));
+      String error = FunctionExplanationStatus.visibleError(explanationStatus, function);
+      if (error != null)
+        return new PublishBlock("ACTION_EXPLANATION_FAILED",
+            messages.get(lang, "Action.explanationFailed") + ": " + error);
       return new PublishBlock("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.explanationRequired"));
+    }
     TrialSummary latest = lookup.get();
     if (latest == null)
       return new PublishBlock("ACTION_TRIAL_REQUIRED", messages.get(lang, "Action.trialRequired"));
     if (!"PASSED".equals(latest.status()))
       return new PublishBlock("ACTION_TRIAL_FAILED", messages.get(lang, "Action.trialFailed"));
     return null;
-  }
-
-  public void recordAuthoringTrial(String domainId, String digest, PythonExecuteResult result, String userId) {
-    record(UUID.randomUUID().toString(), domainId, null, digest, result, userId);
   }
 
   public TrialSummary record(String id, String domainId, String actionId, String digest, PythonExecuteResult result,

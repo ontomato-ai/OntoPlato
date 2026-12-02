@@ -3,12 +3,7 @@ import { Activity } from "lucide-vue-next";
 import type { RouteRecordRaw } from "vue-router";
 import type { PlatformGroup, PlatformPage } from "./navigation";
 
-/**
- * Platform administration pages this package ships: the system settings' pages beside the permissions. Each page is one
- * leaf of its application's column: its address, its title and description, and the permission code that opens it are
- * declared here once, and the column, the page header, the current row and the router guard all read them. Each edition
- * composes the whole navigation from these, the Manager's pages and its own pages.
- */
+/** Platform administration's native pages. Permission management pages are panel entries supplied by the application catalog. */
 export const platformGroups = {
   platform: { key: "platform", titleKey: "platform.title" },
 } satisfies Record<string, PlatformGroup>;
@@ -23,7 +18,12 @@ export const platformPages = {
   },
 } satisfies Record<string, PlatformPage>;
 
-/** Lazily loaded components of the shared native pages, keyed by path. */
+/** Native platform administration pages in navigation order. */
+export const platformNativePages: readonly PlatformPage[] = [
+  platformPages.systemMonitor,
+];
+
+/** Lazily loaded components of the native pages, keyed by path. */
 export const platformPageComponents: Readonly<Record<string, () => Promise<unknown>>> = {
   [platformPages.systemMonitor.path]: () => import("./pages/SystemMonitorPage.vue"),
 };
@@ -44,29 +44,32 @@ export function pageRoutes(
   });
 }
 
-/**
- * The addresses of the pages that used to hold these as tabs: each forwards to its first page, and the guard sends an
- * account that may not open that one to a page it may.
- */
+/** The addresses of the pages that used to hold these as tabs: each forwards to its first page. */
 export const formerParentRoutes: RouteRecordRaw[] = [
   { ...platformRoutes.models, redirect: platformRoutes.usage.path },
   { ...platformRoutes.settings, redirect: platformRoutes.general.path },
   { ...platformRoutes.records, redirect: platformRoutes.audit.path },
 ];
 
-/** Screens other editions show on their own: the service status is the super admin console's services section too. */
-export const systemMonitorPanel = () => import("./pages/SystemMonitorPage.vue");
+/** The former permission tab addresses (`/permissions?tab=`) and their current panel-entry paths. */
+const permissionTabPages: Readonly<Record<string, string>> = {
+  members: platformRoutes.members.path,
+  roles: platformRoutes.roles.path,
+  policies: platformRoutes.policies.path,
+  organization: platformRoutes.organization.path,
+};
 
-/** The shared native settings pages, in the order of the system settings' column. */
-export const ossPlatformPages: readonly PlatformPage[] = [
-  platformPages.systemMonitor,
-];
-
-/**
- * Every route the shared pages need: the edition's settings pages and the former parents' addresses. Pages this package
- * does not ship, such as an edition's own permissions, are routed by the edition.
- */
-export function sharedPageRoutes(pages: readonly PlatformPage[] = ossPlatformPages): RouteRecordRaw[] {
-  const shared = pages.filter((page) => page.path in platformPageComponents);
-  return [...pageRoutes(shared, platformPageComponents), ...formerParentRoutes];
+/** Routes of the native platform administration pages plus former parent/tab addresses. */
+export function platformAdminPageRoutes(): RouteRecordRaw[] {
+  return [
+    {
+      ...platformRoutes.permissions,
+      redirect: (to) => ({
+        path: permissionTabPages[String(to.query.tab)] ?? platformRoutes.members.path,
+        query: {},
+      }),
+    },
+    ...pageRoutes(platformNativePages, platformPageComponents),
+    ...formerParentRoutes,
+  ];
 }

@@ -14,13 +14,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FormFields;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.HashMap;
@@ -38,7 +38,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /** The panel endpoints reach the owner with Jackson-bound bodies and return the panel's envelope. */
 class MetricViewPanelEndpointTest {
   private final MetricViewService metricViewService = mock(MetricViewService.class);
-  private final SubjectDirectory subjectDirectory = mock(SubjectDirectory.class);
+  private final MemberSubjectDirectory subjectDirectory = mock(MemberSubjectDirectory.class);
   private final LangService langService = mock(LangService.class);
   private final MetricViewController controller =
       new MetricViewController(mock(AgentExecutionScope.class));
@@ -48,10 +48,10 @@ class MetricViewPanelEndpointTest {
     User user = mock(User.class);
     when(user.getId()).thenReturn("reviewer");
     when(user.getDomainId()).thenReturn("domain");
-    IdentityService identityService = mock(IdentityService.class);
+    SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
     when(identityService.getCurrentUser()).thenReturn(user);
     GenericApplicationContext context = new GenericApplicationContext();
-    context.registerBean(IdentityService.class, () -> identityService);
+    context.registerBean(SaTokenIdentityService.class, () -> identityService);
     context.refresh();
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain", "user-1"));

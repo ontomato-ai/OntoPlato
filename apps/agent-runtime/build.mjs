@@ -1,4 +1,4 @@
-// The runtime is a public-only application, including in enterprise deliveries.
+// The runtime contains only public sources in every delivery.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,22 +11,20 @@ import {
   inspectImage,
   parseOptions,
   readRevision,
-  sampleSources,
+  sourceIdentity,
   stagingDirectory,
 } from "../../scripts/build-support.mjs";
 import {
   collectMetadataContext,
   copyWorkspace,
+  workspaceOwners,
 } from "../../scripts/pnpm-workspace-context.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const app = {
   repoRoot: root,
-  publicRoot: root,
   component: "ontomato-agent-runtime",
-  workspaceId: "ontoplato",
   appImporter: "apps/agent-runtime",
-  sources: [{ id: "ontoplato", root }],
 };
 // Pinned external artifacts are listed, with their SHA256, only in these lock files.
 const PINNED_LOCKS = ["apps/agent-runtime/codex/sources.lock", "apps/agent-runtime/sandbox-policy/sources.lock"];
@@ -42,8 +40,8 @@ function stagePinnedDownloads(destination) {
       if (existsSync(join(source, sha))) cpSync(join(source, sha), join(destination, sha));
 }
 export function prepareContext(destination) {
-  const record = collectMetadataContext({ ...app, destination });
-  copyWorkspace(app, destination, record);
+  const record = collectMetadataContext({ root, appImporter: app.appImporter, destination });
+  copyWorkspace(root, destination, record, workspaceOwners(destination, record));
   cpSync(
     join(root, "packages/agent-runtime/requirements-py310.txt"),
     join(destination, "requirements-py310.txt"),
@@ -70,8 +68,7 @@ export function prepareContext(destination) {
     cpSync(join(root, "scripts", file), join(destination, "tools", file));
   }
   for (const file of ["LICENSE", "NOTICE"]) {
-    const local = join(root, file);
-    cpSync(existsSync(local) ? local : join(root, "..", file), join(destination, file));
+    cpSync(join(root, file), join(destination, file));
   }
 }
 export function build(args) {
@@ -81,8 +78,8 @@ export function build(args) {
   }
   const arch = parseOptions(args, { "--arch": "value" })["--arch"];
   const version = readRevision(readFileSync(join(root, "pom.xml"), "utf8"));
-  const sources = sampleSources(app);
-  const stamp = buildStamp(version, root, sources);
+  const source = sourceIdentity(root);
+  const stamp = buildStamp(version, source);
   const context = stagingDirectory(root, "agent-runtime", arch, "image");
   prepareContext(context);
   const tag = `${app.component}:${stamp}-${arch}`;
@@ -97,7 +94,7 @@ export function build(args) {
     "--load",
     ...imageLabels(app.component, version, stamp),
     "--label",
-    `org.opencontainers.image.revision=${sources[0].revision}`,
+    `org.opencontainers.image.revision=${source.revision}`,
     "--label",
     "org.opencontainers.image.source=https://github.com/ontomato-ai/OntoPlato",
     "--label",

@@ -1,23 +1,23 @@
-# Business Data Retrieval
+# 业务数据取数
 
-This topic covers a business data question from the assistant's retrieval request to an accepted dataset and the reply that cites it.
+本主题覆盖一个业务问数从智能助手发起取数，到数据集被接受、回复引用该数据集的过程。
 
-## How a Question Becomes a Dataset
+## 问题怎样变成数据集
 
-1. The assistant starts the ontology-owned data retriever once through the native `agent` channel and, in the same turn, recalls published metrics with `ontology-query`'s `recall-metrics`. A published metric is used only when its definition and parameters answer the question over the same population.
-2. The data retriever explores the ontology, business knowledge, and data, then submits a formal output recipe. Current recipes can reference a query package, a metric, direct DSL, or Python protocol output. The ontology service executes the recipe under the applicable user permissions and records an execution receipt.
-3. Ontology accepts dataset artifacts only when their bytes match the admitted output digest and receipt. When retrieval settles, the runtime maps accepted datasets read-only into the assistant session under `outputs/agents/<taskId>/` and wakes the assistant with the retriever's final reply. The assistant answers from that reply and displays the datasets it relies on.
+1. 智能助手通过原生 `agent` 通道启动本体服务拥有的取数员一次，并在同一轮用 `ontology-query` 的 `recall-metrics` 召回已发布指标。只有指标定义和参数能在同一总体口径上回答该问题时，才执行该指标。
+2. 取数员探索本体、业务知识和数据，然后提交正式输出配方。现行配方可引用查询逻辑包、指标、直接 DSL 或 Python 协议输出。本体服务按适用用户权限执行配方，并记录执行回执。
+3. 本体服务只接受字节内容符合已受理输出摘要和回执的数据集产物。取数结束后，运行时把已接受数据集只读映射到智能助手会话的 `outputs/agents/<taskId>/` 下，并用取数员最终回复唤醒智能助手。智能助手按该回复作答，并展示自己所依赖的数据集。
 
-Implementation entry points include `skills/en/ontoplato-analyst/SKILL.md`, `skills/en/ontoplato-query/scripts/ontomato.mjs`, `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`, and `service/QueryOutputService.java`.
+实现入口包括 `skills/zh/ontoplato-analyst/SKILL.md`、`skills/zh/ontoplato-query/scripts/ontomato.mjs`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/agent/OntologyRetrievalService.java`、`service/QueryOutputService.java`。
 
-## Where to Look
+## 证据去哪里看
 
-| Symptom | Evidence to compare |
+| 现象 | 对照证据 |
 | --- | --- |
-| Retrieval did not start or answered a different question | The user's original question, the assistant's native delegation input, the retrieval round's admitted input, run state, stop reason, and admission error. |
-| A published metric gives an unexpected result | The metric ID and revision, binding or explicit parameters, published query package or program definition, execution input digest, and population scope. |
-| Exploration produced rows but the assistant received no dataset | Formal output status and error, execution receipt, output digest, accepted dataset artifact IDs, and the runtime mapping under `outputs/agents/<taskId>/`. |
-| The reply disagrees with the data | The exact accepted dataset cited by the reply: columns, rows, source analysis, assumptions, truncation, scope, and receipt. |
-| Query execution or DSL shape is suspected | The recipe or query package in the artifact, visible metadata, permission scope, adapter error, and a narrow read-only verification query. |
+| 取数没有启动，或回答了另一个问题 | 用户原始问题、智能助手的原生委派输入、取数轮已受理输入、运行状态、停止原因和受理错误。 |
+| 已发布指标结果出乎意料 | 指标 ID 和修订、预设或显式参数、已发布查询逻辑包或程序定义、执行输入摘要、总体范围。 |
+| 探索已经出行但智能助手没收到数据集 | 正式输出状态和错误、执行回执、输出摘要、已接受数据集产物 ID，以及 `outputs/agents/<taskId>/` 下的运行时映射。 |
+| 回复和数据不一致 | 回复引用的确切已接受数据集：列、行、来源分析、假设、截断、范围和回执。 |
+| 怀疑查询执行或 DSL 形状 | 产物中的配方或查询逻辑包、可见元数据、权限范围、适配器错误，以及窄只读复核查询。 |
 
-Use the operations evidence entry points rather than reconstructing the chain from page text: resolve the target, read the workbench and ontology runtime runs and artifacts, then query service logs in the established windows. For masked values, see [Mechanism triage for masked placeholders appearing in results](../infrastructure-and-runtime-prerequisites/desensitized-placeholder-mechanism-triage.md).
+使用运维证据入口，而不是根据页面文字重建链路：先解析目标，读工作台和本体服务两边的运行时运行与产物，再按已建立的窗口查服务日志。出现脱敏值时见 [结果出现脱敏占位符的机制分流](../infrastructure-and-runtime-prerequisites/desensitized-placeholder-mechanism-triage.md)。

@@ -40,7 +40,7 @@ class TriggerExecutionTest {
     var request = capabilities.praxisRunRequest(execution(def, actor, "schedule", scheduledAt), actor);
     assertEquals("http://praxis:18600/runs", request.uri().toString());
     assertEquals("domain", request.headers().firstValue("x-ontomato-domain-id").orElseThrow());
-    assertEquals("Bearer owner-key", request.headers().firstValue("authorization").orElseThrow());
+    assertEquals("owner-key", request.headers().firstValue("x-api-key").orElseThrow());
     var scheduled = parse(requestBody(request));
     assertEquals("requesting-member", scheduled.path("requester").asText());
     assertEquals("review-case", scheduled.path("workflowId").asText());

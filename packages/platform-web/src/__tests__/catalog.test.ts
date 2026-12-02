@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "element-plus/es/locale/lang/en";
 import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
-import publicEn from "@ontomato/workbench-ui/locales/en";
 import { catalogFixture } from "./fixtures";
 import {
   builtinApplicationForPath,
@@ -17,23 +15,8 @@ import {
  * navigation): the list it shows, until the new list replaces it whole; and when that read fails, the list with the error.
  * A rail that empties and fills up again on every read flickers.
  */
-installAuthHost({
-  getToken: () => null,
-  getApiKey: () => null,
-  responseStatusError: () => null,
-  getUserInfo: () => null,
-  verifySessionOnce: () => Promise.resolve("valid"),
-  handleAuthExpired: () => {},
-});
-installWorkbenchI18n({
-  supported: ["en"],
-  defaultLocale: "en",
-  initialLocale: "en",
-  switchEnabled: false,
-  save: null,
-  messages: { en: publicEn },
-  elementLocale: () => en,
-});
+
+installWorkbenchI18n();
 
 /** Each read of the catalog waits here until the test answers it. */
 let pending: ((response: Response) => void)[] = [];

@@ -1,23 +1,23 @@
-# Metadata
+# 元数据
 
-- **Scope**: the ontology JSONRule, the permission- and scope-filtered metadata visible to a run, and the actual schema and data facts behind the configured adapters.
-- **Implementation source**: `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/impl/AdminServiceImpl.java`, `service/OntologyQueryService.java`, `util/DBSchemaUtil.java`, and the evidence metadata endpoint in `packages/workbench-server/src/api/routes/ops-diagnosis.ts`.
+- **适用范围**：本体 JSONRule、按权限和运行范围过滤后的可见元数据，以及各适配器背后的实际 schema 与数据事实。
+- **实现来源**：`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/impl/AdminServiceImpl.java`、`service/OntologyQueryService.java`、`util/DBSchemaUtil.java`，以及 `packages/workbench-server/src/api/routes/ops-diagnosis.ts` 的证据元数据入口。
 
-## Role and Dependencies
+## 作用与依赖
 
-- The stored JSONRule carries `datasetdesc`, `classDef`, and `relationship_rule`. Class definitions carry the canonical class name, enabled attributes, types, primary-key marker, and descriptions; relationships carry their endpoint classes. Management projections may use pretty names such as `classDefs` and `relationshipDefs`; do not confuse those projection names with storage keys.
-- The retrieval chain has no separate planning agent. The assistant receives an ontology overview, starts the data retriever, and the retriever uses the admitted question, business knowledge, class scope, visible overview, schema, relationships, and DSL reference.
-- Metadata visible to a caller is filtered by data permission and by the run's class scope. A class missing from visible metadata can be absent from the ontology, outside the run scope, or not readable by the execution identity; these are different causes.
-- The query boundary normalizes only the leading-slash spelling of a class name to the schema's own spelling. Other unknown names are not rewritten. A temporary table is valid only when an earlier step in the same DSL saves it.
-- The ontology service does not keep a second authoritative copy of every external source schema. Adapter mapping and source-side naming are verified through the configured adapter and read-only query evidence.
+- 存储的 JSONRule 携带 `datasetdesc`、`classDef`、`relationship_rule`。类定义携带规范类名、启用属性、类型、主键标记和说明；关系携带两端类。管理投影可能使用 `classDefs`、`relationshipDefs` 这类整理后的名字，不要和存储键混淆。
+- 现行取数链路没有独立的规划 Agent。智能助手先拿到本体概览并启动取数员；取数员使用已受理的问题、业务知识、类范围、可见概览、schema、关系和 DSL 参考。
+- 调用方可见的元数据会按数据权限和运行类范围过滤。某个类不在可见元数据里，可能是本体没有、超出本次范围，或执行身份不可读；这是三种不同原因。
+- 查询边界只把类名前导斜杠的写法归一到 schema 自己的拼写，其它未知名字不改写。临时表只有同一 DSL 中较早步骤保存过才有效。
+- 本体服务不另存一份所有外部源 schema 的权威副本。适配器映射和源侧命名要通过当前适配器和只读查询证据核对。
 
-## On-Site Evidence
+## 现场证据
 
-- `ops.mjs metadata '{"format":"json"}'` reads the raw ontology schema; `format=markdown` reads the generated dataset-description Markdown. Both are current reads, not facts frozen at the original failed run.
-- Prefer the failed round's runtime artifacts for what the retriever actually saw and submitted: admitted input, scope, recipe or query package, source analysis, output receipt, and final reply. Use current metadata only to test whether the same cause still exists.
-- Use `ops.mjs query` only for a narrow read-only hypothesis. Its rows are a caller-permissioned preview, not proof of the full population.
+- `ops.mjs metadata '{"format":"json"}'` 读取原始本体 schema；`format=markdown` 读取生成的数据集说明 Markdown。二者都是当前读取，不是原失败轮次冻结的事实。
+- 优先读失败轮的运行时产物，确认取数员当时实际看到和提交了什么：已受理输入、范围、配方或查询逻辑包、来源分析、输出回执和最终回复。当前元数据只用于核对同一原因是否仍存在。
+- `ops.mjs query` 只用于窄的只读假设验证。它返回的是带调用者权限的预览，不证明完整总体。
 
-## Deviation Propagation and Verification
+## 偏差传播与复核
 
-- Metadata deviation can appear as a visible-scope absence, an ontology rejection, an adapter source error, or a legal but empty result. Identify the first layer that diverges instead of rewriting the final symptom into “metadata problem”.
-- After disposition, reread metadata and retest the original question. Confirm the retriever's input, formal output, and user-visible answer consistently, not only one intermediary artifact.
+- 元数据偏差可表现为可见范围缺失、本体拒绝、适配器源侧错误或合法但为空的结果。先定位第一个发生偏离的层，不要把最终现象笼统写成“元数据问题”。
+- 处置后重新读取元数据，并用原问题重测；确认取数输入、正式输出和用户可见答复一致恢复，而不是只看某一个中间产物。

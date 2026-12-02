@@ -56,7 +56,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
   const opened: ApplicationOpenResponse = { applicationId: "agents", use, content: chat, frame: null, allowStandalone: false,
     menu: { names: use.names, singleEntry: true, groups: [], panelUses: [use] } };
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    ...workbenchPages(BusinessWorkbench),
+    ...workbenchPages(),
     { ...platformRoutes.knowledge, component: { render: () => h("main", "Knowledge page") } },
     { ...platformRoutes.dashboards, component: { render: () => h("main", "Full dashboard") } },
     { path: "/:pathMatch(.*)*", redirect: use.path },

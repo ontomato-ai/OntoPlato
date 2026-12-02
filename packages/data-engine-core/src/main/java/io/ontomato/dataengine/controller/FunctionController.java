@@ -4,7 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -40,6 +40,7 @@ import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
@@ -77,6 +78,9 @@ public class FunctionController {
 
 	@Autowired(required = false)
 	private FunctionReExplainJobService reExplainJobService;
+
+	@Autowired(required = false)
+	private FunctionExplanationStatus explanationStatus;
 
 	/**
 	 * The Function a save writes. A request that names its submittedFields changes only those: the saved Function, or a
@@ -427,7 +431,7 @@ public class FunctionController {
 			String lang = LocaleContextHolder.getLocale().toLanguageTag();
 			Function function = requireFunction((String) parameters.get("primaryKey"), lang, subject, null);
 			return io.ontomato.dataengine.service.ActionDerivedPanelPresentation.forFunction(
-					objectMapper.valueToTree(function), key -> langService.get(lang, key));
+					withDisplay(function, lang), key -> langService.get(lang, key));
 		});
 	}
 
@@ -452,6 +456,10 @@ public class FunctionController {
 		if (StringUtils.hasLength(function.getDescription())) record.put("subtitle", function.getDescription());
 		record.put("fieldLabels", labels);
 		record.put("fields", Map.of("operation", Objects.toString(operationLabel(function.getOperation(), lang), "")));
+		Map<String, Object> outputs = new LinkedHashMap<>();
+		outputs.put("explanationStatus", FunctionExplanationStatus.statusOf(explanationStatus, function));
+		outputs.put("explanationError", FunctionExplanationStatus.visibleError(explanationStatus, function));
+		record.put("outputs", outputs);
 		return record;
 	}
 
@@ -476,6 +484,8 @@ public class FunctionController {
 	private ObjectNode withDisplay(Function function, String lang) {
 		ObjectNode item = objectMapper.valueToTree(function);
 		item.put("operationLabel", operationLabel(function.getOperation(), lang));
+		item.put("explanationStatus", FunctionExplanationStatus.statusOf(explanationStatus, function));
+		item.put("explanationError", FunctionExplanationStatus.visibleError(explanationStatus, function));
 		return item;
 	}
 

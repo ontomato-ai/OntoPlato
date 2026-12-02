@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class AgentExecutionSettingsTest extends PostgresTestDatabase {
   private AgentExecutionIdentity identity;
   private AuthorizationSubjects subjects;
-  private UserCredentialIdentity keys;
+  private ScheduleIdentity keys;
   private UserCredentials credentials;
   private AgentExecutionSettings settings;
   private AgentExecutionIdentity.Actor operator;
@@ -37,7 +37,7 @@ class AgentExecutionSettingsTest extends PostgresTestDatabase {
   @BeforeEach void setup() {
     jdbc.execute("CREATE TABLE platform_task_credential(domain_id text,creator_id text,sealed_key text,valid boolean,PRIMARY KEY(domain_id,creator_id))");
     identity = mock(AgentExecutionIdentity.class);
-    keys = mock(UserCredentialIdentity.class);
+    keys = mock(ScheduleIdentity.class);
     var proxy = new org.springframework.aop.framework.ProxyFactory(new UserCredentials(jdbc, keys, "test-seal"));
     proxy.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
       new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource),

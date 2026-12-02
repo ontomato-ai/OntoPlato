@@ -1,7 +1,7 @@
 /**
  * Assistant system prompts shipped as defaults before custom prompts were optional.
  * Generated from the public prompt history (including the paused assistant-unification branch)
- * and the one enterprise override in git history;
+ * and one overridden variant in git history;
  * only exact (trimmed) matches are migrated to NULL. Do not edit by hand.
  */
 export const REGULAR_SYSTEM_PROMPTS: readonly string[] = [

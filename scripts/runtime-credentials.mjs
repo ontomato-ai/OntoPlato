@@ -25,7 +25,7 @@ export function ensureRuntimeCredentials(root, env) {
       ["ONTOMATO_QUERY_SERVICE_TOKEN", "ONTOMATO_QUERY_SIGNING_KEY"],
     ],
     [
-      "enterprise-auth.env",
+      "auth.env",
       [
         "SA_TOKEN_JWT_SECRET",
         "ONTOMATO_AUTH_SALT",

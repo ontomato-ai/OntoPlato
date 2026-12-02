@@ -1,21 +1,21 @@
-# Services
+# 服务
 
-- **Scope**: the browser, workbench Node service, ontology service, agent runtime, PostgreSQL, external data sources, and log evidence that diagnosis commonly depends on. This file does not describe any deployment's topology or current state.
-- **Implementation source**: `packages/workbench-server/src/api/routes/ops-diagnosis.ts`, `packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`, and `skills/en/ontoplato-ops-diagnosis/SKILL.md`.
+- **适用范围**：诊断常依赖的浏览器、工作台 Node 服务、本体服务、agent 运行时、PostgreSQL、外部数据源和日志证据；不描述任何部署的拓扑或当前状态。
+- **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/workbench-server/src/platform/diagnosis/observe/service-logs.ts`、`skills/zh/ontoplato-ops-diagnosis/SKILL.md`。
 
-## Operating Model
+## 运行模型
 
-- The browser talks to the workbench. The workbench owns product conversations and diagnosis evidence entry points, and starts model-tool runs in the agent runtime.
-- The ontology service owns ontology metadata, business data permissions, DSL execution, retrieval orchestration, formal dataset execution, and business knowledge search. PostgreSQL stores platform and ontology facts such as `json_rule` and knowledge rows.
-- External business data is read through the configured data adapter. A healthy ontology process does not prove that the configured source is reachable or that a query is legal for that source.
+- 浏览器访问工作台。工作台拥有产品会话和诊断证据入口，并在 agent 运行时里启动模型—工具运行。
+- 本体服务拥有本体元数据、业务数据权限、DSL 执行、取数编排、正式数据集执行和业务知识检索。PostgreSQL 保存平台与本体事实，例如 `json_rule` 和知识行。
+- 外部业务数据经当前配置的数据适配器读取。本体进程健康不证明配置的数据源可达，也不证明查询对该源合法。
 
-## On-Site Evidence
+## 现场证据
 
-- `ops.mjs health '{}'` returns the ontology maintenance endpoint's process and host-resource view. It is not a whole-deployment health verdict and does not cover the workbench, agent runtime, PostgreSQL, browser, or external data source.
-- `ops.mjs logs ...` reads service logs independently for `workbench`, `ontology`, and `agent-runtime`. PostgreSQL-backed log reading is best-effort and subject to retention; empty logs do not prove that no execution happened.
-- `ops.mjs resolve`, `run`, and `artifact` establish the runtime facts of the target before selecting log windows. Tool or evidence-read failures must be distinguished from business query failures.
+- `ops.mjs health '{}'` 返回本体服务运维端点的进程和主机资源视图。它不是整部署健康结论，也不覆盖工作台、agent 运行时、PostgreSQL、浏览器或外部数据源。
+- `ops.mjs logs ...` 分别读取 `workbench`、`ontology`、`agent-runtime` 的服务日志。PostgreSQL 日志读取是尽力而为且受保留期影响；日志为空不证明没有执行。
+- 先用 `ops.mjs resolve`、`run`、`artifact` 建立目标的运行时事实，再选择日志窗口。工具或证据读取失败要和业务查询失败区分开。
 
-## Deviation Propagation and Verification
+## 偏差传播与复核
 
-- Locate the earliest unavailable dependency instead of treating the final page wording as the root cause. Loss of log evidence only degrades diagnosis; it does not by itself prove the business link failed.
-- After service recovery, rerun the minimal original action and confirm both the user-visible result and the required evidence. “Container or process is up” is not proof that the business link recovered.
+- 定位最早不可用的依赖，不把最后页面上的说法直接当根因。日志证据缺失只会削弱诊断，不单独证明业务链路失败。
+- 服务恢复后，从原失败入口重放最小请求，同时确认用户结果和必要证据恢复。“容器或进程已启动”不等于业务链路恢复。

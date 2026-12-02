@@ -3,8 +3,8 @@
 // (docker/data-engine/Dockerfile) owns the stages, the layer order and the
 // runtime layout. One image is built per invocation: there is no separate
 // runtime or app artifact, no compatibility lock and nothing to assemble later.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildStamp,
@@ -14,7 +14,7 @@ import {
   inspectImage,
   parseOptions,
   readRevision,
-  sampleSources,
+  sourceIdentity,
   stagingDirectory,
 } from "../build-support.mjs";
 
@@ -22,19 +22,27 @@ export const JAVA_FLAGS = {
   "--arch": "value",
   "--prompt-lang": "value",
 };
-// This shared builder lives in the public repository, whose own license files
-// every image ships, for either edition.
-const PUBLIC_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const RECIPE = join(PUBLIC_ROOT, "docker/data-engine/Dockerfile");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const RECIPE = join(REPO_ROOT, "docker/data-engine/Dockerfile");
 const ADAPTER_API_SOURCE = "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapterPluginApi.java";
 
-export function readAdapterApiVersion(publicRoot = PUBLIC_ROOT) {
-  const source = readFileSync(join(publicRoot, ADAPTER_API_SOURCE), "utf8");
+const IDENTITY_API_SOURCE = "packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/IdentityPluginApi.java";
+
+function readPluginApiVersion(repoRoot, path) {
+  const source = readFileSync(join(repoRoot, path), "utf8");
   const match = /\bpublic\s+static\s+final\s+int\s+VERSION\s*=\s*(\d+)\s*;/.exec(source);
   if (!match) {
-    throw new Error(`Could not read DataAdapterPluginApi.VERSION from ${ADAPTER_API_SOURCE}`);
+    throw new Error(`Could not read plugin API VERSION from ${path}`);
   }
   return match[1];
+}
+
+export function readAdapterApiVersion(repoRoot = REPO_ROOT) {
+  return readPluginApiVersion(repoRoot, ADAPTER_API_SOURCE);
+}
+
+export function readIdentityApiVersion(repoRoot = REPO_ROOT) {
+  return readPluginApiVersion(repoRoot, IDENTITY_API_SOURCE);
 }
 
 // Resources are English under the plain name. An edition's other language is a `name.<lang>.ext`
@@ -105,14 +113,13 @@ function assertImage(image, arch, component, version, labels) {
 // change therefore only changes files the export and the payload stages read.
 function stageContext(app, arch, lang) {
   const context = stagingDirectory(app.repoRoot, "data-engine", arch);
-  for (const tree of app.contextTrees)
-    for (const path of tree.paths)
-      copyFrom(tree.root, path, join(context, tree.dest, path));
+  for (const path of app.contextPaths)
+    copyFrom(app.repoRoot, path, join(context, app.reactorDir, path));
   stageResources(app, context, lang);
-  for (const [root, source, dest] of app.bin) copyFrom(root, source, join(context, dest));
-  for (const name of ["LICENSE", "NOTICE"]) copyFrom(existsSync(join(PUBLIC_ROOT, name)) ? PUBLIC_ROOT : resolve(PUBLIC_ROOT, ".."), name, join(context, name));
-  copyFrom(PUBLIC_ROOT, "scripts/third_party_notices.py", join(context, "tools/third_party_notices.py"));
-  copyFrom(PUBLIC_ROOT, "scripts/data-engine/verify-image.py", join(context, "tools/verify-image.py"));
+  for (const [source, dest] of app.bin) copyFrom(app.repoRoot, source, join(context, dest));
+  for (const name of ["LICENSE", "NOTICE"]) copyFrom(REPO_ROOT, name, join(context, name));
+  copyFrom(REPO_ROOT, "scripts/third_party_notices.py", join(context, "tools/third_party_notices.py"));
+  copyFrom(REPO_ROOT, "scripts/data-engine/verify-image.py", join(context, "tools/verify-image.py"));
   return context;
 }
 
@@ -120,8 +127,8 @@ function stageContext(app, arch, lang) {
 // copied in the listed order (a later source overwrites the same name), then the prompt
 // language is selected once per target after all copies.
 export function stageResources(app, context, lang) {
-  for (const [root, source, dest] of app.resources) copyFrom(root, source, join(context, dest));
-  for (const dest of new Set(app.resources.map(([, , dest]) => dest)))
+  for (const [source, dest] of app.resources) copyFrom(app.repoRoot, source, join(context, dest));
+  for (const dest of new Set(app.resources.map(([, dest]) => dest)))
     selectPromptLanguage(join(context, dest), lang, app.supportedPromptLangs);
 }
 
@@ -137,9 +144,9 @@ export async function buildJavaApp(app, { parsed }, buildImage = buildPublicImag
   const lang = parsed["--prompt-lang"] ?? app.promptLang;
   if (!app.supportedPromptLangs.includes(lang))
     throw new Error(`Expected --prompt-lang ${app.supportedPromptLangs.join("|")}`);
-  const version = readRevision(readFileSync(app.versionPom, "utf8"));
+  const version = readRevision(readFileSync(join(app.repoRoot, "pom.xml"), "utf8"));
   const adapterApiVersion = readAdapterApiVersion();
-  const stamp = buildStamp(version, app.repoRoot, sampleSources(app));
+  const stamp = buildStamp(version, sourceIdentity(app.repoRoot));
   const context = stageContext(app, arch, lang);
   const tag = `${app.component}:${stamp}${app.tagSuffix}-${arch}`;
   // An override edition carries its suffix into the deploy alias as well, so a
@@ -147,6 +154,7 @@ export async function buildJavaApp(app, { parsed }, buildImage = buildPublicImag
   const alias = `${app.component}:deploy${app.tagSuffix}-${arch}`;
   const extraLabels = {
     "io.ontomato.adapter-api-version": adapterApiVersion,
+    "io.ontomato.identity-api-version": readIdentityApiVersion(),
     ...app.labels,
   };
   console.log(`[build] ${app.component} ${tag} (prompt=${lang}, adapterApi=v${adapterApiVersion})`);

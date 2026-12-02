@@ -192,7 +192,21 @@ Excel 第 1–3 行成为模式元数据；关系表成为关系定义，而不�
 | `upload-manifest.jsonl` | 确切的证据文本和稳定的资源绑定，包括任何声明的片段。 |
 | `import-map.md` | 名称/类型/存储映射、就绪结果和未解决前提。把修复历史和详细审计留在既有项目复核中。 |
 
-独立阅读保存的 Excel 和包。双向核对类/属性清单、元数据、完整 ID 集合、值和 null；解码后比较关系链接/限定、支撑目标和确切证据文本。检查清单覆盖与重复绑定。仅计数不够；任何无法解释的增加、遗漏或值变化都会阻止就绪。
+`upload-manifest.jsonl` 每行一条 JSON 记录，最小字段契约为：`resource_id`、`paragraph_id`、`path`、`sha256`、`media_type`、`target_class`、`target_record_id`（拆分片段时另带 `segment_index`）以及 `text`（与原文一致的确切段落内容）。示例：
+
+```json
+{"resource_id":"res_p001","paragraph_id":"p001","path":"evidence/p001.txt","sha256":"<hex>","media_type":"text/plain","target_class":"evidence_passage","target_record_id":"p001","text":"<确切原文>"}
+```
+
+- **规范/手册类文本与合成冒烟数据边界**：若来源本身是制度、规范或技术手册，而不含真实业务台账实例，绝不要捏造声称来自书中的“业务事实记录”。按规则条目或章节对象建模时，类级规范条文引用使用明确标记（如 `target_record_id: "*"`）；若仅为验证导入链路需要合成冒烟测试数据，必须将其显式标注为非事实测试夹具（并在 `import-map.md` 与指南中注明），与真实抽取记录严格隔离。
+
+独立阅读保存的 Excel 和包，按以下机器可核对清单双向校验：
+- **模式一致**：Excel 类 sheet/列头、`ontomap.draft.json`、`ddl.sql` 与 `import/<class>.csv` 表头四方类集与属性集完全一致；
+- **主键与引用完整**：每类主键非空且无重复，所有外键与关系表端点均指向存在的目标记录 ID；
+- **值与 null 无损**：双向核对完整 ID 集合、值、null 及解码后的关系限定与支撑目标；
+- **证据清单覆盖**：`upload-manifest.jsonl` 覆盖每个非空段落或声明片段恰好一次，无重复绑定，且文件 `sha256` 与 `text` 均与 Excel 和原文一致。
+
+仅计数不够；任何无法解释的增加、遗漏或值变化都会阻止就绪。
 
 ### 部署验证
 

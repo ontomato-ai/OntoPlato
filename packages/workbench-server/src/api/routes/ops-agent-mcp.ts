@@ -1,8 +1,8 @@
 import { Request } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { workbenchProduct } from "../../product/installed";
 import { createLogger } from "../../logging/logger";
+import { OPS_MCP_SERVER_NAME } from "../../services/mcp/catalog";
 import { runOutcome } from "../../platform/agent-runtime/projection";
 import { tApp } from "../../i18n";
 import { randomUUID } from "node:crypto";
@@ -40,8 +40,7 @@ export function createOpsAgentMcpServer(
   req: Request,
   timeoutMs: number = OPS_AGENT_MCP_TIMEOUT_MS
 ) {
-  const product = workbenchProduct();
-  const server = new McpServer({ name: product.opsMcpServerName, version: "1.0.0" });
+  const server = new McpServer({ name: OPS_MCP_SERVER_NAME, version: "1.0.0" });
 
   server.registerTool(
     "send",

@@ -32,19 +32,12 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { withoutPanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { panelSchemaSecretPaths, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { platformTypeEntries } from "../../product-panels/type-table";
 import { describeServerOperation, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { governanceServerOperations } from "../panel-operations";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
 
 const GOVERNANCE_TYPES = [
   USER,
@@ -542,6 +535,60 @@ describe("governance panel server operations", () => {
     expect(withoutPositions).not.toBeNull();
     expect(withoutPositions!.summary).toContain("no positions held");
     expect(withoutPositions!.summary).toContain("other organizations are kept");
+  });
+
+  it("inspects cascade organization deletion impact and rejects owner inspection errors explicitly", async () => {
+    let inspectResponse: { success: boolean; data?: unknown; message?: string } = {
+      success: true,
+      data: {
+        available: true,
+        unitName: "Sales",
+        descendantCount: 2,
+        memberCount: 5,
+        positionCount: 3,
+        grantCount: 2,
+        sharedScopeCount: 1,
+      },
+    };
+    const { host } = hostWith((path) => {
+      if (path.endsWith("/panel/governance/org-units/record")) {
+        return new Response(
+          JSON.stringify({ success: true, data: { label: "Sales" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path.endsWith("/panel/governance/org-units/delete/inspect")) {
+        return new Response(
+          JSON.stringify(inspectResponse),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const deleteOp = targetedActionOp(DELETE_ORG_UNIT);
+    expect(deleteOp.inspectImpact).toBeDefined();
+    const call = { target: { kind: "object" as const, objectType: ORG_UNIT, primaryKey: "org-1" }, input: {} };
+
+    const impact = await deleteOp.inspectImpact!.inspect(host, [call]);
+    expect(impact).not.toBeNull();
+    expect(impact!.objects).toEqual([{ target: { objectType: ORG_UNIT, primaryKey: "org-1" }, label: "Sales" }]);
+    expect(impact!.summary).toContain("2 child organization(s)");
+    expect(impact!.summary).toContain("5 member(s)");
+    expect(impact!.summary).toContain("3 position(s)");
+    expect(impact!.summary).toContain("2 organization grant(s)");
+    expect(impact!.summary).toContain("1 external shared-scope reference(s)");
+
+    inspectResponse = { success: false, message: "Inspection failed" };
+    await expect(deleteOp.inspectImpact!.inspect(host, [call])).rejects.toMatchObject({
+      code: "ORG_UNIT_DELETE_INSPECT_FAILED",
+    });
+
+    inspectResponse = { success: true, data: { memberCount: 5 } };
+    await expect(deleteOp.inspectImpact!.inspect(host, [call])).rejects.toThrow();
   });
 
   it("enforces owner unavailable checks on role relation writes", async () => {

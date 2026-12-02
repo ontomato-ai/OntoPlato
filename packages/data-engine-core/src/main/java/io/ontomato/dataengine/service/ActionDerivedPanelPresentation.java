@@ -52,6 +52,8 @@ public final class ActionDerivedPanelPresentation {
     wrapper.set("function", functionNode);
     if (functionNode.has("codeSegments")) wrapper.set("codeSegments", functionNode.get("codeSegments"));
     if (functionNode.has("businessMeaning")) wrapper.set("businessMeaning", functionNode.get("businessMeaning"));
+    if (functionNode.has("explanationStatus")) wrapper.set("explanationStatus", functionNode.get("explanationStatus"));
+    if (functionNode.has("explanationError")) wrapper.set("explanationError", functionNode.get("explanationError"));
     return new ActionDerivedPanelPresentation(wrapper, translate).annotatedExplanation();
   }
 
@@ -242,6 +244,20 @@ public final class ActionDerivedPanelPresentation {
           .put("text", negativeEffect.textValue()).put("tone", "warning");
     }
     if (!summary.isEmpty()) result.set("summary", summary);
+    if (segments.isEmpty()) {
+      String explanationStatus = trim(action.path("explanationStatus"));
+      String explanationError = trim(action.path("explanationError"));
+      if (FunctionExplanationStatus.RUNNING.equals(explanationStatus)) {
+        result.putObject("notice")
+            .put("tone", "info")
+            .put("title", translate.apply("Action.explanationRunning"));
+      } else if (FunctionExplanationStatus.FAILED.equals(explanationStatus)) {
+        var notice = result.putObject("notice")
+            .put("tone", "danger")
+            .put("title", translate.apply("Action.explanationFailed"));
+        if (!explanationError.isEmpty()) notice.put("detail", explanationError);
+      }
+    }
     return result;
   }
 

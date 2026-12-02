@@ -19,7 +19,7 @@ vi.mock("../../scheduling/conversation", () => ({ scheduledConversationStatus: m
 vi.mock("../../../platform/diagnosis/autotest/runner/run-controller", () => ({ getActiveRun: mocks.active, isRunActive: mocks.busy, startRun: mocks.start }));
 vi.mock("../../../platform/diagnosis/autotest/results/store", () => ({ loadRunMeta: mocks.meta, scheduledRunSource: mocks.source }));
 vi.mock("../../../platform/diagnosis/autotest/cases/repository", () => ({ listCaseSets: mocks.cases }));
-vi.mock("../../../identity/installed", () => ({ workbenchIdentity: () => ({ resolveAutotestActor: mocks.actor }) }));
+vi.mock("../../../identity", () => ({ resolveAutotestActor: mocks.actor }));
 vi.mock("../../../identity/management", () => ({ assertManagement: mocks.management }));
 const owner={ userId:"alice", domainId:"sales" }, context={owner,credentials:{apiKey:"internal",locale:"zh-CN"}};
 function input():PlatformScheduleExecutionRequest {

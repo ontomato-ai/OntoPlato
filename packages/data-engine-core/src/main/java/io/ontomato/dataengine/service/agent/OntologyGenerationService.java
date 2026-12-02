@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
@@ -35,7 +37,7 @@ public class OntologyGenerationService {
   private final SessionRegistryService sessions;
   private final GenerationOperations operations;
   private final RuntimeCodeClient code;
-  private final DataPermissionLookup permissions;
+  private final UserPermissionSvc permissions;
   private final Set<String> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
   private final CleanupRetry cleanupRetries = new CleanupRetry();
   /** How long a stop wait may last before the business, cancel and deadline checks run again. */
@@ -50,7 +52,7 @@ public class OntologyGenerationService {
       QueryGrantService grants,
       SessionRegistryService sessions,
       GenerationOperations operations,
-      RuntimeCodeClient code, @Lazy DataPermissionLookup permissions,ObjectProvider<AgentCaller> callers,ObjectProvider<AgentChannelRuns> channel) {
+      RuntimeCodeClient code, @Lazy UserPermissionSvc permissions,ObjectProvider<AgentCaller> callers,ObjectProvider<AgentChannelRuns> channel) {
     this.callers=callers; this.channel=channel;
     this.store = store;
     this.runtime = runtime;

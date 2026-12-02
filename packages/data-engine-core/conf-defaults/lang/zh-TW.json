@@ -1,0 +1,2730 @@
+[
+  {
+    "key": "panels.modelSettings.modelCount",
+    "value": "{count} 個模型"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.ready",
+    "value": "已就緒"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.incomplete",
+    "value": "待補齊"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.draft",
+    "value": "草稿"
+  },
+  {
+    "key": "panels.modelSettings.providers.openai",
+    "value": "OpenAI / OpenAI 相容（Responses）"
+  },
+  {
+    "key": "panels.modelSettings.providers.azure",
+    "value": "Azure OpenAI"
+  },
+  {
+    "key": "panels.modelSettings.providers.bigmodel",
+    "value": "智譜 AI（BigModel）"
+  },
+  {
+    "key": "panels.modelSettings.providers.volcengine",
+    "value": "火山方舟（Volcengine Ark）"
+  },
+  {
+    "key": "panels.modelSettings.providers.deepseek",
+    "value": "DeepSeek"
+  },
+  {
+    "key": "panels.modelSettings.providers.dashscope",
+    "value": "阿里雲百煉（DashScope）"
+  },
+  {
+    "key": "panels.modelSettings.providers.moonshot",
+    "value": "月之暗面（Kimi）"
+  },
+  {
+    "key": "panels.modelSettings.providers.custom_openai",
+    "value": "OpenAI 相容（Chat Completions）"
+  },
+  {
+    "key": "panels.modelSettings.providers.anthropic",
+    "value": "Anthropic"
+  },
+  {
+    "key": "panels.modelSettings.providers.gemini",
+    "value": "Google Gemini"
+  },
+  {
+    "key": "panels.modelSettings.types.chat",
+    "value": "對話"
+  },
+  {
+    "key": "panels.modelSettings.types.embedding",
+    "value": "向量"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultChat",
+    "value": "預設對話"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultEmbedding",
+    "value": "向量"
+  },
+  {
+    "key": "panels.modelSettings.fields.connectionName",
+    "value": "服務商名稱"
+  },
+  {
+    "key": "panels.modelSettings.fields.provider",
+    "value": "服務商類型"
+  },
+  {
+    "key": "panels.modelSettings.fields.apiBase",
+    "value": "API 基礎網址"
+  },
+  {
+    "key": "panels.modelSettings.capability.vision",
+    "value": "圖片輸入"
+  },
+  {
+    "key": "panels.modelSettings.capability.reasoning",
+    "value": "推理"
+  },
+  {
+    "key": "panels.modelSettings.capability.toolUse",
+    "value": "工具呼叫"
+  },
+  {
+    "key": "panels.modelSettings.fields.status",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.modelSettings.fields.models",
+    "value": "模型"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelType",
+    "value": "模型類型"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelName",
+    "value": "公開模型名稱"
+  },
+  {
+    "key": "panels.modelSettings.fields.upstreamModel",
+    "value": "上游模型 ID"
+  },
+  {
+    "key": "panels.modelSettings.fields.specs",
+    "value": "規格"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultRole",
+    "value": "預設角色"
+  },
+  {
+    "key": "panels.agentDefinition.actionCreationName",
+    "value": "Action 對話建立"
+  },
+  {
+    "key": "panels.agentDefinition.actionName",
+    "value": "Action 程式碼產生"
+  },
+  {
+    "key": "panels.agentDefinition.retrievalName",
+    "value": "取數員"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningDefault",
+    "value": "預設（不傳送）"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningUnavailable",
+    "value": "所選模型不支援這個推理層級，請重新選擇。"
+  },
+  {
+    "key": "panels.modelSettings.usage.followLevelUnavailable",
+    "value": "跟隨域預設時不能單獨設定推理層級，請改選具體模型。"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.ontologyAgents",
+    "value": "本體服務智能體"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.default",
+    "value": "預設"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.none",
+    "value": "關閉"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.minimal",
+    "value": "極低"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.low",
+    "value": "低"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.medium",
+    "value": "中"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.high",
+    "value": "高"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.xhigh",
+    "value": "極高"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.max",
+    "value": "最高"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModel",
+    "value": "網域預設對話模型"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModelHelp",
+    "value": "供跟隨網域預設設定的智能體使用。"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModel",
+    "value": "網域向量模型"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModelHelp",
+    "value": "用於語意檢索與向量索引。"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingRebuildHint",
+    "value": "切換向量模型或修改維度後，需要重建目前域的向量索引。"
+  },
+  {
+    "key": "panels.modelSettings.specs.dimensions",
+    "value": "{n} 維"
+  },
+  {
+    "key": "panels.modelSettings.usages.where",
+    "value": "使用位置"
+  },
+  {
+    "key": "panels.modelSettings.usages.model",
+    "value": "模型"
+  },
+  {
+    "key": "panels.modelSettings.usage.noDefaultChat",
+    "value": "未設定預設對話模型"
+  },
+  {
+    "key": "panels.modelSettings.usage.noEmbedding",
+    "value": "未設定向量模型"
+  },
+  {
+    "key": "panels.modelSettings.usage.defaultChatUnset",
+    "value": "尚未設定預設對話模型。選擇預設模型前，跟隨網域預設設定的智能體無法執行。"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailable",
+    "value": "{name}（無法使用）"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailableReason",
+    "value": "此模型已不在設定中。"
+  },
+  {
+    "key": "panels.modelSettings.usage.missingWarning",
+    "value": "模型「{name}」已不在設定中，請選擇其他可用模型。"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefault",
+    "value": "跟隨域預設"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultNamed",
+    "value": "跟隨域預設 · {name}"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultCurrent",
+    "value": "跟隨域預設（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultLevel",
+    "value": "域預設檔：{level}"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.defaults",
+    "value": "域預設模型"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasks",
+    "value": "系統背景工序模型"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasksHint",
+    "value": "未單獨指定時跟隨域預設對話模型。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.label",
+    "value": "問題品質檢查"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.help",
+    "value": "在取數前評估問題清晰度並提供追問建議。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.label",
+    "value": "程式描述"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.help",
+    "value": "將產生的查詢與指標程式轉寫為自然語言說明。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.label",
+    "value": "Action 程式碼解釋"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.help",
+    "value": "解釋函數與 Action 的程式邏輯。未設定時，問數中的解釋採用最低思考檔以確保速度，儲存函數時的解釋採用模型預設檔；更換模型後若發現彙總欄被誤遮蔽，可在此調高檔位。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.label",
+    "value": "看板指標沉澱"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.help",
+    "value": "從看板分析結果中沉澱可重複使用的指標檢視。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.state",
+    "value": "重建狀態"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.progress",
+    "value": "進度"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.detail",
+    "value": "詳情"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.unconfigured",
+    "value": "尚未為向量索引設定向量模型。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.UNCONFIGURED",
+    "value": "未設定"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.READY",
+    "value": "就緒"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PENDING",
+    "value": "待重建"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.RUNNING",
+    "value": "重建中"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSING",
+    "value": "暫停中"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSED",
+    "value": "已暫停"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.INTERRUPTED",
+    "value": "已中斷"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.FAILED",
+    "value": "失敗"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.READY",
+    "value": "目前網域所有向量均為最新（{done}/{total}）。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PENDING",
+    "value": "向量設定已變更，請重建向量以啟用向量檢索（{done}/{total}）。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.RUNNING",
+    "value": "正在重建網域向量（{done}/{total}）…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSING",
+    "value": "將在目前項目完成後暫停向量重建（{done}/{total}）…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSED",
+    "value": "向量重建已暫停（{done}/{total}），繼續即可完成。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.INTERRUPTED",
+    "value": "向量重建已中斷（{done}/{total}），繼續即可恢復。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.failed",
+    "value": "向量重建在{step}時失敗（{done}/{total}）：{reason}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.CLEAR",
+    "value": "清除舊向量"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.READ",
+    "value": "讀取{type}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.EMBED",
+    "value": "向量化 {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.SAVE",
+    "value": "儲存 {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.KNOWLEDGE",
+    "value": "業務知識"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.EXAMPLE",
+    "value": "範例"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.SPLIT_EXAMPLE",
+    "value": "拆解範例"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.ACTION",
+    "value": "動作"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.METRIC_VIEW",
+    "value": "指標檢視"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.RESOURCE",
+    "value": "資源"
+  },
+  {
+    "key": "panels.objectDetail.graphUnavailable",
+    "value": "實例圖無法使用。"
+  },
+  {
+    "key": "panels.objectDetail.graphVersionChanged",
+    "value": "本體定義已更新，請重新整理總覽。"
+  },
+  {
+    "key": "panels.objectDetail.graphSampleExpired",
+    "value": "圖譜取樣已過期，請重新整理總覽。"
+  },
+  {
+    "key": "panels.objectDetail.graphReadFailed",
+    "value": "無法讀取實例圖譜資料，請稍後重試。"
+  },
+  {
+    "key": "panels.objectDetail.relationMissingJoinFields",
+    "value": "這條關係沒有宣告連接欄位，補上後才能讀取。"
+  },
+  {
+    "key": "panels.objectDetail.relationGraphTypeUnsupported",
+    "value": "這條關係宣告為圖關係，目前資料來源按鍵欄儲存；改用連接欄位或關聯表後才能讀取。"
+  },
+  {
+    "key": "panels.objectDetail.relationCrossSourceUnsupported",
+    "value": "這條關係的兩個物件類型位於不同資料來源，目前不支援跨資料來源讀取。"
+  },
+  {
+    "key": "panels.objectDetail.relationSourceUnsupported",
+    "value": "目前資料來源不支援讀取這條關係，請檢查關係定義與資料來源設定。"
+  },
+  {
+    "key": "panels.objectDetail.relationForbidden",
+    "value": "目前帳號沒有檢視這條關係的權限。"
+  },
+  {
+    "key": "panels.objectDetail.relationReadFailed",
+    "value": "讀取這條關係失敗，請稍後重試。"
+  },
+  {
+    "key": "panels.objectDetail.className",
+    "value": "類別名稱"
+  },
+  {
+    "key": "panels.objectDetail.classLabel",
+    "value": "類別顯示名稱"
+  },
+  {
+    "key": "panels.objectDetail.primaryKey",
+    "value": "主鍵"
+  },
+  {
+    "key": "panels.objectDetail.instanceCount",
+    "value": "執行個體數"
+  },
+  {
+    "key": "panels.objectDetail.sampleCount",
+    "value": "已取樣"
+  },
+  {
+    "key": "panels.ontologyModel.objectTypeUnavailable",
+    "value": "該物件類型已不存在。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeUnavailable",
+    "value": "此屬性無法使用。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.alreadyPrimaryKey",
+    "value": "此屬性已是主鍵。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.primaryKeyInvalid",
+    "value": "只有已啟用的文字（varchar）屬性才能設為主鍵。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.cannotDeletePrimaryKey",
+    "value": "主鍵屬性無法刪除。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeInUse",
+    "value": "此屬性被以下關聯引用：{relationships}。"
+  },
+  {
+    "key": "panels.agentOptions.executionOwn",
+    "value": "使用讀者自己的權限"
+  },
+  {
+    "key": "panels.agentOptions.unavailable",
+    "value": "此選項已無法使用。"
+  },
+  {
+    "key": "panels.agentOptions.disabled",
+    "value": "此使用者已停用。"
+  },
+  {
+    "key": "panels.agentOptions.deleted",
+    "value": "此使用者已刪除。"
+  },
+  {
+    "key": "panels.agentOptions.not-member",
+    "value": "此使用者已不屬於目前的網域。"
+  },
+  {
+    "key": "GeneralSettings.title",
+    "value": "一般設定"
+  },
+  {
+    "key": "GeneralSettings.invalidValue",
+    "value": "請輸入有效的設定值。"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResult",
+    "value": "知識庫最大結果數"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResultHint",
+    "value": "一次檢索最多回傳多少條知識。"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSeconds",
+    "value": "DSL 產生器逾時（秒）"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSecondsHint",
+    "value": "一次 DSL 產生最多允許多久，逾時即放棄。"
+  },
+  {
+    "key": "GeneralSettings.lang",
+    "value": "後端服務語言"
+  },
+  {
+    "key": "GeneralSettings.langHint",
+    "value": "資料引擎用什麼語言作答；介面語言也在這裡切換。"
+  },
+  {
+    "key": "platformSchedules.form.memberUnavailable",
+    "value": "已選成員不再可用"
+  },
+  {
+    "key": "scheduledTasks.mail.completedSubject",
+    "value": "任務觸發已完成：{title}"
+  },
+  {
+    "key": "scheduledTasks.mail.failedSubject",
+    "value": "任務觸發失敗：{title}"
+  },
+  {
+    "key": "scheduledTasks.mail.completedStatus",
+    "value": "任務觸發已完成"
+  },
+  {
+    "key": "scheduledTasks.mail.failedStatus",
+    "value": "任務觸發失敗"
+  },
+  {
+    "key": "scheduledTasks.mail.agent",
+    "value": "智慧體"
+  },
+  {
+    "key": "scheduledTasks.mail.prompt",
+    "value": "任務"
+  },
+  {
+    "key": "scheduledTasks.mail.error",
+    "value": "錯誤"
+  },
+  {
+    "key": "scheduledTasks.mail.noAnswer",
+    "value": "本次執行已結束，沒有文字回答。"
+  },
+  {
+    "key": "scheduledTasks.mail.openHint",
+    "value": "完整會話可在智慧體平台的「任務觸發」中查看。"
+  },
+  {
+    "key": "scheduledTasks.mail.footer",
+    "value": "此郵件由智慧體平台自動發送"
+  },
+  {
+    "key": "scheduledTasks.error.credential_invalid",
+    "value": "背景執行憑證已失效。請登入後開啟「任務觸發」以自動恢復。"
+  },
+  {
+    "key": "scheduledTasks.error.target_unavailable",
+    "value": "選取的目標已停用、不存在或不再受支援。"
+  },
+  {
+    "key": "scheduledTasks.error.creator_unavailable",
+    "value": "建立者已不是此域的有效成員。"
+  },
+  {
+    "key": "scheduledTasks.error.permission_denied",
+    "value": "建立者已無權執行此任務。"
+  },
+  {
+    "key": "scheduledTasks.error.definition_changed",
+    "value": "執行定義已變更。請檢查並重新儲存任務。"
+  },
+  {
+    "key": "scheduledTasks.error.application_unavailable",
+    "value": "此任務的應用程式已移除。"
+  },
+  {
+    "key": "scheduledTasks.error.cancelled",
+    "value": "此次執行已取消。"
+  },
+  {
+    "key": "scheduledTasks.error.legacy_failure",
+    "value": "舊版任務執行失敗。請查看記錄中的錯誤。"
+  },
+  {
+    "key": "scheduledTasks.error.dependency_unavailable",
+    "value": "相依的服務暫時無法使用。"
+  },
+  {
+    "key": "scheduledTasks.error.start_failed",
+    "value": "會話未能啟動。"
+  },
+  {
+    "key": "scheduledTasks.error.run_failed",
+    "value": "執行以錯誤結束。"
+  },
+  {
+    "key": "scheduledTasks.error.interrupted",
+    "value": "執行被中斷。"
+  },
+  {
+    "key": "lang",
+    "value": "繁体中文"
+  },
+  {
+    "key": "Abc.notInService",
+    "value": "ABC暫不可用"
+  },
+  {
+    "key": "Data.query.error",
+    "value": "查詢資料來源失敗"
+  },
+  {
+    "key": "Data.dataPermission.noPermission",
+    "value": "您沒有資料權限"
+  },
+  {
+    "key": "Data.object.notExist",
+    "value": "物件不存在"
+  },
+  {
+    "key": "Dashboard.data.error",
+    "value": "獲取資料失敗"
+  },
+  {
+    "key": "Dashboard.param.error",
+    "value": "自訂參數錯誤"
+  },
+  {
+    "key": "Admin.relationship.nameError",
+    "value": "關聯名稱格式錯誤"
+  },
+  {
+    "key": "Admin.relationship.fromClassNotFound",
+    "value": "來源物件類別不存在"
+  },
+  {
+    "key": "Admin.relationship.toClassNotFound",
+    "value": "目標物件類別不存在"
+  },
+  {
+    "key": "Admin.relationship.exist",
+    "value": "關聯已存在"
+  },
+  {
+    "key": "Admin.class.exist",
+    "value": "物件類別已存在"
+  },
+  {
+    "key": "Admin.class.notFound",
+    "value": "物件類別不存在"
+  },
+  {
+    "key": "Admin.attr.formatError",
+    "value": "屬性格式錯誤"
+  },
+  {
+    "key": "Admin.class.nameRequired",
+    "value": "物件類名稱和顯示名稱不能為空"
+  },
+  {
+    "key": "Admin.knowledge.textRequired",
+    "value": "業務知識內容不能為空"
+  },
+  {
+    "key": "Admin.knowledge.idRequired",
+    "value": "業務知識 ID 不能為空"
+  },
+  {
+    "key": "Admin.knowledge.form.id",
+    "value": "知識 ID"
+  },
+  {
+    "key": "Admin.knowledge.form.title",
+    "value": "知識標題"
+  },
+  {
+    "key": "Admin.knowledge.form.titlePlaceholder",
+    "value": "請輸入知識標題"
+  },
+  {
+    "key": "Admin.knowledge.form.content",
+    "value": "知識內容"
+  },
+  {
+    "key": "Admin.knowledge.form.contentPlaceholder",
+    "value": "請輸入知識內容"
+  },
+  {
+    "key": "Admin.knowledge.form.tags",
+    "value": "標籤"
+  },
+  {
+    "key": "Admin.knowledge.form.tagsPlaceholder",
+    "value": "選擇或輸入標籤"
+  },
+  {
+    "key": "Admin.knowledge.form.status",
+    "value": "狀態"
+  },
+  {
+    "key": "Admin.knowledge.form.pending",
+    "value": "待審核"
+  },
+  {
+    "key": "Admin.knowledge.form.approved",
+    "value": "已通過"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidTarget",
+    "value": "業務知識表單目標無效"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidValues",
+    "value": "業務知識表單的值無效"
+  },
+  {
+    "key": "Admin.knowledge.panel.statusAll",
+    "value": "全部"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionConversation",
+    "value": "對話"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionQuote",
+    "value": "使用者原話"
+  },
+  {
+    "key": "Admin.knowledge.tag.general",
+    "value": "通用"
+  },
+  {
+    "key": "Admin.knowledge.tag.business",
+    "value": "業務"
+  },
+  {
+    "key": "Admin.knowledge.tag.tech",
+    "value": "技術"
+  },
+  {
+    "key": "Admin.class.primaryKeyRequired",
+    "value": "新建物件類必須填寫主鍵欄位名"
+  },
+  {
+    "key": "Admin.attr.primaryKeyLocked",
+    "value": "不能刪除或停用目前主鍵，請先將主鍵切換到其他欄位"
+  },
+  {
+    "key": "Admin.attr.primaryKeyInvalid",
+    "value": "主鍵只能設定為已啟用的 varchar 欄位"
+  },
+  {
+    "key": "Admin.attr.typeError",
+    "value": "屬性型別錯誤"
+  },
+  {
+    "key": "Admin.attr.exist",
+    "value": "屬性已存在"
+  },
+  {
+    "key": "Admin.attr.notFound",
+    "value": "屬性不存在"
+  },
+  {
+    "key": "Admin.indicator.exist",
+    "value": "指標已存在"
+  },
+  {
+    "key": "Admin.relationship.notFound",
+    "value": "關聯類型不存在"
+  },
+  {
+    "key": "Admin.relationship.nameRequired",
+    "value": "關聯名稱不能為空"
+  },
+  {
+    "key": "Admin.relationship.fromClassRequired",
+    "value": "來源物件類型不能為空"
+  },
+  {
+    "key": "Admin.relationship.toClassRequired",
+    "value": "目標物件類型不能為空"
+  },
+  {
+    "key": "Admin.relationship.descRequired",
+    "value": "關聯描述不能為空"
+  },
+  {
+    "key": "Admin.relationship.fromFieldRequired",
+    "value": "目前資料來源要求填寫來源關聯欄位"
+  },
+  {
+    "key": "Admin.relationship.toFieldRequired",
+    "value": "目前資料來源要求填寫目標關聯欄位"
+  },
+  {
+    "key": "Admin.relationship.fromFieldInvalid",
+    "value": "來源關聯欄位必須是來源物件類型的屬性"
+  },
+  {
+    "key": "Admin.relationship.toFieldInvalid",
+    "value": "目標關聯欄位必須是目標物件類型的屬性"
+  },
+  {
+    "key": "Admin.attr.nameRequired",
+    "value": "屬性名稱不能為空"
+  },
+  {
+    "key": "Admin.attr.showNameRequired",
+    "value": "屬性顯示名稱不能為空"
+  },
+  {
+    "key": "Admin.attr.typeRequired",
+    "value": "屬性類型不能為空"
+  },
+  {
+    "key": "Admin.field.booleanRequired",
+    "value": "需要填寫是或否"
+  },
+  {
+    "key": "Admin.attr.inUse",
+    "value": "該屬性被以下關聯用作關聯欄位"
+  },
+  {
+    "key": "Admin.validation.failed",
+    "value": "部分欄位不合格"
+  },
+  {
+    "key": "PythonExecutor.execute.timeout",
+    "value": "python執行逾時（分鐘）"
+  },
+  {
+    "key": "QuestionCard.originCondition",
+    "value": "原始條件"
+  },
+  {
+    "key": "QuestionCard.replaceTo",
+    "value": "被替換成"
+  },
+  {
+    "key": "QuestionCard.totalNum",
+    "value": "共有記錄數"
+  },
+  {
+    "key": "QuestionCard.showNum",
+    "value": "這裡只顯示記錄數"
+  },
+  {
+    "key": "QuestionCard.canGetByUrl",
+    "value": "全部資料可以透過查詢連結獲取"
+  },
+  {
+    "key": "AuditLog.datasetDesc.upd",
+    "value": "修改資料集描述"
+  },
+  {
+    "key": "AuditLog.relationship.add",
+    "value": "新增關聯類型"
+  },
+  {
+    "key": "AuditLog.relationship.del",
+    "value": "刪除關聯類型"
+  },
+  {
+    "key": "AuditLog.relationship.upd",
+    "value": "修改關聯類型"
+  },
+  {
+    "key": "AuditLog.class.add",
+    "value": "新增物件類別"
+  },
+  {
+    "key": "AuditLog.class.del",
+    "value": "刪除物件類別"
+  },
+  {
+    "key": "AuditLog.class.upd",
+    "value": "修改物件類別"
+  },
+  {
+    "key": "AuditLog.class",
+    "value": "物件類別"
+  },
+  {
+    "key": "AuditLog.attr.add",
+    "value": "新增屬性"
+  },
+  {
+    "key": "AuditLog.attr.del",
+    "value": "刪除屬性"
+  },
+  {
+    "key": "AuditLog.attr.upd",
+    "value": "修改屬性"
+  },
+  {
+    "key": "AuditLog.attr",
+    "value": "屬性"
+  },
+  {
+    "key": "AuditLog.indicator.add",
+    "value": "新增指標"
+  },
+  {
+    "key": "AuditLog.indicator.del",
+    "value": "刪除指標"
+  },
+  {
+    "key": "AuditLog.indicator.upd",
+    "value": "修改指標"
+  },
+  {
+    "key": "AuditLog.businessExample.add",
+    "value": "新增業務範例"
+  },
+  {
+    "key": "AuditLog.businessExample.upd",
+    "value": "修改業務範例"
+  },
+  {
+    "key": "AuditLog.businessExample.del",
+    "value": "刪除業務範例"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.add",
+    "value": "新增業務知識"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.upd",
+    "value": "修改業務知識"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.del",
+    "value": "刪除業務知識"
+  },
+  {
+    "key": "AuditLog.business.analysis",
+    "value": "分析管理"
+  },
+  {
+    "key": "AuditLog.business.example",
+    "value": "範例庫"
+  },
+  {
+    "key": "AuditLog.business.glossary",
+    "value": "術語表"
+  },
+  {
+    "key": "AuditLog.business.knowledge",
+    "value": "知識庫"
+  },
+  {
+    "key": "AuditLog.field.business",
+    "value": "業務類別"
+  },
+  {
+    "key": "AuditLog.field.byAi",
+    "value": "AI 操作"
+  },
+  {
+    "key": "AuditLog.field.description",
+    "value": "說明"
+  },
+  {
+    "key": "AuditLog.field.operateTime",
+    "value": "操作時間"
+  },
+  {
+    "key": "AuditLog.field.operation",
+    "value": "操作"
+  },
+  {
+    "key": "AuditLog.field.parameters",
+    "value": "參數"
+  },
+  {
+    "key": "AuditLog.field.userId",
+    "value": "使用者 ID"
+  },
+  {
+    "key": "AuditLog.field.userName",
+    "value": "操作人員"
+  },
+  {
+    "key": "AuditLog.operation.add",
+    "value": "新增"
+  },
+  {
+    "key": "AuditLog.operation.delete",
+    "value": "刪除"
+  },
+  {
+    "key": "AuditLog.operation.modify",
+    "value": "修改"
+  },
+  {
+    "key": "Action.notGenerated",
+    "value": "未生成action"
+  },
+  {
+    "key": "Action.notFound",
+    "value": "action不存在"
+  },
+  {
+    "key": "Action.cannotModifySystem",
+    "value": "不允許修改系統action"
+  },
+  {
+    "key": "Action.cannotDeleteSystem",
+    "value": "不允許刪除系統action"
+  },
+  {
+    "key": "Action.domainMismatch",
+    "value": "action的域不一致"
+  },
+  {
+    "key": "Action.unsupportedFunction",
+    "value": "動作需要包含有效檔案組的 OPERATION_WRITE 函式。唯讀查詢請透過指標檢視執行。"
+  },
+  {
+    "key": "Action.preconditionFailed",
+    "value": "動作的前置條件不成立"
+  },
+  {
+    "key": "Action.targetOutsideScope",
+    "value": "目標無法讀取或不在角色的授權範圍內"
+  },
+  {
+    "key": "Action.notGranted",
+    "value": "目前使用者的角色沒有此動作的有效授權"
+  },
+  {
+    "key": "Action.publishedIsFrozen",
+    "value": "已發布動作的程式碼與寫入範圍已凍結，不可修改；如需變更，請新建動作並重新試跑後發布。"
+  },
+  {
+    "key": "Action.notPublished",
+    "value": "action未發佈"
+  },
+  {
+    "key": "Action.explanationMissing",
+    "value": "解讀未產生"
+  },
+  {
+    "key": "Action.explanationRequired",
+    "value": "請先為目前的動作程式碼產生解讀，再發佈。"
+  },
+  {
+    "key": "Action.explanationRunning",
+    "value": "正在背景產生程式碼解讀…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "程式碼解讀失敗"
+  },
+  {
+    "key": "Action.trialRequired",
+    "value": "發布前請在沙箱中成功試跑此動作。"
+  },
+  {
+    "key": "Action.trialFailed",
+    "value": "最近一次沙箱試跑失敗。請修正問題並重新試跑後再發布。"
+  },
+  {
+    "key": "Action.trialSandboxUnavailable",
+    "value": "此動作的試跑沙箱無法使用"
+  },
+  {
+    "key": "panels.action.fields.status",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.action.fields.origin",
+    "value": "來源"
+  },
+  {
+    "key": "panels.action.fields.createdBy",
+    "value": "建立者"
+  },
+  {
+    "key": "panels.action.fields.reviewedBy",
+    "value": "審核者"
+  },
+  {
+    "key": "panels.action.fields.function",
+    "value": "函式"
+  },
+  {
+    "key": "panels.action.fields.updatedAt",
+    "value": "更新時間"
+  },
+  {
+    "key": "panels.action.derived.fields.derivationStatus",
+    "value": "核驗狀態"
+  },
+  {
+    "key": "panels.action.derived.fields.declaredTarget",
+    "value": "宣告目標"
+  },
+  {
+    "key": "panels.action.derived.fields.affects",
+    "value": "此動作只會寫入"
+  },
+  {
+    "key": "panels.action.derived.fields.group",
+    "value": "分類"
+  },
+  {
+    "key": "panels.action.derived.fields.kind",
+    "value": "類型"
+  },
+  {
+    "key": "panels.action.derived.fields.target",
+    "value": "目標"
+  },
+  {
+    "key": "panels.action.derived.fields.locate",
+    "value": "定位來源"
+  },
+  {
+    "key": "panels.action.derived.fields.fields",
+    "value": "欄位"
+  },
+  {
+    "key": "panels.action.derived.fields.guards",
+    "value": "檢查"
+  },
+  {
+    "key": "panels.action.derived.fields.paramType",
+    "value": "類型"
+  },
+  {
+    "key": "panels.action.derived.fields.required",
+    "value": "必填"
+  },
+  {
+    "key": "panels.action.derived.fields.objectTypes",
+    "value": "物件類型"
+  },
+  {
+    "key": "panels.action.derived.fields.sample",
+    "value": "範例"
+  },
+  {
+    "key": "panels.action.derived.fields.constraints",
+    "value": "約束"
+  },
+  {
+    "key": "panels.action.derived.fields.codeLocations",
+    "value": "程式碼位置"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionKind",
+    "value": "類型"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionJoin",
+    "value": "組合"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionExpression",
+    "value": "條件"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionDetail",
+    "value": "說明"
+  },
+  {
+    "key": "panels.action.derived.unverified",
+    "value": "推導 · 未核驗"
+  },
+  {
+    "key": "panels.action.derived.noTarget",
+    "value": "無目標物件：僅依參數執行"
+  },
+  {
+    "key": "panels.action.derived.noAffects",
+    "value": "無"
+  },
+  {
+    "key": "panels.action.derived.groups.create",
+    "value": "建立"
+  },
+  {
+    "key": "panels.action.derived.groups.update",
+    "value": "修改"
+  },
+  {
+    "key": "panels.action.derived.groups.delete",
+    "value": "刪除"
+  },
+  {
+    "key": "panels.action.derived.groups.link",
+    "value": "關聯"
+  },
+  {
+    "key": "panels.action.derived.groups.vector",
+    "value": "向量欄位"
+  },
+  {
+    "key": "panels.action.derived.groups.other",
+    "value": "其他變更"
+  },
+  {
+    "key": "panels.action.derived.targetObject",
+    "value": "物件"
+  },
+  {
+    "key": "panels.action.derived.targetSource",
+    "value": "來源"
+  },
+  {
+    "key": "panels.action.derived.targetTarget",
+    "value": "目標"
+  },
+  {
+    "key": "panels.action.derived.targetText",
+    "value": "文字"
+  },
+  {
+    "key": "panels.action.derived.targetFile",
+    "value": "檔案"
+  },
+  {
+    "key": "panels.action.derived.and",
+    "value": "且"
+  },
+  {
+    "key": "panels.action.derived.or",
+    "value": "或"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.rule",
+    "value": "規則"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.custom",
+    "value": "自訂檢查"
+  },
+  {
+    "key": "panels.action.derived.yes",
+    "value": "是"
+  },
+  {
+    "key": "panels.action.derived.no",
+    "value": "否"
+  },
+  {
+    "key": "panels.action.explanation.details.class",
+    "value": "物件類型"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceClass",
+    "value": "來源物件類型"
+  },
+  {
+    "key": "panels.action.explanation.details.targetClass",
+    "value": "目標物件類型"
+  },
+  {
+    "key": "panels.action.explanation.details.relation",
+    "value": "關聯"
+  },
+  {
+    "key": "panels.action.explanation.details.fields",
+    "value": "欄位"
+  },
+  {
+    "key": "panels.action.explanation.details.checks",
+    "value": "檢查"
+  },
+  {
+    "key": "panels.action.explanation.details.objectFrom",
+    "value": "物件來源"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceFrom",
+    "value": "來源識別碼來源"
+  },
+  {
+    "key": "panels.action.explanation.details.targetFrom",
+    "value": "目標識別碼來源"
+  },
+  {
+    "key": "panels.action.explanation.details.textFrom",
+    "value": "文字來源"
+  },
+  {
+    "key": "panels.action.explanation.details.fileFrom",
+    "value": "檔案來源"
+  },
+  {
+    "key": "panels.action.explanation.details.objects",
+    "value": "讀取物件"
+  },
+  {
+    "key": "panels.action.explanation.details.outputFields",
+    "value": "輸出欄位"
+  },
+  {
+    "key": "panels.action.explanation.details.groupBy",
+    "value": "分組"
+  },
+  {
+    "key": "panels.action.explanation.details.sortBy",
+    "value": "排序"
+  },
+  {
+    "key": "panels.action.explanation.details.limit",
+    "value": "筆數上限"
+  },
+  {
+    "key": "panels.action.explanation.summary.operations",
+    "value": "做什麼"
+  },
+  {
+    "key": "panels.action.explanation.summary.negativeEffect",
+    "value": "可能出什麼問題"
+  },
+  {
+    "key": "panels.action.trial.fields.status",
+    "value": "沙箱試跑"
+  },
+  {
+    "key": "panels.action.trial.fields.testedAt",
+    "value": "最近試跑時間"
+  },
+  {
+    "key": "panels.action.trial.fields.detail",
+    "value": "詳細資訊"
+  },
+  {
+    "key": "panels.action.trial.readyToPublish",
+    "value": "可以發布。"
+  },
+  {
+    "key": "panels.action.trial.alreadyPublished",
+    "value": "動作已發布。"
+  },
+  {
+    "key": "Action.sandboxTrial.notRun",
+    "value": "沙箱試跑：目前的定義尚未試跑"
+  },
+  {
+    "key": "Action.sandboxTrial.passed",
+    "value": "沙箱試跑：已通過"
+  },
+  {
+    "key": "Action.sandboxTrial.failed",
+    "value": "沙箱試跑：失敗"
+  },
+  {
+    "key": "Action.sandboxTrial.incomplete",
+    "value": "沙箱試跑：尚無完整結果"
+  },
+  {
+    "key": "Action.parseCodeExplainFailed",
+    "value": "解析代碼解釋結果失敗"
+  },
+  {
+    "key": "panels.function.fields.operation",
+    "value": "操作類型"
+  },
+  {
+    "key": "Function.notFound",
+    "value": "function不存在"
+  },
+  {
+    "key": "Function.cannotBeEmpty",
+    "value": "function不能為空"
+  },
+  {
+    "key": "Function.notWrite",
+    "value": "function不是寫函數"
+  },
+  {
+    "key": "Function.notRead",
+    "value": "function不是讀函數"
+  },
+  {
+    "key": "Function.cannotModifySystem",
+    "value": "不允許修改系統function"
+  },
+  {
+    "key": "Function.cannotDeleteSystem",
+    "value": "不允許刪除系統function"
+  },
+  {
+    "key": "Function.cannotDeleteProduct",
+    "value": "已發布的產品函數由發布紀錄保留，不能刪除"
+  },
+  {
+    "key": "Function.domainMismatch",
+    "value": "function的域不一致"
+  },
+  {
+    "key": "Function.referencedByMetricView",
+    "value": "被MetricView引用的Function不能修改或刪除"
+  },
+  {
+    "key": "Function.referencedByAction",
+    "value": "被Action引用的Function不能修改或刪除"
+  },
+  {
+    "key": "Function.referencedByWriteTask",
+    "value": "被WriteTask引用的Function不能修改或刪除"
+  },
+  {
+    "key": "Function.explanationRequired",
+    "value": "此函式目前的檔案尚未完成程式碼解說，暫時無法執行。"
+  },
+  {
+    "key": "Function.publishedNeedsExplanation",
+    "value": "儲存已發佈的函式和指標前，必須具備經過驗證的程式碼解說。"
+  },
+  {
+    "key": "MetricView.notGenerated",
+    "value": "未生成metricView"
+  },
+  {
+    "key": "panels.metricView.fields.function",
+    "value": "函式"
+  },
+  {
+    "key": "panels.metricView.fields.origin",
+    "value": "來源"
+  },
+  {
+    "key": "panels.metricView.fields.status",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.metricView.fields.createdBy",
+    "value": "建立者"
+  },
+  {
+    "key": "panels.metricView.fields.reviewedBy",
+    "value": "審核者"
+  },
+  {
+    "key": "panels.metricView.fields.modified",
+    "value": "更新時間"
+  },
+  {
+    "key": "MetricView.notFound",
+    "value": "metricView不存在"
+  },
+  {
+    "key": "MetricView.cannotModifySystem",
+    "value": "不允許修改系統metricView"
+  },
+  {
+    "key": "MetricView.cannotDeleteSystem",
+    "value": "不允許刪除系統metricView"
+  },
+  {
+    "key": "MetricView.domainMismatch",
+    "value": "metricView的域不一致"
+  },
+  {
+    "key": "MetricView.notPublished",
+    "value": "metricView未發佈"
+  },
+  {
+    "key": "MetricView.snapshotNotFound",
+    "value": "熱資料結果快照不存在或已過期"
+  },
+  {
+    "key": "MetricView.snapshotUnreadable",
+    "value": "熱資料結果快照讀取失敗"
+  },
+  {
+    "key": "PanelForm.name",
+    "value": "名稱"
+  },
+  {
+    "key": "PanelForm.description",
+    "value": "描述"
+  },
+  {
+    "key": "PanelForm.status",
+    "value": "狀態"
+  },
+  {
+    "key": "PanelForm.status.pendingReview",
+    "value": "待審核"
+  },
+  {
+    "key": "PanelForm.status.published",
+    "value": "已發佈"
+  },
+  {
+    "key": "PanelForm.status.unused",
+    "value": "未使用"
+  },
+  {
+    "key": "PanelForm.matchQuestions",
+    "value": "匹配問題"
+  },
+  {
+    "key": "PanelForm.functionName",
+    "value": "函數名稱"
+  },
+  {
+    "key": "PanelForm.files",
+    "value": "檔案"
+  },
+  {
+    "key": "PanelForm.columnLabels",
+    "value": "欄位標籤"
+  },
+  {
+    "key": "PanelForm.logic",
+    "value": "邏輯說明"
+  },
+  {
+    "key": "PanelForm.metricBindingsHelp",
+    "value": "綁定共用目前指標的口徑和發布狀態，修改口徑會對所有綁定生效。參數值按 JSON 填寫，例如：\"文字\"、12、null 或 [1, 2]；範例僅供參考。"
+  },
+  {
+    "key": "PanelForm.bindings",
+    "value": "綁定"
+  },
+  {
+    "key": "PanelForm.bindingId",
+    "value": "綁定 ID"
+  },
+  {
+    "key": "PanelForm.operation",
+    "value": "操作類型"
+  },
+  {
+    "key": "PanelForm.operation.read",
+    "value": "讀取"
+  },
+  {
+    "key": "PanelForm.operation.write",
+    "value": "寫入"
+  },
+  {
+    "key": "PanelForm.parameters",
+    "value": "參數"
+  },
+  {
+    "key": "PanelForm.parameter.type",
+    "value": "類型"
+  },
+  {
+    "key": "PanelForm.parameter.type.string",
+    "value": "字串"
+  },
+  {
+    "key": "PanelForm.parameter.type.number",
+    "value": "數字"
+  },
+  {
+    "key": "PanelForm.parameter.type.time",
+    "value": "時間"
+  },
+  {
+    "key": "PanelForm.parameter.type.stringArray",
+    "value": "字串陣列"
+  },
+  {
+    "key": "PanelForm.parameter.type.numberArray",
+    "value": "數字陣列"
+  },
+  {
+    "key": "PanelForm.parameter.type.timeArray",
+    "value": "時間陣列"
+  },
+  {
+    "key": "PanelForm.parameter.type.file",
+    "value": "檔案"
+  },
+  {
+    "key": "PanelForm.parameter.description",
+    "value": "描述"
+  },
+  {
+    "key": "PanelForm.parameter.sample",
+    "value": "範例"
+  },
+  {
+    "key": "PanelForm.parameter.classNames",
+    "value": "所屬類別"
+  },
+  {
+    "key": "PanelForm.returnClassNames",
+    "value": "回傳類別"
+  },
+  {
+    "key": "PanelForm.action.target",
+    "value": "目標物件"
+  },
+  {
+    "key": "PanelForm.action.targetHelp",
+    "value": "動作作用於該類別的一個既有物件，其主鍵由某個字串參數提供。"
+  },
+  {
+    "key": "PanelForm.action.targetClass",
+    "value": "目標類別"
+  },
+  {
+    "key": "PanelForm.action.targetKey",
+    "value": "主鍵參數"
+  },
+  {
+    "key": "PanelForm.code",
+    "value": "Python 程式碼"
+  },
+  {
+    "key": "PanelForm.readOnly.workflowPending",
+    "value": "請在流程中修改待發佈的查詢"
+  },
+  {
+    "key": "PanelForm.readOnly.operation",
+    "value": "已儲存函數的操作類型不能修改"
+  },
+  {
+    "key": "PanelForm.readOnly.product",
+    "value": "已發佈的產品函數不能修改"
+  },
+  {
+    "key": "PanelForm.origin.system",
+    "value": "系統"
+  },
+  {
+    "key": "PanelForm.origin.user",
+    "value": "使用者"
+  },
+  {
+    "key": "PanelForm.operation.product",
+    "value": "產品"
+  },
+  {
+    "key": "PanelForm.sourceArtifact",
+    "value": "產品構件"
+  },
+  {
+    "key": "WriteFunctionOperation.classNotExist",
+    "value": "類不存在"
+  },
+  {
+    "key": "WriteFunctionOperation.relationNotExist",
+    "value": "關係不存在"
+  },
+  {
+    "key": "WriteFunctionOperation.vectorAttrNotAllowed",
+    "value": "此介面不能寫入向量屬性"
+  },
+  {
+    "key": "Vector.rebuildRequired",
+    "value": "此網域的向量尚未依目前嵌入配置全部重建，向量檢索暫停。請在模型配置中開始或繼續重建。"
+  },
+  {
+    "key": "Vector.saveRefusedWhileRebuilding",
+    "value": "此網域的向量重建進行中，請先暫停再修改嵌入配置。"
+  },
+  {
+    "key": "Vector.rebuildNotNeeded",
+    "value": "此網域的向量無需重建。"
+  },
+  {
+    "key": "Vector.rebuildAlreadyRunning",
+    "value": "此網域的向量重建已在進行中。"
+  },
+  {
+    "key": "Vector.rebuildNotRunning",
+    "value": "此網域沒有進行中的向量重建。"
+  },
+  {
+    "key": "AgentRole.notConfigured",
+    "value": "角色『{0}』未配置模型，請在模型配置中選擇"
+  },
+  {
+    "key": "AgentRole.query",
+    "value": "問數"
+  },
+  {
+    "key": "AgentRole.coding",
+    "value": "代碼與計算"
+  },
+  {
+    "key": "AgentRole.general",
+    "value": "通用"
+  },
+  {
+    "key": "AgentRole.diagnosis",
+    "value": "維運 Agent"
+  },
+  {
+    "key": "AgentRole.knowledgeGovernance",
+    "value": "知識治理 Agent"
+  },
+  {
+    "key": "OntologyAgent.retrieval.name",
+    "value": "取數員"
+  },
+  {
+    "key": "OntologyAgent.retrieval.description",
+    "value": "根據目前的本體回答完整的資料問題"
+  },
+  {
+    "key": "OntologyAgent.governance.name",
+    "value": "業務知識治理"
+  },
+  {
+    "key": "OntologyAgent.governance.description",
+    "value": "檢查業務知識並儲存治理建議"
+  },
+  {
+    "key": "OntologyAgent.action.name",
+    "value": "建立 Action"
+  },
+  {
+    "key": "OntologyAgent.action.description",
+    "value": "根據對話描述編寫並測試業務操作"
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "目前帳號沒有{agent}的使用權，請聯絡管理員"
+  },
+  {
+    "key": "KnowledgeGovernance.source.currentMessage",
+    "value": "目前使用者訊息"
+  },
+  {
+    "key": "KnowledgeGovernance.source.externalMaterial",
+    "value": "外部治理資料"
+  },
+  {
+    "key": "Admin.form.className",
+    "value": "API 名稱"
+  },
+  {
+    "key": "Admin.form.primaryKeyName",
+    "value": "主鍵"
+  },
+  {
+    "key": "Admin.form.showName",
+    "value": "顯示名稱"
+  },
+  {
+    "key": "Admin.form.desc",
+    "value": "說明"
+  },
+  {
+    "key": "Admin.form.options",
+    "value": "可選值"
+  },
+  {
+    "key": "Admin.form.optionValue",
+    "value": "值"
+  },
+  {
+    "key": "Admin.form.optionLabel",
+    "value": "顯示名稱"
+  },
+  {
+    "key": "Admin.form.optionTone",
+    "value": "語氣色"
+  },
+  {
+    "key": "Admin.tone.default",
+    "value": "預設"
+  },
+  {
+    "key": "Admin.tone.info",
+    "value": "資訊"
+  },
+  {
+    "key": "Admin.tone.success",
+    "value": "成功"
+  },
+  {
+    "key": "Admin.tone.warning",
+    "value": "警告"
+  },
+  {
+    "key": "Admin.tone.danger",
+    "value": "危險"
+  },
+  {
+    "key": "Admin.form.ownerType",
+    "value": "所屬物件類型"
+  },
+  {
+    "key": "Admin.form.name",
+    "value": "API 名稱"
+  },
+  {
+    "key": "Admin.form.type",
+    "value": "資料類型"
+  },
+  {
+    "key": "Admin.form.enable",
+    "value": "啟用"
+  },
+  {
+    "key": "Admin.form.businessKey",
+    "value": "業務鍵"
+  },
+  {
+    "key": "Admin.form.primaryKey",
+    "value": "主鍵"
+  },
+  {
+    "key": "Admin.form.relationship",
+    "value": "關係名稱"
+  },
+  {
+    "key": "Admin.form.fromclass",
+    "value": "來源物件"
+  },
+  {
+    "key": "Admin.form.fromField",
+    "value": "來源欄位"
+  },
+  {
+    "key": "Admin.form.toclass",
+    "value": "目標物件"
+  },
+  {
+    "key": "Admin.form.toField",
+    "value": "目標欄位"
+  },
+  {
+    "key": "Admin.form.apiName",
+    "value": "API 名稱"
+  },
+  {
+    "key": "Admin.form.relationDesc",
+    "value": "關係說明"
+  },
+  {
+    "key": "Admin.form.selectFromclass",
+    "value": "請選擇來源物件"
+  },
+  {
+    "key": "Admin.form.enterFromField",
+    "value": "請輸入來源欄位"
+  },
+  {
+    "key": "Admin.form.selectToclass",
+    "value": "請選擇目標物件"
+  },
+  {
+    "key": "Admin.form.enterToField",
+    "value": "請輸入目標欄位"
+  },
+  {
+    "key": "Admin.form.businessDesc",
+    "value": "業務說明"
+  },
+  {
+    "key": "Admin.form.exampleClassName",
+    "value": "例如 equipment"
+  },
+  {
+    "key": "Admin.form.examplePrimaryKey",
+    "value": "例如 code；M3 資料來源固定為 id"
+  },
+  {
+    "key": "Admin.form.exampleShowName",
+    "value": "例如 設備"
+  },
+  {
+    "key": "Admin.form.objectDescPlaceholder",
+    "value": "說明該業務物件的含義"
+  },
+  {
+    "key": "Admin.form.selectOwnerType",
+    "value": "請選擇所屬物件類型"
+  },
+  {
+    "key": "Admin.form.exampleAttrName",
+    "value": "例如 serial_number"
+  },
+  {
+    "key": "Admin.form.exampleAttrShowName",
+    "value": "例如 設備編號"
+  },
+  {
+    "key": "Admin.form.primaryKeyEnableLocked",
+    "value": "主鍵屬性不能停用"
+  },
+  {
+    "key": "Admin.form.primaryKeySwitchHint",
+    "value": "更換主鍵請使用「設為主鍵」操作"
+  },
+  {
+    "key": "ActionSegment.kind.QUERY",
+    "value": "查詢"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_OBJECT",
+    "value": "新建物件"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_OBJECT",
+    "value": "更新物件"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_OBJECT",
+    "value": "刪除物件"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_EDGE",
+    "value": "建立關係"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_EDGE",
+    "value": "刪除關係"
+  },
+  {
+    "key": "ActionSegment.kind.APPEND_VECTOR",
+    "value": "追加向量檔案"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_VECTOR",
+    "value": "更新向量檔案"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_VECTOR",
+    "value": "刪除向量檔案"
+  },
+  {
+    "key": "ActionSegment.kind.COMPUTE",
+    "value": "計算"
+  },
+  {
+    "key": "ActionSegment.kind.EXTERNAL_CALL",
+    "value": "外部呼叫"
+  },
+  {
+    "key": "ActionSegment.kind.BRANCH",
+    "value": "分支"
+  },
+  {
+    "key": "ActionSegment.kind.LOOP",
+    "value": "迴圈"
+  },
+  {
+    "key": "ActionSegment.kind.TRY_CATCH",
+    "value": "例外捕捉"
+  },
+  {
+    "key": "ActionSegment.kind.ERROR_HANDLING",
+    "value": "錯誤處理"
+  },
+  {
+    "key": "ActionSegment.kind.CUSTOM",
+    "value": "其他"
+  },
+  {
+    "key": "Authoring.writeSandboxActionOnly",
+    "value": "只有動作的產生才有可寫的沙箱"
+  },
+  {
+    "key": "Authoring.sampleOutsideScope",
+    "value": "樣本類別不在本輪創作範圍內：{className}"
+  },
+  {
+    "key": "Authoring.prepareFirst",
+    "value": "請先準備測試資料"
+  },
+  {
+    "key": "Authoring.resetFailed",
+    "value": "重設失敗：{reason}"
+  },
+  {
+    "key": "Authoring.parameterDefsRequired",
+    "value": "缺少 parameterDefs"
+  },
+  {
+    "key": "Authoring.businessTestRequired",
+    "value": "必須以完全相同的程式碼與參數通過一次業務試跑"
+  },
+  {
+    "key": "Action.functionMissing",
+    "value": "此動作的函式已不存在，無法執行"
+  },
+  {
+    "key": "Admin.class.formatError",
+    "value": "物件類名以字母或底線開頭，只能包含字母、數字和底線"
+  },
+  {
+    "key": "PanelForm.trigger.namePlaceholder",
+    "value": "例如：夜間庫存巡檢"
+  },
+  {
+    "key": "PanelForm.trigger.frequency",
+    "value": "觸發頻率"
+  },
+  {
+    "key": "PanelForm.trigger.timeZone",
+    "value": "時區"
+  },
+  {
+    "key": "PanelForm.trigger.effectKind",
+    "value": "觸發動作類型"
+  },
+  {
+    "key": "PanelForm.trigger.action",
+    "value": "目標動作"
+  },
+  {
+    "key": "PanelForm.trigger.workflow",
+    "value": "目標工作流"
+  },
+  {
+    "key": "PanelForm.trigger.parameters",
+    "value": "動作參數（JSON）"
+  },
+  {
+    "key": "PanelForm.trigger.parametersHelp",
+    "value": "選填，執行動作時傳入的 JSON 物件參數"
+  },
+  {
+    "key": "PanelForm.trigger.inputs",
+    "value": "工作流輸入（JSON）"
+  },
+  {
+    "key": "PanelForm.trigger.inputsHelp",
+    "value": "選填，啟動工作流時傳入的初始 JSON 物件輸入"
+  },
+  {
+    "key": "PanelForm.trigger.executor",
+    "value": "執行身分"
+  },
+  {
+    "key": "PanelForm.trigger.executorPlaceholder",
+    "value": "留空預設以建立者身分執行，或填寫 principal:<id>"
+  },
+  {
+    "key": "PanelForm.trigger.executorHelp",
+    "value": "觸發執行時用於驗證權限與運行的主體身分"
+  },
+  {
+    "key": "PanelForm.trigger.targetMissing",
+    "value": "目標在目前域內已不存在"
+  },
+  {
+    "key": "Trigger.notFound",
+    "value": "觸發器不存在"
+  },
+  {
+    "key": "Trigger.statusInvalid",
+    "value": "觸發器狀態必須為 PENDING_REVIEW、PUBLISHED 或 UNUSED"
+  },
+  {
+    "key": "Trigger.condition.time",
+    "value": "定時"
+  },
+  {
+    "key": "Trigger.condition.unsupported",
+    "value": "目前僅支援定時觸發條件"
+  },
+  {
+    "key": "Trigger.effect.action",
+    "value": "動作"
+  },
+  {
+    "key": "Trigger.effect.workflow",
+    "value": "工作流"
+  },
+  {
+    "key": "platformSchedules.panelFields.allApplications",
+    "value": "全部"
+  },
+  {
+    "key": "platformSchedules.targetKind.application",
+    "value": "應用"
+  },
+  {
+    "key": "platformSchedules.targetKind.workflow",
+    "value": "流程"
+  },
+  {
+    "key": "platformSchedules.attention.issues",
+    "value": "需處理"
+  },
+  {
+    "key": "platformSchedules.attention.results",
+    "value": "最近完成"
+  },
+  {
+    "key": "platformSchedules.attention.running",
+    "value": "執行中"
+  },
+  {
+    "key": "platformSchedules.frequency.aboveMaximum",
+    "value": "數字必須小於或等於 {limit}"
+  },
+  {
+    "key": "platformSchedules.frequency.belowMinimum",
+    "value": "數字必須大於或等於 {limit}"
+  },
+  {
+    "key": "Trigger.effect.unsupported",
+    "value": "目前僅支援動作和工作流兩種觸發目標"
+  },
+  {
+    "key": "Trigger.cadence.interval",
+    "value": "每 {every} {unit}"
+  },
+  {
+    "key": "Trigger.cadence.daily",
+    "value": "每天 {time}"
+  },
+  {
+    "key": "Trigger.cadence.weekly",
+    "value": "每{weekday} {time}"
+  },
+  {
+    "key": "Trigger.cadence.monthly",
+    "value": "每月 {day} 日 {time}"
+  },
+  {
+    "key": "Trigger.unit.minute",
+    "value": "分鐘"
+  },
+  {
+    "key": "Trigger.unit.hour",
+    "value": "小時"
+  },
+  {
+    "key": "Trigger.unit.day",
+    "value": "天"
+  },
+  {
+    "key": "Trigger.weekday.1",
+    "value": "週一"
+  },
+  {
+    "key": "Trigger.weekday.2",
+    "value": "週二"
+  },
+  {
+    "key": "Trigger.weekday.3",
+    "value": "週三"
+  },
+  {
+    "key": "Trigger.weekday.4",
+    "value": "週四"
+  },
+  {
+    "key": "Trigger.weekday.5",
+    "value": "週五"
+  },
+  {
+    "key": "Trigger.weekday.6",
+    "value": "週六"
+  },
+  {
+    "key": "Trigger.weekday.7",
+    "value": "週日"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.title",
+    "value": "動作試跑與沙箱權限"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.status",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.detail",
+    "value": "說明"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passed",
+    "value": "檢查通過"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failed",
+    "value": "檢查失敗"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupported",
+    "value": "唯讀"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unchecked",
+    "value": "尚未檢查"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passedDetail",
+    "value": "已成功建立並刪除探測表。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failedDetail",
+    "value": "取得建表與刪表權限後才能試跑或發佈動作。{reason}"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupportedDetail",
+    "value": "目前的資料來源類型不支援寫入動作。唯讀資料來源不會建立探測物件。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.uncheckedDetail",
+    "value": "尚未檢查此連線的沙箱權限。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unconfiguredDetail",
+    "value": "請先設定業務資料來源，再檢查權限。"
+  },
+  {
+    "key": "panels.dataAdapters.multiSourceNoSources",
+    "value": "尚未設定資料來源。"
+  },
+  {
+    "key": "panels.dataAdapters.record.adapterType",
+    "value": "轉接器類型"
+  },
+  {
+    "key": "panels.dataAdapters.record.displayName",
+    "value": "轉接器"
+  },
+  {
+    "key": "panels.dataAdapters.record.mode",
+    "value": "模式"
+  },
+  {
+    "key": "panels.dataAdapters.record.summary",
+    "value": "摘要"
+  },
+  {
+    "key": "panels.dataAdapters.record.unconfigured",
+    "value": "未設定"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeSingle",
+    "value": "單來源"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeMulti",
+    "value": "多來源"
+  },
+  {
+    "key": "panels.dataAdapters.record.multiSummary",
+    "value": "{count} 個資料來源：{sources}"
+  },
+  {
+    "key": "panels.dataAdapters.record.singleSummaryWithEndpoint",
+    "value": "{name} · {endpoint}"
+  },
+  {
+    "key": "panels.productCatalog.grantView",
+    "value": "檢視"
+  },
+  {
+    "key": "panels.productCatalog.application.grantDomain",
+    "value": "本域成員"
+  },
+  {
+    "key": "panels.productCatalog.application.grantVerb",
+    "value": "權限"
+  },
+  {
+    "key": "panels.productCatalog.application.grantUse",
+    "value": "使用"
+  },
+  {
+    "key": "panels.productCatalog.application.grantEdit",
+    "value": "維護"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantDomain",
+    "value": "域內成員"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantVerb",
+    "value": "權限"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantUse",
+    "value": "使用"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantEdit",
+    "value": "編輯"
+  },
+  {
+    "key": "panels.workflow.fields.name",
+    "value": "流程名稱"
+  },
+  {
+    "key": "panels.workflow.fields.description",
+    "value": "業務說明"
+  },
+  {
+    "key": "panels.workflow.fields.runContract",
+    "value": "單據物件對應"
+  },
+  {
+    "key": "panels.workflow.fields.className",
+    "value": "單據物件類別"
+  },
+  {
+    "key": "panels.workflow.fields.idField",
+    "value": "主鍵欄位"
+  },
+  {
+    "key": "panels.workflow.fields.stepField",
+    "value": "目前步驟欄位"
+  },
+  {
+    "key": "panels.workflow.fields.statusField",
+    "value": "狀態欄位"
+  },
+  {
+    "key": "panels.workflow.fields.orgField",
+    "value": "組織代碼欄位"
+  },
+  {
+    "key": "panels.workflow.fields.initiatorField",
+    "value": "發起人欄位"
+  },
+  {
+    "key": "panels.workflow.fields.assigneeField",
+    "value": "目前處理人欄位"
+  },
+  {
+    "key": "panels.workflow.fields.workflowRefField",
+    "value": "關聯流程 ID 欄位（共用單據類別）"
+  },
+  {
+    "key": "panels.workflow.fields.statusOpen",
+    "value": "未結案狀態值"
+  },
+  {
+    "key": "panels.workflow.fields.steps",
+    "value": "步驟"
+  },
+  {
+    "key": "panels.workflow.fields.stepName",
+    "value": "步驟名稱"
+  },
+  {
+    "key": "panels.workflow.fields.roleCode",
+    "value": "角色代碼"
+  },
+  {
+    "key": "panels.workflow.fields.actionName",
+    "value": "動作"
+  },
+  {
+    "key": "panels.workflow.fields.scope",
+    "value": "授權範圍"
+  },
+  {
+    "key": "panels.workflow.fields.invocationChoice",
+    "value": "執行方式"
+  },
+  {
+    "key": "panels.workflow.fields.caseScoped",
+    "value": "按個案授權"
+  },
+  {
+    "key": "panels.workflow.fields.actorPolicy",
+    "value": "人員選擇策略"
+  },
+  {
+    "key": "panels.workflow.fields.policyMode",
+    "value": "策略模式"
+  },
+  {
+    "key": "panels.workflow.fields.metricViewId",
+    "value": "指標檢視 ID"
+  },
+  {
+    "key": "panels.workflow.fields.metricRevision",
+    "value": "指標檢視版本"
+  },
+  {
+    "key": "panels.workflow.fields.principalField",
+    "value": "主體欄位"
+  },
+  {
+    "key": "panels.workflow.fields.executionPrincipalId",
+    "value": "策略執行主體"
+  },
+  {
+    "key": "panels.workflow.fields.parameters",
+    "value": "指標參數（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.parameterBindings",
+    "value": "動態參數繫結（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.valueMap",
+    "value": "值對應（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.agentId",
+    "value": "智慧代理 ID"
+  },
+  {
+    "key": "panels.workflow.fields.instruction",
+    "value": "指派指令"
+  },
+  {
+    "key": "panels.workflow.fields.capabilities",
+    "value": "能力"
+  },
+  {
+    "key": "panels.workflow.scope.all",
+    "value": "所有可讀物件"
+  },
+  {
+    "key": "panels.workflow.scope.self_organization",
+    "value": "本人所屬組織"
+  },
+  {
+    "key": "panels.workflow.scope.self_subtree",
+    "value": "本人所屬組織及下級"
+  },
+  {
+    "key": "panels.workflow.scope.self_descendants",
+    "value": "本人下級組織"
+  },
+  {
+    "key": "panels.workflow.scope.initiated_by_self",
+    "value": "本人發起"
+  },
+  {
+    "key": "panels.workflow.scope.assigned_to_self",
+    "value": "指派給本人"
+  },
+  {
+    "key": "panels.workflow.invocation.manual",
+    "value": "手動"
+  },
+  {
+    "key": "panels.workflow.invocation.automatic",
+    "value": "自動"
+  },
+  {
+    "key": "panels.workflow.invocation.fixed",
+    "value": "固定邏輯"
+  },
+  {
+    "key": "panels.workflow.policy.none",
+    "value": "無（角色池）"
+  },
+  {
+    "key": "panels.workflow.policy.rule",
+    "value": "規則（確定性）"
+  },
+  {
+    "key": "panels.workflow.policy.agent",
+    "value": "智慧代理（決策）"
+  },
+  {
+    "key": "panels.workflow.namePlaceholder",
+    "value": "例如：採購審批"
+  },
+  {
+    "key": "panels.workflow.systemPrincipal",
+    "value": "目前呼叫者（僅規則模式）"
+  },
+  {
+    "key": "panels.workflow.executionPrincipalHelp",
+    "value": "策略使用該成員的權限執行。智能體派單必填；規則派單留空時使用目前呼叫者。"
+  },
+  {
+    "key": "panels.workflow.automaticReserved",
+    "value": "自動執行為預留功能。"
+  },
+  {
+    "key": "panels.workflow.fields.status",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.workflow.fields.statusBadges",
+    "value": "狀態"
+  },
+  {
+    "key": "panels.workflow.fields.version",
+    "value": "版本"
+  },
+  {
+    "key": "panels.workflow.fields.activeGrantVersion",
+    "value": "目前生效版本"
+  },
+  {
+    "key": "panels.workflow.fields.statusCode",
+    "value": "狀態代碼"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraft",
+    "value": "有草稿"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraftLabel",
+    "value": "草稿"
+  },
+  {
+    "key": "panels.workflow.fields.stepsSummary",
+    "value": "步驟"
+  },
+  {
+    "key": "panels.workflow.fields.grantsSummary",
+    "value": "授權"
+  },
+  {
+    "key": "panels.workflow.fields.createdBy",
+    "value": "建立者"
+  },
+  {
+    "key": "panels.workflow.fields.reviewedBy",
+    "value": "最近啟用者"
+  },
+  {
+    "key": "panels.workflow.fields.canActivate",
+    "value": "可啟用"
+  },
+  {
+    "key": "panels.workflow.fields.canDeactivate",
+    "value": "可停用"
+  },
+  {
+    "key": "panels.workflow.status.ACTIVE",
+    "value": "生效中"
+  },
+  {
+    "key": "panels.workflow.status.INACTIVE",
+    "value": "已停用"
+  },
+  {
+    "key": "panels.workflow.status.DRAFT",
+    "value": "草稿"
+  },
+  {
+    "key": "panels.workflow.noSteps",
+    "value": "未定義步驟"
+  },
+  {
+    "key": "panels.workflow.noGrants",
+    "value": "無授權"
+  },
+  {
+    "key": "panels.workflow.grantsSummary",
+    "value": "{capabilities} 項能力授予 {roles} 個角色"
+  },
+  {
+    "key": "panels.workflow.caseScopedSummary",
+    "value": "{steps} 個步驟使用按個案授權"
+  },
+  {
+    "key": "panels.workflow.grantsUnavailable",
+    "value": "無法讀取授權"
+  },
+  {
+    "key": "panels.workflow.unspecified",
+    "value": "未指定"
+  },
+  {
+    "key": "panels.workflow.unavailable.alreadyActive",
+    "value": "此流程已生效，且沒有草稿。"
+  },
+  {
+    "key": "panels.workflow.unavailable.notActive",
+    "value": "只有生效中的流程可以停用。"
+  },
+  {
+    "key": "panels.workflow.unavailable.activeCannotDelete",
+    "value": "請先停用此流程，再刪除。"
+  },
+  {
+    "key": "platformSchedules.runFields.status",
+    "value": "狀態"
+  },
+  {
+    "key": "platformSchedules.runFields.trigger",
+    "value": "觸發方式"
+  },
+  {
+    "key": "platformSchedules.runFields.startedAt",
+    "value": "開始時間"
+  },
+  {
+    "key": "platformSchedules.runFields.scheduledAt",
+    "value": "計畫時間"
+  },
+  {
+    "key": "platformSchedules.runFields.duration",
+    "value": "耗時"
+  },
+  {
+    "key": "platformSchedules.runFields.error",
+    "value": "失敗原因"
+  },
+  {
+    "key": "platformSchedules.runFields.resultSummary",
+    "value": "結果摘要"
+  },
+  {
+    "key": "platformSchedules.runFields.snapshotSummary",
+    "value": "執行時的配置"
+  },
+  {
+    "key": "platformSchedules.runFields.result",
+    "value": "結果"
+  },
+  {
+    "key": "platformSchedules.runFields.executionDetails",
+    "value": "執行詳情"
+  },
+  {
+    "key": "platformSchedules.runFields.resultPath",
+    "value": "結果連結"
+  },
+  {
+    "key": "platformSchedules.runFields.timeZone",
+    "value": "時區"
+  },
+  {
+    "key": "platformSchedules.runFields.executorId",
+    "value": "執行主體"
+  },
+  {
+    "key": "platformSchedules.runFields.unknownExecutor",
+    "value": "未知執行人"
+  },
+  {
+    "key": "platformSchedules.runFields.version",
+    "value": "版本"
+  },
+  {
+    "key": "platformSchedules.runFields.workflowRunId",
+    "value": "流程執行 ID"
+  },
+  {
+    "key": "platformSchedules.trigger.manual",
+    "value": "手動"
+  },
+  {
+    "key": "platformSchedules.trigger.schedule",
+    "value": "排程"
+  },
+  {
+    "key": "platformSchedules.trigger.unknown",
+    "value": "未知觸發"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "正在等待程式碼解讀完成，解讀就緒後再執行沙箱試跑。"
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "目前程式碼的解讀尚未就緒，請先點擊「重新解讀」後再試跑。"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "解讀沒有列出這次寫入：{0}。請點擊「重新解讀」後重試；若反覆解讀仍無法識別動態寫入類別，請在程式碼中寫明要寫入的類別。"
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "此動作只會寫入：{0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "此動作只會寫入：無（不修改本體物件）"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "最新程式碼解讀列出的寫入類別（{0}）與發布時已凍結的寫入範圍（{1}）不一致。線上執行仍嚴格依已凍結範圍生效；如需採用新範圍，請新建動作並重新試跑後發布。"
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "此動作只會寫入"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "無（不修改本體物件）"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "待程式碼解讀產生"
+  }
+]

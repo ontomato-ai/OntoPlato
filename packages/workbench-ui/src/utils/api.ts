@@ -1,7 +1,7 @@
 import type { HttpErrorResponse } from "@ontomato/contracts/http";
 import { workbenchI18n } from "../i18n";
-import { authHost } from "./auth";
-import { errorPunctuation } from "./error-punctuation";
+import { workbenchAuth } from "./auth";
+import { workbenchErrorPunctuation } from "./error-punctuation";
 import { syncServerNowFromResponse } from "./server-time";
 import { API_BASE } from "./api-base";
 import { fetchWorkbench } from "./browser-events";
@@ -16,7 +16,7 @@ function normalizePath(path: string): string {
 
 /** Current credential (token first): captured when the request is sent and compared again after the response and its JSON arrive. */
 function currentCredential(): string | null {
-  const host = authHost();
+  const host = workbenchAuth;
   return host.getToken() || host.getApiKey();
 }
 
@@ -26,7 +26,7 @@ function buildBaseHeaders(extraHeaders: Record<string, string> = {}): Record<str
     "Accept-Language": workbenchI18n().global.locale.value,
   };
 
-  const host = authHost();
+  const host = workbenchAuth;
   const token = host.getToken();
   const apiKey = host.getApiKey();
   if (token) {
@@ -81,7 +81,7 @@ function formatErrorDetails(details: unknown): string {
       return [field, message].filter(Boolean).join(": ");
     })
     .filter(Boolean)
-    .join(errorPunctuation().listSeparator);
+    .join(workbenchErrorPunctuation.listSeparator);
 }
 
 async function createApiRequestError(res: Response, _path: string): Promise<ApiRequestError> {
@@ -92,7 +92,7 @@ async function createApiRequestError(res: Response, _path: string): Promise<ApiR
       const payload = (await res.json()) as ApiErrorPayload;
       const message = errorMessage(payload, fallback);
       const details = formatErrorDetails(payload.details);
-      return new ApiRequestError(details ? `${message}${errorPunctuation().detailSeparator}${details}` : message, res.status, payload);
+      return new ApiRequestError(details ? `${message}${workbenchErrorPunctuation.detailSeparator}${details}` : message, res.status, payload);
     }
     const text = (await res.text()).trim();
     return new ApiRequestError(text || fallback, res.status);
@@ -143,7 +143,7 @@ export async function apiGet(path: string, opts?: any): Promise<any> {
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   const json = await readJsonResponse(res, credential);
@@ -171,7 +171,7 @@ async function sendJson(method: "POST" | "PUT", path: string, body?: any, opts?:
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   const json = await readJsonResponse(res, credential);
@@ -189,7 +189,7 @@ export async function nodeApiGet(path: string, opts?: any): Promise<any> {
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -207,7 +207,7 @@ export async function nodeApiPost(path: string, body?: any, opts?: any): Promise
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -225,7 +225,7 @@ export async function nodeApiPut(path: string, body?: any, opts?: any): Promise<
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -242,7 +242,7 @@ export async function nodeApiDelete(path: string, opts?: any): Promise<any> {
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -260,7 +260,7 @@ export async function nodeApiPatch(path: string, body?: any, opts?: any): Promis
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -282,7 +282,7 @@ export async function nodeApiPostFormData(
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return readJsonResponse(res, credential);
@@ -300,7 +300,7 @@ export async function nodeApiBlobPost(path: string, body?: any, opts?: any): Pro
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return res.blob();
@@ -344,7 +344,7 @@ export async function nodeApiFetch(
   syncServerNowFromResponse(res);
 
   if (!res.ok) {
-    throw authHost().responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
+    throw workbenchAuth.responseStatusError(res.status, credential) ?? (await createApiRequestError(res, path));
   }
 
   return res;

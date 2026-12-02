@@ -5,9 +5,7 @@ vi.mock("../../product-governance/authorization", async original => ({
 import { beforeAll, expect, it, vi } from "vitest";
 import { applicationCatalogueRecordSchema } from "@ontomato/contracts/application-catalogue";
 import { panelFormDescriptionSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { backendGet } from "../../../utils/backend-client";
 import { readPrincipalDirectory } from "../../identity/principal-directory";
 import {
@@ -63,18 +61,6 @@ const view = { fixed: false, all: true, authorId: null, objectIds: [] };
 const viewer = { token: "reader-token", locale: "en" };
 
 beforeAll(() => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      fr: { ...enLocaleMeta, messages: {
-        "panels.productCatalog.application.source": "Origine",
-        "panels.productCatalog.application.builtin": "Intégrée",
-        "panels.productCatalog.application.readOnly": "Lecture seule",
-      } },
-    },
-  });
 });
 
 it("refreshes the projection form from the component's typed configuration and preserves existing custom values", async () => {

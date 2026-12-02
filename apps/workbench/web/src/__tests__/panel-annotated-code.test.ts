@@ -594,4 +594,30 @@ describe("AnnotatedCode", () => {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
     }
   });
+
+  it("renders explanation status notice banner when segments are empty", async () => {
+    const { element } = mountAnnotatedCode({
+      answer: () => ({
+        status: "ready",
+        value: {
+          code: "print('hi')",
+          segments: [],
+          notice: {
+            tone: "danger",
+            title: "Code explanation failed",
+            detail: "Upstream model returned 504",
+          },
+        } as never,
+      }),
+    });
+
+    await vi.waitFor(() => {
+      const banner = element.querySelector<HTMLElement>(".sdk-annotated-code-notice");
+      expect(banner).not.toBeNull();
+      expect(banner?.getAttribute("role")).toBe("alert");
+      expect(banner?.textContent).toContain("Code explanation failed");
+      expect(banner?.textContent).toContain("Upstream model returned 504");
+    });
+    expect(element.querySelector(".sdk-annotated-code-empty")).toBeNull();
+  });
 });

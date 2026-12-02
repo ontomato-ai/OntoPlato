@@ -1,9 +1,9 @@
-// pnpm workspace build context shared by the workbench and Manager builders.
-// Host-side metadata context collector (N4a): copies only package and
-// workspace/lock metadata from explicit Git source roots into a new exclusive
-// destination. It does not resolve workspace members, parse workspace YAML,
-// run pnpm, or write runtime compatibility metadata. copyWorkspace then adds
-// the owners' Git-visible sources next to the captured metadata.
+// Single-repository pnpm workspace build context shared by Node image builders.
+// Host-side metadata context collector: copies only package and workspace/lock
+// metadata from the repository Git root into a new exclusive destination. It
+// does not resolve workspace members, parse workspace YAML, run pnpm, or write
+// runtime compatibility metadata. copyWorkspace then adds the selected owners'
+// Git-visible sources next to the captured metadata.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -29,7 +29,7 @@ const INSTALL_FIELDS = [
 const INSTALL_HOOKS = [
   "pnpm:devPreinstall", "preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare",
 ];
-// Build and dependency directories, matching both product repositories' .gitignore.
+// Build and dependency directories, matching the repository's .gitignore.
 const FORBIDDEN = new Set(["node_modules", ".git", ".build", "dist", "target", "coverage"]);
 
 function git(root, args) {
@@ -88,29 +88,10 @@ function resolveSourceRoot(root) {
   return real;
 }
 
-function assertSourceId(id) {
-  if (typeof id !== "string" || id === "" || id === "." || id === ".." || /[/\\]/.test(id))
-    throw new Error(`source id must be a single safe directory name: ${id}`);
-}
-
-function readSources(sources, workspaceId) {
-  if (!Array.isArray(sources) || sources.length === 0)
-    throw new Error("sources must be a non-empty array");
-  const ids = new Set();
-  const resolved = sources.map((source) => {
-    assertSourceId(source.id);
-    if (ids.has(source.id)) throw new Error(`duplicate source id: ${source.id}`);
-    ids.add(source.id);
-    return { id: source.id, root: resolveSourceRoot(source.root) };
-  });
-  if (!ids.has(workspaceId)) throw new Error(`unknown workspace source: ${workspaceId}`);
-  return resolved;
-}
-
-function assertRootMetadata(id, candidates) {
+function assertRootMetadata(candidates) {
   const paths = new Set(candidates.map((candidate) => candidate.path));
   for (const path of ROOT_METADATA)
-    if (!paths.has(path)) throw new Error(`source ${id} is missing root metadata ${path}`);
+    if (!paths.has(path)) throw new Error(`workspace is missing root metadata ${path}`);
 }
 
 function prepareDestination(destination) {
@@ -124,56 +105,49 @@ function prepareDestination(destination) {
   }
 }
 
-export function collectMetadataContext({ sources, workspaceId, appImporter, destination }) {
+export function collectMetadataContext({ root, appImporter, destination }) {
+  if (typeof root !== "string" || root === "")
+    throw new Error("root must be a repository path");
   if (typeof appImporter !== "string" || appImporter === "")
     throw new Error("appImporter must be a workspace-relative path");
   if (typeof destination !== "string" || destination === "")
     throw new Error("destination must be a path");
-  const resolved = readSources(sources, workspaceId);
+  const resolvedRoot = resolveSourceRoot(root);
   prepareDestination(destination);
 
-  const collected = resolved.map((source) => ({ source, ...sourceMetadata(source.root) }));
-  for (const entry of collected) assertRootMetadata(entry.source.id, entry.facts.candidates);
+  const collected = sourceMetadata(resolvedRoot);
+  assertRootMetadata(collected.facts.candidates);
 
-  const workspace = collected.find((entry) => entry.source.id === workspaceId);
-  const manifest = workspace.contents.get(`${appImporter}/package.json`);
+  const manifest = collected.contents.get(`${appImporter}/package.json`);
   if (manifest === undefined)
-    throw new Error(`workspace source ${workspaceId} has no ${appImporter}/package.json`);
+    throw new Error(`workspace has no ${appImporter}/package.json`);
   const application = JSON.parse(manifest).name;
   if (typeof application !== "string" || application === "")
     throw new Error(`${appImporter}/package.json has no package name`);
 
-  for (const entry of collected) {
-    for (const [path, bytes] of entry.contents) {
-      const target = join(destination, "sources", entry.source.id, path);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, bytes);
-    }
+  for (const [path, bytes] of collected.contents) {
+    const target = join(destination, "sources", path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes);
   }
 
-  for (const entry of collected) {
-    const after = sourceMetadata(entry.source.root).facts;
-    if (canonical(after) !== canonical(entry.facts))
-      throw new Error(`source ${entry.source.id} changed while collecting metadata`);
-  }
+  const after = sourceMetadata(resolvedRoot).facts;
+  if (canonical(after) !== canonical(collected.facts))
+    throw new Error("workspace changed while collecting metadata");
 
   // Image labels own source identity. Dependency inputs contain only metadata
   // so a source-only commit can reuse the same installation layer.
   const record = {
-    workspaceId,
     appImporter,
     application,
-    sources: collected.map((entry) => ({
-      id: entry.source.id,
-      candidates: entry.facts.candidates,
-    })),
+    candidates: collected.facts.candidates,
   };
   writeFileSync(join(destination, "inputs.json"), `${JSON.stringify(record, null, 2)}\n`);
   return record;
 }
 
 // Build inputs only, at any depth: never the store, history, outputs, tests
-// or secrets. Mirrors the N4a forbidden set plus the test/env exclusions the
+// or secrets. Mirrors the forbidden set plus the test/env exclusions the
 // app stage allows.
 const WORKSPACE_EXCLUDE = new Set([
   "node_modules",
@@ -184,13 +158,14 @@ const WORKSPACE_EXCLUDE = new Set([
   "coverage",
   "__tests__",
 ]);
-// Only N4a-visible files enter the workspace copy: git tracked plus new
+// Only Git-visible files enter the workspace copy: git tracked plus new
 // unignored files, further limited to the build's actual inputs (root
 // metadata, apps and packages). Ignored build outputs, local configs and
 // out-of-source docs never enter the context; resource markdown under the
 // package resource dirs is kept. No second packlist: git is the authority.
 const WORKSPACE_ROOT_FILES = new Set(["package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]);
 const RESOURCE_DIRS = new Set(["prompts", "skills", "data", "resources", "chart-maps"]);
+const TEST_FILE = /(\.(node-)?test\.[^/]+|\.spec\.[^/]+|^test_[^/]+\.py)$/;
 
 function workspaceAllowed(path) {
   const parts = path.split("/");
@@ -199,95 +174,124 @@ function workspaceAllowed(path) {
   if (parts.some((part) => WORKSPACE_EXCLUDE.has(part))) return false;
   const base = parts.at(-1);
   if (base === ".env" || base === ".npmrc" || base.startsWith(".env.")) return false;
+  if (TEST_FILE.test(base)) return false;
   return !(base.endsWith(".md") && !parts.some((part) => RESOURCE_DIRS.has(part)));
 }
 
-// A Manager build names its owners per source id; the workbench passes none
-// and keeps every JS owner of the record. A named owner must be a package of
-// that source in the record, so a wrong or missing name fails instead of
-// shipping a context without that package's sources.
-function selectOwners(id, owned, owners) {
+// Scoped builders pass the transitive owner list; the workbench passes none
+// and keeps every JS owner of the record. Every named owner must exist in the
+// captured record so a wrong name fails instead of shipping missing sources.
+function selectOwners(owned, owners) {
   if (owners === undefined) return owned;
-  const named = owners[id];
-  if (named === undefined) throw new Error(`no source owners named for ${id}`);
-  for (const dir of named)
-    if (!owned.has(dir)) throw new Error(`source ${id} has no package ${dir}`);
-  return new Set(named);
+  for (const dir of owners)
+    if (!owned.has(dir)) throw new Error(`workspace has no package ${dir}`);
+  return new Set(owners);
 }
 
-export function copyWorkspace(app, context, record, owners) {
-  const listed = new Map(record.sources.map((source) => [source.id, source]));
-  for (const source of app.sources) {
-    const entry = listed.get(source.id);
-    if (!entry) throw new Error(`collector record has no source: ${source.id}`);
-    // All metadata comes from the collector's captured bytes, never a
-    // second live read: a manifest or lock edited after collection must not
-    // silently change this build's inputs. N4a owns that listing.
-    const captured = new Set(entry.candidates.map((candidate) => candidate.path));
-    for (const rel of captured) {
-      if (!workspaceAllowed(rel)) continue;
-      const from = join(context, "sources", source.id, rel);
-      if (!existsSync(from)) throw new Error(`collector metadata is missing: ${source.id}/${rel}`);
-      const dest = join(context, "workspace", source.id, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(from, dest);
-    }
-    // Scope follows the record: only directories that own a non-root
-    // package.json manifest in the captured listing. A Java tree (pom
-    // without package.json) never appears there, so it never enters.
-    const owned = new Set();
-    for (const candidate of entry.candidates) {
-      if (WORKSPACE_ROOT_FILES.has(candidate.path)) continue;
-      if (!candidate.path.endsWith("/package.json")) continue;
-      owned.add(candidate.path.slice(0, -"/package.json".length));
-    }
-    const selected = selectOwners(source.id, owned, owners);
-    // Cached Git entries still include unstaged deletions, which are no longer build inputs.
-    const deleted = new Set(git(source.root, ["ls-files", "--deleted", "-z"]).split("\0"));
-    const files = output("git", [
-      "-C",
-      source.root,
-      "ls-files",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "-z",
-    ])
-      .split("\0")
-      .filter((path) => path !== "" && !deleted.has(path));
-    for (const rel of files) {
-      if (!workspaceAllowed(rel)) continue;
-      // Metadata already came from the captured bytes above; a live
-      // second read here would silently overwrite it.
-      if (captured.has(rel)) continue;
-      if (![...selected].some((dir) => rel.startsWith(`${dir}/`)))
-        continue;
-      const dest = join(context, "workspace", source.id, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(join(source.root, rel), dest);
-    }
+export function copyWorkspace(root, context, record, owners) {
+  // All metadata comes from the collector's captured bytes, never a second
+  // live read: a manifest or lock edited after collection must not silently
+  // change this build's inputs.
+  const captured = new Set(record.candidates.map((candidate) => candidate.path));
+  for (const rel of captured) {
+    if (!workspaceAllowed(rel)) continue;
+    const from = join(context, "sources", rel);
+    if (!existsSync(from)) throw new Error(`collector metadata is missing: ${rel}`);
+    const dest = join(context, "workspace", rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(from, dest);
+  }
+  // Scope follows the record: only directories that own a non-root
+  // package.json manifest in the captured listing. A Java tree (pom without
+  // package.json) never appears there, so it never enters.
+  const owned = new Set();
+  for (const candidate of record.candidates) {
+    if (WORKSPACE_ROOT_FILES.has(candidate.path)) continue;
+    if (!candidate.path.endsWith("/package.json")) continue;
+    owned.add(candidate.path.slice(0, -"/package.json".length));
+  }
+  const selected = selectOwners(owned, owners);
+  // Cached Git entries still include unstaged deletions, which are no longer build inputs.
+  const deleted = new Set(git(root, ["ls-files", "--deleted", "-z"]).split("\0"));
+  const files = output("git", [
+    "-C",
+    root,
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  ])
+    .split("\0")
+    .filter((path) => path !== "" && !deleted.has(path));
+  for (const rel of files) {
+    if (!workspaceAllowed(rel)) continue;
+    // Metadata already came from the captured bytes above; a live second
+    // read here would silently overwrite it.
+    if (captured.has(rel)) continue;
+    if (![...selected].some((dir) => rel.startsWith(`${dir}/`)))
+      continue;
+    const dest = join(context, "workspace", rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(root, rel), dest);
   }
 }
 
-export function copyWorkspaceWithInstallMetadata(app, context, record) {
+const WORKSPACE_DEP_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
+
+// Derive the minimal workspace owners from captured workspace:* dependencies,
+// starting at record.appImporter, so unrelated workspace edits never invalidate this image.
+export function workspaceOwners(context, record) {
+  const byName = new Map();
+  const byDir = new Map();
+  for (const candidate of record.candidates) {
+    if (WORKSPACE_ROOT_FILES.has(candidate.path) || !candidate.path.endsWith("/package.json")) continue;
+    const dir = candidate.path.slice(0, -"/package.json".length);
+    const manifest = JSON.parse(readFileSync(join(context, "sources", candidate.path), "utf8"));
+    const deps = [];
+    for (const field of WORKSPACE_DEP_FIELDS) {
+      for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
+        if (typeof spec === "string" && spec.startsWith("workspace:")) deps.push(name);
+      }
+    }
+    const node = { dir, name: manifest.name, deps };
+    byDir.set(dir, node);
+    if (typeof manifest.name === "string" && manifest.name !== "") byName.set(manifest.name, node);
+  }
+  const entry = byDir.get(record.appImporter);
+  if (!entry) throw new Error(`workspace has no package ${record.appImporter}`);
+  const selected = new Set();
+  const queue = [entry];
+  const visited = new Set([entry.dir]);
+  while (queue.length > 0) {
+    const current = queue.shift();
+    selected.add(current.dir);
+    for (const depName of current.deps) {
+      const next = byName.get(depName);
+      if (!next || visited.has(next.dir)) continue;
+      visited.add(next.dir);
+      queue.push(next);
+    }
+  }
+  return [...selected].sort();
+}
+
+export function copyWorkspaceWithInstallMetadata(root, context, record, owners) {
   // The build uses the full captured manifests. Only the earlier install layer gets projections.
-  copyWorkspace(app, context, record);
-  const sources = record.sources.map(({ id, candidates }) => ({
-    id,
-    candidates: candidates.map((candidate) => {
-      const { path } = candidate;
-      if (path !== "package.json" && !path.endsWith("/package.json")) return candidate;
-      const file = join(context, "sources", id, path);
-      const manifest = JSON.parse(readFileSync(file, "utf8"));
-      // Hooks can read the manifest or invoke another script from it.
-      if (INSTALL_HOOKS.some((hook) => Object.hasOwn(manifest.scripts ?? {}, hook))) return candidate;
-      const install = Object.fromEntries(INSTALL_FIELDS
-        .filter((field) => Object.hasOwn(manifest, field))
-        .map((field) => [field, manifest[field]]));
-      const bytes = `${JSON.stringify(install, null, 2)}\n`;
-      writeFileSync(file, bytes);
-      return { path, sha256: sha256(bytes) };
-    }),
-  }));
-  writeFileSync(join(context, "inputs.json"), `${JSON.stringify({ ...record, sources }, null, 2)}\n`);
+  copyWorkspace(root, context, record, owners);
+  const candidates = record.candidates.map((candidate) => {
+    const { path } = candidate;
+    if (path !== "package.json" && !path.endsWith("/package.json")) return candidate;
+    const file = join(context, "sources", path);
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    // Hooks can read the manifest or invoke another script from it.
+    if (INSTALL_HOOKS.some((hook) => Object.hasOwn(manifest.scripts ?? {}, hook))) return candidate;
+    const install = Object.fromEntries(INSTALL_FIELDS
+      .filter((field) => Object.hasOwn(manifest, field))
+      .map((field) => [field, manifest[field]]));
+    const bytes = `${JSON.stringify(install, null, 2)}\n`;
+    writeFileSync(file, bytes);
+    return { path, sha256: sha256(bytes) };
+  });
+  writeFileSync(join(context, "inputs.json"), `${JSON.stringify({ ...record, candidates }, null, 2)}\n`);
 }

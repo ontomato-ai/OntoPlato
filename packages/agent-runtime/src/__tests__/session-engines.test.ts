@@ -7,13 +7,16 @@ import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
 import {
   NativeSessionMissing,
+  NativeSessionRebuildRequired,
   type HarnessCapabilities,
   type HarnessOpenRequest,
   type HarnessPlugin,
   type HarnessProcess,
   type HarnessSession,
+  type NativeSessionRebuildReason,
 } from "../adapters/contract";
 import { HarnessRegistry } from "../adapters/registry";
+import { runtimeLogger } from "../logging";
 import { ModelGatewayClient } from "../gateway-client";
 import { resolvedModel, type LitellmEntry, type ModelLease } from "../model";
 import type { OpenSessionSandbox } from "../sandbox";
@@ -45,6 +48,7 @@ function createStubHarness() {
   const openRequests: HarnessOpenRequest[] = [];
   const closedRefs: string[] = [];
   const missingRefs = new Set<string>();
+  const rebuildRefs = new Map<string, NativeSessionRebuildReason>();
 
   const plugin: HarnessPlugin = {
     id: "stub",
@@ -53,6 +57,9 @@ function createStubHarness() {
       openRequests.push(request);
       if (request.engineRef !== null && missingRefs.has(request.engineRef)) {
         throw new NativeSessionMissing();
+      }
+      if (request.engineRef !== null && rebuildRefs.has(request.engineRef)) {
+        throw new NativeSessionRebuildRequired(rebuildRefs.get(request.engineRef)!);
       }
       const engineRef = request.engineRef ?? `stub-ref-${++nextRef}`;
       const handle: HarnessSession = {
@@ -72,7 +79,7 @@ function createStubHarness() {
     },
   };
 
-  return { plugin, openRequests, closedRefs, missingRefs };
+  return { plugin, openRequests, closedRefs, missingRefs, rebuildRefs };
 }
 
 class StubGatewayClient extends ModelGatewayClient {
@@ -280,6 +287,8 @@ describe("SessionEngines lifecycle orchestration", () => {
 
   it("rebuilds a session with previousContext when the plugin reports NativeSessionMissing", async () => {
     const { id, scope, refs, harness, owner, options, sandboxStops } = createHarnessFixture();
+    const warn = vi.spyOn(runtimeLogger, "warn");
+    const info = vi.spyOn(runtimeLogger, "info");
     try {
       const opened = await owner.open(scope, id, options);
       await owner.release(scope, id);
@@ -302,7 +311,51 @@ describe("SessionEngines lifecycle orchestration", () => {
         { engineRef: null, previousContext: recovered },
       ]);
       expect(sandboxStops()).toBe(2);
+      expect(warn).toHaveBeenCalledWith(`NATIVE_SESSION_REBUILT stub ${opened.handle.engineRef} -> ${rebuilt.handle.engineRef}`);
+      expect(info).not.toHaveBeenCalledWith(expect.stringContaining("NATIVE_SESSION_REBUILT"));
     } finally {
+      warn.mockRestore();
+      info.mockRestore();
+      await owner.close();
+    }
+  });
+
+  it("reuses warm sessions across reordered identical tools, respawns when tool surface changes, and logs tools-changed rebuilds at info", async () => {
+    const { id, scope, refs, harness, owner, options } = createHarnessFixture();
+    const toolA = { name: "alpha", description: "A", parameters: { type: "object" as const } };
+    const toolB = { name: "beta", description: "B", parameters: { type: "object" as const } };
+    const warn = vi.spyOn(runtimeLogger, "warn");
+    const info = vi.spyOn(runtimeLogger, "info");
+    try {
+      const opened = await owner.open(scope, id, { ...options, tools: [toolA, toolB] });
+      const reordered = await owner.open(scope, id, { ...options, tools: [toolB, toolA] });
+      expect(reordered.handle).toBe(opened.handle);
+      expect(harness.openRequests).toHaveLength(1);
+
+      // Removing a tool breaks warm reuse so the engine reopens with the updated tool surface.
+      const shrunk = await owner.open(scope, id, { ...options, tools: [toolA] });
+      expect(shrunk.handle).not.toBe(opened.handle);
+      expect(shrunk.handle.engineRef).toBe(opened.handle.engineRef);
+      expect(harness.closedRefs).toEqual([opened.handle.engineRef]);
+
+      // When an engine cannot update tools in place (e.g. Codex), NativeSessionRebuildRequired rebuilds with info log.
+      harness.rebuildRefs.set(shrunk.handle.engineRef, "tools-changed");
+      const recovered: RuntimeMessage[] = [{ role: "user", content: "Prior conversation", timestamp: Date.now() }];
+      const rebuilt = await owner.open(scope, id, {
+        ...options,
+        tools: [toolA, toolB],
+        previousContext: async () => recovered,
+      });
+      expect(rebuilt.handle.engineRef).not.toBe(shrunk.handle.engineRef);
+      expect(refs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef]);
+      expect(harness.openRequests.at(-1)?.previousContext).toEqual(recovered);
+      expect(info).toHaveBeenCalledWith(
+        `NATIVE_SESSION_REBUILT reason=tools-changed stub ${shrunk.handle.engineRef} -> ${rebuilt.handle.engineRef}`,
+      );
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("NATIVE_SESSION_REBUILT"));
+    } finally {
+      warn.mockRestore();
+      info.mockRestore();
       await owner.close();
     }
   });

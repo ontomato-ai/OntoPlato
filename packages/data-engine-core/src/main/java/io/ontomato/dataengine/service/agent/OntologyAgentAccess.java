@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.*;
@@ -29,13 +31,13 @@ public class OntologyAgentAccess {
   }
 
   private final QueryAccessService queries;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final QueryGrantService grants;
   private final OntologyAgentStore store;
 
   public OntologyAgentAccess(
       QueryAccessService queries,
-      IdentityService identity,
+      SaTokenIdentityService identity,
       QueryGrantService grants,
       OntologyAgentStore store) {
     this.queries = queries;

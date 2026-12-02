@@ -27,6 +27,7 @@
 | 策略列表 | POST `/post/getPostInfoPage` | 同分页格式；`postType=1` 管理操作策略、`postType=2` 业务数据策略、`postType=3` 入口与对象策略 |
 | 一份策略资料 | POST `/post/getPostById` | `{"id":"策略ID"}` |
 | 策略行列规则 | POST `/platform/governance/policy-configuration/data` | `{"policyId":"策略ID"}`；`data` 为规则数组 |
+| 策略对象授权 | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"策略ID"}`；返回该 `postType=3` 策略的全部入口与对象授权 |
 | 角色列表 | POST `/role/getRoleInfoPage` | 同分页格式 |
 | 角色关联策略 | POST `/role/getRolePosts` | `{"id":"角色ID"}`；返回关系数组，读取 postId |
 | 角色直接关联人员 | POST `/role/getRoleUsers` | `{"id":"角色ID"}`；返回关系数组，读取 userId |
@@ -349,14 +350,35 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 能取得目标普通成员的合法凭据时，可经该成员实际使用的查询入口验证。使用问数接口时是 `POST /abcHarness`、请求 `{"question":"本次验证问题"}`，响应是 SSE，须读完事件并核对数据结果，不能只看连接 200。管理员的配置 token 不能冒充目标成员的查询 token。无该成员凭据时明确标注只验证了配置和后端权限视图。
 
 
+## 管理入口与对象策略（`postType=3`）
+
+入口与对象策略（`postType=3`）控制角色能访问的页面入口，以及对 `ACTION`、`WORKFLOW`、`AGENT`、`METRIC`、`APPLICATION`、`PANEL`、`PROJECTION`、`COMPONENT`、`READ_FUNCTION`、`WRITE_FUNCTION`、`TRIGGER` 等对象的创建（`CREATE`）、查看（`VIEW`）、使用（`USE`）、编辑（`EDIT`）和执行（`EXECUTE`）权限。
+
+**核心边界（重要）：**
+
+- 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
+- 维护 `postType=3` 策略内对象与入口授权的唯一正式路径：
+  1. **治理页人工操作或平台内页面操作**：打开 `/governance/policies`（权限管理 → 策略），选择目标 `postType=3` 策略，通过策略详情页已登记的页面操作授予/撤销入口及对象权限（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
+  2. **产品对象自身授权接口（仅限应用 / 面板 / 投影，基址 `<workbenchUrl>/api`）**：
+     - 查询产品对象当前授权：`GET /api/product-{applications|panels|projections}/{id}/grants`
+     - 修改单个策略对产品对象的授权：`POST /api/product-{applications|panels|projections}/{id}/grants`
+     - 切换产品对象的域内共享授权：`POST /api/product-{applications|panels|projections}/{id}/domain-grant`（`{"shared": true|false}`）
+- **可经数据引擎 API 直接完成的配套操作**：
+  1. **创建或复用 `postType=3` 策略并绑定角色**：
+     - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。
+     - 先查 `POST /role/getRolePosts`（`{"id":"<roleId>"}`），再把原 `postId` 列表与新 `policyId` 合并后调用 `POST /role/addRolePostRlt`（replace 语义）。
+  2. **只读核对策略已有对象授权**：调用 `POST /platform/governance/policy-configuration/objects`，请求 `{"policyId":"<policyId>"}`，查看当前绑定到该策略的对象授权明细。
+- **在 `/governance/policies` 页面配置时的对象授权规则**：
+  - 授予对象类型的创建权（`CREATE`，如 `ACTION`、`WORKFLOW`、`AGENT`）作用于对象类型本身，不绑定具体实例 ID 与数据范围；
+  - 授予已发布 `ACTION` 的执行权（`EXECUTE`）须选择已处于 `PUBLISHED` 状态的动作并指定执行范围（全量 `all`，或按组织/本人收窄为 `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`）。动作只有被授执行权后，才会进入应用构建 `panel type` / type-table 并允许普通角色或 `ObjectForm` 执行。
+
 ## 目录插件同步
 
-适用已部署并登记进程外身份/目录同步插件（`backend_data/identity-plugins.yaml`）的 OntoPlato 环境。数据源连接、映射规则与外部协议均封装在独立插件容器内，Agent 无需提交外部凭据或维护字段映射。
+适用已安装并登记身份/目录同步 JAR 插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）的 OntoPlato 环境。数据源连接、映射规则与外部协议均封装在插件 JAR 与部署配置内，Agent 无需提交外部凭据或维护字段映射。
 
-所有接口仅限无域 `superAdmin` 调用，响应均不回显任何 `sharedSecret` 或外部密钥：
+所有接口仅限无域 `superAdmin` 调用，响应均不回显任何插件现场参数或外部密钥：
 
-- `GET /platform/identity-plugins`：查询已登记插件清单、运行健康态（`READY`/`UNAVAILABLE`/`INCOMPATIBLE`/`DISABLED`）、授权能力、策略摘要与最近一次同步记录。
-- `POST /platform/identity-plugins/{pluginId}/refresh`：刷新插件自述（`/v1/manifest`）。
+- `GET /platform/identity-plugins`：查询已安装或已登记插件清单、启动加载状态（`READY`/`DISABLED`/`UNCONFIGURED`/`INCOMPATIBLE`/`FAILED`/`MISSING`）、授权能力、生效能力、策略摘要与最近一次同步记录。
 - `POST /platform/identity-plugins/{pluginId}/directory/preview`：只读预检同步计划（拉取只读快照并按统一规则计算各域变更计划，**零本地写入**）。
 - `POST /platform/identity-plugins/{pluginId}/directory/sync`：执行目录同步（同一插件并发执行返回 HTTP `409 SYNC_ALREADY_RUNNING`）。
 - `GET /platform/identity-plugins/{pluginId}/directory/runs?limit=20`：查询该插件最近的预检与同步运行台账。
@@ -366,7 +388,7 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 响应示例（合成数据）：
 
 ```json
-{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"uino-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["新部门"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
+{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"corp-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["新部门"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
 ```
 
 规则要点：

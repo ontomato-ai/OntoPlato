@@ -60,6 +60,19 @@
         },
         "id": "builtin-product-08e8b2a3-6240-4083-8bac-f14502bc063f"
       },
+      "reExplain": {
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "actions.reExplain",
+        "config": {
+          "type": "default",
+          "plain": true,
+          "labelKey": "reExplain",
+          "notifySuccess": false,
+          "hideWhenUnavailable": true
+        },
+        "id": "builtin-product-8e4c2a19-7d31-4f8b-9c62-1a5e8f3b2d90"
+      },
       "publish": {
         "component": "OperationButton",
         "target": "selected",
@@ -80,6 +93,7 @@
         "config": {
           "showTitle": false,
           "fields": [
+            "writeScope",
             "trialStatus",
             "lastTrialAt",
             "trialDetail"
@@ -130,7 +144,6 @@
               "fields": [
                 "/function/name",
                 "/function/parameters",
-                "/function/returnDef/classNames",
                 "/function/logic"
               ]
             },
@@ -372,7 +385,7 @@
         "businessMeaning": "Business meaning",
         "noMeaning": "The owner recorded no business meaning for this code.",
         "segments": "Code segments",
-        "derivedHint": "Derived from the action's explained code, not written by hand; it describes the code and does not constrain it.",
+        "derivedHint": "Derived automatically from the code explanation rather than edited by hand; once confirmed at publish, the 'This action will only write' list is frozen with the code and enforced in both trials and live runs.",
         "segKinds": "Segment kinds",
         "paramLocate": "Show the parameter",
         "loading": "Loading action…",
@@ -380,13 +393,23 @@
         "missing": "This action does not exist or has been deleted.",
         "retry": "Retry",
         "trial": "Sandbox trial",
+        "reExplain": "Re-explain",
+        "reExplainDone": "Code explanation updated.",
+        "reExplainSaveFirst": "Save your changes before re-explaining.",
+        "explanationRunning": "Generating code explanation in the background…",
+        "explanationFailed": "Code explanation failed",
+        "writeScopeDriftTitle": "Re-explained write scope differs from the frozen publish scope",
         "publish": "Publish",
         "trialPassed": "Sandbox trial passed.",
         "trialFailed": "Sandbox trial failed.",
         "trialSaveFirst": "Save your changes before running a trial.",
+        "trialWaitExplanation": "Wait for the code explanation to finish before running a trial.",
+        "trialExplanationFailed": "Code explanation failed. Click Re-explain before running a trial.",
+        "trialExplanationRequired": "Generate the code explanation before running a trial.",
         "publishBlockedNotRun": "Run a sandbox trial before publishing.",
         "publishBlockedFailed": "The latest sandbox trial failed. Run a successful trial before publishing.",
         "publishBlockedExplanation": "Wait for the current code explanation before publishing.",
+        "publishBlockedExplanationFailed": "Code explanation failed. Click Re-explain to retry.",
         "publishBlockedDirty": "Save your changes before publishing.",
         "publishedSuccess": "Action published."
       },
@@ -414,7 +437,7 @@
         "businessMeaning": "业务含义",
         "noMeaning": "属主没有记录这段代码的业务含义。",
         "segments": "代码分段",
-        "derivedHint": "由动作的代码推导出来，不是手写的；它描述代码，不约束代码。",
+        "derivedHint": "由代码解读自动提取，不是手写的；发布确认后，「此动作只会写入」清单将与代码一并冻结并在试跑和线上强制生效。",
         "segKinds": "分段种类",
         "paramLocate": "查看参数说明",
         "loading": "正在读取这条动作…",
@@ -422,13 +445,23 @@
         "missing": "动作不存在或已删除。",
         "retry": "重试",
         "trial": "沙箱试跑",
+        "reExplain": "重新解读",
+        "reExplainDone": "代码解读已更新。",
+        "reExplainSaveFirst": "请先保存改动，再重新解读。",
+        "explanationRunning": "正在后台生成代码解读…",
+        "explanationFailed": "代码解读失败",
+        "writeScopeDriftTitle": "最新代码解读与发布时已冻结的写入范围不一致",
         "publish": "发布",
         "trialPassed": "沙箱试跑通过。",
         "trialFailed": "沙箱试跑失败。",
         "trialSaveFirst": "请先保存改动，再试跑。",
+        "trialWaitExplanation": "正在生成代码解读，请稍候完成后再试跑。",
+        "trialExplanationFailed": "代码解读失败，请先点击「重新解读」再试跑。",
+        "trialExplanationRequired": "当前代码的解读尚未就绪，请先点击「重新解读」后再试跑。",
         "publishBlockedNotRun": "尚未试跑，试跑通过后才能发布。",
         "publishBlockedFailed": "最近一次试跑失败，试跑通过后才能发布。",
         "publishBlockedExplanation": "当前代码的解读尚未生成。",
+        "publishBlockedExplanationFailed": "代码解读失败，请点击「重新解读」重试。",
         "publishBlockedDirty": "有未保存的改动，请先保存再发布。",
         "publishedSuccess": "动作已发布。"
       }

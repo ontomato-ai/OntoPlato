@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-OntoPlato is an open-source ontology platform distribution built on top of [Ontomato](https://github.com/ontomato-ai/Ontomato). It extends the Ontomato core with multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity & roster plugins, enterprise data adapters, workflow execution (Praxis), and the OntoPlato workbench distribution.
+OntoPlato is an open-source ontology platform. It provides multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity and roster plugins, data adapters, workflow execution (Praxis), and the OntoPlato workbench.
 
 ## Quick Start
 
@@ -57,10 +57,10 @@ A freshly installed instance starts empty:
 OntoPlato ships with built-in open data adapters and supports loading additional external data adapters via Java SPI without modifying product images. To install a custom or third-party adapter plugin, place its plugin subdirectory (containing the plugin JAR and any vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (mounted at `/deploy/adapters/` inside the container), and restart the data engine:
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
-See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules.
+See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules, and [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) for official external adapters (Dameng, IBM DB2, Oracle).
 
 ## Agent Skills
 
@@ -92,7 +92,7 @@ Full bilingual documentation (oriented to both operators and AI agents) is maint
 OntoPlato is a single monorepo organized by function at the repository root (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
 
 - `apps/` — Final application entrypoints (`workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`)
-- `packages/` — Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, and UI packages). OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
+- `packages/` — Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, and UI packages). Both external identity plugins and external data adapter plugins load from deployment-directory JARs via standard Java SPI ([`docs/en/identity-plugins/development-and-install.md`](docs/en/identity-plugins/development-and-install.md) and [`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official external plugins such as standard LDAP live in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins).
 - `applications/` — Built-in application sources (`data-agent`)
 - `skills/` — Unified built-in Agent Skills (`skills/zh/` and `skills/en/`, 20 `ontoplato-*` skills shared across in-platform and external Agents; see [`skills/README.md`](skills/README.md))
 - `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))

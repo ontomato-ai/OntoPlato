@@ -2,9 +2,11 @@
 
 Read this page when connecting OntoPlato to a data source that is not built in, or when maintaining and distributing custom data adapters outside the product.
 
+Official external data adapters (Dameng `dm`, IBM DB2 `db2`, and Oracle `oracle`) and their build script are maintained in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins).
+
 ## Directory layout
 
-On startup, the data engine (`datarag`) scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` inside the container). Override the directory path with the `ONTOMATO_ADAPTER_PLUGINS_DIR` environment variable if needed.
+On startup, the data engine (`data-engine`) scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` inside the container). Override the directory path with the `ONTOMATO_ADAPTER_PLUGINS_DIR` environment variable if needed.
 
 **Give each plugin its own subdirectory** containing the plugin JAR and its JDBC driver (plus any private third-party JARs not supplied by the engine):
 
@@ -15,8 +17,8 @@ backend_data/adapters/
     └── <vendor-jdbc-driver>.jar
 ```
 
-- **Install**: place the plugin subdirectory under `backend_data/adapters/` and restart `datarag`.
-- **Uninstall**: delete the `<plugin-name>/` subdirectory and restart `datarag`.
+- **Install**: place the plugin subdirectory under `backend_data/adapters/` and restart `data-engine`.
+- **Uninstall**: delete the `<plugin-name>/` subdirectory and restart `data-engine`.
 - Keep signed vendor JDBC drivers as separate JARs next to the adapter JAR — do not shade/repack them into the plugin JAR.
 - Loose JARs placed directly at the root of `backend_data/adapters/` are ignored with a warning log.
 
@@ -25,8 +27,8 @@ backend_data/adapters/
 Built-in adapters and external plugins use the **same standard Java SPI mechanism** (no Spring `@Component` scanning):
 
 1. Include `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` in the plugin JAR with one fully qualified provider class name per line. Providers must have a public no-argument constructor and must not inject Spring beans.
-2. For each subdirectory that passes the API version check, `datarag` creates an **isolated `URLClassLoader`**. Any `java.sql.Driver` shipped inside that subdirectory is initialized automatically so the adapter can call standard `DriverManager.getConnection(...)` directly while staying isolated from other plugin subdirectories.
-3. If a plugin fails version validation, throws while loading, or collides with an already installed `type()`, `datarag` logs the directory name, JAR name, and exact reason, skips that plugin, and starts normally without affecting other adapters.
+2. For each subdirectory that passes the API version check, `data-engine` creates an **isolated `URLClassLoader`**. Any `java.sql.Driver` shipped inside that subdirectory is initialized automatically so the adapter can call standard `DriverManager.getConnection(...)` directly while staying isolated from other plugin subdirectories.
+3. If a plugin fails version validation, throws while loading, or collides with an already installed `type()`, `data-engine` logs the directory name, JAR name, and exact reason, skips that plugin, and starts normally without affecting other adapters.
 
 ## Plugin API version and compatibility
 
@@ -45,7 +47,7 @@ OntoPlato-Adapter-Api-Version: 1
 
 ## Product classes available to plugins
 
-Compile external adapter plugins against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory; the engine provides them at runtime). Plugins may depend **only** on the declared public contract classes below, and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private enterprise modules, or Spring container beans:
+Compile external adapter plugins against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory; the engine provides them at runtime). Plugins may depend **only** on the declared public contract classes below, and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private product modules, or Spring container beans:
 
 | Category | Allowed classes |
 | --- | --- |

@@ -1,6 +1,5 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const { query, principalDirectory, runMessages } = vi.hoisted(() => ({ query: vi.fn(), principalDirectory: vi.fn(), runMessages: vi.fn() }));
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -21,12 +20,6 @@ import { feedbackTurnKey, listFeedback } from "../feedback-store";
 const thread = "11111111-1111-4111-8111-111111111111";
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    languageSwitchEnabled: false,
-    appTextLocale: "en",
-    packs: { en: { messages: en, ...enLocaleMeta } },
-  });
 });
 
 it("uses a target that is itself a turn", () => {

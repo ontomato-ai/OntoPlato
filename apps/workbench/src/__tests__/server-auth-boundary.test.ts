@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadFrameSchema, type ProductPanelLiveReadFrame } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
-import { installWorkbenchIdentity } from "@ontomato/workbench-server";
 import { createWorkbenchApp } from "@ontomato/workbench-server/http/create-app";
 import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
 import { skillManager } from "@ontomato/workbench-server/services/skills/skill-manager";
@@ -16,7 +15,6 @@ import { workbenchApplications } from "@ontomato/workbench-server/services/appli
 import { syncRuntimeDefaultResources } from "@ontomato/workbench-server/platform/runtime-defaults";
 import { runtimeRoot } from "@ontomato/workbench-server/content/layout";
 import { writeBundledAppSdkFixture } from "../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
-import { enterpriseIdentity } from "@enterprise/workbench-server/identity";
 
 vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
   const [{ readFileSync }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
@@ -89,7 +87,6 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
   };
 });
 
-installWorkbenchIdentity(enterpriseIdentity);
 const app = createWorkbenchApp();
 
 const realFetch = globalThis.fetch;

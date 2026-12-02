@@ -11,7 +11,7 @@ import { loadPromptProtocol } from "../../../../core/prompts/loader";
 
 /**
  * The XML protocol agreed with the evaluation prompt, stored next to the prompt (`answer-evaluator/protocol.json`),
- * assembled from each edition's content: the open-source English labels, the enterprise Chinese labels. Parsing accepts only this edition's protocol.
+ * Parsing accepts only the protocol shipped with the prompt.
  */
 const evaluationProtocolSchema = z
   .object({

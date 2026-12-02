@@ -3,8 +3,7 @@ import type { PanelOperationIntent, PanelOperationOutcome } from "@ontomato/cont
 import {
   APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE,
 } from "@ontomato/contracts/panel-client-requests";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { m7ServerOperations } from "../panel-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
@@ -130,10 +129,6 @@ import { dispatchHumanPanelOperation, prepareHumanPanelOperation } from "../../p
  */
 
 // The delete impact reads its localized summary through the installed English pack.
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
 
 const actor = { owner: { domainId: "domain", userId: "user" }, credentials: { token: "token", locale: "en" } };
 

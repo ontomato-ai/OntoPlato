@@ -1,0 +1,2730 @@
+[
+  {
+    "key": "panels.modelSettings.modelCount",
+    "value": "{count} 件のモデル"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.ready",
+    "value": "準備完了"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.incomplete",
+    "value": "未完了"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.draft",
+    "value": "下書き"
+  },
+  {
+    "key": "panels.modelSettings.providers.openai",
+    "value": "OpenAI / OpenAI 互換（Responses）"
+  },
+  {
+    "key": "panels.modelSettings.providers.azure",
+    "value": "Azure OpenAI"
+  },
+  {
+    "key": "panels.modelSettings.providers.bigmodel",
+    "value": "Zhipu AI（BigModel）"
+  },
+  {
+    "key": "panels.modelSettings.providers.volcengine",
+    "value": "Volcengine Ark"
+  },
+  {
+    "key": "panels.modelSettings.providers.deepseek",
+    "value": "DeepSeek"
+  },
+  {
+    "key": "panels.modelSettings.providers.dashscope",
+    "value": "Alibaba DashScope"
+  },
+  {
+    "key": "panels.modelSettings.providers.moonshot",
+    "value": "Moonshot（Kimi）"
+  },
+  {
+    "key": "panels.modelSettings.providers.custom_openai",
+    "value": "OpenAI 互換（Chat Completions）"
+  },
+  {
+    "key": "panels.modelSettings.providers.anthropic",
+    "value": "Anthropic"
+  },
+  {
+    "key": "panels.modelSettings.providers.gemini",
+    "value": "Google Gemini"
+  },
+  {
+    "key": "panels.modelSettings.types.chat",
+    "value": "チャット"
+  },
+  {
+    "key": "panels.modelSettings.types.embedding",
+    "value": "埋め込み"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultChat",
+    "value": "既定チャット"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultEmbedding",
+    "value": "埋め込み"
+  },
+  {
+    "key": "panels.modelSettings.fields.connectionName",
+    "value": "プロバイダー名"
+  },
+  {
+    "key": "panels.modelSettings.fields.provider",
+    "value": "プロバイダー種別"
+  },
+  {
+    "key": "panels.modelSettings.fields.apiBase",
+    "value": "API ベース URL"
+  },
+  {
+    "key": "panels.modelSettings.capability.vision",
+    "value": "画像入力"
+  },
+  {
+    "key": "panels.modelSettings.capability.reasoning",
+    "value": "推論"
+  },
+  {
+    "key": "panels.modelSettings.capability.toolUse",
+    "value": "ツール呼び出し"
+  },
+  {
+    "key": "panels.modelSettings.fields.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "panels.modelSettings.fields.models",
+    "value": "モデル"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelType",
+    "value": "モデル種別"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelName",
+    "value": "公開モデル名"
+  },
+  {
+    "key": "panels.modelSettings.fields.upstreamModel",
+    "value": "上流モデル ID"
+  },
+  {
+    "key": "panels.modelSettings.fields.specs",
+    "value": "仕様"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultRole",
+    "value": "既定の役割"
+  },
+  {
+    "key": "panels.agentDefinition.actionCreationName",
+    "value": "Action 対話作成"
+  },
+  {
+    "key": "panels.agentDefinition.actionName",
+    "value": "Action コード生成"
+  },
+  {
+    "key": "panels.agentDefinition.retrievalName",
+    "value": "データ取得"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningDefault",
+    "value": "既定（送信しない）"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningUnavailable",
+    "value": "選択したモデルはこの推論レベルに対応していません。別のレベルを選択してください。"
+  },
+  {
+    "key": "panels.modelSettings.usage.followLevelUnavailable",
+    "value": "ドメイン既定に従う場合は推論レベルも既定に従います。レベルを設定するにはモデルを選択してください。"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.ontologyAgents",
+    "value": "オントロジーサービスのエージェント"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.default",
+    "value": "既定"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.none",
+    "value": "オフ"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.minimal",
+    "value": "最小"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.low",
+    "value": "低"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.medium",
+    "value": "中"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.high",
+    "value": "高"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.xhigh",
+    "value": "非常に高い"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.max",
+    "value": "最大"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModel",
+    "value": "ドメイン既定チャットモデル"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModelHelp",
+    "value": "ドメイン既定に従うエージェントで使用されます。"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModel",
+    "value": "ドメイン埋め込みモデル"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModelHelp",
+    "value": "意味検索とベクトル索引に使用されます。"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingRebuildHint",
+    "value": "埋め込みモデルまたは次元数を変更した場合は、ドメインのベクトルを再構築する必要があります。"
+  },
+  {
+    "key": "panels.modelSettings.specs.dimensions",
+    "value": "{n} 次元"
+  },
+  {
+    "key": "panels.modelSettings.usages.where",
+    "value": "使用箇所"
+  },
+  {
+    "key": "panels.modelSettings.usages.model",
+    "value": "モデル"
+  },
+  {
+    "key": "panels.modelSettings.usage.noDefaultChat",
+    "value": "既定チャットモデル未設定"
+  },
+  {
+    "key": "panels.modelSettings.usage.noEmbedding",
+    "value": "埋め込みモデル未設定"
+  },
+  {
+    "key": "panels.modelSettings.usage.defaultChatUnset",
+    "value": "既定チャットモデルが未設定です。選択するまでドメイン既定に従うエージェントは実行できません。"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailable",
+    "value": "{name}（利用不可）"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailableReason",
+    "value": "このモデルはすでに構成されていません。"
+  },
+  {
+    "key": "panels.modelSettings.usage.missingWarning",
+    "value": "モデル「{name}」は構成されていません。利用可能なモデルを選択してください。"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefault",
+    "value": "ドメイン既定に従う"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultNamed",
+    "value": "ドメイン既定に従う · {name}"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultCurrent",
+    "value": "ドメイン既定に従う（{name} · {level}）"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultLevel",
+    "value": "ドメイン既定レベル：{level}"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.defaults",
+    "value": "ドメイン既定モデル"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasks",
+    "value": "システムバックグラウンド処理"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasksHint",
+    "value": "個別に指定しない処理はドメイン既定チャットモデルに従います。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.label",
+    "value": "質問品質チェック"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.help",
+    "value": "データ取得前に質問の明確さを確認し、確認事項を提案します。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.label",
+    "value": "プログラム説明"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.help",
+    "value": "生成されたクエリや指標プログラムを自然言語で要約します。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.label",
+    "value": "Action コード解説"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.help",
+    "value": "関数および Action のコードロジックを解説します。未設定の場合、対話での一時的な問い合わせの解説には速度優先でモデルの最低推論レベルが使われ、保存済み関数の解説にはモデルの既定レベルが使われます。モデル変更後に集計列が誤ってマスクされる場合は、ここでレベルを上げてください。"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.label",
+    "value": "ダッシュボード指標化"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.help",
+    "value": "ダッシュボードの分析結果から再利用可能な指標ビューを抽出します。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.state",
+    "value": "再構築状態"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.progress",
+    "value": "進捗"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.detail",
+    "value": "詳細"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.unconfigured",
+    "value": "ベクトル索引用の埋め込みモデルが設定されていません。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.UNCONFIGURED",
+    "value": "未設定"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.READY",
+    "value": "準備完了"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PENDING",
+    "value": "再構築が必要"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.RUNNING",
+    "value": "再構築中"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSING",
+    "value": "一時停止中"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSED",
+    "value": "一時停止済み"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.INTERRUPTED",
+    "value": "中断"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.FAILED",
+    "value": "失敗"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.READY",
+    "value": "ドメインのベクトルはすべて最新です（{done}/{total}）。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PENDING",
+    "value": "埋め込み設定が変更されました。ベクトル検索を有効にするには再構築してください（{done}/{total}）。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.RUNNING",
+    "value": "ドメインのベクトルを再構築しています（{done}/{total}）…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSING",
+    "value": "現在の項目完了後にベクトル再構築を一時停止します（{done}/{total}）…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSED",
+    "value": "ベクトル再構築は一時停止中です（{done}/{total}）。再開して完了してください。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.INTERRUPTED",
+    "value": "ベクトル再構築が中断されました（{done}/{total}）。再開して続行してください。"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.failed",
+    "value": "{step} の処理中にベクトル再構築が失敗しました（{done}/{total}）：{reason}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.CLEAR",
+    "value": "既存ベクトルの削除"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.READ",
+    "value": "{type} の読み取り"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.EMBED",
+    "value": "{type} {id} のベクトル化"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.SAVE",
+    "value": "{type} {id} の保存"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.KNOWLEDGE",
+    "value": "ナレッジ"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.EXAMPLE",
+    "value": "サンプル"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.SPLIT_EXAMPLE",
+    "value": "分割サンプル"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.ACTION",
+    "value": "アクション"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.METRIC_VIEW",
+    "value": "指標ビュー"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.RESOURCE",
+    "value": "リソース"
+  },
+  {
+    "key": "panels.objectDetail.graphUnavailable",
+    "value": "インスタンスグラフを利用できません。"
+  },
+  {
+    "key": "panels.objectDetail.graphVersionChanged",
+    "value": "オントロジーが更新されました。概要を再読み込みしてください。"
+  },
+  {
+    "key": "panels.objectDetail.graphSampleExpired",
+    "value": "グラフのサンプリングの有効期限が切れました。概要を再読み込みしてください。"
+  },
+  {
+    "key": "panels.objectDetail.graphReadFailed",
+    "value": "インスタンスグラフのデータを読み取れません。しばらくしてから再試行してください。"
+  },
+  {
+    "key": "panels.objectDetail.relationMissingJoinFields",
+    "value": "このリレーションには結合フィールドが宣言されていません。追加すると読み取れるようになります。"
+  },
+  {
+    "key": "panels.objectDetail.relationGraphTypeUnsupported",
+    "value": "このリレーションはグラフ型として宣言されていますが、現在のデータソースはキー列で保存しています。結合フィールドまたは中間テーブルを設定してください。"
+  },
+  {
+    "key": "panels.objectDetail.relationCrossSourceUnsupported",
+    "value": "このリレーションの両端のオブジェクトタイプが異なるデータソースにあるため、クロスソースでの読み取りはできません。"
+  },
+  {
+    "key": "panels.objectDetail.relationSourceUnsupported",
+    "value": "現在のデータソースではこのリレーションを読み取れません。リレーション定義とデータソース設定を確認してください。"
+  },
+  {
+    "key": "panels.objectDetail.relationForbidden",
+    "value": "このリレーションを閲覧する権限がありません。"
+  },
+  {
+    "key": "panels.objectDetail.relationReadFailed",
+    "value": "このリレーションの読み取りに失敗しました。しばらくしてから再試行してください。"
+  },
+  {
+    "key": "panels.objectDetail.className",
+    "value": "クラス名"
+  },
+  {
+    "key": "panels.objectDetail.classLabel",
+    "value": "クラスの表示名"
+  },
+  {
+    "key": "panels.objectDetail.primaryKey",
+    "value": "主キー"
+  },
+  {
+    "key": "panels.objectDetail.instanceCount",
+    "value": "インスタンス数"
+  },
+  {
+    "key": "panels.objectDetail.sampleCount",
+    "value": "サンプリング数"
+  },
+  {
+    "key": "panels.ontologyModel.objectTypeUnavailable",
+    "value": "このオブジェクトタイプは存在しません。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeUnavailable",
+    "value": "この属性は利用できません。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.alreadyPrimaryKey",
+    "value": "この属性はすでに主キーです。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.primaryKeyInvalid",
+    "value": "主キーに設定できるのは有効なテキスト型（varchar）の属性だけです。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.cannotDeletePrimaryKey",
+    "value": "主キーの属性は削除できません。"
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeInUse",
+    "value": "この属性は次のリレーションで使用されています。{relationships}"
+  },
+  {
+    "key": "panels.agentOptions.executionOwn",
+    "value": "閲覧者自身の権限を使用"
+  },
+  {
+    "key": "panels.agentOptions.unavailable",
+    "value": "この選択肢は利用できなくなりました。"
+  },
+  {
+    "key": "panels.agentOptions.disabled",
+    "value": "このユーザーは無効化されています。"
+  },
+  {
+    "key": "panels.agentOptions.deleted",
+    "value": "このユーザーは削除されています。"
+  },
+  {
+    "key": "panels.agentOptions.not-member",
+    "value": "このユーザーは現在のドメインのメンバーではありません。"
+  },
+  {
+    "key": "GeneralSettings.title",
+    "value": "一般設定"
+  },
+  {
+    "key": "GeneralSettings.invalidValue",
+    "value": "有効な設定値を入力してください。"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResult",
+    "value": "ナレッジベース最大結果数"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResultHint",
+    "value": "1回の検索で返すナレッジの最大件数。"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSeconds",
+    "value": "DSL 生成のタイムアウト（秒）"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSecondsHint",
+    "value": "1回の DSL 生成に許される時間。超えると中止します。"
+  },
+  {
+    "key": "GeneralSettings.lang",
+    "value": "バックエンド言語"
+  },
+  {
+    "key": "GeneralSettings.langHint",
+    "value": "データエンジンが回答に使う言語。画面の言語もここで切り替えます。"
+  },
+  {
+    "key": "platformSchedules.form.memberUnavailable",
+    "value": "選択されたメンバーは利用できなくなりました"
+  },
+  {
+    "key": "scheduledTasks.mail.completedSubject",
+    "value": "タスクトリガーが完了しました：{title}"
+  },
+  {
+    "key": "scheduledTasks.mail.failedSubject",
+    "value": "タスクトリガーが失敗しました：{title}"
+  },
+  {
+    "key": "scheduledTasks.mail.completedStatus",
+    "value": "タスクトリガーが完了しました"
+  },
+  {
+    "key": "scheduledTasks.mail.failedStatus",
+    "value": "タスクトリガーが失敗しました"
+  },
+  {
+    "key": "scheduledTasks.mail.agent",
+    "value": "エージェント"
+  },
+  {
+    "key": "scheduledTasks.mail.prompt",
+    "value": "タスク"
+  },
+  {
+    "key": "scheduledTasks.mail.error",
+    "value": "エラー"
+  },
+  {
+    "key": "scheduledTasks.mail.noAnswer",
+    "value": "実行は終了しましたが、テキストの回答はありません。"
+  },
+  {
+    "key": "scheduledTasks.mail.openHint",
+    "value": "会話の全体はエージェントプラットフォームの「タスクトリガー」で確認できます。"
+  },
+  {
+    "key": "scheduledTasks.mail.footer",
+    "value": "このメールはエージェントプラットフォームから自動送信されました"
+  },
+  {
+    "key": "scheduledTasks.error.credential_invalid",
+    "value": "バックグラウンド実行の認証情報が無効になりました。ログインして「タスクトリガー」を開くと自動的に復旧します。"
+  },
+  {
+    "key": "scheduledTasks.error.target_unavailable",
+    "value": "選択した対象は無効、存在しない、またはサポート対象外です。"
+  },
+  {
+    "key": "scheduledTasks.error.creator_unavailable",
+    "value": "作成者はこのドメインの有効なメンバーではありません。"
+  },
+  {
+    "key": "scheduledTasks.error.permission_denied",
+    "value": "作成者にはこのタスクを実行する権限がありません。"
+  },
+  {
+    "key": "scheduledTasks.error.definition_changed",
+    "value": "実行定義が変更されました。タスクを確認して再度保存してください。"
+  },
+  {
+    "key": "scheduledTasks.error.application_unavailable",
+    "value": "このタスクのアプリケーションはインストールされていません。"
+  },
+  {
+    "key": "scheduledTasks.error.cancelled",
+    "value": "実行はキャンセルされました。"
+  },
+  {
+    "key": "scheduledTasks.error.legacy_failure",
+    "value": "旧形式のタスクの実行に失敗しました。記録されたエラーを確認してください。"
+  },
+  {
+    "key": "scheduledTasks.error.dependency_unavailable",
+    "value": "必要なサービスが利用できませんでした。"
+  },
+  {
+    "key": "scheduledTasks.error.start_failed",
+    "value": "会話を開始できませんでした。"
+  },
+  {
+    "key": "scheduledTasks.error.run_failed",
+    "value": "実行がエラーで終了しました。"
+  },
+  {
+    "key": "scheduledTasks.error.interrupted",
+    "value": "実行が中断されました。"
+  },
+  {
+    "key": "lang",
+    "value": "日语"
+  },
+  {
+    "key": "Abc.notInService",
+    "value": "ABCは現在ご利用いただけません"
+  },
+  {
+    "key": "Data.query.error",
+    "value": "データソースのクエリに失敗しました"
+  },
+  {
+    "key": "Data.dataPermission.noPermission",
+    "value": "データ権限がありません"
+  },
+  {
+    "key": "Data.object.notExist",
+    "value": "オブジェクトが存在しません"
+  },
+  {
+    "key": "Dashboard.data.error",
+    "value": "データの取得に失敗しました"
+  },
+  {
+    "key": "Dashboard.param.error",
+    "value": "カスタムパラメータが無効です"
+  },
+  {
+    "key": "Admin.relationship.nameError",
+    "value": "リレーション名の形式が無効です"
+  },
+  {
+    "key": "Admin.relationship.fromClassNotFound",
+    "value": "ソースクラスが存在しません"
+  },
+  {
+    "key": "Admin.relationship.toClassNotFound",
+    "value": "ターゲットクラスが存在しません"
+  },
+  {
+    "key": "Admin.relationship.exist",
+    "value": "リレーションは既に存在します"
+  },
+  {
+    "key": "Admin.class.exist",
+    "value": "クラスは既に存在します"
+  },
+  {
+    "key": "Admin.class.notFound",
+    "value": "クラスが存在しません"
+  },
+  {
+    "key": "Admin.attr.formatError",
+    "value": "属性の形式が無効です"
+  },
+  {
+    "key": "Admin.class.nameRequired",
+    "value": "オブジェクトクラス名と表示名は必須です"
+  },
+  {
+    "key": "Admin.knowledge.textRequired",
+    "value": "業務ナレッジの内容は必須です"
+  },
+  {
+    "key": "Admin.knowledge.idRequired",
+    "value": "業務ナレッジの ID は必須です"
+  },
+  {
+    "key": "Admin.knowledge.form.id",
+    "value": "ナレッジ ID"
+  },
+  {
+    "key": "Admin.knowledge.form.title",
+    "value": "ナレッジのタイトル"
+  },
+  {
+    "key": "Admin.knowledge.form.titlePlaceholder",
+    "value": "ナレッジタイトルを入力"
+  },
+  {
+    "key": "Admin.knowledge.form.content",
+    "value": "ナレッジの内容"
+  },
+  {
+    "key": "Admin.knowledge.form.contentPlaceholder",
+    "value": "ナレッジ内容を入力"
+  },
+  {
+    "key": "Admin.knowledge.form.tags",
+    "value": "タグ"
+  },
+  {
+    "key": "Admin.knowledge.form.tagsPlaceholder",
+    "value": "タグを選択または入力"
+  },
+  {
+    "key": "Admin.knowledge.form.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "Admin.knowledge.form.pending",
+    "value": "レビュー待ち"
+  },
+  {
+    "key": "Admin.knowledge.form.approved",
+    "value": "承認済み"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidTarget",
+    "value": "業務ナレッジフォームの対象が無効です"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidValues",
+    "value": "業務ナレッジフォームの入力値が無効です"
+  },
+  {
+    "key": "Admin.knowledge.panel.statusAll",
+    "value": "すべて"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionConversation",
+    "value": "会話"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionQuote",
+    "value": "ユーザーの原文"
+  },
+  {
+    "key": "Admin.knowledge.tag.general",
+    "value": "一般"
+  },
+  {
+    "key": "Admin.knowledge.tag.business",
+    "value": "業務"
+  },
+  {
+    "key": "Admin.knowledge.tag.tech",
+    "value": "技術"
+  },
+  {
+    "key": "Admin.class.primaryKeyRequired",
+    "value": "新しいオブジェクトクラスには主キーのフィールド名が必要です"
+  },
+  {
+    "key": "Admin.attr.primaryKeyLocked",
+    "value": "現在の主キーは削除・無効化できません。先に主キーを別のフィールドに切り替えてください"
+  },
+  {
+    "key": "Admin.attr.primaryKeyInvalid",
+    "value": "主キーには有効な varchar フィールドのみ設定できます"
+  },
+  {
+    "key": "Admin.attr.typeError",
+    "value": "属性の型が無効です"
+  },
+  {
+    "key": "Admin.attr.exist",
+    "value": "属性は既に存在します"
+  },
+  {
+    "key": "Admin.attr.notFound",
+    "value": "属性が存在しません"
+  },
+  {
+    "key": "Admin.indicator.exist",
+    "value": "インジケーターは既に存在します"
+  },
+  {
+    "key": "Admin.relationship.notFound",
+    "value": "リレーションシップが見つかりません"
+  },
+  {
+    "key": "Admin.relationship.nameRequired",
+    "value": "リレーションシップ名は必須です"
+  },
+  {
+    "key": "Admin.relationship.fromClassRequired",
+    "value": "ソースオブジェクトクラスは必須です"
+  },
+  {
+    "key": "Admin.relationship.toClassRequired",
+    "value": "ターゲットオブジェクトクラスは必須です"
+  },
+  {
+    "key": "Admin.relationship.descRequired",
+    "value": "リレーションシップの説明は必須です"
+  },
+  {
+    "key": "Admin.relationship.fromFieldRequired",
+    "value": "このデータソースではソース結合フィールドが必須です"
+  },
+  {
+    "key": "Admin.relationship.toFieldRequired",
+    "value": "このデータソースではターゲット結合フィールドが必須です"
+  },
+  {
+    "key": "Admin.relationship.fromFieldInvalid",
+    "value": "ソース結合フィールドはソースオブジェクトクラスの属性である必要があります"
+  },
+  {
+    "key": "Admin.relationship.toFieldInvalid",
+    "value": "ターゲット結合フィールドはターゲットオブジェクトクラスの属性である必要があります"
+  },
+  {
+    "key": "Admin.attr.nameRequired",
+    "value": "属性名は必須です"
+  },
+  {
+    "key": "Admin.attr.showNameRequired",
+    "value": "属性の表示名は必須です"
+  },
+  {
+    "key": "Admin.attr.typeRequired",
+    "value": "属性タイプは必須です"
+  },
+  {
+    "key": "Admin.field.booleanRequired",
+    "value": "はい/いいえの値が必要です"
+  },
+  {
+    "key": "Admin.attr.inUse",
+    "value": "この属性は次のリレーションシップの結合フィールドとして使用されています"
+  },
+  {
+    "key": "Admin.validation.failed",
+    "value": "一部のフィールドが無効です"
+  },
+  {
+    "key": "PythonExecutor.execute.timeout",
+    "value": "Python実行タイムアウト（分）"
+  },
+  {
+    "key": "QuestionCard.originCondition",
+    "value": "元の条件"
+  },
+  {
+    "key": "QuestionCard.replaceTo",
+    "value": "置換後"
+  },
+  {
+    "key": "QuestionCard.totalNum",
+    "value": "総レコード数"
+  },
+  {
+    "key": "QuestionCard.showNum",
+    "value": "表示レコード数"
+  },
+  {
+    "key": "QuestionCard.canGetByUrl",
+    "value": "全データはクエリリンクから取得できます"
+  },
+  {
+    "key": "AuditLog.datasetDesc.upd",
+    "value": "データセット説明を変更"
+  },
+  {
+    "key": "AuditLog.relationship.add",
+    "value": "リレーションタイプを追加"
+  },
+  {
+    "key": "AuditLog.relationship.del",
+    "value": "リレーションタイプを削除"
+  },
+  {
+    "key": "AuditLog.relationship.upd",
+    "value": "リレーションタイプを変更"
+  },
+  {
+    "key": "AuditLog.class.add",
+    "value": "オブジェクトクラスを追加"
+  },
+  {
+    "key": "AuditLog.class.del",
+    "value": "オブジェクトクラスを削除"
+  },
+  {
+    "key": "AuditLog.class.upd",
+    "value": "オブジェクトクラスを変更"
+  },
+  {
+    "key": "AuditLog.class",
+    "value": "オブジェクトクラス"
+  },
+  {
+    "key": "AuditLog.attr.add",
+    "value": "属性を追加"
+  },
+  {
+    "key": "AuditLog.attr.del",
+    "value": "属性を削除"
+  },
+  {
+    "key": "AuditLog.attr.upd",
+    "value": "属性を変更"
+  },
+  {
+    "key": "AuditLog.attr",
+    "value": "属性"
+  },
+  {
+    "key": "AuditLog.indicator.add",
+    "value": "指標を追加"
+  },
+  {
+    "key": "AuditLog.indicator.del",
+    "value": "指標を削除"
+  },
+  {
+    "key": "AuditLog.indicator.upd",
+    "value": "指標を変更"
+  },
+  {
+    "key": "AuditLog.businessExample.add",
+    "value": "ビジネスサンプルを追加"
+  },
+  {
+    "key": "AuditLog.businessExample.upd",
+    "value": "ビジネスサンプルを変更"
+  },
+  {
+    "key": "AuditLog.businessExample.del",
+    "value": "ビジネスサンプルを削除"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.add",
+    "value": "ビジネスナレッジを追加"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.upd",
+    "value": "ビジネスナレッジを変更"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.del",
+    "value": "ビジネスナレッジを削除"
+  },
+  {
+    "key": "AuditLog.business.analysis",
+    "value": "分析管理"
+  },
+  {
+    "key": "AuditLog.business.example",
+    "value": "サンプルベース"
+  },
+  {
+    "key": "AuditLog.business.glossary",
+    "value": "用語集"
+  },
+  {
+    "key": "AuditLog.business.knowledge",
+    "value": "ナレッジベース"
+  },
+  {
+    "key": "AuditLog.field.business",
+    "value": "業務カテゴリ"
+  },
+  {
+    "key": "AuditLog.field.byAi",
+    "value": "AI による操作"
+  },
+  {
+    "key": "AuditLog.field.description",
+    "value": "説明"
+  },
+  {
+    "key": "AuditLog.field.operateTime",
+    "value": "操作日時"
+  },
+  {
+    "key": "AuditLog.field.operation",
+    "value": "操作"
+  },
+  {
+    "key": "AuditLog.field.parameters",
+    "value": "パラメーター"
+  },
+  {
+    "key": "AuditLog.field.userId",
+    "value": "ユーザー ID"
+  },
+  {
+    "key": "AuditLog.field.userName",
+    "value": "操作者"
+  },
+  {
+    "key": "AuditLog.operation.add",
+    "value": "追加"
+  },
+  {
+    "key": "AuditLog.operation.delete",
+    "value": "削除"
+  },
+  {
+    "key": "AuditLog.operation.modify",
+    "value": "変更"
+  },
+  {
+    "key": "Action.notGenerated",
+    "value": "actionが生成されませんでした"
+  },
+  {
+    "key": "Action.notFound",
+    "value": "actionが存在しません"
+  },
+  {
+    "key": "Action.cannotModifySystem",
+    "value": "システムactionは変更できません"
+  },
+  {
+    "key": "Action.cannotDeleteSystem",
+    "value": "システムactionは削除できません"
+  },
+  {
+    "key": "Action.domainMismatch",
+    "value": "actionのドメインが一致しません"
+  },
+  {
+    "key": "Action.unsupportedFunction",
+    "value": "アクションには有効なファイル一式を持つ OPERATION_WRITE 関数が必要です。読み取り専用のクエリにはメトリックビューを使用してください。"
+  },
+  {
+    "key": "Action.preconditionFailed",
+    "value": "アクションの前提条件を満たしていません"
+  },
+  {
+    "key": "Action.targetOutsideScope",
+    "value": "対象を読み取れないか、ロールに許可された範囲外です"
+  },
+  {
+    "key": "Action.notGranted",
+    "value": "現在のユーザーのロールには、このアクションの有効な権限がありません"
+  },
+  {
+    "key": "Action.publishedIsFrozen",
+    "value": "公開済みアクションのコードと書き込み範囲は固定されており変更できません。新しいアクションを作成・試走して公開してください。"
+  },
+  {
+    "key": "Action.notPublished",
+    "value": "actionが公開されていません"
+  },
+  {
+    "key": "Action.explanationMissing",
+    "value": "解説は未生成です"
+  },
+  {
+    "key": "Action.explanationRequired",
+    "value": "公開する前に、現在のアクションコードの解説を生成してください。"
+  },
+  {
+    "key": "Action.explanationRunning",
+    "value": "バックグラウンドでコード解説を生成しています…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "コード解説の生成に失敗しました"
+  },
+  {
+    "key": "Action.trialRequired",
+    "value": "公開する前に、このアクションのサンドボックス試行を成功させてください。"
+  },
+  {
+    "key": "Action.trialFailed",
+    "value": "直近のサンドボックス試行に失敗しました。問題を修正し、公開前に再試行してください。"
+  },
+  {
+    "key": "Action.trialSandboxUnavailable",
+    "value": "このアクションの試行用サンドボックスを利用できません"
+  },
+  {
+    "key": "panels.action.fields.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "panels.action.fields.origin",
+    "value": "作成元"
+  },
+  {
+    "key": "panels.action.fields.createdBy",
+    "value": "作成者"
+  },
+  {
+    "key": "panels.action.fields.reviewedBy",
+    "value": "レビュー担当者"
+  },
+  {
+    "key": "panels.action.fields.function",
+    "value": "関数"
+  },
+  {
+    "key": "panels.action.fields.updatedAt",
+    "value": "更新日時"
+  },
+  {
+    "key": "panels.action.derived.fields.derivationStatus",
+    "value": "検証状態"
+  },
+  {
+    "key": "panels.action.derived.fields.declaredTarget",
+    "value": "宣言対象"
+  },
+  {
+    "key": "panels.action.derived.fields.affects",
+    "value": "このアクションが書き込む対象"
+  },
+  {
+    "key": "panels.action.derived.fields.group",
+    "value": "分類"
+  },
+  {
+    "key": "panels.action.derived.fields.kind",
+    "value": "種別"
+  },
+  {
+    "key": "panels.action.derived.fields.target",
+    "value": "対象"
+  },
+  {
+    "key": "panels.action.derived.fields.locate",
+    "value": "特定元"
+  },
+  {
+    "key": "panels.action.derived.fields.fields",
+    "value": "フィールド"
+  },
+  {
+    "key": "panels.action.derived.fields.guards",
+    "value": "チェック"
+  },
+  {
+    "key": "panels.action.derived.fields.paramType",
+    "value": "型"
+  },
+  {
+    "key": "panels.action.derived.fields.required",
+    "value": "必須"
+  },
+  {
+    "key": "panels.action.derived.fields.objectTypes",
+    "value": "オブジェクトタイプ"
+  },
+  {
+    "key": "panels.action.derived.fields.sample",
+    "value": "サンプル"
+  },
+  {
+    "key": "panels.action.derived.fields.constraints",
+    "value": "制約"
+  },
+  {
+    "key": "panels.action.derived.fields.codeLocations",
+    "value": "コード内の位置"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionKind",
+    "value": "種別"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionJoin",
+    "value": "結合"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionExpression",
+    "value": "条件"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionDetail",
+    "value": "詳細"
+  },
+  {
+    "key": "panels.action.derived.unverified",
+    "value": "推定・未検証"
+  },
+  {
+    "key": "panels.action.derived.noTarget",
+    "value": "対象なし：パラメータのみで実行"
+  },
+  {
+    "key": "panels.action.derived.noAffects",
+    "value": "なし"
+  },
+  {
+    "key": "panels.action.derived.groups.create",
+    "value": "作成"
+  },
+  {
+    "key": "panels.action.derived.groups.update",
+    "value": "更新"
+  },
+  {
+    "key": "panels.action.derived.groups.delete",
+    "value": "削除"
+  },
+  {
+    "key": "panels.action.derived.groups.link",
+    "value": "関連"
+  },
+  {
+    "key": "panels.action.derived.groups.vector",
+    "value": "ベクトルフィールド"
+  },
+  {
+    "key": "panels.action.derived.groups.other",
+    "value": "その他の変更"
+  },
+  {
+    "key": "panels.action.derived.targetObject",
+    "value": "オブジェクト"
+  },
+  {
+    "key": "panels.action.derived.targetSource",
+    "value": "ソース"
+  },
+  {
+    "key": "panels.action.derived.targetTarget",
+    "value": "ターゲット"
+  },
+  {
+    "key": "panels.action.derived.targetText",
+    "value": "テキスト"
+  },
+  {
+    "key": "panels.action.derived.targetFile",
+    "value": "ファイル"
+  },
+  {
+    "key": "panels.action.derived.and",
+    "value": "かつ"
+  },
+  {
+    "key": "panels.action.derived.or",
+    "value": "または"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.rule",
+    "value": "ルール"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.custom",
+    "value": "カスタムチェック"
+  },
+  {
+    "key": "panels.action.derived.yes",
+    "value": "はい"
+  },
+  {
+    "key": "panels.action.derived.no",
+    "value": "いいえ"
+  },
+  {
+    "key": "panels.action.explanation.details.class",
+    "value": "オブジェクトタイプ"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceClass",
+    "value": "元のオブジェクトタイプ"
+  },
+  {
+    "key": "panels.action.explanation.details.targetClass",
+    "value": "先のオブジェクトタイプ"
+  },
+  {
+    "key": "panels.action.explanation.details.relation",
+    "value": "関連"
+  },
+  {
+    "key": "panels.action.explanation.details.fields",
+    "value": "フィールド"
+  },
+  {
+    "key": "panels.action.explanation.details.checks",
+    "value": "チェック"
+  },
+  {
+    "key": "panels.action.explanation.details.objectFrom",
+    "value": "オブジェクト元"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceFrom",
+    "value": "元 ID の取得元"
+  },
+  {
+    "key": "panels.action.explanation.details.targetFrom",
+    "value": "先 ID の取得元"
+  },
+  {
+    "key": "panels.action.explanation.details.textFrom",
+    "value": "テキスト元"
+  },
+  {
+    "key": "panels.action.explanation.details.fileFrom",
+    "value": "ファイル元"
+  },
+  {
+    "key": "panels.action.explanation.details.objects",
+    "value": "参照オブジェクト"
+  },
+  {
+    "key": "panels.action.explanation.details.outputFields",
+    "value": "出力フィールド"
+  },
+  {
+    "key": "panels.action.explanation.details.groupBy",
+    "value": "グループ化"
+  },
+  {
+    "key": "panels.action.explanation.details.sortBy",
+    "value": "並び替え"
+  },
+  {
+    "key": "panels.action.explanation.details.limit",
+    "value": "件数上限"
+  },
+  {
+    "key": "panels.action.explanation.summary.operations",
+    "value": "実行内容"
+  },
+  {
+    "key": "panels.action.explanation.summary.negativeEffect",
+    "value": "起こり得る問題"
+  },
+  {
+    "key": "panels.action.trial.fields.status",
+    "value": "サンドボックス試行"
+  },
+  {
+    "key": "panels.action.trial.fields.testedAt",
+    "value": "前回の試行"
+  },
+  {
+    "key": "panels.action.trial.fields.detail",
+    "value": "詳細"
+  },
+  {
+    "key": "panels.action.trial.readyToPublish",
+    "value": "公開できます。"
+  },
+  {
+    "key": "panels.action.trial.alreadyPublished",
+    "value": "公開済みのアクションです。"
+  },
+  {
+    "key": "Action.sandboxTrial.notRun",
+    "value": "サンドボックス試行：現在の定義では未実施"
+  },
+  {
+    "key": "Action.sandboxTrial.passed",
+    "value": "サンドボックス試行：成功"
+  },
+  {
+    "key": "Action.sandboxTrial.failed",
+    "value": "サンドボックス試行：失敗"
+  },
+  {
+    "key": "Action.sandboxTrial.incomplete",
+    "value": "サンドボックス試行：完了した結果なし"
+  },
+  {
+    "key": "Action.parseCodeExplainFailed",
+    "value": "コード説明結果の解析に失敗しました"
+  },
+  {
+    "key": "panels.function.fields.operation",
+    "value": "操作タイプ"
+  },
+  {
+    "key": "Function.notFound",
+    "value": "functionが存在しません"
+  },
+  {
+    "key": "Function.cannotBeEmpty",
+    "value": "functionは空にできません"
+  },
+  {
+    "key": "Function.notWrite",
+    "value": "functionは書き込み関数ではありません"
+  },
+  {
+    "key": "Function.notRead",
+    "value": "functionは読み取り関数ではありません"
+  },
+  {
+    "key": "Function.cannotModifySystem",
+    "value": "システムfunctionは変更できません"
+  },
+  {
+    "key": "Function.cannotDeleteSystem",
+    "value": "システムfunctionは削除できません"
+  },
+  {
+    "key": "Function.cannotDeleteProduct",
+    "value": "公開済みのプロダクト関数はリリース記録が保持しているため削除できません"
+  },
+  {
+    "key": "Function.domainMismatch",
+    "value": "functionのドメインが一致しません"
+  },
+  {
+    "key": "Function.referencedByMetricView",
+    "value": "MetricViewから参照されているfunctionは変更・削除できません"
+  },
+  {
+    "key": "Function.referencedByAction",
+    "value": "Actionから参照されているfunctionは変更・削除できません"
+  },
+  {
+    "key": "Function.referencedByWriteTask",
+    "value": "WriteTaskから参照されているfunctionは変更・削除できません"
+  },
+  {
+    "key": "Function.explanationRequired",
+    "value": "この関数の現在のファイルにはコードの説明がないため、実行できません。"
+  },
+  {
+    "key": "Function.publishedNeedsExplanation",
+    "value": "公開済みの関数とメトリックを保存するには、検証済みのコード説明が必要です。"
+  },
+  {
+    "key": "MetricView.notGenerated",
+    "value": "metricViewが生成されませんでした"
+  },
+  {
+    "key": "panels.metricView.fields.function",
+    "value": "関数"
+  },
+  {
+    "key": "panels.metricView.fields.origin",
+    "value": "作成元"
+  },
+  {
+    "key": "panels.metricView.fields.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "panels.metricView.fields.createdBy",
+    "value": "作成者"
+  },
+  {
+    "key": "panels.metricView.fields.reviewedBy",
+    "value": "レビュー担当者"
+  },
+  {
+    "key": "panels.metricView.fields.modified",
+    "value": "更新日時"
+  },
+  {
+    "key": "MetricView.notFound",
+    "value": "metricViewが存在しません"
+  },
+  {
+    "key": "MetricView.cannotModifySystem",
+    "value": "システムmetricViewは変更できません"
+  },
+  {
+    "key": "MetricView.cannotDeleteSystem",
+    "value": "システムmetricViewは削除できません"
+  },
+  {
+    "key": "MetricView.domainMismatch",
+    "value": "metricViewのドメインが一致しません"
+  },
+  {
+    "key": "MetricView.notPublished",
+    "value": "metricViewが公開されていません"
+  },
+  {
+    "key": "MetricView.snapshotNotFound",
+    "value": "ホットデータの結果スナップショットが存在しないか、有効期限が切れています"
+  },
+  {
+    "key": "MetricView.snapshotUnreadable",
+    "value": "ホットデータの結果スナップショットの読み取りに失敗しました"
+  },
+  {
+    "key": "PanelForm.name",
+    "value": "名前"
+  },
+  {
+    "key": "PanelForm.description",
+    "value": "説明"
+  },
+  {
+    "key": "PanelForm.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "PanelForm.status.pendingReview",
+    "value": "レビュー待ち"
+  },
+  {
+    "key": "PanelForm.status.published",
+    "value": "公開済み"
+  },
+  {
+    "key": "PanelForm.status.unused",
+    "value": "未使用"
+  },
+  {
+    "key": "PanelForm.matchQuestions",
+    "value": "一致質問"
+  },
+  {
+    "key": "PanelForm.functionName",
+    "value": "関数名"
+  },
+  {
+    "key": "PanelForm.files",
+    "value": "ファイル"
+  },
+  {
+    "key": "PanelForm.columnLabels",
+    "value": "列ラベル"
+  },
+  {
+    "key": "PanelForm.logic",
+    "value": "ロジックの説明"
+  },
+  {
+    "key": "PanelForm.metricBindingsHelp",
+    "value": "バインディングはこの指標の計算方法と公開状態を共有し、定義の変更はすべてのバインディングに反映されます。パラメーター値は JSON で入力します（例：\"テキスト\"、12、null、[1, 2]）。サンプルは参考用です。"
+  },
+  {
+    "key": "PanelForm.bindings",
+    "value": "バインディング"
+  },
+  {
+    "key": "PanelForm.bindingId",
+    "value": "バインディング ID"
+  },
+  {
+    "key": "PanelForm.operation",
+    "value": "操作タイプ"
+  },
+  {
+    "key": "PanelForm.operation.read",
+    "value": "読み取り"
+  },
+  {
+    "key": "PanelForm.operation.write",
+    "value": "書き込み"
+  },
+  {
+    "key": "PanelForm.parameters",
+    "value": "パラメータ"
+  },
+  {
+    "key": "PanelForm.parameter.type",
+    "value": "タイプ"
+  },
+  {
+    "key": "PanelForm.parameter.type.string",
+    "value": "文字列"
+  },
+  {
+    "key": "PanelForm.parameter.type.number",
+    "value": "数値"
+  },
+  {
+    "key": "PanelForm.parameter.type.time",
+    "value": "時刻"
+  },
+  {
+    "key": "PanelForm.parameter.type.stringArray",
+    "value": "文字列配列"
+  },
+  {
+    "key": "PanelForm.parameter.type.numberArray",
+    "value": "数値配列"
+  },
+  {
+    "key": "PanelForm.parameter.type.timeArray",
+    "value": "時刻配列"
+  },
+  {
+    "key": "PanelForm.parameter.type.file",
+    "value": "ファイル"
+  },
+  {
+    "key": "PanelForm.parameter.description",
+    "value": "説明"
+  },
+  {
+    "key": "PanelForm.parameter.sample",
+    "value": "サンプル"
+  },
+  {
+    "key": "PanelForm.parameter.classNames",
+    "value": "クラス"
+  },
+  {
+    "key": "PanelForm.returnClassNames",
+    "value": "戻りクラス"
+  },
+  {
+    "key": "PanelForm.action.target",
+    "value": "対象オブジェクト"
+  },
+  {
+    "key": "PanelForm.action.targetHelp",
+    "value": "アクションはこのクラスの既存オブジェクトを変更し、その主キーは文字列パラメーターで指定します。"
+  },
+  {
+    "key": "PanelForm.action.targetClass",
+    "value": "対象クラス"
+  },
+  {
+    "key": "PanelForm.action.targetKey",
+    "value": "主キーパラメーター"
+  },
+  {
+    "key": "PanelForm.code",
+    "value": "Python コード"
+  },
+  {
+    "key": "PanelForm.readOnly.workflowPending",
+    "value": "保留中のクエリを変更するにはワークフローを編集してください"
+  },
+  {
+    "key": "PanelForm.readOnly.operation",
+    "value": "保存済み関数の操作タイプは変更できません"
+  },
+  {
+    "key": "PanelForm.readOnly.product",
+    "value": "公開済みのプロダクト関数は変更できません"
+  },
+  {
+    "key": "PanelForm.origin.system",
+    "value": "システム"
+  },
+  {
+    "key": "PanelForm.origin.user",
+    "value": "ユーザー"
+  },
+  {
+    "key": "PanelForm.operation.product",
+    "value": "プロダクト"
+  },
+  {
+    "key": "PanelForm.sourceArtifact",
+    "value": "プロダクト成果物"
+  },
+  {
+    "key": "WriteFunctionOperation.classNotExist",
+    "value": "クラスが存在しません"
+  },
+  {
+    "key": "WriteFunctionOperation.relationNotExist",
+    "value": "リレーションが存在しません"
+  },
+  {
+    "key": "WriteFunctionOperation.vectorAttrNotAllowed",
+    "value": "このインターフェースではベクトル属性を書き込めません"
+  },
+  {
+    "key": "Vector.rebuildRequired",
+    "value": "このドメインのベクトルが現在の埋め込み設定ですべて再構築されるまで、ベクトル検索は停止しています。モデル設定で再構築を開始または再開してください。"
+  },
+  {
+    "key": "Vector.saveRefusedWhileRebuilding",
+    "value": "このドメインのベクトル再構築が実行中です。埋め込み設定を変更する前に一時停止してください。"
+  },
+  {
+    "key": "Vector.rebuildNotNeeded",
+    "value": "このドメインのベクトルは再構築の必要がありません。"
+  },
+  {
+    "key": "Vector.rebuildAlreadyRunning",
+    "value": "このドメインのベクトル再構築は既に実行中です。"
+  },
+  {
+    "key": "Vector.rebuildNotRunning",
+    "value": "このドメインで実行中のベクトル再構築はありません。"
+  },
+  {
+    "key": "AgentRole.notConfigured",
+    "value": "ロール「{0}」にモデルが設定されていません。モデル設定で選択してください。"
+  },
+  {
+    "key": "AgentRole.query",
+    "value": "データ検索"
+  },
+  {
+    "key": "AgentRole.coding",
+    "value": "コーディングと計算"
+  },
+  {
+    "key": "AgentRole.general",
+    "value": "汎用"
+  },
+  {
+    "key": "AgentRole.diagnosis",
+    "value": "運用 Agent"
+  },
+  {
+    "key": "AgentRole.knowledgeGovernance",
+    "value": "ナレッジガバナンス Agent"
+  },
+  {
+    "key": "OntologyAgent.retrieval.name",
+    "value": "データ取得"
+  },
+  {
+    "key": "OntologyAgent.retrieval.description",
+    "value": "オントロジーを使ってデータに関する質問に回答します"
+  },
+  {
+    "key": "OntologyAgent.governance.name",
+    "value": "業務ナレッジガバナンス"
+  },
+  {
+    "key": "OntologyAgent.governance.description",
+    "value": "業務ナレッジをレビューし、改善提案を保存します"
+  },
+  {
+    "key": "OntologyAgent.action.name",
+    "value": "アクションの作成"
+  },
+  {
+    "key": "OntologyAgent.action.description",
+    "value": "会話でデータを書き換える操作を説明すると、エージェントがアクションを作成してテストします"
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "現在のアカウントには{agent}の使用権限がありません。管理者にお問い合わせください。"
+  },
+  {
+    "key": "KnowledgeGovernance.source.currentMessage",
+    "value": "現在のユーザーメッセージ"
+  },
+  {
+    "key": "KnowledgeGovernance.source.externalMaterial",
+    "value": "外部のガバナンス資料"
+  },
+  {
+    "key": "Admin.form.className",
+    "value": "API 名"
+  },
+  {
+    "key": "Admin.form.primaryKeyName",
+    "value": "主キー名"
+  },
+  {
+    "key": "Admin.form.showName",
+    "value": "表示名"
+  },
+  {
+    "key": "Admin.form.desc",
+    "value": "説明"
+  },
+  {
+    "key": "Admin.form.options",
+    "value": "選択肢"
+  },
+  {
+    "key": "Admin.form.optionValue",
+    "value": "値"
+  },
+  {
+    "key": "Admin.form.optionLabel",
+    "value": "表示名"
+  },
+  {
+    "key": "Admin.form.optionTone",
+    "value": "トーン"
+  },
+  {
+    "key": "Admin.tone.default",
+    "value": "既定"
+  },
+  {
+    "key": "Admin.tone.info",
+    "value": "情報"
+  },
+  {
+    "key": "Admin.tone.success",
+    "value": "成功"
+  },
+  {
+    "key": "Admin.tone.warning",
+    "value": "警告"
+  },
+  {
+    "key": "Admin.tone.danger",
+    "value": "危険"
+  },
+  {
+    "key": "Admin.form.ownerType",
+    "value": "所属オブジェクトタイプ"
+  },
+  {
+    "key": "Admin.form.name",
+    "value": "API 名"
+  },
+  {
+    "key": "Admin.form.type",
+    "value": "データ型"
+  },
+  {
+    "key": "Admin.form.enable",
+    "value": "有効"
+  },
+  {
+    "key": "Admin.form.businessKey",
+    "value": "ビジネスキー"
+  },
+  {
+    "key": "Admin.form.primaryKey",
+    "value": "主キー"
+  },
+  {
+    "key": "Admin.form.relationship",
+    "value": "リレーション名"
+  },
+  {
+    "key": "Admin.form.fromclass",
+    "value": "ソースタイプ"
+  },
+  {
+    "key": "Admin.form.fromField",
+    "value": "ソースフィールド"
+  },
+  {
+    "key": "Admin.form.toclass",
+    "value": "ターゲットタイプ"
+  },
+  {
+    "key": "Admin.form.toField",
+    "value": "ターゲットフィールド"
+  },
+  {
+    "key": "Admin.form.apiName",
+    "value": "API 名"
+  },
+  {
+    "key": "Admin.form.relationDesc",
+    "value": "関係の説明"
+  },
+  {
+    "key": "Admin.form.selectFromclass",
+    "value": "ソースオブジェクトタイプを選択"
+  },
+  {
+    "key": "Admin.form.enterFromField",
+    "value": "ソースフィールドを選択"
+  },
+  {
+    "key": "Admin.form.selectToclass",
+    "value": "ターゲットオブジェクトタイプを選択"
+  },
+  {
+    "key": "Admin.form.enterToField",
+    "value": "ターゲットフィールドを選択"
+  },
+  {
+    "key": "Admin.form.businessDesc",
+    "value": "業務説明"
+  },
+  {
+    "key": "Admin.form.exampleClassName",
+    "value": "例: equipment"
+  },
+  {
+    "key": "Admin.form.examplePrimaryKey",
+    "value": "例: code（M3 データソースは id 固定）"
+  },
+  {
+    "key": "Admin.form.exampleShowName",
+    "value": "例: 設備"
+  },
+  {
+    "key": "Admin.form.objectDescPlaceholder",
+    "value": "この業務オブジェクトの意味を説明してください"
+  },
+  {
+    "key": "Admin.form.selectOwnerType",
+    "value": "所属オブジェクトタイプを選択"
+  },
+  {
+    "key": "Admin.form.exampleAttrName",
+    "value": "例: serial_number"
+  },
+  {
+    "key": "Admin.form.exampleAttrShowName",
+    "value": "例: 設備番号"
+  },
+  {
+    "key": "Admin.form.primaryKeyEnableLocked",
+    "value": "主キー属性は無効にできません"
+  },
+  {
+    "key": "Admin.form.primaryKeySwitchHint",
+    "value": "主キーを変更するには「主キーに設定」操作を使用してください"
+  },
+  {
+    "key": "ActionSegment.kind.QUERY",
+    "value": "クエリ"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_OBJECT",
+    "value": "オブジェクトを作成"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_OBJECT",
+    "value": "オブジェクトを更新"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_OBJECT",
+    "value": "オブジェクトを削除"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_EDGE",
+    "value": "リレーションを作成"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_EDGE",
+    "value": "リレーションを削除"
+  },
+  {
+    "key": "ActionSegment.kind.APPEND_VECTOR",
+    "value": "ベクトルファイルを追加"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_VECTOR",
+    "value": "ベクトルファイルを更新"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_VECTOR",
+    "value": "ベクトルファイルを削除"
+  },
+  {
+    "key": "ActionSegment.kind.COMPUTE",
+    "value": "計算"
+  },
+  {
+    "key": "ActionSegment.kind.EXTERNAL_CALL",
+    "value": "外部呼び出し"
+  },
+  {
+    "key": "ActionSegment.kind.BRANCH",
+    "value": "分岐"
+  },
+  {
+    "key": "ActionSegment.kind.LOOP",
+    "value": "ループ"
+  },
+  {
+    "key": "ActionSegment.kind.TRY_CATCH",
+    "value": "例外の捕捉"
+  },
+  {
+    "key": "ActionSegment.kind.ERROR_HANDLING",
+    "value": "エラー処理"
+  },
+  {
+    "key": "ActionSegment.kind.CUSTOM",
+    "value": "その他"
+  },
+  {
+    "key": "Authoring.writeSandboxActionOnly",
+    "value": "書き込み用サンドボックスがあるのはアクションの生成だけです"
+  },
+  {
+    "key": "Authoring.sampleOutsideScope",
+    "value": "サンプルのクラスがこの作成範囲の外にあります: {className}"
+  },
+  {
+    "key": "Authoring.prepareFirst",
+    "value": "先にテストデータを準備してください"
+  },
+  {
+    "key": "Authoring.resetFailed",
+    "value": "リセットに失敗しました: {reason}"
+  },
+  {
+    "key": "Authoring.parameterDefsRequired",
+    "value": "parameterDefs が必要です"
+  },
+  {
+    "key": "Authoring.businessTestRequired",
+    "value": "まったく同じコードとパラメーターで業務テストに合格する必要があります"
+  },
+  {
+    "key": "Action.functionMissing",
+    "value": "このアクションの関数は存在しないため、実行できません"
+  },
+  {
+    "key": "Admin.class.formatError",
+    "value": "オブジェクトクラス名は英字またはアンダースコアで始まり、英字・数字・アンダースコアだけを使えます"
+  },
+  {
+    "key": "PanelForm.trigger.namePlaceholder",
+    "value": "例：夜間在庫チェック"
+  },
+  {
+    "key": "PanelForm.trigger.frequency",
+    "value": "実行頻度"
+  },
+  {
+    "key": "PanelForm.trigger.timeZone",
+    "value": "タイムゾーン"
+  },
+  {
+    "key": "PanelForm.trigger.effectKind",
+    "value": "実行種別"
+  },
+  {
+    "key": "PanelForm.trigger.action",
+    "value": "対象アクション"
+  },
+  {
+    "key": "PanelForm.trigger.workflow",
+    "value": "対象ワークフロー"
+  },
+  {
+    "key": "PanelForm.trigger.parameters",
+    "value": "アクションパラメータ（JSON）"
+  },
+  {
+    "key": "PanelForm.trigger.parametersHelp",
+    "value": "任意：アクション実行時に渡す JSON オブジェクト"
+  },
+  {
+    "key": "PanelForm.trigger.inputs",
+    "value": "ワークフロー入力（JSON）"
+  },
+  {
+    "key": "PanelForm.trigger.inputsHelp",
+    "value": "任意：ワークフロー開始時に渡す初期 JSON オブジェクト"
+  },
+  {
+    "key": "PanelForm.trigger.executor",
+    "value": "実行者"
+  },
+  {
+    "key": "PanelForm.trigger.executorPlaceholder",
+    "value": "空欄の場合は作成者として実行、または principal:<id> を入力"
+  },
+  {
+    "key": "PanelForm.trigger.executorHelp",
+    "value": "トリガー実行時の認可および実行主体"
+  },
+  {
+    "key": "PanelForm.trigger.targetMissing",
+    "value": "対象はこのドメインに存在しません"
+  },
+  {
+    "key": "Trigger.notFound",
+    "value": "トリガーが見つかりません"
+  },
+  {
+    "key": "Trigger.statusInvalid",
+    "value": "トリガーのステータスは PENDING_REVIEW、PUBLISHED、UNUSED のいずれかである必要があります"
+  },
+  {
+    "key": "Trigger.condition.time",
+    "value": "スケジュール"
+  },
+  {
+    "key": "Trigger.condition.unsupported",
+    "value": "現在、時間ベースのトリガーのみサポートされています"
+  },
+  {
+    "key": "Trigger.effect.action",
+    "value": "アクション"
+  },
+  {
+    "key": "Trigger.effect.workflow",
+    "value": "ワークフロー"
+  },
+  {
+    "key": "platformSchedules.panelFields.allApplications",
+    "value": "すべて"
+  },
+  {
+    "key": "platformSchedules.targetKind.application",
+    "value": "アプリケーション"
+  },
+  {
+    "key": "platformSchedules.targetKind.workflow",
+    "value": "ワークフロー"
+  },
+  {
+    "key": "platformSchedules.attention.issues",
+    "value": "要対応"
+  },
+  {
+    "key": "platformSchedules.attention.results",
+    "value": "最近の完了"
+  },
+  {
+    "key": "platformSchedules.attention.running",
+    "value": "実行中"
+  },
+  {
+    "key": "platformSchedules.frequency.aboveMaximum",
+    "value": "数値は {limit} 以下でなければなりません"
+  },
+  {
+    "key": "platformSchedules.frequency.belowMinimum",
+    "value": "数値は {limit} 以上でなければなりません"
+  },
+  {
+    "key": "Trigger.effect.unsupported",
+    "value": "アクションまたはワークフローのみサポートされています"
+  },
+  {
+    "key": "Trigger.cadence.interval",
+    "value": "{every} {unit}ごと"
+  },
+  {
+    "key": "Trigger.cadence.daily",
+    "value": "毎日 {time}"
+  },
+  {
+    "key": "Trigger.cadence.weekly",
+    "value": "毎週{weekday} {time}"
+  },
+  {
+    "key": "Trigger.cadence.monthly",
+    "value": "毎月 {day}日 {time}"
+  },
+  {
+    "key": "Trigger.unit.minute",
+    "value": "分"
+  },
+  {
+    "key": "Trigger.unit.hour",
+    "value": "時間"
+  },
+  {
+    "key": "Trigger.unit.day",
+    "value": "日"
+  },
+  {
+    "key": "Trigger.weekday.1",
+    "value": "月曜"
+  },
+  {
+    "key": "Trigger.weekday.2",
+    "value": "火曜"
+  },
+  {
+    "key": "Trigger.weekday.3",
+    "value": "水曜"
+  },
+  {
+    "key": "Trigger.weekday.4",
+    "value": "木曜"
+  },
+  {
+    "key": "Trigger.weekday.5",
+    "value": "金曜"
+  },
+  {
+    "key": "Trigger.weekday.6",
+    "value": "土曜"
+  },
+  {
+    "key": "Trigger.weekday.7",
+    "value": "日曜"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.title",
+    "value": "アクションの試行とサンドボックス権限"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.status",
+    "value": "状態"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.detail",
+    "value": "詳細"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passed",
+    "value": "確認済み"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failed",
+    "value": "確認失敗"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupported",
+    "value": "読み取り専用"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unchecked",
+    "value": "未確認"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passedDetail",
+    "value": "確認用テーブルの作成と削除に成功しました。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failedDetail",
+    "value": "テーブルの作成・削除権限が付与されるまで、アクションの試行と公開はできません。{reason}"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupportedDetail",
+    "value": "この種類のデータソースは書き込みアクションに対応していません。読み取り専用のデータソースには確認用オブジェクトを作成しません。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.uncheckedDetail",
+    "value": "この接続のサンドボックス権限はまだ確認されていません。"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unconfiguredDetail",
+    "value": "権限を確認する前に業務データソースを設定してください。"
+  },
+  {
+    "key": "panels.dataAdapters.multiSourceNoSources",
+    "value": "データソースはまだ設定されていません。"
+  },
+  {
+    "key": "panels.dataAdapters.record.adapterType",
+    "value": "アダプター種別"
+  },
+  {
+    "key": "panels.dataAdapters.record.displayName",
+    "value": "アダプター"
+  },
+  {
+    "key": "panels.dataAdapters.record.mode",
+    "value": "モード"
+  },
+  {
+    "key": "panels.dataAdapters.record.summary",
+    "value": "概要"
+  },
+  {
+    "key": "panels.dataAdapters.record.unconfigured",
+    "value": "未設定"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeSingle",
+    "value": "単一ソース"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeMulti",
+    "value": "マルチソース"
+  },
+  {
+    "key": "panels.dataAdapters.record.multiSummary",
+    "value": "{count} 件のデータソース: {sources}"
+  },
+  {
+    "key": "panels.dataAdapters.record.singleSummaryWithEndpoint",
+    "value": "{name} · {endpoint}"
+  },
+  {
+    "key": "panels.productCatalog.grantView",
+    "value": "閲覧"
+  },
+  {
+    "key": "panels.productCatalog.application.grantDomain",
+    "value": "ドメインメンバー"
+  },
+  {
+    "key": "panels.productCatalog.application.grantVerb",
+    "value": "権限"
+  },
+  {
+    "key": "panels.productCatalog.application.grantUse",
+    "value": "利用"
+  },
+  {
+    "key": "panels.productCatalog.application.grantEdit",
+    "value": "管理"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantDomain",
+    "value": "ドメインメンバー"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantVerb",
+    "value": "権限"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantUse",
+    "value": "使用"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantEdit",
+    "value": "編集"
+  },
+  {
+    "key": "panels.workflow.fields.name",
+    "value": "ワークフロー名"
+  },
+  {
+    "key": "panels.workflow.fields.description",
+    "value": "業務の説明"
+  },
+  {
+    "key": "panels.workflow.fields.runContract",
+    "value": "案件オブジェクトのマッピング"
+  },
+  {
+    "key": "panels.workflow.fields.className",
+    "value": "案件オブジェクトクラス"
+  },
+  {
+    "key": "panels.workflow.fields.idField",
+    "value": "主キーフィールド"
+  },
+  {
+    "key": "panels.workflow.fields.stepField",
+    "value": "現在のステップのフィールド"
+  },
+  {
+    "key": "panels.workflow.fields.statusField",
+    "value": "ステータスフィールド"
+  },
+  {
+    "key": "panels.workflow.fields.orgField",
+    "value": "組織コードフィールド"
+  },
+  {
+    "key": "panels.workflow.fields.initiatorField",
+    "value": "起案者フィールド"
+  },
+  {
+    "key": "panels.workflow.fields.assigneeField",
+    "value": "現在の担当者のフィールド"
+  },
+  {
+    "key": "panels.workflow.fields.workflowRefField",
+    "value": "ワークフロー ID フィールド（共有案件クラス）"
+  },
+  {
+    "key": "panels.workflow.fields.statusOpen",
+    "value": "未完了のステータス値"
+  },
+  {
+    "key": "panels.workflow.fields.steps",
+    "value": "ステップ"
+  },
+  {
+    "key": "panels.workflow.fields.stepName",
+    "value": "ステップ名"
+  },
+  {
+    "key": "panels.workflow.fields.roleCode",
+    "value": "ロールコード"
+  },
+  {
+    "key": "panels.workflow.fields.actionName",
+    "value": "アクション"
+  },
+  {
+    "key": "panels.workflow.fields.scope",
+    "value": "付与範囲"
+  },
+  {
+    "key": "panels.workflow.fields.invocationChoice",
+    "value": "実行方式"
+  },
+  {
+    "key": "panels.workflow.fields.caseScoped",
+    "value": "案件単位の権限付与"
+  },
+  {
+    "key": "panels.workflow.fields.actorPolicy",
+    "value": "担当者の選定方針"
+  },
+  {
+    "key": "panels.workflow.fields.policyMode",
+    "value": "方針モード"
+  },
+  {
+    "key": "panels.workflow.fields.metricViewId",
+    "value": "MetricView ID"
+  },
+  {
+    "key": "panels.workflow.fields.metricRevision",
+    "value": "MetricView バージョン"
+  },
+  {
+    "key": "panels.workflow.fields.principalField",
+    "value": "実行主体フィールド"
+  },
+  {
+    "key": "panels.workflow.fields.executionPrincipalId",
+    "value": "ポリシーの実行主体"
+  },
+  {
+    "key": "panels.workflow.fields.parameters",
+    "value": "指標パラメーター（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.parameterBindings",
+    "value": "動的パラメーターの割り当て（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.valueMap",
+    "value": "値のマッピング（JSON）"
+  },
+  {
+    "key": "panels.workflow.fields.agentId",
+    "value": "エージェント ID"
+  },
+  {
+    "key": "panels.workflow.fields.instruction",
+    "value": "割り当て指示"
+  },
+  {
+    "key": "panels.workflow.fields.capabilities",
+    "value": "機能"
+  },
+  {
+    "key": "panels.workflow.scope.all",
+    "value": "参照可能なすべてのオブジェクト"
+  },
+  {
+    "key": "panels.workflow.scope.self_organization",
+    "value": "所属組織"
+  },
+  {
+    "key": "panels.workflow.scope.self_subtree",
+    "value": "所属組織と下位組織"
+  },
+  {
+    "key": "panels.workflow.scope.self_descendants",
+    "value": "所属組織の下位組織"
+  },
+  {
+    "key": "panels.workflow.scope.initiated_by_self",
+    "value": "自分が起案"
+  },
+  {
+    "key": "panels.workflow.scope.assigned_to_self",
+    "value": "自分に割り当て"
+  },
+  {
+    "key": "panels.workflow.invocation.manual",
+    "value": "手動"
+  },
+  {
+    "key": "panels.workflow.invocation.automatic",
+    "value": "自動"
+  },
+  {
+    "key": "panels.workflow.invocation.fixed",
+    "value": "固定ロジック"
+  },
+  {
+    "key": "panels.workflow.policy.none",
+    "value": "なし（ロールプール）"
+  },
+  {
+    "key": "panels.workflow.policy.rule",
+    "value": "ルール（決定的）"
+  },
+  {
+    "key": "panels.workflow.policy.agent",
+    "value": "エージェント（判断）"
+  },
+  {
+    "key": "panels.workflow.namePlaceholder",
+    "value": "例：購買承認"
+  },
+  {
+    "key": "panels.workflow.systemPrincipal",
+    "value": "現在の呼び出し元（ルールのみ）"
+  },
+  {
+    "key": "panels.workflow.executionPrincipalHelp",
+    "value": "ポリシーはこのメンバーの権限で実行されます。エージェント割り当てでは必須です。ルールステップで未指定の場合は現在の呼び出し元を使用します。"
+  },
+  {
+    "key": "panels.workflow.automaticReserved",
+    "value": "自動実行は将来の利用に備えた項目です。"
+  },
+  {
+    "key": "panels.workflow.fields.status",
+    "value": "ステータス"
+  },
+  {
+    "key": "panels.workflow.fields.statusBadges",
+    "value": "ステータス"
+  },
+  {
+    "key": "panels.workflow.fields.version",
+    "value": "バージョン"
+  },
+  {
+    "key": "panels.workflow.fields.activeGrantVersion",
+    "value": "有効な権限バージョン"
+  },
+  {
+    "key": "panels.workflow.fields.statusCode",
+    "value": "ステータスコード"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraft",
+    "value": "下書きあり"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraftLabel",
+    "value": "下書き"
+  },
+  {
+    "key": "panels.workflow.fields.stepsSummary",
+    "value": "ステップ"
+  },
+  {
+    "key": "panels.workflow.fields.grantsSummary",
+    "value": "権限付与"
+  },
+  {
+    "key": "panels.workflow.fields.createdBy",
+    "value": "作成者"
+  },
+  {
+    "key": "panels.workflow.fields.reviewedBy",
+    "value": "最終有効化者"
+  },
+  {
+    "key": "panels.workflow.fields.canActivate",
+    "value": "有効化可能"
+  },
+  {
+    "key": "panels.workflow.fields.canDeactivate",
+    "value": "無効化可能"
+  },
+  {
+    "key": "panels.workflow.status.ACTIVE",
+    "value": "有効"
+  },
+  {
+    "key": "panels.workflow.status.INACTIVE",
+    "value": "無効"
+  },
+  {
+    "key": "panels.workflow.status.DRAFT",
+    "value": "下書き"
+  },
+  {
+    "key": "panels.workflow.noSteps",
+    "value": "ステップが未定義"
+  },
+  {
+    "key": "panels.workflow.noGrants",
+    "value": "権限付与なし"
+  },
+  {
+    "key": "panels.workflow.grantsSummary",
+    "value": "{roles} 件のロールに {capabilities} 件の機能を付与"
+  },
+  {
+    "key": "panels.workflow.caseScopedSummary",
+    "value": "{steps} 件のステップで案件単位の権限を使用"
+  },
+  {
+    "key": "panels.workflow.grantsUnavailable",
+    "value": "権限付与を取得できません"
+  },
+  {
+    "key": "panels.workflow.unspecified",
+    "value": "未指定"
+  },
+  {
+    "key": "panels.workflow.unavailable.alreadyActive",
+    "value": "このワークフローは有効で、下書きはありません。"
+  },
+  {
+    "key": "panels.workflow.unavailable.notActive",
+    "value": "有効なワークフローのみ無効にできます。"
+  },
+  {
+    "key": "panels.workflow.unavailable.activeCannotDelete",
+    "value": "削除する前にワークフローを無効にしてください。"
+  },
+  {
+    "key": "platformSchedules.runFields.status",
+    "value": "状態"
+  },
+  {
+    "key": "platformSchedules.runFields.trigger",
+    "value": "トリガー"
+  },
+  {
+    "key": "platformSchedules.runFields.startedAt",
+    "value": "開始時刻"
+  },
+  {
+    "key": "platformSchedules.runFields.scheduledAt",
+    "value": "予定時刻"
+  },
+  {
+    "key": "platformSchedules.runFields.duration",
+    "value": "所要時間"
+  },
+  {
+    "key": "platformSchedules.runFields.error",
+    "value": "エラー"
+  },
+  {
+    "key": "platformSchedules.runFields.resultSummary",
+    "value": "概要"
+  },
+  {
+    "key": "platformSchedules.runFields.snapshotSummary",
+    "value": "実行時の設定"
+  },
+  {
+    "key": "platformSchedules.runFields.result",
+    "value": "結果"
+  },
+  {
+    "key": "platformSchedules.runFields.executionDetails",
+    "value": "実行詳細"
+  },
+  {
+    "key": "platformSchedules.runFields.resultPath",
+    "value": "結果リンク"
+  },
+  {
+    "key": "platformSchedules.runFields.timeZone",
+    "value": "タイムゾーン"
+  },
+  {
+    "key": "platformSchedules.runFields.executorId",
+    "value": "実行主体"
+  },
+  {
+    "key": "platformSchedules.runFields.unknownExecutor",
+    "value": "不明な実行者"
+  },
+  {
+    "key": "platformSchedules.runFields.version",
+    "value": "バージョン"
+  },
+  {
+    "key": "platformSchedules.runFields.workflowRunId",
+    "value": "ワークフロー実行 ID"
+  },
+  {
+    "key": "platformSchedules.trigger.manual",
+    "value": "手動"
+  },
+  {
+    "key": "platformSchedules.trigger.schedule",
+    "value": "スケジュール"
+  },
+  {
+    "key": "platformSchedules.trigger.unknown",
+    "value": "不明なトリガー"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "コード説明の完了を待ってからサンドボックス試走を実行してください。"
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "現在のファイルのコード説明が準備できていません。試走前に「再説明」を実行してください。"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "コード説明にこの書き込みが記載されていません：{0}。「再説明」を実行して再試行してください。動的なクラス名が繰り返し漏れる場合は、コード内に明示してください。"
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "このアクションは次のクラスのみに書き込みます：{0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "このアクションは次のクラスのみに書き込みます：なし（オントロジーオブジェクトへの書き込みなし）"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "最新のコード説明の書き込み対象（{0}）が公開時に固定された範囲（{1}）と異なります。本番実行は引き続き固定範囲を強制します。新しい範囲を採用するには新規アクションを作成・試走して公開してください。"
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "このアクションが書き込む対象"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "なし（オブジェクト書き込みなし）"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "コード説明待ち"
+  }
+]

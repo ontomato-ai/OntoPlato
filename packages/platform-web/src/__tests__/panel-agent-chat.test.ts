@@ -639,7 +639,7 @@ describe("AgentChat registered member", () => {
       leave: { leaves: () => false, confirm: async () => true },
     });
     const report = await makeArtifactPort().resolveArtifact(registeredSession, liveRun, "outputs/summary.md");
-    await display.openArtifact({ key: "report", artifact: report, title: "Summary" });
+    await display.openArtifact({ key: "report", artifact: report, referenceRunId: report.runId, title: "Summary" });
     let attempts = 0;
     const selected = await mountRegisteredChat({ sessionId: registeredSession, display: () => display, invoke: () => ++attempts === 1
       ? { kind: "refusal", code: "SEND_REFUSED", message: "This artifact action is not allowed" } : sent("receipt") });
@@ -1209,7 +1209,7 @@ describe("registered conversation consumers", () => {
       const pageInstanceId = display.pageInstanceId.value;
       if (shown === "file") {
         const artifact = await makeArtifactPort().resolveArtifact(registeredSession, liveRun, "outputs/report.md");
-        await display.openArtifact({ key: "report", artifact, title: "Report" });
+        await display.openArtifact({ key: "report", artifact, referenceRunId: artifact.runId, title: "Report" });
       }
       const creation = deferred<PanelOperationOutcome>();
       const chat = await mountRegisteredChat({
@@ -1236,7 +1236,7 @@ describe("registered conversation consumers", () => {
 
       if (shown === "page") {
         const artifact = await makeArtifactPort().resolveArtifact(registeredSession, liveRun, "outputs/report.md");
-        await display.openArtifact({ key: "report", artifact, title: "Report" });
+        await display.openArtifact({ key: "report", artifact, referenceRunId: artifact.runId, title: "Report" });
         await chat.send("Read the file now");
         await vi.waitFor(() => expect(chat.calls).toHaveLength(3));
         await display.close();
@@ -1317,7 +1317,7 @@ describe("registered conversation consumers", () => {
     await vi.waitFor(() => expect(chat.calls[3]?.call.input.message).toBe("Next selection\n\nSelected: Order volume"));
 
     const artifact = await makeArtifactPort().resolveArtifact(registeredSession, oldRun, "outputs/report.md");
-    await display.openArtifact({ key: "report", artifact, title: "Report" });
+    await display.openArtifact({ key: "report", artifact, referenceRunId: artifact.runId, title: "Report" });
     await chat.send("Check file");
     await vi.waitFor(() => expect(chat.calls[4]?.call.input.message).toBe("Check file\n\nCurrent file: Report (outputs/report.md)"));
     await chat.send("Check file again");
@@ -1409,7 +1409,7 @@ describe("registered conversation consumers", () => {
     const path = "outputs/report.md";
     if (previous === "file") {
       const artifact = await makeArtifactPort().resolveArtifact(registeredSession, oldRun, path);
-      await display.openArtifact({ key: "report", artifact, title: "Report" });
+      await display.openArtifact({ key: "report", artifact, referenceRunId: artifact.runId, title: "Report" });
     }
     const footer = previous === "file" ? `Current file: Report (${path})` : "Current page: closed";
     const past: AgentSessionHistoryValue["messages"][number] = {

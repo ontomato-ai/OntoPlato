@@ -9,15 +9,15 @@ import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.impl.DslServiceImpl;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.Set;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.AdminService;
@@ -346,11 +346,11 @@ class WorkflowDaoDuckDbTest {
         perm.addRowPermission("auditor", "target_documents", "{\"operator\":\"logic\",\"and\":[{\"field\":\"age\",\"operator\":\">=\",\"value\":18}]}");
         var access = new QueryAccessService.Access(new QueryAccessService.GrantUser("u", "domain"), perm, null, null, null);
         var target = new ActionTarget("target_documents", "doc");
-        var allowed = new CapabilityGrantLookup.Admission(false, List.of(new CapabilityGrantLookup.Match("target_documents", "bio", List.of("A"))));
+        var allowed = new MemberCapabilityGrantLookup.Admission(false, List.of(new MemberCapabilityGrantLookup.Match("target_documents", "bio", List.of("A"))));
         assertTrue(query.actionTargetExists(target, "001", allowed, access));
         assertFalse(query.actionTargetExists(target, "002", allowed, access));
-        assertFalse(query.actionTargetExists(target, "003", CapabilityGrantLookup.Admission.ALL, access));
-        assertFalse(query.actionTargetExists(target, "missing", CapabilityGrantLookup.Admission.ALL, access));
+        assertFalse(query.actionTargetExists(target, "003", MemberCapabilityGrantLookup.Admission.ALL, access));
+        assertFalse(query.actionTargetExists(target, "missing", MemberCapabilityGrantLookup.Admission.ALL, access));
     }
 
     @Test
@@ -390,24 +390,28 @@ class WorkflowDaoDuckDbTest {
         ReflectionTestUtils.setField(dsl,"dataAdapterRegistry",registry); ReflectionTestUtils.setField(dsl,"adminService",admin);
         var manager = spy(new io.ontomato.dataengine.service.impl.MetricViewServiceImpl());
         var ontology = new OntologyQueryService(admin, dsl, manager, null);
-        var lookup = mock(CapabilityGrantLookup.class);
+        var lookup = mock(MemberCapabilityGrantLookup.class);
         when(lookup.stepAdmissions("user","domain","w1",1)).thenReturn(Map.of(
-            1, new CapabilityGrantLookup.Admission(false,List.of(new CapabilityGrantLookup.Match("docs","department",List.of("my-org")))),
-            2, new CapabilityGrantLookup.Admission(false,List.of(new CapabilityGrantLookup.Match("docs","holder",List.of("user"))))));
+            1, new MemberCapabilityGrantLookup.Admission(false,List.of(new MemberCapabilityGrantLookup.Match("docs","department",List.of("my-org")))),
+            2, new MemberCapabilityGrantLookup.Admission(false,List.of(new MemberCapabilityGrantLookup.Match("docs","holder",List.of("user"))))));
         var authSubjects = mock(AuthorizationSubjects.class);
         when(authSubjects.resolveRoles(anyString(), anyString())).thenReturn(
-                new AuthorizationTypes.RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-        when(authSubjects.objectEntitlement(anyString(), any(), any())).thenReturn(true);
-        var authorization = new AuthorizationService(authSubjects, mock(AuthorizationStore.class),
-                new ManagementOperations(List.of()), lookup, mock(DataPermissionLookup.class));
-        var identity = mock(IdentityService.class);
+                new AuthorizationTypes.RoleResolution(Set.of("reader"), Set.of("reader"), List.of(), Set.of(), Map.of(), false));
+        var policies = mock(JdbcAuthorizationStore.class);
+        when(policies.policies("domain", Set.of("reader")))
+            .thenReturn(List.of(new AuthorizationTypes.PolicyRef("reader", "metric-read", AuthorizationTypes.PolicyKind.OBJECT)));
+        when(policies.objectGrants(any(), any(), eq(Set.of("metric-read"))))
+            .thenAnswer(call -> List.of(new AuthorizationTypes.ObjectGrant("metric-read", call.getArgument(0), call.getArgument(1), null)));
+        var authorization = new AuthorizationService(authSubjects, policies,
+                new ManagementOperations(List.of()), lookup, mock(UserPermissionSvc.class));
+        var identity = mock(SaTokenIdentityService.class);
         var currentUser = mock(io.ontomato.dataengine.core.bean.User.class);
         when(currentUser.getId()).thenReturn("user");
         when(currentUser.getDomainId()).thenReturn("domain");
         when(identity.getCurrentUser()).thenReturn(currentUser);
         ReflectionTestUtils.setField(manager, "definitions", new CapabilityDefinitions(authorization, identity));
         var pending = new io.ontomato.dataengine.service.WorkflowPendingQuery(dao,lookup,ontology);
-        var subjects = new io.ontomato.dataengine.service.SubjectValueResolver(mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class));
+        var subjects = new io.ontomato.dataengine.service.SubjectValueResolver(mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class));
         ReflectionTestUtils.setField(manager,"pending",pending); ReflectionTestUtils.setField(manager,"subjectValues",subjects);
         var metric = new io.ontomato.dataengine.bean.metricView.MetricView(); metric.setId("metric"); metric.setDomainId("domain");
         metric.setWorkflowSource(new io.ontomato.dataengine.bean.metricView.MetricView.WorkflowSource("w1",1,

@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -30,7 +32,7 @@ class DataSandboxServiceLifecycleTest {
         var deployment = mock(SandboxDeployment.class);
         when(deployment.tag()).thenReturn("dep001");
         when(deployment.operationLock()).thenReturn(new ReentrantLock());
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         var user = new QueryAccessService.GrantUser("user", "domain");
         when(identity.getCurrentUser()).thenReturn(user);
         when(identity.getCurrentCredentialExpiresAt()).thenReturn(null);

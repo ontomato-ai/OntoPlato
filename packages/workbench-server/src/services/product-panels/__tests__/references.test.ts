@@ -2,7 +2,6 @@ import { definePanel, type DirectPanelPortType, type PanelMember } from "@ontoma
 import { productProjectionInputSchema, type BuiltinProductPanelInput, type BuiltinProductProjectionInput, type ProductPanelInput } from "@ontomato/contracts/product-panels";
 import type { PoolClient } from "pg";
 import { beforeAll, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
 import {
   findPanelUsers, findProjectionPanelUsers, productReferenceKey, validateCurrentProductReferences,
   validateBuiltinProductReferences, validateObjectDetailPanelMapping, validatePersonalPlacement,
@@ -13,7 +12,6 @@ vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () =>
 vi.mock("../../product-governance/service-authentication", () => ({ requireProductGrant: async () => undefined }));
 
 beforeAll(() => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
 });
 
 const owner = { domainId: "domain-1", userId: "user-1" };

@@ -4,7 +4,7 @@ import { renderChartHtmlToDataUrl, renderChartOptionToPngDataUrl } from "../anal
 import { exportChartOption } from "../analysis-agent/delivery/chart-export";
 import { HttpError } from "../../utils/errors";
 import { chartBrandColors } from "@ontomato/contracts/chart-presentation";
-import { exportAssistantReportChartTheme } from "../chart-theme";
+import { dataAgentReportChartTheme } from "@ontomato/design-tokens";
 import { datasetPayloadSchema } from "@ontomato/contracts/data-retrieval";
 
 // Export immutable result cells without requiring a historical recipe to be executable today.
@@ -32,7 +32,7 @@ export async function exportMarkdown(
   locale?: string,
   chartTheme?: Record<string, unknown>,
 ) {
-  const theme = chartTheme ?? exportAssistantReportChartTheme();
+  const theme = chartTheme ?? dataAgentReportChartTheme;
   const references = [
     ...markdown.matchAll(/(!?)\[([^\]]*)\]\((outputs\/[^\s)]+)\)/g),
   ];

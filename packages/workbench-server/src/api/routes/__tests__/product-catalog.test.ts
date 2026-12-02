@@ -17,10 +17,8 @@ import {
 } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
 import { config } from "../../../config/application";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
@@ -86,13 +84,9 @@ function editGrant(id: string, grant: Grant, remove: boolean) {
 }
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en",
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-  });
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
   const { productPanelsRouter, productProjectionsRouter } = await import("../product-panels");
   const app = express();
   app.use(express.json());

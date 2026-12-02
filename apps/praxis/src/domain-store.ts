@@ -163,10 +163,16 @@ export class PraxisDomainStore {
     if (!this.secretKey) {
       throw new Error("ONTOPRAXIS_SECRET_KEY is required to read registered Praxis domains");
     }
-    const config = openJson<DomainConfig>(row.config_ciphertext, this.secretKey);
-    if (config.domainId !== row.domain_id) {
+    const raw = openJson<DomainConfig>(row.config_ciphertext, this.secretKey);
+    if (raw.domainId !== row.domain_id) {
       throw new Error(`Stored Praxis domain ${row.domain_id} contains a different domainId`);
     }
+    const config: DomainConfig = {
+      domainId: raw.domainId,
+      singleSubject: raw.singleSubject ?? null,
+      readerRole: raw.readerRole ?? null,
+      readerPassword: raw.readerPassword ?? null,
+    };
     return {
       domainId: row.domain_id,
       schemaName: row.schema_name,

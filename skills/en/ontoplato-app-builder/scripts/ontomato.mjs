@@ -533,8 +533,8 @@ function usage() {
   panel scaffold <type> <new directory> [--id <application id>] [--operation <id>] [--batch <id>]
   panel check <directory> [--material <registration file>] [--sdk-dir <installed SDK release directory> [--component-package <release directory>]... [--type-table <file>]]
   panel check <platform panel directory> --builtin --sdk-dir <installed SDK release directory>
-  panel register <directory> [--material <registration file>]
-  panel register <json|@file>
+  panel register <directory> [--material <registration file>]  # legacy single-panel material only; full apps publish via Application Builder UI
+  panel register <json|@file>                                  # legacy single-panel material only
   function list [<filter json|@file>]
   function get <id>
   function save <definition json|@file>

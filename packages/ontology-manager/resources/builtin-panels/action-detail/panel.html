@@ -40,6 +40,36 @@
     gap: var(--spacing-xs);
     min-width: 0;
   }
+  .ac-explain-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--radius-sm);
+    background: var(--ui-fill-tertiary);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .ac-explain-banner.is-failed {
+    border-color: var(--sdk-color-danger-light-7, var(--ui-divider));
+    background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+  }
+  .ac-explain-banner.is-warning {
+    border-color: var(--sdk-color-warning-light-7, var(--ui-divider));
+    background: var(--sdk-color-warning-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-warning-text, var(--sdk-color-warning));
+  }
+  .ac-explain-banner-title {
+    margin: 0;
+    font-weight: var(--font-medium);
+  }
+  .ac-explain-banner-detail {
+    margin: 0;
+    word-break: break-word;
+  }
   .ac-tabs {
     display: flex;
     flex-wrap: wrap;
@@ -111,7 +141,8 @@
         <h1 v-else>{{ t('pageTitle') }}</h1>
       </template>
       <template v-if="detailReady" #actions>
-        <projection slot="trial" :values="{ disabled: draftDirty, title: draftDirty ? t('trialSaveFirst') : undefined }" @done="onTrialDone"></projection>
+        <projection slot="reExplain" :values="{ disabled: draftDirty, title: draftDirty ? t('reExplainSaveFirst') : undefined }" @done="onReExplainDone"></projection>
+        <projection slot="trial" :values="{ disabled: trialDisabled, title: trialDisabledReason || undefined }" @done="onTrialDone"></projection>
         <projection v-if="showPublish" slot="publish" :values="{ parameters: publishParameters, disabled: publishDisabled, title: publishDisabledReason || undefined }" @done="onPublishDone"></projection>
         <projection slot="remove" @done="onRemoveDone"></projection>
       </template>
@@ -136,7 +167,30 @@
     <section v-else class="ac-detail-body">
       <div v-if="detailReady" class="ac-trial-bar" role="group" :aria-label="t('trial')" :aria-busy="trialStatus == null">
         <projection slot="trialSummary"></projection>
-        <p v-if="publishDisabledReason" class="ac-hint" role="status">{{ publishDisabledReason }}</p>
+        <div
+          v-if="writeScopeDrift === true"
+          class="ac-explain-banner is-warning"
+          role="alert"
+        >
+          <p class="ac-explain-banner-title">{{ t("writeScopeDriftTitle") }}</p>
+          <p v-if="writeScopeDriftDetail" class="ac-explain-banner-detail">{{ writeScopeDriftDetail }}</p>
+        </div>
+        <div
+          v-if="explanationStatus === 'failed'"
+          class="ac-explain-banner is-failed"
+          role="alert"
+        >
+          <p class="ac-explain-banner-title">{{ t("explanationFailed") }}</p>
+          <p v-if="explanationError" class="ac-explain-banner-detail">{{ explanationError }}</p>
+        </div>
+        <div
+          v-else-if="explanationStatus === 'running'"
+          class="ac-explain-banner"
+          role="status"
+        >
+          <p class="ac-explain-banner-title">{{ t("explanationRunning") }}</p>
+        </div>
+        <p v-if="publishDisabledReason && explanationStatus !== 'failed' && explanationStatus !== 'running'" class="ac-hint" role="status">{{ publishDisabledReason }}</p>
       </div>
       <div v-if="detailReady" class="ac-tabs" role="tablist">
         <button

@@ -23,7 +23,7 @@ test("dev shares a persistent credential and keeps data in the calling checkout"
   assert.equal(first.ONTOMATO_AUTH_SALT, second.ONTOMATO_AUTH_SALT);
   assert.ok(first.ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD);
   assert.equal(first.ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD, second.ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD);
-  assert.equal(statSync(join(root, ".secrets/enterprise-auth.env")).mode & 0o777, 0o600);
+  assert.equal(statSync(join(root, ".secrets/auth.env")).mode & 0o777, 0o600);
   assert.equal(configuration("server", product, first).env.ONTOMATO_MODEL_RUNTIME_TOKEN,
     second.ONTOMATO_MODEL_RUNTIME_TOKEN);
   const hosts = JSON.parse(first.AGENT_RUNTIME_HOSTS);
@@ -33,6 +33,11 @@ test("dev shares a persistent credential and keeps data in the calling checkout"
     { id: "ontology", providers: ["platform"], publishProviders: ["platform"] },
   ]);
   assert.equal(first.AGENT_RUNTIME_DATABASE, "fixture_database");
+  assert.equal(runtimeEnvironment(product, { POSTGRES_DB: "custom_platform" }).AGENT_RUNTIME_DATABASE, "custom_platform");
+  assert.equal(
+    runtimeEnvironment(product, { POSTGRES_DB: "custom_platform", AGENT_RUNTIME_DATABASE: "explicit_runtime" }).AGENT_RUNTIME_DATABASE,
+    "explicit_runtime",
+  );
   assert.equal(first.AGENT_RUNTIME_URL, "http://127.0.0.1:3131");
   assert.equal(new URL(first.AGENT_RUNTIME_CALLBACK_URL).origin, "http://host.docker.internal:3000");
   assert.equal(new URL(JSON.parse(first.AGENT_CHANNEL_PROVIDERS).find(provider => provider.id === "ontology").url).origin,

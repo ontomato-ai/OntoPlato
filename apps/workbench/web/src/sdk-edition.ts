@@ -1,11 +1,11 @@
 import type { SdkEdition } from "@ontomato/apps-sdk";
-import { enterpriseBrand } from "@enterprise/brand-enterprise";
-import { enterpriseLanguage } from "@enterprise/workbench-ui-enterprise/language";
-import { enterpriseProfile } from "./manager/profile";
+import { ontomatoBrand } from "@ontomato/design-tokens";
+import { workbenchLanguageProfile } from "@ontomato/workbench-ui/language";
+import { managerProfile } from "./manager/profile";
 
-/** 企业版的应用 SDK：品牌、语言和词条都取平台自己启动时用的那几份。 */
+/** App SDK edition: reuses the same brand, language, and message resources loaded by the platform. */
 export default {
-  brand: enterpriseBrand,
-  language: enterpriseLanguage(),
-  managerMessages: enterpriseProfile.messages,
+  brand: ontomatoBrand,
+  language: workbenchLanguageProfile(),
+  managerMessages: managerProfile.messages,
 } satisfies SdkEdition;

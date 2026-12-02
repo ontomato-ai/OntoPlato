@@ -1,8 +1,8 @@
 package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -47,35 +47,32 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Objects;
 import io.ontomato.dataengine.bean.metricView.MetricViewContent;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.MetricViewStatusWriter;
+import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.dataAdapter.DslRowLimit;
 import io.ontomato.dataengine.service.ABCProgramService;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.BackendSessionEntrance;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.MetricRecall;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.SubjectReference;
 import io.ontomato.dataengine.service.SubjectValueResolver;
 import io.ontomato.dataengine.service.ParameterForms;
 import io.ontomato.dataengine.schedules.ScheduleJson;
-import io.ontomato.dataengine.service.SessionCancelledException;
 import io.ontomato.dataengine.service.agent.OntologyGenerationPrompts;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.agent.AgentJson;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,9 +93,11 @@ public class MetricViewServiceImpl implements MetricViewService {
   @Autowired private MetricViewDao metricViewDao;
   @Autowired private MetricViewStatusWriter metricViewStatusWriter;
   @Autowired private CapabilityDefinitions definitions;
-  @Autowired private DefinitionFirstPublication firstPublication;
+  @Autowired private AuthorizationPolicies firstPublication;
 
   @Autowired private FunctionDao functionDao;
+  @Autowired private ActionDao actionDao;
+  @Autowired private OntologyScheduleReferences scheduledTasks;
 
   @Autowired private BusinessConfigService businessConfigService;
 
@@ -138,7 +137,7 @@ public class MetricViewServiceImpl implements MetricViewService {
 							MetricView metricView = (MetricView)o[0];
 							if (!metricView.isAdopted() && !MetricView.ORIGIN_SYSTEM.equals(metricView.getOrigin())) {
 								if (now - metricView.getModifyTimestamp() > timeoutTimeRange) {
-									metricViewDao.delete(metricView.getId(), metricView.getDomainId());
+									deleteExpiredUnpublishedMetric(metricView.getId(), metricView.getDomainId(), now, timeoutTimeRange);
 								}
 							}
 						}
@@ -575,8 +574,26 @@ public class MetricViewServiceImpl implements MetricViewService {
       } catch (Exception error) {
         throw new IllegalStateException(error.getMessage(), error);
       }
-    } else if (explanationRequiredForPublish) {
-      throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", explanationMessage(lang, "Function.publishedNeedsExplanation"));
+    } else {
+      FunctionCodeExplanationService.ExplainedFunction reused = null;
+      if (explanationService != null) {
+        try {
+          reused = explanationService.findReusableExplanation(
+              domain, Function.OPERATION_READ, files, requestedLabels);
+        } catch (IllegalArgumentException error) {
+          throw new OwnerFieldRefusal("METRIC_VIEW_COLUMN_LABELS_INVALID",
+              "/function/returnDef/columnLabels", "invalid_object", error.getMessage());
+        }
+      }
+      if (reused != null) {
+        function.setCodeSegments(reused.codeSegments());
+        function.setBusinessMeaning(reused.businessMeaning());
+        function.setCodeHash(reused.codeHash());
+        function.setExplanationVersion(reused.explanationVersion());
+        FunctionDefinitionWriter.applyReadSourceAnalysis(function, reused.sourceAnalysis());
+      } else if (explanationRequiredForPublish) {
+        throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", explanationMessage(lang, "Function.publishedNeedsExplanation"));
+      }
     }
   }
 
@@ -631,12 +648,61 @@ public class MetricViewServiceImpl implements MetricViewService {
 
   @Override
   public void delete(String id, String domainId, String lang) {
-    MetricView metric = queryById(id, domainId);
-    if (metric == null) throw new OwnerRefusal("METRIC_VIEW_NOT_FOUND", langService.get(lang, "MetricView.notFound"));
-    definitions.require(definitions.current(), access(metric, Verb.EDIT));
-    OwnerRefusal refusal = systemDeletionRefusal(metric, lang);
-    if (refusal != null) throw refusal;
+    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+      metricViewDao.lock(id, domainId);
+      Object[] row = metricViewDao.queryById(id, domainId);
+      if (row == null) throw new OwnerRefusal("METRIC_VIEW_NOT_FOUND", langService.get(lang, "MetricView.notFound"));
+      MetricView metric = hydrate(row, domainId);
+      definitions.require(definitions.current(), access(metric, Verb.EDIT));
+      OwnerRefusal refusal = systemDeletionRefusal(metric, lang);
+      if (refusal != null) throw refusal;
+      deleteMetricAndUnreferencedFunction(id, domainId, (String) row[1]);
+    });
+  }
+
+  void deleteExpiredUnpublishedMetric(String id, String domainId, long now, long timeoutTimeRange) {
+    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+      metricViewDao.lock(id, domainId);
+      Object[] row = metricViewDao.queryById(id, domainId);
+      if (row == null) return;
+      MetricView metricView = (MetricView) row[0];
+      if (!MetricView.STATUS_PENDING_REVIEW.equals(metricView.getStatus())
+          || metricView.isAdopted()
+          || MetricView.ORIGIN_SYSTEM.equals(metricView.getOrigin())
+          || metricView.getModifyTimestamp() == null
+          || now - metricView.getModifyTimestamp() <= timeoutTimeRange) {
+        return;
+      }
+      deleteMetricAndUnreferencedFunction(id, domainId, (String) row[1]);
+    });
+  }
+
+  /**
+   * Deletes the MetricView and, within the same transaction, removes its backing read Function
+   * only when no other MetricView, Action, or scheduled trigger references it.
+   * Lock order matches {@link #persist}: metric_view (locked by caller) -> function.
+   */
+  private void deleteMetricAndUnreferencedFunction(String id, String domainId, String functionId) {
+    if (functionId != null && !functionId.isBlank()) {
+      functionDao.lock(functionId);
+    }
     metricViewDao.delete(id, domainId);
+    if (functionId == null || functionId.isBlank()) return;
+    Function storedFunction = functionDao.queryById(functionId);
+    if (storedFunction == null
+        || !domainId.equals(storedFunction.getDomainId())
+        || Function.ORIGIN_SYSTEM.equals(storedFunction.getOrigin())
+        || !Function.OPERATION_READ.equals(storedFunction.getOperation())) {
+      return;
+    }
+    if (isFunctionReferenced(functionId)) return;
+    functionDao.delete(functionId);
+  }
+
+  private boolean isFunctionReferenced(String functionId) {
+    if (metricViewDao.referencesFunction(functionId)) return true;
+    if (actionDao != null && actionDao.referencesFunction(functionId)) return true;
+    return scheduledTasks != null && scheduledTasks.references(functionId);
   }
 
   @Override

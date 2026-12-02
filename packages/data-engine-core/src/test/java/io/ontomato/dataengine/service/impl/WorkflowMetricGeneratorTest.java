@@ -213,7 +213,7 @@ class WorkflowMetricGeneratorTest {
     var dao = mock(io.ontomato.dataengine.dao.WorkflowDao.class);
     when(dao.pendingRevision(DOMAIN,"w1",2)).thenReturn(
         new io.ontomato.dataengine.dao.WorkflowDao.PendingRevision(flow.getRunContract(), List.of(), true));
-    var grants = mock(io.ontomato.dataengine.service.CapabilityGrantLookup.class);
+    var grants = mock(io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.class);
     var query = new io.ontomato.dataengine.service.WorkflowPendingQuery(dao, grants, null);
     var access = new io.ontomato.dataengine.service.QueryAccessService.Access(
         new io.ontomato.dataengine.service.QueryAccessService.GrantUser("user", DOMAIN),

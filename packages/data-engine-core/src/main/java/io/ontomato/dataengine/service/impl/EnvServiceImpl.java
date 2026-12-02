@@ -28,7 +28,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.bean.action.Action;
-import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
@@ -44,16 +43,14 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.EnvService;
-import io.ontomato.dataengine.service.ProductionEnvironmentLoginPolicy;
 import io.ontomato.dataengine.service.VectorResourceService;
-import io.ontomato.dataengine.util.CodeHashUtil;
 import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 
 import lombok.extern.slf4j.Slf4j;
 import io.ontomato.dataengine.service.SchemaImportAuthorization;
-import io.ontomato.dataengine.service.SchemaPermissionService;
+import io.ontomato.dataengine.service.sys.impl.SchemaPermissionServiceImpl;
 
 @Slf4j
 @Service
@@ -72,10 +69,7 @@ public class EnvServiceImpl implements EnvService {
 	private AdminService adminService;
 	
 	@Autowired
-	private SchemaPermissionService schemaPermissionService;
-
-	@Autowired
-	private ProductionEnvironmentLoginPolicy productionEnvironmentLoginPolicy;
+	private SchemaPermissionServiceImpl schemaPermissionService;
 
 	@Autowired
 	private VectorResourceDao vectorResourceDao;
@@ -173,9 +167,7 @@ public class EnvServiceImpl implements EnvService {
 	}
 	
 	private String getProductionEnvTk() throws Exception {
-		if (!productionEnvironmentLoginPolicy.shouldLogin(dataRagConfig.getProductionEnvUser())) {
-			return "";
-		}
+
 		String user = dataRagConfig.getProductionEnvUser();
 		String pwd = dataRagConfig.getProductionEnvPwd();
 		if (user == null || pwd == null) {

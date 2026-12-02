@@ -1,7 +1,7 @@
 import type { Engine } from "./engine.js";
 import type { Ledger } from "./ledger.js";
 import type { OntomatoProvider } from "./provider.js";
-import type { RunRecord } from "./types.js";
+import type { RunRecord, VerifiedCaller } from "./types.js";
 import type { TaskNode } from "./workflow-model.js";
 
 export interface AgentTaskWorkerOptions {
@@ -105,6 +105,7 @@ export class AgentTaskWorker {
       message: string;
       selectedOption?: number;
     },
+    caller?: VerifiedCaller,
   ): Promise<void> {
     const run = await this.ledger.getRun(runId);
     if (!run) throw new Error("Run not found");
@@ -120,6 +121,10 @@ export class AgentTaskWorker {
     const question = request.question !== null && typeof request.question === "object"
       ? request.question as Record<string, unknown>
       : {};
+    const executeAs = agentExecutionSubject(run, node, workItem.actor);
+    if (caller && (!executeAs || (executeAs !== caller.id && executeAs.toLowerCase() !== caller.loginCode.toLowerCase()))) {
+      throw new Error("Agent task must be resumed by its execution subject");
+    }
     try {
       if (!(await this.ledger.resumeAgentExecution(this.domainId, request.id))) {
         throw new Error("Agent execution is no longer waiting for input");
@@ -133,8 +138,8 @@ export class AgentTaskWorker {
         selectedOption: input.selectedOption,
         outputMode: node.agent.outputMode ?? "text",
         timeoutMs: node.agent.timeoutMs ?? 90_000,
-        executeAs: agentExecutionSubject(run, node, workItem.actor),
-      });
+        executeAs,
+      }, caller?.credential);
       if (result.status === "waiting_input") {
         await this.ledger.parkAgentExecution(this.domainId, request.id, {
           sessionId: result.sessionId,

@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BuildInfo, HealthResponse } from "@ontomato/contracts/health";
-import { installContentLayout } from "../../../content/layout";
+import { overrideContentPaths } from "../../../content/layout";
 import { createHealthRouter } from "../health";
 
 let root: string;
@@ -15,7 +15,7 @@ let server: Server;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "health-build-"));
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot: root,
     prompts: [],
     skillsRoot: root,
@@ -45,7 +45,7 @@ describe("public health build facts", () => {
   it.each([
     { sources: [{ id: "ontoplato", revision: "a".repeat(40) }] },
     { sources: [{ id: "ontomato", revision: "a".repeat(40) }] },
-    { sources: [{ id: "ontomato", revision: "a".repeat(40) }, { id: "enterprise", revision: "b".repeat(40) }] },
+    { sources: [{ id: "ontomato", revision: "a".repeat(40) }, { id: "platform", revision: "b".repeat(40) }] },
   ])("returns the image's exact version and source revisions: %j", async ({ sources }) => {
     const build: BuildInfo = { version: "5.0.0-dev-ci418456-g889fe1c6e27f", sources };
     writeFileSync(join(root, "build-info.json"), JSON.stringify(build));

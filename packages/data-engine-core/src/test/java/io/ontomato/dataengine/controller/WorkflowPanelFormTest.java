@@ -104,6 +104,9 @@ class WorkflowPanelFormTest {
         assertEquals(List.of(Map.of("value", "alice", "label", "Alice (a)"),
                 Map.of("value", "bob", "label", "bob-login (bob-login)")), optionLabels(principals));
         assertEquals(optionLabels(principals), optionLabels(principalControl(form, "agent")));
+        JSONObject variants = field(stepFields(form), "/actorPolicy").getJSONObject("control").getJSONObject("variants");
+        assertFalse(field(variants.getJSONArray("rule"), "/executionPrincipalId").getBooleanValue("required"));
+        assertTrue(field(variants.getJSONArray("agent"), "/executionPrincipalId").getBooleanValue("required"));
     }
 
     @Test

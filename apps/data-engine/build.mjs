@@ -7,7 +7,8 @@ import { docker, imageCacheArgs } from "../../scripts/build-support.mjs";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(appRoot, "../..");
-export const PUBLIC_ADAPTER_MODULES = [
+// Proprietary adapters (dm/db2/oracle) ship as external plugins.
+const ADAPTER_MODULES = [
   "postgresql",
   "mysql",
   "sqlserver",
@@ -18,69 +19,55 @@ export const PUBLIC_ADAPTER_MODULES = [
   "clickhouse",
   "arangodb",
   "gaussdb",
+  "m3",
 ];
-// Built-in data adapter modules; proprietary adapters (dm/db2/oracle) ship as external plugins.
-const EXTENDED_ADAPTER_MODULES = ["m3"];
-const ALL_ADAPTER_MODULES = [...PUBLIC_ADAPTER_MODULES, ...EXTENDED_ADAPTER_MODULES];
 const adapterTrees = (types) => types.flatMap((type) => [`packages/data-adapters/${type}/pom.xml`, `packages/data-adapters/${type}/src/main`]);
 const FLAGS = { ...JAVA_FLAGS };
 const HELP =
-  "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final datarag image, which runs as it is.";
+  "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final data-engine image, which runs as it is.";
 
 export function describe() {
   return {
     repoRoot,
-    versionPom: resolve(repoRoot, "pom.xml"),
-    sources: [{ id: "ontoplato", root: repoRoot }],
-    component: "datarag",
+    component: "data-engine",
     promptLang: "en",
     supportedPromptLangs: ["zh", "en"],
     reactorDir: "ontoplato",
     appModule: "apps/data-engine",
     appLibModules: [
       "packages/data-engine-core",
-      ...ALL_ADAPTER_MODULES.map((type) => `packages/data-adapters/${type}`),
-      "packages/data-engine-enterprise",
+      ...ADAPTER_MODULES.map((type) => `packages/data-adapters/${type}`),
       "apps/data-engine",
     ],
     excludeArtifactIds: [
       "data-engine-core",
-      ...ALL_ADAPTER_MODULES.map((type) => `data-adapter-${type}`),
-      "data-engine-enterprise",
-      "data-engine-enterprise-app",
+      ...ADAPTER_MODULES.map((type) => `data-adapter-${type}`),
+      "data-engine-app",
     ].join(","),
-    contextTrees: [
-      {
-        dest: "ontoplato",
-        root: repoRoot,
-        paths: [
-          "pom.xml",
-          "mvnw",
-          "mvnw.cmd",
-          ".mvn",
-          "packages/data-engine-core/pom.xml",
-          "packages/contracts/src/agent-artifact-markdown-prompt.json",
-          "packages/contracts/src/agent-visibility-prompt.json",
-          "packages/contracts/src/query-subgraph.schema.json",
-          "packages/contracts/src/authoring.java.schema.json",
-          "packages/contracts/src/model-reasoning-levels.json",
-          "packages/contracts/src/workbench-management-operations.json",
-          "packages/contracts/src/fixed-product-access.json",
-          "packages/contracts/query-subgraph.md",
-          "packages/contracts/function-package.md",
-          "packages/contracts/examples/query-subgraphs.json",
-          "packages/contracts/src/service-logging-format.json",
-          "packages/data-engine-core/src/main",
-          // Every adapter depends on the shared contract tests in test scope, so Maven resolves it even with tests skipped.
-          "packages/data-adapter-test-support/pom.xml",
-          "packages/data-adapter-test-support/src/main",
-          ...adapterTrees(ALL_ADAPTER_MODULES),
-          "packages/data-engine-enterprise/pom.xml",
-          "packages/data-engine-enterprise/src/main",
-          "apps/data-engine/pom.xml",
-          "apps/data-engine/src/main",
-        ],
-      },
+    contextPaths: [
+      "pom.xml",
+      "mvnw",
+      "mvnw.cmd",
+      ".mvn",
+      "packages/data-engine-core/pom.xml",
+      "packages/contracts/src/agent-artifact-markdown-prompt.json",
+      "packages/contracts/src/agent-visibility-prompt.json",
+      "packages/contracts/src/query-subgraph.schema.json",
+      "packages/contracts/src/authoring.java.schema.json",
+      "packages/contracts/src/model-reasoning-levels.json",
+      "packages/contracts/src/workbench-management-operations.json",
+      "packages/contracts/src/fixed-product-access.json",
+      "packages/contracts/query-subgraph.md",
+      "packages/contracts/function-package.md",
+      "packages/contracts/examples/query-subgraphs.json",
+      "packages/contracts/src/service-logging-format.json",
+      "packages/data-engine-core/src/main",
+      // Every adapter depends on the shared contract tests in test scope, so Maven resolves it even with tests skipped.
+      "packages/data-adapter-test-support/pom.xml",
+      "packages/data-adapter-test-support/src/main",
+      ...adapterTrees(ADAPTER_MODULES),
+      "apps/data-engine/pom.xml",
+      "apps/data-engine/src/main",
     ],
     // Maven mirror configuration rides the BuildKit secret only.
     secretExport: {
@@ -88,15 +75,12 @@ export function describe() {
     },
     // Reuse the lifecycle entrypoint directly at the fixed path.
     bin: [
-      [repoRoot, "scripts/data-engine/container-entrypoint.sh", "payload/bin/container-entrypoint.sh"],
+      ["scripts/data-engine/container-entrypoint.sh", "payload/bin/container-entrypoint.sh"],
     ],
-    // Core defaults first, then platform overrides on top.
     resources: [
-      [repoRoot, "packages/data-engine-core/conf-defaults", "payload/conf-defaults"],
-      [repoRoot, "packages/platform-schedules/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
-      [repoRoot, "skills", "payload/skills"],
-      [repoRoot, "packages/data-engine-enterprise/conf-defaults", "payload/conf-defaults"],
-      [repoRoot, "packages/brand-enterprise/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
+      ["packages/data-engine-core/conf-defaults", "payload/conf-defaults"],
+      ["packages/platform-schedules/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
+      ["skills", "payload/skills"],
     ],
     labels: {},
     tagSuffix: "",
@@ -134,17 +118,25 @@ export function bakeDefinition(app, { recipe, context, platform, tags, labels, a
   };
 }
 
+export function bakeCacheOverrides(cache = imageCacheArgs()) {
+  const overrides = [];
+  for (let i = 0; i < cache.length; i += 2) {
+    const flag = cache[i].slice(2);
+    // Import registry cache for every bake target (including export) while exporting
+    // the maximal cache once from the final image target.
+    const target = flag === "cache-from" ? "*" : "image";
+    overrides.push("--set", `${target}.${flag}=${cache[i + 1]}`);
+  }
+  return overrides;
+}
+
 function buildDataEngineImage(app, image) {
   const { mavenSettings } = app.secretExport;
   const { recipe, context } = image;
   const definition = bakeDefinition(app, image);
   const file = join(dirname(context), "docker-bake.json");
   writeFileSync(file, JSON.stringify(definition));
-  const cache = imageCacheArgs();
-  const overrides = [];
-  for (let i = 0; i < cache.length; i += 2) {
-    overrides.push("--set", `image.${cache[i].slice(2)}=${cache[i + 1]}`);
-  }
+  const overrides = bakeCacheOverrides();
   docker([
     "buildx", "bake", "-f", file, "--load",
     `--allow=fs.read=${recipe}`,

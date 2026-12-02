@@ -23,7 +23,7 @@ OntoPlato defines, publishes, and authorizes capabilities; Ontopraxis (Praxis) c
 
 Core runtime rules:
 
-- **Fixed logic steps**: Praxis invokes the OntoPlato Action automatically from the frozen template using the Run `requester` as acting principal.
+- **Fixed logic steps**: Praxis invokes the OntoPlato Action automatically from the frozen template using the Run `requester` as acting principal. If the current request caller is not that acting principal, Praxis pauses the step in `waiting` (`assignedTo` set to that principal, visible in their `inbox`) until they call `tick` with their own credential.
 - **Human steps**: Praxis creates the Run/Step and waits. `actorPolicy.mode=none` leaves it in the role pool; `rule` or `agent` resolves one concrete assignee before entering `waiting`.
 - **Reassignment lock**: once a step is assigned, peer members of the same role cannot snatch it; only the current assignee, Run `requester`, or an administrative role can reassign via Praxis step assignment.
 - **Business preconditions stay on the Action**: Praxis manages ledger state and assignment; the Action's `submissionCriteria` still validates whether the business object is eligible.
@@ -36,6 +36,9 @@ The workflow management UI currently offers **read-only view for existing workfl
 ## Connection and prerequisites
 
 - Node.js 24+ (the bundled script uses Node built-ins only), a deployed OntoPlato instance, and a **domain administrator** account.
+- **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, follow `ontoplato-permission` to grant them through `/governance/policies` `postType=3` panel operations, paired with `ontoplato-page-operator` for user confirmation inside platform conversations).
+- **Business store type & class naming prerequisite**: object class names must follow the naming rules of the domain's configured business database adapter (for example, when the domain's business store is `m3`, class names must conform to its `/...` path format; SQL-style table/class names require a relational business datasource).
+- **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, restart the running `data-engine` so new adapter connections take effect; the read-only ledger role password for `ontopraxis_reader_<domainId>` comes from deployment administration and is not created by this CLI.
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the request locally without logging in, hitting the network, or mutating state).
 - Endpoint configuration (based on frontend base URL `ONTOMATO_URL` / `<envUrl>`, e.g., `http://host:3000`, falling back to `application.yml` in the current working directory or this skill directory):
   - `ONTOMATO_ONTOLOGY_URL` (or `OA_BASE`): data-engine endpoint, defaulting to `<envUrl>/api/data-query`;
@@ -167,7 +170,7 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 
 - `idField` defaults to `id`; omitting other fields disables those projections.
 - `stepField` and `statusField` must be distinct attributes; `statusOpen` must be non-empty; open / done / rejected status sets must be disjoint; all declared fields are validated against the run class at activation.
-- Declaring `runContract` auto-generates two published MetricViews ("My Pending" and "Record Detail") upon activation.
+- Declaring `runContract` auto-generates two published MetricViews ("My Pending" and "Record Detail") upon activation (auto-generation requires a configured Embedding model in the target domain; if missing or generation fails, `wf-activate` reports warnings in `activationNotes`, which is response-only and not persisted on subsequent reads).
 - When multiple workflows share a run class, declare `workflowRefField` and have the initiation Action populate the workflow ID.
 - `self_organization` / `self_subtree` / `self_descendants` require `orgField`; `initiated_by_self` requires `initiatorField`; `assigned_to_self` requires `assigneeField`.
 
@@ -213,13 +216,13 @@ Actual `WorkflowStep` definition fields: `stepNo`, `name`, `roleCode`, `actionId
 - **`actorPolicy` applies to `human` steps only** (`fixed` steps execute directly without rule/agent routing):
   - `mode: "none"`: role-pool self-claim.
   - `mode: "rule"`: requires `metricViewId` and `metricRevision`; `principalField` defaults to `principal`, and outputs may map via `valueMap` before validating against step candidates. Supports `parameterBindings` mapping frozen runtime context to MetricView parameters (`$run.id`, `$run.templateRef`, `$run.requester`, `$step.id`, `$step.ref`, `$step.roleCode`, `$business.className`, `$business.id`, `$business.<field>`, overriding static `parameters`; `$business.*` requires the Run to be bound to a business object first).
-  - `mode: "agent"`: requires `agentId` and optional `instruction`; Praxis AssignmentWorker invokes the Agent asynchronously with `runId`, `stepId`, and `candidates`. The Agent must pick from `candidates` and return only `{"assignedTo":"...","reason":"...","evidence":[...]}`; AssignmentWorker transitions the step from `routing` to `waiting` (the Agent never calls `assign` directly). The Agent's own `executionUserId` still governs its tool permissions.
-  - `actorPolicy.executionPrincipalId` (optional): principal (user ID or `loginCode`) used by Praxis when calling the MetricView or Agent; defaults to deployment setting `ONTOPRAXIS_SYSTEM_PRINCIPAL` (not the final step assignee).
+  - `mode: "agent"`: requires `agentId`, a **mandatory `executionPrincipalId`** (enabled domain member user ID or `loginCode`), and optional `instruction`. Praxis AssignmentWorker requests that member's internal API key from data-engine by workflow coordinates and invokes the Agent asynchronously with `runId`, `stepId`, and `candidates`. The Agent must pick from `candidates` and return only `{"assignedTo":"...","reason":"...","evidence":[...]}`; AssignmentWorker transitions the step from `routing` to `waiting` (the Agent never calls `assign` directly). The Agent's own `executionUserId` still governs its tool permissions.
+  - `actorPolicy.executionPrincipalId`: optional for `rule` (defaults to the current caller's credential) and required for `agent` (validated as an enabled domain member on activation, preparing that member's internal background API key). It governs only who runs the routing MetricView or Agent, not the final step assignee; there is no shared Praxis system principal.
 - **`caseScoped=true` execution boundary (security contract)**:
   - Any step using `actorPolicy.mode=rule|agent` or requiring `assignedTo` as an execution boundary **must set `caseScoped: true`**.
   - Activation writes **no** role-level `role × action` grant; the Action can only run with the Case execution credential issued by Praxis for that Run and current assignee, preventing peers in the same role from bypassing `assignedTo`.
   - If an Action appears only in `caseScoped` steps of ACTIVE workflows, ordinary `/action/execute` never falls back to platform-level Action permissions and returns unauthorized—**never "fix" this by adding a role-level grant**.
-  - **Candidate-resolution caveat**: Praxis maps `roleCode → roleId` from in-force `/workflow/grants`. Because a `caseScoped` step writes no role grant row, a `caseScoped=true` step with `actorPolicy.mode=rule|agent` requires that role to have at least one in-force ordinary grant so candidates can resolve (`verify` explicitly checks this).
+  - Candidate resolution runs live via `POST /workflow/candidates` from the active workflow revision's step `roleCode` and domain roles rather than `/workflow/grants`, so `caseScoped=true` with `rule|agent` no longer requires an extra ordinary role grant.
 - **`inputBindings` and `locked`**: `inputBindings` populates Action parameters from Case `payload`; `locked` fields always read from the Case and cannot be overridden by callers. Runs auto-create a Case only for temporary workflows or workflows with at least one `caseScoped` step.
 - **`invocationMode`**: only `manual` is executable today; `automatic` can save/compile but fails at runtime on human steps and is ignored on fixed steps.
 
@@ -309,11 +312,11 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 node <this-skill>/scripts/client.mjs verify <workflowId>
 ```
 
-Checks: `status=ACTIVE`, `version>=1`, empty `activationNotes`, `runContract` or `temporary=true`, every step's `roleCode` exists with members, non-empty `actionId`, `invocationMode=manual`, complete `actorPolicy` (`metricViewId/metricRevision` for `rule`, `agentId` for `agent`), and an in-force ordinary role grant whenever `caseScoped=true` is paired with `rule|agent`. Fix every failure before dynamic testing.
+Checks: `status=ACTIVE`, `version>=1`, `runContract` or `temporary=true`, actual existence of both published generated MetricViews (`pending` and `detail`) for the active version whenever `runContract` is declared (`activationNotes` is returned only by `wf-activate` and is not persisted, so inspect it at activation time and let `verify` check the generated MetricViews directly), every step's `roleCode` exists with members, non-empty `actionId`, `invocationMode=manual`, and complete `actorPolicy` (`metricViewId/metricRevision` for `rule`, `agentId` and mandatory `executionPrincipalId` for `agent`). Fix every failure before dynamic testing.
 
 ### 7.2 Dynamic verification and domain provisioning check
 
-Confirm Praxis auto-provisioning on new domains (`ok=true`; on 404 wait, retry, and check logs rather than editing env vars or restarting Praxis):
+Using **credentials of a member/administrator in that domain**, confirm Praxis auto-provisioning on new domains (`ok=true`; on 404 wait, retry, and check logs rather than editing env vars or restarting Praxis):
 
 ```bash
 node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>

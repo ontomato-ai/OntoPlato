@@ -22,11 +22,11 @@ public class SystemUtils extends CommUtils {
 
 
     public static User getCurUser() {
-        return SpringBeanUtil.getBean(io.ontomato.dataengine.service.IdentityService.class).getCurrentUser();
+        return SpringBeanUtil.getBean(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class).getCurrentUser();
     }
 
     public static String getCurUserId() {
-        return SpringBeanUtil.getBean(io.ontomato.dataengine.service.IdentityService.class).getCurrentUserId();
+        return SpringBeanUtil.getBean(io.ontomato.dataengine.service.identity.SaTokenIdentityService.class).getCurrentUserId();
     }
 
 

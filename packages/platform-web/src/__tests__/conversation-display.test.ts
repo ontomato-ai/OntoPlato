@@ -13,7 +13,6 @@ import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import en from "@ontomato/workbench-ui/locales/en";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import elementEn from "element-plus/es/locale/lang/en";
 import { agentHostSendRequestSchema, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -44,10 +43,7 @@ vi.mock("../../../workbench-ui/src/features/workbench/assistant-host", async (im
   };
 });
 
-installWorkbenchI18n({
-  supported: ["en"], defaultLocale: "en", initialLocale: "en", switchEnabled: false, save: null,
-  messages: { en }, elementLocale: () => elementEn,
-});
+installWorkbenchI18n();
 
 /** What the pages report to their display, and what the reader answers when asked to drop unsaved changes. */
 const reports = vi.hoisted(() => ({ dirty: false, nativeDirty: false, leave: false, asked: 0 }));
@@ -291,6 +287,7 @@ describe("the reader's navigation", () => {
     await displayOf(wrapper).openArtifact({
       key: "run:outputs/result.dataset.json",
       artifact: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", runId: "run", path: "outputs/result.dataset.json" } as never,
+      referenceRunId: "run",
       title: "Result",
     });
     await flushPromises();

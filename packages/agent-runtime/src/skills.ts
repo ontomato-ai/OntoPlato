@@ -27,11 +27,18 @@ export interface RuntimeHost {
   providers: string[];
   publishProviders?: string[];
   domainSkills?: boolean;
+  /** May manage platform-wide domain lifecycle operations such as domain deletion. */
+  domainLifecycle?: boolean;
   /** May read the restricted history projection of other hosts in the same domain. */
   domainHistory?: boolean;
   channelGateway?: boolean;
 }
 export type InstalledSkill = RuntimeRegisteredSkill & { directory: string; skillDocument: string };
+
+/** Deterministic disk directory holding every published skill version for one domain. */
+export function domainSkillDirectory(root: string, domainId: string): string {
+  return path.join(root, digest({ kind: "domain", domainId }));
+}
 
 /** SKILL.md content after its YAML frontmatter. */
 export function skillDocumentBody(document: string): string {

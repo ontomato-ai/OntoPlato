@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { McpToolDesc } from "@ontomato/contracts/mcp";
-import { workbenchIdentity } from "../../identity/installed";
+import { resolveMcpCaller } from "../../identity";
 import { runWithLogContext } from "../../logging/log-context";
 import type { createLogger } from "../../logging/logger";
 import { asyncHandler } from "./http";
@@ -39,7 +39,7 @@ export async function withMcpIdentity(
 ): Promise<ReturnType<typeof textJson>> {
   let identity: McpIdentity;
   try {
-    identity = await workbenchIdentity().resolveMcpCaller(req, options?.toolApiKey);
+    identity = await resolveMcpCaller(req, options?.toolApiKey);
     if (options?.authorize) {
       await options.authorize(identity);
     }

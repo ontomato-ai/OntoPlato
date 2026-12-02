@@ -1,7 +1,7 @@
 ---
 name: ontoplato-adapter-builder
 description: 按 OntoPlato 插件化架构开发、打包或修复数据适配器实现（Java SPI、接口版本声明、独立插件子目录、DSL 读写契约、向量属性与契约测试）。仅用于新增引擎类型或修复适配器实现；配置已支持的数据库连接不需要本技能。
-compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地已安装的 io.ontomato:data-engine-core 依赖）及可用的目标测试引擎。
+compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地已安装的 io.ontomato:data-engine-core 与 io.ontomato:data-adapter-test-support 依赖）及可用的目标测试引擎。
 ---
 
 # 适配器开发
@@ -13,7 +13,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 1. **绝不静默丢弃、忽略或截断任何 DSL 构造。** 要么忠实渲染，要么抛出带位置的 `DslContractViolationException`。漏掉条件的查询会返回看似正常的错误答案。
 2. **规划器对适配器保持无感。** 不把适配器能力差异写进提示词；差异只在适配器内强制校验（抛异常）或通过测试能力声明体现。
 3. **能编译不算完成。** 共享契约套件 `AbstractDataAdapterTest` 必须在真实引擎上跑通，并给出 Surefire 计数（`tests run / failures / errors / skipped`）及每条跳过的理由。
-4. **交付独立插件子目录，不改产品仓模块清单。** 外部适配器打包为独立子目录 `<name>/`（内含插件 JAR 与所需 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `datarag` 生效；不要修改产品仓 POM 或构建脚本，也不存在旧的独立 `backend_data/drivers/` 目录。
+4. **交付独立插件子目录，不改产品仓模块清单。** 外部适配器打包为独立子目录 `<name>/`（内含插件 JAR 与所需 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `data-engine` 生效；不要修改产品仓 POM 或构建脚本，也不存在旧的独立 `backend_data/drivers/` 目录。
 5. **只读适配器必须显式拒绝写操作。** 所有不支持的写方法统一抛 `UnsupportedDataAdapterOperationException`，绝不留返回成功的空实现。
 
 ## 1. 插件化架构、目录与边界
@@ -23,30 +23,30 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 OntoPlato 单仓内置开源通用适配器与 M3，全部与外部插件共用同一套标准 Java SPI 发现机制：
 
 - **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
-- **独立外部插件**（如私有插件仓 `ontoplato-plugins` 中的达梦 DM、DB2、Oracle 或客户自定义数据源）：在产品仓之外独立维护与构建，交付插件子目录即可热插拔接入，不侵入产品仓。
+- **独立外部插件**（如官方公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 中的达梦 DM、DB2、Oracle，或客户自定义数据源）：在产品仓之外独立维护与构建，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 ### 独立插件工程与 Manifest 契约
 
-外部插件应建成独立 Maven 工程（完整规范见 `docs/zh/capabilities/data-adapter-plugins.md`）：
+外部插件应建成独立 Maven 工程（完整自包含契约、依赖版本、`DataAdapter` 必需/默认方法清单与 `DataAdapterPluginLoader` 签名见随包附带的 [插件契约与接口签名](references/plugin-contract.md)）。第三方插件建议使用供应商自有包名（例如 `com.example.adapter.<name>`），不必占用产品包名 `io.ontomato.dataengine.dataAdapter`，只要 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 写入对应实现类的全限定名即可：
 
 ```text
 adapter-<name>/
 ├── pom.xml
 └── src/
     ├── main/
-    │   ├── java/io/ontomato/dataengine/dataAdapter/
+    │   ├── java/<vendor-package>/
     │   │   ├── <Engine>Adapter.java
     │   │   └── <Engine>AdapterProvider.java
     │   └── resources/META-INF/services/
     │       └── io.ontomato.dataengine.dataAdapter.DataAdapterProvider
-    └── test/java/io/ontomato/dataengine/dataAdapter/
+    └── test/java/<vendor-package>/
         ├── <Engine>AdapterTest.java
         └── <Engine>AdapterProviderTest.java
 ```
 
 打包与依赖要点：
 
-- **编译依赖（`provided`）**：以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（在 OntoPlato 仓内执行一次安装到本地 Maven 仓即可）；不要将 `data-engine-core`、`fastjson2` 或 `slf4j` 打入插件目录。需要跑契约测试时，以 `<scope>test</scope>` 依赖 `io.ontomato:data-adapter-test-support`。
+- **编译与测试依赖**：以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（运行期已提供 `com.alibaba.fastjson2:fastjson2:2.0.57` 与随 Spring Boot `3.5.0` 对齐的 `org.slf4j:slf4j-api`，编译期声明 `provided` 且绝不打入插件目录）；运行共享契约测试 `AbstractDataAdapterTest` 时，必须以 `<scope>test</scope>` 同时依赖 **`io.ontomato:data-adapter-test-support`**（该抽象基类不在 `data-engine-core` 中；若隔离环境暂未安装 `data-adapter-test-support`，可先按 [插件契约与接口签名](references/plugin-contract.md) 验证 SPI、Manifest 版本门控与 `DataAdapterPluginLoader`，并在交付说明中如实标注共享契约套件尚未运行）。
 - **允许使用的产品类**：仅限 `DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi`、`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`、`ConfigurationProblem`、`SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation`、`DataRagConfig`、`BusinessConfig`、`VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`），以及运行期已提供的 `com.alibaba.fastjson2.*`、`org.slf4j.*`。严禁依赖 `service.*`、`controller.*`、其他 `dao.*` 或 Spring 容器 Bean。
 - **接口版本号 Manifest 头**：插件不绑定产品小版本，而是匹配 `io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi.VERSION`（当前为 **`1`**）。在 `pom.xml` 中通过 `maven-jar-plugin` 写入 `META-INF/MANIFEST.MF`：
 
@@ -66,7 +66,7 @@ adapter-<name>/
 
 ### 运行期插件子目录与隔离加载
 
-`datarag` 启动时扫描工作目录下的 `adapters/`（部署路径 `backend_data/adapters/`，容器内 `/deploy/adapters/`，可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或系统属性 `-Dontomato.adapters.dir` 覆盖）：
+`data-engine` 启动时扫描工作目录下的 `adapters/`（部署路径 `backend_data/adapters/`，容器内 `/deploy/adapters/`，可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或系统属性 `-Dontomato.adapters.dir` 覆盖）：
 
 ```text
 backend_data/adapters/
@@ -78,7 +78,7 @@ backend_data/adapters/
 - **同子目录共放驱动**：每个插件独占一个子目录，适配器插件 JAR、所需 JDBC 驱动 JAR 及私有第三方依赖一并放入同一子目录；不要重打包（shade）厂商签名的 JDBC 驱动，以免破坏签名。直接散落在 `adapters/` 根目录的 JAR 会被忽略并打告警日志。
 - **先验版本再建独立类加载器**：`DataAdapterPluginLoader` 在加载任何字节码前先检查 Manifest 中的 `OntoPlato-Adapter-Api-Version`；通过后为该子目录创建独立 `URLClassLoader` 并自动触发同目录 `java.sql.Driver` 注册，适配器直接调用 `DriverManager.getConnection(...)` 即可连通且各插件驱动互不干扰。
 - **故障隔离**：版本缺失/不匹配、加载异常或 `type()` 重名时仅跳过该插件并记录目录名、JAR 名与原因，不影响后端启动与其他适配器；运行期请求该数据源类型会返回明确的“适配器未安装或插件接口版本不匹配”提示。
-- **安装 / 卸载**：放入或删除 `<name>/` 子目录后重启 `datarag`。
+- **安装 / 卸载**：放入或删除 `<name>/` 子目录后重启 `data-engine`。
 
 ## 2. Java SPI 提供者（`DataAdapterProvider`）与配置元数据
 

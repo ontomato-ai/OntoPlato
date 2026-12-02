@@ -15,13 +15,28 @@ import type { ApplicationPanelUse, ProductPanel, ProductProjection } from "@onto
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { components as sdkComponents } from "../../../../../apps-sdk/src/catalogue";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { CurrentProductKind, CurrentProductRow } from "../../../infrastructure/product-current";
 import * as serverOperations from "../server-operations";
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
+
+vi.mock("../../../i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../i18n")>();
+  const synthetic: Record<string, string> = {
+    "test.deleteRow": "Delete item",
+    "test.revokeGrant": "Revoke grant",
+    "test.archive": "Archive item",
+    "test.inspectTask": "Inspect task",
+    "test.deletePanel": "Delete panel",
+    "test.detachPanel": "Detach panel",
+  };
+  return {
+    ...actual,
+    tForLocale: (locale: string | undefined, key: string, params?: Record<string, unknown>) =>
+      synthetic[key] ?? actual.tForLocale(locale, key, params),
+  };
+});
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -132,28 +147,8 @@ import {
 } from "../operations";
 let readPanelData: typeof import("../registered-read-plan").readPanelData;
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "test.deleteRow": "Delete item",
-        "test.revokeGrant": "Revoke grant",
-        "test.archive": "Archive item",
-        "test.inspectTask": "Inspect task",
-        "test.deletePanel": "Delete panel",
-        "test.detachPanel": "Detach panel",
-      },
-    },
-  },
-});
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ readPanelData } = await import("../registered-read-plan"));
 });
 

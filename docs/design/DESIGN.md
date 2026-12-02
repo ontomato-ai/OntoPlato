@@ -10,7 +10,7 @@ status: Design and engineering implementation standard; page acceptance is track
 ## Product Design System & Implementation Standard
 
 Applies to Agent Platform, Ontology Service, Object Browser, Operations Diagnosis, Knowledge Governance, Dashboards,
-Scheduled Tasks, System Settings and Enterprise Edition. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
+Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
 ## 1. Purpose and objectives
@@ -25,10 +25,9 @@ do not preserve it through permanent local overrides.
 
 ## 2. Design language
 
-OSS uses **Editorial Enterprise**: warm paper neutrals, olive ink, leaf-green interaction, restrained tomato brand
-signature, thin separators, compact controls and minimal elevation. Enterprise inherits the foundation with neutral
-gray/white and graphite surfaces, indigo interaction and its own restrained auxiliary palette. Neither edition copies
-one reference product. OpenCode, Open WebUI and assistant-ui are conversation implementation references, not standards.
+The product uses **Editorial Enterprise** with neutral gray/white and graphite surfaces, indigo interaction, thin
+separators, compact controls and minimal elevation. It does not copy one reference product. OpenCode, Open WebUI and
+assistant-ui are conversation implementation references, not standards.
 
 Three environments share foundations but retain appropriate composition:
 
@@ -47,12 +46,11 @@ business page is a continuous workspace. Expanded artifacts and side pages have 
 |---|---|
 | Type, spacing, radius, density, shell, elevation, motion | packages/design-tokens/src/foundation.css |
 | Brand types and Element Plus generation | packages/design-tokens/src/index.ts |
-| OSS palette | packages/design-tokens/src/oss.ts |
-| Enterprise palette | enterprise/packages/brand-enterprise |
+| Product palette | packages/design-tokens/src/brand.ts |
 | Shared control/overlay/form treatment | packages/design-tokens/src/components.css |
 | Page composition | Owning page component |
 
-Do not duplicate tokens, invent colour roles in pages, hard-code business colours or add an edition-specific spacing
+Do not duplicate tokens, invent colour roles in pages, hard-code business colours or add a product-specific spacing
 scale. Keep Element Plus mappings and compatibility aliases. Use semantic roles, not names such as green-1 or
 special-button-color. Existing variables such as `--el-bg-color` are the supported semantic API; introducing a second
 `--color-*` layer is unnecessary. Evaluate shared token changes against all consumers.
@@ -152,16 +150,13 @@ hover through `--el-fill-color` / `--el-fill-color-light`; selected through `--e
 `--el-border-color` / `--el-border-color-dark`; text through primary/regular/secondary/placeholder. Text interactions
 use `--brand-link`, filled controls `--on-primary`, and shell bands `--shell-*-bg`. The generator owns derived tints.
 
-OSS leaf green means interaction; tomato is a brand moment, never an interaction/category colour. Danger may share
-the accessible tomato-related red only with explicit error/destructive semantics. Dark palettes are designed, not
-inverted. Normal text needs 4.5:1, large text 3:1; meaningful boundaries/focus need non-text contrast. Placeholders
+The product indigo means interaction. Dark palettes are designed, not inverted. Normal text needs 4.5:1, large text 3:1; meaningful boundaries/focus need non-text contrast. Placeholders
 need 4.5:1 on surface/raised. Disabled text remains distinguishable. Check rendered combinations, not tokens alone.
 
 Status uses an explicit label or icon and restrained soft fills. Success, warning and danger express meaning; info is
 neutral. Large summary cards remain neutral with local status marks. Activation/submission uses primary, not success.
 
-Auxiliary hues keep clear chroma alongside the primary: enterprise indigo pairs with violet, emerald, amber and rose;
-OSS green pairs with a warm tomato accent, fresh green, amber and red. Keep light-mode status text readable on its
+Auxiliary hues keep clear chroma alongside the primary: indigo pairs with violet, emerald, amber and rose. Keep light-mode status text readable on its
 tinted fill; use brighter, higher-chroma marks in dark mode rather than dimming the light chart palette. Accent fills
 are pale in light mode and chromatic inset tones in dark mode; neutral metadata retains the info role.
 
@@ -182,7 +177,7 @@ Each application shows one frame in its area:
 | Application | Frame |
 |---|---|
 | Agent Platform, Operations Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
-| Ontology Service (Ontology Manager), System Settings, Permissions (enterprise) | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
+| Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
 | Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
 A menu application declares each page once, as a leaf of the navigation: its address, title, one line of description

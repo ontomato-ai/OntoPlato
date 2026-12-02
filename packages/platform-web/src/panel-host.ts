@@ -44,7 +44,7 @@ import {
   reconcileDefinitionCacheWithSnapshot, reconcileMountProjectionBundle, setCachedPanel, type MountProjectionBundle,
 } from "./panel-definition-cache";
 import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 import { platformLocalDraftStore } from "./local-draft-store";
 import { observePlatformPanelLiveRead } from "./panel-live-reads";
 import type { Router } from "vue-router";
@@ -987,7 +987,7 @@ function directOptions(
 
 function readPlatformCurrentUser(): PanelCurrentUser | null {
   try {
-    const name = authHost().getUserInfo()?.userName?.trim();
+    const name = workbenchAuth.getUserInfo()?.userName?.trim();
     return name ? { displayName: name } : null;
   } catch {
     return null;

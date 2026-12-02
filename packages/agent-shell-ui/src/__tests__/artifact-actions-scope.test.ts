@@ -15,7 +15,7 @@ it("gives the artifact-actions slot the title the panel shows", async () => {
   const scopes: Record<string, unknown>[] = [];
   const artifact = { id: "a1", runId: "r1", path: "outputs/retrievals/x/y.dataset.json" };
   const app = createApp({
-    render: () => h(ShellSidePanel, { open: { key: "k", artifact: artifact as never, title: "Staff by unit type dataset" } }),
+    render: () => h(ShellSidePanel, { open: { key: "k", artifact: artifact as never, referenceRunId: "r1", title: "Staff by unit type dataset" } }),
   });
   app.provide(shellContextKey, {
     labels: ref({ download: "Download", close: "Close" }),
@@ -36,7 +36,7 @@ it("keeps the native panel download entry for a .pptx artifact", async () => {
   document.body.append(root);
   const artifact = { id: "a1", runId: "r1", path: "outputs/deck.pptx" };
   const app = createApp({
-    render: () => h(ShellSidePanel, { open: { key: "k", artifact: artifact as never, title: "Deck" } }),
+    render: () => h(ShellSidePanel, { open: { key: "k", artifact: artifact as never, referenceRunId: "r1", title: "Deck" } }),
   });
   app.provide(shellContextKey, {
     labels: ref({ download: "Download", close: "Close" }),

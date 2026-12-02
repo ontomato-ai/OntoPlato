@@ -26,7 +26,7 @@ import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -55,7 +55,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * The ontology model's resource interface; every operation is one typed read or one saved rule.
  *
- * <p>Paths are fixed and the identifier travels in the query or the body: the enterprise API-permission
+ * <p>Paths are fixed and the identifier travels in the query or the body: the API-permission
  * catalog grants routes by exact path, so a path variable could never be granted to a regular user.</p>
  */
 @RestController
@@ -112,7 +112,7 @@ public class OntologyModelController {
 	}
 
 	@Autowired
-	private IdentityService identityService;
+	private SaTokenIdentityService identityService;
 
 	@Autowired
 	private OntologyModelService service;

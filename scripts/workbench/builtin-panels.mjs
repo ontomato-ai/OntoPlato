@@ -4,16 +4,14 @@ import { pathToFileURL } from "node:url";
 
 const sourceFiles = ["registration.json", "panel.json", "panel.html", "panel.mjs"];
 
-export function javaBuiltinApplications(sources) {
-  return sources.flatMap(({ root }) => {
-    const packages = join(root, "packages");
-    if (!existsSync(packages)) return [];
-    return readdirSync(packages, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
-      const resources = join(packages, entry.name, "src/main/resources/applications");
-      if (!existsSync(resources)) return [];
-      return readdirSync(resources).filter(file => file.endsWith(".json")).map(file =>
-        JSON.parse(readFileSync(join(resources, file), "utf8")));
-    });
+export function javaBuiltinApplications(root) {
+  const packages = join(root, "packages");
+  if (!existsSync(packages)) return [];
+  return readdirSync(packages, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
+    const resources = join(packages, entry.name, "src/main/resources/applications");
+    if (!existsSync(resources)) return [];
+    return readdirSync(resources).filter(file => file.endsWith(".json")).map(file =>
+      JSON.parse(readFileSync(join(resources, file), "utf8")));
   });
 }
 
@@ -72,10 +70,10 @@ export async function stageBuiltinPanels({ directory, members, applications, che
   writeFileSync(join(directory, "index.json"), JSON.stringify(index.sort()) + "\n");
 }
 
-export async function prepareBuiltinPanels(root, sharedRoot, members, javaApplications) {
+export async function prepareBuiltinPanels(root, members, javaApplications) {
   const server = members.find(member => member.name === "@ontomato/workbench-server");
   const { workbenchApplications } = await import(pathToFileURL(join(server.absolute, "src/services/applications/builtins.ts")).href);
-  const skill = join(sharedRoot, "skills/en/ontoplato-app-builder/scripts");
+  const skill = join(root, "skills/en/ontoplato-app-builder/scripts");
   const { installedPanelSdk } = await import(pathToFileURL(join(skill, "current-sdk.mjs")).href);
   const { checkBuiltinPanelSource } = await import(pathToFileURL(join(skill, "panel-check.mjs")).href);
   const sdkPath = join(root, "dist/apps-sdk");

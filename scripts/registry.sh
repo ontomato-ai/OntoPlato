@@ -3,7 +3,7 @@
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
 #   scripts/registry.sh build <arch>    build the five final images for one architecture
-#   scripts/registry.sh license <arch>  add the OntoPlato LICENSE/NOTICE layer and labels
+#   scripts/registry.sh license <arch>  verify every image carries LICENSE/NOTICE and OCI labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
 #   scripts/registry.sh index <file>    combine both architectures into <version> and <build> tags
@@ -17,13 +17,13 @@ REGISTRY=${REGISTRY:-ghcr.io/ontomato-ai}
 SOURCE_URL=https://github.com/ontomato-ai/OntoPlato
 LICENSE_ID=LicenseRef-OntoPlato
 ARCHES=(amd64 arm64)
-# local build name -> published image name
+# make target -> local build name -> published image name
 IMAGES=(
-  "data-agent ontoplato-workbench"
-  "datarag ontoplato-data-engine"
-  "ontomato-agent-runtime ontoplato-agent-runtime"
-  "ontomato-gateway ontoplato-gateway"
-  "ontomato-praxis ontoplato-praxis"
+  "workbench workbench ontoplato-workbench"
+  "data-engine data-engine ontoplato-data-engine"
+  "agent-runtime ontomato-agent-runtime ontoplato-agent-runtime"
+  "gateway ontomato-gateway ontoplato-gateway"
+  "praxis ontomato-praxis ontoplato-praxis"
 )
 
 cd "$(dirname "$0")/.."
@@ -42,21 +42,43 @@ publish_version() {
 }
 
 build() {
-  make build ARCH="$1"
+  local arch=$1 entry target
+  for entry in "${IMAGES[@]}"; do
+    read -r target _ _ <<< "$entry"
+    if [ -n "${BUILD_CACHE_REPO:-}" ]; then
+      BUILD_CACHE_REF="${BUILD_CACHE_REPO}:${target}-${arch}" "${RETRY[@]}" make "$target" ARCH="$arch"
+    else
+      make "$target" ARCH="$arch"
+    fi
+  done
 }
 
-# A one-line layer so every image carries this distribution's license and points GHCR at
-# this repository from its very first push.
+# Verify every built image carries this distribution's LICENSE/NOTICE and OCI labels
+# directly from its own cached Dockerfile layers (without stacking an uncached layer).
 license() {
-  local arch=$1 pair local_name context
-  context=$(mktemp -d)
-  trap 'rm -rf "$context"' RETURN
-  cp LICENSE NOTICE "$context/"
-  for pair in "${IMAGES[@]}"; do
-    read -r local_name _ <<< "$pair"
-    printf 'FROM %s\nCOPY LICENSE NOTICE /licenses/\nLABEL org.opencontainers.image.licenses="%s" org.opencontainers.image.source="%s"\n' \
-      "$local_name:deploy-$arch" "$LICENSE_ID" "$SOURCE_URL" |
-      docker build --quiet --platform "linux/$arch" -t "$local_name:deploy-$arch" -f - "$context" > /dev/null
+  local arch=$1 entry local_name ref licenses_label source_label cid tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+  for entry in "${IMAGES[@]}"; do
+    read -r _ local_name _ <<< "$entry"
+    ref="$local_name:deploy-$arch"
+    licenses_label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$ref")
+    source_label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$ref")
+    if [ "$licenses_label" != "$LICENSE_ID" ] || [ "$source_label" != "$SOURCE_URL" ]; then
+      echo "$ref has unexpected OCI labels: licenses=$licenses_label source=$source_label" >&2
+      return 1
+    fi
+    rm -f "$tmp/LICENSE" "$tmp/NOTICE"
+    cid=$(docker create --platform "linux/$arch" "$ref")
+    if ! docker cp "$cid:/licenses/LICENSE" "$tmp/LICENSE" >/dev/null 2>&1 \
+      || ! docker cp "$cid:/licenses/NOTICE" "$tmp/NOTICE" >/dev/null 2>&1 \
+      || ! cmp -s LICENSE "$tmp/LICENSE" \
+      || ! cmp -s NOTICE "$tmp/NOTICE"; then
+      docker rm -f "$cid" >/dev/null 2>&1 || true
+      echo "$ref is missing matching /licenses/LICENSE or /licenses/NOTICE" >&2
+      return 1
+    fi
+    docker rm -f "$cid" >/dev/null 2>&1 || true
   done
 }
 
@@ -67,7 +89,7 @@ smoke_cleanup() {
   [ -d "$SMOKE_DIR" ] || return 0
   (cd "$SMOKE_DIR" && docker compose down -v --remove-orphans) || true
   # Containers write the mounted data directories as root.
-  docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "data-agent:deploy-$1" \
+  docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "workbench:deploy-$1" \
     -c 'rm -rf /w/backend_data /w/frontend_data /w/agent_runtime_data' || true
   rm -rf "$SMOKE_DIR"
 }
@@ -78,7 +100,7 @@ smoke() {
   mkdir -p "$SMOKE_DIR"
   # Expand the architecture now: the EXIT trap runs after this function's locals are gone.
   trap "smoke_cleanup $arch" EXIT
-  cp -RL deploy/docker-compose.yml deploy/initdb.sql deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
+  cp -RL deploy/docker-compose.yml deploy/initdb.sh deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
   cp deploy/.env.example "$SMOKE_DIR/.env"
   cat >> "$SMOKE_DIR/.env" << EOF
 ARCH=$arch
@@ -87,8 +109,8 @@ POSTGRES_PASSWORD=registry-smoke-password
 ONTOMATO_MODEL_RUNTIME_TOKEN=registry-smoke-runtime-token
 ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=registry-smoke-superadmin-password
 PUBLIC_HOST=127.0.0.1
-WORKBENCH_IMAGE=data-agent:deploy-$arch
-DATA_ENGINE_IMAGE=datarag:deploy-$arch
+WORKBENCH_IMAGE=workbench:deploy-$arch
+DATA_ENGINE_IMAGE=data-engine:deploy-$arch
 AGENT_RUNTIME_IMAGE=ontomato-agent-runtime:deploy-$arch
 GATEWAY_IMAGE=ontomato-gateway:deploy-$arch
 PRAXIS_IMAGE=ontomato-praxis:deploy-$arch
@@ -98,9 +120,6 @@ COMPOSE_PROJECT_NAME=ontoplato-registry-smoke
 PORT=$SMOKE_PORT
 POSTGRES_PORT=5990
 PRAXIS_PORT=18690
-APP_CONTAINER_NAME=ontoplato-registry-smoke-app
-POSTGRES_CONTAINER_NAME=ontoplato-registry-smoke-postgres
-DATARAG_CONTAINER_NAME=ontoplato-registry-smoke-datarag
 EOF
   (cd "$SMOKE_DIR" && python3 prepare-env.py .env)
   (cd "$SMOKE_DIR" && docker compose pull postgres)
@@ -109,7 +128,7 @@ EOF
     (cd "$SMOKE_DIR" && docker compose ps -a && docker compose logs --tail 200) || true
     exit 1
   fi
-  (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "fetch('http://127.0.0.1:18600/runs').then(async r=>{if(!r.ok)throw new Error(await r.text());console.log(await r.text())})")
+  (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "Promise.all([fetch('http://127.0.0.1:18600/health').then(async r=>{const body=await r.json();if(!r.ok||!body.ok||!Array.isArray(body.domains)||!body.domains.includes('registry-smoke'))throw new Error(JSON.stringify(body));return body;}),fetch('http://127.0.0.1:18600/runs').then(async r=>{if(r.status!==401)throw new Error('expected 401 on unauthenticated /runs, got '+r.status+': '+await r.text());return r.status;})]).then(([health,runsStatus])=>console.log(JSON.stringify({health,unauthenticatedRunsStatus:runsStatus})))")
   for path in / /ontology-manager/ /api/data-query/health; do
     url="http://127.0.0.1:$SMOKE_PORT$path"
     for attempt in $(seq 40); do
@@ -126,9 +145,9 @@ EOF
 }
 
 push() {
-  local arch=$1 pair local_name image build
-  for pair in "${IMAGES[@]}"; do
-    read -r local_name image <<< "$pair"
+  local arch=$1 entry local_name image build
+  for entry in "${IMAGES[@]}"; do
+    read -r _ local_name image <<< "$entry"
     build=$(docker image inspect --format '{{index .Config.Labels "io.ontomato.build"}}' "$local_name:deploy-$arch")
     docker tag "$local_name:deploy-$arch" "$REGISTRY/$image:$build-$arch"
     "${RETRY[@]}" docker push --quiet "$REGISTRY/$image:$build-$arch" > /dev/null
@@ -148,7 +167,7 @@ index() {
     sources=()
     for arch in "${ARCHES[@]}"; do sources+=("$REGISTRY/$image:$build-$arch"); done
     # The per-architecture images are Docker manifests, so the list cannot carry OCI
-    # annotations; source and licenses come from each image's labels (license layer).
+    # annotations; source and licenses come from each image's OCI labels.
     "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
   moving=()

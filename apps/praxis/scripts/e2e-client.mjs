@@ -1,5 +1,5 @@
-// E2E helper: logs into the enterprise stack the same way Ontopraxis' provider does
-// (RSA-encrypted loginCode/password against /api/auth/doLogin) and exposes a POST helper.
+// E2E helper: logs into the OntoPlato stack via /api/auth/doLogin as a test client
+// (Praxis itself never stores user passwords or calls /api/auth/doLogin) and exposes a POST helper.
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -22,7 +22,7 @@ const env = Object.fromEntries(
 
 export const BASE = env.ONTOMATO_BASE_URL ?? "http://127.0.0.1:8080";
 export const DOMAIN = String(env.ONTOMATO_DOMAIN_ID ?? "");
-const credentials = JSON.parse(env.ONTOMATO_PRINCIPAL_CREDENTIALS ?? "{}");
+const credentials = JSON.parse(process.env.E2E_PRINCIPAL_CREDENTIALS ?? "{}");
 
 const tokens = new Map();
 

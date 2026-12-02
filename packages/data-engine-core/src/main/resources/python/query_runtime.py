@@ -206,12 +206,12 @@ def praxis_inbox(assignee=None):
     """Read the signed-in caller's Praxis inbox.
 
     Args:
-        assignee: Optional principal to inspect; defaults to the signed-in
-            caller's loginCode.
+        assignee: Optional principal matching the signed-in caller; defaults
+            to the caller's loginCode. Querying another user is rejected.
 
     Returns:
-        list: Inbox items with runId, stepId, stepRef, assignee, assignedTo,
-            capabilityRef, input and waitingSince.
+        list: Inbox items with runId, stepId, stepRef, decider, assignee,
+            assignedTo, capabilityRef, input and waitingSince.
     """
     return _praxis_call(
         "GET",
@@ -239,7 +239,7 @@ def praxis_step_candidates(step_id):
 
     Returns:
         dict: CandidateReport fields plus stepId, stepRef, assignee and
-            assignedTo. Each candidate has principal, displayName and roleIds.
+            assignedTo. Each candidate has principal and displayName.
     """
     return _praxis_call("GET", "/steps/" + quote(str(step_id), safe="") + "/candidates")
 

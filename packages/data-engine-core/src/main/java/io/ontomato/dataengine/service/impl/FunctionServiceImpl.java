@@ -2,8 +2,8 @@ package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
@@ -33,9 +33,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.PanelFormFields;
-import io.ontomato.dataengine.util.DBSchemaUtil;
 import jakarta.annotation.PostConstruct;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -56,7 +54,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   @Autowired private FunctionDao functionDao;
   @Autowired private CapabilityDefinitions definitions;
-  @Autowired private DefinitionFirstPublication firstPublication;
+  @Autowired private AuthorizationPolicies firstPublication;
 
   @Autowired private MetricViewDao metricViewDao;
 
@@ -145,7 +143,7 @@ public class FunctionServiceImpl implements FunctionService {
             function.setCreatedBy(subject.identity().userId());
             function.setOrigin(Function.ORIGIN_USER);
             boolean read = Function.OPERATION_READ.equals(function.getOperation());
-            function.setPublished(!read || publication != null || !firstPublication.requiresSelection());
+            function.setPublished(!read || publication != null);
             firstPublish = read && function.isPublished();
         } else {
             functionDao.lock(function.getId());
@@ -204,6 +202,12 @@ public class FunctionServiceImpl implements FunctionService {
         function.setFiles(files);
         String newHash = FunctionPackage.hash(files);
         boolean read = Function.OPERATION_READ.equals(function.getOperation());
+        if (!read) {
+            if (function.getReturnDef() != null) {
+                function.getReturnDef().setClassNames(null);
+            }
+            function.setFrozenWriteClasses(stored == null ? null : stored.getFrozenWriteClasses());
+        }
 
         if (stored != null && Objects.equals(stored.getCodeHash(), newHash) && FunctionCodeExplanationValidator.ready(stored)) {
             function.setCodeSegments(stored.getCodeSegments());
@@ -249,12 +253,32 @@ public class FunctionServiceImpl implements FunctionService {
             if (read) {
                 FunctionDefinitionWriter.applyReadSourceAnalysis(function, explained.sourceAnalysis());
             }
-        } else if (function.isPublished()) {
-            String message = langService.get(lang, "Function.publishedNeedsExplanation");
-            if (message == null || message.isBlank() || "Function.publishedNeedsExplanation".equals(message)) {
-                message = "Published functions require a verified code explanation before saving.";
+        } else {
+            FunctionCodeExplanationService.ExplainedFunction reused = null;
+            if (explanationService != null) {
+                try {
+                    reused = explanationService.findReusableExplanation(
+                            function.getDomainId(), function.getOperation(), files, requestedLabels);
+                } catch (IllegalArgumentException error) {
+                    throw new OwnerFieldRefusal("FUNCTION_COLUMN_LABELS_INVALID", "/returnDef/columnLabels",
+                            "invalid_object", error.getMessage());
+                }
             }
-            throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", message);
+            if (reused != null) {
+                function.setCodeSegments(reused.codeSegments());
+                function.setBusinessMeaning(reused.businessMeaning());
+                function.setCodeHash(reused.codeHash());
+                function.setExplanationVersion(reused.explanationVersion());
+                if (read) {
+                    FunctionDefinitionWriter.applyReadSourceAnalysis(function, reused.sourceAnalysis());
+                }
+            } else if (function.isPublished()) {
+                String message = langService.get(lang, "Function.publishedNeedsExplanation");
+                if (message == null || message.isBlank() || "Function.publishedNeedsExplanation".equals(message)) {
+                    message = "Published functions require a verified code explanation before saving.";
+                }
+                throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", message);
+            }
         }
         return functionDao.save(function, lang);
     }

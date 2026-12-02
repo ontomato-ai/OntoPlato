@@ -8,23 +8,31 @@ maven_cache="$repo_root/.build/ci-test/maven"
 mkdir -p "$maven_cache"
 
 # App, identity, and upgrade tests share one disposable PostgreSQL database.
+app_tests=apps/data-engine/src/test/java/io/ontomato/dataengine
+core_tests=packages/data-engine-core/src/test/java/io/ontomato/dataengine
+# The merged module moves shared fixtures to the app test tree. Keep this suite's scope
+# on its existing app, identity, and upgrade checks.
 # -am compiles dependencies without running external integration tests from other modules.
-java_tests=$(find apps/data-engine/src/test/java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/upgrade \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/authorization/EntryDependencyPublicationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/PlatformIdentityIntegrationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/MemberDirectoryCountTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/OrganizationTransactionTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleCapabilityGrantTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/controller/DomainConfigControllerTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainConfigImportServicePostgresTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleAndPolicyStoredValidationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/EnterpriseAuthCryptoTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/ProductionLoginCipherTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/SuperAdminSeedTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/panel/GovernancePanelCopyAndHelperTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/identityplugin \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java -type f \
+java_tests=$(find \
+  "$app_tests/dao" \
+  "$app_tests/dataAdapter" \
+  "$app_tests/service/impl" \
+  "$app_tests/upgrade" \
+  "$app_tests/service/authorization/EntryDependencyPublicationTest.java" \
+  "$app_tests/service/sys/PlatformIdentityIntegrationTest.java" \
+  "$core_tests/service/sys/impl/MemberDirectoryCountTest.java" \
+  "$app_tests/service/sys/impl/OrganizationTransactionTest.java" \
+  "$core_tests/service/sys/impl/RoleCapabilityGrantTest.java" \
+  "$core_tests/controller/DomainConfigControllerTest.java" \
+  "$core_tests/service/sys/impl/DomainDataTableGuardTest.java" \
+  "$app_tests/service/sys/impl/DomainConfigImportServicePostgresTest.java" \
+  "$core_tests/service/sys/impl/RoleAndPolicyStoredValidationTest.java" \
+  "$app_tests/core/utils/AuthCryptoTest.java" \
+  "$app_tests/core/utils/ProductionLoginCipherTest.java" \
+  "$app_tests/service/sys/impl/SuperAdminSeedTest.java" \
+  "$app_tests/service/sys/panel/GovernancePanelCopyAndHelperTest.java" \
+  "$app_tests/service/identityplugin" \
+  "$core_tests/config/ManagementRequestAccessTest.java" -type f \
   \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) |
   sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
 

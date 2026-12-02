@@ -1,8 +1,10 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
@@ -30,8 +32,8 @@ public class PlatformAuthoringService {
   private final OntologyGenerationService generation;
   private final OntologyQueryService ontology;
   private final QueryGrantService grants;
-  private final IdentityService identity;
-  private final DataPermissionLookup permissions;
+  private final SaTokenIdentityService identity;
+  private final UserPermissionSvc permissions;
   private final ActionService actions;
   private final ActionDao actionDao;
   private final MetricViewService metrics;
@@ -40,8 +42,8 @@ public class PlatformAuthoringService {
 
   public PlatformAuthoringService(OntologyAgentStore store, GovernanceRuntimeClient runtime,
       RuntimeCodeClient code, GenerationOperations operations, OntologyGenerationService generation,
-      OntologyQueryService ontology, QueryGrantService grants, @Lazy IdentityService identity,
-      @Lazy DataPermissionLookup permissions,
+      OntologyQueryService ontology, QueryGrantService grants, @Lazy SaTokenIdentityService identity,
+      @Lazy UserPermissionSvc permissions,
       @Lazy ActionService actions, ActionDao actionDao, @Lazy MetricViewService metrics, MetricViewDao metricDao,
       LangService messages) {
     this.store = store;

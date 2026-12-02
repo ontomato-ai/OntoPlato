@@ -118,7 +118,7 @@ let cachedSchemaTypes: readonly PlatformOntologyType[] | undefined;
  * named reads from `platformObjectTypes`, and registered owner operation signatures.
  *
  * `server-operations` is imported lazily so importing `schema.ts` or `create-app.ts` does not
- * require `installContentLayout` at module load time.
+ * require `overrideContentPaths` at module load time.
  */
 export async function assemblePlatformOntologySchemaTypes(): Promise<readonly PlatformOntologyType[]> {
   if (cachedSchemaTypes) return cachedSchemaTypes;

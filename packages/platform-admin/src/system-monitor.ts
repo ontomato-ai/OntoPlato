@@ -31,7 +31,7 @@ export interface ServerInfo {
 export interface ServiceItem {
   name: string;
   status: string;
-  pid: number;
+  pid: string;
   user: string;
   cpu_percent: number;
   memory_mb: number;

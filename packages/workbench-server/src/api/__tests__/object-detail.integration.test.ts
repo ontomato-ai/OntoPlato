@@ -48,9 +48,6 @@ vi.mock("../../services/product-governance/authorization", async original => {
   })) };
 });
 
-vi.mock("../../identity/installed", () => ({
-  workbenchIdentity: () => ({ requireDomainId: (identity: { domainId: string }) => identity.domainId }),
-}));
 vi.mock("../../identity/management", () => ({ assertManagement: state.assertPermission }));
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;

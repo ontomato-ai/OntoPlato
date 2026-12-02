@@ -4,9 +4,7 @@ import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { ObjectDecisionRequest, ObjectVisibilityRange } from "../../product-governance/authorization";
 import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
@@ -36,7 +34,6 @@ vi.mock("../../platform-home/service", async original => ({
   readFavorites: mocks.favorites,
 }));
 
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
 const { registeredDataReads } = await import("../registered-data-reads");
 const { agentDefinitionOperations } = await import("../agent-definition-operations");
@@ -91,10 +88,6 @@ function rpcBodies(path: string): unknown[] {
   return rpcCalls(path).map(([, init]) => JSON.parse(String(init?.body)));
 }
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -149,7 +142,7 @@ afterEach(() => {
 });
 
 async function planDirectoryRead(
-  method: "conversationCandidates" | "available" | "count",
+  method: "conversationCandidates" | "delegationCandidates" | "available" | "count",
   entryApplication?: RegisteredDataReadContext["entryApplication"],
   params: Record<string, unknown> = {},
 ) {
@@ -220,6 +213,39 @@ it("offers the same complete set as available at the agents platform entrance", 
   });
   expect(offered.find(row => row.primaryKey === customId)?.outputs).not.toHaveProperty("kind");
   expect(fetchOwner).not.toHaveBeenCalled();
+});
+
+it("reads delegationCandidates with AGENT/USE visibility and includes retriever only when Java returns it", async () => {
+  const { plan, context } = await planDirectoryRead("delegationCandidates");
+  expect(plan.reads).toEqual([{
+    call: { type: AGENT_DEFINITION, name: "delegationCandidates", parameters: {} },
+    visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }],
+  }]);
+  mocks.summaries.mockResolvedValue([
+    { ...preset, editable: false },
+  ]);
+  const useRange = { fixed: false, all: false, authorId: null, objectIds: [presetId] };
+  const withoutRetriever = panelRecordListSchema.parse(await plan.present([{
+    status: "ready",
+    payload: { retriever: null, applicationNames: { agents: "Agents" } },
+    visibility: { AGENT: { USE: useRange } },
+  }], context));
+  expect(withoutRetriever.map(row => row.primaryKey)).toEqual([presetId]);
+  expect(mocks.summaries).toHaveBeenCalledWith(requester.owner.domainId, useRange, { includeSystem: true });
+
+  const withRetriever = panelRecordListSchema.parse(await plan.present([{
+    status: "ready",
+    payload: {
+      retriever: { ...retrieval, editable: false },
+      applicationNames: { agents: "Agents" },
+    },
+    visibility: { AGENT: { USE: useRange } },
+  }], context));
+  expect(withRetriever.map(row => row.primaryKey)).toEqual([presetId, retrievalId]);
+  expect(withRetriever.find(row => row.primaryKey === retrievalId)?.fields).toMatchObject({
+    delegationProviderId: "ontology",
+    delegationAgentId: retrievalId,
+  });
 });
 
 it.each([{ search: " ACCOUNTS " }, { favoritesOnly: true }])("keeps the available directory's filtering with %j", async params => {

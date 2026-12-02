@@ -41,7 +41,8 @@ public class StepActorPolicy {
      * Subject used to evaluate the policy.
      *
      * <p>This is the caller identity for the MetricView or Agent request, not the actor selected for
-     * the workflow step. Empty means the Praxis system principal configured for the deployment.</p>
+     * the workflow step. Required for agent policies; when empty on a rule policy, evaluation runs
+     * with the current request caller's credential.</p>
      */
     private String executionPrincipalId;
 

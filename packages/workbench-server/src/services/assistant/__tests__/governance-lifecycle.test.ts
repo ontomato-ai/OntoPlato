@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { HttpError } from "../../../utils/errors";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 const mocks=vi.hoisted(()=>({grant:vi.fn(),resolveExecution:vi.fn(),query:vi.fn(),agent:vi.fn(),session:vi.fn(),turn:vi.fn(),turns:vi.fn(),create:vi.fn(),reserve:vi.fn(),admitted:vi.fn(),settled:vi.fn(),close:vi.fn(),closeAuthoring:vi.fn(),callback:vi.fn(),skills:vi.fn(),request:vi.fn(),run:vi.fn(),open:vi.fn(),links:vi.fn(),scope:vi.fn(),scopeClose:vi.fn(),status:vi.fn(),overview:vi.fn(),record:vi.fn(),recordWindow:vi.fn(),agents:vi.fn(),createSession:vi.fn()}));
 vi.mock("../authorization", () => ({ requireAgent: mocks.grant, allowedAgents: async (agents: unknown[]) => agents, agentInVisibilityRange: () => true }));
 vi.mock("../execution-setting",()=>({resolveAgentExecution:mocks.resolveExecution}));
@@ -40,7 +39,6 @@ import { scheduledSessionId } from "../../scheduling/application";
 import { agentChannelService } from "../../agent-host/channel";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { AgentPrepareRequest } from "@ontomato/contracts/agent-channel";
-configureI18n({defaultLocale:"en",appTextLocale:"en",languageSwitchEnabled:false,packs:{en:{messages:en,...enLocaleMeta}}});
 const owner={domainId:"domain",userId:"user"},sessionId="11111111-1111-4111-8111-111111111111",runId="22222222-2222-4222-8222-222222222222",agentId="33333333-3333-4333-8333-333333333333";
 const skill={namespace:{kind:"provider",provider:"platform"},name:"ontoplato-knowledge-governance"};
 const digest="a".repeat(64);

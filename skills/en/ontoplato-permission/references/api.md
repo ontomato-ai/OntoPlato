@@ -27,6 +27,7 @@ The request body is JSON. HTTP non-2xx or response `success:false` indicates fai
 | Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=1` management ops, `postType=2` business data, `postType=3` entrypoints & objects |
 | Single policy profile | POST `/post/getPostById` | `{"id":"POLICY_ID"}` |
 | Policy row/column rules | POST `/platform/governance/policy-configuration/data` | `{"policyId":"POLICY_ID"}`; `data` is an array of rules |
+| Policy object grants | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"POLICY_ID"}`; returns all entrypoint and object grants on a `postType=3` policy |
 | Role list | POST `/role/getRoleInfoPage` | Same pagination format |
 | Role associated policies | POST `/role/getRolePosts` | `{"id":"ROLE_ID"}`; returns array of relations; read `postId` |
 | Role directly associated users | POST `/role/getRoleUsers` | `{"id":"ROLE_ID"}`; returns array of relations; read `userId` |
@@ -348,24 +349,45 @@ Conditions with substituted values appear in `rowPermissions`. In shared organiz
 
 When valid credentials and query authorization of target ordinary members are available, verification can be conducted via the query entry point actually used by that member. When using the question-answering interface, call `POST /abcHarness` with request `{"question":"Verification question"}`; the response is SSE, requiring full consumption of events and data result verification—do not rely solely on connection 200. Administrator configuration tokens cannot impersonate target member query tokens. Without target credentials, explicitly declare that only configuration read-back and backend permission views were verified.
 
+## Managing Entrypoint and Object Policies (`postType=3`)
+
+Entrypoint and object policies (`postType=3`) control which UI entrypoints a role can enter, as well as `CREATE`, `VIEW`, `USE`, `EDIT`, and `EXECUTE` grants on objects such as `ACTION`, `WORKFLOW`, `AGENT`, `METRIC`, `APPLICATION`, `PANEL`, `PROJECTION`, `COMPONENT`, `READ_FUNCTION`, `WRITE_FUNCTION`, and `TRIGGER`.
+
+**Important boundary:**
+
+- Changing entrypoint and object grants is a human-confirmed write operation and **does not expose a direct data-engine write endpoint for external CLIs or domain-admin tokens** (data-engine routes `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` are internal workbench-service RPCs and return `403 Workbench service authorization is required` if called directly with a user token).
+- Official paths to manage `postType=3` grants:
+  1. **Governance UI page or in-platform page operations**: open `/governance/policies` (Permissions → Policies), select the target `postType=3` policy, and grant or revoke entrypoint and object rights through the registered panel operations on the policy detail page (inside platform conversations, pair with `ontoplato-page-operator` to fill forms and request explicit user confirmation).
+  2. **Product-object grant APIs (applications / panels / projections only, base `<workbenchUrl>/api`)**:
+     - Read current grants on a product object: `GET /api/product-{applications|panels|projections}/{id}/grants`
+     - Change a policy's grant on a product object: `POST /api/product-{applications|panels|projections}/{id}/grants`
+     - Toggle domain-wide sharing on a product object: `POST /api/product-{applications|panels|projections}/{id}/domain-grant` (`{"shared": true|false}`)
+- **Supporting operations available directly via data-engine APIs**:
+  1. **Create or reuse a `postType=3` policy and attach it to a role**:
+     - Create a policy with `POST /post/saveOrUpdate`: `{"id":null,"postName":"Object Capability Policy","postType":3,"fullData":0,"postDesc":"Purpose","parentId":"0","sort":0}`, reading response `data` as `policyId`.
+     - Read existing bindings with `POST /role/getRolePosts` (`{"id":"<roleId>"}`), merge existing `postId` values with the new `policyId`, and save via `POST /role/addRolePostRlt` (replace semantics).
+  2. **Read back existing object grants on a policy**: call `POST /platform/governance/policy-configuration/objects` with `{"policyId":"<policyId>"}` to inspect the object grants currently attached to that policy.
+- **Rules when configuring grants on `/governance/policies`**:
+  - `CREATE` grants for object kinds (`ACTION`, `WORKFLOW`, `AGENT`, etc.) apply at the kind level without an instance ID or data scope;
+  - `EXECUTE` grants on an `ACTION` require the Action to be `PUBLISHED` and specify an execution scope (`all`, or scoped to `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`). An Action appears in App Builder's `panel type` / type-table and becomes executable by roles or `ObjectForm` only after this grant is in place.
+
 ## Directory Plugin Synchronization
 
-Applies to OntoPlato environments that have deployed and registered out-of-process identity/directory sync plugins (`backend_data/identity-plugins.yaml`). Data source connections, mapping rules and external protocols are all encapsulated in the standalone plugin container; the Agent submits no external credentials and maintains no field mappings.
+Applies to OntoPlato environments that have installed and registered JAR identity/directory sync plugins (`backend_data/identity-plugins/<id>/` and `backend_data/identity-plugins.yaml`). Data source connections, mapping rules, and external protocols are all encapsulated in the plugin JAR and deployment configuration; the Agent submits no external credentials and maintains no field mappings.
 
-All interfaces are restricted to domain-free `superAdmin`, and no response echoes any `sharedSecret` or external secret:
+All interfaces are restricted to domain-free `superAdmin`, and no response echoes any plugin settings or external secrets:
 
-- `GET /platform/identity-plugins`: list registered plugins, runtime health (`READY`/`UNAVAILABLE`/`INCOMPATIBLE`/`DISABLED`), authorized capabilities, policy summary and the most recent sync record.
-- `POST /platform/identity-plugins/{pluginId}/refresh`: refresh the plugin manifest (`/v1/manifest`).
+- `GET /platform/identity-plugins`: list installed or registered plugins, startup load status (`READY`/`DISABLED`/`UNCONFIGURED`/`INCOMPATIBLE`/`FAILED`/`MISSING`), authorized capabilities, effective capabilities, policy summary, and the most recent sync record.
 - `POST /platform/identity-plugins/{pluginId}/directory/preview`: read-only preview of the sync plan (pull a read-only snapshot and compute each domain's change plan under the unified rules, with **zero local writes**).
 - `POST /platform/identity-plugins/{pluginId}/directory/sync`: run directory sync (a concurrent run for the same plugin returns HTTP `409 SYNC_ALREADY_RUNNING`).
 - `GET /platform/identity-plugins/{pluginId}/directory/runs?limit=20`: query the plugin's recent preview and sync run ledger.
 
-The target domains (`directoryPolicy.targetDomainIds`), schedule (`cron`), absence-based domain revocation (`allowDomainMembershipRevoke`) and global account deletion (`allowGlobalAccountDelete`) are all fixed by deployment-side configuration and do not accept request body overrides. Call them only when the user explicitly requests a directory sync, and run `preview` first to check the change counts, the non-blocking `orgsWithoutRoleGrants` notices, warnings and the `skipped` list.
+The target domains (`directoryPolicy.targetDomainIds`), schedule (`cron`), absence-based domain revocation (`allowDomainMembershipRevoke`), and global account deletion (`allowGlobalAccountDelete`) are all fixed by deployment-side configuration and do not accept request body overrides. Call them only when the user explicitly requests a directory sync, and run `preview` first to check the change counts, the non-blocking `orgsWithoutRoleGrants` notices, warnings, and the `skipped` list.
 
 Response example (synthetic data):
 
 ```json
-{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"uino-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["New Department"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
+{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"corp-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["New Department"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
 ```
 
 Rule highlights:

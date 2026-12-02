@@ -47,12 +47,10 @@ public class ABCProgramServiceImpl implements ABCProgramService {
     boolean read = Function.OPERATION_READ.equals(function.getOperation());
     if (read && context.action() != null)
       throw new IllegalArgumentException("An action requires a write program");
-    // The write scope is the same union stored on the function/action rows: the object types bound
-    // to parameters plus the declared write targets. Using only returnDef here made a program fail
-    // with 403 once it wrote to a class that its parameters already declared.
+    // Single write-scope exit shared across live execution and sandbox trials; reads follow the
+    // caller's own UserDataPermission (bounded only by any caller/sandbox target ceiling).
     List<String> writeScope = read ? List.of() : writeClassScope(function);
-    if ((target.testing() || !target.classNames().isEmpty()) && !read
-        && (!target.actionTrial() || !writeScope.isEmpty()))
+    if (target.restricted() && !read && !writeScope.isEmpty())
       target.requireClasses(writeScope);
     if (!domain.equals(function.getDomainId())) throw new IllegalArgumentException("Function is outside the current domain");
     FunctionDao.requireSupported(function, lang);
@@ -64,10 +62,9 @@ public class ABCProgramServiceImpl implements ABCProgramService {
       var result = FunctionPackageExecution.executeSaved(id, function, parameters, access, lang, timeout, ontology, pythonExecuteService, null, executedQueryTracker);
       return new Object[]{result.rows(), result.execution()};
     }
-    // Action trials grant exactly the provisioned sandbox sample classes (so actions that read extra sample
-    // classes or leave returnDef.classNames empty can run in sandbox, while empty samples stay denied for data calls).
-    List<String> grantClasses = target.actionTrial() ? target.classNames() : writeScope;
-    var authority = PythonAuthority.write(user, domain, sandbox).withClasses(grantClasses).withTarget(target);
+    var authority = PythonAuthority.write(user, domain, sandbox)
+        .withWriteClasses(writeScope)
+        .withTarget(target);
     if (context.action() != null) authority = authority.withAction(context.action());
     if (context.executionId() != null) authority = authority.forExecution(context.executionId().toString());
     if (context.identity() != null) authority = authority.withIdentity(context.identity());
@@ -85,15 +82,21 @@ public class ABCProgramServiceImpl implements ABCProgramService {
     return new Object[]{null, result};
   }
 
-  /** Classes a write program may touch, in declaration order; shared with the stored scope rows. */
-  static List<String> writeClassScope(Function function) {
-    Set<String> names = new LinkedHashSet<>();
-    if (function.getParameters() != null)
-      for (var parameter : function.getParameters())
-        if (parameter.getClassNames() != null) names.addAll(parameter.getClassNames());
-    if (function.getReturnDef() != null && function.getReturnDef().getClassNames() != null)
-      names.addAll(function.getReturnDef().getClassNames());
-    return names.isEmpty() ? List.of() : List.copyOf(names);
+  /**
+   * Single write-scope exit shared by live execution, sandbox trials, and runtime grant issuance.
+   * Published actions execute strictly against their publish-time frozen snapshot; drafts and trials
+   * derive write classes exclusively from the current ready code explanation (never from parameters
+   * or returnDef.classNames).
+   */
+  public static List<String> writeClassScope(Function function) {
+    if (function == null) return List.of();
+    if (function.getFrozenWriteClasses() != null) {
+      return List.copyOf(function.getFrozenWriteClasses());
+    }
+    if (!FunctionPackage.isExplanationReady(function)) {
+      return List.of();
+    }
+    return ActionDefinitionProjector.writeClasses(function.getCodeSegments());
   }
 
   @Override

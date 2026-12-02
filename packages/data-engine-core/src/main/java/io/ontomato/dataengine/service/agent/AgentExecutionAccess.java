@@ -1,7 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.identity.UserCredentials;
 import org.springframework.stereotype.Service;
 

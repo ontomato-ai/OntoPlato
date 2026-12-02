@@ -73,6 +73,9 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
+      - name: Log in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
       # The data engine build passes ~/.m2/settings.xml as a BuildKit secret; use the
       # public Maven Central mirror settings.
       - name: Prepare the Maven settings
@@ -86,10 +89,16 @@ jobs:
             echo "MAVEN_SETTINGS_EOF"
           } >> "$GITHUB_ENV"
 
+      # Cache refs live in a dedicated cache package (one ref per image and architecture).
+      # Rehearsal runs (ci/** or manual dispatches on feature branches) read the mainline
+      # cache without overwriting it.
       - name: Build the final images
+        env:
+          BUILD_CACHE_REPO: ${{ env.REGISTRY }}/ontoplato-build-cache
+          BUILD_CACHE_READ_ONLY: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
         run: bash scripts/registry.sh build "$ARCH"
 
-      - name: Add the OntoPlato license layer
+      - name: Verify the OntoPlato license files and labels
         run: bash scripts/registry.sh license "$ARCH"
 
       - name: Start the stack from the built images
@@ -99,7 +108,6 @@ jobs:
         id: push
         if: github.ref == 'refs/heads/develop' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           builds=$(bash scripts/registry.sh push "$ARCH")
           printf '%s\n' "$builds"
           {

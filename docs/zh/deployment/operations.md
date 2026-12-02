@@ -7,7 +7,7 @@
 - **核对当前版本**：用 `superAdmin` 打开 **超管控制台 → 系统监控** 查看运行版本号，也可以直接看部署目录 `.env` 里的 `ONTOMATO_VERSION`。
 - **排查某次问数或智能体运行**：打开 **运维诊断 → Turn 取证**，带上出问题那一轮的轮次号、运行 ID（或关联号）和大致时间，先调出消息、日志和产物，锁定第一处有明确证据的失败点，详见[运行排查](../capabilities/agents-and-skills.md#diagnose-a-run)。
 - **按时间和服务查日志**：在界面打开 **运维诊断 → 实时日志**。如果服务本身起不来，或者需要从宿主机侧查看容器状态，切到部署目录执行 `docker compose ps` 和 `docker compose logs --tail 100`。
-- **日常备份范围**：完整实例备份必须同时覆盖同一时间点的 PostgreSQL 数据库（`data_agent` 与 `datarag` 两库）、包含原盐和运行密钥的 `.env`（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)），以及部署目录下的持久化挂载目录（`./backend_data`、`./frontend_data`、`./agent_runtime_data`）和实际使用的 Compose 文件。
+- **日常备份范围**：完整实例备份必须同时覆盖同一时间点的 PostgreSQL 数据库（平台主库 `POSTGRES_DB`，默认 `ontoplato`；数据引擎库 `DATA_ENGINE_DB`，默认 `ontoplato_engine`）、包含原盐和运行密钥的 `.env`（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)），以及部署目录下的持久化挂载目录（`./backend_data`、`./frontend_data`、`./agent_runtime_data`）和实际使用的 Compose 文件。
 
 <a name="publish-and-restore-domain-configuration"></a>
 
@@ -36,7 +36,7 @@
 ### 手工拉取新镜像更新（推荐用于生产环境）
 
 1. **备份现场**：先备份 PostgreSQL 数据库、包含 `ONTOMATO_AUTH_SALT` 的 `.env`（见[认证密钥的保管与备份](configuration.md#back-up-authentication-secrets)）、现用 Compose 文件与持久化挂载目录，并记下当前各应用容器的镜像摘要以便必要时回滚。
-2. **核对配置与编排变更**：对照目标版本变更说明检查 `docker-compose.yml` 和 `.env.example` 是否有新增或调整的配置项。**不要用新版 `.env.example` 覆盖现有 `.env`**；只在原 `.env` 中将 `ONTOMATO_VERSION`（以及如手动固定过的单项 `*_IMAGE` 变量）改成目标版本，并补齐该版本要求的新配置项。
+2. **核对配置与编排变更**：对照目标版本变更说明检查 `docker-compose.yml`（及叠加编排、`initdb.sh`）与 `.env.example`，若版本调整了服务名、网络名或环境变量传递，需同步更新编排文件。**不要用新版 `.env.example` 覆盖现有 `.env`**；只在原 `.env` 中将 `ONTOMATO_VERSION`（以及如手动固定过的单项 `*_IMAGE` 变量）改成目标版本，并补齐该版本要求的新配置项。如果更新的是沿用旧默认名称初始化 PostgreSQL 数据卷的存量部署（`COMPOSE_PROJECT_NAME=data-agent-v4`、`POSTGRES_USER=data_agent`、`POSTGRES_DB=data_agent`、`DATA_ENGINE_DB=datarag`），请在重启前于 `.env` 中显式固定上述原名称，以确保新编排继续挂载原数据卷与原库。
 3. **补齐密钥、拉取镜像并重启**：进入部署目录依次执行：
 
 ```bash

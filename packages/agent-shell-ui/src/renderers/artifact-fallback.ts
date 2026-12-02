@@ -4,6 +4,7 @@ import type { ArtifactRendererProps } from "../types";
 export function artifactFallbackProps(props: ArtifactRendererProps): ArtifactRendererProps {
   return {
     artifact: props.artifact,
+    referenceRunId: props.referenceRunId,
     title: props.title,
     presentation: props.presentation,
     read: props.read,

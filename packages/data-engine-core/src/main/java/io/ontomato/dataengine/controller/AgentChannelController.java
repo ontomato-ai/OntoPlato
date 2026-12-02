@@ -8,12 +8,16 @@ import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.*;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @Owned
 @RequestMapping("/platform/agent-channel")
 public class AgentChannelController {
+  private static final Logger LOG = LoggerFactory.getLogger(AgentChannelController.class);
+  private static final String TARGET_LIST_GRANT = "target-list";
   private final OntologyAgentAccess access;
   private final AgentCaller callers;
   private final AgentDirectory directory;
@@ -111,11 +115,33 @@ public class AgentChannelController {
   public JSONObject restore(@RequestBody Map<String,Object> input,HttpServletRequest request) {
     var body=body(input); return callers.workbench(body.getJSONObject("actor"),domain(request),body.getBooleanValue("readOnly"));
   }
+  private static boolean isTargetListGrant(JSONObject body) {
+    Object value = body.get("delegationGrant");
+    if (value == null) return false;
+    if (TARGET_LIST_GRANT.equals(value)) return true;
+    throw AgentHttpException.invalid("Unknown delegationGrant");
+  }
+  private static Set<String> listedAgentIds(JSONObject body) {
+    Object value = body.get("listedAgentIds");
+    if (value == null) return null;
+    if (!(value instanceof List<?> items)) throw AgentHttpException.invalid("listedAgentIds must be an array");
+    var ids = new LinkedHashSet<String>();
+    for (Object item : items) {
+      if (!(item instanceof String text) || text.isBlank()) throw AgentHttpException.invalid("listedAgentIds entries must be non-empty strings");
+      ids.add(text);
+    }
+    return ids;
+  }
   @PostMapping("/list")
   public JSONObject list(@RequestBody Map<String,Object> input,HttpServletRequest request) {
-    var body=body(input); AgentJson.fields(body,"providerId","actor","language","executionActor");
+    var body=body(input); AgentJson.fields(body,"providerId","actor","language","executionActor","agentId","listedAgentIds");
     if (!"ontology".equals(AgentJson.text(body,"providerId"))) throw AgentHttpException.missing();
-    return directory.list(body.getJSONObject("actor"),domain(request),AgentJson.text(body,"language"),body.getJSONObject("executionActor"));
+    String agentId=body.get("agentId")==null?null:AgentJson.text(body,"agentId");
+    Set<String> listed=listedAgentIds(body);
+    if (agentId==null && listed==null) {
+      return directory.list(body.getJSONObject("actor"),domain(request),AgentJson.text(body,"language"),body.getJSONObject("executionActor"));
+    }
+    return directory.list(body.getJSONObject("actor"),domain(request),AgentJson.text(body,"language"),body.getJSONObject("executionActor"),agentId,listed);
   }
   @PostMapping("/prepare")
   public JSONObject prepare(@RequestBody Map<String,Object> input,HttpServletRequest request) throws Exception {
@@ -134,9 +160,12 @@ public class AgentChannelController {
     var root=body.getJSONObject("root");
     var executionActor=body.getJSONObject("executionActor");
     boolean steer="steer".equals(body.getString("mode"));
+    boolean listedGrant=isTargetListGrant(body);
     var reader=visibilityReader(body,requestedBy,session);
     if(OntologyAgentStore.RETRIEVER.equals(agent)) {
-      var context=callers.retrieval(actor,domain,language,authority,requestedBy,root,executionActor);
+      var context=listedGrant
+          ? callers.retrieval(actor,domain,language,authority,requestedBy,root,executionActor,true)
+          : callers.retrieval(actor,domain,language,authority,requestedBy,root,executionActor);
       if(steer) return retrieval.prepareSteer(session,run,body.getJSONObject("input"),context);
       var prepared=retrieval.prepareRun(session,run,body.getJSONObject("input"),body.getString("inputId"),
           body.getJSONObject("context"),root.getString("runId"),context,authority.getString("executionKind"));
@@ -170,11 +199,12 @@ public class AgentChannelController {
         ? AgentVisibilityPrompt.Reader.USER : null;
   }
   private void validatePrepare(JSONObject body) {
-    AgentJson.fields(body,"mode","language","agent","sessionId","runId","actor","inputId","input","authority","requestedBy","root","context","executionActor","userRecipient");
+    AgentJson.fields(body,"mode","language","agent","sessionId","runId","actor","inputId","input","authority","requestedBy","root","context","executionActor","userRecipient","delegationGrant");
     String mode=AgentJson.text(body,"mode");
     AgentJson.text(body,"language");
     AgentJson.id(body.getString("inputId"));
     if (!List.of("run","steer").contains(mode)) throw AgentHttpException.invalid("Unknown prepare mode");
+    if (isTargetListGrant(body) && body.get("requestedBy") == null) throw AgentHttpException.invalid("delegationGrant requires a delegated run");
     for (String field:List.of("agent","actor","input","authority","root")) if (!(body.get(field) instanceof Map)) throw AgentHttpException.invalid(field+" must be an object");
     var input=body.getJSONObject("input");
     String role=AgentJson.text(input,"role");
@@ -233,10 +263,19 @@ public class AgentChannelController {
   }
   @PostMapping("/read")
   public Object read(@RequestBody Map<String,Object> input,HttpServletRequest request) throws Exception {
-    var execution=execution(body(input),request); var owner=execution.actor().owner();
-    if(OntologyAgentStore.RETRIEVER.equals(execution.agent())) retrieval.requireUse(owner);
+    var payload=body(input);
+    boolean listedGrant=isTargetListGrant(payload);
+    var execution=execution(payload,request); var owner=execution.actor().owner();
+    if(OntologyAgentStore.RETRIEVER.equals(execution.agent())) {
+      if (listedGrant) {
+        LOG.info("Delegated retrieval read admitted via target-list grant: domain={}, initiator={}, session={}, run={}, target={}",
+            owner.domainId(), owner.userId(), execution.session(), execution.run(), OntologyAgentStore.RETRIEVER);
+      } else {
+        retrieval.requireUse(owner);
+      }
+    }
     else if(ActionCreationService.AGENT.equals(execution.agent())) callers.requireQuery(execution.actor());
-    String fileId=body(input).getString("fileId");
+    String fileId=payload.getString("fileId");
     if(fileId!=null) {
       AgentJson.id(fileId);
       if(OntologyAgentStore.RETRIEVER.equals(execution.agent())) {

@@ -16,7 +16,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead.RowOperationAvailability;
-import io.ontomato.dataengine.service.CapabilityGrantQuery.Grant;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery.Grant;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import java.math.BigInteger;
 import java.util.ArrayList;

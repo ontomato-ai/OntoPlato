@@ -13,9 +13,9 @@ import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.controller.ObjectAuthorizationController;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.DataPermissionLookup;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.impl.LangServiceImpl;
@@ -48,9 +48,9 @@ class ObjectAuthorizationControllerTest {
             """;
     private static final ObjectTarget AGENT = new ObjectTarget("domain", Kind.AGENT, "agent");
 
-    private final IdentityService identity = mock(IdentityService.class);
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-    private final AuthorizationStore store = mock(AuthorizationStore.class);
+    private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final User user = mock(User.class);
     private MockMvc http;
 
@@ -58,7 +58,7 @@ class ObjectAuthorizationControllerTest {
     void setUp() {
         var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
-                mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+                mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
         http = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
                 new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies))
@@ -114,7 +114,8 @@ class ObjectAuthorizationControllerTest {
 
     @Test
     void resolvesOnceAndIgnoresClaimedUserId() throws Exception {
-        when(subjects.objectEntitlement("user", new ObjectTarget("domain", Kind.AGENT, ""), Verb.CREATE)).thenReturn(true);
+        objectPolicy();
+        grant(new ObjectTarget("domain", Kind.AGENT, ""), Verb.CREATE, true);
         http.perform(rpc(DECIDE_BATCH, """
                 {"userId":"other","requests":[{"target":%s,"verb":"VIEW","ownerFacts":%s},
                  {"create":"AGENT"},{"target":%s,"verb":"EDIT","ownerFacts":%s}]}
@@ -204,9 +205,10 @@ class ObjectAuthorizationControllerTest {
 
     @Test
     void catalogueRecordsOmitSharingWithoutEditAndRetainThePanelManagementException() {
+        objectPolicy();
         var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
-                mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+                mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
         var subject = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 "domain", "user", AuthorizationService.CredentialLimit.UNRESTRICTED));
@@ -215,15 +217,15 @@ class ObjectAuthorizationControllerTest {
         var otherAuthor = new OwnerFacts("other", DefinitionState.PUBLISHED);
         var viewPanel = new AuthorizationService.ObjectAccess(panel, Verb.VIEW, otherAuthor);
         assertEquals("PRODUCT_FORBIDDEN", authorization.decide(subject, viewPanel).code());
-        when(subjects.objectEntitlement("user", panel, Verb.USE)).thenReturn(true);
+        grant(panel, Verb.USE, true);
         assertTrue(authorization.decide(subject, viewPanel).allowed());
         assertEquals(new AuthorizationPolicies.ProductRecordAccess(false, null),
                 policies.productRecordAccess(subject, panel, otherAuthor, true));
         assertThrows(ResponseStatusException.class, () -> policies.productAccess(subject, panel, otherAuthor));
         verify(store, never()).domainPolicy(anyString());
 
-        when(subjects.objectEntitlement("user", panel, Verb.USE)).thenReturn(false);
-        when(subjects.objectEntitlement("user", panel, Verb.EDIT)).thenReturn(true);
+        grant(panel, Verb.USE, false);
+        grant(panel, Verb.EDIT, true);
         assertTrue(authorization.decide(subject, viewPanel).allowed());
         var derivedGrant = assertThrows(ResponseStatusException.class,
                 () -> policies.changeProductAccess(subject, panel, otherAuthor, "chosen", Verb.VIEW, false));
@@ -235,15 +237,16 @@ class ObjectAuthorizationControllerTest {
                 policies.productRecordAccess(subject, panel, otherAuthor, true));
         verify(store, never()).objectGrantViews(any());
 
-        when(subjects.objectEntitlement("user", projection, Verb.EDIT)).thenReturn(true);
+        grant(projection, Verb.EDIT, true);
         assertThrows(ResponseStatusException.class, () -> policies.productRecordAccess(subject, projection, otherAuthor, true));
     }
 
     @Test
     void productGrantReadsReturnRawAccessAndLocalizedRowsFromTheSamePolicies() throws Exception {
+        objectPolicy();
         var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
         var authorization = new AuthorizationService(subjects, store, operations,
-                mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+                mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
         var policies = new AuthorizationPolicies(store, operations, authorization, null, null, null, null, null);
         var controller = new ObjectAuthorizationController(null, identity, authorization, policies);
         var subject = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
@@ -276,8 +279,8 @@ class ObjectAuthorizationControllerTest {
         }
         verify(store, never()).domainPolicy(anyString());
 
-        when(subjects.objectEntitlement("user", panel, Verb.EDIT)).thenReturn(true);
-        when(subjects.objectEntitlement("user", projection, Verb.EDIT)).thenReturn(true);
+        grant(panel, Verb.EDIT, true);
+        grant(projection, Verb.EDIT, true);
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         var owners = new ObjectGrantView("owners", "Owners", Verb.EDIT);
         var operators = new ObjectGrantView("ops", "", Verb.USE);
@@ -324,7 +327,8 @@ class ObjectAuthorizationControllerTest {
 
     @Test
     void skillEditorAccessUsesAgentCreateForDraftAndEditForAnExistingTarget() throws Exception {
-        when(subjects.objectEntitlement("user", new ObjectTarget("domain", Kind.AGENT, ""), Verb.CREATE)).thenReturn(true);
+        objectPolicy();
+        grant(new ObjectTarget("domain", Kind.AGENT, ""), Verb.CREATE, true);
         http.perform(rpc(SKILL_EDITOR_ACCESS, "{\"agentTarget\":\"draft\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allowed").value(true));
@@ -379,6 +383,18 @@ class ObjectAuthorizationControllerTest {
                 """.formatted(TARGET.replace(":\"domain\"", ":\"foreign\""), AUTHOR)))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(subjects, store);
+    }
+
+    private void objectPolicy() {
+        when(subjects.resolveRoles("domain", "user")).thenReturn(
+                new RoleResolution(Set.of("test-role"), Set.of("test-role"), List.of(), Set.of(), Map.of(), false));
+        when(store.policies("domain", Set.of("test-role")))
+                .thenReturn(List.of(new PolicyRef("test-role", "test-object-policy", PolicyKind.OBJECT)));
+    }
+
+    private void grant(ObjectTarget target, Verb verb, boolean allowed) {
+        when(store.objectGrants(target, verb, Set.of("test-object-policy")))
+                .thenReturn(allowed ? List.of(new ObjectGrant("test-object-policy", target, verb, null)) : List.of());
     }
 
     private void roles(boolean manager) {

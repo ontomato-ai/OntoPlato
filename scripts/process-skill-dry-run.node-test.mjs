@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import http from "node:http";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -193,4 +194,108 @@ test("process operator temp-clean --dry-run never authenticates or deletes", () 
   assert.match(result.stdout, /"path": "\/workflow\/deactivate"/);
   assert.match(result.stdout, /"path": "\/workflow\/delete"/);
   assert.doesNotMatch(result.stderr, /连不上|登录失败/);
+});
+
+test("English workflow CLI packages emit English help and errors without legacy Ontomato branding", () => {
+  for (const scriptPath of [
+    "skills/en/ontoplato-workflow-admin/scripts/client.mjs",
+    "skills/en/ontoplato-workflow-operator/scripts/client.mjs",
+  ]) {
+    const help = spawnSync(process.execPath, [scriptPath], { cwd: root, encoding: "utf8", timeout: 5_000 });
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /OntoPlato Workflow/);
+    assert.doesNotMatch(help.stdout, /[\u4e00-\u9fff]/, `Unexpected Chinese in ${scriptPath} help`);
+    assert.doesNotMatch(help.stdout, /\bOntomato\b/, `Unexpected legacy Ontomato brand in ${scriptPath} help`);
+
+    const err = spawnSync(process.execPath, [scriptPath, "dsl"], { cwd: root, encoding: "utf8", timeout: 5_000 });
+    if (scriptPath.includes("operator")) {
+      assert.notEqual(err.status, 0);
+      assert.match(err.stderr, /Usage:/);
+      assert.doesNotMatch(err.stderr, /[\u4e00-\u9fff]/);
+    }
+  }
+});
+
+function runClientAsync(scriptPath, args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [scriptPath, ...args], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test("process admin verify checks actual generated workflow MetricViews instead of unpersisted activationNotes", async () => {
+  let publishedMetrics = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/user/getCur") {
+        res.end(JSON.stringify({ success: true, data: { id: "u-admin", loginCode: "admin", domainId: "d-1" } }));
+      } else if (req.url === "/workflow/query") {
+        res.end(JSON.stringify({
+          success: true,
+          data: {
+            id: "wf-1",
+            status: "ACTIVE",
+            version: 1,
+            activationNotes: null,
+            runContract: { className: "leave_request", stepField: "node", statusField: "status", statusOpen: ["open"] },
+            steps: [{ stepNo: 1, roleCode: "APPROVER", actionId: "act-1", invocationMode: "manual" }],
+          },
+        }));
+      } else if (req.url === "/workflow/grants") {
+        res.end(JSON.stringify({ success: true, data: [{ roleCode: "APPROVER", inForce: true }] }));
+      } else if (req.url === "/workflow/subjects") {
+        res.end(JSON.stringify({ success: true, data: [{ id: "u-1", roleIds: ["r-1"] }] }));
+      } else if (req.url === "/role/getRoleInfoPage") {
+        res.end(JSON.stringify({ success: true, data: { records: [{ id: "r-1", roleName: "APPROVER" }] } }));
+      } else if (req.url === "/metricView/queryList") {
+        res.end(JSON.stringify({ success: true, data: publishedMetrics }));
+      } else {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ success: false, message: `Unexpected path ${req.url} (${body})` }));
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseEnv = {
+    OA_BASE: `http://127.0.0.1:${port}`,
+    ONTOMATO_TK: "test-token",
+  };
+
+  try {
+    // Missing generated MetricViews must fail verify even though activationNotes on /workflow/query is null
+    publishedMetrics = [];
+    const missing = await runClientAsync(adminClient, ["verify", "wf-1"], baseEnv);
+    assert.equal(missing.status, 0, missing.stderr);
+    const missingJson = JSON.parse(missing.stdout);
+    assert.equal(missingJson.ok, false);
+    assert.equal(missingJson.checks.find((c) => c.check === "workflow pending MetricView generated")?.ok, false);
+    assert.equal(missingJson.checks.find((c) => c.check === "workflow detail MetricView generated")?.ok, false);
+
+    // Both generated pending and detail MetricViews present for active version passes verify
+    publishedMetrics = [
+      { id: "mv-pending", workflowSource: { workflowId: "wf-1", version: 1, purpose: "pending" } },
+      { id: "mv-detail", workflowSource: { workflowId: "wf-1", version: 1, purpose: "detail" } },
+    ];
+    const ready = await runClientAsync(adminClient, ["verify", "wf-1"], baseEnv);
+    assert.equal(ready.status, 0, ready.stderr);
+    const readyJson = JSON.parse(ready.stdout);
+    assert.equal(readyJson.ok, true, ready.stdout);
+    assert.equal(readyJson.checks.find((c) => c.check === "workflow pending MetricView generated")?.value, "mv-pending");
+    assert.equal(readyJson.checks.find((c) => c.check === "workflow detail MetricView generated")?.value, "mv-detail");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

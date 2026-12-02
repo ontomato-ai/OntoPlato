@@ -16,13 +16,13 @@ OntoPlato 预构建的多架构（`amd64`、`arm64`）容器镜像统一发布�
 
 | 服务 | 镜像名 | 说明 |
 | --- | --- | --- |
-| 工作台应用（`data-agent`） | `ghcr.io/ontomato-ai/ontoplato-workbench` | 统一前端与工作台 Node 服务 |
-| 本体服务 / 数据引擎（`datarag`） | `ghcr.io/ontomato-ai/ontoplato-data-engine` | 语义模型、数据查询、身份与权限服务 |
+| 工作台应用（`workbench`） | `ghcr.io/ontomato-ai/ontoplato-workbench` | 统一前端与工作台 Node 服务 |
+| 本体服务 / 数据引擎（`data-engine`） | `ghcr.io/ontomato-ai/ontoplato-data-engine` | 语义模型、数据查询、身份与权限服务 |
 | Agent 运行时（`agent-runtime`） | `ghcr.io/ontomato-ai/ontoplato-agent-runtime` | 模型调用与沙箱工具执行运行时 |
 | 网关（`gateway`） | `ghcr.io/ontomato-ai/ontoplato-gateway` | 整套部署对外的唯一 HTTP 入口 |
 | 流程执行面（`praxis`，可选） | `ghcr.io/ontomato-ai/ontoplato-praxis` | 启用 `COMPOSE_PROFILES=praxis` 时使用 |
 
-`IMAGE_REGISTRY`（默认 `ghcr.io/ontomato-ai`）仅控制以上 5 张 OntoPlato 应用镜像。PostgreSQL（`pgvector/pgvector:pg18`）和可选的 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像；国内网络拉不动时请自行配置 Docker 镜像加速，或通过 `.env` 中的 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 覆盖镜像地址。平台支持通过 HTTP 契约接入外部身份插件（见[统一认证插件契约](../identity-plugins/contract-v1.md)）；官方身份插件目前不随开源版提供。
+`IMAGE_REGISTRY`（默认 `ghcr.io/ontomato-ai`）仅控制以上 5 张 OntoPlato 应用镜像。PostgreSQL（`pgvector/pgvector:pg18`）和可选的 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像；国内网络拉不动时请自行配置 Docker 镜像加速，或通过 `.env` 中的 `POSTGRES_IMAGE`、`WATCHTOWER_IMAGE` 覆盖镜像地址。外部身份插件与外部数据适配器插件均采用部署目录 Java SPI JAR 形态，不以独立容器发布：`ontoplato-data-engine` 镜像标签 `io.ontomato.identity-api-version` 和 `io.ontomato.adapter-api-version` 分别声明当前期望的插件接口版本，官方标准 LDAP 等外部插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，接入与构建方式见[身份插件开发与安装](../identity-plugins/development-and-install.md)与[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
 本地需要从源码自行构建单张或整套镜像时，在 OntoPlato 根目录执行 `Makefile` 中对应的镜像构建目标（例如 `make build ARCH=amd64` 或单服务目标 `workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。
 

@@ -26,10 +26,10 @@ import io.ontomato.dataengine.service.ActionTrialService;
 import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.SandboxPermissionService;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
@@ -58,7 +58,7 @@ class ActionFileUploadEndpointTest {
   private final ActionAuthorization authorization = mock(ActionAuthorization.class);
   private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
   private final SandboxPermissionService sandboxPermissions = mock(SandboxPermissionService.class);
-  private final IdentityService identityService = mock(IdentityService.class);
+  private final SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
   private final AgentExecutionScope agentExecutionScope = mock(AgentExecutionScope.class);
   private final ActionController controller = new ActionController(agentExecutionScope);
 
@@ -102,7 +102,7 @@ class ActionFileUploadEndpointTest {
     when(businessConfigService.get("domain")).thenReturn(config);
     when(agentExecutionScope.target(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(3));
     GenericApplicationContext context = new GenericApplicationContext();
-    context.registerBean(IdentityService.class, () -> identityService);
+    context.registerBean(SaTokenIdentityService.class, () -> identityService);
     context.refresh();
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "actionService", actionService);
@@ -113,7 +113,7 @@ class ActionFileUploadEndpointTest {
     when(authorization.subject(user)).thenReturn(subject("domain", "user-1"));
     ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
     ReflectionTestUtils.setField(controller, "sandboxPermissions", sandboxPermissions);
-    ReflectionTestUtils.setField(controller, "subjectDirectory", mock(SubjectDirectory.class));
+    ReflectionTestUtils.setField(controller, "subjectDirectory", mock(MemberSubjectDirectory.class));
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     ReflectionTestUtils.setField(controller, "actionTrials", actionTrials);
     ReflectionTestUtils.setField(controller, "actionTrialStore", actionTrialStore);
@@ -126,7 +126,7 @@ class ActionFileUploadEndpointTest {
     when(actionService.queryById("a-file")).thenReturn(action);
     when(actionService.find(anyString(), isNull(), eq("domain"))).thenReturn(List.of(action));
     when(authorization.standalone(any(), eq(action), eq(ExecutionTarget.LIVE)))
-        .thenReturn(new io.ontomato.dataengine.service.CapabilityGrantLookup.Admission(true, List.of()));
+        .thenReturn(new io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission(true, List.of()));
 
     JSONObject execDef = ActionController.executionDefinition(action);
     assertEquals(Boolean.FALSE, execDef.getBoolean("agentAvailable"));

@@ -3,6 +3,7 @@ import type { OntomatoProvider } from "./provider.js";
 import type {
   CapabilityDescription,
   Decider,
+  PlatformCredential,
   RunTemplate,
   TemplateStep,
   WorkflowDefinition,
@@ -21,6 +22,7 @@ export class CompileError extends Error {}
 
 export interface CompileOptions {
   schemaRef?: string | null;
+  credential?: PlatformCredential;
 }
 
 /**
@@ -50,7 +52,7 @@ export async function compileWorkflow(
   const capabilities = new Map<string, CapabilityDescription>();
   for (const node of model.nodes) {
     if (node.wait) continue;
-    capabilities.set(node.capability, await provider.describe(node.capability, workflow));
+    capabilities.set(node.capability, await provider.describe(node.capability, workflow, options.credential));
   }
   await verifyCapabilityGates(model, async (ref) => {
     const described = capabilities.get(ref);

@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-OntoPlato 是基于开源本体底座 [Ontomato](https://github.com/ontomato-ai/Ontomato) 构建的开源企业级本体平台发行版，在 Ontomato 核心之上扩展了多域身份与 RBAC/ABAC 权限治理、组织数据范围、统一认证插件体系、企业级数据适配器、流程执行引擎（Praxis）与 OntoPlato 工作台发行套件。
+OntoPlato 是开源本体平台，提供多域身份与 RBAC/ABAC 权限治理、组织数据范围、身份与组织名录插件、数据适配器、流程执行引擎（Praxis）以及 OntoPlato 工作台。
 
 ## 快速开始
 
@@ -57,10 +57,10 @@ docker compose up -d --wait
 OntoPlato 内置开放数据源适配器，并支持通过标准 Java SPI 加载外部数据适配器插件，无需改动公开镜像。如需接入自定义或第三方数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内路径 `/deploy/adapters/`），然后重启数据引擎即可：
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
-目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)。
+目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)；达梦、IBM DB2、Oracle 等官方外部适配器见公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
 
 ## Agent 技能
 
@@ -92,7 +92,7 @@ npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --sk
 OntoPlato 为按职能组织的单一仓库（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
 - `apps/` — 最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
-- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。外部身份插件与外部数据适配器插件均通过标准 Java SPI 以部署目录 JAR 形式接入，分别见[`docs/zh/identity-plugins/development-and-install.md`](docs/zh/identity-plugins/development-and-install.md)与[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)；官方标准 LDAP 等外部插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
 - `applications/` — 内置应用源文件（`data-agent`）
 - `skills/` — 统一内置技能目录（`skills/zh/` 与 `skills/en/`，20 个 `ontoplato-*` 技能对内对外同源；见 [`skills/README.md`](skills/README.md)）
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）

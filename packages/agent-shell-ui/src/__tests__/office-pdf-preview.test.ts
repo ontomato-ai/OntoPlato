@@ -34,7 +34,7 @@ function mountOffice(size: number, read: () => Promise<Blob>, presentation: "pan
   const root = document.createElement("div");
   document.body.append(root);
   const app = createApp({ render: () => h(OfficeArtifactRenderer, {
-    artifact: artifact("outputs/report.docx", size), title: "Report", presentation, format: "docx", read,
+    artifact: artifact("outputs/report.docx", size), referenceRunId: "r1", title: "Report", presentation, format: "docx", read,
   }) });
   app.provide(shellContextKey, { labels: ref({ download: "Download", loading: "Loading" }) } as unknown as ShellContext);
   app.mount(root);
@@ -116,7 +116,7 @@ describe("office fallback behavior", () => {
     }) as RuntimeArtifact;
     const currentArtifact = ref(makeArtifact("first"));
     const app = createApp({ render: () => h(OfficeArtifactRenderer, {
-      artifact: currentArtifact.value, title: "Report", presentation: "panel", format: "docx", read: async () => new Blob(["zip"]),
+      artifact: currentArtifact.value, referenceRunId: "r1", title: "Report", presentation: "panel", format: "docx", read: async () => new Blob(["zip"]),
     }) });
     app.provide(shellContextKey, { labels: ref({ download: "Download", loading: "Loading" }) } as unknown as ShellContext);
     app.mount(root);

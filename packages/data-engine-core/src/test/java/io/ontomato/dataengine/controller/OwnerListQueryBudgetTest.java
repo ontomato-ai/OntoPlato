@@ -3,8 +3,10 @@ package io.ontomato.dataengine.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockingDetails;
@@ -16,25 +18,27 @@ import static org.springframework.test.util.ReflectionTestUtils.setField;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.dao.ActionDao;
-import io.ontomato.dataengine.dao.AssetLookupPolicy;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
@@ -68,23 +72,24 @@ class OwnerListQueryBudgetTest {
   private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
   private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
   private final FunctionDao functions = spy(withJdbc(new FunctionDao()));
-  private final SubjectDirectory directory = mock(SubjectDirectory.class);
+  private final MemberSubjectDirectory directory = mock(MemberSubjectDirectory.class);
   private final LangService messages = mock(LangService.class);
   private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-  private final AuthorizationStore policies = mock(AuthorizationStore.class);
-  private final AuthorizationService authorization = new AuthorizationService(subjects, policies, null, null, null);
+  private final JdbcAuthorizationStore policies = mock(JdbcAuthorizationStore.class);
+  private final AuthorizationService authorization = spy(new AuthorizationService(subjects, policies, null, null, null));
 
   @BeforeEach
   void allowPublishedDefinitions() {
     when(subjects.resolveRoles(DOMAIN, AUTHOR))
         .thenReturn(new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-    when(subjects.objectEntitlement(eq(AUTHOR), any(), any())).thenReturn(true);
     when(policies.policies(DOMAIN, Set.of())).thenReturn(List.of());
   }
 
   @ParameterizedTest
   @ValueSource(ints = {1, 8})
   void actionsBatchFunctionsDisplayNamesAndTrialReads(int size) throws Exception {
+    doReturn(new Decision(true, null, null)).when(authorization).decide(any(), argThat(request ->
+        request instanceof ObjectAccess access && access.target().kind() == Kind.ACTION && access.verb() == Verb.VIEW));
     var controller = new ActionController(mock(AgentExecutionScope.class));
     setField(controller, "actionService", actionService(size));
     setField(controller, "authorization", new ActionAuthorization(authorization, null));
@@ -107,7 +112,7 @@ class OwnerListQueryBudgetTest {
   @ValueSource(ints = {1, 8})
   void metricsBatchFunctionsAndDisplayNames(int size) throws Exception {
     var dao = withJdbc(new MetricViewDao());
-    setField(dao, "assetLookupPolicy", (AssetLookupPolicy) (db, table) -> true);
+
     stubList(" FROM metric_view ", indices(size).mapToObj(i -> {
       var metric = new MetricView();
       metric.setId("metric-" + i);
@@ -142,7 +147,7 @@ class OwnerListQueryBudgetTest {
 
   private ActionServiceImpl actionService(int size) {
     var dao = withJdbc(new ActionDao());
-    setField(dao, "assetLookupPolicy", (AssetLookupPolicy) (db, table) -> true);
+
     stubList(" FROM action ", indices(size).mapToObj(i -> {
       var action = new Action();
       action.setId("action-" + i);

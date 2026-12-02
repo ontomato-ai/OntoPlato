@@ -18,7 +18,7 @@ export ONTOMATO_CONF_DEFAULTS="$APP_ROOT/conf-defaults"
 # ProductFileSync fills it during startup.
 mkdir -p "$CONF_DIR"
 cd "$DEPLOY_DIR"
-echo "[entrypoint] datarag starting"
+echo "[entrypoint] data-engine starting"
 exec "$JAVA_HOME/bin/java" \
   -Djava.awt.headless=true \
   -Dfile.encoding=UTF-8 \

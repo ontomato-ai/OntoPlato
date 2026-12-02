@@ -7,6 +7,7 @@ import ClarificationRenderer from "../components/ClarificationRenderer.vue";
 function mountCard(card: object, proceed = vi.fn().mockResolvedValue(undefined)) {
   return mount(ClarificationRenderer, {
     props: { artifact: { id: "clarification", sessionId: "session", runId: "source", path: "outputs/teachers.clarification.json" } as never,
+      referenceRunId: "run",
       title: "Scope", presentation: "inline", continueConversation: proceed,
       read: async () => new Blob([JSON.stringify({ schema: "ontomato.clarification.v1", title: "Teacher scope", ...card })]) },
     global: { plugins: [ElementPlus, workbenchI18n()] },

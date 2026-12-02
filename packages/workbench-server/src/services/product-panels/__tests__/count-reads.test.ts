@@ -5,9 +5,7 @@ import {
 import { applicationPanelUseSchema, productProjectionSchema } from "@ontomato/contracts/product-panels";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   resolveMember: vi.fn(),
@@ -54,10 +52,6 @@ const entry = {
   use: { id: source.useId, names: { en: "Objects" }, pageKey: "objects", panelId: "objects-panel", path: "/objects" },
 };
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 function projectionFor(typeId: string, read: string, params: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
   return productProjectionSchema.parse({
@@ -87,7 +81,6 @@ function readyCounts(total: number) {
 }
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ readPanelData } = await import("../registered-read-plan"));
 });
 

@@ -61,7 +61,7 @@ node <this-skill>/scripts/client.mjs attribute-create '{
   "className":"leave_request",
   "name":"status",
   "showName":"Status",
-  "type":"string",
+  "type":"varchar",
   "attrDesc":"Pending/Completed/Rejected",
   "enable":true,
   "businessKey":false,
@@ -79,7 +79,7 @@ node <this-skill>/scripts/client.mjs attribute-primary-key '{"className":"leave_
 node <this-skill>/scripts/client.mjs attribute-delete '{"className":"leave_request","name":"legacy_note"}'
 ```
 
-`attribute-update` does not alter `type`. Treat type changes as model migrations rather than disguising them as in-place attribute updates.
+`attribute-update` does not alter `type`. Use supported data-engine attribute types (such as `varchar`, `text`, `int`, `bigint`, `double`, `boolean`, `date`, `timestamp`—never `"string"`). Treat type changes as model migrations rather than disguising them as in-place attribute updates.
 
 Relationships:
 

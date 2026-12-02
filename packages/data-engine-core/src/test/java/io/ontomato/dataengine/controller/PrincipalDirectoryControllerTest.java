@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 class PrincipalDirectoryControllerTest {
     @Test
     void workbenchReadResolvesAllCandidateIdsAndUsesTheOriginalMemberSearch() {
-        var identity = mock(IdentityService.class);
-        var directory = mock(IdentityPrincipalDirectory.class);
+        var identity = mock(SaTokenIdentityService.class);
+        var directory = mock(MemberPrincipalDirectory.class);
         var handler = new PrincipalDirectoryController(identity, directory).principalDirectoryPanelRead(new ObjectMapper()).handler();
         var subject = new SubjectContext(new VerifiedIdentity("domain", "reader", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false), Map.of(), Set.of(), Set.of());
@@ -28,7 +28,7 @@ class PrincipalDirectoryControllerTest {
         var last = ids.getLast();
         when(directory.principalNames("domain", ids)).thenReturn(Map.of(last, "Ada", "different-id", "Hidden"));
         when(directory.searchPrincipals("domain", "Ada", 100))
-                .thenReturn(List.of(new IdentityPrincipalDirectory.PrincipalOption(last, "Ada")));
+                .thenReturn(List.of(new MemberPrincipalDirectory.PrincipalOption(last, "Ada")));
         var expected = new PrincipalDirectoryController.DirectoryResult(
                 List.of(new PrincipalDirectoryController.DirectoryEntry(last, "Ada", "member")));
 

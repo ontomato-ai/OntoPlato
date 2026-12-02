@@ -1,0 +1,2730 @@
+[
+  {
+    "key": "panels.modelSettings.modelCount",
+    "value": "{count} modelli"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.ready",
+    "value": "Pronto"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.incomplete",
+    "value": "Incompleto"
+  },
+  {
+    "key": "panels.modelSettings.connectionStates.draft",
+    "value": "Bozza"
+  },
+  {
+    "key": "panels.modelSettings.providers.openai",
+    "value": "OpenAI / Compatibile OpenAI (Responses)"
+  },
+  {
+    "key": "panels.modelSettings.providers.azure",
+    "value": "Azure OpenAI"
+  },
+  {
+    "key": "panels.modelSettings.providers.bigmodel",
+    "value": "Zhipu AI (BigModel)"
+  },
+  {
+    "key": "panels.modelSettings.providers.volcengine",
+    "value": "Volcengine Ark"
+  },
+  {
+    "key": "panels.modelSettings.providers.deepseek",
+    "value": "DeepSeek"
+  },
+  {
+    "key": "panels.modelSettings.providers.dashscope",
+    "value": "Alibaba DashScope"
+  },
+  {
+    "key": "panels.modelSettings.providers.moonshot",
+    "value": "Moonshot (Kimi)"
+  },
+  {
+    "key": "panels.modelSettings.providers.custom_openai",
+    "value": "Compatibile OpenAI (Chat Completions)"
+  },
+  {
+    "key": "panels.modelSettings.providers.anthropic",
+    "value": "Anthropic"
+  },
+  {
+    "key": "panels.modelSettings.providers.gemini",
+    "value": "Google Gemini"
+  },
+  {
+    "key": "panels.modelSettings.types.chat",
+    "value": "Chat"
+  },
+  {
+    "key": "panels.modelSettings.types.embedding",
+    "value": "Embedding"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultChat",
+    "value": "Chat predefinito"
+  },
+  {
+    "key": "panels.modelSettings.tags.defaultEmbedding",
+    "value": "Embedding"
+  },
+  {
+    "key": "panels.modelSettings.fields.connectionName",
+    "value": "Nome provider"
+  },
+  {
+    "key": "panels.modelSettings.fields.provider",
+    "value": "Tipo di provider"
+  },
+  {
+    "key": "panels.modelSettings.fields.apiBase",
+    "value": "URL base API"
+  },
+  {
+    "key": "panels.modelSettings.capability.vision",
+    "value": "Immagini in input"
+  },
+  {
+    "key": "panels.modelSettings.capability.reasoning",
+    "value": "Ragionamento"
+  },
+  {
+    "key": "panels.modelSettings.capability.toolUse",
+    "value": "Chiamata a strumenti"
+  },
+  {
+    "key": "panels.modelSettings.fields.status",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.modelSettings.fields.models",
+    "value": "Modelli"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelType",
+    "value": "Tipo di modello"
+  },
+  {
+    "key": "panels.modelSettings.fields.modelName",
+    "value": "Nome pubblico del modello"
+  },
+  {
+    "key": "panels.modelSettings.fields.upstreamModel",
+    "value": "ID modello upstream"
+  },
+  {
+    "key": "panels.modelSettings.fields.specs",
+    "value": "Specifiche"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultRole",
+    "value": "Ruolo predefinito"
+  },
+  {
+    "key": "panels.agentDefinition.actionCreationName",
+    "value": "Creazione di Action tramite conversazione"
+  },
+  {
+    "key": "panels.agentDefinition.actionName",
+    "value": "Generazione del codice Action"
+  },
+  {
+    "key": "panels.agentDefinition.retrievalName",
+    "value": "Recupero dati"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningDefault",
+    "value": "Predefinito (non inviato)"
+  },
+  {
+    "key": "panels.modelSettings.usage.reasoningUnavailable",
+    "value": "Questo livello di ragionamento non è disponibile per il modello selezionato. Scegline un altro."
+  },
+  {
+    "key": "panels.modelSettings.usage.followLevelUnavailable",
+    "value": "Seguire il predefinito del dominio segue anche il suo livello di ragionamento. Scegli un modello per impostare un livello."
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.ontologyAgents",
+    "value": "Agenti del servizio di ontologia"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.default",
+    "value": "Predefinito"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.none",
+    "value": "Disattivato"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.minimal",
+    "value": "Minimo"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.low",
+    "value": "Basso"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.medium",
+    "value": "Medio"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.high",
+    "value": "Alto"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.xhigh",
+    "value": "Molto alto"
+  },
+  {
+    "key": "panels.modelSettings.reasoning.max",
+    "value": "Massimo"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModel",
+    "value": "Modello chat predefinito del dominio"
+  },
+  {
+    "key": "panels.modelSettings.fields.defaultModelHelp",
+    "value": "Usato dagli agenti che seguono il valore predefinito del dominio."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModel",
+    "value": "Modello embedding del dominio"
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingModelHelp",
+    "value": "Usato per la ricerca semantica e l'indicizzazione vettoriale."
+  },
+  {
+    "key": "panels.modelSettings.fields.embeddingRebuildHint",
+    "value": "La modifica del modello di embedding o delle sue dimensioni richiede la ricostruzione dei vettori del dominio."
+  },
+  {
+    "key": "panels.modelSettings.specs.dimensions",
+    "value": "{n} dim"
+  },
+  {
+    "key": "panels.modelSettings.usages.where",
+    "value": "Usato da"
+  },
+  {
+    "key": "panels.modelSettings.usages.model",
+    "value": "Modello"
+  },
+  {
+    "key": "panels.modelSettings.usage.noDefaultChat",
+    "value": "Nessun modello chat predefinito"
+  },
+  {
+    "key": "panels.modelSettings.usage.noEmbedding",
+    "value": "Nessun modello embedding"
+  },
+  {
+    "key": "panels.modelSettings.usage.defaultChatUnset",
+    "value": "Nessun modello chat predefinito impostato. Gli agenti che seguono il predefinito del dominio non possono essere eseguiti finché non ne viene selezionato uno."
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailable",
+    "value": "{name} (non disponibile)"
+  },
+  {
+    "key": "panels.modelSettings.usage.unavailableReason",
+    "value": "Questo modello non è più configurato."
+  },
+  {
+    "key": "panels.modelSettings.usage.missingWarning",
+    "value": "Il modello «{name}» non è più configurato. Seleziona un modello disponibile."
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefault",
+    "value": "Segui il predefinito del dominio"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultNamed",
+    "value": "Segui il predefinito del dominio · {name}"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultCurrent",
+    "value": "Segui il predefinito del dominio ({name} · {level})"
+  },
+  {
+    "key": "panels.modelSettings.usage.followDefaultLevel",
+    "value": "Livello predefinito del dominio: {level}"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.defaults",
+    "value": "Predefiniti del dominio"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasks",
+    "value": "Attività di sistema in background"
+  },
+  {
+    "key": "panels.modelSettings.usage.sections.backgroundTasksHint",
+    "value": "Le attività lasciate sul predefinito seguono il modello chat predefinito del dominio."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.label",
+    "value": "Controllo qualità domande"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.quality.help",
+    "value": "Valuta la chiarezza delle domande e suggerisce chiarimenti prima del recupero dati."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.label",
+    "value": "Descrizione programma"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.describe.help",
+    "value": "Riassume in linguaggio naturale i programmi di query e metriche generati."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.label",
+    "value": "Spiegazione codice Action"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.explain.help",
+    "value": "Spiega il codice di funzioni e Action. Se non impostato, le spiegazioni delle query estemporanee usano il livello di ragionamento più basso del modello per velocità, mentre le funzioni salvate usano il livello predefinito; se dopo un cambio modello le colonne aggregate vengono mascherate per errore, alza qui il livello."
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.label",
+    "value": "Cristallizzazione metriche dashboard"
+  },
+  {
+    "key": "panels.modelSettings.usage.tasks.metric.help",
+    "value": "Estrae viste di metriche riutilizzabili dai risultati di analisi della dashboard."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.state",
+    "value": "Stato ricostruzione"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.progress",
+    "value": "Avanzamento"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.detail",
+    "value": "Dettaglio"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.unconfigured",
+    "value": "Nessun modello embedding configurato per l'indicizzazione vettoriale."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.UNCONFIGURED",
+    "value": "Non configurato"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.READY",
+    "value": "Pronto"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PENDING",
+    "value": "Ricostruzione necessaria"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.RUNNING",
+    "value": "Ricostruzione in corso"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSING",
+    "value": "Messa in pausa"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.PAUSED",
+    "value": "In pausa"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.INTERRUPTED",
+    "value": "Interrotto"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.states.FAILED",
+    "value": "Non riuscito"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.READY",
+    "value": "Tutti i vettori del dominio sono aggiornati ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PENDING",
+    "value": "La configurazione embedding è cambiata; ricostruisci i vettori per abilitare la ricerca vettoriale ({done}/{total})."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.RUNNING",
+    "value": "Ricostruzione dei vettori del dominio ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSING",
+    "value": "Messa in pausa della ricostruzione dopo l'elemento corrente ({done}/{total})…"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.PAUSED",
+    "value": "Ricostruzione dei vettori in pausa ({done}/{total}). Riprendi per completare."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.messages.INTERRUPTED",
+    "value": "Ricostruzione dei vettori interrotta ({done}/{total}). Riprendi per continuare."
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.failed",
+    "value": "Ricostruzione dei vettori non riuscita durante {step} ({done}/{total}): {reason}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.CLEAR",
+    "value": "eliminazione dei vettori esistenti"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.READ",
+    "value": "lettura di {type}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.EMBED",
+    "value": "embedding di {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.steps.SAVE",
+    "value": "salvataggio di {type} {id}"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.KNOWLEDGE",
+    "value": "conoscenza"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.EXAMPLE",
+    "value": "esempio"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.SPLIT_EXAMPLE",
+    "value": "esempio di scomposizione"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.ACTION",
+    "value": "azione"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.METRIC_VIEW",
+    "value": "vista metrica"
+  },
+  {
+    "key": "panels.modelSettings.vectorRebuild.types.RESOURCE",
+    "value": "risorsa"
+  },
+  {
+    "key": "panels.objectDetail.graphUnavailable",
+    "value": "Il grafo delle istanze non è disponibile."
+  },
+  {
+    "key": "panels.objectDetail.graphVersionChanged",
+    "value": "L’ontologia è cambiata. Ricarica la panoramica."
+  },
+  {
+    "key": "panels.objectDetail.graphSampleExpired",
+    "value": "Il campione del grafo è scaduto. Ricarica la panoramica."
+  },
+  {
+    "key": "panels.objectDetail.graphReadFailed",
+    "value": "Impossibile leggere i dati del grafo delle istanze. Riprova più tardi."
+  },
+  {
+    "key": "panels.objectDetail.relationMissingJoinFields",
+    "value": "Questa relazione non dichiara campi di collegamento; aggiungili per poterla leggere."
+  },
+  {
+    "key": "panels.objectDetail.relationGraphTypeUnsupported",
+    "value": "Questa relazione è dichiarata come tipo grafo, non attraversabile da questa sorgente a colonne chiave; configura campi di collegamento o una tabella di collegamento."
+  },
+  {
+    "key": "panels.objectDetail.relationCrossSourceUnsupported",
+    "value": "Questa relazione collega tipi di oggetto di sorgenti diverse e non può essere letta tra sorgenti."
+  },
+  {
+    "key": "panels.objectDetail.relationSourceUnsupported",
+    "value": "La sorgente dati corrente non supporta la lettura di questa relazione; verifica la definizione e la sorgente dati."
+  },
+  {
+    "key": "panels.objectDetail.relationForbidden",
+    "value": "Non disponi dell’autorizzazione per leggere questa relazione."
+  },
+  {
+    "key": "panels.objectDetail.relationReadFailed",
+    "value": "Impossibile leggere questa relazione. Riprova più tardi."
+  },
+  {
+    "key": "panels.objectDetail.className",
+    "value": "Nome della classe"
+  },
+  {
+    "key": "panels.objectDetail.classLabel",
+    "value": "Etichetta della classe"
+  },
+  {
+    "key": "panels.objectDetail.primaryKey",
+    "value": "Chiave primaria"
+  },
+  {
+    "key": "panels.objectDetail.instanceCount",
+    "value": "Istanze"
+  },
+  {
+    "key": "panels.objectDetail.sampleCount",
+    "value": "Campionate"
+  },
+  {
+    "key": "panels.ontologyModel.objectTypeUnavailable",
+    "value": "Questo tipo di oggetto non esiste più."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeUnavailable",
+    "value": "Questo attributo non è disponibile."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.alreadyPrimaryKey",
+    "value": "Questo attributo è già una chiave primaria."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.primaryKeyInvalid",
+    "value": "Solo gli attributi di testo (varchar) abilitati possono diventare chiavi primarie."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.cannotDeletePrimaryKey",
+    "value": "Non è possibile eliminare un attributo che è una chiave primaria."
+  },
+  {
+    "key": "panels.ontologyModel.unavailable.attributeInUse",
+    "value": "Questo attributo è usato dalle seguenti relazioni: {relationships}."
+  },
+  {
+    "key": "panels.agentOptions.executionOwn",
+    "value": "Usa le autorizzazioni del lettore"
+  },
+  {
+    "key": "panels.agentOptions.unavailable",
+    "value": "Questa opzione non è più disponibile."
+  },
+  {
+    "key": "panels.agentOptions.disabled",
+    "value": "Questo utente è disattivato."
+  },
+  {
+    "key": "panels.agentOptions.deleted",
+    "value": "Questo utente è stato eliminato."
+  },
+  {
+    "key": "panels.agentOptions.not-member",
+    "value": "Questo utente non appartiene più al dominio."
+  },
+  {
+    "key": "GeneralSettings.title",
+    "value": "Impostazioni generali"
+  },
+  {
+    "key": "GeneralSettings.invalidValue",
+    "value": "Inserisci un valore valido."
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResult",
+    "value": "Max risultati conoscenza"
+  },
+  {
+    "key": "GeneralSettings.knowledgeMaxResultHint",
+    "value": "Quante voci di conoscenza restituisce al massimo una ricerca."
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSeconds",
+    "value": "Timeout del generatore DSL (s)"
+  },
+  {
+    "key": "GeneralSettings.dslCookerTimeoutSecondsHint",
+    "value": "Quanto può durare una generazione DSL prima di essere abbandonata."
+  },
+  {
+    "key": "GeneralSettings.lang",
+    "value": "Lingua backend"
+  },
+  {
+    "key": "GeneralSettings.langHint",
+    "value": "Lingua in cui risponde il motore dati; anche la lingua dell'interfaccia si imposta qui."
+  },
+  {
+    "key": "platformSchedules.form.memberUnavailable",
+    "value": "Il membro selezionato non è più disponibile"
+  },
+  {
+    "key": "scheduledTasks.mail.completedSubject",
+    "value": "Trigger delle attività completato: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.failedSubject",
+    "value": "Trigger delle attività non riuscito: {title}"
+  },
+  {
+    "key": "scheduledTasks.mail.completedStatus",
+    "value": "Trigger delle attività completato"
+  },
+  {
+    "key": "scheduledTasks.mail.failedStatus",
+    "value": "Trigger delle attività non riuscito"
+  },
+  {
+    "key": "scheduledTasks.mail.agent",
+    "value": "Agente"
+  },
+  {
+    "key": "scheduledTasks.mail.prompt",
+    "value": "Attività"
+  },
+  {
+    "key": "scheduledTasks.mail.error",
+    "value": "Errore"
+  },
+  {
+    "key": "scheduledTasks.mail.noAnswer",
+    "value": "L’esecuzione è terminata senza una risposta testuale."
+  },
+  {
+    "key": "scheduledTasks.mail.openHint",
+    "value": "La conversazione completa è nella Piattaforma agenti, in Trigger delle attività."
+  },
+  {
+    "key": "scheduledTasks.mail.footer",
+    "value": "Questa email è stata inviata automaticamente dalla Piattaforma agenti"
+  },
+  {
+    "key": "scheduledTasks.error.credential_invalid",
+    "value": "La credenziale di esecuzione in background non è più valida. Apri Trigger delle attività dopo l’accesso per rinnovarla."
+  },
+  {
+    "key": "scheduledTasks.error.target_unavailable",
+    "value": "La destinazione scelta è disabilitata, assente o non più supportata."
+  },
+  {
+    "key": "scheduledTasks.error.creator_unavailable",
+    "value": "Il creatore non è più un membro attivo di questo dominio."
+  },
+  {
+    "key": "scheduledTasks.error.permission_denied",
+    "value": "Il creatore non è più autorizzato a eseguire questa attività."
+  },
+  {
+    "key": "scheduledTasks.error.definition_changed",
+    "value": "La definizione di esecuzione è cambiata. Controllare e salvare nuovamente l’attività."
+  },
+  {
+    "key": "scheduledTasks.error.application_unavailable",
+    "value": "L’applicazione dell’attività non è più installata."
+  },
+  {
+    "key": "scheduledTasks.error.cancelled",
+    "value": "L’esecuzione è stata annullata."
+  },
+  {
+    "key": "scheduledTasks.error.legacy_failure",
+    "value": "Una precedente esecuzione non è riuscita. Consultare l’errore registrato per i dettagli."
+  },
+  {
+    "key": "scheduledTasks.error.dependency_unavailable",
+    "value": "Un servizio necessario non era disponibile."
+  },
+  {
+    "key": "scheduledTasks.error.start_failed",
+    "value": "Non è stato possibile avviare la conversazione."
+  },
+  {
+    "key": "scheduledTasks.error.run_failed",
+    "value": "L’esecuzione è terminata con un errore."
+  },
+  {
+    "key": "scheduledTasks.error.interrupted",
+    "value": "L’esecuzione è stata interrotta."
+  },
+  {
+    "key": "lang",
+    "value": "意大利语"
+  },
+  {
+    "key": "Abc.notInService",
+    "value": "ABC è temporaneamente non disponibile"
+  },
+  {
+    "key": "Data.query.error",
+    "value": "Interrogazione dell'origine dati non riuscita"
+  },
+  {
+    "key": "Data.dataPermission.noPermission",
+    "value": "Non si dispone dell'autorizzazione ai dati"
+  },
+  {
+    "key": "Data.object.notExist",
+    "value": "Oggetto non trovato"
+  },
+  {
+    "key": "Dashboard.data.error",
+    "value": "Recupero dati non riuscito"
+  },
+  {
+    "key": "Dashboard.param.error",
+    "value": "Parametri personalizzati non validi"
+  },
+  {
+    "key": "Admin.relationship.nameError",
+    "value": "Formato del nome della relazione non valido"
+  },
+  {
+    "key": "Admin.relationship.fromClassNotFound",
+    "value": "Classe di origine non trovata"
+  },
+  {
+    "key": "Admin.relationship.toClassNotFound",
+    "value": "Classe di destinazione non trovata"
+  },
+  {
+    "key": "Admin.relationship.exist",
+    "value": "La relazione esiste già"
+  },
+  {
+    "key": "Admin.class.exist",
+    "value": "La classe esiste già"
+  },
+  {
+    "key": "Admin.class.notFound",
+    "value": "Classe non trovata"
+  },
+  {
+    "key": "Admin.attr.formatError",
+    "value": "Formato attributo non valido"
+  },
+  {
+    "key": "Admin.class.nameRequired",
+    "value": "Il nome della classe di oggetti e il nome visualizzato sono obbligatori"
+  },
+  {
+    "key": "Admin.knowledge.textRequired",
+    "value": "Il contenuto della conoscenza aziendale è obbligatorio"
+  },
+  {
+    "key": "Admin.knowledge.idRequired",
+    "value": "L’ID della conoscenza aziendale è obbligatorio"
+  },
+  {
+    "key": "Admin.knowledge.form.id",
+    "value": "ID della conoscenza"
+  },
+  {
+    "key": "Admin.knowledge.form.title",
+    "value": "Titolo della conoscenza"
+  },
+  {
+    "key": "Admin.knowledge.form.titlePlaceholder",
+    "value": "Inserisci un titolo della conoscenza"
+  },
+  {
+    "key": "Admin.knowledge.form.content",
+    "value": "Contenuto della conoscenza"
+  },
+  {
+    "key": "Admin.knowledge.form.contentPlaceholder",
+    "value": "Inserisci il contenuto della conoscenza"
+  },
+  {
+    "key": "Admin.knowledge.form.tags",
+    "value": "Tag"
+  },
+  {
+    "key": "Admin.knowledge.form.tagsPlaceholder",
+    "value": "Seleziona o inserisci tag"
+  },
+  {
+    "key": "Admin.knowledge.form.status",
+    "value": "Stato"
+  },
+  {
+    "key": "Admin.knowledge.form.pending",
+    "value": "In attesa di revisione"
+  },
+  {
+    "key": "Admin.knowledge.form.approved",
+    "value": "Approvato"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidTarget",
+    "value": "Destinazione non valida per il modulo delle conoscenze aziendali"
+  },
+  {
+    "key": "Admin.knowledge.form.invalidValues",
+    "value": "Valori non validi nel modulo delle conoscenze aziendali"
+  },
+  {
+    "key": "Admin.knowledge.panel.statusAll",
+    "value": "Tutto"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionConversation",
+    "value": "Conversazione"
+  },
+  {
+    "key": "Admin.knowledge.panel.submissionQuote",
+    "value": "Formulazione dell’utente"
+  },
+  {
+    "key": "Admin.knowledge.tag.general",
+    "value": "Generale"
+  },
+  {
+    "key": "Admin.knowledge.tag.business",
+    "value": "Aziendale"
+  },
+  {
+    "key": "Admin.knowledge.tag.tech",
+    "value": "Tecnico"
+  },
+  {
+    "key": "Admin.class.primaryKeyRequired",
+    "value": "Una nuova classe di oggetti richiede il nome del campo chiave primaria"
+  },
+  {
+    "key": "Admin.attr.primaryKeyLocked",
+    "value": "La chiave primaria corrente non può essere eliminata o disattivata; sposta prima la chiave primaria su un altro campo"
+  },
+  {
+    "key": "Admin.attr.primaryKeyInvalid",
+    "value": "La chiave primaria deve essere un campo varchar abilitato"
+  },
+  {
+    "key": "Admin.attr.typeError",
+    "value": "Tipo attributo non valido"
+  },
+  {
+    "key": "Admin.attr.exist",
+    "value": "L'attributo esiste già"
+  },
+  {
+    "key": "Admin.attr.notFound",
+    "value": "Attributo non trovato"
+  },
+  {
+    "key": "Admin.indicator.exist",
+    "value": "L'indicatore esiste già"
+  },
+  {
+    "key": "Admin.relationship.notFound",
+    "value": "Relazione non trovata"
+  },
+  {
+    "key": "Admin.relationship.nameRequired",
+    "value": "Il nome della relazione è obbligatorio"
+  },
+  {
+    "key": "Admin.relationship.fromClassRequired",
+    "value": "La classe di origine è obbligatoria"
+  },
+  {
+    "key": "Admin.relationship.toClassRequired",
+    "value": "La classe di destinazione è obbligatoria"
+  },
+  {
+    "key": "Admin.relationship.descRequired",
+    "value": "La descrizione della relazione è obbligatoria"
+  },
+  {
+    "key": "Admin.relationship.fromFieldRequired",
+    "value": "Questa origine dati richiede un campo di join di origine"
+  },
+  {
+    "key": "Admin.relationship.toFieldRequired",
+    "value": "Questa origine dati richiede un campo di join di destinazione"
+  },
+  {
+    "key": "Admin.relationship.fromFieldInvalid",
+    "value": "Il campo di join di origine deve essere un attributo della classe di origine"
+  },
+  {
+    "key": "Admin.relationship.toFieldInvalid",
+    "value": "Il campo di join di destinazione deve essere un attributo della classe di destinazione"
+  },
+  {
+    "key": "Admin.attr.nameRequired",
+    "value": "Il nome dell'attributo è obbligatorio"
+  },
+  {
+    "key": "Admin.attr.showNameRequired",
+    "value": "Il nome visualizzato dell'attributo è obbligatorio"
+  },
+  {
+    "key": "Admin.attr.typeRequired",
+    "value": "Il tipo di attributo è obbligatorio"
+  },
+  {
+    "key": "Admin.field.booleanRequired",
+    "value": "È richiesto un valore vero o falso"
+  },
+  {
+    "key": "Admin.attr.inUse",
+    "value": "L'attributo è usato come campo di join da queste relazioni"
+  },
+  {
+    "key": "Admin.validation.failed",
+    "value": "Alcuni campi non sono validi"
+  },
+  {
+    "key": "PythonExecutor.execute.timeout",
+    "value": "Timeout esecuzione Python (minuti)"
+  },
+  {
+    "key": "QuestionCard.originCondition",
+    "value": "Condizione originale"
+  },
+  {
+    "key": "QuestionCard.replaceTo",
+    "value": "Sostituito con"
+  },
+  {
+    "key": "QuestionCard.totalNum",
+    "value": "Totale record"
+  },
+  {
+    "key": "QuestionCard.showNum",
+    "value": "Record visualizzati"
+  },
+  {
+    "key": "QuestionCard.canGetByUrl",
+    "value": "Tutti i dati sono accessibili tramite il link di query"
+  },
+  {
+    "key": "AuditLog.datasetDesc.upd",
+    "value": "Descrizione dataset modificata"
+  },
+  {
+    "key": "AuditLog.relationship.add",
+    "value": "Tipo di relazione aggiunto"
+  },
+  {
+    "key": "AuditLog.relationship.del",
+    "value": "Tipo di relazione eliminato"
+  },
+  {
+    "key": "AuditLog.relationship.upd",
+    "value": "Tipo di relazione modificato"
+  },
+  {
+    "key": "AuditLog.class.add",
+    "value": "Classe oggetto aggiunta"
+  },
+  {
+    "key": "AuditLog.class.del",
+    "value": "Classe oggetto eliminata"
+  },
+  {
+    "key": "AuditLog.class.upd",
+    "value": "Classe oggetto modificata"
+  },
+  {
+    "key": "AuditLog.class",
+    "value": "Classe oggetto"
+  },
+  {
+    "key": "AuditLog.attr.add",
+    "value": "Attributo aggiunto"
+  },
+  {
+    "key": "AuditLog.attr.del",
+    "value": "Attributo eliminato"
+  },
+  {
+    "key": "AuditLog.attr.upd",
+    "value": "Attributo modificato"
+  },
+  {
+    "key": "AuditLog.attr",
+    "value": "Attributo"
+  },
+  {
+    "key": "AuditLog.indicator.add",
+    "value": "Indicatore aggiunto"
+  },
+  {
+    "key": "AuditLog.indicator.del",
+    "value": "Indicatore eliminato"
+  },
+  {
+    "key": "AuditLog.indicator.upd",
+    "value": "Indicatore modificato"
+  },
+  {
+    "key": "AuditLog.businessExample.add",
+    "value": "Esempio aziendale aggiunto"
+  },
+  {
+    "key": "AuditLog.businessExample.upd",
+    "value": "Esempio aziendale modificato"
+  },
+  {
+    "key": "AuditLog.businessExample.del",
+    "value": "Esempio aziendale eliminato"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.add",
+    "value": "Conoscenza aziendale aggiunta"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.upd",
+    "value": "Conoscenza aziendale modificata"
+  },
+  {
+    "key": "AuditLog.businessKnowledge.del",
+    "value": "Conoscenza aziendale eliminata"
+  },
+  {
+    "key": "AuditLog.business.analysis",
+    "value": "Gestione analisi"
+  },
+  {
+    "key": "AuditLog.business.example",
+    "value": "Base esempi"
+  },
+  {
+    "key": "AuditLog.business.glossary",
+    "value": "Glossario"
+  },
+  {
+    "key": "AuditLog.business.knowledge",
+    "value": "Base conoscenza"
+  },
+  {
+    "key": "AuditLog.field.business",
+    "value": "Categoria aziendale"
+  },
+  {
+    "key": "AuditLog.field.byAi",
+    "value": "Operazione IA"
+  },
+  {
+    "key": "AuditLog.field.description",
+    "value": "Descrizione"
+  },
+  {
+    "key": "AuditLog.field.operateTime",
+    "value": "Ora dell’operazione"
+  },
+  {
+    "key": "AuditLog.field.operation",
+    "value": "Operazione"
+  },
+  {
+    "key": "AuditLog.field.parameters",
+    "value": "Parametri"
+  },
+  {
+    "key": "AuditLog.field.userId",
+    "value": "ID utente"
+  },
+  {
+    "key": "AuditLog.field.userName",
+    "value": "Operatore"
+  },
+  {
+    "key": "AuditLog.operation.add",
+    "value": "Aggiungi"
+  },
+  {
+    "key": "AuditLog.operation.delete",
+    "value": "Elimina"
+  },
+  {
+    "key": "AuditLog.operation.modify",
+    "value": "Modifica"
+  },
+  {
+    "key": "Action.notGenerated",
+    "value": "Azione non generata"
+  },
+  {
+    "key": "Action.notFound",
+    "value": "Azione inesistente"
+  },
+  {
+    "key": "Action.cannotModifySystem",
+    "value": "L'azione di sistema non può essere modificata"
+  },
+  {
+    "key": "Action.cannotDeleteSystem",
+    "value": "L'azione di sistema non può essere eliminata"
+  },
+  {
+    "key": "Action.domainMismatch",
+    "value": "Dominio dell'azione non corrispondente"
+  },
+  {
+    "key": "Action.unsupportedFunction",
+    "value": "Un’azione richiede una funzione OPERATION_WRITE con un insieme di file valido. Usa una vista delle metriche per le query di sola lettura."
+  },
+  {
+    "key": "Action.preconditionFailed",
+    "value": "Le precondizioni dell’azione non sono soddisfatte"
+  },
+  {
+    "key": "Action.targetOutsideScope",
+    "value": "La destinazione non è leggibile o è fuori dall’ambito autorizzato per il ruolo"
+  },
+  {
+    "key": "Action.notGranted",
+    "value": "Nessun ruolo dell’utente dispone di un’autorizzazione attiva per questa azione"
+  },
+  {
+    "key": "Action.publishedIsFrozen",
+    "value": "Il codice e l’ambito di scrittura di un’azione pubblicata sono bloccati e non possono essere modificati; crea, prova e pubblica una nuova azione."
+  },
+  {
+    "key": "Action.notPublished",
+    "value": "Azione non pubblicata"
+  },
+  {
+    "key": "Action.explanationMissing",
+    "value": "Spiegazione non generata"
+  },
+  {
+    "key": "Action.explanationRequired",
+    "value": "Genera una spiegazione per il codice corrente dell’azione prima di pubblicarla."
+  },
+  {
+    "key": "Action.explanationRunning",
+    "value": "Generazione della spiegazione del codice in background…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Generazione della spiegazione del codice non riuscita"
+  },
+  {
+    "key": "Action.trialRequired",
+    "value": "Esegui con successo una prova in sandbox per questa azione prima di pubblicarla."
+  },
+  {
+    "key": "Action.trialFailed",
+    "value": "L’ultima prova in sandbox non è riuscita. Risolvi il problema e ripeti la prova prima di pubblicare."
+  },
+  {
+    "key": "Action.trialSandboxUnavailable",
+    "value": "La sandbox per la prova di questa azione non è disponibile"
+  },
+  {
+    "key": "panels.action.fields.status",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.action.fields.origin",
+    "value": "Origine"
+  },
+  {
+    "key": "panels.action.fields.createdBy",
+    "value": "Creato da"
+  },
+  {
+    "key": "panels.action.fields.reviewedBy",
+    "value": "Revisionato da"
+  },
+  {
+    "key": "panels.action.fields.function",
+    "value": "Funzione"
+  },
+  {
+    "key": "panels.action.fields.updatedAt",
+    "value": "Aggiornato"
+  },
+  {
+    "key": "panels.action.derived.fields.derivationStatus",
+    "value": "Verifica"
+  },
+  {
+    "key": "panels.action.derived.fields.declaredTarget",
+    "value": "Destinazione dichiarata"
+  },
+  {
+    "key": "panels.action.derived.fields.affects",
+    "value": "Questa azione scriverà solo in"
+  },
+  {
+    "key": "panels.action.derived.fields.group",
+    "value": "Categoria"
+  },
+  {
+    "key": "panels.action.derived.fields.kind",
+    "value": "Tipo"
+  },
+  {
+    "key": "panels.action.derived.fields.target",
+    "value": "Destinazione"
+  },
+  {
+    "key": "panels.action.derived.fields.locate",
+    "value": "Individuazione"
+  },
+  {
+    "key": "panels.action.derived.fields.fields",
+    "value": "Campi"
+  },
+  {
+    "key": "panels.action.derived.fields.guards",
+    "value": "Controlli"
+  },
+  {
+    "key": "panels.action.derived.fields.paramType",
+    "value": "Tipo"
+  },
+  {
+    "key": "panels.action.derived.fields.required",
+    "value": "Obbligatorio"
+  },
+  {
+    "key": "panels.action.derived.fields.objectTypes",
+    "value": "Tipi di oggetto"
+  },
+  {
+    "key": "panels.action.derived.fields.sample",
+    "value": "Esempio"
+  },
+  {
+    "key": "panels.action.derived.fields.constraints",
+    "value": "Vincoli"
+  },
+  {
+    "key": "panels.action.derived.fields.codeLocations",
+    "value": "Usato nel codice"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionKind",
+    "value": "Tipo"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionJoin",
+    "value": "Combinazione"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionExpression",
+    "value": "Condizione"
+  },
+  {
+    "key": "panels.action.derived.fields.conditionDetail",
+    "value": "Dettagli"
+  },
+  {
+    "key": "panels.action.derived.unverified",
+    "value": "Derivato · non verificato"
+  },
+  {
+    "key": "panels.action.derived.noTarget",
+    "value": "Nessuna destinazione: l'azione viene eseguita solo sui parametri"
+  },
+  {
+    "key": "panels.action.derived.noAffects",
+    "value": "Nessuno"
+  },
+  {
+    "key": "panels.action.derived.groups.create",
+    "value": "Creazioni"
+  },
+  {
+    "key": "panels.action.derived.groups.update",
+    "value": "Aggiornamenti"
+  },
+  {
+    "key": "panels.action.derived.groups.delete",
+    "value": "Eliminazioni"
+  },
+  {
+    "key": "panels.action.derived.groups.link",
+    "value": "Relazioni"
+  },
+  {
+    "key": "panels.action.derived.groups.vector",
+    "value": "Campi vettoriali"
+  },
+  {
+    "key": "panels.action.derived.groups.other",
+    "value": "Altri effetti"
+  },
+  {
+    "key": "panels.action.derived.targetObject",
+    "value": "Oggetto"
+  },
+  {
+    "key": "panels.action.derived.targetSource",
+    "value": "Origine"
+  },
+  {
+    "key": "panels.action.derived.targetTarget",
+    "value": "Destinazione"
+  },
+  {
+    "key": "panels.action.derived.targetText",
+    "value": "Testo"
+  },
+  {
+    "key": "panels.action.derived.targetFile",
+    "value": "File"
+  },
+  {
+    "key": "panels.action.derived.and",
+    "value": "E"
+  },
+  {
+    "key": "panels.action.derived.or",
+    "value": "O"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.rule",
+    "value": "Regola"
+  },
+  {
+    "key": "panels.action.derived.conditionKind.custom",
+    "value": "Controllo personalizzato"
+  },
+  {
+    "key": "panels.action.derived.yes",
+    "value": "Sì"
+  },
+  {
+    "key": "panels.action.derived.no",
+    "value": "No"
+  },
+  {
+    "key": "panels.action.explanation.details.class",
+    "value": "Classe"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceClass",
+    "value": "Classe di origine"
+  },
+  {
+    "key": "panels.action.explanation.details.targetClass",
+    "value": "Classe di destinazione"
+  },
+  {
+    "key": "panels.action.explanation.details.relation",
+    "value": "Relazione"
+  },
+  {
+    "key": "panels.action.explanation.details.fields",
+    "value": "Campi"
+  },
+  {
+    "key": "panels.action.explanation.details.checks",
+    "value": "Controlli"
+  },
+  {
+    "key": "panels.action.explanation.details.objectFrom",
+    "value": "Oggetto da"
+  },
+  {
+    "key": "panels.action.explanation.details.sourceFrom",
+    "value": "ID origine da"
+  },
+  {
+    "key": "panels.action.explanation.details.targetFrom",
+    "value": "ID destinazione da"
+  },
+  {
+    "key": "panels.action.explanation.details.textFrom",
+    "value": "Testo da"
+  },
+  {
+    "key": "panels.action.explanation.details.fileFrom",
+    "value": "File da"
+  },
+  {
+    "key": "panels.action.explanation.details.objects",
+    "value": "Oggetti letti"
+  },
+  {
+    "key": "panels.action.explanation.details.outputFields",
+    "value": "Campi di output"
+  },
+  {
+    "key": "panels.action.explanation.details.groupBy",
+    "value": "Raggruppa per"
+  },
+  {
+    "key": "panels.action.explanation.details.sortBy",
+    "value": "Ordina"
+  },
+  {
+    "key": "panels.action.explanation.details.limit",
+    "value": "Limite"
+  },
+  {
+    "key": "panels.action.explanation.summary.operations",
+    "value": "Cosa fa"
+  },
+  {
+    "key": "panels.action.explanation.summary.negativeEffect",
+    "value": "Cosa può andare storto"
+  },
+  {
+    "key": "panels.action.trial.fields.status",
+    "value": "Prova in sandbox"
+  },
+  {
+    "key": "panels.action.trial.fields.testedAt",
+    "value": "Ultima prova"
+  },
+  {
+    "key": "panels.action.trial.fields.detail",
+    "value": "Dettagli"
+  },
+  {
+    "key": "panels.action.trial.readyToPublish",
+    "value": "Pronta per la pubblicazione."
+  },
+  {
+    "key": "panels.action.trial.alreadyPublished",
+    "value": "Azione già pubblicata."
+  },
+  {
+    "key": "Action.sandboxTrial.notRun",
+    "value": "Prova in ambiente isolato: non eseguita per questa definizione"
+  },
+  {
+    "key": "Action.sandboxTrial.passed",
+    "value": "Prova in ambiente isolato: riuscita"
+  },
+  {
+    "key": "Action.sandboxTrial.failed",
+    "value": "Prova in ambiente isolato: non riuscita"
+  },
+  {
+    "key": "Action.sandboxTrial.incomplete",
+    "value": "Prova in ambiente isolato: nessun risultato completo"
+  },
+  {
+    "key": "Action.parseCodeExplainFailed",
+    "value": "Analisi del risultato della spiegazione del codice non riuscita"
+  },
+  {
+    "key": "panels.function.fields.operation",
+    "value": "Operazione"
+  },
+  {
+    "key": "Function.notFound",
+    "value": "Funzione inesistente"
+  },
+  {
+    "key": "Function.cannotBeEmpty",
+    "value": "La funzione non può essere vuota"
+  },
+  {
+    "key": "Function.notWrite",
+    "value": "La funzione non è una funzione di scrittura"
+  },
+  {
+    "key": "Function.notRead",
+    "value": "La funzione non è una funzione di lettura"
+  },
+  {
+    "key": "Function.cannotModifySystem",
+    "value": "La funzione di sistema non può essere modificata"
+  },
+  {
+    "key": "Function.cannotDeleteSystem",
+    "value": "La funzione di sistema non può essere eliminata"
+  },
+  {
+    "key": "Function.cannotDeleteProduct",
+    "value": "Una funzione di prodotto pubblicata è conservata dai suoi record di rilascio e non può essere eliminata"
+  },
+  {
+    "key": "Function.domainMismatch",
+    "value": "Dominio della funzione non corrispondente"
+  },
+  {
+    "key": "Function.referencedByMetricView",
+    "value": "La funzione referenziata da MetricView non può essere modificata o eliminata"
+  },
+  {
+    "key": "Function.referencedByAction",
+    "value": "La funzione referenziata da Action non può essere modificata o eliminata"
+  },
+  {
+    "key": "Function.referencedByWriteTask",
+    "value": "La funzione referenziata da WriteTask non può essere modificata o eliminata"
+  },
+  {
+    "key": "Function.explanationRequired",
+    "value": "I file attuali di questa funzione non sono stati descritti. La funzione non può essere eseguita."
+  },
+  {
+    "key": "Function.publishedNeedsExplanation",
+    "value": "Per salvare funzioni e metriche pubblicate è necessaria una spiegazione verificata del codice."
+  },
+  {
+    "key": "MetricView.notGenerated",
+    "value": "MetricView non generata"
+  },
+  {
+    "key": "panels.metricView.fields.function",
+    "value": "Funzione"
+  },
+  {
+    "key": "panels.metricView.fields.origin",
+    "value": "Origine"
+  },
+  {
+    "key": "panels.metricView.fields.status",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.metricView.fields.createdBy",
+    "value": "Creato da"
+  },
+  {
+    "key": "panels.metricView.fields.reviewedBy",
+    "value": "Revisionato da"
+  },
+  {
+    "key": "panels.metricView.fields.modified",
+    "value": "Aggiornato"
+  },
+  {
+    "key": "MetricView.notFound",
+    "value": "MetricView inesistente"
+  },
+  {
+    "key": "MetricView.cannotModifySystem",
+    "value": "La MetricView di sistema non può essere modificata"
+  },
+  {
+    "key": "MetricView.cannotDeleteSystem",
+    "value": "La MetricView di sistema non può essere eliminata"
+  },
+  {
+    "key": "MetricView.domainMismatch",
+    "value": "Dominio della MetricView non corrispondente"
+  },
+  {
+    "key": "MetricView.notPublished",
+    "value": "MetricView non pubblicata"
+  },
+  {
+    "key": "MetricView.snapshotNotFound",
+    "value": "Lo snapshot del risultato dei dati caldi non esiste o è scaduto"
+  },
+  {
+    "key": "MetricView.snapshotUnreadable",
+    "value": "Lettura dello snapshot del risultato dei dati caldi non riuscita"
+  },
+  {
+    "key": "PanelForm.name",
+    "value": "Nome"
+  },
+  {
+    "key": "PanelForm.description",
+    "value": "Descrizione"
+  },
+  {
+    "key": "PanelForm.status",
+    "value": "Stato"
+  },
+  {
+    "key": "PanelForm.status.pendingReview",
+    "value": "In attesa di revisione"
+  },
+  {
+    "key": "PanelForm.status.published",
+    "value": "Pubblicato"
+  },
+  {
+    "key": "PanelForm.status.unused",
+    "value": "Non utilizzato"
+  },
+  {
+    "key": "PanelForm.matchQuestions",
+    "value": "Domande di corrispondenza"
+  },
+  {
+    "key": "PanelForm.functionName",
+    "value": "Nome funzione"
+  },
+  {
+    "key": "PanelForm.files",
+    "value": "File"
+  },
+  {
+    "key": "PanelForm.columnLabels",
+    "value": "Etichette colonne"
+  },
+  {
+    "key": "PanelForm.logic",
+    "value": "Descrizione logica"
+  },
+  {
+    "key": "PanelForm.metricBindingsHelp",
+    "value": "I collegamenti condividono il calcolo e lo stato di pubblicazione di questo indicatore; una modifica della definizione vale per tutti i collegamenti. Inserisci i valori dei parametri in JSON, ad esempio \"testo\", 12, null o [1, 2]; gli esempi sono solo indicativi."
+  },
+  {
+    "key": "PanelForm.bindings",
+    "value": "Associazioni"
+  },
+  {
+    "key": "PanelForm.bindingId",
+    "value": "ID associazione"
+  },
+  {
+    "key": "PanelForm.operation",
+    "value": "Tipo di operazione"
+  },
+  {
+    "key": "PanelForm.operation.read",
+    "value": "Lettura"
+  },
+  {
+    "key": "PanelForm.operation.write",
+    "value": "Scrittura"
+  },
+  {
+    "key": "PanelForm.parameters",
+    "value": "Parametri"
+  },
+  {
+    "key": "PanelForm.parameter.type",
+    "value": "Tipo"
+  },
+  {
+    "key": "PanelForm.parameter.type.string",
+    "value": "Stringa"
+  },
+  {
+    "key": "PanelForm.parameter.type.number",
+    "value": "Numero"
+  },
+  {
+    "key": "PanelForm.parameter.type.time",
+    "value": "Ora"
+  },
+  {
+    "key": "PanelForm.parameter.type.stringArray",
+    "value": "Array di stringhe"
+  },
+  {
+    "key": "PanelForm.parameter.type.numberArray",
+    "value": "Array di numeri"
+  },
+  {
+    "key": "PanelForm.parameter.type.timeArray",
+    "value": "Array di ore"
+  },
+  {
+    "key": "PanelForm.parameter.type.file",
+    "value": "File"
+  },
+  {
+    "key": "PanelForm.parameter.description",
+    "value": "Descrizione"
+  },
+  {
+    "key": "PanelForm.parameter.sample",
+    "value": "Esempio"
+  },
+  {
+    "key": "PanelForm.parameter.classNames",
+    "value": "Classi"
+  },
+  {
+    "key": "PanelForm.returnClassNames",
+    "value": "Classi restituite"
+  },
+  {
+    "key": "PanelForm.action.target",
+    "value": "Oggetto di destinazione"
+  },
+  {
+    "key": "PanelForm.action.targetHelp",
+    "value": "L'azione modifica un oggetto esistente di questa classe, la cui chiave primaria è indicata da un parametro stringa."
+  },
+  {
+    "key": "PanelForm.action.targetClass",
+    "value": "Classe di destinazione"
+  },
+  {
+    "key": "PanelForm.action.targetKey",
+    "value": "Parametro chiave primaria"
+  },
+  {
+    "key": "PanelForm.code",
+    "value": "Codice Python"
+  },
+  {
+    "key": "PanelForm.readOnly.workflowPending",
+    "value": "Modifica il flusso per cambiare la query in attesa"
+  },
+  {
+    "key": "PanelForm.readOnly.operation",
+    "value": "Il tipo di operazione di una funzione salvata non può cambiare"
+  },
+  {
+    "key": "PanelForm.readOnly.product",
+    "value": "Una funzione prodotto pubblicata non può essere modificata"
+  },
+  {
+    "key": "PanelForm.origin.system",
+    "value": "Sistema"
+  },
+  {
+    "key": "PanelForm.origin.user",
+    "value": "Utente"
+  },
+  {
+    "key": "PanelForm.operation.product",
+    "value": "Prodotto"
+  },
+  {
+    "key": "PanelForm.sourceArtifact",
+    "value": "Artefatto di prodotto"
+  },
+  {
+    "key": "WriteFunctionOperation.classNotExist",
+    "value": "Classe inesistente"
+  },
+  {
+    "key": "WriteFunctionOperation.relationNotExist",
+    "value": "Relazione inesistente"
+  },
+  {
+    "key": "WriteFunctionOperation.vectorAttrNotAllowed",
+    "value": "Gli attributi vettoriali non possono essere scritti tramite questa interfaccia"
+  },
+  {
+    "key": "Vector.rebuildRequired",
+    "value": "La ricerca vettoriale di questo dominio è sospesa finché tutti i vettori non sono ricostruiti per la configurazione di embedding attuale. Avvia o riprendi la ricostruzione nella configurazione del modello."
+  },
+  {
+    "key": "Vector.saveRefusedWhileRebuilding",
+    "value": "La ricostruzione dei vettori di questo dominio è in corso; mettila in pausa prima di modificare la configurazione di embedding."
+  },
+  {
+    "key": "Vector.rebuildNotNeeded",
+    "value": "I vettori di questo dominio non devono essere ricostruiti."
+  },
+  {
+    "key": "Vector.rebuildAlreadyRunning",
+    "value": "La ricostruzione dei vettori di questo dominio è già in corso."
+  },
+  {
+    "key": "Vector.rebuildNotRunning",
+    "value": "Nessuna ricostruzione dei vettori di questo dominio è in corso."
+  },
+  {
+    "key": "AgentRole.notConfigured",
+    "value": "Nessun modello configurato per il ruolo \"{0}\". Selezionane uno nella configurazione del modello."
+  },
+  {
+    "key": "AgentRole.query",
+    "value": "Query"
+  },
+  {
+    "key": "AgentRole.coding",
+    "value": "Codifica e calcolo"
+  },
+  {
+    "key": "AgentRole.general",
+    "value": "Generale"
+  },
+  {
+    "key": "AgentRole.diagnosis",
+    "value": "Agente operativo"
+  },
+  {
+    "key": "AgentRole.knowledgeGovernance",
+    "value": "Agente di governance della conoscenza"
+  },
+  {
+    "key": "OntologyAgent.retrieval.name",
+    "value": "Recupero dati"
+  },
+  {
+    "key": "OntologyAgent.retrieval.description",
+    "value": "Rispondere a una domanda sui dati usando l’ontologia"
+  },
+  {
+    "key": "OntologyAgent.governance.name",
+    "value": "Governance delle conoscenze aziendali"
+  },
+  {
+    "key": "OntologyAgent.governance.description",
+    "value": "Esaminare le conoscenze aziendali e salvare i suggerimenti"
+  },
+  {
+    "key": "OntologyAgent.action.name",
+    "value": "Creazione di un’azione"
+  },
+  {
+    "key": "OntologyAgent.action.description",
+    "value": "Descrivi in una conversazione un’azione di scrittura. L’agente la prepara e la verifica."
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "L’account corrente non dispone dell’autorizzazione per utilizzare {agent}. Contatta un amministratore."
+  },
+  {
+    "key": "KnowledgeGovernance.source.currentMessage",
+    "value": "Messaggio attuale dell’utente"
+  },
+  {
+    "key": "KnowledgeGovernance.source.externalMaterial",
+    "value": "Materiale esterno di governance"
+  },
+  {
+    "key": "Admin.form.className",
+    "value": "Nome API"
+  },
+  {
+    "key": "Admin.form.primaryKeyName",
+    "value": "Nome della chiave primaria"
+  },
+  {
+    "key": "Admin.form.showName",
+    "value": "Nome visualizzato"
+  },
+  {
+    "key": "Admin.form.desc",
+    "value": "Descrizione"
+  },
+  {
+    "key": "Admin.form.options",
+    "value": "Valori selezionabili"
+  },
+  {
+    "key": "Admin.form.optionValue",
+    "value": "Valore"
+  },
+  {
+    "key": "Admin.form.optionLabel",
+    "value": "Nome visualizzato"
+  },
+  {
+    "key": "Admin.form.optionTone",
+    "value": "Tono"
+  },
+  {
+    "key": "Admin.tone.default",
+    "value": "Predefinito"
+  },
+  {
+    "key": "Admin.tone.info",
+    "value": "Informazione"
+  },
+  {
+    "key": "Admin.tone.success",
+    "value": "Successo"
+  },
+  {
+    "key": "Admin.tone.warning",
+    "value": "Avviso"
+  },
+  {
+    "key": "Admin.tone.danger",
+    "value": "Pericolo"
+  },
+  {
+    "key": "Admin.form.ownerType",
+    "value": "Tipo proprietario"
+  },
+  {
+    "key": "Admin.form.name",
+    "value": "Nome API"
+  },
+  {
+    "key": "Admin.form.type",
+    "value": "Tipo di dati"
+  },
+  {
+    "key": "Admin.form.enable",
+    "value": "Abilitato"
+  },
+  {
+    "key": "Admin.form.businessKey",
+    "value": "Chiave di business"
+  },
+  {
+    "key": "Admin.form.primaryKey",
+    "value": "Chiave primaria"
+  },
+  {
+    "key": "Admin.form.relationship",
+    "value": "Nome della relazione"
+  },
+  {
+    "key": "Admin.form.fromclass",
+    "value": "Tipo origine"
+  },
+  {
+    "key": "Admin.form.fromField",
+    "value": "Campo origine"
+  },
+  {
+    "key": "Admin.form.toclass",
+    "value": "Tipo destinazione"
+  },
+  {
+    "key": "Admin.form.toField",
+    "value": "Campo destinazione"
+  },
+  {
+    "key": "Admin.form.apiName",
+    "value": "Nome API"
+  },
+  {
+    "key": "Admin.form.relationDesc",
+    "value": "Descrizione della relazione"
+  },
+  {
+    "key": "Admin.form.selectFromclass",
+    "value": "Seleziona tipo di oggetto sorgente"
+  },
+  {
+    "key": "Admin.form.enterFromField",
+    "value": "Seleziona campo sorgente"
+  },
+  {
+    "key": "Admin.form.selectToclass",
+    "value": "Seleziona tipo di oggetto destinazione"
+  },
+  {
+    "key": "Admin.form.enterToField",
+    "value": "Seleziona campo destinazione"
+  },
+  {
+    "key": "Admin.form.businessDesc",
+    "value": "Descrizione aziendale"
+  },
+  {
+    "key": "Admin.form.exampleClassName",
+    "value": "es. equipment"
+  },
+  {
+    "key": "Admin.form.examplePrimaryKey",
+    "value": "es. code; le origini M3 usano id"
+  },
+  {
+    "key": "Admin.form.exampleShowName",
+    "value": "es. Apparecchiatura"
+  },
+  {
+    "key": "Admin.form.objectDescPlaceholder",
+    "value": "Descrivi cosa rappresenta questo oggetto aziendale"
+  },
+  {
+    "key": "Admin.form.selectOwnerType",
+    "value": "Seleziona tipo di oggetto proprietario"
+  },
+  {
+    "key": "Admin.form.exampleAttrName",
+    "value": "es. serial_number"
+  },
+  {
+    "key": "Admin.form.exampleAttrShowName",
+    "value": "es. Numero di serie"
+  },
+  {
+    "key": "Admin.form.primaryKeyEnableLocked",
+    "value": "L'attributo chiave primaria non può essere disattivato"
+  },
+  {
+    "key": "Admin.form.primaryKeySwitchHint",
+    "value": "Cambia la chiave primaria con l'azione “Imposta come chiave primaria”"
+  },
+  {
+    "key": "ActionSegment.kind.QUERY",
+    "value": "Query"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_OBJECT",
+    "value": "Crea oggetto"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_OBJECT",
+    "value": "Aggiorna oggetto"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_OBJECT",
+    "value": "Elimina oggetto"
+  },
+  {
+    "key": "ActionSegment.kind.CREATE_EDGE",
+    "value": "Crea relazione"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_EDGE",
+    "value": "Elimina relazione"
+  },
+  {
+    "key": "ActionSegment.kind.APPEND_VECTOR",
+    "value": "Aggiungi file vettoriale"
+  },
+  {
+    "key": "ActionSegment.kind.UPDATE_VECTOR",
+    "value": "Aggiorna file vettoriale"
+  },
+  {
+    "key": "ActionSegment.kind.DELETE_VECTOR",
+    "value": "Elimina file vettoriale"
+  },
+  {
+    "key": "ActionSegment.kind.COMPUTE",
+    "value": "Calcolo"
+  },
+  {
+    "key": "ActionSegment.kind.EXTERNAL_CALL",
+    "value": "Chiamata esterna"
+  },
+  {
+    "key": "ActionSegment.kind.BRANCH",
+    "value": "Ramo"
+  },
+  {
+    "key": "ActionSegment.kind.LOOP",
+    "value": "Ciclo"
+  },
+  {
+    "key": "ActionSegment.kind.TRY_CATCH",
+    "value": "Cattura eccezione"
+  },
+  {
+    "key": "ActionSegment.kind.ERROR_HANDLING",
+    "value": "Gestione errori"
+  },
+  {
+    "key": "ActionSegment.kind.CUSTOM",
+    "value": "Altro"
+  },
+  {
+    "key": "Authoring.writeSandboxActionOnly",
+    "value": "Solo la generazione di azioni dispone di una sandbox in scrittura"
+  },
+  {
+    "key": "Authoring.sampleOutsideScope",
+    "value": "La classe di esempio è fuori dall'ambito di creazione: {className}"
+  },
+  {
+    "key": "Authoring.prepareFirst",
+    "value": "Prepara prima i dati di test"
+  },
+  {
+    "key": "Authoring.resetFailed",
+    "value": "Reimpostazione non riuscita: {reason}"
+  },
+  {
+    "key": "Authoring.parameterDefsRequired",
+    "value": "parameterDefs è obbligatorio"
+  },
+  {
+    "key": "Authoring.businessTestRequired",
+    "value": "Il codice sorgente e i parametri esatti devono superare un test di business"
+  },
+  {
+    "key": "Action.functionMissing",
+    "value": "La funzione di questa azione non esiste più, quindi non può essere eseguita"
+  },
+  {
+    "key": "Admin.class.formatError",
+    "value": "Il nome di una classe di oggetto inizia con una lettera o un trattino basso e contiene solo lettere, cifre e trattini bassi"
+  },
+  {
+    "key": "PanelForm.trigger.namePlaceholder",
+    "value": "es. Controllo notturno inventario"
+  },
+  {
+    "key": "PanelForm.trigger.frequency",
+    "value": "Frequenza"
+  },
+  {
+    "key": "PanelForm.trigger.timeZone",
+    "value": "Fuso orario"
+  },
+  {
+    "key": "PanelForm.trigger.effectKind",
+    "value": "Effetto"
+  },
+  {
+    "key": "PanelForm.trigger.action",
+    "value": "Azione di destinazione"
+  },
+  {
+    "key": "PanelForm.trigger.workflow",
+    "value": "Workflow di destinazione"
+  },
+  {
+    "key": "PanelForm.trigger.parameters",
+    "value": "Parametri azione (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.parametersHelp",
+    "value": "Oggetto JSON facoltativo passato all'esecuzione dell'azione"
+  },
+  {
+    "key": "PanelForm.trigger.inputs",
+    "value": "Input workflow (JSON)"
+  },
+  {
+    "key": "PanelForm.trigger.inputsHelp",
+    "value": "Oggetto JSON facoltativo passato come input iniziale all'avvio del workflow"
+  },
+  {
+    "key": "PanelForm.trigger.executor",
+    "value": "Esecutore"
+  },
+  {
+    "key": "PanelForm.trigger.executorPlaceholder",
+    "value": "Lascia vuoto per il creatore o inserisci principal:<id>"
+  },
+  {
+    "key": "PanelForm.trigger.executorHelp",
+    "value": "Identità usata per autorizzare ed eseguire l'effetto attivato"
+  },
+  {
+    "key": "PanelForm.trigger.targetMissing",
+    "value": "La destinazione non esiste più in questo dominio"
+  },
+  {
+    "key": "Trigger.notFound",
+    "value": "Trigger non trovato"
+  },
+  {
+    "key": "Trigger.statusInvalid",
+    "value": "Lo stato del trigger deve essere PENDING_REVIEW, PUBLISHED o UNUSED"
+  },
+  {
+    "key": "Trigger.condition.time",
+    "value": "Pianificazione"
+  },
+  {
+    "key": "Trigger.condition.unsupported",
+    "value": "Sono supportati solo i trigger temporali"
+  },
+  {
+    "key": "Trigger.effect.action",
+    "value": "Azione"
+  },
+  {
+    "key": "Trigger.effect.workflow",
+    "value": "Workflow"
+  },
+  {
+    "key": "platformSchedules.panelFields.allApplications",
+    "value": "Tutte"
+  },
+  {
+    "key": "platformSchedules.targetKind.application",
+    "value": "Applicazione"
+  },
+  {
+    "key": "platformSchedules.targetKind.workflow",
+    "value": "Workflow"
+  },
+  {
+    "key": "platformSchedules.attention.issues",
+    "value": "Richiede attenzione"
+  },
+  {
+    "key": "platformSchedules.attention.results",
+    "value": "Risultati recenti"
+  },
+  {
+    "key": "platformSchedules.attention.running",
+    "value": "In corso"
+  },
+  {
+    "key": "platformSchedules.frequency.aboveMaximum",
+    "value": "Il numero deve essere minore o uguale a {limit}"
+  },
+  {
+    "key": "platformSchedules.frequency.belowMinimum",
+    "value": "Il numero deve essere maggiore o uguale a {limit}"
+  },
+  {
+    "key": "Trigger.effect.unsupported",
+    "value": "Sono supportati solo effetti di tipo azione e workflow"
+  },
+  {
+    "key": "Trigger.cadence.interval",
+    "value": "Ogni {every} {unit}"
+  },
+  {
+    "key": "Trigger.cadence.daily",
+    "value": "Ogni giorno alle {time}"
+  },
+  {
+    "key": "Trigger.cadence.weekly",
+    "value": "Ogni {weekday} alle {time}"
+  },
+  {
+    "key": "Trigger.cadence.monthly",
+    "value": "Ogni mese il giorno {day} alle {time}"
+  },
+  {
+    "key": "Trigger.unit.minute",
+    "value": "min"
+  },
+  {
+    "key": "Trigger.unit.hour",
+    "value": "ore"
+  },
+  {
+    "key": "Trigger.unit.day",
+    "value": "giorni"
+  },
+  {
+    "key": "Trigger.weekday.1",
+    "value": "lun"
+  },
+  {
+    "key": "Trigger.weekday.2",
+    "value": "mar"
+  },
+  {
+    "key": "Trigger.weekday.3",
+    "value": "mer"
+  },
+  {
+    "key": "Trigger.weekday.4",
+    "value": "gio"
+  },
+  {
+    "key": "Trigger.weekday.5",
+    "value": "ven"
+  },
+  {
+    "key": "Trigger.weekday.6",
+    "value": "sab"
+  },
+  {
+    "key": "Trigger.weekday.7",
+    "value": "dom"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.title",
+    "value": "Prova delle azioni e autorizzazioni della sandbox"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.status",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.detail",
+    "value": "Dettagli"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passed",
+    "value": "Verifica riuscita"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failed",
+    "value": "Verifica non riuscita"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupported",
+    "value": "Sola lettura"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unchecked",
+    "value": "Verifica non ancora eseguita"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.passedDetail",
+    "value": "La tabella di verifica è stata creata ed eliminata correttamente."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.failedDetail",
+    "value": "Le azioni si possono provare e pubblicare solo dopo aver ottenuto le autorizzazioni per creare ed eliminare tabelle. {reason}"
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unsupportedDetail",
+    "value": "Questo tipo di origine dati non supporta le azioni di scrittura. Per le origini in sola lettura non si creano oggetti di verifica."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.uncheckedDetail",
+    "value": "Le autorizzazioni della sandbox per questa connessione non sono ancora state verificate."
+  },
+  {
+    "key": "panels.dataAdapters.sandbox.unconfiguredDetail",
+    "value": "Configura un’origine dati aziendale prima di verificare le autorizzazioni."
+  },
+  {
+    "key": "panels.dataAdapters.multiSourceNoSources",
+    "value": "Nessuna sorgente dati ancora configurata."
+  },
+  {
+    "key": "panels.dataAdapters.record.adapterType",
+    "value": "Tipo di adattatore"
+  },
+  {
+    "key": "panels.dataAdapters.record.displayName",
+    "value": "Adattatore"
+  },
+  {
+    "key": "panels.dataAdapters.record.mode",
+    "value": "Modalità"
+  },
+  {
+    "key": "panels.dataAdapters.record.summary",
+    "value": "Riepilogo"
+  },
+  {
+    "key": "panels.dataAdapters.record.unconfigured",
+    "value": "Non configurato"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeSingle",
+    "value": "Sorgente singola"
+  },
+  {
+    "key": "panels.dataAdapters.record.modeMulti",
+    "value": "Multi-sorgente"
+  },
+  {
+    "key": "panels.dataAdapters.record.multiSummary",
+    "value": "{count} sorgente/i: {sources}"
+  },
+  {
+    "key": "panels.dataAdapters.record.singleSummaryWithEndpoint",
+    "value": "{name} · {endpoint}"
+  },
+  {
+    "key": "panels.productCatalog.grantView",
+    "value": "Visualizza"
+  },
+  {
+    "key": "panels.productCatalog.application.grantDomain",
+    "value": "Membri del dominio"
+  },
+  {
+    "key": "panels.productCatalog.application.grantVerb",
+    "value": "Permesso"
+  },
+  {
+    "key": "panels.productCatalog.application.grantUse",
+    "value": "Usa"
+  },
+  {
+    "key": "panels.productCatalog.application.grantEdit",
+    "value": "Gestisci"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantDomain",
+    "value": "Membri del dominio"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantVerb",
+    "value": "Autorizzazione"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantUse",
+    "value": "Usa"
+  },
+  {
+    "key": "panels.productCatalog.projection.grantEdit",
+    "value": "Modifica"
+  },
+  {
+    "key": "panels.workflow.fields.name",
+    "value": "Nome del flusso"
+  },
+  {
+    "key": "panels.workflow.fields.description",
+    "value": "Descrizione"
+  },
+  {
+    "key": "panels.workflow.fields.runContract",
+    "value": "Mappatura dell’oggetto pratica"
+  },
+  {
+    "key": "panels.workflow.fields.className",
+    "value": "Classe dell’oggetto pratica"
+  },
+  {
+    "key": "panels.workflow.fields.idField",
+    "value": "Campo chiave primaria"
+  },
+  {
+    "key": "panels.workflow.fields.stepField",
+    "value": "Campo del passaggio corrente"
+  },
+  {
+    "key": "panels.workflow.fields.statusField",
+    "value": "Campo di stato"
+  },
+  {
+    "key": "panels.workflow.fields.orgField",
+    "value": "Campo del codice organizzazione"
+  },
+  {
+    "key": "panels.workflow.fields.initiatorField",
+    "value": "Campo del richiedente"
+  },
+  {
+    "key": "panels.workflow.fields.assigneeField",
+    "value": "Campo dell’assegnatario corrente"
+  },
+  {
+    "key": "panels.workflow.fields.workflowRefField",
+    "value": "Campo ID flusso (classe pratica condivisa)"
+  },
+  {
+    "key": "panels.workflow.fields.statusOpen",
+    "value": "Valori di stato aperto"
+  },
+  {
+    "key": "panels.workflow.fields.steps",
+    "value": "Passaggi"
+  },
+  {
+    "key": "panels.workflow.fields.stepName",
+    "value": "Nome del passaggio"
+  },
+  {
+    "key": "panels.workflow.fields.roleCode",
+    "value": "Codice ruolo"
+  },
+  {
+    "key": "panels.workflow.fields.actionName",
+    "value": "Azione"
+  },
+  {
+    "key": "panels.workflow.fields.scope",
+    "value": "Ambito dell’autorizzazione"
+  },
+  {
+    "key": "panels.workflow.fields.invocationChoice",
+    "value": "Modalità di esecuzione"
+  },
+  {
+    "key": "panels.workflow.fields.caseScoped",
+    "value": "Autorizzazione per pratica"
+  },
+  {
+    "key": "panels.workflow.fields.actorPolicy",
+    "value": "Criterio di selezione dell’incaricato"
+  },
+  {
+    "key": "panels.workflow.fields.policyMode",
+    "value": "Modalità del criterio"
+  },
+  {
+    "key": "panels.workflow.fields.metricViewId",
+    "value": "ID MetricView"
+  },
+  {
+    "key": "panels.workflow.fields.metricRevision",
+    "value": "Versione MetricView"
+  },
+  {
+    "key": "panels.workflow.fields.principalField",
+    "value": "Campo identità"
+  },
+  {
+    "key": "panels.workflow.fields.executionPrincipalId",
+    "value": "Identità di esecuzione del criterio"
+  },
+  {
+    "key": "panels.workflow.fields.parameters",
+    "value": "Parametri della metrica (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.parameterBindings",
+    "value": "Associazioni dinamiche dei parametri (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.valueMap",
+    "value": "Mappatura dei valori (JSON)"
+  },
+  {
+    "key": "panels.workflow.fields.agentId",
+    "value": "ID agente"
+  },
+  {
+    "key": "panels.workflow.fields.instruction",
+    "value": "Istruzioni di assegnazione"
+  },
+  {
+    "key": "panels.workflow.fields.capabilities",
+    "value": "Funzionalità"
+  },
+  {
+    "key": "panels.workflow.scope.all",
+    "value": "Tutti gli oggetti leggibili"
+  },
+  {
+    "key": "panels.workflow.scope.self_organization",
+    "value": "La mia organizzazione"
+  },
+  {
+    "key": "panels.workflow.scope.self_subtree",
+    "value": "La mia organizzazione e le sue unità subordinate"
+  },
+  {
+    "key": "panels.workflow.scope.self_descendants",
+    "value": "Unità subordinate alla mia organizzazione"
+  },
+  {
+    "key": "panels.workflow.scope.initiated_by_self",
+    "value": "Avviato da me"
+  },
+  {
+    "key": "panels.workflow.scope.assigned_to_self",
+    "value": "Assegnato a me"
+  },
+  {
+    "key": "panels.workflow.invocation.manual",
+    "value": "Manuale"
+  },
+  {
+    "key": "panels.workflow.invocation.automatic",
+    "value": "Automatico"
+  },
+  {
+    "key": "panels.workflow.invocation.fixed",
+    "value": "Logica fissa"
+  },
+  {
+    "key": "panels.workflow.policy.none",
+    "value": "Nessuno (gruppo del ruolo)"
+  },
+  {
+    "key": "panels.workflow.policy.rule",
+    "value": "Regola (deterministica)"
+  },
+  {
+    "key": "panels.workflow.policy.agent",
+    "value": "Agente (decisione)"
+  },
+  {
+    "key": "panels.workflow.namePlaceholder",
+    "value": "Ad esempio, approvazione acquisti"
+  },
+  {
+    "key": "panels.workflow.systemPrincipal",
+    "value": "Chiamante corrente (solo regola)"
+  },
+  {
+    "key": "panels.workflow.executionPrincipalHelp",
+    "value": "Il criterio usa i permessi di questo membro. Obbligatorio per l’assegnazione tramite agente; lascia vuoto su una regola per usare il chiamante corrente."
+  },
+  {
+    "key": "panels.workflow.automaticReserved",
+    "value": "L’esecuzione automatica è riservata a un uso futuro."
+  },
+  {
+    "key": "panels.workflow.fields.status",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.workflow.fields.statusBadges",
+    "value": "Stato"
+  },
+  {
+    "key": "panels.workflow.fields.version",
+    "value": "Versione"
+  },
+  {
+    "key": "panels.workflow.fields.activeGrantVersion",
+    "value": "Versione autorizzazione attiva"
+  },
+  {
+    "key": "panels.workflow.fields.statusCode",
+    "value": "Codice di stato"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraft",
+    "value": "Bozza presente"
+  },
+  {
+    "key": "panels.workflow.fields.hasDraftLabel",
+    "value": "Bozza"
+  },
+  {
+    "key": "panels.workflow.fields.stepsSummary",
+    "value": "Passaggi"
+  },
+  {
+    "key": "panels.workflow.fields.grantsSummary",
+    "value": "Autorizzazioni"
+  },
+  {
+    "key": "panels.workflow.fields.createdBy",
+    "value": "Creato da"
+  },
+  {
+    "key": "panels.workflow.fields.reviewedBy",
+    "value": "Ultima attivazione di"
+  },
+  {
+    "key": "panels.workflow.fields.canActivate",
+    "value": "Attivabile"
+  },
+  {
+    "key": "panels.workflow.fields.canDeactivate",
+    "value": "Disattivabile"
+  },
+  {
+    "key": "panels.workflow.status.ACTIVE",
+    "value": "Attivo"
+  },
+  {
+    "key": "panels.workflow.status.INACTIVE",
+    "value": "Inattivo"
+  },
+  {
+    "key": "panels.workflow.status.DRAFT",
+    "value": "Bozza"
+  },
+  {
+    "key": "panels.workflow.noSteps",
+    "value": "Nessun passaggio definito"
+  },
+  {
+    "key": "panels.workflow.noGrants",
+    "value": "Nessuna autorizzazione"
+  },
+  {
+    "key": "panels.workflow.grantsSummary",
+    "value": "{capabilities} funzionalità concesse a {roles} ruoli"
+  },
+  {
+    "key": "panels.workflow.caseScopedSummary",
+    "value": "{steps} passaggi usano autorizzazioni per pratica"
+  },
+  {
+    "key": "panels.workflow.grantsUnavailable",
+    "value": "Impossibile leggere le autorizzazioni"
+  },
+  {
+    "key": "panels.workflow.unspecified",
+    "value": "Non specificato"
+  },
+  {
+    "key": "panels.workflow.unavailable.alreadyActive",
+    "value": "Il flusso è già attivo e non ha bozze."
+  },
+  {
+    "key": "panels.workflow.unavailable.notActive",
+    "value": "È possibile disattivare solo un flusso attivo."
+  },
+  {
+    "key": "panels.workflow.unavailable.activeCannotDelete",
+    "value": "Disattiva il flusso prima di eliminarlo."
+  },
+  {
+    "key": "platformSchedules.runFields.status",
+    "value": "Stato"
+  },
+  {
+    "key": "platformSchedules.runFields.trigger",
+    "value": "Trigger"
+  },
+  {
+    "key": "platformSchedules.runFields.startedAt",
+    "value": "Avviata"
+  },
+  {
+    "key": "platformSchedules.runFields.scheduledAt",
+    "value": "Pianificata per"
+  },
+  {
+    "key": "platformSchedules.runFields.duration",
+    "value": "Durata"
+  },
+  {
+    "key": "platformSchedules.runFields.error",
+    "value": "Errore"
+  },
+  {
+    "key": "platformSchedules.runFields.resultSummary",
+    "value": "Riepilogo"
+  },
+  {
+    "key": "platformSchedules.runFields.snapshotSummary",
+    "value": "Impostazioni all’esecuzione"
+  },
+  {
+    "key": "platformSchedules.runFields.result",
+    "value": "Risultato"
+  },
+  {
+    "key": "platformSchedules.runFields.executionDetails",
+    "value": "Dettagli esecuzione"
+  },
+  {
+    "key": "platformSchedules.runFields.resultPath",
+    "value": "Link al risultato"
+  },
+  {
+    "key": "platformSchedules.runFields.timeZone",
+    "value": "Fuso orario"
+  },
+  {
+    "key": "platformSchedules.runFields.executorId",
+    "value": "Esecutore"
+  },
+  {
+    "key": "platformSchedules.runFields.unknownExecutor",
+    "value": "Esecutore sconosciuto"
+  },
+  {
+    "key": "platformSchedules.runFields.version",
+    "value": "Versione"
+  },
+  {
+    "key": "platformSchedules.runFields.workflowRunId",
+    "value": "ID esecuzione workflow"
+  },
+  {
+    "key": "platformSchedules.trigger.manual",
+    "value": "Manuale"
+  },
+  {
+    "key": "platformSchedules.trigger.schedule",
+    "value": "Pianificato"
+  },
+  {
+    "key": "platformSchedules.trigger.unknown",
+    "value": "Trigger sconosciuto"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "Attendi il completamento della spiegazione del codice prima di eseguire una prova in sandbox."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "La spiegazione del codice non è pronta per i file correnti. Riesegui la spiegazione prima della prova."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "La spiegazione del codice non ha elencato questa scrittura: {0}. Riesegui la spiegazione e riprova; se una classe dinamica continua a mancare, rendila esplicita nel codice."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "Questa azione scriverà solo in: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "Questa azione scriverà solo in: Nessuno (nessuna scrittura di oggetti)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "L’ultima spiegazione elenca ({0}), diverso dall’ambito bloccato alla pubblicazione ({1}). L’esecuzione in produzione continua a applicare l’ambito bloccato; crea, prova e pubblica una nuova azione per adottare il nuovo ambito."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "Questa azione scriverà solo in"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "Nessuno (nessuna scrittura di oggetti)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "In attesa della spiegazione"
+  }
+]

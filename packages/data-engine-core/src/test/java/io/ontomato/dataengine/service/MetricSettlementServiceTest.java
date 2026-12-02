@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -23,7 +25,6 @@ import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -47,7 +48,7 @@ class MetricSettlementServiceTest {
     metrics = mock(MetricViewService.class);
     ontology = mock(OntologyQueryService.class);
     generation = mock(OntologyGenerationService.class);
-    subjects = new SubjectValueResolver(mock(SubjectAttributeLookup.class));
+    subjects = new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class));
     definitions = mock(CapabilityDefinitions.class);
     service = new MetricSettlementService(metrics, ontology, generation, subjects);
     ReflectionTestUtils.setField(service, "definitions", definitions);

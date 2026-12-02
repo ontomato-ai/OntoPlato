@@ -39,7 +39,7 @@ ARG TARGETPLATFORM
 RUN npm install -g pnpm@9.15.9
 ENV npm_config_store_dir=/pnpm/store
 COPY sources/ /build/workspace/
-WORKDIR /build/workspace/ontoplato
+WORKDIR /build/workspace
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile
 COPY workspace/ /build/workspace/
 COPY inputs.json /inputs.json
@@ -112,15 +112,12 @@ RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
 # LiteLLM reads its own bundled model metadata instead of fetching it: startup never needs the network.
 ENV NODE_ENV=production AGENT_RUNTIME_HOST=0.0.0.0 AGENT_RUNTIME_ROOT=/data LITELLM_LOCAL_MODEL_COST_MAP=true
 COPY --from=dependencies /opt/runtime/node_modules /opt/runtime/node_modules
-COPY --from=payload /stage/ /app/
-COPY --from=payload /pi/ /usr/local/lib/ontomato-pi/
+COPY LICENSE NOTICE /licenses/
 COPY --from=codex-builder /codex/ /usr/local/lib/ontomato-codex/
-COPY --from=payload /codex-launcher/ /usr/local/lib/ontomato-codex/
 COPY codex/LICENSE /app/licenses/codex-Apache-2.0.txt
 COPY codex/NOTICE /app/licenses/codex-NOTICE.txt
 COPY codex/sources.lock /app/licenses/codex-sources.lock
 LABEL io.ontomato.agent-runtime.codex="0.171.0"
-COPY --from=payload /stage/packages/agent-runtime/src/adapters/pi/UPSTREAM-LICENSE /app/licenses/pi-MIT.txt
 COPY --from=python-runtime /runtime-notices.txt /app/licenses/THIRD_PARTY_NOTICES.txt
 COPY requirements-py310.txt /app/licenses/python-requirements.txt
 COPY --from=sandbox-builder /output/nsjail /usr/local/sbin/nsjail
@@ -133,6 +130,10 @@ RUN sha256sum /usr/local/sbin/nsjail /usr/bin/socat /usr/sbin/ip > /app/licenses
  && dpkg-query -W socat iproute2 > /app/licenses/sandbox-debian-packages.txt \
  && cp /usr/share/doc/socat/copyright /app/licenses/socat.txt \
  && cp /usr/share/doc/iproute2/copyright /app/licenses/iproute2.txt
+COPY --from=payload /stage/ /app/
+COPY --from=payload /pi/ /usr/local/lib/ontomato-pi/
+COPY --from=payload /codex-launcher/ /usr/local/lib/ontomato-codex/
+COPY --from=payload /stage/packages/agent-runtime/src/adapters/pi/UPSTREAM-LICENSE /app/licenses/pi-MIT.txt
 COPY tools/workbench/runtime-layout.mjs /tmp/runtime-layout.mjs
 RUN node -e 'import("/tmp/runtime-layout.mjs").then(m => m.checkNoBrokenSymlinks("/app"))' && rm /tmp/runtime-layout.mjs && mkdir /data
 LABEL org.opencontainers.image.source="https://github.com/ontomato-ai/OntoPlato" \

@@ -304,6 +304,8 @@ async function resolveConnection(channel, {
 // packages/skill-scripts/src/entries/workflow-admin.mjs
 var SKILL_DIR = path2.resolve(path2.dirname(fileURLToPath(import.meta.url)), "..");
 var DEFAULT_LANGUAGE = inferDefaultLanguage({ skillDir: SKILL_DIR });
+var IS_ZH = DEFAULT_LANGUAGE.toLowerCase().startsWith("zh");
+var msg = (zh, en) => IS_ZH ? zh : en;
 var RAW_ARGV = process.argv.slice(2);
 var VALUE_FLAGS = /* @__PURE__ */ new Set(["--token", "--api-key", "--user", "--password", "--domain"]);
 function flagValue(name) {
@@ -369,7 +371,7 @@ function die(message, extra) {
   process.exit(1);
 }
 function readJsonArg(arg) {
-  if (!arg) die("\u9700\u8981\u4E00\u4E2A JSON\uFF08\u6587\u4EF6\u8DEF\u5F84\u3001@\u6587\u4EF6\u8DEF\u5F84\uFF0C\u6216\u76F4\u63A5\u7ED9 {\u2026}\uFF09");
+  if (!arg) die(msg("\u9700\u8981\u4E00\u4E2A JSON\uFF08\u6587\u4EF6\u8DEF\u5F84\u3001@\u6587\u4EF6\u8DEF\u5F84\uFF0C\u6216\u76F4\u63A5\u7ED9 {\u2026}\uFF09", "JSON argument required (file path, @file path, or inline {...})"));
   const trimmed = arg.trim();
   let text;
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -379,17 +381,17 @@ function readJsonArg(arg) {
     if (rest.startsWith("{") || rest.startsWith("[")) {
       text = rest;
     } else {
-      if (!rest || !fs2.existsSync(rest)) die(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${arg}`);
+      if (!rest || !fs2.existsSync(rest)) die(msg(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${arg}`, `Not valid JSON or an existing file: ${arg}`));
       text = fs2.readFileSync(rest, "utf8");
     }
   } else {
-    if (!fs2.existsSync(trimmed)) die(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${trimmed}`);
+    if (!fs2.existsSync(trimmed)) die(msg(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${trimmed}`, `Not valid JSON or an existing file: ${trimmed}`));
     text = fs2.readFileSync(trimmed, "utf8");
   }
   try {
     return JSON.parse(text);
   } catch (e) {
-    die(`\u4E0D\u662F\u5408\u6CD5 JSON: ${arg}`, e.message);
+    die(msg(`\u4E0D\u662F\u5408\u6CD5 JSON: ${arg}`, `Invalid JSON: ${arg}`), e.message);
   }
 }
 var cachedHeaders = null;
@@ -471,15 +473,23 @@ async function post(backendPath, body) {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(body === void 0 ? {} : body)
-  }).catch((e) => die(`\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`));
+  }).catch((e) => die(msg(
+    `\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`,
+    `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(json.code ? `${backendPath} \u5931\u8D25 (${json.code})` : `${backendPath} \u5931\u8D25`, json.message || json);
+  if (json.success === false) {
+    die(
+      json.code ? msg(`${backendPath} \u5931\u8D25 (${json.code})`, `${backendPath} failed (${json.code})`) : msg(`${backendPath} \u5931\u8D25`, `${backendPath} failed`),
+      json.message || json
+    );
+  }
   return json.data !== void 0 ? json.data : json;
 }
 async function triggerRequest(method, suffix, body, headers = {}) {
@@ -506,9 +516,14 @@ async function get(backendPath) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(json.code ? `${backendPath} \u5931\u8D25 (${json.code})` : `${backendPath} \u5931\u8D25`, json.message || json);
+  if (json.success === false) {
+    die(
+      json.code ? msg(`${backendPath} \u5931\u8D25 (${json.code})`, `${backendPath} failed (${json.code})`) : msg(`${backendPath} \u5931\u8D25`, `${backendPath} failed`),
+      json.message || json
+    );
+  }
   return json.data !== void 0 ? json.data : json;
 }
 async function workbenchRequest(method, backendPath, body) {
@@ -524,16 +539,16 @@ async function workbenchRequest(method, backendPath, body) {
       ...authHeaders()
     },
     body: body === void 0 ? void 0 : JSON.stringify(body)
-  }).catch((error) => die(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`));
+  }).catch((error) => die(msg(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, text.slice(0, 500));
+    die(msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
   if (!response.ok || json.success === false) {
-    die(`${backendPath} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, json.message || json.error || json);
+    die(msg(`${backendPath} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, `${backendPath} failed (HTTP ${response.status})`), json.message || json.error || json);
   }
   return json.data !== void 0 ? json.data : json;
 }
@@ -547,7 +562,7 @@ async function workbenchUpload(file, overwrite) {
     }, null, 2));
     return { dryRun: true };
   }
-  if (!fs2.existsSync(file)) die(`\u6280\u80FD\u5305\u4E0D\u5B58\u5728: ${file}`);
+  if (!fs2.existsSync(file)) die(msg(`\u6280\u80FD\u5305\u4E0D\u5B58\u5728: ${file}`, `Skill package not found: ${file}`));
   await login();
   const form = new FormData();
   form.append("file", new Blob([fs2.readFileSync(file)], { type: "application/zip" }), file.split("/").at(-1));
@@ -555,15 +570,15 @@ async function workbenchUpload(file, overwrite) {
     method: "POST",
     headers: authHeaders(),
     body: form
-  }).catch((error) => die(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`));
+  }).catch((error) => die(msg(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`/skills/import \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, text.slice(0, 500));
+    die(msg(`/skills/import \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, `/skills/import returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
-  if (!response.ok || json.success === false) die("/skills/import \u5931\u8D25", json.message || json.error || json);
+  if (!response.ok || json.success === false) die(msg("/skills/import \u5931\u8D25", "/skills/import failed"), json.message || json.error || json);
   return json;
 }
 async function workbenchDownload(backendPath, output) {
@@ -577,8 +592,8 @@ async function workbenchDownload(backendPath, output) {
     return { dryRun: true };
   }
   await login();
-  const response = await fetch(`${WORKBENCH}${backendPath}`, { headers: authHeaders() }).catch((error) => die(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`));
-  if (!response.ok) die(`${backendPath} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, await response.text());
+  const response = await fetch(`${WORKBENCH}${backendPath}`, { headers: authHeaders() }).catch((error) => die(msg(`\u8FDE\u4E0D\u4E0A Workbench ${WORKBENCH}\uFF08${error.message}\uFF09`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
+  if (!response.ok) die(msg(`${backendPath} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, `${backendPath} failed (HTTP ${response.status})`), await response.text());
   fs2.writeFileSync(output, Buffer.from(await response.arrayBuffer()));
   return { output, bytes: fs2.statSync(output).size };
 }
@@ -592,15 +607,15 @@ async function praxisGet(path3, domainId = DOMAIN) {
   if (domainId && !target.searchParams.has("domainId")) target.searchParams.set("domainId", domainId);
   const response = await fetch(target, {
     headers: authHeaders()
-  }).catch((error) => die(`\u8FDE\u4E0D\u4E0A Praxis \u4EA7\u54C1\u63A5\u53E3 ${PRAXIS}: ${error.message}`));
+  }).catch((error) => die(msg(`\u8FDE\u4E0D\u4E0A Praxis \u4EA7\u54C1\u63A5\u53E3 ${PRAXIS}: ${error.message}`, `Cannot reach Praxis API ${PRAXIS}: ${error.message}`)));
   const text = await response.text();
   let body;
   try {
     body = JSON.parse(text);
   } catch {
-    die(`Praxis ${path3} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, text.slice(0, 500));
+    die(msg(`Praxis ${path3} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, `Praxis ${path3} returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
-  if (!response.ok) die(`Praxis ${path3} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, body.error || body);
+  if (!response.ok) die(msg(`Praxis ${path3} \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`, `Praxis ${path3} failed (HTTP ${response.status})`), body.error || body);
   return body;
 }
 var page = { pageNum: 1, pageSize: 200, cdt: "" };
@@ -651,7 +666,7 @@ function queryString(params) {
   return text ? `?${text}` : "";
 }
 function requireObject(value, usage) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) die(`${usage} \u9700\u8981\u4E00\u4E2A JSON \u5BF9\u8C61`);
+  if (!value || typeof value !== "object" || Array.isArray(value)) die(msg(`${usage} \u9700\u8981\u4E00\u4E2A JSON \u5BF9\u8C61`, `${usage} requires a JSON object`));
   return value;
 }
 function redactConnectionSecrets(body) {
@@ -670,43 +685,46 @@ function praxisMultiSourceDefinition(input) {
   const business = body.business ?? rawSources?.find((source) => source.id === "business");
   const ledger = body.ledger ?? rawSources?.find((source) => source.id === "ledger");
   if (!business || !ledger) {
-    die("praxis-multisource-save \u9700\u8981 business \u548C ledger \u4E24\u4E2A\u6E90\uFF1B\u4E5F\u53EF\u76F4\u63A5\u63D0\u4EA4\u542B id=business/ledger \u7684 dataSources");
+    die(msg(
+      "praxis-multisource-save \u9700\u8981 business \u548C ledger \u4E24\u4E2A\u6E90\uFF1B\u4E5F\u53EF\u76F4\u63A5\u63D0\u4EA4\u542B id=business/ledger \u7684 dataSources",
+      'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")'
+    ));
   }
   for (const [id, source] of [["business", business], ["ledger", ledger]]) {
     if (!source.adapterType || String(source.adapterType).trim() === "" || source.adapterType === "multi") {
-      die(`${id} \u6E90\u5FC5\u987B\u6307\u5B9A\u5DF2\u5B89\u88C5\u7684\u975E multi adapterType`);
+      die(msg(`${id} \u6E90\u5FC5\u987B\u6307\u5B9A\u5DF2\u5B89\u88C5\u7684\u975E multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
     if (!source.connection || typeof source.connection !== "object" || Array.isArray(source.connection)) {
-      die(`${id} \u6E90\u5FC5\u987B\u63D0\u4F9B connection \u5BF9\u8C61`);
+      die(msg(`${id} \u6E90\u5FC5\u987B\u63D0\u4F9B connection \u5BF9\u8C61`, `${id} source must provide a connection object`));
     }
   }
   const businessClasses = body.businessClasses ?? body.classes?.filter((route) => route.sourceId === "business").map((route) => route.forOntoMap) ?? [];
   if (!Array.isArray(businessClasses) || businessClasses.length === 0) {
-    die("praxis-multisource-save \u9700\u8981 businessClasses\uFF0C\u81F3\u5C11\u5305\u542B\u4E00\u4E2A\u4E1A\u52A1\u5BF9\u8C61\u7C7B");
+    die(msg("praxis-multisource-save \u9700\u8981 businessClasses\uFF0C\u81F3\u5C11\u5305\u542B\u4E00\u4E2A\u4E1A\u52A1\u5BF9\u8C61\u7C7B", "praxis-multisource-save requires businessClasses with at least one business object class"));
   }
   const ledgerClasses = body.ledgerClasses ?? PRAXIS_LEDGER_CLASSES;
   if (!Array.isArray(ledgerClasses) || ledgerClasses.length === 0) {
-    die("ledgerClasses \u4E0D\u80FD\u4E3A\u7A7A");
+    die(msg("ledgerClasses \u4E0D\u80FD\u4E3A\u7A7A", "ledgerClasses cannot be empty"));
   }
   const classes = [
     ...businessClasses.map((forOntoMap) => ({ forOntoMap, sourceId: "business" })),
     ...ledgerClasses.map((forOntoMap) => ({ forOntoMap, sourceId: "ledger" }))
   ];
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
-    die("businessClasses \u4E0E ledgerClasses \u542B\u91CD\u590D\u7C7B\u540D\uFF1B\u4E00\u4E2A\u7C7B\u53EA\u80FD\u8DEF\u7531\u5230\u4E00\u4E2A\u6E90");
+    die(msg("businessClasses \u4E0E ledgerClasses \u542B\u91CD\u590D\u7C7B\u540D\uFF1B\u4E00\u4E2A\u7C7B\u53EA\u80FD\u8DEF\u7531\u5230\u4E00\u4E2A\u6E90", "Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source"));
   }
   return {
     dataSources: [
       {
         id: "business",
-        label: business.label || "\u4E1A\u52A1\u5E93",
+        label: business.label || msg("\u4E1A\u52A1\u5E93", "Business DB"),
         adapterType: business.adapterType,
         readOnly: false,
         connection: business.connection
       },
       {
         id: "ledger",
-        label: ledger.label || "Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09",
+        label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09", "Praxis Ledger (Read-only)"),
         adapterType: ledger.adapterType,
         readOnly: true,
         connection: ledger.connection
@@ -719,7 +737,7 @@ function praxisMultiSourceDefinition(input) {
 async function saveActions(jsonArg) {
   const input = readJsonArg(jsonArg);
   if (!input || typeof input !== "object" || Array.isArray(input) && input.length === 0) {
-    die("action-save \u9700\u8981\u4E00\u4E2A Action \u5BF9\u8C61\u6216\u975E\u7A7A\u6570\u7EC4");
+    die(msg("action-save \u9700\u8981\u4E00\u4E2A Action \u5BF9\u8C61\u6216\u975E\u7A7A\u6570\u7EC4", "action-save requires an Action object or a non-empty array"));
   }
   const items = Array.isArray(input) ? input : [input];
   const results = [];
@@ -744,11 +762,17 @@ async function trialAction(id, jsonArg) {
   if (jsonArg !== void 0) {
     const extra = readJsonArg(jsonArg);
     if (!extra || typeof extra !== "object" || Array.isArray(extra)) {
-      die('action-trial \u7B2C\u4E8C\u4E2A\u53C2\u6570\u5E94\u4E3A JSON \u5BF9\u8C61\uFF1A{"sample"?:{...},"parameters"?:{...}}');
+      die(msg(
+        'action-trial \u7B2C\u4E8C\u4E2A\u53C2\u6570\u5E94\u4E3A JSON \u5BF9\u8C61\uFF1A{"sample"?:{...},"parameters"?:{...}}',
+        'Second argument to action-trial must be a JSON object: {"sample"?:{...},"parameters"?:{...}}'
+      ));
     }
     const unknown = Object.keys(extra).filter((key) => key !== "sample" && key !== "parameters");
     if (unknown.length > 0) {
-      die(`action-trial \u4EC5\u63A5\u53D7 sample \u548C parameters \u5B57\u6BB5\uFF0C\u53D1\u73B0\u591A\u4F59\u5B57\u6BB5: ${unknown.join(", ")}`);
+      die(msg(
+        `action-trial \u4EC5\u63A5\u53D7 sample \u548C parameters \u5B57\u6BB5\uFF0C\u53D1\u73B0\u591A\u4F59\u5B57\u6BB5: ${unknown.join(", ")}`,
+        `action-trial only accepts sample and parameters fields; unexpected: ${unknown.join(", ")}`
+      ));
     }
     if (extra.sample !== void 0) body.sample = extra.sample;
     if (extra.parameters !== void 0) body.parameters = extra.parameters;
@@ -763,8 +787,8 @@ async function setActionStatus(id, status) {
   if (DRY) return;
   const item = res?.items?.[0];
   if (!item || item.outcome !== "success") {
-    const reason = item?.error?.message || item?.message || item?.code || "\u672A\u77E5\u62D2\u7EDD\u539F\u56E0";
-    die(`action ${status} \u5931\u8D25 (${id}): ${reason}`, item);
+    const reason = item?.error?.message || item?.message || item?.code || msg("\u672A\u77E5\u62D2\u7EDD\u539F\u56E0", "Unknown rejection reason");
+    die(msg(`action ${status} \u5931\u8D25 (${id}): ${reason}`, `action ${status} failed (${id}): ${reason}`), item);
   }
   const saved = item.data || {};
   const out = { id: saved.id || item.id || id, status: saved.status || status };
@@ -777,7 +801,7 @@ function rowsOf(data) {
   return data.rows || data.data || data.records || data.list || [];
 }
 function requireArg(args2, index, usage) {
-  if (!args2[index]) die(`\u7528\u6CD5: ${usage}`);
+  if (!args2[index]) die(msg(`\u7528\u6CD5: ${usage}`, `Usage: ${usage}`));
   return args2[index];
 }
 var [cmd, ...args] = ARGV;
@@ -803,7 +827,7 @@ if (cmd === "login") {
   console.log(JSON.stringify(await post("/domain/list", {}), null, 2));
 } else if (cmd === "domain-create") {
   const body = readJsonArg(requireArg(args, 0, "domain-create <json>{domainName,domainDesc,adminLoginCode,adminPassword}"));
-  if (!body.adminPassword || !String(body.adminPassword).trim()) die("\u5EFA\u57DF\u5FC5\u987B\u63D0\u4F9B adminPassword");
+  if (!body.adminPassword || !String(body.adminPassword).trim()) die(msg("\u5EFA\u57DF\u5FC5\u987B\u63D0\u4F9B adminPassword", "domain-create requires adminPassword"));
   const plainPasswd = body.adminPasswordEncrypted ? null : String(body.adminPassword);
   delete body.adminPasswordEncrypted;
   if (plainPasswd && !DRY) {
@@ -815,22 +839,28 @@ if (cmd === "login") {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify(payload)
-      }).catch((e) => die(`\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`));
+      }).catch((e) => die(msg(
+        `\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`,
+        `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`
+      )));
       const text = await r.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch {
-        die(`/domain/create \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+        die(msg(`/domain/create \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `/domain/create returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
       }
       if (json.success === false && json.data === "AUTH_KEY_EXPIRED" && attempt === 0) continue;
       if (json.success === false) {
-        die(json.code ? `/domain/create \u5931\u8D25 (${json.code})` : "/domain/create \u5931\u8D25", json.message || json);
+        die(
+          json.code ? msg(`/domain/create \u5931\u8D25 (${json.code})`, `/domain/create failed (${json.code})`) : msg("/domain/create \u5931\u8D25", "/domain/create failed"),
+          json.message || json
+        );
       }
       const data = json.data !== void 0 ? json.data : json;
       console.log(JSON.stringify({
         ...data,
-        note: "Praxis ledger \u4F1A\u5728\u540E\u53F0\u81EA\u52A8\u5F00\u901A\uFF0C\u7528 domain-praxis-check \u6838\u5BF9"
+        note: msg("Praxis ledger \u4F1A\u5728\u540E\u53F0\u81EA\u52A8\u5F00\u901A\uFF0C\u7528 domain-praxis-check \u6838\u5BF9", "Praxis ledger is provisioned automatically in the background; verify with domain-praxis-check")
       }, null, 2));
       break;
     }
@@ -838,12 +868,18 @@ if (cmd === "login") {
     const data = await post("/domain/create", body);
     console.log(JSON.stringify({
       ...data,
-      note: "Praxis ledger \u4F1A\u5728\u540E\u53F0\u81EA\u52A8\u5F00\u901A\uFF0C\u7528 domain-praxis-check \u6838\u5BF9"
+      note: msg("Praxis ledger \u4F1A\u5728\u540E\u53F0\u81EA\u52A8\u5F00\u901A\uFF0C\u7528 domain-praxis-check \u6838\u5BF9", "Praxis ledger is provisioned automatically in the background; verify with domain-praxis-check")
     }, null, 2));
   }
 } else if (cmd === "domain-praxis-check") {
+  if (!DRY) await login();
   const domainId = args[0] || DOMAIN;
-  if (!domainId) die("domain-praxis-check \u9700\u8981 domainId\uFF08superAdmin \u8DE8\u57DF\u68C0\u67E5\u65F6\u5FC5\u987B\u663E\u5F0F\u4F20\u5165\uFF09");
+  if (!domainId) {
+    die(msg(
+      "domain-praxis-check \u9700\u8981\u76EE\u6807\u57DF\u7684\u57DF\u6210\u5458\u51ED\u636E\uFF08\u8BF7\u4F7F\u7528\u8BE5\u57DF\u7BA1\u7406\u5458/\u6210\u5458\u8D26\u53F7\u5E76\u4F20\u5165\u6216\u63A8\u5BFC domainId\uFF09",
+      "domain-praxis-check requires credentials belonging to the target domain (sign in as a member of that domain)"
+    ));
+  }
   const runs = await praxisGet("/runs?limit=1", domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : void 0 }, null, 2));
 } else if (cmd === "schema-overview") {
@@ -870,7 +906,12 @@ if (cmd === "login") {
   console.log(JSON.stringify(await post("/ontology/model/attribute/create", body), null, 2));
 } else if (cmd === "attribute-update") {
   const body = requireObject(readJsonArg(requireArg(args, 0, "attribute-update <json>{className,name,showName,attrDesc,enable,businessKey,primaryKey?,options?}")), "attribute-update");
-  if (Object.hasOwn(body, "type")) die("attribute-update \u4E0D\u80FD\u76F4\u63A5\u6539 type\uFF1B\u65B0\u5EFA\u540C\u4E49\u5C5E\u6027\u5E76\u8FC1\u79FB\u6570\u636E\uFF0C\u6216\u6309\u5E73\u53F0\u6A21\u578B\u5347\u7EA7\u6D41\u7A0B\u5904\u7406");
+  if (Object.hasOwn(body, "type")) {
+    die(msg(
+      "attribute-update \u4E0D\u80FD\u76F4\u63A5\u6539 type\uFF1B\u65B0\u5EFA\u540C\u4E49\u5C5E\u6027\u5E76\u8FC1\u79FB\u6570\u636E\uFF0C\u6216\u6309\u5E73\u53F0\u6A21\u578B\u5347\u7EA7\u6D41\u7A0B\u5904\u7406",
+      "attribute-update cannot change type directly; create a new attribute and migrate data, or follow the model upgrade flow"
+    ));
+  }
   console.log(JSON.stringify(await post("/ontology/model/attribute/update", body), null, 2));
 } else if (cmd === "attribute-primary-key") {
   const body = requireObject(readJsonArg(requireArg(args, 0, "attribute-primary-key <json>{className,name}")), "attribute-primary-key");
@@ -906,15 +947,20 @@ if (cmd === "login") {
 } else if (cmd === "role-save") {
   const body = readJsonArg(requireArg(args, 0, "role-save <json>{id?,roleName,roleDesc,roleType?}"));
   if (!body.roleDesc) {
-    body.roleDesc = body.roleName ? `${body.roleName}\uFF08\u4E1A\u52A1\u6D41\u7A0B\u89D2\u8272\uFF09` : "";
-    console.error(`! \u672A\u63D0\u4F9B roleDesc\uFF0C\u5DF2\u8865\u4E3A\u300C${body.roleDesc}\u300D`);
+    body.roleDesc = body.roleName ? msg(`${body.roleName}\uFF08\u4E1A\u52A1\u6D41\u7A0B\u89D2\u8272\uFF09`, `${body.roleName} (workflow role)`) : "";
+    console.error(msg(`! \u672A\u63D0\u4F9B roleDesc\uFF0C\u5DF2\u8865\u4E3A\u300C${body.roleDesc}\u300D`, `! roleDesc omitted; defaulted to "${body.roleDesc}"`));
   }
   const id = await post("/role/saveOrUpdate", body);
   console.log(JSON.stringify({ roleId: id }, null, 2));
 } else if (cmd === "role-members") {
-  const roleId = requireArg(args, 0, "role-members <roleId> [userIds\u9017\u53F7\u5206\u9694]");
+  const roleId = requireArg(args, 0, msg("role-members <roleId> [userIds\u9017\u53F7\u5206\u9694]", "role-members <roleId> [comma-separated userIds]"));
   if (DRY) {
-    console.log(JSON.stringify({ dryRun: true, note: "\u5B9E\u9645\u4F1A\u5148\u8BFB\u5F53\u524D\u6210\u5458\u518D\u53D6\u5E76\u96C6", path: "/role/addRoleUserRlt", body: { roleId, userIds: args[1] ? args[1].split(",").filter(Boolean) : [] } }, null, 2));
+    console.log(JSON.stringify({
+      dryRun: true,
+      note: msg("\u5B9E\u9645\u4F1A\u5148\u8BFB\u5F53\u524D\u6210\u5458\u518D\u53D6\u5E76\u96C6", "Live runs read current members first and merge as a union"),
+      path: "/role/addRoleUserRlt",
+      body: { roleId, userIds: args[1] ? args[1].split(",").filter(Boolean) : [] }
+    }, null, 2));
   } else {
     const current = rowsOf(await post("/role/getRoleUsers", { id: roleId })).map((r) => r.userId).filter(Boolean);
     if (!args[1]) {
@@ -923,11 +969,11 @@ if (cmd === "login") {
       const wanted = args[1].split(",").map((s) => s.trim()).filter(Boolean);
       const merged = [.../* @__PURE__ */ new Set([...current, ...wanted])];
       await post("/role/addRoleUserRlt", { roleId, userIds: merged });
-      console.log(JSON.stringify({ roleId, before: current, now: merged, note: "replace \u8BED\u4E49\uFF0C\u5DF2\u4FDD\u7559\u539F\u6210\u5458" }, null, 2));
+      console.log(JSON.stringify({ roleId, before: current, now: merged, note: msg("replace \u8BED\u4E49\uFF0C\u5DF2\u4FDD\u7559\u539F\u6210\u5458", "Replace semantics; existing members preserved") }, null, 2));
     }
   }
 } else if (cmd === "role-posts") {
-  const roleId = requireArg(args, 0, "role-posts <roleId> [postIds\u9017\u53F7\u5206\u9694]");
+  const roleId = requireArg(args, 0, msg("role-posts <roleId> [postIds\u9017\u53F7\u5206\u9694]", "role-posts <roleId> [comma-separated postIds]"));
   if (DRY) {
     console.log(JSON.stringify({ dryRun: true, path: "/role/addRolePostRlt", body: { roleId, postIds: args[1] ? args[1].split(",").filter(Boolean) : [] } }, null, 2));
   } else {
@@ -942,10 +988,10 @@ if (cmd === "login") {
     }
   }
 } else if (cmd === "role-posts-set") {
-  const roleId = requireArg(args, 0, "role-posts-set <roleId> <postIds\u9017\u53F7\u5206\u9694>");
+  const roleId = requireArg(args, 0, msg("role-posts-set <roleId> <postIds\u9017\u53F7\u5206\u9694>", "role-posts-set <roleId> <comma-separated postIds>"));
   const postIds = args[1] ? args[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
   await post("/role/addRolePostRlt", { roleId, postIds });
-  console.log(JSON.stringify({ roleId, postIds, note: "exact replace\uFF1B\u4E0D\u4FDD\u7559\u65E7\u5C97\u4F4D" }, null, 2));
+  console.log(JSON.stringify({ roleId, postIds, note: msg("exact replace\uFF1B\u4E0D\u4FDD\u7559\u65E7\u5C97\u4F4D", "Exact replace; previous policies not retained") }, null, 2));
 } else if (cmd === "post-delete") {
   const id = requireArg(args, 0, "post-delete <postId>");
   await post("/post/deleteById", { id });
@@ -955,7 +1001,7 @@ if (cmd === "login") {
   console.log(JSON.stringify(rowsOf(data), null, 2));
 } else if (cmd === "user-save") {
   const body = readJsonArg(requireArg(args, 0, "user-save <json>{id?,loginCode,userName,loginPasswd?,roles?,permissionAttributes?}"));
-  if (!body.id && !body.loginPasswd) die("\u65B0\u5EFA\u7528\u6237\u5FC5\u987B\u63D0\u4F9B loginPasswd");
+  if (!body.id && !body.loginPasswd) die(msg("\u65B0\u5EFA\u7528\u6237\u5FC5\u987B\u63D0\u4F9B loginPasswd", "New users require loginPasswd"));
   const plainPasswd = body.loginPasswd && !body.loginPasswdEncrypted ? body.loginPasswd : null;
   delete body.loginPasswdEncrypted;
   if (plainPasswd && !DRY) {
@@ -967,17 +1013,23 @@ if (cmd === "login") {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify(payload)
-      }).catch((e) => die(`\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`));
+      }).catch((e) => die(msg(
+        `\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`,
+        `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`
+      )));
       const text = await r.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch {
-        die(`/user/saveOrUpdate \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+        die(msg(`/user/saveOrUpdate \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `/user/saveOrUpdate returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
       }
       if (json.success === false && json.data === "AUTH_KEY_EXPIRED" && attempt === 0) continue;
       if (json.success === false) {
-        die(json.code ? `/user/saveOrUpdate \u5931\u8D25 (${json.code})` : "/user/saveOrUpdate \u5931\u8D25", json.message || json);
+        die(
+          json.code ? msg(`/user/saveOrUpdate \u5931\u8D25 (${json.code})`, `/user/saveOrUpdate failed (${json.code})`) : msg("/user/saveOrUpdate \u5931\u8D25", "/user/saveOrUpdate failed"),
+          json.message || json
+        );
       }
       console.log(JSON.stringify(json.data !== void 0 ? json.data : json, null, 2));
       break;
@@ -992,21 +1044,21 @@ if (cmd === "login") {
 } else if (cmd === "user-apikey") {
   const userId = requireArg(args, 0, "user-apikey <userId>");
   const apiKey = await post("/user/generateApiKey", { userId });
-  console.log(JSON.stringify({ userId, apiKey, note: "\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21" }, null, 2));
+  console.log(JSON.stringify({ userId, apiKey, note: msg("\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21", "Plaintext is returned only once") }, null, 2));
 } else if (cmd === "business-config") {
   console.log(JSON.stringify(await get("/businessConfig/getConfig"), null, 2));
 } else if (cmd === "datasource-multi") {
   const body = readJsonArg(requireArg(args, 0, "datasource-multi <json>{dataSources,classes,relationships}"));
   await post("/businessConfig/useMultiDataSource", body);
-  console.log(JSON.stringify({ ok: true, note: "multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u53EF\u80FD\u9700\u8981\u91CD\u542F\u624D\u4F1A\u6362\u8FDE\u63A5" }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u53EF\u80FD\u9700\u8981\u91CD\u542F\u624D\u4F1A\u6362\u8FDE\u63A5", "multiSource saved; a running data engine may need a restart to apply new connections") }, null, 2));
 } else if (cmd === "praxis-multisource-save") {
-  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, "praxis-multisource-save <json> \u6216 reference \u793A\u4F8B")));
+  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg("praxis-multisource-save <json> \u6216 reference \u793A\u4F8B", "praxis-multisource-save <json>"))));
   await post("/businessConfig/useMultiDataSource", definition);
   console.log(JSON.stringify({
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === "business").map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === "ledger").map((route) => route.forOntoMap),
-    note: "multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u5FC5\u987B\u91CD\u542F\u540E\u624D\u4F1A\u5EFA\u7ACB\u65B0\u8FDE\u63A5"
+    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u5FC5\u987B\u91CD\u542F\u540E\u624D\u4F1A\u5EFA\u7ACB\u65B0\u8FDE\u63A5", "multiSource saved; restart the data engine to establish the new connections")
   }, null, 2));
 } else if (cmd === "praxis-multisource-check") {
   const config = await get("/businessConfig/getConfig");
@@ -1053,7 +1105,7 @@ if (cmd === "login") {
 } else if (cmd === "org-unit-save") {
   const body = readJsonArg(requireArg(args, 0, "org-unit-save <json>{id?,parentId?,name,code?,description?,sort?}"));
   const id = await post("/organization/unit/save", body);
-  console.log(JSON.stringify({ orgId: id, note: "\u6BCF\u4E2A\u57DF\u53EA\u5141\u8BB8\u4E00\u4E2A\u6839\uFF1Bcode \u7F3A\u7701\u65F6\u7531\u5E73\u53F0\u751F\u6210 org-<uuid>" }, null, 2));
+  console.log(JSON.stringify({ orgId: id, note: msg("\u6BCF\u4E2A\u57DF\u53EA\u5141\u8BB8\u4E00\u4E2A\u6839\uFF1Bcode \u7F3A\u7701\u65F6\u7531\u5E73\u53F0\u751F\u6210 org-<uuid>", "Each domain allows one root unit; omitted code defaults to org-<uuid>") }, null, 2));
 } else if (cmd === "org-unit-delete") {
   const id = requireArg(args, 0, "org-unit-delete <orgId>");
   await post("/organization/unit/delete", { id });
@@ -1076,7 +1128,7 @@ if (cmd === "login") {
   console.log(JSON.stringify({ ok: true, userId, orgId, locked }, null, 2));
 } else if (cmd === "position-save") {
   const body = readJsonArg(requireArg(args, 0, "position-save <json>{id?,orgId,name,description?,assigneeIds:[]}"));
-  if (!Array.isArray(body.assigneeIds)) die("position-save \u5FC5\u987B\u63D0\u4F9B assigneeIds \u6570\u7EC4\uFF08\u7A7A\u6570\u7EC4\u8868\u793A\u6E05\u7A7A\uFF09");
+  if (!Array.isArray(body.assigneeIds)) die(msg("position-save \u5FC5\u987B\u63D0\u4F9B assigneeIds \u6570\u7EC4\uFF08\u7A7A\u6570\u7EC4\u8868\u793A\u6E05\u7A7A\uFF09", "position-save requires an assigneeIds array (use [] to clear)"));
   const id = await post("/organization/position/state/save", body);
   console.log(JSON.stringify({ positionId: id }, null, 2));
 } else if (cmd === "position-delete") {
@@ -1086,7 +1138,7 @@ if (cmd === "login") {
 } else if (cmd === "grant-save") {
   const body = readJsonArg(requireArg(args, 0, "grant-save <json>{original?,recipient:{grantType,sourceId},roleIds:[],scopes:[]}"));
   await post("/organization/grant/save", body);
-  console.log(JSON.stringify({ ok: true, note: "grantType: organization|subtree|position\uFF1BscopeType \u53E6\u89C1 SKILL.md" }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg("grantType: organization|subtree|position\uFF1BscopeType \u53E6\u89C1 SKILL.md", "grantType: organization|subtree|position; see SKILL.md for scopeType") }, null, 2));
 } else if (cmd === "grant-delete") {
   const body = readJsonArg(requireArg(args, 0, "grant-delete <json>{grantType,sourceId}"));
   await post("/organization/grant/delete", body);
@@ -1101,7 +1153,7 @@ if (cmd === "login") {
 } else if (cmd === "management-catalog") {
   console.log(JSON.stringify(await get("/platform/governance/policy-configuration/management-catalog"), null, 2));
 } else if (cmd === "post-management") {
-  const policyId = requireArg(args, 0, "post-management <policyId> [operationIds\u9017\u53F7\u5206\u9694]");
+  const policyId = requireArg(args, 0, msg("post-management <policyId> [operationIds\u9017\u53F7\u5206\u9694]", "post-management <policyId> [comma-separated operationIds]"));
   if (args[1] === void 0) {
     console.log(JSON.stringify(await post("/platform/governance/policy-configuration/management", { policyId }), null, 2));
   } else {
@@ -1243,11 +1295,11 @@ if (cmd === "login") {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === "verify") {
   const workflowId = requireArg(args, 0, "verify <workflowId>");
-  const [workflow, grants, subjects, roles] = await Promise.all([
+  const [workflow, subjects, roles, publishedMetrics] = await Promise.all([
     post("/workflow/query", { id: workflowId, status: "ACTIVE" }),
-    post("/workflow/grants", {}),
     post("/workflow/subjects", {}),
-    post("/role/getRoleInfoPage", page)
+    post("/role/getRoleInfoPage", page),
+    post("/metricView/queryList", { status: "PUBLISHED" })
   ]);
   const roleIdsByCode = /* @__PURE__ */ new Map();
   for (const role of rowsOf(roles)) {
@@ -1257,14 +1309,28 @@ if (cmd === "login") {
     roleIdsByCode.get(code).add(role.id);
   }
   const subjectRoleIds = new Set((subjects || []).flatMap((s) => s.roleIds || []));
-  const inForceRoleCodes = new Set(
-    (grants || []).filter((grant) => grant.inForce).map((grant) => String(grant.roleCode || "").toUpperCase()).filter(Boolean)
-  );
   const checks = [];
   checks.push({ check: "status=ACTIVE", ok: workflow?.status === "ACTIVE", value: workflow?.status });
   checks.push({ check: "version>=1", ok: Number(workflow?.version) >= 1, value: workflow?.version });
-  checks.push({ check: "activationNotes empty", ok: !(workflow?.activationNotes || []).length, value: workflow?.activationNotes });
   checks.push({ check: "runContract or temporary declared", ok: Boolean(workflow?.runContract) || workflow?.temporary === true, value: workflow?.runContract || workflow?.temporary });
+  if (workflow?.runContract) {
+    const wfVersion = Number(workflow?.version);
+    const generated = rowsOf(publishedMetrics).filter(
+      (m) => m?.workflowSource?.workflowId === workflowId && Number(m?.workflowSource?.version) === wfVersion
+    );
+    const pendingMetric = generated.find((m) => m?.workflowSource?.purpose === "pending");
+    const detailMetric = generated.find((m) => m?.workflowSource?.purpose === "detail");
+    checks.push({
+      check: "workflow pending MetricView generated",
+      ok: Boolean(pendingMetric),
+      value: pendingMetric ? pendingMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+    checks.push({
+      check: "workflow detail MetricView generated",
+      ok: Boolean(detailMetric),
+      value: detailMetric ? detailMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+  }
   for (const step of workflow?.steps || []) {
     const code = String(step.roleCode || "").toUpperCase();
     const roleIds = roleIdsByCode.get(code) || /* @__PURE__ */ new Set();
@@ -1289,23 +1355,21 @@ if (cmd === "login") {
     }
     if (policyMode === "agent") {
       checks.push({ check: `step ${step.stepNo} agentId`, ok: Boolean(policy.agentId), value: policy.agentId });
-    }
-    if (step.caseScoped === true && (policyMode === "rule" || policyMode === "agent")) {
       checks.push({
-        check: `step ${step.stepNo} role ${step.roleCode} has in-force grant for actor resolution`,
-        ok: inForceRoleCodes.has(code),
-        value: inForceRoleCodes.has(code) ? "resolvable" : "caseScoped steps write no grant; add an in-force ordinary grant for this role"
+        check: `step ${step.stepNo} agent executionPrincipalId`,
+        ok: Boolean(String(policy.executionPrincipalId || "").trim()),
+        value: policy.executionPrincipalId || "missing (agent routing requires an enabled domain member as executionPrincipalId)"
       });
     }
   }
   console.log(JSON.stringify({ workflowId, hasDraft: workflow?.hasDraft ?? false, ok: checks.every((c) => c.ok), checks }, null, 2));
 } else {
-  console.log(`Ontomato \u6D41\u7A0B\u7BA1\u7406\u5458\u5BA2\u6237\u7AEF
+  console.log(msg(`OntoPlato \u6D41\u7A0B\u7BA1\u7406\u5458\u5BA2\u6237\u7AEF
 
 \u8BA4\u8BC1\uFF08\u4E09\u9009\u4E00\uFF0C\u65E0\u9ED8\u8BA4\u8D26\u53F7\uFF09\uFF1A
   OA_CODE / OA_PASS / OA_DOMAIN   \u7528\u6237\u540D+\u5BC6\u7801
   ONTOMATO_TK / OA_TOKEN          \u5E73\u53F0 token
-  ONTOMATO_API_KEY / OA_API_KEY   Ontomato API Key
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
   \u4F18\u5148\u7EA7\uFF1A--token > --api-key > \u7528\u6237\u540D+\u5BC6\u7801\uFF1B\u4E5F\u53EF\u7528 --user/--password/--domain\u3002
 
 \u73AF\u5883\u53D8\u91CF\uFF1AONTOMATO_ONTOLOGY_URL \u6216 OA_BASE / OA_AUTH\uFF1BPRAXIS_BASE \u53EF\u8986\u76D6\u4EA7\u54C1 Praxis \u5165\u53E3\uFF1B
@@ -1326,7 +1390,7 @@ if (cmd === "login") {
   users                            \u7528\u6237\u5206\u9875
   user-save <json>                 \u65B0\u5EFA/\u4FEE\u6539\u7528\u6237\uFF08\u65B0\u5EFA\u5FC5\u987B\u6709 loginPasswd\uFF09
   user-delete <id1,id2>            \u5220\u9664\u7528\u6237
-  user-apikey <userId>             \u751F\u6210 Ontomato API Key\uFF08\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21\uFF09
+  user-apikey <userId>             \u751F\u6210 OntoPlato API Key\uFF08\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21\uFF09
   business-config                  \u5F53\u524D\u4E1A\u52A1\u914D\u7F6E
   datasource-multi <json>          \u914D\u7F6E multiSource\uFF08\u4E1A\u52A1 + \u8D26\u672C\uFF09
   praxis-multisource-save <json>   \u7528 business/ledger \u53CC\u6E90\u6A21\u677F\u4FDD\u5B58 multiSource
@@ -1387,5 +1451,92 @@ if (cmd === "login") {
   trigger-status <id> <status> <revision> / trigger-delete <id> <revision>
   trigger-run <id> / trigger-history <id> [runId]
   verify <workflowId>              \u68C0\u67E5\u6FC0\u6D3B\u72B6\u6001\u3001\u6388\u6743\u3001\u6BCF\u6B65\u89D2\u8272\u6210\u5458\u3001runContract
-`);
+`, `OntoPlato Workflow Admin Client
+
+Authentication (choose one; no default account):
+  OA_CODE / OA_PASS / OA_DOMAIN   Username + password
+  ONTOMATO_TK / OA_TOKEN          Platform token
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
+  Precedence: --token > --api-key > username+password; flags --user/--password/--domain also supported.
+
+Environment: ONTOMATO_ONTOLOGY_URL or OA_BASE / OA_AUTH; PRAXIS_BASE overrides the Praxis API base;
+             ONTOMATO_WORKBENCH_URL overrides the platform /api base.
+Write commands support --dry-run (local only; no login, network call, or persistence).
+
+Identity & Environment
+  login [--token <tk> | --api-key <key> | <code> <pass> [domainId]]
+                                   Verify current authentication
+  me                               Current user summary
+  me-full                          Full current user info (including permissions)
+  ping                             Check workflow endpoint reachability
+  domains / domain-create <json>   List domains / create domain (superAdmin)
+  domain-praxis-check [domainId]   Verify domain Praxis ledger readiness
+
+Subjects & Organization
+  subjects                         Domain subjects and effective roles
+  users                            List users (paged)
+  user-save <json>                 Create/update user (new user requires loginPasswd)
+  user-delete <id1,id2>            Delete users
+  user-apikey <userId>             Generate OntoPlato API Key (shown once)
+  business-config                  Read current business configuration
+  datasource-multi <json>          Configure multiSource (business + ledger)
+  praxis-multisource-save <json>   Save multiSource using the business/ledger template
+  praxis-multisource-check         Verify multiSource and all 7 Praxis ledger routes
+  org-tree                         Organization snapshot (units/positions/members/grants)
+  org-unit-save <json>             Create/update org unit
+  org-unit-delete <id>             Delete org unit
+  member-save <userId> <orgId>     Add org member
+  member-remove <userId> <orgId>   Remove org member
+  member-lock <userId> <orgId> <true|false>
+  position-save <json>             Save position (assigneeIds required)
+  position-delete <id>
+  grant-save <json>                Save org grant (recipient + roleIds + scopes)
+  grant-delete <json>              {grantType,sourceId}
+
+Roles & Policies
+  roles / role-save <json>         List roles / create or rename role
+  role-members <roleId> [ids]      Read/merge role members
+  role-posts <roleId> [postIds]    Read/merge role policies
+  role-posts-set <roleId> <postIds> Exact replace of role policies
+  posts / post-save <json>         List policies / create or rename policy
+  post-delete <id>                 Delete policy
+  management-catalog              List owner-registered management operations
+  post-management <policyId> [operationIds] Read/replace management operations on a policy
+  post-objects <policyId>         List entry and object grants on a policy
+  post-data <postId>               List business data permissions on a policy
+  data-permission-save <json>      Create/update data permission (dataType 1=row, 2=field)
+  data-permission-delete <id>      Delete data permission
+
+Conceptual Components
+  schema-overview                  Ontology object and relationship summary
+  capability-map                   Platform capability map
+  object-types / object-type <class> / object-type-create|update|delete
+  attributes [class] / attribute-create|update|delete|primary-key
+  relationships [class] / relationship <name> / relationship-create|update|delete
+  knowledge-search <json>          Search business knowledge
+  metric-list|get|save|set-status|delete
+  function-list|get|save|delete
+  skills / skill-files <id>        Skill catalog / files in a skill package
+  skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
+
+Capabilities & Workflows
+  actions [status]                 List Actions
+  action-get <id>                  Inspect Action detail
+  action-save <json|@json>         Save Action draft (omit id on create)
+  action-trial <id> [json|@json]   Run sandbox trial on saved Action (POST /action/trial)
+  action-reexplain <json>          Refresh Action code explanation
+  action-publish <id>              Publish Action once explained and trial-passed (setStatus)
+  action-retire <id>               Retire Action to UNUSED without deleting (setStatus)
+  wf-save <json>                   Save workflow draft
+  wf-query [id]                    Query workflows
+  wf-activate <id>                 Activate: freeze version + apply grants
+  wf-deactivate <id>               Deactivate: revoke grants for that version
+  wf-delete <id>                   Delete draft/deactivated workflow
+  wf-grants / wf-access            Active grants / role platform operations
+  trigger-create <json> [--publish] / trigger-update <id> <json with revision>
+  trigger-list [status] / trigger-get <id> / trigger-targets
+  trigger-status <id> <status> <revision> / trigger-delete <id> <revision>
+  trigger-run <id> / trigger-history <id> [runId]
+  verify <workflowId>              Check activation, grants, role members per step, and runContract
+`));
 }

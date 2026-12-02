@@ -12,6 +12,7 @@ import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
@@ -32,9 +33,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class FunctionReExplainJobServiceTest {
   @Test
@@ -502,6 +505,48 @@ class FunctionReExplainJobServiceTest {
       verify(explanations, never()).explainFunction(eq(untouched), anyString());
       verify(audit).save(argThat(event -> "model_unavailable".equals(
           JSONObject.parseObject(event.getParamter()).getString("outcome"))), eq("domain"));
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
+  void startAuthorizedUsesCallerAuthorizerTracksRunningAndPersistsFailureError() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var capabilities = mock(CapabilityDefinitions.class);
+    var status = new FunctionExplanationStatus();
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
+        dao, explanations, capabilities, mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", status);
+    try {
+      var fn = function("action-fn");
+      fn.setOperation(Function.OPERATION_WRITE);
+      when(dao.queryById("action-fn")).thenReturn(fn);
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+      var authCalls = new AtomicInteger();
+      var completed = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) completed.complete(state);
+        return 1;
+      });
+      when(explanations.explainFunction(fn, "en")).thenAnswer(call -> {
+        assertTrue(status.isRunning(fn));
+        throw new IllegalStateException("Model request timed out");
+      });
+
+      jobs.startAuthorized(List.of("action-fn"), false, new GrantUser("action-author", "domain"), "en",
+          candidate -> authCalls.incrementAndGet());
+
+      var finalState = completed.get(5, TimeUnit.SECONDS);
+      assertEquals("completed", finalState.getString("status"));
+      assertEquals(1, finalState.getIntValue("failed"));
+      assertEquals(2, authCalls.get());
+      verifyNoInteractions(capabilities);
+      verify(dao).updateExplanationError("action-fn", "domain", "Model request timed out");
+      assertFalse(status.isRunning(fn));
     } finally {
       jobs.stop();
     }

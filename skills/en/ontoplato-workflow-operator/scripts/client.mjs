@@ -303,6 +303,8 @@ async function resolveConnection(channel, {
 // packages/skill-scripts/src/entries/workflow-operator.mjs
 var SKILL_DIR = path2.resolve(path2.dirname(fileURLToPath(import.meta.url)), "..");
 var DEFAULT_LANGUAGE = inferDefaultLanguage({ skillDir: SKILL_DIR });
+var IS_ZH = DEFAULT_LANGUAGE.toLowerCase().startsWith("zh");
+var msg = (zh, en) => IS_ZH ? zh : en;
 var RAW_ARGV = process.argv.slice(2);
 var VALUE_FLAGS = /* @__PURE__ */ new Set(["--token", "--api-key", "--user", "--password", "--domain"]);
 function flagValue(name) {
@@ -360,7 +362,7 @@ function die(message, extra) {
   process.exit(1);
 }
 function readJsonArg(arg) {
-  if (!arg) die("\u9700\u8981\u4E00\u4E2A JSON\uFF08\u6587\u4EF6\u8DEF\u5F84\u3001@\u6587\u4EF6\u8DEF\u5F84\uFF0C\u6216\u76F4\u63A5\u7ED9 {\u2026}\uFF09");
+  if (!arg) die(msg("\u9700\u8981\u4E00\u4E2A JSON\uFF08\u6587\u4EF6\u8DEF\u5F84\u3001@\u6587\u4EF6\u8DEF\u5F84\uFF0C\u6216\u76F4\u63A5\u7ED9 {\u2026}\uFF09", "JSON argument required (file path, @file path, or inline {...})"));
   const trimmed = arg.trim();
   let text;
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -370,17 +372,17 @@ function readJsonArg(arg) {
     if (rest.startsWith("{") || rest.startsWith("[")) {
       text = rest;
     } else {
-      if (!rest || !fs2.existsSync(rest)) die(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${arg}`);
+      if (!rest || !fs2.existsSync(rest)) die(msg(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${arg}`, `Not valid JSON or an existing file: ${arg}`));
       text = fs2.readFileSync(rest, "utf8");
     }
   } else {
-    if (!fs2.existsSync(trimmed)) die(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${trimmed}`);
+    if (!fs2.existsSync(trimmed)) die(msg(`\u65E2\u4E0D\u662F JSON \u4E5F\u4E0D\u662F\u5B58\u5728\u7684\u6587\u4EF6: ${trimmed}`, `Not valid JSON or an existing file: ${trimmed}`));
     text = fs2.readFileSync(trimmed, "utf8");
   }
   try {
     return JSON.parse(text);
   } catch (e) {
-    die(`\u4E0D\u662F\u5408\u6CD5 JSON: ${arg}`, e.message);
+    die(msg(`\u4E0D\u662F\u5408\u6CD5 JSON: ${arg}`, `Invalid JSON: ${arg}`), e.message);
   }
 }
 var cachedHeaders = null;
@@ -455,7 +457,7 @@ async function login() {
 async function me() {
   if (cachedMe) return cachedMe;
   const data = await get("/user/getCur");
-  if (!data || !data.id) die("\u5F53\u524D\u51ED\u636E\u6CA1\u6709\u7528\u6237 id");
+  if (!data || !data.id) die(msg("\u5F53\u524D\u51ED\u636E\u6CA1\u6709\u7528\u6237 id", "Current credentials returned no user id"));
   cachedMe = data;
   return cachedMe;
 }
@@ -469,15 +471,18 @@ async function post(backendPath, body) {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(body === void 0 ? {} : body)
-  }).catch((e) => die(`\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`));
+  }).catch((e) => die(msg(
+    `\u8FDE\u4E0D\u4E0A\u540E\u7AEF ${BASE}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09`,
+    `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(`${backendPath} \u5931\u8D25`, json.message || json);
+  if (json.success === false) die(msg(`${backendPath} \u5931\u8D25`, `${backendPath} failed`), json.message || json);
   return json.data !== void 0 ? json.data : json;
 }
 async function postTolerant(backendPath, body) {
@@ -497,7 +502,7 @@ async function postTolerant(backendPath, body) {
     try {
       json = JSON.parse(text);
     } catch {
-      return { ok: false, error: `${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09` };
+      return { ok: false, error: msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${response.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${response.status})`) };
     }
     if (!response.ok || json.success === false) {
       return { ok: false, error: json.message || json.code || `HTTP ${response.status}` };
@@ -519,9 +524,9 @@ async function get(backendPath) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`${backendPath} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(`${backendPath} \u5931\u8D25`, json.message || json);
+  if (json.success === false) die(msg(`${backendPath} \u5931\u8D25`, `${backendPath} failed`), json.message || json);
   return json.data !== void 0 ? json.data : json;
 }
 async function praxis(method, path3, body) {
@@ -540,16 +545,20 @@ async function praxis(method, path3, body) {
       ...DOMAIN ? { "x-ontomato-domain-id": DOMAIN } : {}
     },
     body: body === void 0 ? void 0 : JSON.stringify(body)
-  }).catch((e) => die(`\u8FDE\u4E0D\u4E0A Praxis ${PRAXIS}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09
-  Praxis \u6CA1\u8D77\u65F6\uFF0COntomato \u7684\u62C9\u5F0F Action \u4ECD\u53EF\u7528\uFF0C\u4F46\u8D26\u672C/\u5F85\u529E/\u5BA1\u6279\u4E0D\u53EF\u7528\u3002`));
+  }).catch((e) => die(msg(
+    `\u8FDE\u4E0D\u4E0A Praxis ${PRAXIS}\uFF08${e.cause ? e.cause.code || e.cause.message : e.message}\uFF09
+  Praxis \u6CA1\u8D77\u65F6\uFF0COntoPlato \u7684\u62C9\u5F0F Action \u4ECD\u53EF\u7528\uFF0C\u4F46\u8D26\u672C/\u5F85\u529E/\u5BA1\u6279\u4E0D\u53EF\u7528\u3002`,
+    `Cannot reach Praxis ${PRAXIS} (${e.cause ? e.cause.code || e.cause.message : e.message})
+  When Praxis is offline, OntoPlato pull-based Actions still work, but ledger/inbox/approvals are unavailable.`
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`Praxis ${path3} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`Praxis ${path3} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `Praxis ${path3} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (!r.ok) die(`Praxis ${path3} \u5931\u8D25\uFF08HTTP ${r.status}\uFF09`, json.error || json);
+  if (!r.ok) die(msg(`Praxis ${path3} \u5931\u8D25\uFF08HTTP ${r.status}\uFF09`, `Praxis ${path3} failed (HTTP ${r.status})`), json.error || json);
   return json;
 }
 function actionFailure(actionId, message) {
@@ -588,7 +597,7 @@ async function executeAction(actionId, param) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`/action/execute \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, text.slice(0, 500));
+    die(msg(`/action/execute \u8FD4\u56DE\u975E JSON\uFF08HTTP ${r.status}\uFF09`, `/action/execute returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
   if (!r.ok || json.success !== true) {
     return actionFailure(actionId, json.message || `HTTP ${r.status}`);
@@ -608,7 +617,7 @@ function rowsOf(data) {
   return data.rows || data.data || data.records || data.list || [];
 }
 function requireArg(args2, index, usage) {
-  if (!args2[index]) die(`\u7528\u6CD5: ${usage}`);
+  if (!args2[index]) die(msg(`\u7528\u6CD5: ${usage}`, `Usage: ${usage}`));
   return args2[index];
 }
 async function myActions() {
@@ -745,10 +754,10 @@ if (cmd === "login") {
 } else if (cmd === "action") {
   const actionId = requireArg(args, 0, "action <actionId>");
   const action = await post("/action/queryById", { id: actionId, purpose: "execute" });
-  if (!action) die(`Action \u4E0D\u5B58\u5728: ${actionId}`);
+  if (!action) die(msg(`Action \u4E0D\u5B58\u5728: ${actionId}`, `Action not found: ${actionId}`));
   console.log(JSON.stringify(action, null, 2));
 } else if (cmd === "find") {
-  const question = requireArg(args, 0, "find <\u9700\u6C42\u63CF\u8FF0> [className]");
+  const question = requireArg(args, 0, msg("find <\u9700\u6C42\u63CF\u8FF0> [className]", "find <query> [className]"));
   const className = args[1] || void 0;
   const mine = await myActions();
   const terms = question.toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -766,7 +775,7 @@ if (cmd === "login") {
     mode: "authorized-local",
     allowed: rows,
     denied: [],
-    note: "\u5728\u52A8\u4F5C\u5C5E\u4E3B\u8FD4\u56DE\u7684\u5F53\u524D\u4E3B\u4F53\u53EF\u72EC\u7ACB\u6267\u884C\u52A8\u4F5C\u4E2D\u67E5\u627E\u3002"
+    note: msg("\u5728\u52A8\u4F5C\u5C5E\u4E3B\u8FD4\u56DE\u7684\u5F53\u524D\u4E3B\u4F53\u53EF\u72EC\u7ACB\u6267\u884C\u52A8\u4F5C\u4E2D\u67E5\u627E\u3002", "Searched across standalone executable Actions returned for the current subject.")
   }, null, 2));
 } else if (cmd === "pending") {
   const flow = args.includes("--flow") ? args[args.indexOf("--flow") + 1] : void 0;
@@ -875,7 +884,7 @@ if (cmd === "login") {
 } else if (cmd === "decide") {
   const stepId = requireArg(args, 0, "decide <stepId> <approve|reject> [comment]");
   const verdict = requireArg(args, 1, "decide <stepId> <approve|reject> [comment]");
-  if (!["approve", "reject"].includes(verdict)) die("verdict \u53EA\u80FD\u662F approve \u6216 reject");
+  if (!["approve", "reject"].includes(verdict)) die(msg("verdict \u53EA\u80FD\u662F approve \u6216 reject", "verdict must be approve or reject"));
   const decider = DRY ? CODE : (await me()).loginCode;
   const body = { verdict, decider, comment: args[2] ?? null };
   console.log(JSON.stringify(await praxis("POST", `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
@@ -916,26 +925,41 @@ if (cmd === "login") {
       out.runStatus = run.status;
     }
   }
-  out.note = "\u8FD9\u662F\u201C\u4E34\u65F6\u6D41\u7A0B\u201D\u7684\u751F\u547D\u5468\u671F\u5B9E\u73B0\uFF1ADRAFT\u2192ACTIVE\u2192\u53EF\u9009 Run\uFF1B\u7ED3\u675F\u540E\u7528 temp-clean \u505C\u7528\u5E76\u5220\u9664\u3002";
+  out.note = msg(
+    "\u8FD9\u662F\u201C\u4E34\u65F6\u6D41\u7A0B\u201D\u7684\u751F\u547D\u5468\u671F\u5B9E\u73B0\uFF1ADRAFT\u2192ACTIVE\u2192\u53EF\u9009 Run\uFF1B\u7ED3\u675F\u540E\u7528 temp-clean \u505C\u7528\u5E76\u5220\u9664\u3002",
+    "Temporary workflow lifecycle: DRAFT -> ACTIVE -> optional Run; deactivate and delete with temp-clean when finished."
+  );
   console.log(JSON.stringify(out, null, 2));
 } else if (cmd === "temp-clean") {
   const workflowId = requireArg(args, 0, "temp-clean <workflowId>");
   const deactivation = await postTolerant("/workflow/deactivate", { id: workflowId });
   const deactivated = deactivation.ok && deactivation.data?.status !== "ACTIVE";
   if (!deactivation.ok) {
-    console.error(`! \u505C\u7528\u5931\u8D25\uFF08\u53EF\u80FD\u672C\u6765\u5C31\u4E0D\u662F ACTIVE\uFF09\uFF1A${deactivation.error}`);
+    console.error(msg(
+      `! \u505C\u7528\u5931\u8D25\uFF08\u53EF\u80FD\u672C\u6765\u5C31\u4E0D\u662F ACTIVE\uFF09\uFF1A${deactivation.error}`,
+      `! Deactivation failed (it may not be ACTIVE): ${deactivation.error}`
+    ));
   } else if (deactivation.data?.status === "ACTIVE") {
-    die(`\u4E34\u65F6\u6D41\u7A0B ${workflowId} \u4ECD\u662F ACTIVE\uFF0C\u672A\u5220\u9664`);
+    die(msg(`\u4E34\u65F6\u6D41\u7A0B ${workflowId} \u4ECD\u662F ACTIVE\uFF0C\u672A\u5220\u9664`, `Temporary workflow ${workflowId} is still ACTIVE; not deleted`));
   }
   await post("/workflow/delete", { id: workflowId });
-  console.log(JSON.stringify({ ok: true, workflowId, deactivated, deleted: true, note: "\u5DF2\u51BB\u7ED3\u7684 Run \u6A21\u677F\u4ECD\u7559\u5728 Praxis \u8D26\u672C\uFF0C\u4E0D\u53D7\u5F71\u54CD" }, null, 2));
+  console.log(JSON.stringify({
+    ok: true,
+    workflowId,
+    deactivated,
+    deleted: true,
+    note: msg(
+      "\u5DF2\u51BB\u7ED3\u7684 Run \u6A21\u677F\u4ECD\u7559\u5728 Praxis \u8D26\u672C\uFF0C\u4E0D\u53D7\u5F71\u54CD",
+      "Frozen Run templates remain intact in the Praxis ledger."
+    )
+  }, null, 2));
 } else {
-  console.log(`Ontomato \u6D41\u7A0B\u4F7F\u7528\u65B9\u5BA2\u6237\u7AEF
+  console.log(msg(`OntoPlato \u6D41\u7A0B\u529E\u7406\u5BA2\u6237\u7AEF
 
 \u8BA4\u8BC1\uFF08\u4E09\u9009\u4E00\uFF0C\u65E0\u9ED8\u8BA4\u8D26\u53F7\uFF09\uFF1A
   OA_CODE / OA_PASS / OA_DOMAIN   \u7528\u6237\u540D+\u5BC6\u7801
   ONTOMATO_TK / OA_TOKEN          \u5E73\u53F0 token
-  ONTOMATO_API_KEY / OA_API_KEY   Ontomato API Key
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
   \u4F18\u5148\u7EA7\uFF1A--token > --api-key > \u7528\u6237\u540D+\u5BC6\u7801\uFF1B\u4E5F\u53EF\u7528 --user/--password/--domain\u3002
 
 \u7AEF\u70B9\uFF1AONTOMATO_ONTOLOGY_URL \u6216 OA_BASE / OA_AUTH / PRAXIS_BASE
@@ -957,7 +981,7 @@ if (cmd === "login") {
   pending [limit] [--flow <id>]    \u5E73\u53F0\u751F\u6210\u7684\u201C\u6211\u7684\u5F85\u529E\u201D\u67E5\u8BE2
 
 \u6267\u884C\uFF08\u4E24\u6761\u8DEF\u5F84\uFF09
-  run <actionId> <paramJson>       Ontomato \u62C9\u5F0F\u6267\u884C\u52A8\u4F5C\uFF1B\u524D\u7F6E\u6761\u4EF6\u5224\u5B9A\u662F\u5426\u8F6E\u5230
+  run <actionId> <paramJson>       OntoPlato \u62C9\u5F0F\u6267\u884C\u52A8\u4F5C\uFF1B\u524D\u7F6E\u6761\u4EF6\u5224\u5B9A\u662F\u5426\u8F6E\u5230
   inbox                            Praxis \u5F85\u529E\uFF08\u6309\u6211\u7684 loginCode\uFF09
   runs [status] / run-status <id>  \u8D26\u672C\u5217\u8868 / \u5355\u4E2A Run
   start <workflowId> [inputsJson] [--no-auto]  \u4EE5\u6211\u7684\u8EAB\u4EFD\u521B\u5EFA Run
@@ -978,11 +1002,65 @@ if (cmd === "login") {
   temp-clean <workflowId>          \u505C\u7528\u5E76\u5220\u9664\u4E34\u65F6 Workflow
 
 \u6CE8\u610F\uFF1A
-- Ontomato \u7684\u201C\u6D41\u8F6C\u201D\u662F\u62C9\u5F0F\u7684\uFF1Arun \u53EA\u662F\u663E\u5F0F\u6267\u884C\u4E00\u4E2A\u52A8\u4F5C\uFF0C\u662F\u5426\u5141\u8BB8\u7531\u52A8\u4F5C\u81EA\u5DF1\u7684
+- OntoPlato \u7684\u201C\u6D41\u8F6C\u201D\u662F\u62C9\u5F0F\u7684\uFF1Arun \u53EA\u662F\u663E\u5F0F\u6267\u884C\u4E00\u4E2A\u52A8\u4F5C\uFF0C\u662F\u5426\u5141\u8BB8\u7531\u52A8\u4F5C\u81EA\u5DF1\u7684
   submissionCriteria \u548C\u89D2\u8272\u6388\u6743\u51B3\u5B9A\u3002
 - Praxis \u7684 run \u662F\u8D26\u672C\uFF1Ainbox \u627E waiting \u6B65\uFF0Cdecide \u8BA9\u5F15\u64CE\u4EE5\u51B3\u5B9A\u4EBA\u8EAB\u4EFD\u6267\u884C\u5BA1\u6279\u52A8\u4F5C\u3002
   \u540C\u4E00\u4EF6\u4E8B\u4E0D\u8981\u65E2 run \u53C8 decide\uFF0C\u4F1A\u91CD\u590D\u6267\u884C\u3002
 - \u4E34\u65F6 Workflow \u4E0D\u662F\u5E73\u53F0\u539F\u751F\u6982\u5FF5\uFF0C\u662F\u201C\u552F\u4E00\u547D\u540D\u7684 DRAFT\u2192ACTIVE\u2192\u8FD0\u884C\u2192\u505C\u7528/\u5220\u9664\u201D\u751F\u547D\u5468\u671F\u3002
-  \u5B83\u9700\u8981\u5F53\u524D\u8D26\u53F7\u6709 workflow \u4FDD\u5B58/\u6FC0\u6D3B\u6743\u9650\uFF1B\u6CA1\u6709\u5C31\u5148\u7528 ontomato-process-admin\u3002
-`);
+  \u5B83\u9700\u8981\u5F53\u524D\u8D26\u53F7\u6709 workflow \u4FDD\u5B58/\u6FC0\u6D3B\u6743\u9650\uFF1B\u6CA1\u6709\u5C31\u5148\u7528 ontoplato-workflow-admin\u3002
+`, `OntoPlato Workflow Operator Client
+
+Authentication (choose one; no default account):
+  OA_CODE / OA_PASS / OA_DOMAIN   Username + password
+  ONTOMATO_TK / OA_TOKEN          Platform token
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
+  Precedence: --token > --api-key > username+password; flags --user/--password/--domain also supported.
+
+Endpoints: ONTOMATO_ONTOLOGY_URL or OA_BASE / OA_AUTH / PRAXIS_BASE
+Write commands support --dry-run (local only; no login, network call, or persistence).
+
+Identity & Discovery
+  login [--token <tk> | --api-key <key> | <code> <pass> [domainId]]
+                                   Verify current authentication
+  me / ping                        Current user summary / platform reachability
+  me-full                          Full current user info (including permissions)
+  praxis-health                    Check Praxis product endpoint reachability
+  org-graph                        My org subtree: units, members, roles, executable capabilities
+  subjects / roles                 Subjects / roles
+  my-actions                       Published Actions the current subject can execute standalone
+  workflows [query]                Match ACTIVE workflows, steps, Actions, and roles
+  action <actionId>                Inspect full Action parameters (types/enums/returns)
+  find <query> [className]         Search executable Actions and check permission
+  dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
+  pending [limit] [--flow <id>]    Platform-generated "my pending items" query
+
+Execution (Two Paths)
+  run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
+  inbox                            Praxis inbox (by loginCode)
+  runs [status] / run-status <id>  Ledger run list / single Run detail
+  start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
+  bind <runId> <targetClass> <targetId>        Bind business object (run_id for approval Actions)
+  template <workflowId>            Inspect frozen workflow template
+  case <runId>                     Read temporary workflow Case
+  case-submit <runId> <json>       Requester writes Case fields per form_schema
+  case-fill <runId> <json>         Current assignee updates Case fields
+  case-close <runId>               Close Case (read-only afterwards)
+  tick <runId>                     Advance Run manually
+  decide <stepId> approve|reject [comment]   Praxis approval decision (engine runs approval Action)
+  assign <stepId> <principal|--clear>        Pin / clear step assignee
+  candidates <stepId>              List eligible approvers for a step
+
+Temporary Workflows
+  temp-save <json> [--draft] [--run <inputsJson>] [--no-auto]
+                                   Save temporary workflow (activates by default; optional Run)
+  temp-clean <workflowId>          Deactivate and delete temporary workflow
+
+Notes:
+- OntoPlato flow progression is pull-based: run executes an Action explicitly; eligibility is
+  enforced by submissionCriteria and role grants.
+- Praxis runs are ledger records: use inbox to find waiting steps and decide to let the engine
+  execute the approval Action. Do not call both run and decide for the same step.
+- A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
+  It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
+`));
 }

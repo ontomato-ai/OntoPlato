@@ -1,5 +1,6 @@
 import type { Ledger } from "./ledger.js";
 import type { OntomatoProvider } from "./provider.js";
+import type { VerifiedCaller } from "./types.js";
 
 export interface AgentMailboxWorkerOptions {
   intervalMs?: number;
@@ -89,11 +90,16 @@ export class AgentMailboxWorker {
   async answer(
     itemId: string,
     input: { message: string; selectedOption?: number },
+    caller?: VerifiedCaller,
   ): Promise<void> {
     const item = await this.ledger.getAgentMailboxItem(this.domainId, itemId);
     if (!item) throw new Error("Agent mailbox item not found");
     if (item.status !== "waiting_input" || !item.sessionId) {
       throw new Error(`Agent mailbox item is ${item.status}, not waiting for input`);
+    }
+    if (caller && (!item.executeAs ||
+      (item.executeAs !== caller.id && item.executeAs.toLowerCase() !== caller.loginCode.toLowerCase()))) {
+      throw new Error("Agent mailbox item must be resumed by its execution subject");
     }
     const question = item.question !== null && typeof item.question === "object"
       ? item.question as Record<string, unknown>
@@ -112,7 +118,7 @@ export class AgentMailboxWorker {
         outputMode: item.outputMode,
         timeoutMs: item.timeoutMs,
         executeAs: item.executeAs ?? undefined,
-      });
+      }, caller?.credential);
       if (result.status === "waiting_input") {
         await this.ledger.parkAgentMailboxItem(this.domainId, item.id, {
           sessionId: result.sessionId,

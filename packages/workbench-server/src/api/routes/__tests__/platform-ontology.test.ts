@@ -4,8 +4,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { platformOntologyCountsResponseSchema, platformOntologySchemaResponseSchema } from "@ontomato/contracts/platform-ontology";
 import { APPLICATION, platformObjectTypes, platformRelationKinds } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
 import { AuthFailedError, BackendResponseError, backendGet, backendPost } from "../../../utils/backend-client";
 import { listAgentDefinitionNodes } from "../../../services/assistant/definition-relations";
 import { assistantSkillCatalog } from "../../../services/assistant/skills";
@@ -36,10 +34,6 @@ let base: string;
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  installWorkbenchIdentity({
-    requireDomainId: (id: { domainId?: string | null }) => id.domainId ?? "domain-1",
-    assertPermission: vi.fn().mockResolvedValue(undefined),
-  } as unknown as WorkbenchIdentity);
 
   vi.mocked(listPublishedDefinitions).mockResolvedValue([]);
   vi.mocked(assistantSkillCatalog).mockResolvedValue({ skills: [] });

@@ -30,7 +30,6 @@ import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.
 import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
 import { noOperations } from "./panel-frame";
 import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import elementEn from "element-plus/es/locale/lang/en";
 import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
 
 /*
@@ -858,9 +857,7 @@ it("applies shrink sizing and full title when a column's subtitleKey runs long e
 // — with the whole time as the cell's title, on one line. A value that is no time is shown as it is, an empty one as the
 // column's empty text.
 it("shows a time column so neighbouring times keep their order, the whole time in its title", async () => {
-  installWorkbenchI18n({
-    supported: ["en"], defaultLocale: "en", initialLocale: "en", switchEnabled: false, save: null, messages: { en: publicEn }, elementLocale: () => elementEn,
-  });
+  installWorkbenchI18n();
   vi.useFakeTimers({ toFake: ["Date"] });
   const now = new Date(2026, 10, 22, 12, 0, 0);
   vi.setSystemTime(now);

@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -26,18 +29,21 @@ public class ActionTrialService {
   @org.springframework.beans.factory.annotation.Autowired
   private OntologyQueryService queries;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private FunctionExplanationStatus explanationStatus;
+
   private final ActionTrialStore trials;
   private final LangService messages;
   private final ActionService actions;
   private final io.ontomato.dataengine.service.authorization.ActionAuthorization authorization;
   private final DataSandboxService sandboxes;
   private final ActionPreconditionService preconditions;
-  private final IdentitySnapshotLookup identitySnapshots;
+  private final MemberIdentitySnapshotLookup identitySnapshots;
   private final ABCProgramService programs;
 
   public ActionTrialService(ActionTrialStore trials, LangService messages, ActionService actions,
       io.ontomato.dataengine.service.authorization.ActionAuthorization authorization, DataSandboxService sandboxes, ActionPreconditionService preconditions,
-      IdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
+      MemberIdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
     this.trials = trials;
     this.messages = messages;
     this.actions = actions;
@@ -82,6 +88,21 @@ public class ActionTrialService {
     var subject = authorization.subject(user);
     authorization.requireEdit(subject, action);
 
+    // Saved-action trials enforce the explained write scope (or frozen snapshot once published),
+    // so an unfrozen draft must wait until the current code explanation is ready.
+    if (function.getFrozenWriteClasses() == null && !FunctionPackage.isExplanationReady(function)) {
+      String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
+      if (FunctionExplanationStatus.RUNNING.equals(status)) {
+        throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialWaitExplanation"));
+      }
+      String error = FunctionExplanationStatus.visibleError(explanationStatus, function);
+      if (error != null) {
+        throw new OwnerRefusal("ACTION_EXPLANATION_FAILED",
+            messages.get(lang, "Action.explanationFailed") + ": " + error);
+      }
+      throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialExplanationRequired"));
+    }
+
     JSONObject sample;
     try {
       sample = sandboxes.validateSample(sampleInput == null
@@ -112,7 +133,7 @@ public class ActionTrialService {
     } catch (IllegalArgumentException error) {
       throw invalid(error.getMessage());
     }
-    String digest = trials.digest(domain, function.getFiles(), target, function.getParameters());
+    String digest = trials.digest(action);
     String trialId = UUID.randomUUID().toString();
     long expiresAt = System.currentTimeMillis() + timeoutMinutes * 60000L;
     String sandboxId = null;
@@ -153,7 +174,7 @@ public class ActionTrialService {
 
   private PythonExecuteResult execute(String trialId, Action action, Function function, JSONObject params,
       String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
-      CapabilityGrantLookup.Admission admission, String callerToken,
+      MemberCapabilityGrantLookup.Admission admission, String callerToken,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     long started = System.currentTimeMillis();
     try {

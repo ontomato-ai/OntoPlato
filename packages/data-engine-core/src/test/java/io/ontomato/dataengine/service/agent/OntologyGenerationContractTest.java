@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -43,7 +46,7 @@ class OntologyGenerationContractTest {
   AgentRuntimeClient runtime;
   RuntimeCodeClient code;
   SessionRegistryService sessions;
-  IdentityService identity;
+  SaTokenIdentityService identity;
   DataSandboxService sandboxService;
   PythonExecuteService python;
   FunctionCodeExplanationService explanations;
@@ -81,7 +84,7 @@ class OntologyGenerationContractTest {
     when(admin.query(owner.domainId()))
         .thenReturn(Map.of("classDef", List.of(), "relationship_rule", Map.of()));
     python = mock(PythonExecuteService.class);
-    identity = mock(IdentityService.class);
+    identity = mock(SaTokenIdentityService.class);
     sandboxService = mock(DataSandboxService.class);
     when(sandboxService.open(anyString(), anyString(), anyString(), anyLong(), anyList()))
         .thenAnswer(call -> java.util.UUID.randomUUID().toString());
@@ -94,7 +97,7 @@ class OntologyGenerationContractTest {
               if (failedTest) result.setError("fixture failure");
               return result;
             });
-    var permissionLookup = mock(DataPermissionLookup.class);
+    var permissionLookup = mock(UserPermissionSvc.class);
     var permission = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
     permission.setFullData(true);
     when(permissionLookup.getDataPermission(anyString(), anyString())).thenReturn(permission);

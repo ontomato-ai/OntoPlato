@@ -2,17 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "@ontomato/workbench-server";
+import { overrideContentPaths } from "@ontomato/workbench-server/content/layout";
+import { workbenchServerResourceRoot } from "@ontomato/workbench-server/content/resources";
 import { syncDefaultPrompts } from "@ontomato/workbench-server/core/prompts/loader";
 import { executeSingleCase } from "@ontomato/workbench-server/platform/diagnosis/autotest/runner/single-case";
-import { configureEnterpriseI18n } from "@enterprise/workbench-server/i18n";
-import { enterpriseResourceRoot } from "@enterprise/workbench-server/resources";
-import { enterpriseContentLayout } from "../content";
 
-/** 企业协议里的默认判定：报告与结果里的判定文本应当就是它，而不是测试抄写的一份。 */
+/** Default judgment from protocol.json: reports and results must carry this exact value. */
 const { defaultJudgment } = JSON.parse(
   fs.readFileSync(
-    path.join(enterpriseResourceRoot, "prompts", "autotest", "answer-evaluator", "protocol.json"),
+    path.join(workbenchServerResourceRoot, "prompts", "autotest", "answer-evaluator", "protocol.json"),
     "utf8"
   )
 ) as { defaultJudgment: string };
@@ -36,15 +34,15 @@ vi.mock(
   () => ({ buildTurnEvidenceWorkspace: mocks.buildTurnEvidenceWorkspace })
 );
 
-const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "enterprise-judgment-"));
+const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "workbench-judgment-"));
 
 beforeAll(() => {
-  configureEnterpriseI18n();
-  installContentLayout(enterpriseContentLayout(runtimeRoot));
+  overrideContentPaths({ runtimeRoot });
   syncDefaultPrompts();
 });
 
 afterAll(() => {
+  overrideContentPaths(null);
   fs.rmSync(runtimeRoot, { recursive: true, force: true });
 });
 
@@ -74,7 +72,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("enterprise default judgment", () => {
+describe("autotest default judgment", () => {
   it("uses the protocol value when the case omits judgment", async () => {
     const result = await run("omitted");
     expect(mocks.evaluateAnswer).not.toHaveBeenCalled();
