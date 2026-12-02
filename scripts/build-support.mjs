@@ -21,7 +21,7 @@ export function readRevision(text) {
     (match) => match[1],
   );
   if (found.length !== 1 || found[0].length === 0 || found[0].includes("$"))
-    throw new Error("Public POM must contain one concrete revision");
+    throw new Error("POM must contain one concrete revision");
   return found[0];
 }
 
@@ -117,7 +117,6 @@ export function inspectImage(image, platform) {
 }
 export function sourceIdentity(root) {
   const revision = output("git", ["-C", root, "rev-parse", "HEAD"]);
-  const gitRoot = output("git", ["-C", root, "rev-parse", "--show-toplevel"]);
   const dirty =
     output("git", [
       "-C",
@@ -128,7 +127,7 @@ export function sourceIdentity(root) {
       "--",
       ".",
     ]) !== "";
-  return { revision, dirty, gitRoot };
+  return { revision, dirty };
 }
 export function imageLabelValues(component, version, build) {
   return {
@@ -163,39 +162,7 @@ export function parseOptions(args, allowedFlags) {
   return options;
 }
 
-// Every participating source is sampled once, before staging. The stamp names
-// the version tag: this version's app repo supplies the revision, and any dirty
-// source marks the whole build dirty, otherwise a dirty public tree could ship
-// as clean.
-export function sampleSources(app) {
-  return app.sources.map((source) => ({
-    id: source.id,
-    root: source.root,
-    ...sourceIdentity(source.root),
-  }));
-}
-
-// Deduplicate sampled source entries by Git repository root so a monorepo
-// with multiple workspace trees reports one source revision instead of two
-// identical entries. When all entries share one repository and monorepoId is
-// provided, that single entry uses monorepoId.
-export function buildInfoSources(entries, { monorepoId } = {}) {
-  const byRepo = new Map();
-  for (const entry of entries) {
-    const key = entry.gitRoot ?? entry.root;
-    if (!byRepo.has(key)) byRepo.set(key, { id: entry.id, revision: entry.revision });
-  }
-  const unique = [...byRepo.values()];
-  if (unique.length === 1 && monorepoId) {
-    return [{ id: monorepoId, revision: unique[0].revision }];
-  }
-  return unique;
-}
-
-export function buildStamp(version, appRoot, entries) {
-  const app = entries.find((entry) => entry.root === appRoot);
-  if (!app) throw new Error("this version's app repo is not a build source");
-  const dirty = entries.some((entry) => entry.dirty);
+export function buildStamp(version, source) {
   const local = process.env.CI_PIPELINE_ID ? `ci${process.env.CI_PIPELINE_ID}`
     : process.env.GITHUB_RUN_ID ? `ci${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT}`
     : new Date(Date.now() + 8 * 3600 * 1000)
@@ -203,7 +170,7 @@ export function buildStamp(version, appRoot, entries) {
     .replace(/[-:]/g, "")
     .replace("T", "-")
     .slice(0, 15);
-  return `${version}-${local}-g${app.revision.slice(0, 12)}${dirty ? "-dirty" : ""}`;
+  return `${version}-${local}-g${source.revision.slice(0, 12)}${source.dirty ? "-dirty" : ""}`;
 }
 
 // A fixed per-builder staging directory, emptied before every build.

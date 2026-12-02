@@ -1,12 +1,12 @@
-// The private workbench entry's delivery identity; build mechanics are covered by
-// the public builder's fake-Docker tests. Nothing here runs Docker.
+// The workbench entry's delivery identity; build mechanics are covered by
+// the workbench builder's fake-Docker tests. Nothing here runs Docker.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildInfoSources, sampleSources } from "../../scripts/build-support.mjs";
+import { sourceIdentity } from "../../scripts/build-support.mjs";
 import { app } from "./build.mjs";
 import { workbenchBrowserPlugins } from "./node_modules/@ontomato/apps-sdk/workbench-web-plugins.mjs";
 
@@ -14,8 +14,13 @@ const ENTRY = fileURLToPath(new URL("./build.mjs", import.meta.url));
 const REPO = resolve(dirname(ENTRY), "../..");
 
 test("the workbench entry builds from the unified repository root", () => {
-  const roots = app.sources.map((source) => source.root);
-  assert.deepEqual(roots, [REPO]);
+  assert.equal(app.repoRoot, REPO);
+  assert.equal(app.component, "data-agent");
+  assert.equal(app.appImporter, "apps/workbench");
+  const head = execFileSync("git", ["-C", app.repoRoot, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  assert.equal(sourceIdentity(app.repoRoot).revision, head);
 });
 
 test("the entry runs only when executed and answers help without building", () => {
@@ -29,20 +34,11 @@ test("the entry runs only when executed and answers help without building", () =
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /^\[build\] Required --arch/);
 });
+
 test("enterprise web consumes the shared browser plugin chain", async () => {
   const config = readFileSync(new URL("./web/vite.config.ts", import.meta.url), "utf8");
   assert.equal(config.includes("workbenchBrowserPlugins"), true);
   const edition = fileURLToPath(new URL("./web/src/sdk-edition.ts", import.meta.url));
   const plugins = (await workbenchBrowserPlugins(edition)).flat(Infinity);
   assert.ok(plugins.some((plugin) => plugin?.name === "vite-plugin-static-copy:build"));
-});
-
-test("monorepo workbench build reports a single ontoplato source revision", () => {
-  const head = execFileSync("git", ["-C", app.repoRoot, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
-  const sources = buildInfoSources(sampleSources(app), {
-    monorepoId: app.buildSourceId,
-  });
-  assert.deepEqual(sources, [{ id: "ontoplato", revision: head }]);
 });

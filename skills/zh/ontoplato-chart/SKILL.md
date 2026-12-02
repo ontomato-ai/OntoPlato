@@ -115,9 +115,8 @@ node <this-skill>/scripts/index.mjs work/input.json
 
 - **MetricView 路径**：数据来自已发布指标时，显式写入
   `"source": { "metric": { "metricId": "...", "parameters": { ... } } }`。
-  `metricId` 与 `parameters` 必须从已接受数据集的指标 recipe 或 `ontoplato-query` 的 `metrics` / `execute-metric` 原样抄录，严禁编造。
-- **取数数据集路径**：读取 `dataset` 文件且未显式指定 `source` 时，脚本自动记录
-  `"dataset": { "path": "<dataset 路径>" }`；也可通过 `"source": { "dataset": { "path": "outputs/...dataset.json" } }` 显式绑定。
+  该对象采用严格契约，**只允许 `metricId` 与 `parameters` 两个键**（不要附加 `revision` 等多余字段）。`metricId` 与 `parameters` 必须从已接受数据集的指标 recipe 或 `ontoplato-query` 的 `metrics` / `execute-metric` 原样抄录，严禁编造。
+- **取数数据集路径与 `work/` / `outputs/` 复用边界**：读取 `dataset` 文件且未显式指定 `source` 时，脚本自动把该路径记录到 `ontomato.dataset.path`；但只有指向正式交付产物（`outputs/*.dataset.json`）的 `ontomato.dataset` 才能被报告/看板结算复用。若仅用于临时制图而传入了 `work/` 下的行文件（如 `work/rows.json`），必须同时显式提供 `"source": { "metric": ... }` 或改读正式 `outputs/*.dataset.json`；否则自动写出的 `work/` 路径不具备跨处结算复用能力。
 - **优先级与互斥**：显式 `source` 优先于自动记录的 `dataset`；`source` 只接受 `metric` 或 `dataset` 其一，同时填写或传入其他键会被拒绝。
 - **无来源限制**：两者均缺失时（如仅传内联 `data`），图表仅限当前对话预览，无法加入看板或跨处复用。
 

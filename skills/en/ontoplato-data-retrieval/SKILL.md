@@ -64,7 +64,10 @@ For detailed records, check the ontology schema for file fields relevant to the 
 
 ## Python Packages
 
-Use a Python package only for the step DSL cannot express. Data must still come from DSL queries; place `main.py` and all supporting files under `work/`, and list every source file in the `deliver` command. Paths sent to the service are relative to `work/`, and Python resolves relative paths from the function's working directory.
+Use a Python package only for the step DSL cannot express. Data must still come from DSL queries; place `main.py` and all supporting files under `work/`, and list every source file in the `deliver` command. Paths sent to the service are relative to `work/`, and Python resolves relative paths from the function's working directory:
+
+- **Entrypoint must be `work/main.py` (at the `work/` root)**: never nest it in a subdirectory such as `work/map/main.py`—the relative path `map/main.py` will be rejected with HTTP 400 because the root `main.py` is missing.
+- **Multiple Python packages in one workspace**: rotate `work/main.py` between deliveries (archive the previous script under e.g. `work/archive/<name>.py` or use separate working directories) and pass only the active `work/main.py` plus its supporting files to each `deliver` call.
 
 ```text
 work/main.py

@@ -172,6 +172,14 @@ async function main() {
   const missing = [...referenced].filter(file => (file.endsWith(".chart.json") || file.endsWith(".dataset.json")) && !used.has(file));
   if (missing.length) throw new Error(`Report sources missing from slides:\n${missing.join("\n")}`);
   const fontRoot = args[1] ?? FONT_ROOT;
+  const missingFonts = FONT_FILES.filter(file => !fs.existsSync(path.join(fontRoot, file)));
+  if (missingFonts.length) {
+    throw new Error(
+      `Required font files are missing under font root "${fontRoot}": ${missingFonts.join(", ")}. ` +
+      `Expected relative paths: ${FONT_FILES.join(", ")}. ` +
+      `Pass --font-root <dir> pointing to a directory containing those relative paths (e.g. node scripts/render.cjs work/slides.json --font-root /path/to/font-root).`,
+    );
+  }
   const fontBuffers = FONT_FILES.map(file => fs.readFileSync(path.join(fontRoot, file)));
   const skillRoot = path.resolve(__dirname, "..");
   const echarts = createRequire(path.join(skillRoot, "vendor/echarts.cjs"))(path.join(skillRoot, "vendor/echarts.cjs"));
@@ -240,4 +248,7 @@ async function main() {
   console.log(output);
 }
 
-main();
+main().catch((error) => {
+  console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+});

@@ -1,25 +1,10 @@
 #!/usr/bin/env node
 /**
- * Ontomato 流程使用方客户端。
+ * OntoPlato workflow operator client.
  *
- * 以当前登录主体身份：
- *   - 按需求找到“我有权限”的动作/流程步骤；
- *   - 走 Ontomato 拉式动作（Action 前置条件判定是否轮到）；
- *   - 走 Praxis 账本：待办、审批、指派、Run 状态；
- *   - 需要一个一次性流程时，建临时 Workflow（保存→激活→运行→停用/删除）。
- *
- * 认证（三选一，没有默认账号）：
- *   1) 用户名+密码：OA_CODE / OA_PASS / OA_DOMAIN
- *   2) 平台 token：ONTOMATO_TK（兼容 OA_TOKEN）
- *   3) Ontomato API Key：ONTOMATO_API_KEY（兼容 OA_API_KEY）
- * 也可用 --token / --api-key / --user / --password / --domain 覆盖。
- * 优先级：--token > --api-key > 用户名+密码。
- *
- * 端点：ONTOMATO_ONTOLOGY_URL（平台注入）或 OA_BASE（默认 http://localhost:8080/api/data-query）
- *       OA_AUTH（用户名+密码模式，默认 http://localhost:8080/api/auth）
- *       PRAXIS_BASE（默认由平台地址派生为 /api/praxis）
- *
- * 写命令支持 --dry-run：只在本地打印请求，不登录、不访问服务端、不执行。
+ * Acts as the authenticated user to discover permitted Actions/workflow steps,
+ * execute pull-based Actions, handle Praxis inbox/approvals/assignments/runs,
+ * and manage temporary workflows (DRAFT -> ACTIVE -> run -> deactivate/delete).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +19,8 @@ import {
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_LANGUAGE = inferDefaultLanguage({ skillDir: SKILL_DIR });
+const IS_ZH = DEFAULT_LANGUAGE.toLowerCase().startsWith('zh');
+const msg = (zh, en) => (IS_ZH ? zh : en);
 const RAW_ARGV = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--token', '--api-key', '--user', '--password', '--domain']);
 function flagValue(name) {
@@ -103,7 +90,7 @@ function die(message, extra) {
 }
 
 function readJsonArg(arg) {
-  if (!arg) die('需要一个 JSON（文件路径、@文件路径，或直接给 {…}）');
+  if (!arg) die(msg('需要一个 JSON（文件路径、@文件路径，或直接给 {…}）', 'JSON argument required (file path, @file path, or inline {...})'));
   const trimmed = arg.trim();
   let text;
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -113,17 +100,17 @@ function readJsonArg(arg) {
     if (rest.startsWith('{') || rest.startsWith('[')) {
       text = rest;
     } else {
-      if (!rest || !fs.existsSync(rest)) die(`既不是 JSON 也不是存在的文件: ${arg}`);
+      if (!rest || !fs.existsSync(rest)) die(msg(`既不是 JSON 也不是存在的文件: ${arg}`, `Not valid JSON or an existing file: ${arg}`));
       text = fs.readFileSync(rest, 'utf8');
     }
   } else {
-    if (!fs.existsSync(trimmed)) die(`既不是 JSON 也不是存在的文件: ${trimmed}`);
+    if (!fs.existsSync(trimmed)) die(msg(`既不是 JSON 也不是存在的文件: ${trimmed}`, `Not valid JSON or an existing file: ${trimmed}`));
     text = fs.readFileSync(trimmed, 'utf8');
   }
   try {
     return JSON.parse(text);
   } catch (e) {
-    die(`不是合法 JSON: ${arg}`, e.message);
+    die(msg(`不是合法 JSON: ${arg}`, `Invalid JSON: ${arg}`), e.message);
   }
 }
 
@@ -209,7 +196,7 @@ async function login() {
 async function me() {
   if (cachedMe) return cachedMe;
   const data = await get('/user/getCur');
-  if (!data || !data.id) die('当前凭据没有用户 id');
+  if (!data || !data.id) die(msg('当前凭据没有用户 id', 'Current credentials returned no user id'));
   cachedMe = data;
   return cachedMe;
 }
@@ -224,15 +211,18 @@ async function post(backendPath, body) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body === undefined ? {} : body),
-  }).catch((e) => die(`连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`));
+  }).catch((e) => die(msg(
+    `连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`,
+    `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`,
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(`${backendPath} 失败`, json.message || json);
+  if (json.success === false) die(msg(`${backendPath} 失败`, `${backendPath} failed`), json.message || json);
   return json.data !== undefined ? json.data : json;
 }
 
@@ -253,7 +243,7 @@ async function postTolerant(backendPath, body) {
     try {
       json = JSON.parse(text);
     } catch {
-      return { ok: false, error: `${backendPath} 返回非 JSON（HTTP ${response.status}）` };
+      return { ok: false, error: msg(`${backendPath} 返回非 JSON（HTTP ${response.status}）`, `${backendPath} returned non-JSON (HTTP ${response.status})`) };
     }
     if (!response.ok || json.success === false) {
       return { ok: false, error: json.message || json.code || `HTTP ${response.status}` };
@@ -276,9 +266,9 @@ async function get(backendPath) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(`${backendPath} 失败`, json.message || json);
+  if (json.success === false) die(msg(`${backendPath} 失败`, `${backendPath} failed`), json.message || json);
   return json.data !== undefined ? json.data : json;
 }
 
@@ -298,15 +288,18 @@ async function praxis(method, path, body) {
       ...(DOMAIN ? { "x-ontomato-domain-id": DOMAIN } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-  }).catch((e) => die(`连不上 Praxis ${PRAXIS}（${e.cause ? e.cause.code || e.cause.message : e.message}）\n  Praxis 没起时，Ontomato 的拉式 Action 仍可用，但账本/待办/审批不可用。`));
+  }).catch((e) => die(msg(
+    `连不上 Praxis ${PRAXIS}（${e.cause ? e.cause.code || e.cause.message : e.message}）\n  Praxis 没起时，OntoPlato 的拉式 Action 仍可用，但账本/待办/审批不可用。`,
+    `Cannot reach Praxis ${PRAXIS} (${e.cause ? e.cause.code || e.cause.message : e.message})\n  When Praxis is offline, OntoPlato pull-based Actions still work, but ledger/inbox/approvals are unavailable.`,
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`Praxis ${path} 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`Praxis ${path} 返回非 JSON（HTTP ${r.status}）`, `Praxis ${path} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (!r.ok) die(`Praxis ${path} 失败（HTTP ${r.status}）`, json.error || json);
+  if (!r.ok) die(msg(`Praxis ${path} 失败（HTTP ${r.status}）`, `Praxis ${path} failed (HTTP ${r.status})`), json.error || json);
   return json;
 }
 
@@ -347,7 +340,7 @@ async function executeAction(actionId, param) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`/action/execute 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`/action/execute 返回非 JSON（HTTP ${r.status}）`, `/action/execute returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
   if (!r.ok || json.success !== true) {
     return actionFailure(actionId, json.message || `HTTP ${r.status}`);
@@ -370,7 +363,7 @@ function rowsOf(data) {
 }
 
 function requireArg(args, index, usage) {
-  if (!args[index]) die(`用法: ${usage}`);
+  if (!args[index]) die(msg(`用法: ${usage}`, `Usage: ${usage}`));
   return args[index];
 }
 
@@ -512,10 +505,10 @@ if (cmd === 'login') {
 } else if (cmd === 'action') {
   const actionId = requireArg(args, 0, 'action <actionId>');
   const action = await post('/action/queryById', { id: actionId, purpose: 'execute' });
-  if (!action) die(`Action 不存在: ${actionId}`);
+  if (!action) die(msg(`Action 不存在: ${actionId}`, `Action not found: ${actionId}`));
   console.log(JSON.stringify(action, null, 2));
 } else if (cmd === 'find') {
-  const question = requireArg(args, 0, 'find <需求描述> [className]');
+  const question = requireArg(args, 0, msg('find <需求描述> [className]', 'find <query> [className]'));
   const className = args[1] || undefined;
   const mine = await myActions();
   const terms = question.toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -537,7 +530,7 @@ if (cmd === 'login') {
     mode: 'authorized-local',
     allowed: rows,
     denied: [],
-    note: '在动作属主返回的当前主体可独立执行动作中查找。',
+    note: msg('在动作属主返回的当前主体可独立执行动作中查找。', 'Searched across standalone executable Actions returned for the current subject.'),
   }, null, 2));
 } else if (cmd === 'pending') {
   const flow = args.includes('--flow') ? args[args.indexOf('--flow') + 1] : undefined;
@@ -649,7 +642,7 @@ if (cmd === 'login') {
 } else if (cmd === 'decide') {
   const stepId = requireArg(args, 0, 'decide <stepId> <approve|reject> [comment]');
   const verdict = requireArg(args, 1, 'decide <stepId> <approve|reject> [comment]');
-  if (!['approve', 'reject'].includes(verdict)) die('verdict 只能是 approve 或 reject');
+  if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
   const decider = DRY ? CODE : (await me()).loginCode;
   const body = { verdict, decider, comment: args[2] ?? null };
   console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
@@ -690,26 +683,41 @@ if (cmd === 'login') {
       out.runStatus = run.status;
     }
   }
-  out.note = '这是“临时流程”的生命周期实现：DRAFT→ACTIVE→可选 Run；结束后用 temp-clean 停用并删除。';
+  out.note = msg(
+    '这是“临时流程”的生命周期实现：DRAFT→ACTIVE→可选 Run；结束后用 temp-clean 停用并删除。',
+    'Temporary workflow lifecycle: DRAFT -> ACTIVE -> optional Run; deactivate and delete with temp-clean when finished.',
+  );
   console.log(JSON.stringify(out, null, 2));
 } else if (cmd === 'temp-clean') {
   const workflowId = requireArg(args, 0, 'temp-clean <workflowId>');
   const deactivation = await postTolerant('/workflow/deactivate', { id: workflowId });
   const deactivated = deactivation.ok && deactivation.data?.status !== 'ACTIVE';
   if (!deactivation.ok) {
-    console.error(`! 停用失败（可能本来就不是 ACTIVE）：${deactivation.error}`);
+    console.error(msg(
+      `! 停用失败（可能本来就不是 ACTIVE）：${deactivation.error}`,
+      `! Deactivation failed (it may not be ACTIVE): ${deactivation.error}`,
+    ));
   } else if (deactivation.data?.status === 'ACTIVE') {
-    die(`临时流程 ${workflowId} 仍是 ACTIVE，未删除`);
+    die(msg(`临时流程 ${workflowId} 仍是 ACTIVE，未删除`, `Temporary workflow ${workflowId} is still ACTIVE; not deleted`));
   }
   await post('/workflow/delete', { id: workflowId });
-  console.log(JSON.stringify({ ok: true, workflowId, deactivated, deleted: true, note: '已冻结的 Run 模板仍留在 Praxis 账本，不受影响' }, null, 2));
+  console.log(JSON.stringify({
+    ok: true,
+    workflowId,
+    deactivated,
+    deleted: true,
+    note: msg(
+      '已冻结的 Run 模板仍留在 Praxis 账本，不受影响',
+      'Frozen Run templates remain intact in the Praxis ledger.',
+    ),
+  }, null, 2));
 } else {
-  console.log(`Ontomato 流程使用方客户端
+  console.log(msg(`OntoPlato 流程办理客户端
 
 认证（三选一，无默认账号）：
   OA_CODE / OA_PASS / OA_DOMAIN   用户名+密码
   ONTOMATO_TK / OA_TOKEN          平台 token
-  ONTOMATO_API_KEY / OA_API_KEY   Ontomato API Key
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
   优先级：--token > --api-key > 用户名+密码；也可用 --user/--password/--domain。
 
 端点：ONTOMATO_ONTOLOGY_URL 或 OA_BASE / OA_AUTH / PRAXIS_BASE
@@ -731,7 +739,7 @@ if (cmd === 'login') {
   pending [limit] [--flow <id>]    平台生成的“我的待办”查询
 
 执行（两条路径）
-  run <actionId> <paramJson>       Ontomato 拉式执行动作；前置条件判定是否轮到
+  run <actionId> <paramJson>       OntoPlato 拉式执行动作；前置条件判定是否轮到
   inbox                            Praxis 待办（按我的 loginCode）
   runs [status] / run-status <id>  账本列表 / 单个 Run
   start <workflowId> [inputsJson] [--no-auto]  以我的身份创建 Run
@@ -752,11 +760,65 @@ if (cmd === 'login') {
   temp-clean <workflowId>          停用并删除临时 Workflow
 
 注意：
-- Ontomato 的“流转”是拉式的：run 只是显式执行一个动作，是否允许由动作自己的
+- OntoPlato 的“流转”是拉式的：run 只是显式执行一个动作，是否允许由动作自己的
   submissionCriteria 和角色授权决定。
 - Praxis 的 run 是账本：inbox 找 waiting 步，decide 让引擎以决定人身份执行审批动作。
   同一件事不要既 run 又 decide，会重复执行。
 - 临时 Workflow 不是平台原生概念，是“唯一命名的 DRAFT→ACTIVE→运行→停用/删除”生命周期。
-  它需要当前账号有 workflow 保存/激活权限；没有就先用 ontomato-process-admin。
-`);
+  它需要当前账号有 workflow 保存/激活权限；没有就先用 ontoplato-workflow-admin。
+`, `OntoPlato Workflow Operator Client
+
+Authentication (choose one; no default account):
+  OA_CODE / OA_PASS / OA_DOMAIN   Username + password
+  ONTOMATO_TK / OA_TOKEN          Platform token
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
+  Precedence: --token > --api-key > username+password; flags --user/--password/--domain also supported.
+
+Endpoints: ONTOMATO_ONTOLOGY_URL or OA_BASE / OA_AUTH / PRAXIS_BASE
+Write commands support --dry-run (local only; no login, network call, or persistence).
+
+Identity & Discovery
+  login [--token <tk> | --api-key <key> | <code> <pass> [domainId]]
+                                   Verify current authentication
+  me / ping                        Current user summary / platform reachability
+  me-full                          Full current user info (including permissions)
+  praxis-health                    Check Praxis product endpoint reachability
+  org-graph                        My org subtree: units, members, roles, executable capabilities
+  subjects / roles                 Subjects / roles
+  my-actions                       Published Actions the current subject can execute standalone
+  workflows [query]                Match ACTIVE workflows, steps, Actions, and roles
+  action <actionId>                Inspect full Action parameters (types/enums/returns)
+  find <query> [className]         Search executable Actions and check permission
+  dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
+  pending [limit] [--flow <id>]    Platform-generated "my pending items" query
+
+Execution (Two Paths)
+  run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
+  inbox                            Praxis inbox (by loginCode)
+  runs [status] / run-status <id>  Ledger run list / single Run detail
+  start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
+  bind <runId> <targetClass> <targetId>        Bind business object (run_id for approval Actions)
+  template <workflowId>            Inspect frozen workflow template
+  case <runId>                     Read temporary workflow Case
+  case-submit <runId> <json>       Requester writes Case fields per form_schema
+  case-fill <runId> <json>         Current assignee updates Case fields
+  case-close <runId>               Close Case (read-only afterwards)
+  tick <runId>                     Advance Run manually
+  decide <stepId> approve|reject [comment]   Praxis approval decision (engine runs approval Action)
+  assign <stepId> <principal|--clear>        Pin / clear step assignee
+  candidates <stepId>              List eligible approvers for a step
+
+Temporary Workflows
+  temp-save <json> [--draft] [--run <inputsJson>] [--no-auto]
+                                   Save temporary workflow (activates by default; optional Run)
+  temp-clean <workflowId>          Deactivate and delete temporary workflow
+
+Notes:
+- OntoPlato flow progression is pull-based: run executes an Action explicitly; eligibility is
+  enforced by submissionCriteria and role grants.
+- Praxis runs are ledger records: use inbox to find waiting steps and decide to let the engine
+  execute the approval Action. Do not call both run and decide for the same step.
+- A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
+  It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
+`));
 }

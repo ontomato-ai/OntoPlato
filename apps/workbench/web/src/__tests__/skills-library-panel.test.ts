@@ -454,20 +454,20 @@ describe("skills-library two-entry builtin panels", () => {
       expect(headerButtons[0]!.textContent?.trim()).toBe("Import Skill");
       expect(headerButtons[0]!.querySelector("svg")).not.toBeNull();
 
-      // Cards render title, source badge, description, and header Export / Delete icon buttons in the same header action area.
+      // Cards render title, source badge, description, and footer Export / Delete icon buttons so long titles are not squeezed.
       const cards = [...element.querySelectorAll<HTMLElement>(".sdk-object-list-card")];
       expect(cards[0]!.querySelector(".sdk-object-list-card-title")?.textContent?.trim()).toBe("Domain Skill");
       expect(cards[0]!.querySelector(".sdk-object-list-card-head .sdk-object-list-tag")?.textContent?.trim()).toBe("Domain");
       expect(cards[0]!.querySelector(".sdk-object-list-card-sub")?.textContent?.trim()).toBe("Reusable domain skill instructions");
 
-      const domainButtons = [...cards[0]!.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-header-actions button")];
+      const domainButtons = [...cards[0]!.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-actions button")];
       expect(domainButtons.map((btn) => btn.textContent?.trim())).toEqual(["Export", "Delete"]);
       expect(domainButtons[0]!.querySelector(".sdk-object-list-action-icon")).not.toBeNull();
       expect(domainButtons[1]!.querySelector(".sdk-object-list-action-icon")).not.toBeNull();
       expect(domainButtons[1]!.classList.contains("is-danger")).toBe(true);
       expect(domainButtons[1]!.disabled).toBe(false);
 
-      const builtinButtons = [...cards[1]!.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-header-actions button")];
+      const builtinButtons = [...cards[1]!.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-actions button")];
       expect(builtinButtons[1]!.disabled).toBe(true);
       expect(builtinButtons[1]!.title).toBe("");
       const builtinDeleteTrigger = builtinButtons[1]!.closest<HTMLElement>(".sdk-unavailable-trigger");
@@ -519,7 +519,7 @@ describe("skills-library two-entry builtin panels", () => {
       });
 
       // Clicking card Delete dispatches list.remove and refreshes the catalog list.
-      const firstDeleteBtn = element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-header-actions button")[1]!;
+      const firstDeleteBtn = element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-card-actions button")[1]!;
       firstDeleteBtn.click();
       await waitFor(() => {
         expect(deleteIntents.length).toBe(1);

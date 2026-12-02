@@ -60,7 +60,13 @@ databaseType: postgresql
 databaseCommand: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-U", "user", "-d", "business"]
 ```
 
-`databaseCommand` is executed directly without shell interpolation; it may invoke local `psql`/`mysql` or wrap them with `ssh` or `docker exec -i`. Always pass `-v ON_ERROR_STOP=1` to `psql` so execution halts on error. This connects to the **business database** mapped by the ontology, not OntoPlato's own metadata database.
+`databaseCommand` is executed directly without shell interpolation; it may invoke local `psql`/`mysql` or wrap them with `ssh`, `docker exec -i`, or a disposable container when local `psql` is unavailable:
+
+```yaml
+databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "postgres:16-alpine", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-p", "5432", "-U", "user", "-d", "business"]
+```
+
+Always pass `-v ON_ERROR_STOP=1` to `psql` so execution halts on error. This connects to the **business database** mapped by the ontology, not OntoPlato's own metadata database.
 
 ## Choosing the approach by task
 
@@ -183,7 +189,7 @@ In a test environment or test domain, `import-test-data <file>.zip` loads object
 
 1. `node <this-skill>/scripts/ontomato.mjs list-datasources` — `GET /api/data-query/businessConfig/dataAdapters`. Prints `currentType` (active adapter for the domain) and `adapters` (installed adapters with `type`, `label`, `requiresJoinFields`, `fields`, and `examples`); never exposes saved credentials.
 2. `node <this-skill>/scripts/ontomato.mjs test-datasource <type> '<json>'` — `POST /api/data-query/businessConfig/testDataAdapter`. Takes the same arguments as `use-datasource` without saving configuration or switching sources. Prints a report keyed by `kind`:
-   - Catalog sources (`kind: "catalog"`: JDBC, Neo4j, M3): prints `elapsedMs`, `databaseProduct`, `databaseVersion`, `driverName`, `driverVersion`, `catalog`, `schema`, and `tables` (tables/views with `name` and `type` as `TABLE` or `VIEW`). Table names are what class `name` must resolve to.
+   - Catalog sources (`kind: "catalog"`: JDBC, Neo4j, M3): prints `elapsedMs`, `databaseProduct`, `databaseVersion`, `driverName`, `driverVersion`, `catalog`, `schema`, and `tables` (tables/views with `name` and `type` as `TABLE` or `VIEW`). Table names are what class `name` must resolve to. For JDBC sources that support sandbox probing, the test may create and immediately drop a temporary empty probe table in the target schema to populate `sandboxCapability` (leaving no persistent table behind).
    - Search engines (`kind: "search"`: `elasticsearch`, `opensearch`): prints `elapsedMs`, `databaseProduct`, `databaseVersion`, `clusterName`, and `indices` (visible open indices). Physical indices are derived from class `name` (see rules below).
    - Fails if the connection resolves to no schema (e.g., nonexistent PostgreSQL `currentSchema`) or if a DuckDB file does not exist (testing never creates it). Timeout is 15 seconds.
 3. `node <this-skill>/scripts/ontomato.mjs use-datasource <type> '{"url":"jdbc:postgresql://db.example:5432/my_database?currentSchema=public","user":"app","password":"change-me"}'` — `POST /api/data-query/businessConfig/useDataAdapter`. Merges `type` into the JSON payload. Provide the fields listed in `fields` (typically `url`, `user`, `password`).
@@ -210,6 +216,8 @@ Do not put locale-specific parameters such as `serverTimezone=Asia/Shanghai` in 
 ## ontomap specification
 
 `get-ontomap` calls `GET /api/data-query/admin/getSchema`; `set-ontomap` calls `POST /api/data-query/admin/setSchema` with the complete ontomap object, **replacing** the domain's ontomap wholesale (no merge).
+
+> **Read-back normalization**: `get-ontomap` returns the server-normalized representation—an explicit `"type": "fk"` on a relationship may be omitted on read-back (inferred from `fromField`/`toField`), and class entries include server fields such as `classToCard: null` and `instanceToCard: null`. Verify semantic and structural equivalence rather than byte-for-byte JSON string equality.
 
 | Field | Convention and semantics |
 | --- | --- |

@@ -61,7 +61,7 @@ node <this-skill>/scripts/client.mjs attribute-create '{
   "className":"leave_request",
   "name":"status",
   "showName":"状态",
-  "type":"string",
+  "type":"varchar",
   "attrDesc":"待审批/已完成/已驳回",
   "enable":true,
   "businessKey":false,
@@ -79,7 +79,7 @@ node <this-skill>/scripts/client.mjs attribute-primary-key '{"className":"leave_
 node <this-skill>/scripts/client.mjs attribute-delete '{"className":"leave_request","name":"legacy_note"}'
 ```
 
-`attribute-update` 不改 `type`。需要改类型时按模型迁移处理，不要用更新命令伪装成同名字段升级。
+`attribute-update` 不改 `type`。属性 `type` 须使用数据引擎支持的物理/本体类型名（如 `varchar`、`text`、`int`、`bigint`、`double`、`boolean`、`date`、`timestamp` 等，不要写 `"string"`）。需要改类型时按模型迁移处理，不要用更新命令伪装成同名字段升级。
 
 关系：
 

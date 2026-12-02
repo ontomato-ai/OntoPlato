@@ -10,7 +10,7 @@ compatibility: 仅限 OntoPlato 平台托管会话（需要 Node.js 24+ 及宿�
 
 > **运行边界**：本技能依赖宿主注入的平台托管回调（`ONTOMATO_KNOWLEDGE_SUBMIT_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`），**仅在 OntoPlato 平台托管会话中可用**；在平台外批量或单条导入待审业务知识，请改用 `ontoplato-knowledge-governance` 技能。
 
-从工作区根目录执行 `node <this-skill>/scripts/submit.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 参数路径相对于工作区根目录。
+从工作区根目录执行 `node <this-skill>/scripts/submit.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 参数路径相对于工作区根目录。需要将载荷写成临时 JSON 文件时，一律写在当前工作区可写目录（例如 `outputs/kb-submit.json` 或 `work/kb-submit.json`，不要写宿主机 `/tmp`）。
 
 ## 准入条件
 
@@ -18,7 +18,7 @@ compatibility: 仅限 OntoPlato 平台托管会话（需要 Node.js 24+ 及宿�
 
 - `title`：简洁命名该术语或口径，例如“学院（单位层级）”。
 - `text`：以业务知识页读者能直接理解并复用的业务语言写清规则，不写数据库字段名、编码或本轮临时数值。
-- `quote`：原样摘录用户自己的原话，不得改写。
+- `quote`：原样摘录用户消息中给出该口径/定义的原话片段，不得改写（无需把无关寒暄或指令前缀整段拷入）。
 
 ## 提交前查重
 

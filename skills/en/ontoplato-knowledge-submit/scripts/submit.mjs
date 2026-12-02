@@ -49,8 +49,8 @@ var PLATFORM_ONLY_ERRORS = {
   generation: "generation sandbox commands require ONTOMATO_GENERATION_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform generation session; outside the platform, use the public action/metricView APIs.",
   authoring: "authoring sandbox commands require ONTOMATO_AUTHORING_URL and ONTOMATO_EXECUTION_CALLBACK inside an active platform authoring session."
 };
-function trimSlash(value2) {
-  return String(value2 ?? "").trim().replace(/\/+$/u, "");
+function trimSlash(value) {
+  return String(value ?? "").trim().replace(/\/+$/u, "");
 }
 function inferDefaultLanguage({ skillDir } = {}) {
   if (!skillDir) return "en";
@@ -81,11 +81,11 @@ function parseApplicationYml(text) {
     const colon = trimmed.indexOf(":");
     if (colon < 0) throw new Error(`application.yml line is not key: value: ${trimmed}`);
     const key = trimmed.slice(0, colon).trim();
-    let value2 = trimmed.slice(colon + 1).trim();
-    if (value2.startsWith('"') && value2.endsWith('"') || value2.startsWith("'") && value2.endsWith("'")) {
-      value2 = value2.slice(1, -1);
+    let value = trimmed.slice(colon + 1).trim();
+    if (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'")) {
+      value = value.slice(1, -1);
     }
-    cfg[key] = value2;
+    cfg[key] = value;
   }
   return cfg;
 }
@@ -321,23 +321,29 @@ async function resolveConnection(channel, {
 }
 
 // packages/skill-scripts/src/entries/knowledge-submit.mjs
-var [command, input] = process.argv.slice(2);
-if (command !== "submit" || input === void 0 || process.argv.length !== 4)
-  throw new Error("Usage: submit <json|@file>");
-var value = readJsonArgument(input);
-var conn = await resolveConnection("knowledge-submit", { defaultLanguage: "en" });
-var response = await fetch(conn.baseUrl, {
-  method: "POST",
-  headers: {
-    "content-type": "application/json",
-    ...conn.headers
-  },
-  body: JSON.stringify(value),
-  redirect: "error"
-});
-var result = await response.json();
-if (!response.ok || result?.error) {
-  const message = typeof result?.error === "string" ? result.error : result?.error?.message ?? result?.message ?? `HTTP ${response.status}`;
-  throw new Error(message);
+async function main() {
+  const [command, input] = process.argv.slice(2);
+  if (command !== "submit" || input === void 0 || process.argv.length !== 4)
+    throw new Error("Usage: submit <json|@file>");
+  const value = readJsonArgument(input);
+  const conn = await resolveConnection("knowledge-submit", { defaultLanguage: "en" });
+  const response = await fetch(conn.baseUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...conn.headers
+    },
+    body: JSON.stringify(value),
+    redirect: "error"
+  });
+  const result = await response.json();
+  if (!response.ok || result?.error) {
+    const message = typeof result?.error === "string" ? result.error : result?.error?.message ?? result?.message ?? `HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  console.log(JSON.stringify(result, null, 2));
 }
-console.log(JSON.stringify(result, null, 2));
+main().catch((error) => {
+  console.error(`\u2717 ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+});

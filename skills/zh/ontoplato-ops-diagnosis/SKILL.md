@@ -20,7 +20,7 @@ compatibility: 需要 Node.js 24+ 与具备只读运维观测权限的凭据。
 | 命令 | 示例输入 | 用途 |
 | --- | --- | --- |
 | `resolve` | `{"kind":"assistant-run","sessionId":"...","runId":"..."}` | 解析目标标识；亦支持 `{"kind":"turn","turnKey":"..."}` 与 `{"kind":"autotest-case","testRunId":"...","caseId":"..."}`。 |
-| `logs` | `{"service":"workbench","correlationId":"...","from":"2026-10-29T00:00:00.000Z","to":"2026-10-29T00:05:00.000Z","limit":20}` | 按服务（`workbench`、`ontology`、`agent-runtime`）查询日志；默认 `limit` 为 20。 |
+| `logs` | `{"service":"workbench","correlationId":"...","from":"2026-10-29T00:00:00.000Z","to":"2026-10-29T00:05:00.000Z","limit":20}` | 按服务查询日志。**`service` 必填**（`workbench`、`ontology` 或 `agent-runtime`，缺省报错 `Unknown service`）；默认 `limit` 为 20。 |
 | `session` | `{"owner":"workbench","sessionId":"..."}` | 读取运行时会话信息（`owner` 为 `workbench` 或 `ontology`）。 |
 | `run` | `{"owner":"workbench","sessionId":"...","runId":"..."}` | 读取单次运行时执行轨迹与工具调用事实。 |
 | `artifact` | `{"owner":"ontology","sessionId":"...","artifactId":"...","content":true,"out":"work/source.ext"}` | 默认读产物元信息；`content:true` 读取不可变字节流，可选 `out:"work/..."` 保存到当前工作区相对路径（绝不读取宿主机路径）。 |
@@ -43,7 +43,15 @@ node <this-skill>/scripts/ops.mjs metadata '{"format":"json"}'
 node <this-skill>/scripts/ops.mjs knowledge '{"path":"index.md"}'
 ```
 
-当单次响应超过 30,000 字符时，CLI 会显式输出 `abbreviated: true` 截断标记与预览片段；此时应缩小过滤范围或时间窗再取证，不得把截断预览当成完整证据。
+当单次响应超过 30,000 字符时（大型 `metadata`、`session` 或 `run` 响应常见），CLI 会显式输出 `abbreviated: true` 截断标记与前 30,000 字符预览；此时应通过 `resolve` 拿到具体 `artifactId` 后用 `artifact` 拉取单个产物，或缩小日志过滤范围/时间窗再取证，不得把截断预览当成完整证据。
+
+### `logs` 合法过滤键与翻页参数
+
+`logs` 接口采用严格参数校验，传入未声明字段（如 `q`、`search`、`path`、`kind`、`level`、`after` 或直接传 `nextCursor`）会直接报 `400 INVALID_LOG_QUERY`。仅允许以下字段：
+
+- **必填**：`service`（`workbench` | `ontology` | `agent-runtime`）。
+- **可选过滤键**：`correlationId`、`runId`、`sessionId`、`domainId`、`userId`、`instanceId`、`module`（例如 `http`）、`minLevel`、`from`、`to`（ISO-8601 时间戳）、`limit`（正整数，默认 20）。
+- **翻页入参**：上页响应返回的游标字段名为 `nextCursor`，下一页请求时必须将其传入 **`cursor`** 键（而非 `nextCursor`），并保持其余过滤键与 `from`/`to` 时间窗完全一致。
 
 ## 只读 DSL 预览约束
 
@@ -54,7 +62,7 @@ node <this-skill>/scripts/ops.mjs knowledge '{"path":"index.md"}'
 
 ## 排查原则与证据边界
 
-1. **逐服务独立取证**：分别排查 `workbench`、`ontology`、`agent-runtime`，翻页时沿用完全一致的过滤条件、时间窗与 `nextCursor`。
+1. **逐服务独立取证**：分别排查 `workbench`、`ontology`、`agent-runtime`，翻页时将上页返回的 `nextCursor` 写入入参 `cursor` 并沿用完全一致的过滤条件与时间窗。
 2. **严守标识与留存语义**：不要凭前缀猜测身份、覆盖目标的 `correlationId`，也不要把空日志推断为“未执行”。PostgreSQL 日志落盘为尽力而为且受保留期限制；运行时消息/产物与服务日志属于不同的拥有者与权限边界。
 3. **如实记录证据缺口**：无法访问某个本体源或某类证据时，将其记录为证据缺口；绝不切换身份或试探提权接口。
 4. **多源交叉比对**：综合比对用户可见结果、运行时工具与产物事实、相关服务错误以及当前受权数据，定位最早出现偏差的环节。
