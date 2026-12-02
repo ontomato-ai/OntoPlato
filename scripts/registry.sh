@@ -128,7 +128,7 @@ EOF
     (cd "$SMOKE_DIR" && docker compose ps -a && docker compose logs --tail 200) || true
     exit 1
   fi
-  (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "fetch('http://127.0.0.1:18600/runs').then(async r=>{if(!r.ok)throw new Error(await r.text());console.log(await r.text())})")
+  (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "Promise.all([fetch('http://127.0.0.1:18600/health').then(async r=>{const body=await r.json();if(!r.ok||!body.ok||!Array.isArray(body.domains)||!body.domains.includes('registry-smoke'))throw new Error(JSON.stringify(body));return body;}),fetch('http://127.0.0.1:18600/runs').then(async r=>{if(r.status!==401)throw new Error('expected 401 on unauthenticated /runs, got '+r.status+': '+await r.text());return r.status;})]).then(([health,runsStatus])=>console.log(JSON.stringify({health,unauthenticatedRunsStatus:runsStatus})))")
   for path in / /ontology-manager/ /api/data-query/health; do
     url="http://127.0.0.1:$SMOKE_PORT$path"
     for attempt in $(seq 40); do
