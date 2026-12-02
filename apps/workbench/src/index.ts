@@ -1,9 +1,4 @@
 import "./env";
-import { installAssistantReportChartTheme, installChartTheme } from "@ontomato/workbench-server/services/chart-theme";
-import { dataAgentReportChartTheme, enterpriseBrand } from "@enterprise/brand-enterprise";
-installChartTheme({ color: [...enterpriseBrand.dataviz.light], textStyle: { color: enterpriseBrand.light.ink },
-  visualMap: { inRange: { color: [enterpriseBrand.dataviz.light[7], enterpriseBrand.light.primary] } } });
-installAssistantReportChartTheme(dataAgentReportChartTheme);
 import {
   installContentLayout,
   installRuntimeDefaults,

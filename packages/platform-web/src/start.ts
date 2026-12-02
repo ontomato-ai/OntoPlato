@@ -1,5 +1,5 @@
 import { followThemeChanges, initializePlatformTheme } from "@ontomato/workbench-ui/composables/useTheme";
-import { createApp, defineAsyncComponent, type App as VueApp } from "vue";
+import { createApp, type App as VueApp } from "vue";
 import { installProductEmbedding } from './app-host';
 import { createPinia, type Pinia } from "pinia";
 import ElementPlus from "element-plus";
@@ -14,8 +14,7 @@ import {
   type WorkbenchContent,
 } from "@ontomato/workbench-ui";
 import { ontologyServiceAccessKey, type OntologyServiceAccess } from "@ontomato/workbench-ui";
-import { installBrandTheme, type BrandSource } from "@ontomato/design-tokens";
-import { installWorkbenchBrand } from "@ontomato/workbench-ui/brand";
+import { installOntomatoTheme } from "@ontomato/design-tokens";
 import { installPanelBackPopStateListener } from "@ontomato/platform-shell";
 import { resetApplicationCatalog } from "./catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "./detail-selection";
@@ -25,8 +24,6 @@ import { installCatalogueEntryGuard } from "./entry-access";
 import { legacyAgentSettingsTab } from "./workbench-routes";
 
 export interface WorkbenchWebOptions {
-  /** This edition's brand source; the workbench colour variables and the chart colours are generated from it. */
-  brand: BrandSource;
   language: WorkbenchLanguage;
   auth: WorkbenchAuthHost;
   errorPunctuation: ErrorPunctuation;
@@ -42,15 +39,14 @@ export interface WorkbenchWebOptions {
 }
 
 /**
- * The single web startup order: install the brand colours, the host, punctuation, workbench content and language first
+ * The single web startup order: install the product theme, the host, punctuation, workbench content and language first
  * (module-level code reads them at call time), then create Pinia and the router and install app guards, and finally
  * install everything into the app and mount; the router's first navigation happens after Pinia is installed.
  */
 export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   resetApplicationCatalog();
   initializePlatformTheme();
-  installBrandTheme(options.brand);
-  installWorkbenchBrand(options.brand);
+  installOntomatoTheme();
   installAuthHost(options.auth);
   installErrorPunctuation(options.errorPunctuation);
   installWorkbenchContent(options.content);
@@ -66,7 +62,7 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   router.beforeEach(panelEntryGuard(router));
   options.installGuards?.(router, pinia);
   installCatalogueEntryGuard(router);
-  // An address nothing serves for this reader, after every guard above and the edition's: the landing.
+  // An address nothing serves for this reader, after every guard above: the landing.
   router.beforeResolve(addressLandingGuard(router));
 
   const app = createApp(App);

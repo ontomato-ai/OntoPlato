@@ -2,7 +2,7 @@
  * A rule of the page's stylesheets that composes a value on the root from the brand's colours — a focus ring of the
  * brand's soft fill, a shadow, a gradient — is worked out there once, and every element below inherits the value as it
  * came out. An area that recolours the brand (an application's theme) therefore has to declare such a rule again, as it
- * is written, so it is worked out from the area's own colours. That holds for every such rule, the edition's and any
+ * is written, so it is worked out from the area's own colours. That holds for every such rule, the product's and any
  * added later: they are read from the stylesheets, never listed here.
  */
 

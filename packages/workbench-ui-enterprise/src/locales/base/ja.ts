@@ -1,4 +1,4 @@
-import { scheduledTaskPanelText } from "@enterprise/brand-enterprise/scheduled-task-panel-text";
+import { scheduledTaskPanelText } from "@ontomato/platform-schedules/panel-text";
 
 const schedulePanelText = scheduledTaskPanelText["ja"];
 

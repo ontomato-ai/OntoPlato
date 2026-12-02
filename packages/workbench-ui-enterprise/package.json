@@ -13,12 +13,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/platform-auth": "workspace:*",
     "@ontomato/agent-shell-ui": "workspace:*",
     "@ontomato/contracts": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
+    "@ontomato/platform-schedules": "workspace:*",
     "@ontomato/workbench-ui": "workspace:*",
     "element-plus": "2.13.6",
     "lucide-vue-next": "1.0.0",
