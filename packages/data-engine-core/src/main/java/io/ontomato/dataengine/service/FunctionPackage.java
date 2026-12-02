@@ -1149,9 +1149,15 @@ public final class FunctionPackage {
 
   public static boolean isExplanationReady(Function function) {
     if (function == null || function.getFiles() == null || function.getFiles().isEmpty()) return false;
-    // Earlier v2 explanations stored validated empty business meaning as SQL NULL.
-    if (function.getBusinessMeaning() == null
-        && (function.getCodeSegments() == null || function.getCodeSegments().isEmpty())) return false;
+    boolean write = Function.OPERATION_WRITE.equals(function.getOperation());
+    if (write) {
+      // Write functions derive their write scope from structured code segments, so segments are mandatory.
+      if (function.getCodeSegments() == null || function.getCodeSegments().isEmpty()) return false;
+    } else {
+      // Earlier v2 read explanations stored validated empty business meaning as SQL NULL.
+      if (function.getBusinessMeaning() == null
+          && (function.getCodeSegments() == null || function.getCodeSegments().isEmpty())) return false;
+    }
     if (!Integer.valueOf(Function.EXPLANATION_VERSION).equals(function.getExplanationVersion())) return false;
     try {
       if (!Objects.equals(hash(function.getFiles()), function.getCodeHash())) return false;

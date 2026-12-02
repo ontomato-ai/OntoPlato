@@ -12,6 +12,7 @@ import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.ActionTarget;
 import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -68,23 +69,28 @@ class ActionTrialServiceTest {
   }
 
   @Test
-  void digestBindsTheDefinitionAndNormalizesClassNamesWithoutParameterValues() {
+  void digestBindsTheDefinitionAndWriteClassesWithoutParameterValues() {
+    var files = List.of(new FunctionFile("main.py", CODE));
+    var changedFiles = List.of(new FunctionFile("main.py", CODE + "\nprint(2)"));
     var order = new ActionTarget("Order", "id");
     var id = parameter("id", Parameter.TYPE_STRING, List.of("Invoice", "/Order"), "first");
-    String digest = store.digest(DOMAIN, CODE, order, List.of(id));
+    String digest = store.digest(DOMAIN, files, order, List.of(id), List.of("Order"));
 
-    assertEquals(digest, store.digest(DOMAIN, CODE, new ActionTarget("/Order", "id"),
-        List.of(parameter("id", Parameter.TYPE_STRING, List.of("Order", "/Invoice"), "second"))));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, new ActionTarget("Invoice", "id"), List.of(id)));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, new ActionTarget("Order", "otherId"), List.of(id)));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, null, List.of(id)));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE + "\nprint(2)", order, List.of(id)));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, order,
-        List.of(parameter("otherId", id.getType(), id.getClassNames(), id.getValue()))));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, order,
-        List.of(parameter("id", Parameter.TYPE_NUMBER, id.getClassNames(), 1))));
-    assertNotEquals(digest, store.digest(DOMAIN, CODE, order,
-        List.of(parameter("id", id.getType(), List.of("Order"), id.getValue()))));
+    assertEquals(digest, store.digest(DOMAIN, files, new ActionTarget("/Order", "id"),
+        List.of(parameter("id", Parameter.TYPE_STRING, List.of("Order", "/Invoice"), "second")),
+        List.of("/Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, order, List.of(id), List.of("Order", "Invoice")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, order, List.of(id), List.of()));
+    assertNotEquals(digest, store.digest(DOMAIN, files, new ActionTarget("Invoice", "id"), List.of(id), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, new ActionTarget("Order", "otherId"), List.of(id), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, null, List.of(id), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, changedFiles, order, List.of(id), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, order,
+        List.of(parameter("otherId", id.getType(), id.getClassNames(), id.getValue())), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, order,
+        List.of(parameter("id", Parameter.TYPE_NUMBER, id.getClassNames(), 1)), List.of("Order")));
+    assertNotEquals(digest, store.digest(DOMAIN, files, order,
+        List.of(parameter("id", id.getType(), List.of("Order"), id.getValue())), List.of("Order")));
   }
 
   @Test
@@ -318,6 +324,9 @@ class ActionTrialServiceTest {
   @Test
   void displayBlockChecksExplanationThenLatestTrialAndSkipsPublishedActions() {
     Action action = action(Action.STATUS_PENDING_REVIEW);
+    action.setCodeSegments(null);
+    action.setCodeHash(null);
+    action.setExplanationVersion(null);
     var failed = new ActionTrialStore.TrialSummary("failed", "FAILED", null, "bad", 12L, Instant.EPOCH);
     var passed = new ActionTrialStore.TrialSummary("passed", "PASSED", null, null, 12L, Instant.EPOCH);
     assertEquals("ACTION_EXPLANATION_REQUIRED", store.publishBlock(action, failed, "en").code());
@@ -336,6 +345,9 @@ class ActionTrialServiceTest {
     var status = new FunctionExplanationStatus();
     ReflectionTestUtils.setField(store, "explanationStatus", status);
     Action action = action(Action.STATUS_PENDING_REVIEW);
+    action.setCodeSegments(null);
+    action.setCodeHash(null);
+    action.setExplanationVersion(null);
     action.getFunction().setId("fn-1");
     var passed = new ActionTrialStore.TrialSummary("passed", "PASSED", null, null, 12L, Instant.EPOCH);
     String hash = FunctionPackage.hash(action.getFunction().getFiles());
@@ -359,11 +371,12 @@ class ActionTrialServiceTest {
     second.setId("other");
     var missingFunction = new Action();
     missingFunction.setId("missing");
-    String digest = store.digest(DOMAIN, CODE, null, List.of());
+    String digest = store.digest(first);
     clearInvocations(schemas);
     doAnswer(call -> {
       String sql = call.getArgument(0);
-      assertTrue(sql.contains("action_id=candidate.action_id OR action_id IS NULL"));
+      assertTrue(sql.contains("action_id=candidate.action_id"));
+      assertFalse(sql.contains("action_id IS NULL"));
       assertTrue(sql.contains("ORDER BY created_at DESC, id DESC LIMIT 1"));
       var candidates = JSON.parseArray(call.<String>getArgument(2));
       assertEquals(List.of(
@@ -371,7 +384,7 @@ class ActionTrialServiceTest {
           JSONObject.of("action_id", "other", "digest", digest)), candidates);
       var rows = call.<RowCallbackHandler>getArgument(1);
       rows.processRow(trialRow(ACTION, "saved-trial", "FAILED"));
-      rows.processRow(trialRow("other", "authoring-trial", "PASSED"));
+      rows.processRow(trialRow("other", "saved-trial-2", "PASSED"));
       return null;
     }).when(jdbc).query(anyString(), any(RowCallbackHandler.class), anyString(), eq(DOMAIN));
 
@@ -379,7 +392,7 @@ class ActionTrialServiceTest {
 
     assertEquals("saved-trial", results.get(ACTION).id());
     assertEquals("failed", store.statusCode(results.get(ACTION)));
-    assertEquals("authoring-trial", results.get("other").id());
+    assertEquals("saved-trial-2", results.get("other").id());
     assertEquals("passed", store.statusCode(results.get("other")));
     assertNull(results.get("missing"));
     verify(schemas).query(DOMAIN);
@@ -387,14 +400,33 @@ class ActionTrialServiceTest {
   }
 
   @Test
-  void authoringReceiptIsStoredWithoutASavedActionId() {
-    var result = new PythonExecuteResult();
-    result.setResult("{\"completed\":true}");
-    result.setSpendTime(18L);
-    store.recordAuthoringTrial(DOMAIN, "definition-digest", result, USER);
+  void trialWaitsForReadyExplanationBeforeOpeningSandbox() {
+    var status = new FunctionExplanationStatus();
+    ReflectionTestUtils.setField(trials, "explanationStatus", status);
+    Action unexplained = action(Action.STATUS_PENDING_REVIEW);
+    unexplained.getFunction().setId("fn-wait");
+    unexplained.setCodeSegments(null);
+    unexplained.setCodeHash(null);
+    unexplained.setExplanationVersion(null);
+    when(actions.queryById(ACTION)).thenReturn(unexplained);
 
-    verify(jdbc).update(contains("INSERT INTO action_trials"), anyString(), eq(DOMAIN), isNull(),
-        eq("definition-digest"), eq("PASSED"), eq(result.getResult()), isNull(), eq(18L), eq(USER), any(OffsetDateTime.class));
+    String hash = FunctionPackage.hash(unexplained.getFunction().getFiles());
+    status.markRunning(DOMAIN, "fn-wait", hash);
+    OwnerRefusal running = assertThrows(OwnerRefusal.class, () -> trial(null, null));
+    assertEquals("ACTION_EXPLANATION_REQUIRED", running.code());
+    assertEquals("Action.trialWaitExplanation", running.getMessage());
+    status.clearRunning(DOMAIN, "fn-wait", hash);
+
+    unexplained.getFunction().setExplanationError("Gateway 504");
+    OwnerRefusal failed = assertThrows(OwnerRefusal.class, () -> trial(null, null));
+    assertEquals("ACTION_EXPLANATION_FAILED", failed.code());
+    assertTrue(failed.getMessage().contains("Gateway 504"));
+
+    unexplained.getFunction().setExplanationError(null);
+    OwnerRefusal missing = assertThrows(OwnerRefusal.class, () -> trial(null, null));
+    assertEquals("ACTION_EXPLANATION_REQUIRED", missing.code());
+    assertEquals("Action.trialExplanationRequired", missing.getMessage());
+    verifyNoInteractions(sandboxes, programs);
   }
 
   @Test
@@ -443,7 +475,12 @@ class ActionTrialServiceTest {
     function.setDomainId(DOMAIN);
     function.setOperation(Function.OPERATION_WRITE);
     function.setParameters(List.of(parameters));
-    function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py", CODE)));
+    var files = List.of(new FunctionFile("main.py", CODE));
+    function.setFiles(files);
+    function.setCodeSegments(JSONArray.of(JSONObject.of("id", "s1", "file", "main.py", "kind", "COMPUTE",
+        "title", "Run action", "codeRange", JSONObject.of("start", 1, "end", 2))));
+    function.setCodeHash(FunctionPackage.hash(files));
+    function.setExplanationVersion(Function.EXPLANATION_VERSION);
     action.setFunction(function);
     return action;
   }

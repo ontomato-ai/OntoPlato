@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createI18n } from "vue-i18n";
 import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
 import { serviceLocales } from "@ontomato/platform-web";
-import { enterpriseLocales } from "@enterprise/platform-admin-enterprise";
+import { platformLocales } from "@ontomato/platform-admin";
 import { enterpriseMessages } from "../language";
 import { enterpriseProfile } from "../profile";
 
@@ -63,16 +63,16 @@ describe("企业 Manager 词条沿用原回退规则", () => {
 });
 
 describe("页面唯一的 vue-i18n 词树（平台词条 + Manager 词条）", () => {
-  const locales = serviceLocales(enterpriseProfile, enterpriseLocales);
+  const locales = serviceLocales(enterpriseProfile, platformLocales);
 
   it("八语都有，Element Plus 语言包取平台词包的那一份", () => {
-    expect(Object.keys(locales).sort()).toEqual(Object.keys(enterpriseLocales).sort());
-    for (const [locale, { element }] of Object.entries(locales)) expect(element).toBe(enterpriseLocales[locale].element);
+    expect(Object.keys(locales).sort()).toEqual(Object.keys(platformLocales).sort());
+    for (const [locale, { element }] of Object.entries(locales)) expect(element).toBe(platformLocales[locale].element);
   });
 
   it("平台词条与 Manager 共用词条同键时值相同，合并不会悄悄改掉任何一边", () => {
     for (const locale of Object.keys(locales)) {
-      const platform = new Map(leaves(enterpriseLocales[locale].messages));
+      const platform = new Map(leaves(platformLocales[locale].messages));
       const conflicts = leaves(managerMessageTree(enterpriseMessages[locale]))
         .filter(([key, value]) => platform.has(key) && platform.get(key) !== value)
         .map(([key]) => `${locale}:${key}`);
@@ -97,7 +97,7 @@ describe("页面唯一的 vue-i18n 词树（平台词条 + Manager 词条）", (
      * 守的是什么：公共包新增 Manager 词条后，企业版若一个语种都没翻，界面上直接显示原始键（知识治理栏的
      * `governance.text.feedback`，2026-11-06 的 128 截图）。企业各语种之间比对查不出这种缺，因为大家都缺；
      * 只有拿公共英文的键逐语种对，缺的那一条才会露出来。页面词树的另两部分已各有这道检查：平台词条见
-     * platform-admin-enterprise 的 locales.test.ts，工作台词条见 workbench-ui 的 locale-key-parity.test.ts
+     * platform-admin 的 locales.test.ts，工作台词条见 workbench-ui 的 locale-key-parity.test.ts
      * （en 取公共英文，与 zh-CN 比对时多出的键同样会报出来）。
      */
     const publicKeys = leaves(managerMessageTree(englishMessages)).map(([key]) => key);

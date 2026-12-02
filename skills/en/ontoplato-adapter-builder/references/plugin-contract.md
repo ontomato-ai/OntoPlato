@@ -4,7 +4,7 @@ This reference is bundled inside `ontoplato-adapter-builder` so developers worki
 
 ## 1. Directory Layout, SPI Discovery, and Manifest Version Gating
 
-On startup, `datarag` scans `adapters/` under its working directory (host path `backend_data/adapters/`, container mount `/deploy/adapters/`; overridable via environment variable `ONTOMATO_ADAPTER_PLUGINS_DIR` or JVM system property `ontomato.adapters.dir`, with the system property taking precedence):
+On startup, `data-engine` scans `adapters/` under its working directory (host path `backend_data/adapters/`, container mount `/deploy/adapters/`; overridable via environment variable `ONTOMATO_ADAPTER_PLUGINS_DIR` or JVM system property `ontomato.adapters.dir`, with the system property taking precedence):
 
 ```text
 backend_data/adapters/

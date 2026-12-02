@@ -26,6 +26,9 @@ public class ActionTrialService {
   @org.springframework.beans.factory.annotation.Autowired
   private OntologyQueryService queries;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private FunctionExplanationStatus explanationStatus;
+
   private final ActionTrialStore trials;
   private final LangService messages;
   private final ActionService actions;
@@ -82,6 +85,21 @@ public class ActionTrialService {
     var subject = authorization.subject(user);
     authorization.requireEdit(subject, action);
 
+    // Saved-action trials enforce the explained write scope (or frozen snapshot once published),
+    // so an unfrozen draft must wait until the current code explanation is ready.
+    if (function.getFrozenWriteClasses() == null && !FunctionPackage.isExplanationReady(function)) {
+      String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
+      if (FunctionExplanationStatus.RUNNING.equals(status)) {
+        throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialWaitExplanation"));
+      }
+      String error = FunctionExplanationStatus.visibleError(explanationStatus, function);
+      if (error != null) {
+        throw new OwnerRefusal("ACTION_EXPLANATION_FAILED",
+            messages.get(lang, "Action.explanationFailed") + ": " + error);
+      }
+      throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialExplanationRequired"));
+    }
+
     JSONObject sample;
     try {
       sample = sandboxes.validateSample(sampleInput == null
@@ -112,7 +130,7 @@ public class ActionTrialService {
     } catch (IllegalArgumentException error) {
       throw invalid(error.getMessage());
     }
-    String digest = trials.digest(domain, function.getFiles(), target, function.getParameters());
+    String digest = trials.digest(action);
     String trialId = UUID.randomUUID().toString();
     long expiresAt = System.currentTimeMillis() + timeoutMinutes * 60000L;
     String sandboxId = null;

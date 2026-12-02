@@ -18,9 +18,9 @@ import {
 } from "@ontomato/platform-web";
 import { workbenchContent } from "./workbench-content";
 
-import { loadAndApplySiteTabAppearance, standaloneRoutes } from "@enterprise/platform-admin-enterprise";
+import { loadAndApplySiteTabAppearance, platformStandaloneRoutes } from "@ontomato/platform-admin";
 import { normalizeManagerEntry, readRuntimeConfig, reloadOnStaleBuild, unknownAddressRoute } from "@ontomato/platform-web";
-import { enterpriseServicePages } from "./manager/platform/start";
+import { platformServicePages } from "./manager/platform/start";
 import EnterprisePlatformShell from "./edition/EnterprisePlatformShell.vue";
 
 /**
@@ -45,9 +45,9 @@ export function startPlatform() {
         ...personalWorkspacePages(),
         ...schedulePages(),
         ...appBuilderPages(),
-        ...enterpriseServicePages(app, router),
+        ...platformServicePages(app, router),
       ], EnterprisePlatformShell),
-      ...standaloneRoutes, ...legacyAdminRoutes,
+      ...platformStandaloneRoutes, ...legacyAdminRoutes,
       ...retiredStarMapAddresses.map((path) => ({ path, redirect: "/browser/data" })),
       // 未知地址走平台唯一落点。
       // 本版没有页面的地址：平台的面板入口守卫打开在那里声明的入口，否则落到起始页。

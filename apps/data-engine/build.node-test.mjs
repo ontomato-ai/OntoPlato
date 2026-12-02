@@ -63,7 +63,7 @@ test("data-engine bake definition forwards MVNW_REPOURL to the export stage when
     recipe: "/tmp/recipe.Dockerfile",
     context: "/tmp/context",
     platform: "linux/amd64",
-    tags: ["datarag:deploy-amd64"],
+    tags: ["data-engine:deploy-amd64"],
     labels: {},
     args: { ONTOMATO_PRODUCT_VERSION: "5.0.0", ONTOMATO_PRODUCT_BUILD: "5.0.0" },
     reactor: { REACTOR_DIR: "ontoplato", APP_MODULE: "apps/data-engine" },

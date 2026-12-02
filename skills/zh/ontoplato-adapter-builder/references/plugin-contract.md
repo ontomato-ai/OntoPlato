@@ -4,7 +4,7 @@
 
 ## 1. 目录结构、SPI 发现与 Manifest 版本门控
 
-`datarag` 启动时扫描工作目录下的 `adapters/`（部署目录 `backend_data/adapters/`，容器内挂载 `/deploy/adapters/`；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或 JVM 系统属性 `ontomato.adapters.dir` 覆盖，系统属性优先）：
+`data-engine` 启动时扫描工作目录下的 `adapters/`（部署目录 `backend_data/adapters/`，容器内挂载 `/deploy/adapters/`；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或 JVM 系统属性 `ontomato.adapters.dir` 覆盖，系统属性优先）：
 
 ```text
 backend_data/adapters/
@@ -27,7 +27,7 @@ OntoPlato-Adapter-Api-Version: 1
 
 ## 2. 编译与测试依赖版本参考
 
-外部插件应以 `<scope>provided</scope>` 声明运行期由 `datarag` 提供的依赖，**切勿**将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录：
+外部插件应以 `<scope>provided</scope>` 声明运行期由 `data-engine` 提供的依赖，**切勿**将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录：
 
 | 依赖 | 建议版本 / 对齐基准 | Scope | 用途 |
 | --- | --- | --- | --- |

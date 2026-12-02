@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "Non si può modificare un’azione pubblicata. Pubblicare una nuova azione."
+    "value": "Il codice e l’ambito di scrittura di un’azione pubblicata sono bloccati e non possono essere modificati; crea, prova e pubblica una nuova azione."
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "Tipi di oggetto modificati"
+    "value": "Questa azione scriverà solo in"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "Trigger sconosciuto"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "Attendi il completamento della spiegazione del codice prima di eseguire una prova in sandbox."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "La spiegazione del codice non è pronta per i file correnti. Riesegui la spiegazione prima della prova."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "La spiegazione del codice non ha elencato questa scrittura: {0}. Riesegui la spiegazione e riprova; se una classe dinamica continua a mancare, rendila esplicita nel codice."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "Questa azione scriverà solo in: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "Questa azione scriverà solo in: Nessuno (nessuna scrittura di oggetti)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "L’ultima spiegazione elenca ({0}), diverso dall’ambito bloccato alla pubblicazione ({1}). L’esecuzione in produzione continua a applicare l’ambito bloccato; crea, prova e pubblica una nuova azione per adottare il nuovo ambito."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "Questa azione scriverà solo in"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "Nessuno (nessuna scrittura di oggetti)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "In attesa della spiegazione"
   }
 ]

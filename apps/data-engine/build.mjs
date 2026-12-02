@@ -25,12 +25,12 @@ const ALL_ADAPTER_MODULES = [...PUBLIC_ADAPTER_MODULES, ...EXTENDED_ADAPTER_MODU
 const adapterTrees = (types) => types.flatMap((type) => [`packages/data-adapters/${type}/pom.xml`, `packages/data-adapters/${type}/src/main`]);
 const FLAGS = { ...JAVA_FLAGS };
 const HELP =
-  "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final datarag image, which runs as it is.";
+  "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final data-engine image, which runs as it is.";
 
 export function describe() {
   return {
     repoRoot,
-    component: "datarag",
+    component: "data-engine",
     promptLang: "en",
     supportedPromptLangs: ["zh", "en"],
     reactorDir: "ontoplato",

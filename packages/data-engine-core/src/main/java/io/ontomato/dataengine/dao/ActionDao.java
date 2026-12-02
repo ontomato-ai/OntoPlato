@@ -170,7 +170,7 @@ public class ActionDao extends BaseDao {
 
 	private int insert(Action action, String brief, Object vector, String onConflict) {
 		Function function = action.getFunction();
-		String classNamesStr = buildClassNamesStr(function);
+		String classNamesStr = buildClassNamesStr(action);
 		return jdbcTemplate.update(
 				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::vector) "
 						+ onConflict,
@@ -181,8 +181,13 @@ public class ActionDao extends BaseDao {
 				action.getCreatedBy(), action.getReviewedBy(), action.getApprovalMode(), action.isAdopted(), action.getCoauthorIds() == null ? null : JSON.toJSONString(action.getCoauthorIds()), brief, vector);
 	}
 
-	private String buildClassNamesStr(Function function) {
+	private String buildClassNamesStr(Action action) {
 		Set<String> classNames = new HashSet<String>();
+		if (action != null && action.getTarget() != null && action.getTarget().className() != null
+				&& !action.getTarget().className().isBlank()) {
+			classNames.add(action.getTarget().className());
+		}
+		Function function = action == null ? null : action.getFunction();
 		if (function != null) {
 			List<Parameter> parameters = function.getParameters();
 			if (parameters != null) {
@@ -192,9 +197,7 @@ public class ActionDao extends BaseDao {
 					}
 				}
 			}
-			if (function.getReturnDef() != null && function.getReturnDef().getClassNames() != null) {
-				classNames.addAll(function.getReturnDef().getClassNames());
-			}
+			classNames.addAll(io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(function));
 		}
 		StringBuilder sb = new StringBuilder(",");
 		for (String className : classNames) {
@@ -215,12 +218,6 @@ public class ActionDao extends BaseDao {
 
 	public void delete(String id) {
 		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ?", id);
-	}
-
-	public void deleteExpiredCandidate(String id, long cutoff) {
-		jdbcTemplate.update("DELETE FROM " + TABLE_NAME
-				+ " WHERE id = ? AND status = ? AND NOT adopted AND modify_timestamp < ?",
-				id, Action.STATUS_PENDING_REVIEW, cutoff);
 	}
 
 	public void indexDraft(String id, String domainId, String name, String description) {

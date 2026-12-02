@@ -300,7 +300,7 @@ describe("action panel server operations", () => {
     const { host, sent } = hostWith(() => Response.json({ success: true, data: { name: "Approve order" } }));
 
     expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: actionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected action with its definition and code explanation; the write function it uses stays. The owner refuses a system action or one a scheduled task runs.",
+      summary: "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" }],
       total: 1,
     });
@@ -308,18 +308,23 @@ describe("action panel server operations", () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "a1" });
   });
 
-  it("shows the owner's trial and missing explanation in the publication review", async () => {
+  it("shows the owner's write scope, trial and missing explanation in the publication review", async () => {
     const operation = batchAction(SET_ACTION_STATUS);
+    const writeScope = "This action will only write: Order";
     const trial = "Recorded trial result";
     const explanation = "Missing explanation";
     const { host, sent } = hostWith(() => Response.json({ success: true, data: {
-      name: "Approve order", sandboxTrialLabel: trial, explanationMissingLabel: explanation,
+      name: "Approve order", writeScopeSummaryLabel: writeScope,
+      sandboxTrialLabel: trial, explanationMissingLabel: explanation,
     } }));
 
-    const impact = await operation.inspectImpact.inspect(host, [
+    const impact = await operation.inspectImpact.inspect({ ...host, locale: "en" }, [
       { target: actionTarget, input: { status: "PUBLISHED" } },
     ]);
 
+    expect(impact?.summary).toContain("This action will only write");
+    expect(impact?.summary).toContain("freezes");
+    expect(impact?.objects[0]?.label).toContain(writeScope);
     expect(impact?.objects[0]?.label).toContain(trial);
     expect(impact?.objects[0]?.label).toContain(explanation);
     expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
@@ -337,7 +342,7 @@ describe("action panel server operations", () => {
     const removed = hostWith(() => Response.json({ success: true }));
     expect(await operation.execute(removed.host, actionTarget, {})).toEqual({
       kind: "success", data: {},
-      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
+      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION, FUNCTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
     });
     expect(removed.sent[0]?.path).toBe("/api/data-query/action/delete");
     expect(JSON.parse(String(removed.sent[0]?.init.body))).toEqual({ id: "a1" });

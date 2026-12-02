@@ -8,7 +8,7 @@
 
 - **CPU 架构**：`amd64`（`x86_64`）或 `arm64`（`aarch64`），可执行 `uname -m` 确认。
 - **运行环境**：已安装 **Docker Engine 26+**、**Docker Compose v2** 插件、**Python 3.8+** 以及 `openssl`。
-- **镜像来源**：OntoPlato 应用镜像默认从 GitHub Container Registry（`ghcr.io/ontomato-ai`）拉取；PostgreSQL（`pgvector/pgvector:pg18`）和可选 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像。整套默认编排包含 `gateway`、`data-agent`（工作台应用）、`datarag`（本体服务 / 数据引擎）、`agent-runtime`（Agent 运行时）和 `postgres`（数据库）五个服务。
+- **镜像来源**：OntoPlato 应用镜像默认从 GitHub Container Registry（`ghcr.io/ontomato-ai`）拉取；PostgreSQL（`pgvector/pgvector:pg18`）和可选 Watchtower（`nickfedor/watchtower:1.23.1`）默认直接使用上游官方镜像。整套默认编排包含 `gateway`、`workbench`（工作台应用）、`data-engine`（本体服务 / 数据引擎）、`agent-runtime`（Agent 运行时）和 `postgres`（数据库）五个服务。
 - **宿主机沙箱策略权限（按需）**：若宿主机启用了 AppArmor 或 SELinux，`prepare-env.py --sandbox-preflight` 需要对应工具（`apparmor_parser` 或 `semodule`）及管理员权限来加载 `agent-runtime` 宿主策略。
 
 <a name="deploy-with-docker-compose"></a>
@@ -67,9 +67,9 @@ docker compose up -d --wait
 需要以下扩展能力时，在 `.env` 中开启对应配置后重新执行 `docker compose pull` 与 `docker compose up -d`：
 
 - **流程执行面（`praxis`）**：在 `.env` 中设置 `COMPOSE_PROFILES=praxis`，并按[配置示例](../../../deploy/.env.example)补齐对应环境变量。
-- **外部身份插件（账密认证、跳转登录与目录同步）**：将插件子目录（含插件 JAR 与私有依赖 JAR）放入 `deploy/backend_data/identity-plugins/<插件ID>/`，在 `deploy/backend_data/identity-plugins.yaml` 登记（参考[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)），并在 `.env` 中设置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` 及插件引用的凭据变量后重建 `datarag` 容器（`docker compose up -d --force-recreate datarag`）。官方标准 LDAP 插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，安装、回调来源与开发说明见[身份插件开发与安装](../identity-plugins/development-and-install.md)。
+- **外部身份插件（账密认证、跳转登录与目录同步）**：将插件子目录（含插件 JAR 与私有依赖 JAR）放入 `deploy/backend_data/identity-plugins/<插件ID>/`，在 `deploy/backend_data/identity-plugins.yaml` 登记（参考[插件登记清单示例](../../../deploy/identity-plugins.example.yaml)），并在 `.env` 中设置 `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` 及插件引用的凭据变量后重建 `data-engine` 容器（`docker compose up -d --force-recreate data-engine`）。官方标准 LDAP 插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)，安装、回调来源与开发说明见[身份插件开发与安装](../identity-plugins/development-and-install.md)。
 - **可选自动更新（仅建议开发/测试环境）**：参考[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)与[更新部署](operations.md#update-deployment)。
-- **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`）并执行 `docker compose restart datarag`，详见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
+- **外部数据适配器插件**：如需接入未内置的数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`）并执行 `docker compose restart data-engine`，详见[数据适配器插件](../capabilities/data-adapter-plugins.md)。
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 

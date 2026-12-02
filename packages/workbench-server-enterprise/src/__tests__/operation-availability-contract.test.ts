@@ -56,7 +56,7 @@ beforeAll(async () => {
 });
 
 async function loadEnterpriseProducts() {
-  const root = resolve(enterpriseRoot, "packages/platform-admin-enterprise/resources/builtin-panels");
+  const root = resolve(enterpriseRoot, "packages/platform-admin/resources/builtin-panels");
   const bundle = await mkdtemp(path.join(tmpdir(), "enterprise-operation-availability-builtins-"));
   try {
     const entries: string[] = [];

@@ -250,7 +250,7 @@ class FunctionFormTest {
             "PanelForm.parameter.type.file"),
         typeOptions.stream().map(opt -> ((JSONObject) opt).getString("label")).toList());
     assertEquals("string-array", field(control.getJSONArray("itemFields"), "/classNames").getJSONObject("control").getString("kind"));
-    assertEquals("string-array", field(form, "/returnDef/classNames").getJSONObject("control").getString("kind"));
+    assertNull(optionalField(form, "/returnDef/classNames"));
     JSONObject files = field(form, "/files");
     assertEquals("code-files", files.getJSONObject("control").getString("kind"));
     assertFalse(files.getBooleanValue("readOnly"));
@@ -325,7 +325,7 @@ class FunctionFormTest {
     assertCarries(values, form.getJSONObject("values"));
     assertEquals("code-files", field(form, "/files").getJSONObject("control").getString("kind"));
     assertEquals("object-array", field(form, "/parameters").getJSONObject("control").getString("kind"));
-    assertEquals("string-array", field(form, "/returnDef/classNames").getJSONObject("control").getString("kind"));
+    assertNull(optionalField(form, "/returnDef/classNames"));
     assertNull(optionalField(form, "/queryPackage"));
   }
 
@@ -386,12 +386,6 @@ class FunctionFormTest {
     values.put("operation", Function.OPERATION_WRITE);
     values.put("parameters", JSONArray.of(JSONObject.of("name", "amount", "type", "TYPE_BOOLEAN")));
     assertError(draftErrors(values), "/parameters/0/type", "invalid_option");
-
-    values = FunctionForm.defaultValues();
-    values.put("name", "New write");
-    values.put("operation", Function.OPERATION_WRITE);
-    values.getJSONObject("returnDef").put("classNames", "/Order");
-    assertError(draftErrors(values), "/returnDef/classNames", "invalid_array");
   }
 
   @Test

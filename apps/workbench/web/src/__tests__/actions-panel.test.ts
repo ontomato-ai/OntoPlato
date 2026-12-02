@@ -1303,6 +1303,22 @@ describe("builtin action-detail panel (action-detail)", () => {
     await vi.waitFor(() => {
       expect(runningMount.element.querySelector('.ac-trial-bar [role="status"]')?.textContent)
         .toContain("Generating code explanation in the background");
+      const trialButton = runningMount.element.querySelector('[data-member="trial"] button') as HTMLButtonElement | null;
+      expect(trialButton?.disabled).toBe(true);
+    });
+
+    const driftMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        actionStatus: "PUBLISHED",
+        explanationStatus: "ready",
+        writeScopeDrift: true,
+        writeScopeDriftDetail: "Latest explanation lists (Order, Task), which differs from the frozen publish scope (Order).",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(driftMount.element.querySelector('.ac-explain-banner.is-warning[role="alert"]')?.textContent)
+        .toContain("frozen publish scope (Order)");
     });
   });
 });

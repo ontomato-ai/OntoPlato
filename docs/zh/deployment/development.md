@@ -8,14 +8,14 @@
 - `packages/`：共享的 TypeScript、Vue 与 Java 包（`workbench-server`、`workbench-ui`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI/治理包）。
 - `applications/`：内置应用源文件（`data-agent`）。
 - `skills/`：全部 20 个中英文内置 `ontoplato-*` 技能（`skills/zh/` 与 `skills/en/`）。
-- `deploy/`：公开 Docker Compose 编排、`.env.example`、`initdb.sql`、`prepare-env.py` 与 `runtime_policy.py`。
+- `deploy/`：公开 Docker Compose 编排、`.env.example`、`initdb.sh`、`prepare-env.py` 与 `runtime_policy.py`。
 - `docker/` 与 `dev/`：容器构建 Dockerfile 与本地开发 Compose 编排。
 
 ## 产品镜像构建入口
 
 在仓库根目录执行 `make build ARCH=amd64`（或 `arm64`），按顺序构建 5 张可运行镜像：workbench、data-engine、agent-runtime、gateway 与 praxis。每个服务也都有各自的 Make 目标（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。Docker 会缓存依赖层，之后再拷贝应用源码；workbench 镜像同时包含统一浏览器前端。
 
-本地构建别名分别为 `ontoplato-workbench:deploy-<arch>`、`datarag:deploy-<arch>`、`ontomato-agent-runtime:deploy-<arch>`、`ontomato-gateway:deploy-<arch>` 和 `ontoplato-praxis:deploy-<arch>`（GHCR 发布镜像名见 `scripts/registry.sh`）。带版本号的标签包含源码提交哈希；任一参与构建的源码树存在未提交改动时会附带 dirty 标记。
+本地构建别名分别为 `workbench:deploy-<arch>`、`data-engine:deploy-<arch>`、`ontomato-agent-runtime:deploy-<arch>`、`ontomato-gateway:deploy-<arch>` 和 `ontomato-praxis:deploy-<arch>`（GHCR 发布镜像名见 `scripts/registry.sh`）。带版本号的标签包含源码提交哈希；任一参与构建的源码树存在未提交改动时会附带 dirty 标记。
 
 构建宿主机需要 Node.js 24+、Git、Make 以及支持 Buildx 的 Docker。`ARCH` 默认取宿主机架构，`PROMPT_LANG`（`zh` 或 `en`）选择 Java 提示词语言。基础镜像摘要与 pnpm 版本写在各自的 Dockerfile 中。宿主机级构建参数保留 `DEBIAN_MIRROR`、`DEBIAN_SECURITY_MIRROR` 和 `PIP_INDEX_URL`：配置 Debian 镜像源时先从该源安装包再恢复基础镜像原源，安装失败则自动回退原源重试一次；留空则直接使用官方源。`GITHUB_DOWNLOAD_PROXIES` 可选填写空格分隔的 URL 前缀，供 `agent-runtime` 镜像在从 GitHub 下载固定版本的 Codex、nsjail 前依次尝试；每次下载都会校验锁定 SHA256。
 
@@ -54,6 +54,6 @@ Node 服务读取仓根 `.env`（进程环境变量优先级更高），运行�
 - `dev:down`：按当前工作树的实际命令与入口识别并停止前端、Java 入口和残留的 Maven/RAGMain 进程，停止前会复核 PID 启动身份；最后执行不带 `-v` 的 `docker compose down`，保留数据卷。
 - `dev:status` 报告当前工作树的进程归属与外部端口占用，`dev:logs` 跟踪 `dev-backend.log` 末尾。
 
-工作树标识：Compose 项目名与数据卷名由产品根的 realpath 派生（`<basename>-dev-<hash8>`），服务和数据卷带有 `dev.stack.root` 和 `dev.stack.product` 标签；不同 worktree 即使目录基名相同也互相隔离。目录移动后可用 `docker volume ls --filter label=dev.stack.product=<name>` 查旧卷；旧卷不会自动迁移或删除，建库 SQL 仅在空卷首次初始化时执行。
+工作树标识：Compose 项目名与数据卷名由产品根的 realpath 派生（`<basename>-dev-<hash8>`），服务和数据卷带有 `dev.stack.root` 和 `dev.stack.product` 标签；不同 worktree 即使目录基名相同也互相隔离。目录移动后可用 `docker volume ls --filter label=dev.stack.product=<name>` 查旧卷；旧卷不会自动迁移或删除，建库初始化脚本（`deploy/initdb.sh`）仅在空卷首次初始化时执行。
 
 端口约定：Node（`3000`）与统一前端（`5173`）固定；PostgreSQL 使用 `POSTGRES_PORT`（默认 `5432`），Java 使用 `.env` 中的 `SERVER_PORT`（默认 `18087`）。`pnpm dev:up` 的浏览器入口为 `http://localhost:8080/`，本体管理器位于 `/#/ontology`。`PUBLIC_BASE_PATH` 会同时为页面与 API 加前缀。Docker 直接以固定版本的 Nginx 基础镜像挂载共用路由模板，本地开发无需构建产品镜像。

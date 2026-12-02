@@ -15,7 +15,7 @@ const REPO = resolve(dirname(ENTRY), "../..");
 
 test("the workbench entry builds from the unified repository root", () => {
   assert.equal(app.repoRoot, REPO);
-  assert.equal(app.component, "data-agent");
+  assert.equal(app.component, "workbench");
   assert.equal(app.appImporter, "apps/workbench");
   const head = execFileSync("git", ["-C", app.repoRoot, "rev-parse", "HEAD"], {
     encoding: "utf8",

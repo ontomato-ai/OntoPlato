@@ -138,19 +138,7 @@ public final class FunctionForm {
               readOnlyReason,
               null,
               false));
-      if (write) {
-        fields.add(
-            PanelFormFields.field(
-                "/returnDef/classNames",
-                text(langService, lang, "PanelForm.returnClassNames"),
-                PanelFormFields.stringArray(),
-                PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                false,
-                readOnlyReason != null,
-                readOnlyReason,
-                null,
-                false));
-      } else {
+      if (!write) {
         fields.add(
             PanelFormFields.field(
                 "/returnDef/columnLabels",
@@ -197,8 +185,6 @@ public final class FunctionForm {
     JSONObject returnDef = errors.objectField(values, "returnDef", "/returnDef");
     if (Function.OPERATION_READ.equals(operation)) {
       if (returnDef != null) errors.objectField(returnDef, "columnLabels", "/returnDef/columnLabels");
-    } else if (Function.OPERATION_WRITE.equals(operation)) {
-      if (returnDef != null) errors.stringArray(returnDef, "classNames", "/returnDef/classNames");
     }
     if (!errors.isEmpty()) return errors.list();
     try {

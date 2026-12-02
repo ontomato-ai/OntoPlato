@@ -23,7 +23,7 @@ const enterpriseRoot = resolve(__dirname, "../../../..");
 const publicRoot = enterpriseRoot;
 const panelDir = resolve(
   enterpriseRoot,
-  "packages/platform-admin-enterprise/resources/builtin-panels/governance-organization",
+  "packages/platform-admin/resources/builtin-panels/governance-organization",
 );
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;

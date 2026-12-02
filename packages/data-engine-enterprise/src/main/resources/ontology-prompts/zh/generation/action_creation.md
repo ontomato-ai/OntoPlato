@@ -16,7 +16,7 @@
 
 ## 结构化解释与动作交付的区别
 
-- `outputs/result.json` 是动作交付文件，必须包含 `filePaths`、`parameters`、`classNames`、`name`、`logic`，以及可选的 `target`（`{className, keyParameter}`）和可选的 `submissionCriteria`。`filePaths` 中列出全部通过测试的源文件，例如 `["outputs/main.py", "outputs/helpers/calc.py"]`。
+- `outputs/result.json` 是动作交付文件，必须包含 `filePaths`、`parameters`、`name`、`logic`，以及可选的 `target`（`{className, keyParameter}`）和可选的 `submissionCriteria`（写入范围由代码解读自动提取并在发布时冻结，无需手填 `classNames`）。`filePaths` 中列出全部通过测试的源文件，例如 `["outputs/main.py", "outputs/helpers/calc.py"]`。
 - 严禁把解释结果结构（`segs`、`operations`、`negativeEffect`）写进 `outputs/result.json`；该结构属于代码解释智能体，不属于动作交付。
 - 当用户要求刷新或重新生成右侧结构化解释时，运行 `ontoplato-capability-builder` 技能的 `generation.mjs explain`，并保持 `outputs/result.json` 及所有源文件不变。
 

@@ -69,7 +69,7 @@ class PraxisRuntimeHelperTest {
 
         assert run["id"] == "run-1"
         assert calls[0]["method"] == "POST"
-        assert calls[0]["url"] == "http://data-agent:3000/api/praxis/runs"
+        assert calls[0]["url"] == "http://workbench:3000/api/praxis/runs"
         assert calls[0]["headers"]["tk"] == "caller-token"
         assert calls[0]["headers"]["Authorization"] == "Bearer caller-token"
         assert calls[0]["headers"]["x-ontomato-domain-id"] == "domain-1"
@@ -95,7 +95,7 @@ class PraxisRuntimeHelperTest {
     var environment = builder.environment();
     environment.put("ONTOMATO_ONTOLOGY_URL", "http://ontology");
     environment.put("ONTOMATO_TK", "query-token");
-    environment.put("ONTOMATO_PRAXIS_URL", "http://data-agent:3000/api/praxis");
+    environment.put("ONTOMATO_PRAXIS_URL", "http://workbench:3000/api/praxis");
     environment.put("ONTOMATO_CALLER_TK", "caller-token");
     Process process = builder.start();
     process.getOutputStream().close();

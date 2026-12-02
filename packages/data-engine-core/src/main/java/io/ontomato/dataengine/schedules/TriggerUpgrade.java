@@ -42,15 +42,16 @@ public final class TriggerUpgrade {
   }
 
   public static void main(String[] args) {
-    if (args.length != 2 || !List.of("check", "apply").contains(args[0])
-        || !List.of("oss", "enterprise").contains(args[1]))
-      throw new IllegalArgumentException("Usage: TriggerUpgrade check|apply oss|enterprise");
+    if (args.length < 1 || args.length > 2 || !List.of("check", "apply").contains(args[0])
+        || (args.length == 2 && !"enterprise".equals(args[1])))
+      throw new IllegalArgumentException("Usage: TriggerUpgrade check|apply [enterprise]");
     String pg = "jdbc:postgresql://" + env("POSTGRES_HOST", "postgres") + ":"
         + env("POSTGRES_PORT", "5432") + "/";
-    var datarag = new DriverManagerDataSource(env("DATA_ENGINE_JDBC_URL", pg + "datarag"),
+    var dataEngine = new DriverManagerDataSource(
+        env("DATA_ENGINE_JDBC_URL", pg + env("DATA_ENGINE_DB", "ontoplato_engine")),
         env("POSTGRES_USER", ""), env("POSTGRES_PASSWORD", ""));
-    var workbench = workbenchSource(pg, args[1].equals("oss") ? "ontomato" : "data_agent");
-    new TriggerUpgrade(datarag, workbench, ZoneId.systemDefault().getId()).run(args[0].equals("apply"));
+    var workbench = workbenchSource(pg, env("POSTGRES_DB", "ontoplato"));
+    new TriggerUpgrade(dataEngine, workbench, ZoneId.systemDefault().getId()).run(args[0].equals("apply"));
   }
 
   private static DriverManagerDataSource workbenchSource(String pg, String database) {
