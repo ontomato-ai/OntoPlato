@@ -76,8 +76,7 @@ public class IdentityPluginRedirectController {
         if (returnPath != null && !isLocalPath(returnPath)) {
             throw new IdentityPluginException(400, "INVALID_REQUEST", "The login return path must be site-relative");
         }
-        URI callback = URI.create(origin(request) + plugins.publicBasePath() + "/api/data-query"
-                + IdentityPluginRegistry.REDIRECT_PATH + "/" + id + "/callback");
+        URI callback = URI.create(origin(request) + callbackPath(id));
         String flowId = UUID.randomUUID().toString();
         var start = plugins.beginLogin(id, new BeginRequest(callback, flowId, request.getLocale().toLanguageTag()));
         if (!isWebAddress(start.authorizationUri()) || start.flowParameter().isBlank()) {
@@ -86,7 +85,8 @@ public class IdentityPluginRedirectController {
         String browser = UUID.randomUUID().toString();
         flows.put(browser, new Flow(id, callback, flowId, start.flowParameter(), returnPath,
                 Map.copyOf(start.protocolState()), clock.instant().plus(LIFETIME)));
-        return redirect(start.authorizationUri(), cookie(browser, callback, LIFETIME));
+        return redirect(start.authorizationUri(), cookie(browser, callback.getRawPath())
+                .secure("https".equalsIgnoreCase(callback.getScheme())).maxAge(LIFETIME).build());
     }
 
     @GetMapping("/callback")
@@ -97,24 +97,23 @@ public class IdentityPluginRedirectController {
         if (flow == null || !flow.expiresAt().isAfter(clock.instant()) || !flow.pluginId().equals(id)
                 || !List.of(flow.flowId()).equals(parameters.get(flow.flowParameter()))
                 || !flows.remove(browser, flow)) {
-            throw new IdentityPluginException(403, "INVALID_LOGIN_FLOW", "Login attempt is invalid or expired");
+            return completeInBrowser(id, "errorCode=INVALID_LOGIN_FLOW");
         }
 
-        URI location;
+        String query;
         try {
             var verified = plugins.completeLogin(id,
                     new CompleteRequest(flow.callback(), Map.copyOf(parameters), flow.protocolState()))
                     .orElseThrow(() -> new IdentityPluginException(401, "AUTH_FAILED", "External identity rejected"));
             var issued = sso.issuePluginLoginTicket(verified.identity(), id, verified.domainHint());
-            String result = "ticket=" + encode(issued.ticket());
+            query = "ticket=" + encode(issued.ticket());
             if (flow.returnPath() != null) {
-                result += "&redirect=" + encode(flow.returnPath());
+                query += "&redirect=" + encode(flow.returnPath());
             }
-            location = browserCompletion(result);
         } catch (IdentityPluginException e) {
-            location = browserCompletion("errorCode=" + encode(e.errorCode()));
+            query = "errorCode=" + encode(e.errorCode());
         }
-        return redirect(location, cookie("", flow.callback(), Duration.ZERO));
+        return completeInBrowser(id, query);
     }
 
     @Scheduled(fixedDelay = 60_000)
@@ -165,9 +164,8 @@ public class IdentityPluginRedirectController {
                 && path.length() <= 2048 && path.chars().noneMatch(Character::isISOControl);
     }
 
-    private static ResponseCookie cookie(String value, URI callback, Duration age) {
-        return ResponseCookie.from(COOKIE, value).path(callback.getRawPath()).httpOnly(true)
-                .secure("https".equalsIgnoreCase(callback.getScheme())).sameSite("Lax").maxAge(age).build();
+    private static ResponseCookie.ResponseCookieBuilder cookie(String value, String path) {
+        return ResponseCookie.from(COOKIE, value).path(path).httpOnly(true).sameSite("Lax");
     }
 
     private static ResponseEntity<Void> redirect(URI location, ResponseCookie cookie) {
@@ -175,8 +173,13 @@ public class IdentityPluginRedirectController {
                 .header(HttpHeaders.SET_COOKIE, cookie.toString()).build();
     }
 
-    private URI browserCompletion(String query) {
-        return URI.create(plugins.publicBasePath() + "/#/auth/callback?" + query);
+    private String callbackPath(String id) {
+        return plugins.publicBasePath() + "/api/data-query" + IdentityPluginRegistry.REDIRECT_PATH + "/" + id + "/callback";
+    }
+
+    private ResponseEntity<Void> completeInBrowser(String id, String query) {
+        URI location = URI.create(plugins.publicBasePath() + "/#/auth/callback?" + query);
+        return redirect(location, cookie("", callbackPath(id)).maxAge(Duration.ZERO).build());
     }
 
     private static String encode(String value) {

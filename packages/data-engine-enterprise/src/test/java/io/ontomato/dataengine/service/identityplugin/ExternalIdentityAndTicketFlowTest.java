@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -20,11 +21,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -190,7 +195,10 @@ class ExternalIdentityAndTicketFlowTest {
         try (var registry = load(alpha, beta)) {
             var service = sso(f, registry);
             var sso = new SSOController(props(f), service, f.userSvc, permissions(f), registry);
-            var redirect = new IdentityPluginRedirectController(registry, service, Clock.systemUTC(),
+            Clock clock = mock(Clock.class);
+            Instant now = Instant.parse("2026-01-01T00:00:00Z");
+            when(clock.instant()).thenReturn(now);
+            var redirect = new IdentityPluginRedirectController(registry, service, clock,
                     "https://platform.example.com", "192.0.2.10");
             MockMvc mvc = MockMvcBuilders.standaloneSetup(redirect, sso).build();
             f.request(null, "/sso/identity-plugins/example-login/login");
@@ -207,24 +215,27 @@ class ExternalIdentityAndTicketFlowTest {
             var single = begin(mvc);
             var other = begin(mvc);
 
-            mvc.perform(callback(path, other.cookie(), single.flow(), single.state(), "denied", "only-b"))
-                    .andExpect(status().isForbidden());
-            mvc.perform(callback("/sso/identity-plugins/other-login/callback", single.cookie(), single.flow(),
-                    single.state(), "denied", "only-b")).andExpect(status().isForbidden());
-            mvc.perform(callback(path, single.cookie(), "wrong-flow", single.state(), "denied", "only-b"))
-                    .andExpect(status().isForbidden());
+            assertInvalidFlow(mvc.perform(get(path)), path);
+            assertInvalidFlow(mvc.perform(callback(path, other.cookie(), single.flow(), single.state(), "denied", "only-b")), path);
+            String otherPath = "/sso/identity-plugins/other-login/callback";
+            assertInvalidFlow(mvc.perform(callback(otherPath, single.cookie(), single.flow(),
+                    single.state(), "denied", "only-b")), otherPath);
+            assertInvalidFlow(mvc.perform(callback(path, single.cookie(), "wrong-flow",
+                    single.state(), "denied", "only-b")), path);
             assertEquals(0, callbacks.get());
 
-            String ticket = complete(mvc, path, single, "one-use", "only-b");
-            mvc.perform(callback(path, single.cookie(), single.flow(), single.state(), "new-proof", "only-b"))
-                    .andExpect(status().isForbidden());
+            var valid = begin(mvc);
+            String ticket = complete(mvc, path, valid, "one-use", "only-b");
+            assertInvalidFlow(mvc.perform(callback(path, valid.cookie(), valid.flow(), valid.state(), "new-proof", "only-b")), path);
             var redeemed = redeem(mvc, ticket, null);
             assertFalse(redeemed.get("requiresDomainSelection").asBoolean());
             assertEquals("B", redeemed.at("/user/domainId").asText());
             mvc.perform(post("/sso/verifyTicket").contentType("application/json")
                     .content(JSON.writeValueAsString(Map.of("ticket", ticket)))).andExpect(status().isUnauthorized());
 
-            var wrongState = mvc.perform(callback(path, other.cookie(), other.flow(), "wrong-state", "proof", "alice"))
+            var wrongStateAttempt = begin(mvc);
+            var wrongState = mvc.perform(callback(path, wrongStateAttempt.cookie(), wrongStateAttempt.flow(),
+                    "wrong-state", "proof", "alice"))
                     .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
             assertTrue(wrongState.contains("errorCode=AUTH_FAILED"));
             var replay = begin(mvc);
@@ -237,6 +248,13 @@ class ExternalIdentityAndTicketFlowTest {
             assertTrue(choices.get("requiresDomainSelection").asBoolean());
             var chosen = redeem(mvc, choices.get("selectionTicket").asText(), "A");
             assertEquals("A", chosen.at("/user/domainId").asText());
+
+            var expired = begin(mvc);
+            when(clock.instant()).thenReturn(now.plusSeconds(600));
+            int previousCallbacks = callbacks.get();
+            assertInvalidFlow(mvc.perform(callback(path, expired.cookie(), expired.flow(), expired.state(),
+                    "expired-proof", "only-b")), path);
+            assertEquals(previousCallbacks, callbacks.get());
         }
     }
 
@@ -268,6 +286,15 @@ class ExternalIdentityAndTicketFlowTest {
                 wait.get(3, TimeUnit.SECONDS);
             }
         }
+    }
+
+    private static void assertInvalidFlow(ResultActions result, String path) throws Exception {
+        String cookie = result.andExpect(status().isFound())
+                .andExpect(redirectedUrl("/workbench/#/auth/callback?errorCode=INVALID_LOGIN_FLOW"))
+                .andReturn().getResponse().getHeader("Set-Cookie");
+        assertNotNull(cookie);
+        assertTrue(cookie.contains("Max-Age=0"));
+        assertTrue(cookie.contains("Path=/workbench/api/data-query" + path));
     }
 
     private record Started(Cookie cookie, String flow, String state) {}

@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
-import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -184,43 +183,40 @@ public final class ExternalJarLoader {
         return path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar");
     }
 
-	private static JarInspection inspectJar(Path jarPath, Contract contract) throws IOException {
-		try (ZipFile zip = new ZipFile(jarPath.toFile())) {
-			String declaredApi = null;
-			ZipEntry manifestEntry = zip.getEntry("META-INF/MANIFEST.MF");
-			if (manifestEntry != null) {
-				try (var in = zip.getInputStream(manifestEntry)) {
-					Manifest manifest = new Manifest(in);
-					Attributes attrs = manifest.getMainAttributes();
-					if (attrs != null) {
-						String value = attrs.getValue(contract.manifestHeader());
-						if (value != null) {
-							declaredApi = value.trim();
-						}
-					}
-				}
-			}
+    private static JarInspection inspectJar(Path jarPath, Contract contract) throws IOException {
+        try (ZipFile zip = new ZipFile(jarPath.toFile())) {
+            String declaredApi = null;
+            ZipEntry manifestEntry = zip.getEntry("META-INF/MANIFEST.MF");
+            if (manifestEntry != null) {
+                try (var in = zip.getInputStream(manifestEntry)) {
+                    Manifest manifest = new Manifest(in);
+                    String value = manifest.getMainAttributes().getValue(contract.manifestHeader());
+                    if (value != null) {
+                        declaredApi = value.trim();
+                    }
+                }
+            }
 
-			List<String> providerClasses = new ArrayList<>();
-			ZipEntry serviceEntry = zip.getEntry(contract.serviceResource());
-			if (serviceEntry != null) {
-				try (BufferedReader reader = new BufferedReader(
-						new InputStreamReader(zip.getInputStream(serviceEntry), StandardCharsets.UTF_8))) {
-					String line;
-					while ((line = reader.readLine()) != null) {
-						int comment = line.indexOf('#');
-						if (comment >= 0) {
-							line = line.substring(0, comment);
-						}
-						String trimmed = line.trim();
-						if (!trimmed.isEmpty()) {
-							providerClasses.add(trimmed);
-						}
-					}
-				}
-			}
-			return new JarInspection(jarPath, declaredApi, List.copyOf(providerClasses));
-		}
-	}
+            List<String> providerClasses = new ArrayList<>();
+            ZipEntry serviceEntry = zip.getEntry(contract.serviceResource());
+            if (serviceEntry != null) {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(zip.getInputStream(serviceEntry), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        int comment = line.indexOf('#');
+                        if (comment >= 0) {
+                            line = line.substring(0, comment);
+                        }
+                        String trimmed = line.trim();
+                        if (!trimmed.isEmpty()) {
+                            providerClasses.add(trimmed);
+                        }
+                    }
+                }
+            }
+            return new JarInspection(jarPath, declaredApi, List.copyOf(providerClasses));
+        }
+    }
 
 }
