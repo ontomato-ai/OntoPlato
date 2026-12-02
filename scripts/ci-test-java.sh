@@ -17,6 +17,8 @@ java_tests=$(find apps/data-engine/src/test/java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/OrganizationTransactionTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleCapabilityGrantTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/controller/DomainConfigControllerTest.java \
+  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/impl/DomainDeletionPostgresTest.java \
+  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainDataTableGuardTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainConfigImportServicePostgresTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleAndPolicyStoredValidationTest.java \
   packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/EnterpriseAuthCryptoTest.java \

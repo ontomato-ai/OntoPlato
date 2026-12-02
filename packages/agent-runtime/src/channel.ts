@@ -175,6 +175,19 @@ export class AgentChannel {
       }
     }
   }
+  /** Drop all in-memory chains and listeners belonging to a deleted domain across all providers. */
+  releaseDomain(domainId: string) {
+    for (const key of [...this.chains.keys()]) {
+      const [entryDomainId] = JSON.parse(key) as [string];
+      if (entryDomainId === domainId) this.chains.delete(key);
+    }
+    for (const map of [this.listeners, this.handoffListeners]) {
+      for (const key of [...map.keys()]) {
+        const [scope] = JSON.parse(key) as [Scope];
+        if (scope.domainId === domainId) map.delete(key);
+      }
+    }
+  }
   constructor(readonly runtime: AgentRuntime) { this.facts = new ChannelStore(runtime.store); }
   provider(id: string) {
     const provider = this.runtime.options.agentProviders?.find(p => p.id === id);

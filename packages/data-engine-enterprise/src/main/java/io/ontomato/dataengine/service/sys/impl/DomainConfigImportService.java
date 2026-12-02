@@ -1,7 +1,7 @@
 package io.ontomato.dataengine.service.sys.impl;
 
 import static io.ontomato.dataengine.service.sys.impl.DomainConfigPackage.*;
-import static io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Table.*;
+import static io.ontomato.dataengine.service.sys.impl.DomainDataTable.*;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -82,99 +82,8 @@ public class DomainConfigImportService {
     private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER, Kind.AGENT);
     private static final Set<Kind> WORKBENCH_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
-    enum Table {
-        JSON_RULE("id content"),
-        FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
-                + "logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
-        ACTION("id name description origin function_id status class_names submission_criteria target domain_id "
-                + "created_by reviewed_by approval_mode coauthor_ids brief brief_vector",
-                "", "create_timestamp modify_timestamp", "adopted", ""),
-        METRIC_VIEW("id name origin type function_id description status match_questions class_names domain_id "
-                + "origin_check_result origin_question created_by reviewed_by brief brief_vector",
-                "", "create_timestamp modify_timestamp", "adopted previously_published", "workflow_source"),
-        METRIC_VIEW_BINDING("id metric_view_id name description match_questions brief brief_vector", "", "", "", "parameters"),
-        KNOWLEDGEINDEX("knowledge_id knowledge_title knowledge_text knowledge_tags domain_id knowledge_vector",
-                "creator_type status", "", "", "", "modify_time"),
-        SYS_POST(SysPost.class),
-        SYS_ROLE(SysRole.class),
-        SYS_ORG_UNIT(SysOrgUnit.class),
-        SYS_ORG_MEMBERSHIP(SysOrgMembership.class),
-        SYS_ORG_POSITION(SysOrgPosition.class),
-        SYS_ORG_POSITION_ASSIGNMENT(SysOrgPositionAssignment.class),
-        SYS_ORG_ROLE_GRANT(SysOrgRoleGrant.class),
-        SYS_ORG_GRANT_SCOPE(SysOrgGrantScope.class),
-        SYS_USER_PERMISSION_ATTR(SysUserPermissionAttr.class),
-        SYS_DATA_PERMISSION(SysDataPermission.class),
-        MANAGEMENT_POLICY_OPERATION("domain_id policy_id operation_id"),
-        OBJECT_POLICY_GRANT("domain_id policy_id target_kind target_key verb", "", "", "", "scope"),
-        SYS_ROLE_POST_RLT(SysRolePostRlt.class),
-        SYS_ROLE_USER_RLT(SysRoleUserRlt.class);
-
-        final TableDesc entity;
-        final Map<String, Class<?>> columns;
-
-        Table(Class<? extends Entity> type) {
-            entity = AbsJdbcBaseDao.get(type);
-            columns = DomainConfigPackage.columns(entity);
-        }
-
-        Table(String text) { this(text, "", "", "", ""); }
-
-        Table(String text, String integers, String longs, String flags, String objects) {
-            this(text, integers, longs, flags, objects, "");
-        }
-
-        Table(String text, String integers, String longs, String flags, String objects, String dates) {
-            entity = null;
-            columns = new LinkedHashMap<>();
-            addColumns(text, String.class);
-            addColumns(integers, Integer.class);
-            addColumns(longs, Long.class);
-            addColumns(flags, Boolean.class);
-            addColumns(objects, JsonNode.class);
-            addColumns(dates, Date.class);
-        }
-
-        private void addColumns(String names, Class<?> type) {
-            if (!names.isEmpty()) for (String name : names.split(" ")) columns.put(name, type);
-        }
-
-        String domainColumn() {
-            if (this == JSON_RULE) return "id";
-            return columns.containsKey("domain_id") ? "domain_id" : null;
-        }
-
-        String key() { return name().toLowerCase(Locale.ROOT); }
-        String sql() { return "\"" + key() + "\""; }
-        String id() { return this == KNOWLEDGEINDEX ? "knowledge_id" : "id"; }
-
-        List<String> keys() {
-            return switch (this) {
-                case MANAGEMENT_POLICY_OPERATION -> List.of("policy_id", "operation_id");
-                case OBJECT_POLICY_GRANT -> List.of("policy_id", "target_kind", "target_key", "verb", "scope");
-                default -> List.of(id());
-            };
-        }
-
-        String where() {
-            return switch (this) {
-                case JSON_RULE -> "id = " + DOMAIN;
-                case METRIC_VIEW -> "domain_id = " + DOMAIN + " AND id NOT IN (SELECT id FROM workflow_metrics)";
-                case FUNCTION -> "domain_id = " + DOMAIN + " AND id NOT IN (SELECT id FROM excluded_functions)";
-                case METRIC_VIEW_BINDING -> "metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.where() + ")";
-                case SYS_DATA_PERMISSION -> "post_id IN (SELECT id FROM sys_post WHERE domain_id = " + DOMAIN + ")";
-                case SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT ->
-                        "role_id IN (SELECT id FROM sys_role WHERE domain_id = " + DOMAIN + ")";
-                default -> "domain_id = " + DOMAIN;
-            };
-        }
-    }
-
-    private static final List<Table> TABLES = List.of(Table.values());
-    private static final List<Table> DELETES = List.of(SYS_DATA_PERMISSION, SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT, SYS_USER_PERMISSION_ATTR, SYS_ORG_GRANT_SCOPE,
-            SYS_ORG_ROLE_GRANT, SYS_ORG_POSITION_ASSIGNMENT, SYS_ORG_POSITION, SYS_ORG_MEMBERSHIP, SYS_ORG_UNIT,
-            KNOWLEDGEINDEX, METRIC_VIEW_BINDING, METRIC_VIEW, ACTION, FUNCTION, JSON_RULE);
-    private static final String DOMAIN = "(SELECT id FROM package_domain)";
+    private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
+    private static final List<DomainDataTable> DELETES = DomainDataTable.CONFIG_PACKAGE_DELETES;
     private static final String DOMAIN_SCOPE = "WITH package_domain AS (SELECT ?::text AS id)";
     private static final String SCOPE = DOMAIN_SCOPE + """
             , workflow_metrics AS (
@@ -231,7 +140,7 @@ public class DomainConfigImportService {
             )
             """.formatted(
                     REASON_RETAINED_ASSET,
-                    METRIC_VIEW.where(),
+                    METRIC_VIEW.packageWhere(),
                     REASON_UNPUBLISHED_METRIC,
                     OntologyAgentStore.RETRIEVER,
                     BuiltinProductIds.PREFIX,
@@ -307,16 +216,16 @@ public class DomainConfigImportService {
             };
             String filter = switch (table) {
                 case METRIC_VIEW -> metricFilter;
-                case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.where() + metricFilter + ")";
+                case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.packageWhere() + metricFilter + ")";
                 default -> "";
             };
             return "'" + table.key() + "', (SELECT coalesce(jsonb_agg(" + row + " ORDER BY "
                     + String.join(", ", table.keys()) + "), '[]'::jsonb) FROM " + table.sql()
-                    + " t WHERE " + table.where() + filter + ")";
+                    + " t WHERE " + table.packageWhere() + filter + ")";
         }).collect(Collectors.joining(", ")) + ")";
     }
 
-    private static final Map<String, Table> REFERENCES = Map.of("function_id", FUNCTION, "post_id", SYS_POST,
+    private static final Map<String, DomainDataTable> REFERENCES = Map.of("function_id", FUNCTION, "post_id", SYS_POST,
             "policy_id", SYS_POST, "role_id", SYS_ROLE, "org_id", SYS_ORG_UNIT, "position_id", SYS_ORG_POSITION,
             "metric_view_id", METRIC_VIEW);
 
@@ -496,7 +405,7 @@ public class DomainConfigImportService {
         });
     }
 
-    private record GrantRow(Row row, ObjectGrant grant, boolean retained, Table targetTable) {}
+    private record GrantRow(Row row, ObjectGrant grant, boolean retained, DomainDataTable targetTable) {}
     private record Prepared(DomainConfigPackage bundle, List<GrantRow> grants) {}
 
     private Prepared validate(ImportRequest request, User actor, Credential credential, Locale locale) {
@@ -528,8 +437,8 @@ public class DomainConfigImportService {
         }
     }
 
-    private static Map<Table, Map<String, Row>> rowsById(DomainConfigPackage bundle) {
-        Map<Table, Map<String, Row>> byId = new EnumMap<>(Table.class);
+    private static Map<DomainDataTable, Map<String, Row>> rowsById(DomainConfigPackage bundle) {
+        Map<DomainDataTable, Map<String, Row>> byId = new EnumMap<>(DomainDataTable.class);
         bundle.tables().forEach((table, rows) -> {
             if (table.keys().size() == 1) byId.put(table, rows.stream()
                     .collect(Collectors.toMap(row -> row.text(table.id()), row -> row)));
@@ -537,7 +446,7 @@ public class DomainConfigImportService {
         return byId;
     }
 
-    private static void validateReferences(DomainConfigPackage bundle, Map<Table, Map<String, Row>> byId) {
+    private static void validateReferences(DomainConfigPackage bundle, Map<DomainDataTable, Map<String, Row>> byId) {
         Set<String> members = bundle.members().stream().map(Member::id).collect(Collectors.toSet());
         bundle.tables().forEach((table, rows) -> {
             for (Row row : rows) {
@@ -563,7 +472,7 @@ public class DomainConfigImportService {
         });
     }
 
-    private static Table orgTable(Row row, String type) {
+    private static DomainDataTable orgTable(Row row, String type) {
         return "position".equals(row.text(type)) ? SYS_ORG_POSITION : SYS_ORG_UNIT;
     }
 
@@ -576,7 +485,7 @@ public class DomainConfigImportService {
         }
     }
 
-    private List<GrantRow> validateGrants(DomainConfigPackage bundle, Map<Table, Map<String, Row>> byId,
+    private List<GrantRow> validateGrants(DomainConfigPackage bundle, Map<DomainDataTable, Map<String, Row>> byId,
                                           String domain, Credential credential) {
         List<GrantRow> grants = new ArrayList<>();
         Map<RegistrationTarget, Row> external = new LinkedHashMap<>();
@@ -593,7 +502,7 @@ public class DomainConfigImportService {
             });
             if (!seen.add(grant)) throw row.invalid("duplicate object grant");
             boolean retained = row.flag(RETAINED_TARGET);
-            Table owner = switch (kind) {
+            DomainDataTable owner = switch (kind) {
                 case ACTION -> ACTION;
                 case READ_FUNCTION, WRITE_FUNCTION -> FUNCTION;
                 case METRIC -> METRIC_VIEW;
@@ -653,7 +562,7 @@ public class DomainConfigImportService {
         var bundle = prepared.bundle();
         String domain = actor.getDomainId();
         String lockMode = dryRun ? "ROW EXCLUSIVE" : "SHARE ROW EXCLUSIVE";
-        jdbc.execute("LOCK TABLE " + TABLES.stream().map(Table::sql).collect(Collectors.joining(", "))
+        jdbc.execute("LOCK TABLE " + TABLES.stream().map(DomainDataTable::sql).collect(Collectors.joining(", "))
                 + ", pending_policy_grant IN " + lockMode + " MODE");
         if (!jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM sys_domain WHERE id = ?)", Boolean.class, domain))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "TARGET_NOT_FOUND");
@@ -698,8 +607,8 @@ public class DomainConfigImportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, EXTERNAL_REFERENCE);
     }
 
-    private Map<Table, Map<String, String>> mapIds(DomainConfigPackage bundle, String domain) {
-        Map<Table, Map<String, String>> ids = new EnumMap<>(Table.class);
+    private Map<DomainDataTable, Map<String, String>> mapIds(DomainConfigPackage bundle, String domain) {
+        Map<DomainDataTable, Map<String, String>> ids = new EnumMap<>(DomainDataTable.class);
         bundle.tables().forEach((table, rows) -> {
             if (table.keys().size() != 1) return;
             Map<String, String> mapping = new LinkedHashMap<>();
@@ -710,7 +619,7 @@ public class DomainConfigImportService {
             }
             if (bundle.backup() && table != JSON_RULE && !rows.isEmpty()) {
                 String sql = SCOPE + "SELECT " + table.id() + " FROM " + table.sql()
-                        + " WHERE " + table.id() + " = ANY (?) AND (" + table.where() + ") IS NOT TRUE";
+                        + " WHERE " + table.id() + " = ANY (?) AND (" + table.packageWhere() + ") IS NOT TRUE";
                 var conflicts = Set.copyOf(jdbc.queryForList(sql, String.class, domain,
                         new org.springframework.jdbc.support.SqlArrayValue("varchar", mapping.keySet().toArray())));
                 for (Row row : rows) {
@@ -737,7 +646,7 @@ public class DomainConfigImportService {
         return ids;
     }
 
-    private static void remapRows(DomainConfigPackage bundle, String domain, Map<Table, Map<String, String>> ids,
+    private static void remapRows(DomainConfigPackage bundle, String domain, Map<DomainDataTable, Map<String, String>> ids,
                                   Map<String, String> memberIds) {
         bundle.tables().forEach((table, rows) -> {
             for (Row row : rows) {
@@ -766,12 +675,12 @@ public class DomainConfigImportService {
     }
 
     private void deleteReplacedRows(DomainConfigPackage bundle, String domain) {
-        for (Table table : DELETES)
-            jdbc.update(SCOPE + "DELETE FROM " + table.sql() + " WHERE " + table.where(), domain);
+        for (DomainDataTable table : DELETES)
+            jdbc.update(SCOPE + "DELETE FROM " + table.sql() + " WHERE " + table.packageWhere(), domain);
 
-        for (Table table : List.of(SYS_ROLE, SYS_POST)) {
+        for (DomainDataTable table : List.of(SYS_ROLE, SYS_POST)) {
             var ids = bundle.tables().get(table).stream().map(row -> row.text("id")).toArray();
-            jdbc.update(DOMAIN_SCOPE + " DELETE FROM " + table.sql() + " WHERE " + table.where() + " AND NOT (id = ANY (?))",
+            jdbc.update(DOMAIN_SCOPE + " DELETE FROM " + table.sql() + " WHERE " + table.packageWhere() + " AND NOT (id = ANY (?))",
                     domain, new org.springframework.jdbc.support.SqlArrayValue("varchar", ids));
         }
         for (Row row : bundle.tables().get(SYS_POST)) {
@@ -839,7 +748,7 @@ public class DomainConfigImportService {
         return counts;
     }
 
-    private static void saveRows(Table table, Map<Table, List<Row>> rows, Map<String, Integer> counts, Consumer<Row> save) {
+    private static void saveRows(DomainDataTable table, Map<DomainDataTable, List<Row>> rows, Map<String, Integer> counts, Consumer<Row> save) {
         int count = 0;
         for (Row row : rows.get(table)) {
             save.accept(row);
@@ -848,7 +757,7 @@ public class DomainConfigImportService {
         counts.put(table.key(), count);
     }
 
-    private static <T extends Entity> void saveGroup(Table table, Map<Table, List<Row>> rows,
+    private static <T extends Entity> void saveGroup(DomainDataTable table, Map<DomainDataTable, List<Row>> rows,
             Map<String, Integer> counts, Class<T> type, Consumer<List<T>> save) {
         var group = rows.get(table);
         var entities = group.stream().map(row -> row.entity(type)).toList();
@@ -895,7 +804,7 @@ public class DomainConfigImportService {
     }
 
     private List<SkippedGrant> restoreGrants(List<GrantRow> grants, String domain,
-            Map<Table, Map<String, String>> ids, DomainConfigPackage bundle) {
+            Map<DomainDataTable, Map<String, String>> ids, DomainConfigPackage bundle) {
         Map<String, List<ObjectGrant>> desired = new HashMap<>();
         List<SkippedGrant> skipped = new ArrayList<>();
         for (var input : grants) {

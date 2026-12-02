@@ -26,4 +26,20 @@ class PraxisDomainProvisionerTest {
         assertEquals("domain-admin", provisioner.buildBody("domain-admin").getString("loginCode"));
         assertEquals("admin", provisioner.buildBody("domain-admin").getString("password"));
     }
+
+    @Test
+    void deleteRequestCarriesEncodedDomainAndInternalToken() {
+        var request = provisioner.buildDeleteRequest(
+                "http://praxis:18600/",
+                "admin-token",
+                "domain/a");
+
+        assertEquals("DELETE", request.method());
+        assertEquals(
+                "http://praxis:18600/internal/domains/domain%2Fa",
+                request.uri().toString());
+        assertEquals(
+                "admin-token",
+                request.headers().firstValue("x-ontopraxis-admin-token").orElseThrow());
+    }
 }

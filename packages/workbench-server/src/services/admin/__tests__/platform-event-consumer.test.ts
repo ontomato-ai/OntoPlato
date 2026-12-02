@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PlatformEventPage } from "@ontomato/contracts/platform-identity";
+import { consumePlatformEvents, startPlatformEventConsumer } from "../platform-event-consumer";
+
+vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error: vi.fn() }) }));
+
+const accountEvent = (sequence: string) => ({
+  sequence,
+  type: "account.deleted" as const,
+  userId: `user-${sequence}`,
+  occurredAt: "2026-12-02T00:00:00Z",
+});
+
+const domainEvent = (sequence: string, domainId = `domain-${sequence}`) => ({
+  sequence,
+  type: "domain.deleted" as const,
+  domainId,
+  domainName: `Domain ${sequence}`,
+  actorId: "superAdmin",
+  actorLoginCode: "superAdmin",
+  occurredAt: "2026-12-02T00:00:00Z",
+});
+
+describe("platform event consumer delivery", () => {
+  it("stops at failure and replays only unacknowledged account and domain events after restart", async () => {
+    let cursor = "0";
+    const cleanupUsers = vi.fn(async (users: readonly string[]) => {
+      if (users[0] === "user-2") throw new Error("runtime unavailable");
+    });
+    const cleanupDomain = vi.fn(async (domainId: string) => {
+      if (domainId === "domain-3") throw new Error("runtime domain delete unavailable");
+    });
+    const events = [accountEvent("1"), accountEvent("2"), domainEvent("3"), domainEvent("4")];
+    const deps = {
+      readCursor: async () => cursor,
+      saveCursor: async (value: string) => { cursor = value; },
+      readEvents: async (after: string): Promise<PlatformEventPage> => ({
+        events: events.filter((e) => BigInt(e.sequence) > BigInt(after)),
+        nextCursor: "4",
+        hasMore: false,
+      }),
+      cleanupUsers,
+      cleanupDomain,
+    };
+
+    await expect(consumePlatformEvents(deps)).rejects.toThrow("runtime unavailable");
+    expect(cursor).toBe("1");
+    expect(cleanupUsers.mock.calls.map(([users]) => users)).toEqual([["user-1"], ["user-2"]]);
+    expect(cleanupDomain).not.toHaveBeenCalled();
+
+    cleanupUsers.mockImplementation(async () => {});
+    await expect(consumePlatformEvents(deps)).rejects.toThrow("runtime domain delete unavailable");
+    expect(cursor).toBe("2");
+    expect(cleanupDomain.mock.calls).toEqual([["domain-3"]]);
+
+    cleanupDomain.mockImplementation(async () => {});
+    await consumePlatformEvents(deps);
+    expect(cursor).toBe("4");
+    expect(cleanupDomain.mock.calls).toEqual([["domain-3"], ["domain-3"], ["domain-4"]]);
+  });
+
+  it("repeats completed cleanup if cursor persistence failed", async () => {
+    const cleanupDomain = vi.fn(async () => {});
+    const saveCursor = vi.fn().mockRejectedValueOnce(new Error("database unavailable")).mockResolvedValue(undefined);
+    const deps = {
+      readCursor: async () => "0",
+      saveCursor,
+      cleanupUsers: vi.fn(async () => {}),
+      cleanupDomain,
+      readEvents: async (): Promise<PlatformEventPage> => ({
+        events: [domainEvent("9007199254740993", "d-big")],
+        nextCursor: "9007199254740993",
+        hasMore: false,
+      }),
+    };
+    await expect(consumePlatformEvents(deps)).rejects.toThrow("database unavailable");
+    await consumePlatformEvents(deps);
+    expect(cleanupDomain).toHaveBeenCalledTimes(2);
+    expect(saveCursor).toHaveBeenLastCalledWith("9007199254740993");
+  });
+
+  it("drains pages immediately and rejects a page that could skip an event", async () => {
+    const readEvents = vi.fn()
+      .mockResolvedValueOnce({ events: [accountEvent("2")], nextCursor: "2", hasMore: true })
+      .mockResolvedValueOnce({ events: [domainEvent("4")], nextCursor: "4", hasMore: false });
+    const saveCursor = vi.fn();
+    const cleanupUsers = vi.fn();
+    const cleanupDomain = vi.fn();
+    const deps = { readCursor: async () => "0", readEvents, saveCursor, cleanupUsers, cleanupDomain };
+    await consumePlatformEvents(deps);
+    expect(readEvents.mock.calls.map(([after]) => after)).toEqual(["0", "2"]);
+    expect(cleanupUsers).toHaveBeenCalledWith(["user-2"]);
+    expect(cleanupDomain).toHaveBeenCalledWith("domain-4");
+
+    readEvents.mockResolvedValue({ events: [accountEvent("2")], nextCursor: "9", hasMore: false });
+    cleanupUsers.mockClear();
+    await expect(consumePlatformEvents(deps)).rejects.toThrow("cursor");
+    expect(cleanupUsers).not.toHaveBeenCalled();
+  });
+
+  it("does not overlap polls and resumes after fetch failure", async () => {
+    vi.useFakeTimers();
+    let release!: (page: PlatformEventPage) => void;
+    const readEvents = vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockImplementationOnce(() => new Promise<PlatformEventPage>((resolve) => { release = resolve; }));
+    const stop = startPlatformEventConsumer({
+      readCursor: async () => "0",
+      saveCursor: vi.fn(),
+      cleanupUsers: vi.fn(),
+      cleanupDomain: vi.fn(),
+      readEvents,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(readEvents).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(readEvents).toHaveBeenCalledTimes(2);
+      release({ events: [], nextCursor: "0", hasMore: false });
+      await stop();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(readEvents).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resumes pending dependency deliveries even when no new platform events arrive", async () => {
+    vi.useFakeTimers();
+    const deps = {
+      readCursor: async () => "0",
+      saveCursor: vi.fn(),
+      cleanupUsers: vi.fn(),
+      cleanupDomain: vi.fn(),
+      readEvents: async (): Promise<PlatformEventPage> => ({ events: [], nextCursor: "0", hasMore: false }),
+    };
+    const deliver = vi.fn().mockRejectedValueOnce(new Error("permission service unavailable")).mockResolvedValue(undefined);
+    const stop = startPlatformEventConsumer(deps, 1000, deliver);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deliver).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(deliver).toHaveBeenCalledTimes(2);
+    } finally {
+      await stop();
+      vi.useRealTimers();
+    }
+  });
+});
