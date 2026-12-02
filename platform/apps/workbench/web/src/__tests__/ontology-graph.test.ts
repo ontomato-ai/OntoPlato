@@ -100,7 +100,7 @@ const use = panelUse(
   "/ontology/playground",
 );
 
-const dir = resolve(process.cwd(), "../../packages/ontology-manager/resources/builtin-panels/ontology-graph");
+const dir = resolve(import.meta.dirname, "../../../../../../ontomato/packages/ontology-manager/resources/builtin-panels/ontology-graph");
 const source = JSON.parse(readFileSync(resolve(dir, "panel.json"), "utf8"));
 const html = readFileSync(resolve(dir, "panel.html"), "utf8");
 const module = readFileSync(resolve(dir, "panel.mjs"), "utf8");
