@@ -337,6 +337,7 @@ export type FormFillOutcome =
       readonly filledFields: readonly string[];
       readonly write?: PageActionOutcome;
       readonly rejectedFields?: readonly FormFieldRejection[];
+      readonly drift?: PageDrift;
     }
   | {
       readonly ok: false;
@@ -351,6 +352,7 @@ export type FormFillOutcome =
       readonly memberPath?: readonly string[];
       readonly rejectedFields?: readonly FormFieldRejection[];
       readonly message?: string;
+      readonly drift?: PageDrift;
     };
 
 const filledResultSchema = z.object({

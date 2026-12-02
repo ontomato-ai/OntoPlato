@@ -7,7 +7,7 @@ import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
 import { confirmDanger } from "@ontomato/platform-shell";
-import type { FormFieldRejection, PageActionConfirmedDispatchResult } from "@ontomato/contracts/agent-presentation";
+import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelFormTarget } from "@ontomato/contracts/panel-manifest";
@@ -2020,28 +2020,33 @@ useProjectionForm({
       pending.clear();
     };
 
+    let midFillDrift: PageDrift | null = null;
+    const formLocator = () => panel.instance.memberPathOf(slot.slot).map((segment) => segment.member).join(".");
+
     while (pending.size > 0) {
       if (unmounted || targetKey(target.value) !== startTargetKey) {
-        return {
-          ok: false,
-          reason: "stale",
-          ...(rejectedFields.length ? { rejectedFields } : {}),
+        midFillDrift = {
+          reason: "form_replaced",
+          forms: [formLocator()],
           message: "The form target changed or closed while filling fields. Call observe_display to inspect the current page.",
         };
-      }
-      if (latestRead !== startReading) {
-        return {
-          ok: false,
-          reason: "stale",
-          ...(rejectedFields.length ? { rejectedFields } : {}),
-          message: "The form reloaded while filling fields. Call observe_display to inspect the current form.",
-        };
+        rejectRemaining("unknown_field", (pointer) => `Field ${pointer} was not applied because the form target changed or closed.`);
+        break;
       }
       const loopFailure = failure.value as { reason: Error; retry: () => void } | null;
-      if (loopFailure || saving.value) {
+      if (latestRead !== startReading || loopFailure || saving.value) {
+        if (latestRead !== startReading) {
+          midFillDrift = {
+            reason: "form_modified_externally",
+            forms: [formLocator()],
+            message: "The form reloaded while filling fields. Call observe_display to inspect the current form.",
+          };
+        }
         const detail = loopFailure
           ? `form refresh failed: ${loopFailure.reason.message}`
-          : "the form started saving";
+          : saving.value
+            ? "the form started saving"
+            : "the form reloaded during fill";
         rejectRemaining("read_only", (pointer) => `Field ${pointer} was not applied because ${detail}.`);
         break;
       }
@@ -2062,20 +2067,22 @@ useProjectionForm({
         const editsAfter = edits;
         await waitForOwnerAsk();
         if (unmounted || targetKey(target.value) !== startTargetKey) {
-          return {
-            ok: false,
-            reason: "stale",
-            ...(rejectedFields.length ? { rejectedFields } : {}),
+          midFillDrift = {
+            reason: "form_replaced",
+            forms: [formLocator()],
             message: "The form target changed or closed while refreshing fields. Call observe_display to inspect the current page.",
           };
+          rejectRemaining("unknown_field", (remaining) => `Field ${remaining} was not applied because the form target changed or closed.`);
+          break;
         }
         if (edits !== editsAfter) {
-          return {
-            ok: false,
-            reason: "stale",
-            ...(rejectedFields.length ? { rejectedFields } : {}),
+          midFillDrift = {
+            reason: "form_modified_externally",
+            forms: [formLocator()],
             message: "The form was edited externally while refreshing fields. Call observe_display to inspect the current form.",
           };
+          rejectRemaining("read_only", (remaining) => `Field ${remaining} was not applied because the form was edited during refresh.`);
+          break;
         }
         continue;
       }
@@ -2110,10 +2117,20 @@ useProjectionForm({
         ok: true,
         filledFields,
         ...(rejectedFields.length ? { rejectedFields } : {}),
+        ...(midFillDrift ? { drift: midFillDrift } : {}),
         write: writeOutcome,
       };
     }
     if (filledFields.length === 0) {
+      if (midFillDrift) {
+        return {
+          ok: false,
+          reason: "stale",
+          rejectedFields,
+          message: midFillDrift.message,
+          drift: midFillDrift,
+        };
+      }
       return {
         ok: false,
         reason: "all_fields_rejected",
@@ -2125,6 +2142,7 @@ useProjectionForm({
       ok: true,
       filledFields,
       ...(rejectedFields.length ? { rejectedFields } : {}),
+      ...(midFillDrift ? { drift: midFillDrift } : {}),
     };
   },
   submit: (override) => write(override),

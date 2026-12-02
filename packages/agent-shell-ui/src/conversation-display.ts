@@ -1400,8 +1400,9 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           }
           await nextTick();
           await nextTick();
+          const fillDrift = externalDrift ?? outcome.drift ?? null;
           if (outcome.ok && outcome.write) {
-            return actionReceipt(outcome.write, frame, currentTarget.instance, startPageInstanceId, undefined, beforeSnap, externalDrift);
+            return actionReceipt(outcome.write, frame, currentTarget.instance, startPageInstanceId, undefined, beforeSnap, fillDrift);
           }
           const stillSamePage =
             shown.value.target?.kind === "page"
@@ -1425,7 +1426,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               filledFields: [...outcome.filledFields],
               ...(outcome.rejectedFields?.length ? { rejectedFields: [...outcome.rejectedFields] } : {}),
               current: compactNow,
-              ...driftFields(externalDrift),
+              ...driftFields(fillDrift),
             };
           }
           const afterSnap = snapshot();
@@ -1433,8 +1434,8 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           const finalDrift = outcome.ok
             ? pageChangedDrift("The page closed, remounted, or navigated away while filling the form.")
             : outcome.reason === "stale"
-              ? classifyStaleDrift(frame.target, afterSnap, outcome.message, externalDrift)
-              : externalDrift;
+              ? classifyStaleDrift(frame.target, afterSnap, outcome.message, fillDrift)
+              : fillDrift;
           return {
             status: "not_filled",
             reason: finalReason,
