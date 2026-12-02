@@ -22,7 +22,6 @@ const adminApi = {
   getSiteAppearance: vi.fn(async () => ({ title: "", favicon: "" })),
   saveSiteAppearance: vi.fn(),
   listIdentityPlugins: vi.fn(async () => ({ success: true, data: [] })),
-  refreshIdentityPlugin: vi.fn(),
   previewIdentityPluginDirectory: vi.fn(),
   syncIdentityPluginDirectory: vi.fn(),
   listIdentityPluginDirectoryRuns: vi.fn(),
