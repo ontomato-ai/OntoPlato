@@ -27,7 +27,7 @@ const MATERIALS = {
 test("every shipped panel material registers against this version's component catalogue", async (t) => {
   const out = mkdtempSync(join(tmpdir(), "sdk-materials-"));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  execFileSync(process.execPath, [join(HERE, "build.mjs"), join(HERE, "../../apps/workbench/web/src/sdk-edition.ts"), out], {
+  execFileSync(process.execPath, [join(HERE, "build.mjs"), join(HERE, "src/__tests__/test-edition.ts"), out], {
     env: { ...process.env, APPS_SDK_BUILD: JSON.stringify({ product: "workbench", release: false }) },
     stdio: "pipe",
   });

@@ -50,7 +50,7 @@ function declaredReadParameters() {
     + "console.log(JSON.stringify([...new Set(reads.flatMap((read) => Object.keys(read.params ?? {})))]));";
   return JSON.parse(execFileSync(process.execPath, ["--import", loader, "--input-type=module", "-e", source], { encoding: "utf8" }));
 }
-const EDITION = join(HERE, "../../apps/workbench/web/src/sdk-edition.ts");
+const EDITION = join(HERE, "src/__tests__/test-edition.ts");
 
 /** Every directly rendered component's data names, and the read results each may hold. */
 const DECLARED_DATA = {

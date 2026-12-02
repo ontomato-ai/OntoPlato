@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { readAdapterApiVersion } from "../../../ontomato/scripts/data-engine/build-images.mjs";
 import { bakeDefinition, describe } from "./build.mjs";
 
 const buildOptions = { "--arch": "amd64" };
+
+test("data-engine image builder reads DataAdapterPluginApi.VERSION from single source of truth", () => {
+  const version = readAdapterApiVersion();
+  assert.match(version, /^[1-9]\d*$/);
+});
 
 function pomResources(pomXml, targetPrefix) {
   const resources = [];

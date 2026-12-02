@@ -13,7 +13,7 @@ import { productPanelReadRequestSchema, type ProductPanelReadResponse } from "@o
 import { isApplicationPanelUse, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { installPlatform, nothingAt } from "../../../../../../apps/workbench/web/src/__tests__/panel-frame";
+import { installPlatform, nothingAt } from "../../../../../platform-web/src/__tests__/panel-frame";
 import { resetApplicationCatalog } from "../../../../../platform-web/src/catalog";
 import NativeConversationPanel from "../../../../../platform-web/src/pages/NativeConversationPanel.vue";
 import { workbenchPages } from "../../../../../platform-web/src/workbench-routes";

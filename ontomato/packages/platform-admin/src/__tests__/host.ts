@@ -14,8 +14,18 @@ import { createPlatformI18n } from "../i18n";
 import { providePlatformHost, type PlatformPageHost } from "../context";
 import { ossPlatformPages, platformGroups } from "../pages";
 import type { PlatformApi } from "../api";
+import type { BusinessConfigProps } from "../config/business-config";
 import platformEn from "../locales/en";
-import { ossSystemConfig } from "../../../../apps/workbench/web/src/manager/system-config";
+
+const testSystemConfig: BusinessConfigProps = {
+  defaultLanguage: "en",
+  adapterDisplay: {
+    labelWidth: "150px",
+    urlSpan: 24,
+    credentialSpan: 12,
+  },
+  languageOptions: [{ value: "en", label: "English" }],
+};
 
 export function testI18n() {
   return createPlatformI18n({ en: { messages: platformEn, element: en } }, "en");
@@ -36,7 +46,7 @@ export function testHost(api: Partial<PlatformApi>, overrides: Partial<PlatformP
     navigation: computed(() => ({ groups: [platformGroups.platform], pages: ossPlatformPages })),
     account: null,
     links: [],
-    systemConfig: ossSystemConfig,
+    systemConfig: testSystemConfig,
     separators: { detail: ": " },
     ...overrides,
   };

@@ -23,7 +23,7 @@ import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { installPlatform, nothingAt } from "../../../../apps/workbench/web/src/__tests__/panel-frame";
+import { installPlatform, nothingAt } from "./panel-frame";
 import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";

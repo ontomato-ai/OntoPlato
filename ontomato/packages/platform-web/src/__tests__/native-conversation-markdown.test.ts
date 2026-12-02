@@ -14,7 +14,7 @@ import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { installPlatform, nothingAt } from "../../../../apps/workbench/web/src/__tests__/panel-frame";
+import { installPlatform, nothingAt } from "./panel-frame";
 import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
 import { resetApplicationCatalog } from "../catalog";

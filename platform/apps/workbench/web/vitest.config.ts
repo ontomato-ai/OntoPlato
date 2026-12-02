@@ -1,26 +1,59 @@
-import { fileURLToPath } from "node:url";
+import { availableParallelism } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 import { elementComponents } from "../node_modules/@ontomato/apps-sdk/element-components.mjs";
 import { panelAppearance } from "../node_modules/@ontomato/apps-sdk/panel-appearance.mjs";
+import { vitestTimeouts } from "../../../../ontomato/scripts/vitest-defaults";
 
 /*
- * 公共包的源码在本工作区里是通过 ../ontomato 链接进来的，它们自己会从公共仓的 node_modules 解析 vue 等运行时，
- * 应用则从企业仓解析：同一页面里于是出现两份 Vue，渲染时报 currentRenderingInstance 为 null。这里让这些运行时
- * 只保留一份，全部解析到企业仓这一侧。
+ * Core packages are linked from ../ontomato and would otherwise resolve their own copy of Vue/Element Plus;
+ * deduplicate them onto the platform workspace copy so every component shares one runtime.
  *
- * 平台页面直接运行带代码的面板，用的是 SDK 源码，它要构建期模块和产品版本：测试和构建一样接上 SDK 的插件和 edition。
+ * Platform pages run panels directly on the SDK sources, which require build-time plugins and the product edition.
  */
 const editionSource = fileURLToPath(new URL("./src/sdk-edition.ts", import.meta.url));
+const panelEntry = fileURLToPath(new URL("../../../../ontomato/packages/apps-sdk/src/entries/panel.ts", import.meta.url));
+
+const rawMaxWorkers = process.env.VITEST_MAX_WORKERS?.trim();
+const parsedMaxWorkers = rawMaxWorkers && /^[1-9]\d*$/.test(rawMaxWorkers) ? Number(rawMaxWorkers) : Number.NaN;
+const maxWorkers = Number.isSafeInteger(parsedMaxWorkers)
+  ? parsedMaxWorkers
+  : Math.min(4, Math.max(1, availableParallelism()));
+
+/**
+ * Full-chain panel tests run workbench-server modules inside the test process, where `import.meta.url` is not a file
+ * URL; rewrite it to the on-disk file URL so resource lookups match production.
+ */
+const serverFileUrls = {
+  name: "server-file-urls",
+  enforce: "pre" as const,
+  transform(code: string, id: string) {
+    if (!/\/packages\/(workbench-server|agent-runtime)\/src\//.test(id) || !code.includes("import.meta.url")) return null;
+    return code.replaceAll("import.meta.url", JSON.stringify(pathToFileURL(id.split("?")[0]!).href));
+  },
+};
 
 export default defineConfig(async () => ({
-  plugins: [vue(), elementComponents(), await panelAppearance(editionSource)],
+  plugins: [vue(), elementComponents(), await panelAppearance(editionSource), serverFileUrls],
   resolve: {
     dedupe: ["vue", "vue-router", "vue-i18n", "element-plus", "pinia"],
-    alias: [{ find: /^apps-sdk:edition$/, replacement: editionSource }],
+    alias: [
+      { find: /^apps-sdk:edition$/, replacement: editionSource },
+      { find: /^@ontomato\/sdk\/panel$/, replacement: panelEntry },
+    ],
+  },
+  server: {
+    fs: {
+      // Allow reading shared packages and Vitest setup under the monorepo root (../ontomato).
+      allow: [fileURLToPath(new URL("../../../..", import.meta.url))],
+    },
   },
   test: {
+    ...vitestTimeouts(["./vitest.setup.ts"]),
     environment: "happy-dom",
+    minWorkers: 1,
+    maxWorkers,
     include: ["src/**/__tests__/**/*.test.ts"],
   },
 }));

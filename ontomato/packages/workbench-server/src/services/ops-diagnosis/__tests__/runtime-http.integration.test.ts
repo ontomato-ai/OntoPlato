@@ -19,7 +19,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../..");
-const tsx = createRequire(path.join(repo, "apps/workbench/package.json")).resolve("tsx");
+const tsx = createRequire(path.join(repo, "packages/contracts/package.json")).resolve("tsx");
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const queryServiceToken = "ops-query-fixture";
 const evidenceOperations = new Set<string>([

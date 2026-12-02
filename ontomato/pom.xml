@@ -29,7 +29,6 @@
         <module>packages/data-adapters/mongodb</module>
         <module>packages/data-adapters/clickhouse</module>
         <module>packages/data-adapters/arangodb</module>
-        <module>apps/data-engine</module>
     </modules>
 
     <properties>
@@ -235,7 +234,6 @@
                                 <include>**/ApplicationCatalogReconciliationTest.java</include>
                                 <include>**/TriggerServiceCredentialTest.java</include>
                                 <include>**/AgentExecutionSettingsTest.java</include>
-                                <include>**/AnonymousAgentExecutionIdentityTest.java</include>
                                 <include>**/ParameterFormsTest.java</include>
                                 <include>**/VectorResourcePostgresBoundaryTest.java</include>
                                 <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
@@ -243,13 +241,11 @@
                                 <include>**/RuntimeFunctionIntegrationTest.java</include>
                                 <include>**/ModelConfigurationMigrationTest.java</include>
                                 <include>**/GovernanceWindowTest.java</include>
-                                <include>**/OssGovernanceWindowAssemblyTest.java</include>
                                 <include>**/AssetLookupPostgresBoundaryTest.java</include>
                                 <include>**/KnowledgeDomainPostgresBoundaryTest.java</include>
                                 <include>**/BussinessKnowledgeFormBoundaryTest.java</include>
                                 <include>**/AbsJdbcBaseDaoIdTest.java</include>
                                 <include>**/ProductSourceFunctionsPostgresTest.java</include>
-                                <include>**/OssStartupAssemblyTest.java</include>
                             </includes>
                         </configuration>
                     </plugin>

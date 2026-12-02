@@ -62,6 +62,10 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.autoupdate.yml config --quiet
           rm .env
 
+      # Deployment runtime checks for prepare-env.py and Compose boundaries.
+      - name: Check the deployment runtime
+        run: python3 -B scripts/deploy-runtime_test.py
+
   core:
     runs-on: ubuntu-24.04
     defaults:
@@ -90,22 +94,14 @@ jobs:
         run: |
           pnpm typecheck:runtime
           pnpm typecheck:workbench
-          pnpm --filter @ontomato/workbench typecheck:web
           pnpm --filter @ontomato/foundation-ui --filter @ontomato/workbench-ui --filter @ontomato/ontology-manager --filter @ontomato/platform-admin --filter @ontomato/agent-shell-ui --filter @ontomato/service-logging --filter @ontomato/apps-sdk --filter @ontomato/platform-web --filter @ontomato/platform-shell --filter @ontomato/platform-schedules --filter @ontomato/design-tokens --filter @ontomato/markdown typecheck
 
       - name: Test
         run: |
           pnpm test:runtime
           pnpm test:workbench
-          pnpm --filter @ontomato/workbench test:web
           pnpm --filter @ontomato/foundation-ui --filter @ontomato/workbench-ui --filter @ontomato/ontology-manager --filter @ontomato/platform-admin --filter @ontomato/agent-shell-ui --filter @ontomato/service-logging --filter @ontomato/design-tokens --filter @ontomato/markdown --filter @ontomato/platform-schedules --filter @ontomato/platform-shell --filter @ontomato/platform-web test
-          pnpm --filter @ontomato/platform-web test
           pnpm test:scripts
-
-      # The offline export tools are not part of this repository; the deployment runtime
-      # checks for prepare-env.py and the Compose boundaries stay.
-      - name: Check the deployment runtime
-        run: python3 -B scripts/deploy-runtime_test.py
 
   # The workbench integration tests and Java contract and permission-boundary
   # tests share this job's PostgreSQL service. The Java adapter contract suites
@@ -175,9 +171,6 @@ jobs:
       - name: Test workbench server integration
         run: pnpm --filter @ontomato/workbench-server test:integration
 
-      - name: Test workbench web integration
-        run: pnpm --filter @ontomato/workbench test:web:integration
-
       - name: Install Python HTTP helper dependency
         run: python3 -m pip install requests==2.32.5
 
@@ -190,13 +183,6 @@ jobs:
           MVNW_REPOURL="$maven_repo_url" ./mvnw -B -ntp -s .github/maven-settings.xml -Pcontract test
 
           pnpm --filter @ontomato/workbench-server exec vitest run src/services/assistant/__tests__/ontology-wire.integration.test.ts src/services/admin/__tests__/audit-log-wire.integration.test.ts
-
-      # Match docker/workbench/Dockerfile and the public branch image build facts.
-      - name: Build the apps SDK
-        working-directory: ontomato/apps/workbench
-        env:
-          APPS_SDK_BUILD: '{"release":false,"product":"ontomato"}'
-        run: pnpm build:sdk
 
   core-arangodb:
     if: inputs.arangodb
