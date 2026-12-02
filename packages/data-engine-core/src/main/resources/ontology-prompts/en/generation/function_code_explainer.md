@@ -20,7 +20,7 @@ Every segment (including nested segments) MUST include:
 - `narrative`: natural-language explanation of what this segment does
 - `codeRange`: `{"start": <1-based inclusive line>, "end": <1-based inclusive line>}` within `file`
 
-Include exact structured detail fields when applicable (consumed directly by Action definition projection and panel display):
+Include exact structured detail fields when applicable (consumed directly by Action definition projection, runtime write-scope enforcement, and panel display). For `OPERATION_WRITE`, EVERY ontology write call in the package MUST be covered by its corresponding write segment using the EXACT canonical `className` from `{{SCHEMA}}` — never omit a written class and never invent a class not present in `{{SCHEMA}}`:
 - `QUERY` (calls to `query_runtime.query(dsl)` or DSL query files): optional `class`, `conditions`, `filters` (`{"objects": [{"alias", "class", "conditions"}], "relationship": [{"from", "to", "type"}]}`), `output` (`{"fields": [...], "group_by": [...], "sort": [...], "limit": {"offset", "count"}}`)
 - `CREATE_OBJECT` (`query_runtime.insert`): `class`, `assignments: [{"field", "valueFrom"}]`, optional `estRows`
 - `UPDATE_OBJECT` (`query_runtime.update`): `class`, `assignments: [{"field", "valueFrom"}]`, `conditions`, optional `objectIdFrom`, optional `estRows`

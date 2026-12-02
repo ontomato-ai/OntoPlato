@@ -59,7 +59,20 @@ const ActionDetail = {
     const publishBlockedReason = usePanelOutput("trialSummary", "publishBlockedReason");
     const explanationStatus = usePanelOutput("trialSummary", "explanationStatus");
     const explanationError = usePanelOutput("trialSummary", "explanationError");
+    const writeScopeDrift = usePanelOutput("trialSummary", "writeScopeDrift");
+    const writeScopeDriftDetail = usePanelOutput("trialSummary", "writeScopeDriftDetail");
     const trialSummaryReady = computed(() => trialStatus.value != null);
+    const trialWaitingForExplanation = computed(
+      () => actionStatus.value !== "PUBLISHED" && explanationStatus.value != null && explanationStatus.value !== "ready",
+    );
+    const trialDisabled = computed(() => draftDirty.value || trialWaitingForExplanation.value);
+    const trialDisabledReason = computed(() => {
+      if (draftDirty.value) return t("trialSaveFirst");
+      if (!trialWaitingForExplanation.value) return "";
+      if (explanationStatus.value === "running") return t("trialWaitExplanation");
+      if (explanationStatus.value === "failed") return t("trialExplanationFailed");
+      return t("trialExplanationRequired");
+    });
     const showPublish = computed(() => detailReady.value && trialSummaryReady.value && actionStatus.value !== "PUBLISHED");
     const publishDisabled = computed(() => !trialSummaryReady.value || draftDirty.value || Boolean(publishBlockedCode.value));
     const publishDisabledReason = computed(() => {
@@ -211,8 +224,12 @@ const ActionDetail = {
       detailDraft,
       draftDirty,
       trialStatus,
+      trialDisabled,
+      trialDisabledReason,
       explanationStatus,
       explanationError,
+      writeScopeDrift,
+      writeScopeDriftDetail,
       showPublish,
       publishParameters,
       publishDisabled,

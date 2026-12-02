@@ -429,6 +429,7 @@ export const zhTW = {
   "panels.confirmation.deleteMetricViewImpact": "這項操作會刪除所選指標，連同它的繫結（共 {bindings} 條）。",
   "panels.confirmation.deleteFunctionImpact": "這項操作會刪除所選函數；被指標、動作或寫入任務引用的函數會被拒絕。",
   "panels.confirmation.deleteActionImpact": "這項操作會刪除所選動作及其定義和程式碼說明，它使用的寫入函式會保留；系統動作和排程任務在用的動作會被拒絕。",
+  "panels.confirmation.publishActionImpact": "確認發布所選動作。發布後，程式碼與「此動作只會寫入」清單將立即凍結；線上執行僅允許寫入已確認的物件類別，後續重新解讀不會改動已凍結的寫入範圍。",
   "panels.confirmation.deleteTriggerImpact": "這項操作會刪除所選觸發。若已布防，會立即停止排程觸發；關聯的動作或工作流程會保留。",
   "panels.confirmation.activateWorkflowImpact": "啟用「{name}」，並授予各步驟角色執行相應動作的權限？",
   "panels.confirmation.deactivateWorkflowImpact": "停用「{name}」，並撤回此流程授予的能力權限？",

@@ -429,6 +429,7 @@ export const fr = {
   "panels.confirmation.deleteMetricViewImpact": "Cette action supprime l’indicateur sélectionné, ainsi que ses liaisons ({bindings} au total).",
   "panels.confirmation.deleteFunctionImpact": "Cette action supprime la fonction sélectionnée ; une fonction référencée par un indicateur, une action ou une tâche d’écriture est refusée.",
   "panels.confirmation.deleteActionImpact": "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code ; la fonction d’écriture qu’elle utilise est conservée. Une action système ou une action exécutée par une tâche planifiée est refusée.",
+  "panels.confirmation.publishActionImpact": "Confirmez la publication des actions sélectionnées. La publication fige le code ainsi que la liste « Cette action n’écrira que dans » ; l’exécution en production n’autorise l’écriture que dans les classes confirmées et les ré-explications ultérieures ne modifient pas ce périmètre figé.",
   "panels.confirmation.deleteTriggerImpact": "Cette opération supprime le déclencheur sélectionné. S’il est armé, les exécutions planifiées s’arrêtent immédiatement ; l’action ou le workflow cible est conservé.",
   "panels.confirmation.activateWorkflowImpact": "Activer « {name} » et autoriser les rôles des étapes à exécuter leurs actions ?",
   "panels.confirmation.deactivateWorkflowImpact": "Désactiver « {name} » et révoquer les autorisations accordées par ce processus ?",

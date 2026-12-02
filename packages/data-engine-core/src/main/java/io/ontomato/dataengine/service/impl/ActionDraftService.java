@@ -139,11 +139,10 @@ public class ActionDraftService {
     JSONObject result = parse(resultText);
     String name = result.getString("name");
     String logic = result.getString("logic");
-    JSONArray classNames = result.getJSONArray("classNames");
     JSONArray rawParameters = result.getJSONArray("parameters");
-    if (name == null || name.isBlank() || logic == null || classNames == null || classNames.isEmpty())
+    if (name == null || name.isBlank() || logic == null)
       throw new AgentHttpException(422, "INVALID_RESULT",
-          "result.json must contain name, logic and a non-empty classNames array");
+          "result.json must contain name and logic");
     if (rawParameters == null)
       throw new AgentHttpException(422, "INVALID_RESULT", "result.json must contain parameters");
 
@@ -179,7 +178,6 @@ public class ActionDraftService {
     function.setLogic(logic);
     ReturnDef returnDef = new ReturnDef();
     returnDef.setIsVoid(true);
-    returnDef.setClassNames(classNames.toList(String.class));
     function.setReturnDef(returnDef);
 
     Action action = new Action();

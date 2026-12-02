@@ -20,7 +20,7 @@
 - `narrative`：自然语言解释
 - `codeRange`：`{"start": <从1开始的起始行号>, "end": <从1开始的结束行号>}`（对应 `file` 中的行号范围，含首尾行）
 
-按段类型补充下列精确结构字段（供动作推导定义与面板展示直接消费，键名勿改）：
+按段类型补充下列精确结构字段（供动作推导定义、运行期写入范围约束与面板展示直接消费，键名勿改）。当 `{{OPERATION}}` 为 `OPERATION_WRITE` 时，包内**每一处**本体写调用都必须有对应的写操作代码段，且 `class` / `sourceClass` / `targetClass` 必须使用 `{{SCHEMA}}` 中的精确规范类名——不得遗漏任何被写入的类，也不得编造 Schema 中不存在的类：
 - `QUERY`（`query_runtime.query(dsl)` 或 DSL 文件）：可选 `class`、`conditions`、`filters`（`{"objects": [{"alias", "class", "conditions"}], "relationship": [{"from", "to", "type"}]}`）、`output`（`{"fields": [...], "group_by": [...], "sort": [...], "limit": {"offset", "count"}}`）
 - `CREATE_OBJECT`（`query_runtime.insert`）：`class`、`assignments: [{"field", "valueFrom"}]`、可选 `estRows`
 - `UPDATE_OBJECT`（`query_runtime.update`）：`class`、`assignments: [{"field", "valueFrom"}]`、`conditions`、可选 `objectIdFrom`、可选 `estRows`

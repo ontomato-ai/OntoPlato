@@ -127,13 +127,18 @@ class ActionRuntimeGrantBoundaryTest {
 
         var computation = new ActionRuntimeGrant("domain", "operator", "compute", null, null);
         var computeToken = start(computation, ExecutionTarget.LIVE, List.of());
-        // Live actions with empty write scope follow the caller's read permissions, but cannot write.
+        // Live actions with empty write scope follow the caller's read permissions, but write-class
+        // enforcement rejects every class with a clear explanation-omission error.
         var readReq = request(QUERY, computeToken);
         var readRes = new MockHttpServletResponse();
         var readChain = mock(FilterChain.class);
         filter.doFilter(readReq, readRes, readChain);
         verify(readChain).doFilter(readReq, readRes);
-        reject(request(WRITE, computeToken), 403);
+        var writeClaims = grants.verifyRequest(computeToken, run.toString(), "POST", WRITE);
+        var writeDenied = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> QueryGrantService.requireWriteClasses(writeClaims, "Order"));
+        assertEquals(403, writeDenied.getStatusCode().value());
+        assertTrue(writeDenied.getReason().contains("Order"));
 
         var emptySandbox = ExecutionTarget.actionTrial("empty-sample", List.of(), deadline);
         when(contexts.requireActionTrial("empty-sample", "operator", "domain")).thenReturn(emptySandbox);
@@ -157,9 +162,7 @@ class ActionRuntimeGrantBoundaryTest {
         function.setDomainId("domain");
         function.setOperation(Function.OPERATION_WRITE);
         function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py", "# ontomato-python:2\nprint('done')")));
-        var returns = new ReturnDef();
-        returns.setClassNames(classes);
-        function.setReturnDef(returns);
+        function.setFrozenWriteClasses(classes);
         abc.execute(run.toString(), function, "operator", new UserDataPermission(), target.sandboxId(), "en",
                 1, "domain", new ABCProgramService.ExecutionContext(run, new JSONObject(), target, grant));
         return tokens.get();

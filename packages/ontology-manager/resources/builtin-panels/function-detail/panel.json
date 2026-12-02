@@ -78,14 +78,13 @@
                 "/files",
                 "/parameters",
                 "/returnDef/columnLabels",
-                "/returnDef/classNames",
                 "/logic"
               ]
             }
           ]
         },
         "name": "函数定义",
-        "description": "属主给出的读/写函数字段；左侧为基本信息与操作类型，右侧为函数逻辑（多文件代码包、顶层参数、读函数列标签或写函数返回类与逻辑说明），保存走 platform:Function.save。",
+        "description": "属主给出的读/写函数字段；左侧为基本信息与操作类型，右侧为函数逻辑（多文件代码包、顶层参数、读函数列标签与逻辑说明），保存走 platform:Function.save。",
         "id": "builtin-product-c13d625c-cb14-45d3-8d6c-2765c8616a11"
       },
       "explanation": {

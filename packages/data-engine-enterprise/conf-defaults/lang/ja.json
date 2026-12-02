@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "公開済みのアクションは変更できません。新しいアクションを公開してください。"
+    "value": "公開済みアクションのコードと書き込み範囲は固定されており変更できません。新しいアクションを作成・試走して公開してください。"
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "変更対象のオブジェクトタイプ"
+    "value": "このアクションが書き込む対象"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "不明なトリガー"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "コード説明の完了を待ってからサンドボックス試走を実行してください。"
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "現在のファイルのコード説明が準備できていません。試走前に「再説明」を実行してください。"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "コード説明にこの書き込みが記載されていません：{0}。「再説明」を実行して再試行してください。動的なクラス名が繰り返し漏れる場合は、コード内に明示してください。"
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "このアクションは次のクラスのみに書き込みます：{0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "このアクションは次のクラスのみに書き込みます：なし（オントロジーオブジェクトへの書き込みなし）"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "最新のコード説明の書き込み対象（{0}）が公開時に固定された範囲（{1}）と異なります。本番実行は引き続き固定範囲を強制します。新しい範囲を採用するには新規アクションを作成・試走して公開してください。"
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "このアクションが書き込む対象"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "なし（オブジェクト書き込みなし）"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "コード説明待ち"
   }
 ]

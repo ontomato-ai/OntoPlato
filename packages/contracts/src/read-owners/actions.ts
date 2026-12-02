@@ -20,6 +20,8 @@ const actionTrialOutputs = {
   publishBlockedReason: { kind: "scalar", type: "string" },
   explanationStatus: { kind: "scalar", type: "string" },
   explanationError: { kind: "scalar", type: "string" },
+  writeScopeDrift: { kind: "scalar", type: "boolean" },
+  writeScopeDriftDetail: { kind: "scalar", type: "string" },
 } as const satisfies Readonly<Record<string, PanelReadOutputType>>;
 
 const definitionQuery = {
