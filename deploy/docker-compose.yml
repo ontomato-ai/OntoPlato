@@ -52,6 +52,7 @@ services:
       AGENT_RUNTIME_ONTOLOGY_TOKEN: ${AGENT_RUNTIME_ONTOLOGY_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SIGNING_KEY: ${ONTOMATO_QUERY_SIGNING_KEY:?Run the deployment configuration preparation first}
+      ONTOMATO_CASE_SIGNING_KEY: ${ONTOMATO_CASE_SIGNING_KEY:?Run the deployment configuration preparation first}
       SA_TOKEN_JWT_SECRET: ${SA_TOKEN_JWT_SECRET:?Run the deployment configuration preparation first}
       ONTOMATO_AUTH_SALT: ${ONTOMATO_AUTH_SALT:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_CALLBACK_URL: http://datarag:18087
@@ -176,6 +177,7 @@ services:
       ONTOMATO_BASE_URL: http://gateway${PUBLIC_BASE_PATH:-}
       ONTOPRAXIS_ADMIN_TOKEN: ${PRAXIS_ADMIN_TOKEN:-}
       ONTOPRAXIS_SECRET_KEY: ${PRAXIS_SECRET_KEY:-}
+      ONTOMATO_CASE_SIGNING_KEY: ${ONTOMATO_CASE_SIGNING_KEY:?Run the deployment configuration preparation first}
       ONTOPRAXIS_DOMAIN_REFRESH_MS: ${PRAXIS_DOMAIN_REFRESH_MS:-3000}
       ONTOMATO_DOMAIN_ID: ${PRAXIS_DOMAIN_ID:-}
       ONTOMATO_LOGIN_CODE: ${PRAXIS_LOGIN_CODE:-}
