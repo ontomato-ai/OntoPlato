@@ -36,7 +36,7 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 ## 连接方式与前置条件
 
 - 运行环境需具备 Node.js 24+（脚本只使用 Node 内置模块），且目标 OntoPlato 服务已部署、持有**域管理员**账号。
-- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 在治理页 `/governance/policies` 的 `postType=3` 策略页面操作中为角色补齐 `CREATE` 授权，平台内可配合 `ontoplato-page-operator` 填表交用户确认）。
+- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 在治理页 `/permissions/policies` 的 `postType=3` 策略页面操作中为角色补齐 `CREATE` 授权，平台内可配合 `ontoplato-page-operator` 填表交用户确认）。
 - **业务库类型与类名格式前提**：对象类名须符合当前域所配业务库适配器的命名规范（例如域的业务库配置为 `m3` 时，类名须符合其 `/...` 路径格式；使用常规 SQL 风格类名须先确认域业务库已配置为关系型数据源）。
 - **多数据源生效边界**：通过 `praxis-multisource-save` / `datasource-multi` 切换或更新 `multiSource` 后，运行中的数据引擎必须重启后才会建立新连接；账本只读角色 `ontopraxis_reader_<domainId>` 的密码由部署运维提供，不由此 CLI 创建。
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不落库）。
@@ -118,7 +118,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 - 每个动作内嵌 `function`（`operation` 为 `OPERATION_WRITE`，代码以 `function.files` 提交，入口 `main.py` 首行 `# ontomato-python:2`）；发布（`PUBLISHED`）后文件包冻结，要改须新建动作。
 - 审批动作必须接受 `run_id`（业务对象 ID）、`decision`（`approved` / `rejected`）、`comment`，并回写业务状态、当前节点与审批人；通过 `submissionCriteria` 判定“当前是否轮到本步骤办理”。
 - `approvalMode` 取 `auto | human | twoKeys`；`twoKeys` 当前无双人实现，仅编译为普通 `human` 步。
-- **创建型 Action 输出契约**：必须 `print(json.dumps({...}, ensure_ascii=False))` 并返回 `targetClass` 与 `run_id`（或 `id`），供 Praxis 自动绑定新业务对象；仅返回 `{"completed": true}` 会导致后续 `$business.*` 派单和审批全部断链。
+- **创建型 Action 绑定契约**：创建新业务对象的发起动作不应声明 `target`（`target` 仅用于既有对象的更新/审批动作，声明后会在执行前校验目标对象已存在且可读），必须 `print(json.dumps({...}, ensure_ascii=False))` 并返回 `targetClass` 与 `run_id`（或 `id`），供 Praxis 自动绑定新业务对象；仅返回 `{"completed": true}` 会导致后续 `$business.*` 派单和审批全部断链。
 - **声明参数全部必填**：`function.parameters` 中声明的每个参数都是必填，Python 中的 `or 默认值` 不能将其变为可选。人工 `decide` 无法临时补参数，页面流程须通过步骤输入预先绑定，或省略声明由脚本内部生成。
 - **申请单与任职/事实历史分离**：岗位、职称、职务晋升等审批不得在发起时预写历史事实表（如 `tech_gwdj` 仅保存真实生效的现任与历任记录），应单独建申请类（如 `tech_gwdj_apply`）作为 `runClassName`，在最终审批通过的 Action 中再关闭旧历史并新增真实现任记录；规则派单绑定申请类字段（如 `$business.target_hj_dj`）。
 - **Action 内调用 Praxis**：必须使用运行时注入的 `query_runtime` 中 `praxis_*` 脚手架，严禁手写端口或拼接 URL，严禁把 `ONTOMATO_CALLER_TK` 声明为参数或输出到业务对象与日志中。承办主体参数须传 `praxis_step_candidates()` 返回的 `principal`（通常为 `loginCode`）。沙箱试跑携带真实调用人 token，调用 Praxis 可能产生外部副作用，重试前先按业务 ID 查重。完整函数契约见[Action 中的 Praxis 脚手架](references/praxis-helpers.md)。

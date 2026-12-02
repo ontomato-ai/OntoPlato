@@ -45,7 +45,7 @@ node <this-skill>/scripts/page.mjs execution-users [keyword]
 
 ## 新建、编辑与删除
 
-- **新建权限前提**：新建智能体定义要求调用方所属角色持有 `AGENT` 的 `CREATE` 对象授权；若收到 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 技能在治理页 `/governance/policies`（`postType=3` 策略页面操作，平台内可配合 `ontoplato-page-operator` 填表交用户确认）为角色授予 `AGENT` `CREATE`。
+- **新建权限前提**：新建智能体定义要求调用方所属角色持有 `AGENT` 的 `CREATE` 对象授权；若收到 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 技能在治理页 `/permissions/policies`（`postType=3` 策略页面操作，平台内可配合 `ontoplato-page-operator` 填表交用户确认）为角色授予 `AGENT` `CREATE`。
 - **平台内实时页面**：遵循 `ontoplato-page-operator` 技能操作实时智能体设置页；本页具体入口、表单成员名（`form`）与操作名（`form.save`、`remove.delete`）见[表单与直接写入](references/forms.md)。
 - **平台后台/委派运行（无页面工具）**：不提供无页面的写回调，向用户或委派方返回目标 ID 与结构化修改或删除提案。
 - **平台外直连**：使用 `scripts/page.mjs` 的[直接写入命令](references/forms.md#平台外直接写入)（`create`、`update`、`delete`）。
