@@ -399,12 +399,11 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 ## 目录插件同步
 
-适用已部署并登记进程外身份/目录同步插件（`backend_data/identity-plugins.yaml`）的 OntoPlato 环境。数据源连接、映射规则与外部协议均封装在独立插件容器内，Agent 无需提交外部凭据或维护字段映射。
+适用已安装并登记身份/目录同步 JAR 插件（`backend_data/identity-plugins/<id>/` 与 `backend_data/identity-plugins.yaml`）的 OntoPlato 环境。数据源连接、映射规则与外部协议均封装在插件 JAR 与部署配置内，Agent 无需提交外部凭据或维护字段映射。
 
-所有接口仅限无域 `superAdmin` 调用，响应均不回显任何 `sharedSecret` 或外部密钥：
+所有接口仅限无域 `superAdmin` 调用，响应均不回显任何插件现场参数或外部密钥：
 
-- `GET /platform/identity-plugins`：查询已登记插件清单、运行健康态（`READY`/`UNAVAILABLE`/`INCOMPATIBLE`/`DISABLED`）、授权能力、策略摘要与最近一次同步记录。
-- `POST /platform/identity-plugins/{pluginId}/refresh`：刷新插件自述（`/v1/manifest`）。
+- `GET /platform/identity-plugins`：查询已安装或已登记插件清单、启动加载状态（`READY`/`DISABLED`/`UNCONFIGURED`/`INCOMPATIBLE`/`FAILED`/`MISSING`）、授权能力、生效能力、策略摘要与最近一次同步记录。
 - `POST /platform/identity-plugins/{pluginId}/directory/preview`：只读预检同步计划（拉取只读快照并按统一规则计算各域变更计划，**零本地写入**）。
 - `POST /platform/identity-plugins/{pluginId}/directory/sync`：执行目录同步（同一插件并发执行返回 HTTP `409 SYNC_ALREADY_RUNNING`）。
 - `GET /platform/identity-plugins/{pluginId}/directory/runs?limit=20`：查询该插件最近的预检与同步运行台账。
@@ -414,7 +413,7 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 响应示例（合成数据）：
 
 ```json
-{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"uino-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["新部门"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
+{"success":true,"code":200,"message":null,"data":{"runId":"run-...","pluginId":"corp-directory","mode":"PREVIEW","status":"SUCCESS","snapshotId":"snap-...","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:00:01Z","domains":[{"domainId":"A","status":"SUCCESS","organizationsCreated":2,"accountsCreated":1,"accountsJoined":1,"membershipsChanged":3,"attributesChanged":0,"domainMembershipsRevoked":0,"orgsWithoutRoleGrants":[["新部门"]],"warnings":[],"skipped":[],"error":null}],"globalAccountsDeleted":0,"warnings":[],"skipped":[],"errorCode":null,"errorMessage":null}}
 ```
 
 规则要点：

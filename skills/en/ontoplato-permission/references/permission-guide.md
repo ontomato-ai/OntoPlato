@@ -31,7 +31,7 @@ Provide the following roster to the Agent along with the target environment and 
 
 For interfaces and examples, see [General User and Credential APIs](api.md#general-user-and-credential-apis). Administrators can still maintain account profiles individually in "Permission Center → Members".
 
-External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See [SKILL.md](../SKILL.md) and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
+External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through JAR identity plugins installed in `backend_data/identity-plugins/<id>/` and registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See [SKILL.md](../SKILL.md) and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
 
 ## 3. Create Organizations, Add Members, and Assign Positions
 
