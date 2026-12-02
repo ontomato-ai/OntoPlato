@@ -207,32 +207,50 @@ class OrganizationMembershipTest {
     }
 
     @Test
-    void deletingAnOrganizationEndsItsMembershipsLockedOrNotButKeepsItsOtherConditions() {
+    void deletingAnOrganizationCascadesSubtreeMembershipsPositionsGrantsAndExternalScopes() {
         w.unit("team", "sales", "A");
+        w.unit("subteam", "team", "A");
         w.join("emp1", "team");
+        w.join("emp1", "subteam");
         w.join("emp2", "team");
         w.join("emp2", "ops");
         lock("emp1", "team", true);
-        // A position, a child, a grant or a shared reference still keeps the organization.
-        String teamLead = w.position("team", "Lead", Set.of());
-        assertThrows(ServiceException.class, () -> w.organization.deleteOrgUnit("team", "A"));
-        w.organization.deletePosition(teamLead, "A");
-        w.unit("subteam", "team", "A");
-        assertThrows(ServiceException.class, () -> w.organization.deleteOrgUnit("team", "A"));
-        w.units.records().removeIf(unit -> unit.getId().equals("subteam"));
-        w.grantTo(OrganizationWorld.members("team"), Set.of("vip"));
-        assertThrows(ServiceException.class, () -> w.organization.deleteOrgUnit("team", "A"));
-        w.organization.deleteGrant(OrganizationWorld.members("team"), "A");
-        w.grantTo(OrganizationWorld.members("ops"), Set.of(), OrganizationWorld.organizationOnly("team"));
-        assertThrows(ServiceException.class, () -> w.organization.deleteOrgUnit("team", "A"));
-        w.organization.deleteGrant(OrganizationWorld.members("ops"), "A");
-        assertEquals(Map.of("team", "locked"), memberships("emp1"));
+        String teamLead = w.position("team", "Lead", Set.of("emp1"));
+        String subLead = w.position("subteam", "SubLead", Set.of("emp1"));
+        // Grants owned by the deleted org and deleted position (multi-role + self scope count as one logical grant each).
+        w.grantTo(OrganizationWorld.members("team"), Set.of("vip", "staff"), OrganizationWorld.organizationOnly("team"));
+        w.grantTo(OrganizationWorld.holders(teamLead), Set.of("vip"), OrganizationWorld.positionScope(teamLead));
+        // External grants on ops pointing to the deleted org, its descendant, and its position.
+        w.grantTo(OrganizationWorld.members("ops"), Set.of("opsRole"),
+                OrganizationWorld.organizationOnly("team"),
+                OrganizationWorld.subtree("subteam"),
+                OrganizationWorld.positionScope(subLead),
+                OrganizationWorld.organizationOnly("ops"));
+
+        var impact = w.organization.inspectDeleteOrgUnit("team", "A");
+        assertEquals("team", impact.unitName());
+        assertEquals(1, impact.descendantCount());
+        assertEquals(2, impact.memberCount());
+        assertEquals(2, impact.positionCount());
+        assertEquals(2, impact.grantCount());
+        assertEquals(3, impact.sharedScopeCount());
 
         w.organization.deleteOrgUnit("team", "A");
 
-        assertEquals(Map.of(), memberships("emp1"), "no locked membership is left behind");
-        assertEquals(Map.of("ops", "unlocked"), memberships("emp2"));
-        assertTrue(w.units.records().stream().noneMatch(unit -> unit.getId().equals("team")));
+        assertEquals(Map.of(), memberships("emp1"), "locked and unlocked memberships in deleted subtree are removed");
+        assertEquals(Map.of("ops", "unlocked"), memberships("emp2"), "memberships outside deleted subtree stay intact");
+        assertEquals(Set.of(), positions("emp1"));
+        assertTrue(w.units.records().stream().noneMatch(u -> u.getId().equals("team") || u.getId().equals("subteam")));
+        assertTrue(w.positions.records().stream().noneMatch(p -> p.getId().equals(teamLead) || p.getId().equals(subLead)));
+        assertTrue(w.assignments.records().stream().noneMatch(a -> a.getPositionId().equals(teamLead) || a.getPositionId().equals(subLead)));
+        assertTrue(w.grants.records().stream().noneMatch(g ->
+                Set.of("team", "subteam", teamLead, subLead).contains(g.getSourceId())));
+        assertTrue(w.scopes.records().stream().noneMatch(s ->
+                Set.of("team", "subteam", teamLead, subLead).contains(s.getSourceId())
+                        || Set.of("team", "subteam", teamLead, subLead).contains(s.getTargetId())));
+        // ops keeps its own role grant and its surviving scope targeting ops.
+        assertTrue(w.grants.records().stream().anyMatch(g -> "ops".equals(g.getSourceId()) && "opsRole".equals(g.getRoleId())));
+        assertTrue(w.scopes.records().stream().anyMatch(s -> "ops".equals(s.getSourceId()) && "ops".equals(s.getTargetId())));
     }
 
     @Test

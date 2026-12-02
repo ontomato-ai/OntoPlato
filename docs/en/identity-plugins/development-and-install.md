@@ -218,6 +218,13 @@ Redirect authentication uses the site's public origin, with `PUBLIC_BASE_PATH` a
 4. Once matched, the platform atomically consumes the flow context and passes the callback query parameters and `protocolState` to `completeLogin`.
 5. When the plugin verifies the protocol response and returns an identity, the platform intersects the account's active domain memberships with `allowedDomains`, issues a one-time login or domain-selection ticket (300-second lifetime, single-use, cleared on restart), clears the flow cookie, and redirects to `P/#/auth/callback` (or redirects with `errorCode` on failure).
 
+### Domain verification files (`WW_verify_*.txt`)
+
+Providers such as WeCom require hosting a plain-text ownership verification file at the site root (`https://<host>/WW_verify_<token>.txt`).
+
+- **When OntoPlato's `gateway` serves the site directly**: mount the directory containing `WW_verify_*.txt` read-only at `/etc/nginx/site-verify` (for example via a `docker-compose.override.yml` volume `- ./gateway_verify:/etc/nginx/site-verify:ro`) and recreate `gateway`. The gateway serves only `^/WW_verify_[A-Za-z0-9_-]+\.txt$` at the site root as `text/plain` (`X-Content-Type-Options: nosniff`) regardless of `PUBLIC_BASE_PATH`, and returns `404` when absent.
+- **When an outer reverse proxy / Ingress terminates HTTPS**: serve `WW_verify_*.txt` directly at the outer proxy root, or forward `GET /WW_verify_*.txt` to OntoPlato's `gateway`.
+
 ---
 
 ## Plugin development guide (Java SPI)
@@ -317,8 +324,8 @@ interface RedirectHandler {
 }
 ```
 
-- **`beginLogin(BeginRequest(callbackUri, flowId, locale))`**:
-  - Input: the fixed absolute `callbackUri` built by the platform, the initiation `flowId`, and the browser `locale` tag.
+- **`beginLogin(BeginRequest(callbackUri, flowId, locale, userAgent))`**:
+  - Input: the fixed absolute `callbackUri` built by the platform, the initiation `flowId` (32 lowercase hex characters, alphanumeric for OAuth2 `state` compatibility), the browser `locale` tag, and the browser `userAgent` header (empty string if absent, enabling plugins such as WeCom to branch between in-app WebView OAuth2 and system browser login).
   - Return: `BeginResult(authorizationUri, flowParameter, protocolState)`.
     - `authorizationUri`: external IdP URL; must be a valid `http` or `https` URI without `userinfo`.
     - `flowParameter`: required non-blank GET query parameter name that will echo `flowId` on the callback URI (may be carried as a callback query parameter or protocol field).
@@ -348,11 +355,11 @@ interface DirectoryHandler {
     - `organizations` (`List<SnapshotOrganization(path)>`): organization paths (empty organizations supported); every path must fall under `rootOrgPaths` with no blank segments.
     - `members` (`List<SnapshotMember(loginCode, profile, orgPaths, attributes)>`):
       - `loginCode` is required and unique within the domain;
-      - `orgPaths == null` leaves existing organization memberships untouched; `orgPaths == List.of()` clears unlocked memberships within managed scope; concrete paths must fall under `rootOrgPaths`;
+      - `orgPaths == null` skips membership reconciliation for that member (existing memberships in surviving organizations stay untouched); `orgPaths == List.of()` clears unlocked memberships within managed scope; concrete paths must fall under `rootOrgPaths` (an empty path `List.of()` is allowed only when `rootOrgPaths` includes `List.of()` and assigns the member directly to the domain root organization);
       - every key in `attributes` must be listed in `managedAttributeKeys`.
   - `globalDepartures` (`List<GlobalDeparture(matchBy, loginCode, userName)>`): explicit departures with `DepartureMatchBy.LOGIN_CODE` (default) or `USER_NAME` (effective only when `allowGlobalAccountDelete: true` is enabled; `USER_NAME` deletes only when it uniquely matches one non-built-in account in the target domains and records ambiguous names in `skipped`).
   - `skipped` (`List<PluginSkipped(who, reason)>`): plugin-side skipped records and reasons (such as non-unique identifiers).
-- **Platform reconciliation invariants**: manually locked memberships (`locked=1`) are always preserved; manual memberships outside managed scope are untouched; domains missing a root organization fail and roll back per domain without auto-creating a root; direct domain roles are neither granted nor cleared; any upstream read or validation failure aborts the run with zero local writes.
+- **Platform reconciliation invariants**: manually locked memberships (`locked=1`) are preserved while their organization exists; manual memberships and organizations outside `managedScope.rootOrgPaths` are untouched; existing scope anchors (including the domain root) are preserved, while managed organizations below them that disappear from the snapshot are cascade-deleted bottom-up together with their memberships (including locked ones), positions and assignments, organization grants, and external shared-scope references (reported in `organizationsDeleted`); domains missing a root organization (including after a manual deletion of the domain root, which cascades the entire organization tree) fail and roll back per domain until the domain root is recreated; for surviving domain members, direct domain roles are neither granted nor cleared (revoking a member's domain membership under `REVOKE_DOMAIN` removes all domain-scoped relations including direct domain roles); any upstream read or validation failure aborts the run with zero local writes.
 
 ### 4. Concurrency, timeouts, and `close()`
 

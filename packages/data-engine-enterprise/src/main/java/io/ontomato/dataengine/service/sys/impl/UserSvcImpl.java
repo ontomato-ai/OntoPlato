@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -366,11 +367,14 @@ public class UserSvcImpl implements UserSvc {
     public void deleteByIds(Set<String> userIds, String domainId) {
         try {
             if (SystemUtils.isEmpty(userIds)) return;
-            for (String id : userIds) {
-                SysDomainMembership member = memberships.require(id, domainId);
-                SystemUtils.assertTrue(!Objects.equals(1, member.getIsAdmin()), "The built-in domain admin cannot be removed from this domain!");
-            }
-            removeFromDomain(userIds, domainId);
+            transactions.executeWithoutResult(status -> {
+                DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
+                for (String id : userIds) {
+                    SysDomainMembership member = memberships.require(id, domainId);
+                    SystemUtils.assertTrue(!Objects.equals(1, member.getIsAdmin()), "The built-in domain admin cannot be removed from this domain!");
+                }
+                removeFromDomain(userIds, domainId);
+            });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }
@@ -435,7 +439,19 @@ public class UserSvcImpl implements UserSvc {
                 // Disabled accounts are deleted too, so cleanup does not go through the enabled-member check.
                 List<SysDomainMembership> rows = membershipDao.queryList(
                         CSysDomainMembership.builder().userIds(userIds).build());
-                for (SysDomainMembership row : rows) removeFromDomain(Set.of(row.getUserId()), row.getDomainId());
+                Map<String, Set<String>> usersByDomain = new TreeMap<>();
+                for (SysDomainMembership row : rows) {
+                    usersByDomain.computeIfAbsent(row.getDomainId(), ignored -> new LinkedHashSet<>())
+                            .add(row.getUserId());
+                }
+                // Lock domain memberships in deterministic (domain_id, user_id) order before deleting to avoid deadlocks
+                // with concurrent directory sync or organization membership writes.
+                for (Map.Entry<String, Set<String>> entry : usersByDomain.entrySet()) {
+                    DomainMembershipSvc.lockMembers(jdbcTemplate, entry.getValue(), entry.getKey());
+                }
+                for (Map.Entry<String, Set<String>> entry : usersByDomain.entrySet()) {
+                    removeFromDomain(entry.getValue(), entry.getKey());
+                }
                 userDao.deleteByIds(userIds);
                 userIds.forEach(scheduledTasks::deleteUser);
                 platformEvents.appendAccountDeleted(userIds);

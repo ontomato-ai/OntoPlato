@@ -41,7 +41,7 @@ final class DirectorySnapshotValidator {
             throw invalid("Managed attribute keys must not be blank");
         }
         for (var organization : domain.organizations()) {
-            validateManagedPath(organization.path(), roots);
+            validateManagedPath(organization.path(), roots, false);
         }
         Set<String> members = new HashSet<>();
         for (var member : domain.members()) {
@@ -49,7 +49,7 @@ final class DirectorySnapshotValidator {
                 throw invalid("Blank or duplicate directory member login code");
             }
             if (member.orgPaths() != null) {
-                member.orgPaths().forEach(path -> validateManagedPath(path, roots));
+                member.orgPaths().forEach(path -> validateManagedPath(path, roots, true));
             }
             for (Map.Entry<String, List<String>> attribute : member.attributes().entrySet()) {
                 if (!scope.managedAttributeKeys().contains(attribute.getKey())) {
@@ -59,9 +59,9 @@ final class DirectorySnapshotValidator {
         }
     }
 
-    private static void validateManagedPath(List<String> path, List<List<String>> roots) {
-        validatePath(path, false);
-        if (!isPathUnderAnyRoot(path, roots)) {
+    private static void validateManagedPath(List<String> path, List<List<String>> roots, boolean allowEmpty) {
+        validatePath(path, allowEmpty);
+        if (!isPathUnderAnyRoot(path, roots, allowEmpty)) {
             throw invalid("Directory organization path is outside the managed scope");
         }
     }
@@ -73,7 +73,14 @@ final class DirectorySnapshotValidator {
     }
 
     static boolean isPathUnderAnyRoot(List<String> path, List<List<String>> roots) {
-        return !path.isEmpty() && roots.stream().anyMatch(root -> path.size() >= root.size()
+        return isPathUnderAnyRoot(path, roots, false);
+    }
+
+    static boolean isPathUnderAnyRoot(List<String> path, List<List<String>> roots, boolean allowEmpty) {
+        if (path.isEmpty()) {
+            return allowEmpty && roots.stream().anyMatch(List::isEmpty);
+        }
+        return roots.stream().anyMatch(root -> path.size() >= root.size()
                 && path.subList(0, root.size()).equals(root));
     }
 

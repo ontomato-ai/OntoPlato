@@ -260,10 +260,8 @@ class GovernancePanelReads {
 
     @Bean
     WorkbenchPanelRead orgUnitPanelDeleteRefusal() {
-        return org(ORG_UNIT, "deleteRefusal", (domain, copy, p) -> {
-            var inspection = organization.inspectUnitDelete(domain, primaryKey(p), copy);
-            return JSONObject.of("reason", inspection.getString("reason"));
-        });
+        return org(ORG_UNIT, "deleteRefusal", (domain, copy, p) ->
+                organization.unitDeleteRefusal(domain, primaryKey(p), copy));
     }
 
     @Bean

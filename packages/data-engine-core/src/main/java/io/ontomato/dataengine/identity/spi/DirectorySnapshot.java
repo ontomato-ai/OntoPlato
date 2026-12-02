@@ -36,7 +36,7 @@ public record DirectorySnapshot(
         }
     }
 
-    /** Null orgPaths leaves existing organization relationships alone. */
+    /** Null orgPaths skips membership reconciliation for this member (existing memberships in surviving organizations stay untouched). */
     public record SnapshotMember(String loginCode, VerifiedExternalIdentity profile, List<List<String>> orgPaths,
             Map<String, List<String>> attributes) {
         public SnapshotMember {

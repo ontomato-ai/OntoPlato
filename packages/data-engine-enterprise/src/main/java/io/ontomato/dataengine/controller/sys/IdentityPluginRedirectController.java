@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -77,8 +78,11 @@ public class IdentityPluginRedirectController {
             throw new IdentityPluginException(400, "INVALID_REQUEST", "The login return path must be site-relative");
         }
         URI callback = URI.create(origin(request) + callbackPath(id));
-        String flowId = UUID.randomUUID().toString();
-        var start = plugins.beginLogin(id, new BeginRequest(callback, flowId, request.getLocale().toLanguageTag()));
+        // Alphanumeric 32-char hex (122 random bits from UUID v4) satisfies OAuth2 state restrictions (e.g. WeCom a-zA-Z0-9).
+        String flowId = UUID.randomUUID().toString().replace("-", "");
+        String userAgent = Objects.toString(request.getHeader("User-Agent"), "");
+        var start = plugins.beginLogin(id,
+                new BeginRequest(callback, flowId, request.getLocale().toLanguageTag(), userAgent));
         if (!isWebAddress(start.authorizationUri()) || start.flowParameter().isBlank()) {
             throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED", "Invalid redirect from identity plugin");
         }

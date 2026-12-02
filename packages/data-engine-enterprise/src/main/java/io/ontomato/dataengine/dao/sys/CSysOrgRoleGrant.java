@@ -15,6 +15,8 @@ public class CSysOrgRoleGrant implements Condition {
 
     private String grantTypeEqual;
 
+    private Collection<String> grantTypes;
+
     private Collection<String> sourceIds;
 
     private String sourceIdEqual;

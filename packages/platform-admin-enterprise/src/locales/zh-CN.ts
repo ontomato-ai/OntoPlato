@@ -423,6 +423,7 @@ export default {
       "finishedAt": "完成",
       "globalAccountsDeleted": "全局删号",
       "organizationsCreated": "新建组织",
+      "organizationsDeleted": "删除组织",
       "accountsCreated": "新建账号",
       "accountsJoined": "加入域",
       "membershipsChanged": "组织关系变更",

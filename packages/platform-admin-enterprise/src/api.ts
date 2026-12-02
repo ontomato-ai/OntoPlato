@@ -75,6 +75,7 @@ export interface IdentityPluginDomainSyncReport {
   domainId: string;
   status: string;
   organizationsCreated: number;
+  organizationsDeleted: number;
   accountsCreated: number;
   accountsJoined: number;
   membershipsChanged: number;

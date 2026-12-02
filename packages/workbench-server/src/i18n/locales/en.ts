@@ -668,7 +668,7 @@ export const en = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "This will issue API keys for {issueCount} of {targetCount} member(s) and overwrite {overwriteCount} existing key(s).",
   "panels.confirmation.deleteRoleImpact": "This deletes the selected role and removes its policy and member bindings.",
   "panels.confirmation.deletePermissionPolicyImpact": "This deletes the selected permission policy and its menu, API, and data permission rules.",
-  "panels.confirmation.deleteOrgUnitImpact": "This deletes the selected organization unit; {memberCount} member(s) will lose membership in this unit.",
+  "panels.confirmation.deleteOrgUnitImpact": "This deletes the selected organization unit and {descendantCount} child organization(s), and removes memberships (including locked ones) for {memberCount} member(s), {positionCount} position(s) and their assignments, {grantCount} organization grant(s), and {sharedScopeCount} external shared-scope reference(s).",
   "panels.confirmation.removeOrgMembershipImpact": "This removes the member from this organization and releases their positions in it ({positions}). Only this organization membership is removed; memberships and positions in other organizations are kept.",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "This removes the member from this organization (no positions held in it). Only this organization membership is removed; memberships and positions in other organizations are kept.",
   "panels.confirmation.deleteOrgPositionImpact": "This deletes the selected position along with {roleCount} role(s) and {scopeCount} scope assignment(s).",

@@ -280,19 +280,24 @@ class OrganizationPermissionContractTest {
     }
 
     @Test
-    void referencedOrganizationsPositionsAndMembersCannotDisappearUnderAGrant() throws Exception {
+    void deletingAnOrganizationCleansExternalScopesWhileDeletingAPositionStillBlocksWhileReferenced() throws Exception {
         OrganizationWorld w = OrganizationWorld.staffed();
         String clerk = w.positionId("Clerk");
-        String head = w.positionId("Head");
         w.unit("empty", "company", "A");
-        w.grantTo(members("sales"), Set.of(), organizationOnly("empty"), positionScope(clerk));
+        String emptyLead = w.position("empty", "EmptyLead", Set.of());
+        w.grantTo(members("sales"), Set.of(), organizationOnly("empty"), positionScope(emptyLead), positionScope(clerk));
         w.organization.savePosition(new PositionDraft(clerk, "sales", "Clerk", "", Set.of()), "A");
+        // Independent position deletion still refuses while referenced by another grant.
         assertThrows(ServiceException.class, () -> w.organization.deletePosition(clerk, "A"));
-        assertThrows(ServiceException.class, () -> w.organization.deleteOrgUnit("empty", "A"));
+
+        // Deleting an organization cascades its positions and clears external scopes referencing them without leaving dangling scopes.
+        w.organization.deleteOrgUnit("empty", "A");
+        assertTrue(w.scopes.records().stream().noneMatch(s -> "empty".equals(s.getTargetId()) || emptyLead.equals(s.getTargetId())));
+        // Authorization evaluation on sales remains valid with only the surviving clerk position scope.
+        assertDoesNotThrow(() -> w.organization.getUserAuthorization("emp1", "A").shares());
 
         w.organization.deleteGrant(members("sales"), "A");
         w.organization.deletePosition(clerk, "A");
-        w.organization.deleteOrgUnit("empty", "A");
 
         // A member scope may only name a current member of that organization.
         assertThrows(ServiceException.class, () -> w.grantTo(members("sales"), Set.of(), member("sales", "emp2")));

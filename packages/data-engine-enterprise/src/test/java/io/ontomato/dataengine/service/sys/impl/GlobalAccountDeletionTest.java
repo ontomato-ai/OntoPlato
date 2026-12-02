@@ -4,9 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
@@ -102,5 +109,76 @@ class GlobalAccountDeletionTest {
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class))
                 .deleteGlobalAccounts(Set.of("alice"));
         assertEquals("0/0/0/0/0", jdbc.queryForObject(rows, String.class));
+    }
+
+    /**
+     * Proves batch global account deletion acquires domain membership locks via {@link DomainMembershipSvc#lockMembers}
+     * and serializes cleanly with {@link OrganizationSvcImpl#lockDomainForDirectorySync} without deadlocking.
+     */
+    @Test
+    void batchGlobalAccountDeletionSerializesWithDirectorySyncLock() throws Exception {
+        JdbcDataSource dataSource = new JdbcDataSource();
+        dataSource.setURL("jdbc:h2:mem:global-delete-lock-" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        TransactionTemplate transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        for (Class<? extends Entity> table : List.of(SysDomain.class, SysUser.class, SysDomainMembership.class,
+                SysRole.class, SysRoleUserRlt.class, SysRolePostRlt.class, SysPost.class, SysOrgUnit.class,
+                SysOrgMembership.class, SysOrgPosition.class, SysOrgPositionAssignment.class, SysOrgRoleGrant.class,
+                SysOrgGrantScope.class, SysUserPermissionAttr.class)) {
+            jdbc.execute(AbsJdbcBaseDao.get(table).ddl());
+        }
+        jdbc.update("INSERT INTO sys_domain (id, name) VALUES ('A', 'A')");
+        SysUserDao realUsers = new SysUserDaoJdbcImpl(jdbc);
+        SysDomainMembershipDao memberDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
+        DomainMembershipSvc memberships = new DomainMembershipSvc(memberDao, new SysDomainDaoJdbcImpl(jdbc), realUsers);
+        realUsers.insert(DomainIdentityContractTest.account("u1"));
+        realUsers.insert(DomainIdentityContractTest.account("u2"));
+        memberships.add("u1", "A", false);
+        memberships.add("u2", "A", false);
+
+        SysRoleDao roleDao = new SysRoleDaoJdbcImpl(jdbc);
+        SysRoleUserRltDao roleUsers = new SysRoleUserRltDaoJdbcImpl(jdbc);
+        SysUserPermissionAttrDao attrs = new SysUserPermissionAttrDaoJdbcImpl(jdbc);
+        SysOrgMembershipDao orgMembers = new SysOrgMembershipDaoJdbcImpl(jdbc);
+        OrganizationSvcImpl organization = new OrganizationSvcImpl(new SysOrgUnitDaoJdbcImpl(jdbc), orgMembers,
+                new SysOrgPositionDaoJdbcImpl(jdbc), new SysOrgPositionAssignmentDaoJdbcImpl(jdbc),
+                new SysOrgRoleGrantDaoJdbcImpl(jdbc), attrs, new SysOrgGrantScopeDaoJdbcImpl(jdbc), realUsers, roleDao,
+                memberships, transactions, jdbc);
+        RoleSvcImpl roles = new RoleSvcImpl(realUsers, roleDao, roleUsers, new SysRolePostRltDaoJdbcImpl(jdbc),
+                new SysPostDaoJdbcImpl(jdbc), new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, memberDao);
+        UserSvcImpl userSvc = new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(),
+                org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+
+        CountDownLatch syncLocked = new CountDownLatch(1);
+        CountDownLatch releaseSync = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> syncTx = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                organization.lockDomainForDirectorySync("A");
+                syncLocked.countDown();
+                try {
+                    assertTrue(releaseSync.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            }));
+            assertTrue(syncLocked.await(10, TimeUnit.SECONDS));
+
+            Set<String> reverseIds = new LinkedHashSet<>(List.of("u2", "u1"));
+            Future<?> batchDelete = threads.submit(() -> userSvc.deleteGlobalAccounts(reverseIds));
+            assertThrows(TimeoutException.class, () -> batchDelete.get(300, TimeUnit.MILLISECONDS));
+
+            releaseSync.countDown();
+            syncTx.get(10, TimeUnit.SECONDS);
+            batchDelete.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseSync.countDown();
+            threads.shutdownNow();
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id IN ('u1', 'u2')", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sys_domain_membership WHERE domain_id = 'A'", Integer.class));
     }
 }

@@ -150,8 +150,32 @@ public interface OrganizationSvc {
     OrganizationDirectory.GrantNeighbors grantRoleLinks(String domainId, String centerId, boolean outgoing);
     Set<String> linkedGrantRoleIds(String domainId, String grantId);
 
+    /** Cascade impact of deleting an organization unit and its entire subtree. */
+    record OrgUnitDeleteImpact(
+            String orgId,
+            String unitName,
+            int descendantCount,
+            int memberCount,
+            int positionCount,
+            int grantCount,
+            int sharedScopeCount) {}
+
     String saveOrgUnit(SysOrgUnit unit, String domainId);
 
+    /** Returns the subtree cascade impact of deleting the given organization unit. */
+    OrgUnitDeleteImpact inspectDeleteOrgUnit(String orgId, String domainId);
+
+    /**
+     * Acquires the domain tree, organization unit, and position row locks in global lock order so a caller
+     * running directory reconciliation inside an active transaction reads and mutates a consistent tree.
+     */
+    void lockDomainForDirectorySync(String domainId);
+
+    /**
+     * Deletes an organization unit and its entire subtree bottom-up in a single transaction, removing all
+     * memberships (including locked ones), positions and assignments, grants owned by deleted units or positions,
+     * and shared data scopes referencing them.
+     */
     void deleteOrgUnit(String orgId, String domainId);
 
     /** Adds the user to the organization, unlocked; an existing membership keeps its lock and assignments. */

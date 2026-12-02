@@ -55,12 +55,17 @@ class GatewayRoutingTest(unittest.TestCase):
 }}'''
                 for port, service in [(9001, "java"), (9002, "node"), (9004, "web")]
             ))
+            verify_dir = Path(temp) / "site-verify"
+            verify_dir.mkdir()
+            (verify_dir / "WW_verify_test123.txt").write_text("verify-token-ok\n", encoding="utf-8")
+            (verify_dir / "other.txt").write_text("must-not-serve\n", encoding="utf-8")
             args = ["run", "--detach", "--pull=never", "--name", name,
                     "--publish", "127.0.0.1::80", "--entrypoint", "/bin/sh"]
             for source, destination in [
                 (RECIPE / "docker-entrypoint.sh", "/gateway-entrypoint.sh"),
                 (RECIPE / "nginx.conf.template", "/etc/nginx/templates/gateway.conf.template"),
                 (echoes, "/etc/nginx/conf.d/echo.conf"),
+                (verify_dir, "/etc/nginx/site-verify"),
             ]:
                 args += ["--volume", f"{source}:{destination}:ro"]
             for key, value in {
@@ -124,6 +129,22 @@ class GatewayRoutingTest(unittest.TestCase):
                 self.assertEqual((response.status, response.getheader("Location")),
                                  (302, prefix + "/?__manager=1&view=assets"))
                 connection.close()
+                # Site-root WeCom verification files are served statically regardless of PUBLIC_BASE_PATH.
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                try:
+                    conn.request("GET", "/WW_verify_test123.txt")
+                    resp = conn.getresponse()
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.getheader("Content-Type"), "text/plain")
+                    self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+                    self.assertEqual(resp.read().decode(), "verify-token-ok\n")
+                finally:
+                    conn.close()
+                self.assertEqual(self.request(port, "/WW_verify_missing.txt")[:2], (404, None))
+                if prefix:
+                    self.assertEqual(self.request(port, "/other.txt")[:2], (404, None))
+                else:
+                    self.assert_upstream(port, "/other.txt", web_mount + "other.txt", "web")
                 # Large JSON/JS payloads are gzipped when requested, while SSE streams stay uncompressed.
                 for path, expect_gzip, expected_marker in [
                     (prefix + "/api/gzip-probe", True, "xxxx"),

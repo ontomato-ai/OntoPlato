@@ -1111,7 +1111,7 @@ export const de = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "Stellt API-Schlüssel für {issueCount} von {targetCount} Mitglied(ern) aus und überschreibt {overwriteCount} bestehende(n) Schlüssel.",
   "panels.confirmation.deleteRoleImpact": "Löscht die ausgewählte Rolle und entfernt ihre Richtlinien- und Mitgliederzuordnungen.",
   "panels.confirmation.deletePermissionPolicyImpact": "Löscht die ausgewählte Berechtigungsrichtlinie sowie ihre Menü-, API- und Datenberechtigungsregeln.",
-  "panels.confirmation.deleteOrgUnitImpact": "Löscht die ausgewählte Organisationseinheit; {memberCount} Mitglied(er) verlieren die Zugehörigkeit zu dieser Einheit.",
+  "panels.confirmation.deleteOrgUnitImpact": "Löscht die ausgewählte Organisationseinheit samt {descendantCount} untergeordneter Organisation(en) sowie Mitgliedschaften (einschließlich gesperrter) für {memberCount} Mitglied(er), {positionCount} Position(en) samt Zuweisungen, {grantCount} Organisationsberechtigung(en) und {sharedScopeCount} externe(n) Freigabebereichsverweis(en).",
   "panels.confirmation.removeOrgMembershipImpact": "Entfernt das Mitglied nur aus dieser Organisation und hebt seine Positionen darin ({positions}) auf. Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "Entfernt das Mitglied nur aus dieser Organisation (keine Positionen in dieser Organisation). Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
   "panels.confirmation.deleteOrgPositionImpact": "Löscht die ausgewählte Position samt {roleCount} Rolle(n) und {scopeCount} Bereichszuordnung(en).",

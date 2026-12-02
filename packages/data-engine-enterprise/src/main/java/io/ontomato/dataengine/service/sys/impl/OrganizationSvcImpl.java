@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -77,6 +78,21 @@ import static io.ontomato.dataengine.dao.sys.SysOrgRoleGrant.SUBTREE;
 public class OrganizationSvcImpl implements OrganizationSvc {
 
     private static final Set<String> RECIPIENT_TYPES = Set.of(ORGANIZATION, SUBTREE, POSITION);
+    private static final List<String> ORG_GRANT_TYPES = List.of(ORGANIZATION, SUBTREE);
+    private static final List<String> ORG_TARGET_SCOPE_TYPES = List.of(ORGANIZATION, SUBTREE, SysOrgGrantScope.MEMBER);
+    private static final Set<DomainDataTable> ORG_WRITE_TABLES = Set.of(
+            DomainDataTable.SYS_ORG_UNIT,
+            DomainDataTable.SYS_ORG_MEMBERSHIP,
+            DomainDataTable.SYS_ORG_POSITION,
+            DomainDataTable.SYS_ORG_POSITION_ASSIGNMENT,
+            DomainDataTable.SYS_ORG_ROLE_GRANT,
+            DomainDataTable.SYS_ORG_GRANT_SCOPE);
+    private static final String LOCK_ORG_TABLES_ROW_EXCLUSIVE = "LOCK TABLE "
+            + DomainDataTable.CONFIG_PACKAGE_TABLES.stream()
+                    .filter(ORG_WRITE_TABLES::contains)
+                    .map(DomainDataTable::sql)
+                    .collect(Collectors.joining(", "))
+            + " IN ROW EXCLUSIVE MODE";
     private static final String GRAPH_GRANT_RECIPIENTS = """
             SELECT grant_type, source_id FROM sys_org_role_grant WHERE domain_id = ? %1$s
             UNION
@@ -117,6 +133,7 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     private final DomainMembershipSvc domainMemberships;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbcTemplate;
+    private volatile Boolean postgres;
 
     @Override
     public OrganizationSnapshot getSnapshot(String domainId) {
@@ -378,24 +395,146 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     }
 
     @Override
+    public void lockDomainForDirectorySync(String domainId) {
+        lockOrgTablesForWrite();
+        lockTree(domainId);
+        jdbcTemplate.queryForList("SELECT id FROM sys_org_unit WHERE domain_id = ? ORDER BY id FOR UPDATE",
+                String.class, domainId);
+        jdbcTemplate.queryForList("SELECT id FROM sys_org_position WHERE domain_id = ? ORDER BY id FOR UPDATE",
+                String.class, domainId);
+        jdbcTemplate.queryForList("SELECT id FROM sys_domain_membership WHERE domain_id = ? ORDER BY user_id FOR UPDATE",
+                String.class, domainId);
+    }
+
+    @Override
+    public OrgUnitDeleteImpact inspectDeleteOrgUnit(String orgId, String domainId) {
+        requireDomain(domainId);
+        SubtreeDeleteScope scope = resolveSubtreeDeleteScope(orgId, domainId);
+        Set<String> orgIds = scope.orgIds();
+        Set<String> positionIds = positionDao.queryList(positionsIn(domainId, orgIds)).stream()
+                .map(SysOrgPosition::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+        int memberCount = (int) membershipDao.queryList(membershipsIn(domainId, orgIds)).stream()
+                .map(SysOrgMembership::getUserId).distinct().count();
+
+        Set<GrantRecipient> ownedGrants = new LinkedHashSet<>();
+        roleGrantDao.queryList(orgRoleGrants(domainId, orgIds))
+                .forEach(g -> ownedGrants.add(new GrantRecipient(g.getGrantType(), g.getSourceId())));
+        scopeDao.queryList(orgGrantScopes(domainId, orgIds))
+                .forEach(s -> ownedGrants.add(new GrantRecipient(s.getGrantType(), s.getSourceId())));
+        if (!positionIds.isEmpty()) {
+            roleGrantDao.queryList(positionRoleGrants(domainId, positionIds))
+                    .forEach(g -> ownedGrants.add(new GrantRecipient(g.getGrantType(), g.getSourceId())));
+            scopeDao.queryList(positionGrantScopes(domainId, positionIds))
+                    .forEach(s -> ownedGrants.add(new GrantRecipient(s.getGrantType(), s.getSourceId())));
+        }
+
+        int externalScopeCount = (int) scopeDao.queryList(orgTargetScopes(domainId, orgIds)).stream()
+                .filter(s -> !ownedGrants.contains(new GrantRecipient(s.getGrantType(), s.getSourceId())))
+                .count();
+        if (!positionIds.isEmpty()) {
+            externalScopeCount += (int) scopeDao.queryList(positionTargetScopes(domainId, positionIds)).stream()
+                    .filter(s -> !ownedGrants.contains(new GrantRecipient(s.getGrantType(), s.getSourceId())))
+                    .count();
+        }
+
+        return new OrgUnitDeleteImpact(
+                orgId,
+                scope.root().getName(),
+                orgIds.size() - 1,
+                memberCount,
+                positionIds.size(),
+                ownedGrants.size(),
+                externalScopeCount);
+    }
+
+    @Override
     public void deleteOrgUnit(String orgId, String domainId) {
         write(() -> {
             lockTree(domainId);
-            lockRows("sys_org_unit", Set.of(orgId));
-            requireOrg(orgId, domainId);
-            SystemUtils.assertIsEmpty(unitDao.queryList(1, 1,
-                    CSysOrgUnit.builder().domainIdEqual(domainId).parentIdEqual(orgId).build()), "The organization has descendants and cannot be deleted!");
-            SystemUtils.assertIsEmpty(positionDao.queryList(1, 1,
-                    CSysOrgPosition.builder().domainIdEqual(domainId).orgIdEqual(orgId).build()), "The organization has positions and cannot be deleted!");
-            SystemUtils.assertTrue(!hasGrant(orgId, null, domainId),
-                    "The organization has organization grants and cannot be deleted; delete them first!");
-            SystemUtils.assertIsEmpty(scopeDao.queryList(1, 1,
-                    CSysOrgGrantScope.builder().domainIdEqual(domainId).targetIdEqual(orgId).build()),
-                    "The organization is shared by an organization grant and cannot be deleted; remove it from that grant first!");
-            // The organization ends its own memberships, locked or not; without positions it has no assignments.
-            membershipDao.deleteByCdt(CSysOrgMembership.builder().domainIdEqual(domainId).orgIdEqual(orgId).build());
-            unitDao.deleteById(orgId);
+            SubtreeDeleteScope scope = resolveSubtreeDeleteScope(orgId, domainId);
+            Set<String> orgIds = scope.orgIds();
+            lockRows("sys_org_unit", orgIds);
+            Set<String> positionIds = positionDao.queryList(positionsIn(domainId, orgIds)).stream()
+                    .map(SysOrgPosition::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!positionIds.isEmpty()) {
+                lockRows("sys_org_position", positionIds);
+            }
+            Set<String> memberUserIds = membershipDao.queryList(membershipsIn(domainId, orgIds)).stream()
+                    .map(SysOrgMembership::getUserId).collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!memberUserIds.isEmpty()) {
+                lockMembers(memberUserIds, domainId);
+            }
+
+            scopeDao.deleteByCdt(orgGrantScopes(domainId, orgIds));
+            scopeDao.deleteByCdt(orgTargetScopes(domainId, orgIds));
+            roleGrantDao.deleteByCdt(orgRoleGrants(domainId, orgIds));
+            if (!positionIds.isEmpty()) {
+                scopeDao.deleteByCdt(positionGrantScopes(domainId, positionIds));
+                scopeDao.deleteByCdt(positionTargetScopes(domainId, positionIds));
+                roleGrantDao.deleteByCdt(positionRoleGrants(domainId, positionIds));
+            }
+            // Remove memberships (locked or not) before position assignments, matching removeMembership's order.
+            membershipDao.deleteByCdt(membershipsIn(domainId, orgIds));
+            if (!positionIds.isEmpty()) {
+                assignmentDao.deleteByCdt(CSysOrgPositionAssignment.builder()
+                        .domainIdEqual(domainId).positionIds(positionIds).build());
+                positionDao.deleteByCdt(positionsIn(domainId, orgIds));
+            }
+            for (String unitId : scope.postOrderOrgIds()) {
+                unitDao.deleteById(unitId);
+            }
         });
+    }
+
+    private CSysOrgPosition positionsIn(String domainId, Set<String> orgIds) {
+        return CSysOrgPosition.builder().domainIdEqual(domainId).orgIds(orgIds).build();
+    }
+
+    private CSysOrgMembership membershipsIn(String domainId, Set<String> orgIds) {
+        return CSysOrgMembership.builder().domainIdEqual(domainId).orgIds(orgIds).build();
+    }
+
+    private CSysOrgRoleGrant orgRoleGrants(String domainId, Set<String> orgIds) {
+        return CSysOrgRoleGrant.builder().domainIdEqual(domainId).grantTypes(ORG_GRANT_TYPES).sourceIds(orgIds).build();
+    }
+
+    private CSysOrgGrantScope orgGrantScopes(String domainId, Set<String> orgIds) {
+        return CSysOrgGrantScope.builder().domainIdEqual(domainId).grantTypes(ORG_GRANT_TYPES).sourceIds(orgIds).build();
+    }
+
+    private CSysOrgRoleGrant positionRoleGrants(String domainId, Set<String> positionIds) {
+        return CSysOrgRoleGrant.builder().domainIdEqual(domainId).grantTypeEqual(POSITION).sourceIds(positionIds).build();
+    }
+
+    private CSysOrgGrantScope positionGrantScopes(String domainId, Set<String> positionIds) {
+        return CSysOrgGrantScope.builder().domainIdEqual(domainId).grantTypeEqual(POSITION).sourceIds(positionIds).build();
+    }
+
+    private CSysOrgGrantScope orgTargetScopes(String domainId, Set<String> orgIds) {
+        return CSysOrgGrantScope.builder().domainIdEqual(domainId).scopeTypes(ORG_TARGET_SCOPE_TYPES).targetIds(orgIds).build();
+    }
+
+    private CSysOrgGrantScope positionTargetScopes(String domainId, Set<String> positionIds) {
+        return CSysOrgGrantScope.builder().domainIdEqual(domainId).scopeTypeEqual(POSITION).targetIds(positionIds).build();
+    }
+
+    private record SubtreeDeleteScope(SysOrgUnit root, List<String> postOrderOrgIds, Set<String> orgIds) {}
+
+    private SubtreeDeleteScope resolveSubtreeDeleteScope(String orgId, String domainId) {
+        SystemUtils.assertParamNotEmpty(orgId, "orgId");
+        OrgGraph graph = graph(domainId);
+        SysOrgUnit root = graph.byId().get(orgId);
+        SystemUtils.assertNotEmpty(root, "Organization not found in the domain: " + orgId);
+        List<String> postOrder = new ArrayList<>();
+        collectSubtreePostOrder(orgId, graph, postOrder);
+        return new SubtreeDeleteScope(root, List.copyOf(postOrder), Set.copyOf(postOrder));
+    }
+
+    private void collectSubtreePostOrder(String current, OrgGraph graph, List<String> postOrder) {
+        for (String childId : graph.childIds().getOrDefault(current, List.of())) {
+            collectSubtreePostOrder(childId, graph, postOrder);
+        }
+        postOrder.add(current);
     }
 
     @Override
@@ -993,7 +1132,10 @@ public class OrganizationSvcImpl implements OrganizationSvc {
      */
     private <T> T write(Supplier<T> work) {
         try {
-            return transactions.execute(status -> work.get());
+            return transactions.execute(status -> {
+                lockOrgTablesForWrite();
+                return work.get();
+            });
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }
@@ -1004,6 +1146,24 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             work.run();
             return null;
         });
+    }
+
+    /**
+     * Takes ROW EXCLUSIVE on the organization tables in {@link DomainDataTable#CONFIG_PACKAGE_TABLES} order before
+     * any SELECT ... FOR UPDATE, so a concurrent {@link DomainConfigImportService} (which takes SHARE ROW EXCLUSIVE
+     * in the same table order) waits at sys_org_unit instead of taking SHARE ROW EXCLUSIVE while this transaction
+     * holds ROW SHARE + row locks and later requests ROW EXCLUSIVE.
+     */
+    private void lockOrgTablesForWrite() {
+        Boolean cached = postgres;
+        if (cached == null) {
+            cached = Boolean.TRUE.equals(jdbcTemplate.execute((ConnectionCallback<Boolean>) conn ->
+                    "PostgreSQL".equalsIgnoreCase(conn.getMetaData().getDatabaseProductName())));
+            postgres = cached;
+        }
+        if (cached) {
+            jdbcTemplate.execute(LOCK_ORG_TABLES_ROW_EXCLUSIVE);
+        }
     }
 
     private void lockMembers(Collection<String> userIds, String domainId) {

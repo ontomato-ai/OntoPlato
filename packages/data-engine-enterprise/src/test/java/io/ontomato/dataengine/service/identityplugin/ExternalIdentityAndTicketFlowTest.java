@@ -301,6 +301,7 @@ class ExternalIdentityAndTicketFlowTest {
 
     private static Started begin(MockMvc mvc) throws Exception {
         var response = mvc.perform(get("/sso/identity-plugins/example-login/login")
+                .header("User-Agent", "Mozilla/5.0 wxwork/4.1.0")
                 .param("redirect", "/#/workspace")).andExpect(status().isFound()).andReturn().getResponse();
         var header = response.getHeader("Set-Cookie");
         assertTrue(header.contains("Path=/workbench/api/data-query/sso/identity-plugins/example-login/callback"));
@@ -309,7 +310,12 @@ class ExternalIdentityAndTicketFlowTest {
         assertTrue(header.contains("SameSite=Lax"));
         var cookie = header.split(";", 2)[0].split("=", 2);
         var query = UriComponentsBuilder.fromUriString(response.getHeader("Location")).build().getQueryParams();
-        return new Started(new Cookie(cookie[0], cookie[1]), query.getFirst("flow"), query.getFirst("state"));
+        String flow = query.getFirst("flow");
+        assertNotNull(flow);
+        assertTrue(flow.matches("^[0-9a-f]{32}$"), "flowId must be 32-char lowercase hex: " + flow);
+        assertEquals("Mozilla/5.0 wxwork/4.1.0",
+                java.net.URLDecoder.decode(query.getFirst("ua"), java.nio.charset.StandardCharsets.UTF_8));
+        return new Started(new Cookie(cookie[0], cookie[1]), flow, query.getFirst("state"));
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder callback(

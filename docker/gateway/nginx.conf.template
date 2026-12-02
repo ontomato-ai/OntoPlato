@@ -114,6 +114,13 @@ server {
     proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
     add_header Cache-Control "no-store" always;
   }
+  # Static domain ownership verification files (for example WeCom WW_verify_*.txt) served at the site root.
+  location ~ ^/WW_verify_[A-Za-z0-9_-]+\.txt$ {
+    root /etc/nginx/site-verify;
+    default_type text/plain;
+    add_header X-Content-Type-Options nosniff always;
+    try_files $uri =404;
+  }
   # The browser carries the original fragment across this redirect. Only the SPA maps page names.
   location = ${PUBLIC_BASE_PATH}/login.html {
     return 302 "${PUBLIC_BASE_PATH}/#/login$is_args$args";

@@ -218,6 +218,13 @@ plugins:
 4. 核对通过后平台原子消费发起记录，把回调查询参数和 `protocolState` 交给插件的 `completeLogin`。
 5. 插件完成协议验证并返回身份后，平台按账号有效域成员资格与 `allowedDomains` 的交集签发一次性登录票据或选域票据（300 秒有效、单次消费、重启失效），清除流程 Cookie 并跳转至 `P/#/auth/callback` 完成登录；失败则带 `errorCode` 跳回完成页展示错误。
 
+### 可信域名校验文件（`WW_verify_*.txt`）
+
+企业微信等外部提供方要求在站点根路径提供纯文本归属校验文件（`https://<host>/WW_verify_<token>.txt`）：
+
+- **OntoPlato 自带 `gateway` 直接对外服务时**：将存放 `WW_verify_*.txt` 的目录只读挂载到 `/etc/nginx/site-verify`（例如在 `docker-compose.override.yml` 中为 `gateway` 添加卷 `- ./gateway_verify:/etc/nginx/site-verify:ro`）并重建 `gateway`。无论是否配置 `PUBLIC_BASE_PATH`，网关都会在站点根精确响应 `^/WW_verify_[A-Za-z0-9_-]+\.txt$`（`text/plain`、`X-Content-Type-Options: nosniff`），未挂载或文件不存在时返回 `404`。
+- **前方存在外层反向代理 / Ingress 终结 HTTPS 时**：直接由外层代理在站点根返回 `WW_verify_*.txt`，或将 `GET /WW_verify_*.txt` 转发到 OntoPlato 的 `gateway`。
+
 ---
 
 ## 插件开发指南（Java SPI）
@@ -317,8 +324,8 @@ interface RedirectHandler {
 }
 ```
 
-- **`beginLogin(BeginRequest(callbackUri, flowId, locale))`**：
-  - 输入：平台生成的固定绝对回调地址 `callbackUri`、本次发起的公开关联值 `flowId`、浏览器语言标签 `locale`。
+- **`beginLogin(BeginRequest(callbackUri, flowId, locale, userAgent))`**：
+  - 输入：平台生成的固定绝对回调地址 `callbackUri`、本次发起的公开关联值 `flowId`（32 位小写十六进制串，仅含字母与数字以兼容企微等 OAuth2 `state` 约束）、浏览器语言标签 `locale` 与 `userAgent` 请求头（缺失时为空串，供企业微信等插件区分客户端内置 WebView 与系统浏览器）。
   - 返回：`BeginResult(authorizationUri, flowParameter, protocolState)`。
     - `authorizationUri`：要跳转到的外部认证地址，须为合法的 `http` 或 `https` URL（不含 `userinfo`）。
     - `flowParameter`：必填非空，声明回调时原样带回 `flowId` 的 GET 查询参数名（可作为回调参数或复用协议字段承载）。
@@ -348,11 +355,11 @@ interface DirectoryHandler {
     - `organizations`（`List<SnapshotOrganization(path)>`）：组织路径列表（支持空组织），每条路径必须落在 `rootOrgPaths` 下，路径段不可为空白。
     - `members`（`List<SnapshotMember(loginCode, profile, orgPaths, attributes)>`）：
       - `loginCode` 必填且域内唯一；
-      - `orgPaths == null` 表示保留成员已有组织关系；`orgPaths == List.of()` 表示清空受管范围内未锁定关系；具体路径列表须落在 `rootOrgPaths` 下；
+      - `orgPaths == null` 表示跳过该成员的组织归属对账（存活组织中的已有归属保持不变）；`orgPaths == List.of()` 表示清空受管范围内未锁定关系；具体路径列表须落在 `rootOrgPaths` 下（当 `rootOrgPaths` 包含 `List.of()` 时允许成员携带空路径 `List.of()`，表示直属目标域根组织）；
       - `attributes` 的键必须包含在 `managedAttributeKeys` 内。
   - `globalDepartures`（`List<GlobalDeparture(matchBy, loginCode, userName)>`）：明确离职名单，`matchBy` 可选 `LOGIN_CODE`（默认）或 `USER_NAME`（仅平台开启 `allowGlobalAccountDelete` 时生效；按 `USER_NAME` 匹配时仅在目标域非内置账号中严格唯一命中才删除，重名记入 `skipped`）。
   - `skipped`（`List<PluginSkipped(who, reason)>`）：插件侧跳过的人员及原因（如账号不唯一）。
-- **平台对账不变量**：人工锁定的组织关系（`locked=1`）永远保留；受管范围外的手工关系不动；目标域缺少域根组织时按域报错回滚（绝不自动建根）；不授予也不清除本域直接角色；上游读取或快照校验失败时立即中止，本地零改动。
+- **平台对账不变量**：组织存在时人工锁定的成员归属（`locked=1`）始终保留；`managedScope.rootOrgPaths` 之外的手工组织与成员关系不动；已存在的受管范围锚点（含域根组织）不会被删除，其下在快照中消失的受管组织会单事务自底向上级联删除，连带清理成员归属（含已锁定）、岗位与任职、组织授权及外部共享范围引用（计入 `organizationsDeleted`）；目标域缺少域根组织时（含手工删除域根清空整棵组织树后的情形）按域报错回滚（绝不自动建根），需先重建域根组织再同步；对保留在域内的成员，平台不授予也不清除其直接角色（但按 `REVOKE_DOMAIN` 撤销域成员资格时会一并清理该用户在本域的全部域内关系，含直接角色）；上游读取或快照校验失败时立即中止，本地零改动。
 
 ### 4. 并发、超时与 `close()` 约定
 

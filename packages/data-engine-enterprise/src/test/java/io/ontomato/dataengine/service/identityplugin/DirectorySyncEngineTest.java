@@ -66,12 +66,21 @@ class DirectorySyncEngineTest {
         // Create root org in domain A; leave domain B without root org to verify missing-root domain error.
         String rootA = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("Acme Corp").parentId(SystemUtils.ROOT_PARENT_ID).build(), "A");
         String oldDept = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("旧部门").parentId(rootA).build(), "A");
+        String oldSubDept = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("旧子组").parentId(oldDept).build(), "A");
         String lockedDept = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("专项组").parentId(rootA).build(), "A");
 
-        // alice is in oldDept (unlocked) and lockedDept (locked=1).
+        // alice is in oldDept (unlocked), oldSubDept (locked=1, will cascade-delete with oldDept), and lockedDept (locked=1, survives in snapshot).
         orgSvc.saveMembership("alice", oldDept, "A");
+        orgSvc.saveMembership("alice", oldSubDept, "A");
+        orgSvc.setMembershipLocked("alice", oldSubDept, true, "A");
         orgSvc.saveMembership("alice", lockedDept, "A");
         orgSvc.setMembershipLocked("alice", lockedDept, true, "A");
+        // Attach a position, an owned grant, and an external shared scope onto the disappearing oldDept subtree.
+        String oldPos = orgSvc.savePosition(new OrganizationSvc.PositionDraft(null, oldSubDept, "旧主管", "", Set.of("alice")), "A");
+        orgSvc.saveGrant(new GrantDraft(null, new GrantRecipient("organization", oldSubDept), Set.of("role-a"), Set.of()), "A");
+        orgSvc.saveGrant(new GrantDraft(null, new GrantRecipient("organization", lockedDept), Set.of("role-a"),
+                Set.of(new OrganizationSvc.GrantScope("organization", oldDept, null),
+                        new OrganizationSvc.GrantScope("position", oldPos, null))), "A");
 
         // Add two employees with the same userName ("同名") and one uniquely named departed employee ("离职员工") in A.
         SysUser dup1 = makeUser("dup1", "同名");
@@ -102,7 +111,8 @@ class DirectorySyncEngineTest {
                       },
                       "organizations": [
                         { "path": ["研发中心", "平台组"] },
-                        { "path": ["空部门"] }
+                        { "path": ["空部门"] },
+                        { "path": ["专项组"] }
                       ],
                       "members": [
                         {
@@ -114,6 +124,11 @@ class DirectorySyncEngineTest {
                           "loginCode": "new-emp",
                           "profile": { "userName": "新同事", "email": "new@corp.example" },
                           "orgPaths": [["研发中心", "平台组"]]
+                        },
+                        {
+                          "loginCode": "root-direct",
+                          "profile": { "userName": "根组织直属" },
+                          "orgPaths": [[]]
                         },
                         {
                           "loginCode": "admin-a",
@@ -170,33 +185,53 @@ class DirectorySyncEngineTest {
         var prevA = preview.domains().get(0);
         assertEquals("SUCCESS", prevA.status());
         assertEquals(3, prevA.organizationsCreated()); // 研发中心, 平台组, 空部门
-        assertEquals(1, prevA.accountsCreated());      // new-emp
-        assertEquals(1, prevA.accountsJoined());       // new-emp
-        assertEquals(2, prevA.membershipsChanged());   // alice + new-emp
+        assertEquals(2, prevA.organizationsDeleted()); // 旧部门, 旧子组
+        assertEquals(2, prevA.accountsCreated());      // new-emp, root-direct
+        assertEquals(2, prevA.accountsJoined());       // new-emp, root-direct
+        assertEquals(3, prevA.membershipsChanged());   // alice + new-emp + root-direct
         assertEquals("FAILED", preview.domains().get(1).status()); // domain B missing root org
         assertTrue(preview.domains().get(1).error().contains("no root organization"));
         assertNull(f.userSvc.findAccount("new-emp"), "Preview must not write accounts");
         assertNotNull(f.userDao.getById("dep-u"), "Preview must not delete departed accounts");
+        assertTrue(orgSvc.getSnapshot("A").units().stream().anyMatch(u -> oldDept.equals(u.getId())),
+                "Preview must not delete absent organizations");
         verifyNoInteractions(auditLogDao);
 
-        // 2. Sync applies exact same mutations, keeps locked dept, preserves alice's stored profile, deletes departed.
+        // 2. Sync applies exact same mutations, keeps locked dept, deletes absent orgs bottom-up, preserves alice's stored profile.
         var sync = engine.sync("uino-dir", "MANUAL", "superAdmin");
         assertEquals("SYNC", sync.mode());
         assertEquals("PARTIAL", sync.status());
         assertEquals(1, sync.globalAccountsDeleted());
         assertEquals(3, sync.domains().get(0).organizationsCreated());
-        assertEquals(1, sync.domains().get(0).accountsCreated());
-        assertEquals(1, sync.domains().get(0).accountsJoined());
-        assertEquals(2, sync.domains().get(0).membershipsChanged());
+        assertEquals(2, sync.domains().get(0).organizationsDeleted());
+        assertEquals(2, sync.domains().get(0).accountsCreated());
+        assertEquals(2, sync.domains().get(0).accountsJoined());
+        assertEquals(3, sync.domains().get(0).membershipsChanged());
         assertEquals("FAILED", sync.domains().get(1).status());
 
-        // alice keeps her original userName, keeps lockedDept, moved from oldDept to 平台组.
+        // alice keeps her original userName, keeps surviving lockedDept, moved from oldDept to 平台组, and oldSubDept's locked membership was cascaded away.
         assertEquals("alice", f.userDao.getById("alice").getUserName());
         var snapA = orgSvc.getSnapshot("A");
+        assertTrue(snapA.units().stream().noneMatch(u -> oldDept.equals(u.getId()) || oldSubDept.equals(u.getId())),
+                "Absent managed organizations and their descendants must be deleted");
+        assertTrue(snapA.units().stream().anyMatch(u -> rootA.equals(u.getId())), "Domain root must never be deleted");
+        assertTrue(snapA.positions().stream().noneMatch(p -> oldPos.equals(p.getId())));
+        assertTrue(snapA.assignments().stream().noneMatch(a -> oldPos.equals(a.getPositionId())));
+        assertTrue(snapA.roleGrants().stream().noneMatch(g -> oldSubDept.equals(g.getSourceId())));
+        assertTrue(snapA.grantScopes().stream().noneMatch(s -> oldDept.equals(s.getTargetId()) || oldPos.equals(s.getTargetId())));
+        assertTrue(snapA.roleGrants().stream().anyMatch(g -> lockedDept.equals(g.getSourceId())),
+                "Surviving organization keeps its own role grant");
         String platformOrgId = snapA.units().stream().filter(u -> "平台组".equals(u.getName())).findFirst().orElseThrow().getId();
         Set<String> aliceOrgs = snapA.memberships().stream()
                 .filter(m -> "alice".equals(m.getUserId())).map(m -> m.getOrgId()).collect(java.util.stream.Collectors.toSet());
         assertEquals(Set.of(lockedDept, platformOrgId), aliceOrgs);
+
+        // root-direct is placed directly in the domain root organization.
+        var rootDirect = f.userSvc.findAccount("root-direct");
+        assertNotNull(rootDirect);
+        Set<String> rootDirectOrgs = snapA.memberships().stream()
+                .filter(m -> rootDirect.id().equals(m.getUserId())).map(m -> m.getOrgId()).collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of(rootA), rootDirectOrgs);
 
         // new-emp created with profile & empty password.
         var created = f.userSvc.findAccount("new-emp");
@@ -257,12 +292,20 @@ class DirectorySyncEngineTest {
         orgSvc.saveMembership("absent-mixed", manualOrg, "A");
         f.userSvc.replacePermissionAttributes("absent-mixed", Map.of("手工标签", List.of("保留"), "学院", List.of("法学院")), "A");
 
-        // 4. "absent-locked": absent from snapshot, in oldLawOrg (LOCKED) -> kept in domain & kept in oldLawOrg!
+        // 4. "absent-locked-surviving": absent from snapshot, locked in surviving anchor collegeRoot -> kept in domain & org!
         SysUser absentLocked = makeUser("absent-locked", "锁定缺席");
         f.userDao.insert(absentLocked);
         memberships.add("absent-locked", "A", false);
-        orgSvc.saveMembership("absent-locked", oldLawOrg, "A");
-        orgSvc.setMembershipLocked("absent-locked", oldLawOrg, true, "A");
+        orgSvc.saveMembership("absent-locked", collegeRoot, "A");
+        orgSvc.setMembershipLocked("absent-locked", collegeRoot, true, "A");
+
+        // 5. "absent-locked-vanished": absent from snapshot, locked ONLY in vanishing oldLawOrg ->
+        // keeps domain membership in this run (absence check runs before org cascade), while oldLawOrg & its locked membership are deleted.
+        SysUser absentLockedVanished = makeUser("absent-locked-vanished", "消失组织锁定缺席");
+        f.userDao.insert(absentLockedVanished);
+        memberships.add("absent-locked-vanished", "A", false);
+        orgSvc.saveMembership("absent-locked-vanished", oldLawOrg, "A");
+        orgSvc.setMembershipLocked("absent-locked-vanished", oldLawOrg, true, "A");
 
         String snapshotJson = """
                 {
@@ -308,11 +351,15 @@ class DirectorySyncEngineTest {
         assertEquals("SUCCESS", sync.status());
         var dom = sync.domains().getFirst();
         assertEquals(2, dom.organizationsCreated()); // 完整版, 计算机学院
+        assertEquals(1, dom.organizationsDeleted()); // 法学院 (legacyRoot is an existing scope anchor and is preserved)
         assertEquals(1, dom.domainMembershipsRevoked()); // ONLY absent-pure
         assertEquals(List.of(List.of("完整版")), dom.orgsWithoutRoleGrants(),
                 "Only 完整版 lacks a covering role grant; 学院版/计算机学院 is covered by subtree grant on 学院版");
 
         var snapA = orgSvc.getSnapshot("A");
+        assertTrue(snapA.units().stream().anyMatch(u -> manualOrg.equals(u.getId())), "Outside-scope org must stay");
+        assertTrue(snapA.units().stream().anyMatch(u -> legacyRoot.equals(u.getId())), "Existing scope anchor must stay");
+        assertTrue(snapA.units().stream().noneMatch(u -> oldLawOrg.equals(u.getId())), "Absent child under anchor must be deleted");
         String csOrgId = snapA.units().stream().filter(u -> "计算机学院".equals(u.getName())).findFirst().orElseThrow().getId();
 
         // alice: manualOrg kept (outside scope), oldLawOrg & legacyRoot replaced by csOrgId; manual attr kept, managed attr updated.
@@ -336,11 +383,61 @@ class DirectorySyncEngineTest {
         assertEquals(List.of("保留"), mixedAttrs.get("手工标签"));
         assertFalse(mixedAttrs.containsKey("学院") && !mixedAttrs.get("学院").isEmpty());
 
-        // absent-locked: domain A membership & locked oldLawOrg KEPT!
+        // absent-locked: domain A membership & locked surviving collegeRoot KEPT!
         assertNotNull(memberships.get("absent-locked", "A"));
         Set<String> lockedOrgs = snapA.memberships().stream()
                 .filter(m -> "absent-locked".equals(m.getUserId())).map(m -> m.getOrgId()).collect(java.util.stream.Collectors.toSet());
-        assertEquals(Set.of(oldLawOrg), lockedOrgs);
+        assertEquals(Set.of(collegeRoot), lockedOrgs);
+
+        // absent-locked-vanished: domain membership kept in this run, while vanished oldLawOrg & its locked membership are gone.
+        assertNotNull(memberships.get("absent-locked-vanished", "A"));
+        assertTrue(snapA.memberships().stream().noneMatch(m -> "absent-locked-vanished".equals(m.getUserId())));
+    }
+
+    @Test
+    void emptyMemberOrgPathRequiresWholeTreeManagedScope() {
+        DirectorySnapshot allowed = snapshot("""
+                {
+                  "snapshotId": "snap-root-member-ok",
+                  "domains": [{
+                    "domainId": "A",
+                    "managedScope": { "rootOrgPaths": [[]], "managedAttributeKeys": [], "absencePolicy": "ignore" },
+                    "organizations": [],
+                    "members": [{ "loginCode": "ceo", "orgPaths": [[]] }]
+                  }]
+                }
+                """);
+        assertDoesNotThrow(() -> DirectorySnapshotValidator.validate(allowed, Set.of("A")));
+
+        DirectorySnapshot rejectedSubtree = snapshot("""
+                {
+                  "snapshotId": "snap-root-member-bad",
+                  "domains": [{
+                    "domainId": "A",
+                    "managedScope": { "rootOrgPaths": [["WeCom"]], "managedAttributeKeys": [], "absencePolicy": "ignore" },
+                    "organizations": [],
+                    "members": [{ "loginCode": "ceo", "orgPaths": [[]] }]
+                  }]
+                }
+                """);
+        assertEquals("SOURCE_VALIDATION_FAILED",
+                assertThrows(IdentityPluginException.class,
+                        () -> DirectorySnapshotValidator.validate(rejectedSubtree, Set.of("A"))).errorCode());
+
+        DirectorySnapshot rejectedOrgEmpty = snapshot("""
+                {
+                  "snapshotId": "snap-org-empty-bad",
+                  "domains": [{
+                    "domainId": "A",
+                    "managedScope": { "rootOrgPaths": [[]], "managedAttributeKeys": [], "absencePolicy": "ignore" },
+                    "organizations": [{ "path": [] }],
+                    "members": []
+                  }]
+                }
+                """);
+        assertEquals("SOURCE_VALIDATION_FAILED",
+                assertThrows(IdentityPluginException.class,
+                        () -> DirectorySnapshotValidator.validate(rejectedOrgEmpty, Set.of("A"))).errorCode());
     }
 
     @Test
@@ -473,6 +570,131 @@ class DirectorySyncEngineTest {
         assertEquals("SUCCESS", preview.status());
         assertEquals(List.of(DirectorySyncEngine.WARNING_GLOBAL_DELETE_DISABLED), preview.warnings());
         assertEquals(List.of(DirectorySyncEngine.WARNING_DOMAIN_REVOKE_DISABLED), preview.domains().getFirst().warnings());
+    }
+
+    @Test
+    void ambiguousManagedScopeAnchorFailsWithoutDeletingOrganizations() throws Exception {
+        DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
+        OrganizationSvcImpl orgSvc = readField(f, "organization");
+        DomainMembershipSvc memberships = readField(f, "memberships");
+        SysDomainMembershipDao memberDao = readField(f, "memberDao");
+        RoleSvcImpl roleSvc = readField(f, "roleSvc");
+
+        String rootId = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("集团").parentId(SystemUtils.ROOT_PARENT_ID).build(), "A");
+        String dupA1 = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("研发部").parentId(rootId).build(), "A");
+        String dupA2 = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("研发部").parentId(rootId).build(), "A");
+        String child1 = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("一组").parentId(dupA1).build(), "A");
+        String child2 = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("二组").parentId(dupA2).build(), "A");
+
+        String emptyScopeSnapshot = """
+                {
+                  "snapshotId": "snap-ambiguous-anchor",
+                  "domains": [{
+                    "domainId": "A",
+                    "managedScope": {
+                      "rootOrgPaths": [["研发部"]],
+                      "managedAttributeKeys": [],
+                      "absencePolicy": "ignore"
+                    },
+                    "organizations": [],
+                    "members": []
+                  }]
+                }
+                """;
+        IdentityPluginConfig plugin = new IdentityPluginConfig(
+                "wecom", true, 10,
+                Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
+                new DirectoryPolicy("-", Set.of("A"), false, false), Map.of());
+
+        DirectorySyncEngine engine = new DirectorySyncEngine(
+                registry(plugin, () -> snapshot(emptyScopeSnapshot)),
+                new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
+                f.userDao, f.userSvc, orgSvc,
+                new TransactionTemplate(new PseudoTransactionManager()),
+                null, null, FIXED_CLOCK);
+
+        var preview = engine.preview("wecom", "MANUAL", "superAdmin");
+        assertEquals("FAILED", preview.domains().getFirst().status());
+        assertTrue(preview.domains().getFirst().error().contains("Several organizations named [研发部]"));
+
+        var sync = engine.sync("wecom", "MANUAL", "superAdmin");
+        assertEquals("FAILED", sync.domains().getFirst().status());
+        assertEquals(Set.of(rootId, dupA1, dupA2, child1, child2),
+                orgSvc.getSnapshot("A").units().stream().map(SysOrgUnit::getId).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void absentDisabledAccountIsSkippedBeforeParticipatingTransactionWrites() throws Exception {
+        DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
+        OrganizationSvcImpl orgSvc = readField(f, "organization");
+        DomainMembershipSvc memberships = readField(f, "memberships");
+        SysDomainMembershipDao memberDao = readField(f, "memberDao");
+        RoleSvcImpl roleSvc = readField(f, "roleSvc");
+
+        String rootId = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("集团").parentId(SystemUtils.ROOT_PARENT_ID).build(), "A");
+        String engId = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("研发部").parentId(rootId).build(), "A");
+        String oldId = orgSvc.saveOrgUnit(SysOrgUnit.builder().name("旧部门").parentId(rootId).build(), "A");
+
+        SysUser disabled = makeUser("disabled-emp", "停用成员");
+        f.userDao.insert(disabled);
+        memberships.add("disabled-emp", "A", false);
+        orgSvc.saveMembership("disabled-emp", engId, "A");
+        disabled.setEnable(0);
+
+        SysUser activeAbsent = makeUser("left-emp", "离职成员");
+        f.userDao.insert(activeAbsent);
+        memberships.add("left-emp", "A", false);
+        orgSvc.saveMembership("left-emp", engId, "A");
+
+        // Spy TransactionTemplate so any participating inner rollback-only would fail the outer commit just like JDBC.
+        var realTx = new org.springframework.jdbc.datasource.DataSourceTransactionManager(
+                ((org.springframework.jdbc.core.JdbcTemplate) readField(f.userSvc, "jdbcTemplate")).getDataSource());
+        TransactionTemplate strictTx = new TransactionTemplate(realTx);
+        Field userTxField = f.userSvc.getClass().getDeclaredField("transactions");
+        userTxField.setAccessible(true);
+        userTxField.set(f.userSvc, strictTx);
+
+        String snapshotJson = """
+                {
+                  "snapshotId": "snap-disabled-absent",
+                  "domains": [{
+                    "domainId": "A",
+                    "managedScope": {
+                      "rootOrgPaths": [[]],
+                      "managedAttributeKeys": [],
+                      "absencePolicy": "revoke_domain"
+                    },
+                    "organizations": [{"path": ["研发部"]}],
+                    "members": []
+                  }]
+                }
+                """;
+        IdentityPluginConfig plugin = new IdentityPluginConfig(
+                "wecom", true, 10,
+                Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
+                new DirectoryPolicy("-", Set.of("A"), false, true), Map.of());
+
+        DirectorySyncEngine engine = new DirectorySyncEngine(
+                registry(plugin, () -> snapshot(snapshotJson)),
+                new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
+                f.userDao, f.userSvc, orgSvc,
+                strictTx,
+                null, null, FIXED_CLOCK);
+
+        var preview = engine.preview("wecom", "MANUAL", "superAdmin");
+        assertEquals("SUCCESS", preview.domains().getFirst().status());
+        assertEquals(1, preview.domains().getFirst().domainMembershipsRevoked());
+        assertEquals(1, preview.domains().getFirst().organizationsDeleted());
+        assertTrue(preview.domains().getFirst().skipped().stream()
+                .anyMatch(item -> "disabled-emp".equals(item.who())));
+
+        var sync = engine.sync("wecom", "MANUAL", "superAdmin");
+        assertEquals("SUCCESS", sync.domains().getFirst().status());
+        assertEquals(1, sync.domains().getFirst().domainMembershipsRevoked());
+        assertEquals(1, sync.domains().getFirst().organizationsDeleted());
+        assertNull(memberships.get("left-emp", "A"));
+        assertNotNull(memberships.get("disabled-emp", "A"));
+        assertFalse(orgSvc.getSnapshot("A").units().stream().anyMatch(u -> oldId.equals(u.getId())));
     }
 
     private static final JsonMapper SNAPSHOTS = JsonMapper.builder()

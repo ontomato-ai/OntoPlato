@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,16 +66,23 @@ import io.ontomato.dataengine.util.SystemUtils;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 统一目录对账引擎（唯一对账与锁定规则，preview 与 sync 共用计划计算）。
+ * Unified directory reconciliation engine (single reconciliation and locking contract shared by preview and sync).
  *
- * <p>核心不变量：
+ * <p>Core invariants:
  * <ul>
- *   <li>单插件进程级非阻塞互斥锁（并发返回 409 SYNC_ALREADY_RUNNING）；</li>
- *   <li>拉取快照必须只读且不传 mode，上游失败或校验不通过时本地零改动；</li>
- *   <li>受管范围唯一由 {@code managedScope.rootOrgPaths} 表达（{@code [[]]} 代表整棵域组织树）；</li>
- *   <li>锁定组织关系（locked=1）永远保留；受管范围内未锁定关系跟快照走；受管范围外手工关系一律不动；</li>
- *   <li>缺席撤域（revoke_domain）仅在平台开关开启、成员无范围内锁定关系时生效；若范围外仍有手工组织，只清范围内未锁定关系与受管属性，保留域资格；</li>
- *   <li>不创建缺失的域根组织（缺根按域报错回滚），不清除本域直接角色，对无角色授权覆盖的目标组织输出非阻断提示 {@code orgsWithoutRoleGrants}。</li>
+ *   <li>Single non-blocking process lock per plugin (concurrent runs return 409 SYNC_ALREADY_RUNNING);</li>
+ *   <li>Snapshots are read without mode hints; upstream or validation failures leave local state untouched;</li>
+ *   <li>Managed scope is declared solely by {@code managedScope.rootOrgPaths} ({@code [[]]} covers the domain tree);</li>
+ *   <li>Locked memberships (locked=1) are preserved while their organization exists; unlocked memberships inside the
+ *       managed scope follow the snapshot; manual memberships outside the managed scope are untouched;</li>
+ *   <li>Managed organizations under existing scope anchors that disappear from the snapshot are cascade-deleted
+ *       bottom-up together with their memberships (including locked ones), positions, grants, and external scope
+ *       references; existing scope anchors (including the domain root) are never deleted;</li>
+ *   <li>Absence domain revocation ({@code REVOKE_DOMAIN}) requires platform {@code allowDomainMembershipRevoke=true}
+ *       and runs before absent-organization deletion using pre-deletion memberships; an absent member whose only
+ *       managed membership is locked keeps domain admission in that run while the vanished organization is deleted;</li>
+ *   <li>Missing domain root organizations fail the domain rollback; direct domain roles are preserved; target
+ *       organizations lacking covering role grants are reported in {@code orgsWithoutRoleGrants}.</li>
  * </ul>
  */
 @Slf4j
@@ -254,7 +262,7 @@ public class DirectorySyncEngine {
                     plugin.id(), domainId, e.getMessage());
             return new DomainSyncReport(
                     domainId, "FAILED",
-                    0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0,
                     List.of(), List.of(), List.of(),
                     e.getMessage());
         }
@@ -270,6 +278,13 @@ public class DirectorySyncEngine {
         List<SyncSkippedItem> skipped = new ArrayList<>();
         for (PluginSkipped ps : domainSnapshot.skipped()) {
             skipped.add(new SyncSkippedItem(ps.who(), domainId, ps.reason()));
+        }
+
+        // Acquire org table write lock plus domain, unit, position, and domain-member locks before reading
+        // the snapshot so the whole domain transaction observes one consistent tree and membership state
+        // and never inverts lock order against concurrent organization writes or domain config replacement.
+        if (applyChanges) {
+            organizationSvc.lockDomainForDirectorySync(domainId);
         }
 
         OrganizationSnapshot orgSnapshot = organizationSvc.getSnapshot(domainId);
@@ -309,8 +324,10 @@ public class DirectorySyncEngine {
                 ? Map.of()
                 : userSvc.getPermissionAttributes(domainUsersById.keySet(), domainId);
 
-        // 1. Identify existing managedOrgIds from managedScope.rootOrgPaths.
-        Set<String> managedOrgIds = resolveExistingManagedOrgIds(rootId, childrenByParent, scope.rootOrgPaths());
+        // 1. Identify existing managedOrgIds and preserve all existing scope anchors (including the domain root).
+        ManagedTree managedTree = resolveExistingManagedScope(domainId, rootId, childrenByParent, scope.rootOrgPaths());
+        Set<String> managedOrgIds = managedTree.managedOrgIds();
+        Set<String> retainedOrgIds = new LinkedHashSet<>(managedTree.anchorAndAncestorIds());
 
         // 2. Resolve and create missing organizations declared in organizations[] and members[].orgPaths.
         int organizationsCreated = 0;
@@ -328,15 +345,8 @@ public class DirectorySyncEngine {
         for (List<String> path : desiredPaths) {
             String parentId = rootId;
             for (String segment : path) {
-                List<SysOrgUnit> siblings = childrenByParent.computeIfAbsent(parentId, ignored -> new ArrayList<>())
-                        .stream()
-                        .filter(u -> segment.equals(u.getName()))
-                        .toList();
-                if (siblings.size() > 1) {
-                    throw new ServiceException("Several organizations named [" + segment
-                            + "] exist under the same parent in domain [" + domainId + "]");
-                }
-                if (siblings.isEmpty()) {
+                Optional<SysOrgUnit> existing = findUniqueChild(domainId, parentId, segment, childrenByParent);
+                if (existing.isEmpty()) {
                     SysOrgUnit created = SysOrgUnit.builder().name(segment).parentId(parentId).build();
                     String newId;
                     if (applyChanges) {
@@ -345,19 +355,21 @@ public class DirectorySyncEngine {
                         newId = "__preview_org_" + (++previewOrgSeq);
                     }
                     created.setId(newId);
-                    childrenByParent.get(parentId).add(created);
+                    childrenByParent.computeIfAbsent(parentId, ignored -> new ArrayList<>()).add(created);
                     unitById.put(newId, created);
                     organizationsCreated++;
                     parentId = newId;
                 } else {
-                    parentId = siblings.getFirst().getId();
+                    parentId = existing.get().getId();
                 }
+                retainedOrgIds.add(parentId);
                 // Any node under a managed path that falls under rootOrgPaths belongs to managedOrgIds.
                 List<String> currentPath = pathOf(parentId, rootId, unitById);
                 if (DirectorySnapshotValidator.isPathUnderAnyRoot(currentPath, scope.rootOrgPaths())) {
                     managedOrgIds.add(parentId);
                 }
             }
+            retainedOrgIds.add(parentId);
             resolvedOrgIds.put(path, parentId);
             managedOrgIds.add(parentId);
         }
@@ -513,6 +525,11 @@ public class DirectorySyncEngine {
                     if (!hasAnyInside) {
                         continue;
                     }
+                    if (!Objects.equals(1, user.getEnable())) {
+                        skipped.add(new SyncSkippedItem(loginCode, domainId,
+                                "account is disabled and is not modified by sync"));
+                        continue;
+                    }
                     boolean hasLockedInside = currentMap.entrySet().stream()
                             .anyMatch(e -> managedOrgIds.contains(e.getKey()) && Boolean.TRUE.equals(e.getValue()));
                     boolean hasOutside = currentMap.keySet().stream()
@@ -575,13 +592,28 @@ public class DirectorySyncEngine {
             }
         }
 
-        // 5. Non-blocking warning for target organizations lacking any covering direct or ancestor subtree role grant.
+        // 5. Delete managed organizations absent from the snapshot (preserving existing scope anchors and domain root).
+        // Because retainedOrgIds is ancestor-closed and managedOrgIds is descendant-closed, every descendant of any node
+        // in orgsToDelete is also in orgsToDelete; deleting each top-most absent root cascades its subtree bottom-up.
+        Set<String> orgsToDelete = new LinkedHashSet<>(managedOrgIds);
+        orgsToDelete.removeAll(retainedOrgIds);
+        int organizationsDeleted = orgsToDelete.size();
+        if (applyChanges && !orgsToDelete.isEmpty()) {
+            List<String> topAbsentOrgIds = orgsToDelete.stream()
+                    .filter(id -> !orgsToDelete.contains(unitById.get(id).getParentId()))
+                    .toList();
+            for (String topAbsentOrgId : topAbsentOrgIds) {
+                organizationSvc.deleteOrgUnit(topAbsentOrgId, domainId);
+            }
+        }
+
+        // 6. Non-blocking warning for target organizations lacking any covering direct or ancestor subtree role grant.
         List<List<String>> orgsWithoutRoleGrants = findOrgsWithoutRoleGrants(
                 resolvedOrgIds, orgSnapshot.roleGrants(), rootId, unitById);
 
         return new DomainSyncReport(
                 domainId, "SUCCESS",
-                organizationsCreated, accountsCreated, accountsJoined,
+                organizationsCreated, organizationsDeleted, accountsCreated, accountsJoined,
                 membershipsChanged, attributesChanged, domainMembershipsRevoked,
                 orgsWithoutRoleGrants, List.copyOf(warnings), List.copyOf(skipped), null);
     }
@@ -657,27 +689,49 @@ public class DirectorySyncEngine {
         return deleted;
     }
 
-    private Set<String> resolveExistingManagedOrgIds(
+    private static Optional<SysOrgUnit> findUniqueChild(
+            String domainId,
+            String parentId,
+            String segment,
+            Map<String, List<SysOrgUnit>> childrenByParent) {
+        List<SysOrgUnit> matched = childrenByParent.getOrDefault(parentId, List.of()).stream()
+                .filter(u -> segment.equals(u.getName()))
+                .toList();
+        if (matched.size() > 1) {
+            throw new ServiceException("Several organizations named [" + segment
+                    + "] exist under the same parent in domain [" + domainId + "]");
+        }
+        return matched.isEmpty() ? Optional.empty() : Optional.of(matched.getFirst());
+    }
+
+    private record ManagedTree(Set<String> managedOrgIds, Set<String> anchorAndAncestorIds) {}
+
+    private ManagedTree resolveExistingManagedScope(
+            String domainId,
             String rootId,
             Map<String, List<SysOrgUnit>> childrenByParent,
             List<List<String>> rootOrgPaths) {
         Set<String> managed = new LinkedHashSet<>();
+        Set<String> anchors = new LinkedHashSet<>();
+        anchors.add(rootId);
         for (List<String> rootPath : rootOrgPaths) {
             String startId = rootId;
+            List<String> traversed = new ArrayList<>();
+            traversed.add(rootId);
             boolean found = true;
             for (String segment : rootPath) {
-                List<SysOrgUnit> matched = childrenByParent.getOrDefault(startId, List.of()).stream()
-                        .filter(u -> segment.equals(u.getName()))
-                        .toList();
+                Optional<SysOrgUnit> matched = findUniqueChild(domainId, startId, segment, childrenByParent);
                 if (matched.isEmpty()) {
                     found = false;
                     break;
                 }
-                startId = matched.getFirst().getId();
+                startId = matched.get().getId();
+                traversed.add(startId);
             }
             if (!found) {
                 continue;
             }
+            anchors.addAll(traversed);
             Deque<String> queue = new ArrayDeque<>();
             queue.add(startId);
             while (!queue.isEmpty()) {
@@ -689,7 +743,7 @@ public class DirectorySyncEngine {
                 }
             }
         }
-        return managed;
+        return new ManagedTree(managed, anchors);
     }
 
     private List<List<String>> findOrgsWithoutRoleGrants(
@@ -774,6 +828,7 @@ public class DirectorySyncEngine {
             audit.setUserName("identity-plugin:" + pluginId);
             audit.setOperation(AuditLog.OPERATION_UPD);
             audit.setDescription("Directory sync [" + pluginId + "]: orgsCreated=" + report.organizationsCreated()
+                    + ", orgsDeleted=" + report.organizationsDeleted()
                     + ", accountsCreated=" + report.accountsCreated()
                     + ", accountsJoined=" + report.accountsJoined()
                     + ", membershipsChanged=" + report.membershipsChanged()

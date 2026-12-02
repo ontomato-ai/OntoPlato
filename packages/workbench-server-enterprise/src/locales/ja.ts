@@ -1029,7 +1029,7 @@ export const ja = {
   "panels.confirmation.issueUserApiKeyBatchImpact": "対象 {targetCount} 名のうち {issueCount} 名に API キーを発行し、既存キー {overwriteCount} 件を上書きします。",
   "panels.confirmation.deleteRoleImpact": "選択したロールを削除し、権限ポリシーおよびメンバーとの紐付けを解除します。",
   "panels.confirmation.deletePermissionPolicyImpact": "選択した権限ポリシーと、そのメニュー・API・データ権限ルールを削除します。",
-  "panels.confirmation.deleteOrgUnitImpact": "選択した組織ユニットを削除します。{memberCount} 名のメンバーがこのユニットへの所属を失います。",
+  "panels.confirmation.deleteOrgUnitImpact": "選択した組織ユニットと配下の {descendantCount} 件の下位組織を削除し、{memberCount} 名のメンバーの所属（ロック済みを含む）、{positionCount} 件の役職と任命、{grantCount} 件の組織権限付与、{sharedScopeCount} 件の外部共有範囲参照も一括削除します。",
   "panels.confirmation.removeOrgMembershipImpact": "このメンバーを本組織から外し、本組織での役職（{positions}）を解除します。他の組織への所属と役職は保持されます。",
   "panels.confirmation.removeOrgMembershipImpactNoPositions": "このメンバーを本組織から外します（本組織での役職はありません）。他の組織への所属と役職は保持されます。",
   "panels.confirmation.deleteOrgPositionImpact": "選択した役職と、関連する {roleCount} 件のロールおよび {scopeCount} 件の範囲設定を削除します。",

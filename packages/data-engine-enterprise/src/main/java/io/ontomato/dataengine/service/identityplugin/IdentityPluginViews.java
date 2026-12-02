@@ -41,6 +41,7 @@ public final class IdentityPluginViews {
             String domainId,
             String status,
             int organizationsCreated,
+            int organizationsDeleted,
             int accountsCreated,
             int accountsJoined,
             int membershipsChanged,

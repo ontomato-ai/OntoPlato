@@ -423,6 +423,7 @@ export default {
       "finishedAt": "الاكتمال",
       "globalAccountsDeleted": "الحذف العام",
       "organizationsCreated": "المنظمات المنشأة",
+      "organizationsDeleted": "المنظمات المحذوفة",
       "accountsCreated": "الحسابات المنشأة",
       "accountsJoined": "الحسابات المنضمة",
       "membershipsChanged": "العضويات المعدلة",
