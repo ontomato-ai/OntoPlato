@@ -3,13 +3,10 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { appTextEn } from "../../../i18n/app-text-en";
+import { en } from "../../../i18n/locales/en";
 import { validateBody, validateParams, validateQuery } from "../validate";
 import { rateLimiter } from "../rate-limit";
 
-configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
 let server: Server;
 let base: string;
 beforeAll(async () => {

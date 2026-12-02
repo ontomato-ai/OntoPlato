@@ -1,19 +1,19 @@
-# Operations Knowledge
+# 运维知识
 
-This directory stores the product operations model and failure modes that the operations Agent reads on demand. It helps establish product expectations and locate evidence. It does not store the current value of any environment, and it does not replace the current round of evidence or the user's business-correctness baseline.
+这里保存运维 Agent 按需读取的产品运行模型和故障模式。它帮助建立产品预期、找到证据；不保存任何环境的当前值，也不能代替当次取证或用户确认的业务正确性基准。
 
-## Choose a Topic by Goal
+## 按目标选择主题
 
-| Current goal | Minimum read scope |
+| 当前目标 | 最小读取范围 |
 | --- | --- |
-| A page, service, or query is unavailable; configuration, permission, metadata, or startup prerequisites are suspected | `infrastructure-and-runtime-prerequisites/index.md`, then only the matching topic or failure mode |
-| A business data question yields no dataset, unexpected data, or a reply unsupported by the dataset | `standard-query-turn/index.md` |
+| 页面、服务或查询不可用；怀疑配置、权限、元数据或启动前提 | `infrastructure-and-runtime-prerequisites/index.md`，再只读匹配的专题或故障模式 |
+| 业务问数没有产出数据集、数据出乎意料，或回复没有数据集支撑 | `standard-query-turn/index.md` |
 
-It is not required to start from this index or to read a topic in full. When the goal is already known from the diagnosis target or page context, read the corresponding file directly.
+不要求每次从本索引开始，也不要求通读整个主题。已经从诊断目标或页面上下文确定目标时，直接读取对应文件。
 
-## Usage Boundaries
+## 使用边界
 
-- The product model describes stable components, links, invariants, evidence maps, and influence relationships.
-- Failure modes only provide candidate causes and verification entry points. Similar symptoms do not equal a match; conclusions must return to the current tool results, runtime artifacts, logs, or user evidence.
-- Service status, effective configuration, permissions, metadata, and business data are dynamic facts. Read them through the authorized evidence entry points or ask the user to supplement facts the entry points cannot provide.
-- The user's expected answer, statistical definitions, and the meaning of business terms do not belong in this knowledge base; when missing, confirm with the user first.
+- 产品模型说明稳定部件、链路、不变量、证据地图和影响关系。
+- 故障模式只提供候选原因和核对入口。现象相似不等于命中；结论必须回到本次工具结果、运行时产物、日志或用户证据。
+- 服务状态、有效配置、权限、元数据和业务数据都是动态事实。通过授权的证据入口读取；入口取不到时说明证据缺口并请用户补充。
+- 用户期望答案、统计口径和业务术语含义不属于本知识库；缺少时先向用户确认。

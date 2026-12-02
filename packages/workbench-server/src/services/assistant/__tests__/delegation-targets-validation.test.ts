@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   findAgent: vi.fn(),
@@ -27,25 +25,6 @@ vi.mock("../../product-governance/authorization", () => ({
 
 import { checkedDelegationTargets } from "../definitions";
 import { AgentDefinitionFieldError } from "../definition-form-schema";
-
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { messages: en, ...enLocaleMeta },
-    "zh-CN": {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "panels.agentDefinition.retrievalName": "取数员",
-        "panels.agentForm.delegationTargetUseDenied": "您没有{agent}的使用权，无法加入可派活名单",
-        "panels.agentForm.delegationTargetUnavailable": "所选可派活目标不存在或不可用",
-        "panels.agentForm.delegationTargetFallbackName": "该智能体",
-      } as typeof en,
-    },
-  },
-});
 
 describe("checkedDelegationTargets", () => {
   const owner = { userId: "editor-1", domainId: "domain-a" };

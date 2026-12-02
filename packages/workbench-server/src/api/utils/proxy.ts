@@ -7,7 +7,7 @@ import {
   getTokenFromRequest,
   getClientIdFromRequest,
   getApiKeyFromRequest,
-} from "./request";
+} from "../../utils/request";
 
 export async function proxyResponse(upstreamRes: globalThis.Response, res: Response) {
   const contentType = upstreamRes.headers.get("content-type") || "application/json; charset=utf-8";

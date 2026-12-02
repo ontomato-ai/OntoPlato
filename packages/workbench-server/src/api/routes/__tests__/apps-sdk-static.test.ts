@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
+import { overrideContentPaths } from "../../../content/layout";
 import { readCurrentAppSdkComponents } from "../../../services/app-builder/sdk";
 import { mountAppsSdkStatic } from "../apps-sdk";
 import { appBuilderRouter } from "../app-builder";
@@ -40,7 +40,7 @@ let port: number;
 
 beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), "apps-sdk-static-"));
-  installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: root });
+  overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: root });
   const installed = path.join(root, "data", "apps-sdk");
   const buildRoot = path.join(root, "dist/apps-sdk");
   const versionRoot = path.join(buildRoot, VERSION);

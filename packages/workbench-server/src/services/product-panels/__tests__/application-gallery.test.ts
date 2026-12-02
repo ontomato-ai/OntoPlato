@@ -4,7 +4,6 @@ import { panelRecordQuerySchema } from "@ontomato/contracts/panel-projection";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import type { HomeItemRef } from "@ontomato/contracts/platform-home";
 import { APPLICATION, AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
 
 const state = vi.hoisted(() => ({
   favorites: [] as HomeItemRef[],
@@ -67,9 +66,7 @@ vi.mock("../catalog", () => ({
   listCurrentProducts: vi.fn(async () => ({ items: [] })),
 }));
 
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "../server-operations";
 import { applicationGalleryDataReadRegistration } from "../../applications/gallery";
 import { favoriteServerOperations } from "../favorite-panel";
@@ -90,23 +87,10 @@ async function readAvailable(params: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  installContentLayout({
-    runtimeRoot: tmpdir(),
-    prompts: [],
-    skillsRoot: tmpdir(),
-    knowledgeRoot: tmpdir(),
-    runtimeResources: [],
-  });
   ({ availableAgentDefinitions } = await import("../../assistant/definition-directory-reads"));
 });
 
 beforeEach(() => {
-  configureI18n({
-    defaultLocale: "en",
-    languageSwitchEnabled: false,
-    appTextLocale: "en",
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-  });
   state.favorites = [
     { kind: "application", id: "dashboards" },
     { kind: "agent", id: "11111111-1111-4111-8111-111111111111" },

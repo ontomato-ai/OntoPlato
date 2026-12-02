@@ -3,9 +3,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installContentLayout } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   runForOwner: vi.fn(),
@@ -39,13 +37,6 @@ let server: Server;
 let endpoint: string;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: false,
-    packs: { en: { messages: en, ...enLocaleMeta } },
-  });
-  installContentLayout({ runtimeRoot: tmpdir(), skillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
   const { panelOperationsRouter } = await import("../product-panels");
   const app = express();
   app.use(express.json());

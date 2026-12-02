@@ -1,8 +1,7 @@
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import * as serverOperations from "../server-operations";
 import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
@@ -19,6 +18,18 @@ import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-value
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
+vi.mock("../../../i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../i18n")>();
+  const synthetic: Record<string, Record<string, string>> = {
+    en: { "test.perform": "Perform", "test.batch": "Set status", "test.previewMetric": "Preview the metric results" },
+    fr: { "test.previewMetric": "Aperçu des résultats" },
+  };
+  return {
+    ...actual,
+    tForLocale: (locale: string | undefined, key: string, params?: Record<string, unknown>) =>
+      synthetic[actual.resolveLocale(locale)]?.[key] ?? synthetic.en[key] ?? actual.tForLocale(locale, key, params),
+  };
+});
 vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:mocks.query}),qualifiedTable:(name:string)=>name}));
 vi.mock("../../../config/environment",()=>({environment:{agentRuntime:()=>({callbackUrl:"http://workbench.test",queryServiceToken:"fixture-service"})}}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://owner.test"}}}));
@@ -28,7 +39,6 @@ vi.mock("../../assistant/service",()=>({assistantService:{}}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
-vi.mock("../../../identity/installed", () => ({ assertPermission: mocks.assertPermission }));
 vi.mock("../../assistant/definitions", () => ({
   agentDefinitionPermissions: ["analysis-agent"],
   createAgentDefinitionSnapshot: mocks.createDefinition,
@@ -69,13 +79,6 @@ import { productCatalogServerOperations } from "../catalog-operations";
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: { ...en, "test.perform": "Perform", "test.batch": "Set status", "test.previewMetric": "Preview the metric results" } },
-    fr: { ...enLocaleMeta, messages: { "test.previewMetric": "Aperçu des résultats" } },
-  },
-});
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};

@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
-import { installContentLayout } from "../../../content/layout";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({
@@ -23,13 +22,6 @@ vi.mock("../../app-builder/sdk", () => ({
   }),
 }));
 
-installContentLayout({
-  runtimeRoot: process.cwd(),
-  skillsRoot: process.cwd(),
-  prompts: [],
-  knowledgeRoot: process.cwd(),
-  runtimeResources: [],
-});
 
 const { readBuiltinProducts } = await import("../../product-panels/builtin-products");
 const { validateBuiltinApplicationReferences } = await import("../register");

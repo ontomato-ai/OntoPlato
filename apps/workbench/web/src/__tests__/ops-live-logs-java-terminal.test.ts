@@ -12,16 +12,11 @@ import {
 import { readSseData } from "@ontomato/contracts/sse";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { enterpriseProduct } from "../../../src/product";
 import { writeBundledAppSdkFixture } from "../../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
 import { openPanelLiveReadLoopback } from "../../../../../packages/workbench-server/src/__tests__/fixtures/panel-live-read-loopback";
 import { config } from "../../../../../packages/workbench-server/src/config/application";
-import { installContentLayout } from "../../../../../packages/workbench-server/src/content/layout";
-import { configureI18n } from "../../../../../packages/workbench-server/src/i18n";
-import { appTextEn } from "../../../../../packages/workbench-server/src/i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../../../packages/workbench-server/src/i18n/locales/en";
+import { overrideContentPaths } from "../../../../../packages/workbench-server/src/content/layout";
 import { workbenchLogging } from "../../../../../packages/workbench-server/src/logging/logger";
-import { installWorkbenchProduct } from "../../../../../packages/workbench-server/src/product/installed";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { applicationId, expandLogsPanel, logColumns, mountLogsPanel, use } from "./ops-live-logs-fixture";
 import { leaveFrame, READER, warmPanelComponents } from "./panel-frame";
@@ -52,18 +47,16 @@ let runtimeRoot: string;
 const responses: Promise<{ error: unknown } | undefined>[] = [];
 
 beforeAll(async () => {
-  installWorkbenchProduct(enterpriseProduct);
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { ...enLocaleMeta, messages: { ...en, ...appTextEn } } },
-  });
   runtimeRoot = await mkdtemp(join(tmpdir(), "live-log-terminal-"));
-  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot, skillsRoot: runtimeRoot, knowledgeRoot: runtimeRoot });
   await writeBundledAppSdkFixture(runtimeRoot);
   await warmPanelComponents("ServiceLogColumn");
 });
 
-afterAll(() => rm(runtimeRoot, { recursive: true, force: true }));
+afterAll(() => {
+  overrideContentPaths(null);
+  return rm(runtimeRoot, { recursive: true, force: true });
+});
 
 afterEach(async () => {
   testEpoch += 1;

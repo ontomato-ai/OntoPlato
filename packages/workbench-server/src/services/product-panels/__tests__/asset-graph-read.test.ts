@@ -1,9 +1,7 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import type { JavaPanelRead } from "../java-panel-reads";
 let readPanelOwnerData: typeof import("../registered-read-plan").readPanelOwnerData;
@@ -27,10 +25,6 @@ vi.mock("../../../utils/backend-client", async original => ({
 }));
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   ({ readPanelOwnerData } = await import("../registered-read-plan"));
 });
 

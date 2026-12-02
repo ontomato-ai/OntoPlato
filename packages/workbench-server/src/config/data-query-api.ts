@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getLocale, languageSwitchEnabled } from "../i18n";
+import { getLocale } from "../i18n";
 import { environment } from "./environment";
 
 const configSchema = z.object({
@@ -68,8 +68,7 @@ export function buildHeaders(
 
   headers["x-client-id"] = uid;
 
-  headers["Accept-Language"] =
-    locale && languageSwitchEnabled() ? locale : getLocale();
+  headers["Accept-Language"] = locale || getLocale();
   return headers;
 }
 

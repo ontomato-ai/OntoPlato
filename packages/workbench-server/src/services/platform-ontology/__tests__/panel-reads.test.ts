@@ -29,10 +29,7 @@ import {
   USER,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
+import { en } from "../../../i18n/locales/en";
 import { countVisibleAgentDefinitions } from "../../assistant/definitions";
 import { listAgentDefinitionNodes } from "../../assistant/definition-relations";
 import { assistantSkillCatalog, countAssistantSkills } from "../../assistant/skills";
@@ -74,33 +71,6 @@ const assertPermissionMock = vi.fn();
 const owner = { domainId: "domain-1", userId: "user-1" };
 const viewer = { token: "viewer-token-1", locale: "en" };
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-    fr: {
-      ...enLocaleMeta,
-      messages: {
-        "platformOntology.types.application": "Localized application type",
-        "platformOntology.layers.product": "Localized product layer",
-        "panels.platformOntology.dirApplications": "Localized application directory",
-      },
-    },
-    "zh-CN": {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "platformOntology.types.metricView": "指标视图",
-        "platformOntology.types.action": "动作",
-        "platformOntology.types.function": "函数",
-        "platformOntology.relations.metric-view.uses-function": "使用函数",
-        "platformOntology.relations.action.uses-function": "使用函数",
-      },
-    },
-  },
-});
 
 function jsonResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify({ success: status < 400, data }), {
@@ -220,9 +190,6 @@ function stubOwnerHttp(overrides: Partial<Record<string, () => Response>> = {}) 
 beforeEach(() => {
   vi.clearAllMocks();
   assertPermissionMock.mockResolvedValue(undefined);
-  installWorkbenchIdentity({
-    assertPermission: assertPermissionMock,
-  } as unknown as WorkbenchIdentity);
 
   vi.mocked(listPublishedDefinitions).mockResolvedValue([]);
   vi.mocked(assistantSkillCatalog).mockResolvedValue({ skills: [] });
@@ -450,9 +417,9 @@ describe("platform ontology catalogue reads", () => {
     stubOwnerHttp();
     const reads = createPlatformOntologyReadAdapter(owner, { ...viewer, locale: "fr" });
     expect(await reads.record(APPLICATION)).toMatchObject({
-      label: "Localized application type",
-      fields: { layer: "Localized product layer", directoryName: "Localized application directory" },
-      outputs: { directoryName: "Localized application directory" },
+      label: "Application",
+      fields: { layer: "Couche produit", directoryName: "Applications" },
+      outputs: { directoryName: "Applications" },
     });
   });
 

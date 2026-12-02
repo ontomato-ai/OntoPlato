@@ -5,14 +5,9 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef, runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { panelOptionListSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en }, "zh-CN": { ...enLocaleMeta, messages: en } },
-});
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-reads-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-public-"));
@@ -83,7 +78,7 @@ await installPlatformSkill("zh", "ontoplato-data-retrieval", "取数执行", "# 
   selectionScope: "system-only",
 });
 
-installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: publicSkillsRoot });
+overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: publicSkillsRoot });
 const { createSkillReadAdapter } = await import("../panel-reads");
 const { countAssistantSkills } = await import("../../assistant/skills");
 
@@ -360,7 +355,7 @@ it("reads real files for every built-in platform skill and switches directly bet
     label: "页面操作",
     fields: {
       description: "发现应用与页面，读取页面数据并执行页面操作。",
-      source: "Platform",
+      source: "平台",
     },
   });
   const zhFile = panelRecordSchema.parse(await zhAdapter.file("ontoplato-page-operator", { path: "SKILL.md" }));

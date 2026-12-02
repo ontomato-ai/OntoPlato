@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { panelOperationDeclarationSchema } from "@ontomato/contracts/panel-operations";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { objectActionDeclaration } from "../object-actions";
 import { createActionReadAdapter, readObjectActions } from "../panel-reads";
 
@@ -11,10 +10,6 @@ vi.mock("../../assistant/skills", () => ({
   readAssistantSkillView: vi.fn(), loadedSkillVersion: vi.fn(),
 }));
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const owner = { domainId: "domain-a", userId: "reader" };
 const viewer = { token: "reader-token", locale: "en" };

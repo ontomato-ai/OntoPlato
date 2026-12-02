@@ -1,5 +1,5 @@
 import AdmZip from "adm-zip";
-import express from "express";
+import express, { type RequestHandler } from "express";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,11 +7,7 @@ import { expect } from "vitest";
 import { COMPONENT_PACKAGES_PATH, componentPackageResponseSchema } from "@ontomato/contracts/component-packages";
 import { errorHandler } from "../../api/middleware";
 import { createComponentPackagesRouter, mountComponentPackageAssets } from "../../api/routes/component-packages";
-import { installContentLayout } from "../../content/layout";
-import type { WorkbenchIdentity } from "../../identity/types";
-import { configureI18n } from "../../i18n";
-import { appTextEn } from "../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
 import type { CheckComponentPackageUpgrade } from "../../services/component-packages/store";
 import { writeBundledAppSdkFixture } from "./bundled-app-sdk";
 
@@ -52,15 +48,18 @@ export function upload(files: Record<string, string>, mode: "inspect" | "install
   return form;
 }
 
+export interface ComponentPackageIdentity {
+  authenticate: RequestHandler;
+  requireDeploymentMaintenance: RequestHandler;
+}
+
 export async function startComponentPackageServer(
-  identity: Pick<WorkbenchIdentity, "authenticate" | "requireDeploymentMaintenance">,
+  identity: ComponentPackageIdentity,
   checkUpgrade?: CheckComponentPackageUpgrade,
 ) {
   const root = await mkdtemp(join(tmpdir(), "component-packages-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, knowledgeRoot: root });
 
   const app = express();
   mountComponentPackageAssets(app);
@@ -78,13 +77,14 @@ export async function startComponentPackageServer(
     async close() {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
+      overrideContentPaths(null);
       await rm(root, { recursive: true, force: true });
     },
   };
 }
 
 export async function expectComponentPackageMaintenance(
-  identity: Pick<WorkbenchIdentity, "authenticate" | "requireDeploymentMaintenance">,
+  identity: ComponentPackageIdentity,
   allowed: Record<string, string>,
   denied: readonly Record<string, string>[],
 ) {

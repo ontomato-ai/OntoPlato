@@ -5,9 +5,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import AdmZip from "adm-zip";
 import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 
@@ -25,27 +24,10 @@ vi.mock("../../assistant/skill-references", () => ({
   removeAnalysisAgentSkillReferences: mocks.removeAnalysisAgentSkillReferences,
 }));
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { messages: en, ...enLocaleMeta },
-    "zh-CN": {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "panels.skill.readOnlyPublic": "内置技能随产品提供，不能删除",
-        "panels.skill.readOnlyProvider": "由 {provider} 提供，不能在这里删除",
-        "panels.confirmation.deleteSkillImpact": "此操作将删除所选技能，并清理 {count} 个智能体对它的引用。",
-      } as typeof en,
-    },
-  },
-});
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-"));
 const publicSkillsRoot = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-pub-"));
-installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: publicSkillsRoot });
+overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: publicSkillsRoot });
 
 const { skillServerOperations, skillExportOperation } = await import("../panel-operations");
 const deleteOp = skillServerOperations.find((op): op is Extract<typeof op, { targetInput: string }> => op.handlerRef === DELETE_SKILL)!;

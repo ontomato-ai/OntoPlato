@@ -51,18 +51,8 @@ import { fieldPatterns, productCatalogServerOperations } from "../catalog-operat
 import { currentProductUsedBy } from "../catalog";
 import { readCurrentPanelLabel, readCurrentProjection } from "../current";
 import type { PanelOperationHost } from "../server-operations";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-    fr: { ...enLocaleMeta, messages: { "panels.productCatalog.save": "Enregistrer" } },
-  },
-});
 
 const { readRegisteredProjectionOperations } = await import("./registered-operations-fixture");
 

@@ -1,22 +1,22 @@
-# Permissions
+# 权限
 
-- **Scope**: management authorization for diagnosis evidence entry points, and class, relationship, row, and column data permissions in ontology query execution. This file does not store any user, role, position, or domain's current permissions.
-- **Implementation source**: `packages/workbench-server/src/api/routes/ops-diagnosis.ts`, `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java`, `service/OntologyQueryService.java`, and `util/DslPermissionUtil.java`.
+- **适用范围**：诊断证据入口的管理授权，以及本体查询执行中的类、关系、行、列数据权限；不保存任何用户、角色、岗位或域的当前权限。
+- **实现来源**：`packages/workbench-server/src/api/routes/ops-diagnosis.ts`、`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/QueryPermissions.java`、`service/OntologyQueryService.java`、`util/DslPermissionUtil.java`。
 
-## Role and Dependencies
+## 作用与依赖
 
-- Operations evidence endpoints have their own management operations. Access to logs, runtime evidence, metadata, configuration, knowledge, or read-only DSL execution is therefore separate from whether the same identity can read a business class.
-- Ontology metadata is filtered by `UserDataPermission` and by the run's class scope. Classes with no readable attributes, unauthorized fields, and relationships whose endpoints are not both visible do not appear in the visible rule.
-- Query admission checks classes, fields, and relationships before execution. A retrieval caller cannot widen the class scope it was given. Row permissions are injected into object conditions; objects that read a temporary table saved earlier in the same DSL are skipped because row rules belong to registered business classes.
-- Column masking happens after execution from the output source analysis. A denied output column is replaced with `****`; nested vector or bucket values can be partially masked when only some children are unauthorized.
+- 运维证据入口各有自己的管理操作。能否读日志、运行时证据、元数据、配置、运维知识或执行只读 DSL，与同一身份能否读某个业务类是两回事。
+- 本体元数据按 `UserDataPermission` 和运行类范围过滤。没有可读属性的类、未授权字段，以及两端不同时可见的关系，都不出现在可见规则里。
+- 查询受理在执行前检查类、字段和关系。取数调用方不能扩大自己被给予的范围。行权限注入到对象条件里；读取同一 DSL 早前步骤保存的临时表的对象会跳过，因为行规则属于已登记业务类。
+- 列脱敏在执行后按输出来源分析进行。未授权输出列替换成 `****`；向量或分桶嵌套值在只有部分子项未授权时可部分脱敏。
 
-## On-Site Evidence
+## 现场证据
 
-- There is no diagnosis tool that lists a user's effective external authorization. Use the exact page/API status and machine code, the identity that executed the request, the visible metadata, result differences under known identities, and permission facts supplied by an authorized administrator.
-- Execute the same narrow read-only query under the same identity when testing data permission. The caller's current permissions are part of the evidence; a result read by another identity does not prove what this caller can see.
-- Masking and row filtering are quiet data behaviors. Absence of a dedicated log line is not evidence that permission was not applied.
+- 诊断工具不能列出用户在外部权限系统中的有效授权。使用准确的页面/API 状态与机器码、执行请求的身份、可见元数据、已知身份下的结果差异，以及授权管理员提供的权限事实。
+- 测数据权限时，用同一身份执行同一个窄只读查询。调用者当前权限本身就是证据；别的身份读到的结果不能证明这个调用者能看什么。
+- 脱敏和行过滤是安静的数据行为。没有专门日志行，不证明权限没有生效。
 
-## Deviation Propagation and Verification
+## 偏差传播与复核
 
-- Entry authorization failures appear before the business query. Data permission deviations appear as missing visible metadata, forbidden query admission, fewer rows, or masked columns, and then propagate into answers, charts, and reports.
-- Permission changes must be made by an authorized user in the owning permission system. After a change, retest with the same identity and confirm that only the expected scope became visible.
+- 入口授权失败发生在业务查询之前。数据权限偏差表现为可见元数据缺少、查询受理被拒、行变少或列被脱敏，并继续影响答复、图表和报告。
+- 权限修改必须由授权用户在权限归属系统中进行。修改后用同一身份重测，确认只开放了预期范围。

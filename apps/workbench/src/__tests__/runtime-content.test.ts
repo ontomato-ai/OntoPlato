@@ -3,19 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { installContentLayout, installWorkbenchProduct } from "@ontomato/workbench-server";
+import { overrideContentPaths, promptSources, skillsRoot } from "@ontomato/workbench-server/content/layout";
 import { workbenchServerResourceRoot } from "@ontomato/workbench-server/content/resources";
 import { syncRuntimeDefaultResources } from "@ontomato/workbench-server/platform/runtime-defaults";
 import { syncDefaultPrompts } from "@ontomato/workbench-server/core/prompts/loader";
 import { KnowledgeNotFoundError, readKnowledgeMarkdown } from "@ontomato/workbench-server/platform/diagnosis/observe/agent/knowledge-store";
-import { enterpriseResourceRoot } from "@enterprise/workbench-server/resources";
-import { enterpriseContentLayout } from "../content";
-import { enterpriseProduct } from "../product";
 
 let runtimeRoot: string;
 const data = (...segments: string[]) => path.join(runtimeRoot, "data", ...segments);
-const shared = (...segments: string[]) => fs.readFileSync(path.join(workbenchServerResourceRoot, ...segments));
-const own = (...segments: string[]) => fs.readFileSync(path.join(enterpriseResourceRoot, ...segments));
+const bundled = (...segments: string[]) => fs.readFileSync(path.join(workbenchServerResourceRoot, ...segments));
 
 function mockSkillLibraryRead() {
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "runtime-content-service");
@@ -35,10 +31,9 @@ function mockSkillLibraryRead() {
 }
 
 beforeAll(() => {
-  runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "enterprise-runtime-"));
+  runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "workbench-runtime-"));
   vi.stubEnv("ONTOMATO_LOG_DIR", path.join(runtimeRoot, "logs"));
-  installWorkbenchProduct(enterpriseProduct);
-  installContentLayout(enterpriseContentLayout(runtimeRoot));
+  overrideContentPaths({ runtimeRoot });
 });
 
 afterEach(() => {
@@ -46,35 +41,34 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  overrideContentPaths(null);
   vi.unstubAllEnvs();
   fs.rmSync(runtimeRoot, { recursive: true, force: true });
 });
 
-describe("enterprise runtime default resources", () => {
-  it("reads bundled enterprise knowledge and syncs shared runtime defaults", async () => {
+describe("workbench runtime default resources", () => {
+  it("reads bundled knowledge and syncs runtime defaults", async () => {
     fs.mkdirSync(data("knowledge"), { recursive: true });
     fs.writeFileSync(data("knowledge", "现场补充.md"), "# 现场补充\n");
 
     await syncRuntimeDefaultResources();
 
-    expect(fs.readFileSync(data("echart", "echarts.min.js"))).toEqual(shared("data", "echart", "echarts.min.js"));
-    expect(readKnowledgeMarkdown("index.md").content).toBe(own("data", "knowledge", "index.md").toString());
+    expect(fs.readFileSync(data("echart", "echarts.min.js"))).toEqual(bundled("data", "echart", "echarts.min.js"));
+    expect(readKnowledgeMarkdown("index.md").content).toBe(bundled("data", "knowledge", "index.md").toString());
     expect(() => readKnowledgeMarkdown("现场补充.md")).toThrow(KnowledgeNotFoundError);
     expect(fs.existsSync(data("knowledge", "index.md"))).toBe(false);
   });
 
   it("assembles runtime prompts from every declared source", () => {
-    const layout = enterpriseContentLayout(runtimeRoot);
-    for (const { from, to } of layout.prompts) {
+    for (const { from, to } of promptSources()) {
       expect(fs.existsSync(from), `prompt source missing: ${from}`).toBe(true);
       expect(path.isAbsolute(to), `prompt target must stay under data/prompts: ${to}`).toBe(false);
       expect(to.split(path.sep)).not.toContain("..");
     }
     syncDefaultPrompts();
     const rendered = (...key: string[]) => fs.readFileSync(data("prompts", ...key));
-    // The shared sources stay byte-identical to the public package, private ones to the enterprise package.
-    expect(rendered("assistant", "regular", "system.md")).toEqual(shared("prompts", "assistant", "regular", "system.md"));
-    expect(rendered("diagnosis-agent", "main", "system.md")).toEqual(own("prompts", "diagnosis-agent", "main", "system.md"));
+    expect(rendered("assistant", "regular", "system.md")).toEqual(bundled("prompts", "assistant", "regular", "system.md"));
+    expect(rendered("diagnosis-agent", "main", "system.md")).toEqual(bundled("prompts", "diagnosis-agent", "main", "system.md"));
   });
 
   // The loader reads keys, not files: a public prompt key added without a shared entry fails only
@@ -142,7 +136,6 @@ describe("enterprise runtime default resources", () => {
 
   it("publishes the locale skill package verbatim without runtime-side overlays", async () => {
     const { publishSkill } = await import("@ontomato/workbench-server/services/agent-runtime/skills");
-    const layout = enterpriseContentLayout(runtimeRoot);
     const skill = { namespace: { kind: "provider" as const, provider: "platform" }, name: "ontoplato-chart" };
     let published: { files: { path: string; content: string }[] } | undefined;
     vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "synthetic-host");
@@ -151,7 +144,7 @@ describe("enterprise runtime default resources", () => {
       return Response.json({ skill, digest: "a".repeat(64), description: "Chart rendering" }, { status: 201 });
     }));
     try {
-      await publishSkill(path.join(layout.skillsRoot!, "zh/ontoplato-chart"), skill);
+      await publishSkill(path.join(skillsRoot(), "zh/ontoplato-chart"), skill);
       const paths = published?.files.map((file) => file.path) ?? [];
       expect(paths).toContain("SKILL.md");
       expect(paths).toContain("scripts/index.mjs");

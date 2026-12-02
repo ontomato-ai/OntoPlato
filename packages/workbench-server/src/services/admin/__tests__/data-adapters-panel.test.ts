@@ -19,7 +19,6 @@ import {
   TEST_DATA_ADAPTER_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
-import { configureI18n } from "../../../i18n";
 import { en } from "../../../i18n/locales/en";
 import {
   dataAdaptersServerOperations,
@@ -121,14 +120,6 @@ const domainTarget: PanelOperationTarget = {
 };
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: false,
-    packs: {
-      en: { messages: en, languageName: "English", outputInstruction: "", conclusionPrefix: "" },
-    },
-  });
 });
 
 beforeEach(() => {

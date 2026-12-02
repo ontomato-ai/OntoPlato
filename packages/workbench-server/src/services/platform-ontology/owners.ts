@@ -54,14 +54,6 @@ function ownerCountField<K extends string>(result: OwnerReadResult<Record<K, num
   return result.ok ? { ok: true, data: result.data[field] } : result;
 }
 
-/** Align OSS's stored Java subject with the Workbench user when the member directory is empty. */
-export async function normalizeOntologySubjectId(
-  rawId: string, viewerId: string, directoryIsEmpty: () => boolean | Promise<boolean>,
-): Promise<string> {
-  if (viewerId !== "system" || rawId !== "admin") return rawId;
-  return await directoryIsEmpty() ? "system" : rawId;
-}
-
 export type OwnerFailureStatus = "refused" | "failed";
 
 export type OwnerReadResult<T> =
@@ -1287,17 +1279,6 @@ export class PlatformOntologyOwnerReaders {
         uses.set(app.id, [...new Set(panelIds)]);
       }));
       return uses;
-    });
-  }
-
-  /**
-   * Aligns OSS provenance user IDs (`admin` in Java AnonymousIdentityService -> `system` via hostOwner)
-   * while leaving Enterprise subject IDs untouched.
-   */
-  async normalizeSubjectId(rawId: string, knownDirectory?: readonly RawMemberIdentity[]): Promise<string> {
-    return normalizeOntologySubjectId(rawId, this.owner.userId, async () => {
-      const directory = knownDirectory ?? await this.subjects().then(result => result.ok ? result.data : undefined);
-      return directory?.length === 0;
     });
   }
 }

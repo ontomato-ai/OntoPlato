@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW, WORKFLOW } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { panelServerOperation, type PanelOperationHost, type PanelWriteServerOperation } from "../../product-panels/server-operations";
 import type { JavaPanelReadResult } from "../../product-panels/java-panel-reads";
 import type { RegisteredDataReadItem } from "../../product-panels/registered-data-read";
@@ -11,10 +10,6 @@ vi.mock("../../assistant/skills", () => ({
   readAssistantSkillView: vi.fn(), loadedSkillVersion: vi.fn(),
 }));
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 function fakeHost(ownerAnswer: (path: string) => unknown) {
   const actor = { owner: { domainId: "d", userId: "reader" }, credentials: { token: "token", locale: "en" } };

@@ -5,10 +5,6 @@ import {
   platformRelationGroups,
   platformRelationKinds,
 } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
 import { createPlatformOntologyCatalogueReads } from "../catalogue-reads";
 
 vi.mock("../../../config/application", () => ({
@@ -26,16 +22,9 @@ const assertPermissionMock = vi.fn();
 const owner = { domainId: "domain-1", userId: "user-1" };
 const viewer = { token: "viewer-token-1", locale: "en" };
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  installWorkbenchIdentity({ assertPermission: assertPermissionMock } as unknown as WorkbenchIdentity);
 });
 
 afterEach(() => {

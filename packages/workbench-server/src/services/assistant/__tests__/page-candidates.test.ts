@@ -2,9 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import type { AgentRow } from "../store";
@@ -22,13 +21,12 @@ vi.mock("../authorization", () => ({ allowedAgents: mocks.allowedAgents }));
 vi.mock("../../product-panels/application-use", () => ({ requirePanelEntry: mocks.requirePanelEntry }));
 vi.mock("../../product-panels/java-panel-reads", () => ({ locateViaJava: mocks.locateViaJava }));
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { messages: en, ...enLocaleMeta } } });
 const skillsFixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "page-candidates-public-"));
 const operatorDir = path.join(skillsFixtureRoot, "ontoplato-page-operator");
 fs.mkdirSync(operatorDir, { recursive: true });
 fs.writeFileSync(path.join(operatorDir, "SKILL.md"), "---\nname: ontoplato-page-operator\ndescription: Page operator\n---\n# Page Operator\n");
 fs.writeFileSync(path.join(operatorDir, "ontoplato.json"), JSON.stringify({ callbacks: ["page-control"] }));
-installContentLayout({ runtimeRoot: fs.mkdtempSync(path.join(os.tmpdir(), "page-candidates-runtime-")), prompts: [], skillsRoot: skillsFixtureRoot, knowledgeRoot: process.cwd(), runtimeResources: [] });
+overrideContentPaths({ runtimeRoot: fs.mkdtempSync(path.join(os.tmpdir(), "page-candidates-runtime-")), prompts: [], skillsRoot: skillsFixtureRoot, knowledgeRoot: process.cwd(), runtimeResources: [] });
 const { listAssistantAgents } = await import("../agents");
 
 const owner = { domainId: "domain", userId: "user" };

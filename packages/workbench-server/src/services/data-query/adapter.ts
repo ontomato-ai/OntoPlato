@@ -5,7 +5,12 @@ import { resolveLocale } from "../../i18n/index";
 import { tForLocale, tApp } from "../../i18n";
 import type { QueryAnswerPayload } from "./protocol";
 import { buildModelDataView } from "../../utils/model-data-view";
-import { workbenchProduct } from "../../product/installed";
+
+const GROUP_COLUMN_HEADER = "分组";
+const PRIMARY_DIMENSION_HEADERS = {
+  exact: ["区县名称", "区县", "名称"],
+  contains: ["地区", "区域", "区县", "城市", "市", "省"],
+} as const;
 
 export type FieldDisplayPlanItem = {
   displayName: string;
@@ -228,7 +233,7 @@ function fallbackDisplayPlan(headers: string[], locale?: string): FieldDisplayPl
       header,
       {
         displayName:
-          header === workbenchProduct().groupColumnHeader
+          header === GROUP_COLUMN_HEADER
             ? tForLocale(locale, "query.display.groupColumn")
             : header,
         kind: "none" as const,
@@ -633,12 +638,11 @@ function normalizeData(data: unknown): Record<string, unknown>[] {
 function isPrimaryDimHeader(h: string): boolean {
   const s = String(h);
   const k = s.toLowerCase();
-  const headers = workbenchProduct().primaryDimensionHeaders;
   return (
-    headers.exact.includes(s) ||
+    (PRIMARY_DIMENSION_HEADERS.exact as readonly string[]).includes(s) ||
     k === "name" ||
     k.endsWith("_name") ||
-    headers.contains.some((word) => s.includes(word))
+    PRIMARY_DIMENSION_HEADERS.contains.some((word) => s.includes(word))
   );
 }
 

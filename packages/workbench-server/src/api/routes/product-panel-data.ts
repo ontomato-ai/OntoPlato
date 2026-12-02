@@ -12,7 +12,7 @@ import { continuousErrorResponse } from "../../services/product-panels/registere
 import { admitPreparedDataReads, continuousRegistrationFor, prepareRegisteredDataReads, runPreparedDataReads, type RegisteredDataRead } from "../../services/product-panels/registered-read-plan";
 import { openSseResponse } from "../../utils/sse";
 import { context, wrap } from "../utils/agent-host";
-import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../utils/request";
+import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
 
 function isRegisteredRead(read: ProductPanelReadRequest): read is RegisteredDataRead {
   return read.source.kind === "registered" || read.source.kind === "frame";

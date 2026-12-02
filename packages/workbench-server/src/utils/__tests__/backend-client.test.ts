@@ -1,8 +1,6 @@
 import { withServiceLogContext } from "@ontomato/service-logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { configureI18n } from "../../i18n";
-import { appTextEn } from "../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { en } from "../../i18n/locales/en";
 import {
   AuthFailedError,
   BackendResponseError,
@@ -13,7 +11,6 @@ import {
 } from "../../utils/backend-client";
 import { extractJson, truncateText } from "../../utils/prompt-context";
 import { HttpError } from "../errors";
-configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
 
 const loggerMocks = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }));
 vi.mock("../../logging/logger", () => ({ createLogger: () => loggerMocks }));

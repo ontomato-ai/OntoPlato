@@ -40,10 +40,10 @@ import { mountProductCatalog } from "./product-catalog";
 import { mountPanelPersonalState } from "./panel-personal-state";
 import { context, wrap } from "../utils/agent-host";
 import { parseRegistration } from "../utils/registration";
-import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../utils/request";
+import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
 import { buildAttachmentContentDisposition } from "../utils/http";
 import { platformService } from "../middleware/platform-service";
-import { workbenchIdentity } from "../../identity/installed";
+import { authenticate } from "../../identity";
 import {
   readCurrentPanelRecord, readCurrentProjectionRecord, saveCurrentPanel, saveCurrentProjection,
   validateApplicationPanelReferences,
@@ -250,7 +250,7 @@ productProjectionsRouter.put("/:id", wrap(async (req, res) => {
 export const productPanelsInternalRouter = Router();
 productPanelsInternalRouter.use(platformService);
 productPanelsInternalRouter.post("/validate-references",
-  (req, res, next) => req.body?.kind === "icon" ? next() : workbenchIdentity().authenticate(req, res, next),
+  (req, res, next) => req.body?.kind === "icon" ? next() : authenticate(req, res, next),
   wrap(async (req, res) => {
     if (req.body?.kind === "icon") {
       parseRegistration(applicationIconValidationRequestSchema, req.body, "Application icon");

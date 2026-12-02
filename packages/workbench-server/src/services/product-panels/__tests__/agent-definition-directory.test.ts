@@ -4,9 +4,7 @@ import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { ObjectDecisionRequest, ObjectVisibilityRange } from "../../product-governance/authorization";
 import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
@@ -36,7 +34,6 @@ vi.mock("../../platform-home/service", async original => ({
   readFavorites: mocks.favorites,
 }));
 
-installContentLayout({ runtimeRoot: tmpdir(), prompts: [], skillsRoot: tmpdir(), knowledgeRoot: tmpdir(), runtimeResources: [] });
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
 const { registeredDataReads } = await import("../registered-data-reads");
 const { agentDefinitionOperations } = await import("../agent-definition-operations");
@@ -91,10 +88,6 @@ function rpcBodies(path: string): unknown[] {
   return rpcCalls(path).map(([, init]) => JSON.parse(String(init?.body)));
 }
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 beforeEach(() => {
   vi.resetAllMocks();

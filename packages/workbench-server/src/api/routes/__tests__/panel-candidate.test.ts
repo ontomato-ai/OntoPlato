@@ -9,12 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { candidatePanelSourceSchema } from "@ontomato/contracts/panel-host";
 import { WorkspaceGit } from "../../../../../agent-runtime/src/workspace-git";
 import { errorHandler } from "../../middleware";
-import { installContentLayout } from "../../../content/layout";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
 import { config } from "../../../config/application";
 
 const { productQuery } = vi.hoisted(() => ({ productQuery: vi.fn() }));
@@ -42,10 +37,8 @@ let base: string;
 let commit: string;
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
   root = await mkdtemp(join(tmpdir(), "panel-candidate-"));
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
-  installWorkbenchIdentity({ requireDomainId: () => scope.domainId } as unknown as WorkbenchIdentity);
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, knowledgeRoot: root });
   const git = new WorkspaceGit(join(root, "author-workspace"));
   await git.initialize();
   const { html, module } = vuePanelContent("form");

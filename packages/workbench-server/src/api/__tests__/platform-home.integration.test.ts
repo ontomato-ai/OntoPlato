@@ -10,9 +10,7 @@ import { homePanelResponseSchema } from "@ontomato/contracts/platform-home";
 import { productPanelInputSchema } from "@ontomato/contracts/product-panels";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { config } from "../../config/application";
-import { configureI18n } from "../../i18n";
-import { appTextEn } from "../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { en } from "../../i18n/locales/en";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePlatformHomeSchema } from "../../infrastructure/postgres-migrations/20261111-platform-home/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -38,10 +36,6 @@ let base: string;
 let canUsePanel = true;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en",
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-  });
   state.schema = `platform_home_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);

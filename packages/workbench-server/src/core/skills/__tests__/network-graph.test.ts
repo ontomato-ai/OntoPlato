@@ -3,17 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en }, "zh-CN": { ...enLocaleMeta, messages: en } },
-});
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "platform-skills-registry-"));
 const skillsDir = path.join(root, "skills");
@@ -36,7 +29,7 @@ for (const [lang, heading] of [["en", "Chart Builder"], ["zh", "图表生成"]] 
   );
 }
 
-installContentLayout({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: skillsDir });
+overrideContentPaths({ runtimeRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [], skillsRoot: skillsDir });
 const { DomainSkillRegistryManager } = await import("../registry/manager");
 const manager = new DomainSkillRegistryManager();
 

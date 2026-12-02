@@ -1,8 +1,7 @@
 import type { ParsedLogRecord } from "@ontomato/contracts/observe";
 import type { LiveLogFilter } from "./types";
 import { workbenchLogging } from "../../../logging/logger";
-import { observedRecord } from "./service-logs";
-import { workbenchProduct } from "../../../product/installed";
+import { observedRecord, WORKBENCH_LOG_SOURCE } from "./service-logs";
 const closers = new Set<() => void>();
 const sequenceStart = Date.now() * 2048;
 let sequence = sequenceStart;
@@ -67,7 +66,7 @@ export function subscribeLiveLogs(
     // Readers format every line by its source and draw no separate gap marker, so the warning row
     // carries this read's own source; every formal read names exactly one resolved source.
     if (externalPosition || overflow || interrupted) send(-1, {
-      source: filter.source?.length ? filter.source[0] : workbenchProduct().logSource,
+      source: filter.source?.length ? filter.source[0] : WORKBENCH_LOG_SOURCE,
       level: "warn", message: "live log history is incomplete; some lines may be missing",
     });
     for (const entry of recent) if ((externalPosition || entry.seq > resumePosition) && matches(entry.record, filter)) {

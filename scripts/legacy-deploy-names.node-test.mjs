@@ -97,11 +97,6 @@ function isAllowedLegacyLine(file, lineText) {
     return true;
   }
 
-  // 7. Retained union type member in workbench product types for historical compatibility.
-  if (file === "packages/workbench-server/src/product/types.ts" && lineText.includes('logDirEnvName: "DATA_AGENT_LOG_DIR" | "ONTOMATO_LOG_DIR"')) {
-    return true;
-  }
-
   return false;
 }
 
@@ -183,7 +178,7 @@ test("operational deployment files, runtime defaults, and docs do not hardcode l
     "apps/praxis/docs/ontomato-integration.md",
     "apps/workbench/build.mjs",
     "apps/workbench/build.node-test.mjs",
-    "apps/workbench/src/runtime-defaults.ts",
+    "packages/workbench-server/src/config/environment.ts",
     "apps/data-engine/build.mjs",
     "apps/data-engine/build.node-test.mjs",
     "packages/data-engine-core/conf-defaults/application.yml",
