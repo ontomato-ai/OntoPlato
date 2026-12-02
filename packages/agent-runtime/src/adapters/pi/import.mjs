@@ -73,16 +73,21 @@ function prepareSession(init) {
       throw new Error("PI native session does not match the requested engine reference");
     }
     const session = SessionManager.open(file);
-    const definition = session.getEntries().find(
-      entry => entry.type === "custom" && entry.customType === "ontomato.session",
+    const entry = session.getEntries().find(
+      item => item.type === "custom" && item.customType === "ontomato.session",
     );
-    if (!definition) throw new Error("PI session is missing its tool declarations");
-    return { file, definition: definition.data };
+    if (!entry || typeof entry.data?.system !== "string") {
+      throw new Error("PI session is missing its system prompt");
+    }
+    return {
+      file,
+      definition: { tools: init.tools, engineTools: init.engineTools, system: entry.data.system },
+    };
   }
 
   const session = SessionManager.inMemory(init.directories.workspace);
   const definition = { tools: init.tools, engineTools: init.engineTools, system: init.prompt.system };
-  session.appendCustomEntry("ontomato.session", definition);
+  session.appendCustomEntry("ontomato.session", { system: init.prompt.system });
   for (const message of init.previousContext ?? []) session.appendMessage(message);
   // New PI sessions write nothing until the first user or assistant message.
   // Persist the SDK's native entries here so even an unused session can be reopened.

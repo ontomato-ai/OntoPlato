@@ -167,7 +167,7 @@ export const agentHostSendRequestSchema = z
     message: z.string().refine((v) => v.trim().length > 0),
     replyTo: runtimeIdSchema.optional(),
     selectedOption: z.number().int().nonnegative().optional(),
-    /** Only a new human run can use the binding; steering does not change the running view. */
+    /** Refreshes the conversation's bound live page view; steering updates the binding for subsequent runs without swapping an in-flight run's callback. */
     presentationBinding: presentationBindingSchema.optional(),
     pageSkillContext: pageSkillContextSchema.optional(),
     /** Structured variables supplied by an external workflow or integration. */

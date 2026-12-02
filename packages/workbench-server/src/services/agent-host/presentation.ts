@@ -61,7 +61,6 @@ const runSnapshotKey = runViewKey;
 export interface LivePresentationRunEligibility {
   readonly host: AgentPresentationHost;
   readonly owner: AgentHostOwner;
-  readonly runId: string;
   readonly sessionId: string;
   readonly channel: Pick<
     AgentRunContext,
@@ -71,14 +70,14 @@ export interface LivePresentationRunEligibility {
 
 /**
  * Shared run-level eligibility rule for live page presentation and browser-side agent confirmation:
- * direct user root run on the matching host, and same initiator/recipient actor and domain.
+ * direct user conversation on the matching host, and same initiator/recipient actor and domain.
  */
 export function isLivePresentationEligibleRun(input: LivePresentationRunEligibility): boolean {
-  const { host, owner, runId, sessionId, channel } = input;
+  const { host, owner, sessionId, channel } = input;
   if (channel.requestedBy) return false;
   if (!isDirectUserRun(channel, sessionId)) return false;
-  if (channel.root.runId !== runId || channel.root.session.sessionId !== sessionId) return false;
-  if (channel.root.session.providerId !== host || channel.agent.providerId !== host) return false;
+  if (channel.root.session.providerId !== host || channel.root.session.sessionId !== sessionId) return false;
+  if (channel.agent.providerId !== host) return false;
   if (!channel.userRecipient) return false;
   if (channel.userRecipient.actor.id !== channel.actor.id) return false;
   if (channel.userRecipient.actor.domainId !== owner.domainId || channel.actor.domainId !== owner.domainId) {
@@ -352,8 +351,8 @@ export function presentationCallback(
   credentials: AssistantCredentials, expiresAt: number,
 ): RuntimePresentationCallback | undefined {
   const binding = body.presentationBinding;
-  if (!binding || body.mode !== "run" || body.input.role !== "user" ||
-      !isLivePresentationEligibleRun({ host, owner, runId: body.runId, sessionId: body.sessionId, channel: body }) ||
+  if (!binding || body.mode !== "run" ||
+      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body }) ||
       !views.has(viewKey(host, owner, binding.viewId))) return;
   const { viewId, initialPage } = binding;
   runViews.set(runViewKey(host, owner, body.runId), { viewId, expiresAt });
