@@ -85,7 +85,7 @@ public class DomainConfigImportService {
     enum Table {
         JSON_RULE("id content"),
         FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
-                + "logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
+                + "explanation_error logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
         ACTION("id name description origin function_id status class_names submission_criteria target domain_id "
                 + "created_by reviewed_by approval_mode coauthor_ids brief brief_vector",
                 "", "create_timestamp modify_timestamp", "adopted", ""),
@@ -946,6 +946,7 @@ public class DomainConfigImportService {
                 function.setBusinessMeaning(meaning);
                 function.setCodeHash(row.text("code_hash"));
                 function.setExplanationVersion(row.intValue("explanation_version"));
+                function.setExplanationError(row.text("explanation_error"));
                 return functions.insertDomainConfig(function, lang);
             } catch (IllegalArgumentException refusal) {
                 if (!Function.OPERATION_PRODUCT.equals(row.text("operation"))) throw refusal;
