@@ -1,7 +1,8 @@
+import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig, type DomainConfig } from "../src/config.js";
 import { OntomatoProvider } from "../src/provider.js";
-import type { RuleActorContext } from "../src/types.js";
+import type { RuleActorContext, WorkflowStepExecution } from "../src/types.js";
 
 const context: RuleActorContext = {
   runId: "run-1",
@@ -205,6 +206,52 @@ describe("caller identity", () => {
       }),
     );
     fetch.mockRestore();
+  });
+});
+
+describe("Case execution assertion", () => {
+  it("signs the Case assertion with the runtime domain, not the legacy single-domain config", () => {
+    const config = loadConfig({
+      DATABASE_URL: "postgresql://unused",
+      ONTOMATO_DOMAIN_ID: "legacy-domain",
+      ONTOMATO_CASE_SIGNING_KEY: "shared-case-key",
+    });
+    const domain: DomainConfig = {
+      domainId: "runtime-domain",
+      loginCode: "service",
+      password: "service-password",
+      executorFallback: "deny",
+      singleSubject: null,
+      readerRole: null,
+      readerPassword: null,
+    };
+    const ontology = new OntomatoProvider(config, domain);
+    const execution: WorkflowStepExecution = {
+      runId: "run-1",
+      workflowId: "workflow:wf-1",
+      version: 1,
+      stepNo: 1,
+      actor: "xingongV2",
+      targets: [],
+    };
+    const parameters = JSON.stringify({ value: "praxis-case-signing-ok" });
+    const headers = (
+      ontology as unknown as {
+        caseHeaders(
+          actionId: string,
+          parameters: string,
+          execution: WorkflowStepExecution,
+          target: null,
+        ): Record<string, string>;
+      }
+    ).caseHeaders("action-1", parameters, execution, null);
+
+    const signed = (domainId: string) => crypto.createHmac("sha256", "shared-case-key")
+      .update([headers["X-Ontomato-Case-Run"], domainId, "xingongV2", "action-1", parameters].join("\n"))
+      .digest("base64url");
+
+    expect(headers["X-Ontomato-Case-Signature"]).toBe(signed("runtime-domain"));
+    expect(headers["X-Ontomato-Case-Signature"]).not.toBe(signed("legacy-domain"));
   });
 });
 

@@ -698,7 +698,7 @@ export class OntomatoProvider {
       target?.targetId ?? null,
     ])).toString("base64url");
     const proof = [execution.runId, execution.workflowId, execution.version, execution.stepNo, Date.now() + 60_000, targetBinding].join(":");
-    const payload = [proof, this.config.ONTOMATO_DOMAIN_ID, execution.actor, actionId, parameters].join("\n");
+    const payload = [proof, this.domain.domainId, execution.actor, actionId, parameters].join("\n");
     const signature = crypto.createHmac("sha256", key).update(payload).digest("base64url");
     return {
       "X-Ontomato-Case-Run": proof,
