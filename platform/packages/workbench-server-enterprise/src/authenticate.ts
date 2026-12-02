@@ -1,6 +1,6 @@
 import type { RequestIdentity } from "@ontomato/contracts/identity";
 import { Request, Response, NextFunction } from "express";
-import { resolveLocale } from "@ontomato/workbench-server/i18n/index";
+import { resolveLocale, tForLocale } from "@ontomato/workbench-server/i18n/index";
 import { runWithLogContext } from "@ontomato/workbench-server/logging/log-context";
 import { createLogger } from "@ontomato/workbench-server/logging/logger";
 import { getApiKeyFromRequest, getTokenFromRequest } from "@ontomato/workbench-server/api/utils/request";
@@ -21,13 +21,14 @@ export type AuthenticationResult =
   | { ok: true; identity: RequestIdentity; token: string; apiKey: string }
   | AuthenticationFailure;
 
-function resolveLocaleFromRequest(req: Request): string {
+export function resolveLocaleFromRequest(req: Request): string {
   const acceptLang = String(req.header("accept-language") || "");
   const primary = acceptLang.split(",")[0]?.split(";")[0]?.trim();
   return resolveLocale(primary || String(req.query.locale || "").trim());
 }
 
 export async function verifyRequestIdentity(req: Request): Promise<AuthenticationResult> {
+  const locale = resolveLocaleFromRequest(req);
   const token = getTokenFromRequest(req);
   const apiKey = getApiKeyFromRequest(req);
   if (!token && !apiKey) {
@@ -35,7 +36,7 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
       ok: false,
       status: 401,
       code: "AUTH_REQUIRED",
-      error: "未授权访问，缺少有效令牌",
+      error: tForLocale(locale, "auth.error.required"),
     };
   }
 
@@ -44,9 +45,9 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
     user = await verifyCredentialIdentity(token || apiKey, token ? "token" : "apiKey");
   } catch (error) {
     if (error instanceof AuthFailedError) {
-      return { ok: false, status: 401, code: "AUTH_INVALID", error: "登录凭据无效或已过期" };
+      return { ok: false, status: 401, code: "AUTH_INVALID", error: tForLocale(locale, "auth.error.invalid") };
     }
-    logger.error("DataRAG 身份验证不可达", {
+    logger.error("DataRAG identity verification unreachable", {
       path: req.path,
       cause: error instanceof Error ? error.message : String(error),
     });
@@ -54,7 +55,7 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
       ok: false,
       status: 502,
       code: "AUTH_UPSTREAM_UNAVAILABLE",
-      error: "身份验证服务暂不可用",
+      error: tForLocale(locale, "auth.error.upstreamUnavailable"),
     };
   }
 

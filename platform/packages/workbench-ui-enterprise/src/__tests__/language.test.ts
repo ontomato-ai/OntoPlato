@@ -1,48 +1,89 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "element-plus/es/locale/lang/en";
 import fr from "element-plus/es/locale/lang/fr";
-import zhCn from "element-plus/es/locale/lang/zh-cn";
-import { enterpriseLanguage, mergeMessages } from "../language";
+import { enterpriseLanguage, matchBrowserLocale, mergeMessages } from "../language";
 
-describe("企业语言档", () => {
-  beforeEach(() => localStorage.clear());
+function stubBrowserLanguages(languages: readonly string[], language = languages[0] ?? "") {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
+  vi.spyOn(navigator, "language", "get").mockReturnValue(language);
+}
+
+describe("platform UI language profile", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    stubBrowserLanguages([]);
+  });
   afterEach(() => {
     delete window.__APP_CONFIG__;
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
-  it("默认语言：运行配置 → VITE_APP_DEFAULT_LOCALE → zh-CN，不受支持时 zh-CN", () => {
+  it("resolves defaultLocale: runtime DEFAULT_LOCALE -> VITE_APP_DEFAULT_LOCALE -> en", () => {
     vi.stubEnv("VITE_APP_DEFAULT_LOCALE", "ja");
-    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "en" };
-    expect(enterpriseLanguage().defaultLocale).toBe("en");
-    // 原 config/app：先取 runtime || VITE 的第一个非空字符串再 trim；只有空白的运行配置被选中后为空，回到 zh-CN。
-    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "  " };
+    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "zh-CN" };
     expect(enterpriseLanguage().defaultLocale).toBe("zh-CN");
+    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "  " };
+    expect(enterpriseLanguage().defaultLocale).toBe("en");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "" };
     expect(enterpriseLanguage().defaultLocale).toBe("ja");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "xx" };
-    expect(enterpriseLanguage().defaultLocale).toBe("zh-CN");
+    expect(enterpriseLanguage().defaultLocale).toBe("en");
     vi.stubEnv("VITE_APP_DEFAULT_LOCALE", "");
     delete window.__APP_CONFIG__;
-    expect(enterpriseLanguage().defaultLocale).toBe("zh-CN");
+    expect(enterpriseLanguage().defaultLocale).toBe("en");
   });
 
-  it("启动语言取已保存且受支持的 app-locale，否则默认语言；选择写回 app-locale", () => {
+  it("matches browser language tags: exact -> zh variant -> primary subtag", () => {
+    expect(matchBrowserLocale("zh-CN")).toBe("zh-CN");
+    expect(matchBrowserLocale("zh-TW")).toBe("zh-TW");
+    expect(matchBrowserLocale("zh-HK")).toBe("zh-TW");
+    expect(matchBrowserLocale("zh-Hant")).toBe("zh-TW");
+    expect(matchBrowserLocale("zh-Hant-MO")).toBe("zh-TW");
+    expect(matchBrowserLocale("zh-SG")).toBe("zh-CN");
+    expect(matchBrowserLocale("zh-Hans-CN")).toBe("zh-CN");
+    expect(matchBrowserLocale("zh")).toBe("zh-CN");
+    expect(matchBrowserLocale("en-US")).toBe("en");
+    expect(matchBrowserLocale("en-GB")).toBe("en");
+    expect(matchBrowserLocale("ja-JP")).toBe("ja");
+    expect(matchBrowserLocale("fr-CA")).toBe("fr");
+    expect(matchBrowserLocale("ko-KR")).toBeUndefined();
+    expect(matchBrowserLocale("")).toBeUndefined();
+  });
+
+  it("resolves initialLocale in order: saved -> supported browser -> deployment default", () => {
+    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "de" };
+    stubBrowserLanguages(["ko-KR", "ru-RU"]);
+    expect(enterpriseLanguage().initialLocale).toBe("de");
+
+    delete window.__APP_CONFIG__;
+    expect(enterpriseLanguage().initialLocale).toBe("en");
+
+    stubBrowserLanguages(["ko-KR", "zh-CN"]);
+    expect(enterpriseLanguage().initialLocale).toBe("zh-CN");
+
+    stubBrowserLanguages(["en-US"]);
+    expect(enterpriseLanguage().initialLocale).toBe("en");
+
     localStorage.setItem("app-locale", "fr");
     expect(enterpriseLanguage().initialLocale).toBe("fr");
+
     localStorage.setItem("app-locale", "xx");
-    expect(enterpriseLanguage().initialLocale).toBe("zh-CN");
+    stubBrowserLanguages(["ko-KR"]);
+    expect(enterpriseLanguage().initialLocale).toBe("en");
+
     enterpriseLanguage().save?.("de");
     expect(localStorage.getItem("app-locale")).toBe("de");
   });
 
-  it("组件语言按原映射，未知值仍用 zh-cn，与默认语言无关", () => {
-    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "en" };
+  it("falls back to English Element Plus locale for unknown values", () => {
+    window.__APP_CONFIG__ = { DEFAULT_LOCALE: "zh-CN" };
     const language = enterpriseLanguage();
     expect(language.elementLocale("fr")).toBe(fr);
-    expect(language.elementLocale("xx")).toBe(zhCn);
+    expect(language.elementLocale("xx")).toBe(en);
   });
 
-  it("语言切换默认显示，运行配置可显式关闭", () => {
+  it("enables language switcher by default unless runtime config disables it", () => {
     expect(enterpriseLanguage().switchEnabled).toBe(true);
     window.__APP_CONFIG__ = { LANGUAGE_SWITCH_ENABLED: false };
     expect(enterpriseLanguage().switchEnabled).toBe(false);
