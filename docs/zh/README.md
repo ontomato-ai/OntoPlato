@@ -22,6 +22,9 @@
 | 在同实例不同域之间发布配置包，或从备份恢复 | [域配置](deployment/operations.md#publish-and-restore-domain-configuration) |
 | 拉取新镜像更新现有部署，或配置可选自动更新 | [更新部署](deployment/operations.md#update-deployment) |
 | 了解单仓源码结构、本地构建或查找公开镜像 | [构建与发布](deployment/build-and-release.md) |
+| 启动本地开发栈（Node、Vite、Java 数据引擎与一键全栈开发） | [本地开发与构建](deployment/development.md) |
+| 为单个本体对象配置和发布可配置对象视图 | [可配置对象视图](capabilities/object-views.md) |
+| 将存量定时任务升级为统一任务触发 | [定时任务升级](deployment/platform-schedules-upgrade.md) |
 
 ## 常用产品术语
 

@@ -50,6 +50,8 @@ docker compose up -d --wait
    - `agent-runtime` 每次启动都会检查宿主沙箱策略；镜像更新或宿主策略变化后，务必执行 `--sandbox-preflight` 刷新策略文件后再 `up`。
 4. **验收**：`docker compose up -d --wait` 返回后稍候约半分钟待工作台就绪，打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号已切换，再以业务账号验证登录和常用查询。
 
+如果当前实例包含旧版定时任务（`platform_task` / `trigger_def`）并需要切换到统一任务触发，请在启动新版服务前先按[将存量定时任务升级为统一任务触发](platform-schedules-upgrade.md)执行一次性转换。
+
 ### 可选自动更新（仅建议开发与测试环境）
 
 需要让开发或测试实例自动跟随某个流动镜像标签（如 `edge` 或 `latest`）时，可叠加仓库内的[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)：

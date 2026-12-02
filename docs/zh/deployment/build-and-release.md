@@ -6,7 +6,7 @@
 
 OntoPlato 将核心底座（[`ontomato/`](../../../ontomato/)）、平台发行层（[`platform/`](../../../platform/)）与全部 20 个中英文内置技能（[`skills/`](../../../skills/README.md)）并排保存在同一个仓库中；只需克隆这一个仓库，`platform/` 即可通过 `../ontomato` 直接引用核心底座源码与构建脚本，无需另行检出核心仓或维护跨仓 pin。
 
-核心底座的目录结构与本地开发说明见 [`ontomato/docs/development.md`](../../../ontomato/docs/development.md)。
+本地开发工具与全栈启动说明见[本地开发与构建](development.md)。
 
 如果你不需要自己编译源码，只想直接拉取预构建镜像启动服务，改看[安装](install.md)。
 

@@ -3,13 +3,25 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildJavaApp, JAVA_FLAGS, parseJavaArgs } from "../../../ontomato/scripts/data-engine/build-images.mjs";
-import { app as publicApp, PUBLIC_ADAPTER_MODULES } from "../../../ontomato/apps/data-engine/build.mjs";
 
 import { docker, imageCacheArgs } from "../../../ontomato/scripts/build-support.mjs";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = resolve(appRoot, "../..");
+const monorepoRoot = resolve(repoRoot, "..");
 const publicRoot = resolve(repoRoot, "../ontomato");
+export const PUBLIC_ADAPTER_MODULES = [
+  "postgresql",
+  "mysql",
+  "sqlserver",
+  "duckdb",
+  "neo4j",
+  "elasticsearch",
+  "mongodb",
+  "clickhouse",
+  "arangodb",
+  "gaussdb",
+];
 // Data adapter modules of both reactors; proprietary adapters (dm/db2/oracle) ship as external plugins.
 const ENTERPRISE_ADAPTERS = ["m3"];
 const adapterTrees = (types) => types.flatMap((type) => [`packages/data-adapters/${type}/pom.xml`, `packages/data-adapters/${type}/src/main`]);
@@ -17,7 +29,7 @@ const FLAGS = { ...JAVA_FLAGS };
 const HELP =
   "Use make data-engine [ARCH=amd64|arm64] [PROMPT_LANG=zh|en].\nBuilds the final datarag image, which runs as it is.";
 
-export function describe({ publicApp: publicSource = publicApp } = {}) {
+export function describe() {
   return {
     repoRoot,
     versionPom: resolve(publicRoot, "pom.xml"),
@@ -92,9 +104,11 @@ export function describe({ publicApp: publicSource = publicApp } = {}) {
     bin: [
       [publicRoot, "scripts/data-engine/container-entrypoint.sh", "payload/bin/container-entrypoint.sh"],
     ],
-    // Public English defaults first, then the enterprise edition files over them.
+    // Core English defaults first, then platform files over them.
     resources: [
-      ...publicSource.resources,
+      [publicRoot, "packages/data-engine-core/conf-defaults", "payload/conf-defaults"],
+      [publicRoot, "packages/platform-schedules/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
+      [monorepoRoot, "skills", "payload/skills"],
       [repoRoot, "packages/data-engine-enterprise/conf-defaults", "payload/conf-defaults"],
       [repoRoot, "packages/brand-enterprise/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
     ],

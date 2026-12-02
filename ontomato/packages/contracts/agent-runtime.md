@@ -2,10 +2,7 @@
 
 Implemented contract, 2026-10-28. This replaces the batch 1 private skill,
 artifact and run-state contract. Executable schemas live in src/agent-runtime*.ts.
-[Implementation design](../../docs/agent-runtime-design.md) owns placement and
-migration scope; [code execution](agent-runtime-code.md) and
-[retrieval](data-retrieval.md) own their respective boundaries. Main-checkout
-image/stack and external Claude Code acceptance remain controller-owned.
+[Code execution](agent-runtime-code.md) and [retrieval](data-retrieval.md) own their respective boundaries.
 
 [External MCP services](agent-runtime-mcp.md) are configured in runtime and
 referenced by immutable service UUIDs. That contract owns management and selection.

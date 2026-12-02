@@ -4,7 +4,7 @@ Read this page to understand which part of the code owns a capability, which ser
 
 ## How core and platform layers work together
 
-OntoPlato is maintained in a single monorepo: `ontomato/` provides the shared core foundation, `platform/` assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top via `../ontomato`, and all 20 built-in `ontoplato-*` skills live centrally at the repository root in [`skills/`](../../skills/README.md) (`skills/zh/` and `skills/en/`, single-sourced for both in-platform and external Agents). For the repository layout, local builds, and release artifacts, see [Build and release](deployment/build-and-release.md). For the directory structure and development tooling of the shared foundation, see the [Ontomato development documentation](../../ontomato/docs/development.md).
+OntoPlato is maintained in a single monorepo: `ontomato/` provides the shared core foundation, `platform/` assembles multi-domain identity, fine-grained data permissions, and business-facing application and operations capabilities on top via `../ontomato`, and all 20 built-in `ontoplato-*` skills live centrally at the repository root in [`skills/`](../../skills/README.md) (`skills/zh/` and `skills/en/`, single-sourced for both in-platform and external Agents). For the repository layout, local builds, and release artifacts, see [Build and release](deployment/build-and-release.md). For local development tooling and full-stack setup, see [Local development](deployment/development.md).
 
 ## What the system contains
 

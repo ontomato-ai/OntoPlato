@@ -1,8 +1,6 @@
 # Operations diagnosis contract
 
-Implemented, 2026-10-29; main-checkout acceptance remains controller-owned.
-[Design](../../docs/ops-diagnosis-runtime-design.md) owns placement, deletion and
-page migration; [review](../../notes/design.md) records the approved policy choices.
+Implemented, 2026-10-29.
 Executable reference/query schemas are in [src/ops-diagnosis.ts](src/ops-diagnosis.ts).
 Ontology resources use the owner facade with ordinary caller credentials; unavailable same-domain observer reads return the explicit evidence gap described below.
 

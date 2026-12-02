@@ -50,6 +50,8 @@ docker compose up -d --wait
    - `agent-runtime` checks the host sandbox policy on every start; after an image update or a host policy change, be sure to run `--sandbox-preflight` to refresh the policy files before `up`.
 4. **Verify**: about half a minute after `docker compose up -d --wait` returns, once the workbench is ready, open the original access address, confirm as `superAdmin` under **Super Admin Console → System monitoring** that the version number has switched, then sign in with a business account to verify sign-in and common queries.
 
+If you are upgrading an existing deployment from legacy schedules (`platform_task` / `trigger_def`) to unified task triggers, run the one-time cutover in [Upgrade existing schedules to task triggers](platform-schedules-upgrade.md) before starting the new stack.
+
 ### Optional automatic updates (recommended for development and test environments only)
 
 To have a development or test instance automatically follow a moving image tag (such as `edge` or `latest`), overlay the repository's [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml):

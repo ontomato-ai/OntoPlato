@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { app as publicApp } from "../../../ontomato/apps/data-engine/build.mjs";
 import { bakeDefinition, describe } from "./build.mjs";
 
 const buildOptions = { "--arch": "amd64" };
@@ -44,15 +43,15 @@ test("enterprise staging includes every ontology contract resource declared by t
   assertStagedFromSource(source, contracts, "contract");
 });
 
-test("enterprise staging inherits unified payload/skills from public app and POM omits classpath ontology-skills", () => {
+test("enterprise staging includes unified payload/skills and POM omits classpath ontology-skills", () => {
   const app = describe({ parsed: buildOptions });
   const source = app.contextTrees.find((tree) => tree.dest === "ontomato");
   const pom = readFileSync(resolve(source.root, "packages/data-engine-core/pom.xml"), "utf8");
   assert.deepEqual(pomResources(pom, "ontology-skills"), []);
   const skillsResource = app.resources.find(([, src, dest]) => src === "skills" && dest === "payload/skills");
   assert.ok(skillsResource, "Enterprise data-engine resources must include unified payload/skills");
-  const publicSkillsResource = publicApp.resources.find(([, src, dest]) => src === "skills" && dest === "payload/skills");
-  assert.deepEqual(skillsResource, publicSkillsResource);
+  assert.equal(skillsResource[0], resolve(app.repoRoot, ".."));
+  assert.ok(existsSync(resolve(skillsResource[0], skillsResource[1])), "Unified skills directory must exist at monorepo root");
 });
 
 test("enterprise bake definition forwards MVNW_REPOURL to the export stage when set", () => {

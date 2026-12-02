@@ -3,7 +3,6 @@
 Reviewed 2026-10-28; implemented in stage two, 2026-10-29. This contract
 replaces service-specific application/agent log formats. Runtime messages,
 model-call records and audit records keep their existing owners and semantics.
-[Design](../../docs/service-logging-design.md) owns implementation placement.
 
 ## One event, three outputs
 

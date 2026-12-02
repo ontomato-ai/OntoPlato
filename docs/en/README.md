@@ -22,6 +22,9 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Publish a configuration package between domains on the same instance, or restore from a backup | [Domain configuration](deployment/operations.md#publish-and-restore-domain-configuration) |
 | Update an existing deployment by pulling new images, or configure optional automatic updates | [Update deployment](deployment/operations.md#update-deployment) |
 | Understand the monorepo layout, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
+| Run the local development stack (Node, Vite, Java data engine, full-stack dev) | [Local development](deployment/development.md) |
+| Configure and publish per-type layouts for individual ontology objects | [Object views](capabilities/object-views.md) |
+| Upgrade existing schedules to unified task triggers before a release cutover | [Schedules upgrade](deployment/platform-schedules-upgrade.md) |
 
 ## Common product terms
 
