@@ -1233,7 +1233,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "A published action cannot be changed; publish a new one instead"
+    "value": "A published action's code and write scope are frozen and cannot be changed; create, trial, and publish a new action instead."
   },
   {
     "key": "Action.explanationMissing",
@@ -1297,7 +1297,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "Changes these object types"
+    "value": "This action will only write"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2682,5 +2682,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "Unknown trigger"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "Waiting for the code explanation to finish before running a sandbox trial."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "Code explanation is not ready for the current files. Run Re-explain before trialing."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "Code explanation did not list this write: {0}. Re-explain the action and retry; if dynamic write classes are still missed, make the written class explicit in code."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "This action will only write: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "This action will only write: None (no ontology object writes)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "Latest explanation lists ({0}), which differs from the frozen publish scope ({1}). Live execution keeps enforcing the frozen scope; create, trial, and publish a new action to adopt the new scope."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "This action will only write"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "None (no ontology object writes)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "Pending code explanation"
   }
 ]

@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "لا يمكن تعديل إجراء منشور. انشر إجراءً جديدًا."
+    "value": "تم تجميد شيفرة الإجراء المنشور ونطاق كتابته ولا يمكن تعديلهما؛ أنشئ إجراءً جديداً وجرّبه ثم انشره."
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "أنواع الكائنات المتأثرة"
+    "value": "سيكتب هذا الإجراء فقط في"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "مشغّل غير معروف"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "يرجى انتظار اكتمال شرح الشيفرة قبل تشغيل تجربة بيئة الاختبار."
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "شرح الشيفرة غير جاهز للملفات الحالية. أعد الشرح قبل التجربة."
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "لم يذكر شرح الشيفرة هذه الكتابة: {0}. أعد شرح الإجراء وحاول مرة أخرى؛ وإذا استمر فقدان الفئة الديناميكية فاجعلها صريحة في الشيفرة."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "سيكتب هذا الإجراء فقط في: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "سيكتب هذا الإجراء فقط في: لا شيء (بدون كتابة كائنات)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "يذكر أحدث شرح للشيفرة ({0}) وهو يختلف عن نطاق الكتابة المجمّد عند النشر ({1}). يواصل التنفيذ الفعلي فرض النطاق المجمّد؛ لاعتماد النطاق الجديد أنشئ إجراءً جديداً وجرّبه وانشره."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "سيكتب هذا الإجراء فقط في"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "لا شيء (بدون كتابة كائنات)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "بانتظار شرح الشيفرة"
   }
 ]

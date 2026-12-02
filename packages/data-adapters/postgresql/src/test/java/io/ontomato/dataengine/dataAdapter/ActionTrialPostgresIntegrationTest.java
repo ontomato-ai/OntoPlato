@@ -409,7 +409,7 @@ class ActionTrialPostgresIntegrationTest {
    jdbc.update("UPDATE data_sandboxes SET state='READY' WHERE id=?", id);
    int grantsBefore = jdbc.queryForObject("SELECT count(*) FROM query_runtime_grants WHERE context_id=?", Integer.class, id);
    var invalid=JSON.parseObject(JSON.toJSONString(function),Function.class);
-   invalid.getReturnDef().setClassNames(List.of("outside"));
+   invalid.setFrozenWriteClasses(List.of("outside"));
    expectCode("SANDBOX_FORBIDDEN",()->programs.execute(UUID.randomUUID().toString(),invalid,"builder",permission,target.sandboxId(),"en",1,"contract",new ABCProgramService.ExecutionContext(null, null, target)));
    var trialAccess = new QueryAccessService.Access(new QueryAccessService.GrantUser("builder", "contract"),
        permission, null, null, target.expiresAt(), target.classNames(), target);

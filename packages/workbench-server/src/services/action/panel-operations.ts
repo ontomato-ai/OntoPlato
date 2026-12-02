@@ -255,6 +255,7 @@ const publishReviewSchema = z.object({
   name: z.string(),
   sandboxTrialLabel: z.string(),
   explanationMissingLabel: z.string().optional(),
+  writeScopeSummaryLabel: z.string().nullish(),
   publishBlockedReason: z.string().nullish(),
 });
 
@@ -272,11 +273,12 @@ const publishActionImpact: PanelImpactInspector = {
       const action = publishReviewSchema.parse(result.data);
       return {
         target: { objectType: target.objectType, primaryKey: target.primaryKey },
-        label: [action.name, action.sandboxTrialLabel, action.explanationMissingLabel].filter(Boolean).join(" · "),
+        label: [action.name, action.writeScopeSummaryLabel, action.sandboxTrialLabel, action.explanationMissingLabel]
+          .filter(Boolean).join(" · "),
       };
     }));
     return {
-      summary: tForLocale(host.locale, "panels.action.operations.setStatus"),
+      summary: tForLocale(host.locale, "panels.confirmation.publishActionImpact"),
       objects,
       total: objects.length,
     };

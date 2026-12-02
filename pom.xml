@@ -191,6 +191,7 @@
                                 <include>**/WriteWhereBoundaryTest.java</include>
                                 <include>**/ActionFunctionAdmissionTest.java</include>
                                 <include>**/ActionAuthorizationParityTest.java</include>
+                                <include>**/ActionWriteScopeFreezeTest.java</include>
                                 <include>**/SameDomainExplanationReuseTest.java</include>
                                 <include>**/ActionFormTest.java</include>
                                 <include>**/FunctionProtocolSaveTest.java</include>

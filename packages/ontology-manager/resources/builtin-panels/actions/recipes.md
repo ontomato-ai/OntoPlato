@@ -37,12 +37,12 @@ The catalog has no blank manual creation modal. The header's New action button o
 opening line; the reader sends the message. The action starts with you:
 
 1. Write the action: its target object type and key parameter (a `TYPE_STRING` parameter carrying the object's primary
-   key), and its write function fields (`name`, typed `parameters`, `returnDef.classNames`, `logic`, and Python `code`
-   by the owner's protocol).
+   key), and its write function fields (`name`, typed `parameters`, `logic`, and Python `files` by the owner's protocol).
+   Write scope is derived automatically from the code explanation and frozen on publish (never hand-edited).
 2. Open the detail entry in create mode via `present` at `/ontology/assets/actions/detail` with
    `{ state: { selected: null, creating: true, activeTab: "definition" } }`, read `form.createForm`, and fill the live
    `form` via `fill_form` using the individual field paths (`/name`, `/description`, `/target`,
-   `/function/name`, `/function/parameters`, `/function/returnDef/classNames`, `/function/logic`, `/function/files`).
+   `/function/name`, `/function/parameters`, `/function/logic`, `/function/files`).
    Do **not** pass a whole `function` object or `explanationRef`.
 3. Let the reader review and save in the header, or invoke `page_action` `form.save` when explicitly requested.
 

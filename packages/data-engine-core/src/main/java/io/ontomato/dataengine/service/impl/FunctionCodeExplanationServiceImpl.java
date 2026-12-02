@@ -222,6 +222,16 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
             JSON.toJSONString(candidate.getBusinessMeaning(), JSONWriter.Feature.WriteMapNullValue),
             BusinessMeaning.class);
     JSONObject graph = null;
+    if (Function.OPERATION_WRITE.equals(operation)) {
+      if (segments == null || segments.isEmpty()) {
+        return null;
+      }
+      try {
+        FunctionCodeExplanationValidator.validateWriteScope(segments, context(domainId).classes());
+      } catch (RuntimeException invalid) {
+        return null;
+      }
+    }
     if (Function.OPERATION_READ.equals(operation)) {
       if (candidate.getReturnDef() == null || candidate.getReturnDef().getSourceAnalysis() == null) {
         return null;
@@ -260,7 +270,14 @@ public class FunctionCodeExplanationServiceImpl implements FunctionCodeExplanati
       FunctionPackage.validateSourcesExistInSchema(graph, context(owner.domainId()).classes());
       FunctionPackage.applyLabels(graph, columnLabels);
     }
-    return new ExplainedFunction(reference, accepted.getJSONArray("codeSegments"),
+    JSONArray verifiedSegments = accepted.getJSONArray("codeSegments");
+    if (Function.OPERATION_WRITE.equals(operation)) {
+      verifiedSegments = verifiedSegments == null
+          ? null
+          : JSON.parseArray(AgentJson.json(verifiedSegments));
+      FunctionCodeExplanationValidator.validateWriteScope(verifiedSegments, context(owner.domainId()).classes());
+    }
+    return new ExplainedFunction(reference, verifiedSegments,
         accepted.getObject("businessMeaning", BusinessMeaning.class), graph, hash, Function.EXPLANATION_VERSION);
   }
 

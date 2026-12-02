@@ -2,7 +2,9 @@ package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.util.WriteWhereValidator;
@@ -46,6 +48,8 @@ public class WriteFunctionOperationController {
 
     @Autowired private JSONRuleDao jsonRuleDao;
 
+    @Autowired(required = false) private LangService langService;
+
     @SuppressWarnings("unchecked")
     private JSONObject validatedWhere(Object raw, String className, String domainId) {
         WriteWhereValidator.validateStructure(raw);
@@ -59,7 +63,22 @@ public class WriteFunctionOperationController {
     }
 
     private void checkClasses(String... names) {
-        QueryGrantService.requireWriteClasses(grant(), names);
+        String lang = requestLang();
+        QueryGrantService.requireWriteClasses(grant(), lang, langService, names);
+    }
+
+    private String requestLang() {
+        HttpServletRequest currentRequest = current();
+        String lang = currentRequest.getHeader(ControllerConst.LANG_HEADER_KEY);
+        if (lang == null || lang.isBlank()) lang = currentRequest.getHeader("Accept-Language");
+        return lang == null || lang.isBlank() ? "en" : lang;
+    }
+
+    private static String errorMessage(Exception e) {
+        if (e instanceof ResponseStatusException status && status.getReason() != null && !status.getReason().isBlank()) {
+            return status.getReason();
+        }
+        return e.getMessage();
     }
 	
 	@Autowired
@@ -82,7 +101,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }
@@ -106,7 +125,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }
@@ -127,7 +146,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }
@@ -151,7 +170,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }
@@ -175,7 +194,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }
@@ -259,7 +278,7 @@ public class WriteFunctionOperationController {
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("success", false);
-			ret.put("message", e.getMessage());
+			ret.put("message", errorMessage(e));
 		}
 		return ret;
     }

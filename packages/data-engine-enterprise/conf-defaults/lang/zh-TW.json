@@ -1077,7 +1077,7 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "已發布的動作無法修改，請發布新動作。"
+    "value": "已發布動作的程式碼與寫入範圍已凍結，不可修改；如需變更，請新建動作並重新試跑後發布。"
   },
   {
     "key": "Action.notPublished",
@@ -1145,7 +1145,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "會變更這些物件類型"
+    "value": "此動作只會寫入"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -2690,5 +2690,41 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "未知觸發"
+  },
+  {
+    "key": "Action.trialWaitExplanation",
+    "value": "正在等待程式碼解讀完成，解讀就緒後再執行沙箱試跑。"
+  },
+  {
+    "key": "Action.trialExplanationRequired",
+    "value": "目前程式碼的解讀尚未就緒，請先點擊「重新解讀」後再試跑。"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "解讀沒有列出這次寫入：{0}。請點擊「重新解讀」後重試；若反覆解讀仍無法識別動態寫入類別，請在程式碼中寫明要寫入的類別。"
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "此動作只會寫入：{0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "此動作只會寫入：無（不修改本體物件）"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "最新程式碼解讀列出的寫入類別（{0}）與發布時已凍結的寫入範圍（{1}）不一致。線上執行仍嚴格依已凍結範圍生效；如需採用新範圍，請新建動作並重新試跑後發布。"
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "此動作只會寫入"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "無（不修改本體物件）"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "待程式碼解讀產生"
   }
 ]

@@ -196,6 +196,7 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
                 row.parse("source_artifact", INPUT_JSON.readerFor(Map.class));
                 row.parse("code_segments", INPUT_JSON.readerFor(List.class));
                 row.parse("business_meaning", INPUT_JSON.readerFor(BusinessMeaning.class));
+                row.parse("frozen_write_classes", INPUT_JSON.readerFor(STRINGS));
             }
             case ACTION -> {
                 row.parse("submission_criteria", INPUT_JSON.readerFor(JSONObject.class));

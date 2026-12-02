@@ -28,11 +28,11 @@
         }
       ],
       "returnDef": {
-        "isVoid": true,
-        "classNames": [
-          "contract_person"
-        ]
-      }
+        "isVoid": true
+      },
+      "frozenWriteClasses": [
+        "contract_person"
+      ]
     },
     "codeHash": "2baa618079e0c99dad245fe74efefa8a49b6c95210f769bd15d17003be35646f",
     "explanationVersion": 2,
@@ -45,6 +45,7 @@
         "id": "update",
         "file": "main.py",
         "kind": "UPDATE_OBJECT",
+        "class": "contract_person",
         "title": "Update one stable test object",
         "codeRange": {
           "start": 3,
