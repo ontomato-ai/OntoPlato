@@ -324,8 +324,8 @@ const ontologyEn = {
   workflowPrincipalField: "Principal field",
   workflowPolicyExecutionPrincipal: "Policy execution principal",
   workflowPolicyExecutionPrincipalHint:
-    "The subject used to run the MetricView or Agent request. Leave blank to use the Praxis system principal.",
-  workflowPolicySystemPrincipal: "Praxis system principal",
+    "The policy runs with this member's permissions. Required for agent assignment; leave empty on a rule step to use the current caller.",
+  workflowPolicySystemPrincipal: "Current caller (rule only)",
   workflowPolicyParameters: "Metric parameters (JSON)",
   workflowPolicyParameterBindings: "Dynamic parameter bindings (JSON)",
   workflowPolicyValueMap: "Value map (JSON)",

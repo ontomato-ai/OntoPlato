@@ -18,13 +18,13 @@ Designing fixed company workflows, maintaining conceptual components, and managi
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the outgoing request locally without logging in, hitting the network, or executing any Action).
 - Endpoint configuration (based on frontend base URL `ONTOMATO_URL` / `<envUrl>`, e.g., `http://host:3000`, falling back to `application.yml` in the current working directory or this skill directory):
   - `ONTOMATO_ONTOLOGY_URL` (or `OA_BASE`): data-engine endpoint, defaulting to `<envUrl>/api/data-query`;
-  - `ONTOMATO_PRAXIS_URL` (or `PRAXIS_BASE`): unified authenticated Praxis product entrypoint, defaulting to `<envUrl>/api/praxis` (the client automatically resolves `domainId` from the signed-in user; only superAdmin cross-domain calls pass `--domain <domainId>`);
+  - `ONTOMATO_PRAXIS_URL` (or `PRAXIS_BASE`): unified authenticated Praxis product entrypoint, defaulting to `<envUrl>/api/praxis` (the client automatically resolves `domainId` from the signed-in user; callers must hold credentials belonging to the target domain);
   - `OA_AUTH` (only when overriding the login endpoint in username/password mode).
 - Authentication (no default account; precedence: platform callback `ONTOMATO_EXECUTION_CALLBACK` > CLI flags `--token` / `--api-key` / `--user`+`--password` > env `ONTOMATO_API_KEY` > `ONTOMATO_TK` > `OA_CODE`+`OA_PASS`+`OA_DOMAIN` > `application.yml`):
-  1. **OntoPlato API Key**: `ONTOMATO_API_KEY` (compatible with `OA_API_KEY`) or `--api-key <key>` (works for OntoPlato discovery, `my-actions`/`workflows`/`pending`/`inbox` queries, and pull-based `run`; **not accepted by Praxis write endpoints**);
+  1. **OntoPlato API Key**: `ONTOMATO_API_KEY` (compatible with `OA_API_KEY`) or `--api-key <key>` (works equally with a platform token for all OntoPlato and Praxis read and write operations);
   2. **Platform token**: `ONTOMATO_TK` (compatible with `OA_TOKEN`) or `--token <tk>`;
   3. **Username + password**: `OA_CODE` + `OA_PASS` + `OA_DOMAIN` or `--user` / `--password` / `--domain` (the client obtains a platform token via SSO login automatically).
-  - **Praxis write authentication boundary**: Praxis write operations (`start`, `decide`, `assign`, `case` creation/transitions, etc.) require a **platform token** (`Authorization: Bearer <tk>`); presenting only an API Key returns `401 A platform token is required to act as the requester`. Use a platform token or username + password authentication whenever invoking Praxis write commands.
+  - **Praxis authentication contract**: every Praxis business read and write endpoint (`template`, `runs`, `inbox`, `candidates`, `start`, `tick`, `decide`, `assign`, `case`, etc.) requires a verified caller credential belonging to the target domain—either a **platform token** (`tk` / `Authorization: Bearer`) or an **OntoPlato API Key** (`X-API-Key`). `inbox` returns only the caller's own waiting items (querying another user returns 403).
 - Inside platform Agent runs, the host injects callback endpoints and credentials automatically; outside the platform, configure environment variables or `application.yml` and run the exact same commands.
 - `ONTOMATO_CALLER_TK` is injected internally by the data engine for `praxis_*` helpers inside Action runtimes; operators never configure or pass it as a parameter.
 - Business objects and ledger views are routed via administrator-configured `multiSource`; operators read Runs, Steps, and Cases only and never alter adapters, schemas, or ledger routes.
@@ -140,7 +140,8 @@ node <this-skill>/scripts/client.mjs runs [status]
 node <this-skill>/scripts/client.mjs run-status <runId>
 ```
 
-- `decide` takes `verdict` (`approve` | `reject`) on a `waiting` human step; `decider` must match the caller's token. Both approval and rejection execute the step's Action under the decider's identity (`decision=rejected` on rejection) and advance or terminate the Run; rejected attempts record `step.refused` audit events.
+- `decide` takes `verdict` (`approve` | `reject`) on a `waiting` human step; `decider` must match the caller's verified credential (`tk` or `X-API-Key`). Both approval and rejection execute the step's Action under the decider's identity (`decision=rejected` on rejection) and advance or terminate the Run; rejected attempts record `step.refused` audit events.
+- When a subsequent `fixed` step belongs to a different acting principal than the current decider (for example, the Run `requester`), Praxis never impersonates that principal: it pauses the step in `waiting` with `assignedTo` set to that principal, surfacing it in both `run-status` and that principal's `inbox` (`decider="fixed"`) until they call `tick <runId>` with their own credential.
 - `assign` obeys organizational and lock rules: once assigned, only the current assignee, Run `requester`, or an administrative role may reassign—peers cannot snatch steps. `--clear` returns the step to its role pool. `candidates` returning `degraded=true` means no subject directory is configured, not that the role is empty.
 - In `run-status`, inspect `status` (`pending`/`running`/`waiting`/`completed`/`failed`/`cancelled`), `steps[].status` (`routing` means rule/agent assignment is in flight), `steps[].assignedTo`, and `events[]`.
 
@@ -183,10 +184,10 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 
 | Response | Meaning | Next step |
 | --- | --- | --- |
-| 401 `Unauthorized` / `A platform token is required...` | Missing or expired platform credential | Re-run `login` or refresh `ONTOMATO_TK` / `ONTOMATO_API_KEY` |
-| 403 `requested domain does not match` | Target domain mismatches signed-in user's domain | Do not cross domains as a regular user; superAdmin passes target token or `--domain` |
+| 401 `Unauthorized` / `A platform credential (tk or X-API-Key) is required` | Missing or expired platform credential | Re-run `login` or refresh `ONTOMATO_TK` / `ONTOMATO_API_KEY` |
+| 403 `requested domain does not match` | Target domain mismatches signed-in user's domain | Use credentials belonging to a member of the target domain |
 | 404 `Domain ... is not served by this Praxis process` | New domain auto-provisioning pending or failed | Wait/retry and ask admin to run `domain-praxis-check` and inspect logs; do not restart Praxis |
-| 403 `The requester is X but the token belongs to Y` | Payload principal mismatches token | Act under your own account; never impersonate |
+| 403 `The requester is X but the credential belongs to Y` | Payload principal mismatches credential | Act under your own account; never impersonate |
 | 403 `Not eligible to decide` | Step is not yours to decide | Inspect `inbox` / `candidates` and route to an eligible assignee |
 | 403 `Cannot reassign step ...` | Step is assigned to someone else and caller lacks reassign rights | Contact current assignee, requester, or admin; do not snatch |
 | 403 `notGranted` / `Action.targetOutsideScope` | OntoPlato grant/scope denial (including direct call to a `caseScoped` Action) | For workflow/Case steps use Praxis `inbox` → `decide`; otherwise ask admin for grants |

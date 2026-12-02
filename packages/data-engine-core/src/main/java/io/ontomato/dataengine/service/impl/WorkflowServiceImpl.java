@@ -24,17 +24,22 @@ import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowDirectoryEntry;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
+import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.CapabilityGrantLookup;
+import io.ontomato.dataengine.service.SubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowGrantSink;
 import io.ontomato.dataengine.service.WorkflowService;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 
 /**
  * Publishes workflows as units of authority.
@@ -54,6 +59,9 @@ public class WorkflowServiceImpl implements WorkflowService {
     private final WorkflowMetricGenerator metricGenerator;
     private final TransactionOperations transactions;
     private final CapabilityDefinitions definitions;
+    private final SubjectDirectory subjects;
+    private final AgentExecutionIdentity executionIdentity;
+    private final UserCredentials userCredentials;
     @Autowired(required = false)
     private FunctionDao functionDao;
 
@@ -64,7 +72,10 @@ public class WorkflowServiceImpl implements WorkflowService {
             AdminService admin,
             WorkflowMetricGenerator metricGenerator,
             TransactionOperations transactions,
-            CapabilityDefinitions definitions) {
+            CapabilityDefinitions definitions,
+            SubjectDirectory subjects,
+            AgentExecutionIdentity executionIdentity,
+            UserCredentials userCredentials) {
         this.workflows = workflows;
         this.actions = actions;
         this.grants = grants;
@@ -72,6 +83,9 @@ public class WorkflowServiceImpl implements WorkflowService {
         this.metricGenerator = metricGenerator;
         this.transactions = transactions;
         this.definitions = definitions;
+        this.subjects = subjects;
+        this.executionIdentity = executionIdentity;
+        this.userCredentials = userCredentials;
     }
 
     @Override
@@ -126,7 +140,14 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     private Workflow publish(String id, String domainId, String principalId) {
         Workflow workflow = requireForUpdate(id, domainId);
-        validate(workflow, domainId, true);
+        List<User> executionPrincipals = new ArrayList<>();
+        validate(workflow, domainId, true, executionPrincipals);
+        Set<String> preparedIds = new LinkedHashSet<>();
+        for (User member : executionPrincipals) {
+            if (preparedIds.add(member.getId())) {
+                userCredentials.prepareForExecutionSetting(member);
+            }
+        }
         if (Workflow.STATUS_ACTIVE.equals(workflow.getStatus()))
             grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         int version = workflows.publishVersion(workflow);
@@ -215,6 +236,10 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     /** A step must name a role and an action that exists in this domain, or activation grants nothing. */
     private void validate(Workflow workflow, String domainId, boolean activating) {
+        validate(workflow, domainId, activating, null);
+    }
+
+    private void validate(Workflow workflow, String domainId, boolean activating, List<User> executionPrincipals) {
         List<String> problems = new ArrayList<>();
         List<WorkflowStep> steps = workflow.getSteps();
         Set<Integer> numbers = new LinkedHashSet<>();
@@ -252,7 +277,7 @@ public class WorkflowServiceImpl implements WorkflowService {
                 if (step.getActionType() != null && !WorkflowStep.actionTypes().contains(step.getActionType())) {
                     problems.add(where + " has an unknown action type: " + step.getActionType());
                 }
-                validateActorPolicy(step, where, problems);
+                validateActorPolicy(step, where, domainId, activating, problems, executionPrincipals);
 
             }
         }
@@ -260,7 +285,13 @@ public class WorkflowServiceImpl implements WorkflowService {
         if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
     }
 
-    private void validateActorPolicy(WorkflowStep step, String where, List<String> problems) {
+    private void validateActorPolicy(
+            WorkflowStep step,
+            String where,
+            String domainId,
+            boolean activating,
+            List<String> problems,
+            List<User> executionPrincipals) {
         String invocation = step.getInvocationMode();
         if (invocation != null && !WorkflowStep.invocationModes().contains(invocation)) {
             problems.add(where + " has an unknown invocationMode: " + invocation);
@@ -275,15 +306,46 @@ public class WorkflowServiceImpl implements WorkflowService {
             if (policy.getMetricRevision() == null || policy.getMetricRevision().isBlank()) {
                 problems.add(where + " rule actorPolicy requires metricRevision");
             }
+            if (activating && policy.getExecutionPrincipalId() != null && !policy.getExecutionPrincipalId().isBlank()) {
+                resolveExecutionPrincipal(domainId, policy.getExecutionPrincipalId().trim(), where, problems, executionPrincipals);
+            }
             return;
         }
         if (StepActorPolicy.MODE_AGENT.equals(mode)) {
             if (policy.getAgentId() == null || policy.getAgentId().isBlank()) {
                 problems.add(where + " agent actorPolicy requires agentId");
             }
+            if (activating) {
+                if (policy.getExecutionPrincipalId() == null || policy.getExecutionPrincipalId().isBlank()) {
+                    problems.add(where + " agent actorPolicy requires executionPrincipalId");
+                } else {
+                    resolveExecutionPrincipal(domainId, policy.getExecutionPrincipalId().trim(), where, problems, executionPrincipals);
+                }
+            }
             return;
         }
         problems.add(where + " has an unknown actorPolicy.mode: " + mode);
+    }
+
+    private void resolveExecutionPrincipal(
+            String domainId,
+            String configured,
+            String where,
+            List<String> problems,
+            List<User> executionPrincipals) {
+        String targetUserId = configured;
+        for (SubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+            if (configured.equals(subject.id()) || configured.equalsIgnoreCase(subject.loginCode())) {
+                targetUserId = subject.id();
+                break;
+            }
+        }
+        try {
+            User member = executionIdentity.requireTarget(domainId, targetUserId);
+            if (executionPrincipals != null) executionPrincipals.add(member);
+        } catch (AgentHttpException invalid) {
+            problems.add(where + " actorPolicy executionPrincipalId must be an enabled domain member: " + configured);
+        }
     }
 
     private void validateTarget(WorkflowStep step, Action action, Workflow workflow, List<String> problems) {

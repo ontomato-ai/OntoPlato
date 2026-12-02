@@ -2,6 +2,32 @@ export type Decider = "fixed" | "human" | "model";
 export type ActorPolicyMode = "none" | "rule" | "agent";
 export type InvocationMode = "manual" | "automatic";
 
+export interface PlatformCredential {
+  kind: "token" | "apiKey";
+  value: string;
+}
+
+export interface VerifiedCaller {
+  id: string;
+  loginCode: string;
+  credential: PlatformCredential;
+}
+
+export interface StepCandidate {
+  id: string;
+  loginCode: string;
+  displayName: string;
+}
+
+export interface StepCandidatesResult {
+  workflowId: string;
+  version: number;
+  stepNo: number;
+  roleCode: string | null;
+  degraded: boolean;
+  candidates: StepCandidate[];
+}
+
 /**
  * How a step resolves its concrete actor. Rule and Agent results are proposals until the
  * candidate set and assignment permissions validate them.
@@ -19,7 +45,8 @@ export interface StepActorPolicy {
   parameterBindings?: Record<string, string>;
   valueMap?: Record<string, string>;
   /**
-   * Subject used to evaluate the policy. Empty means the deployment's Praxis system principal.
+   * Subject used to evaluate the policy. Required for agent policies; when empty on a rule
+   * policy, evaluation uses the current request caller's credential.
    * This is not the actor selected for the workflow step.
    */
   executionPrincipalId?: string;
@@ -30,6 +57,9 @@ export interface StepActorPolicy {
 /** Frozen Run and Step facts available while resolving a rule actor. */
 export interface RuleActorContext {
   runId: string;
+  workflowId: string;
+  version: number;
+  stepNo: number;
   templateRef: string;
   requester: string;
   stepId: string;

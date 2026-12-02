@@ -82,15 +82,13 @@ Praxis 的环境变量见 `packages/praxis/.env.example`。关键项：
 | `PORT` | 监听端口 | `18600` |
 | `DATABASE_URL` | 账本库；与平台共用 `POSTGRES_DB`（默认 `ontoplato`） | 必填 |
 | `ONTOMATO_BASE_URL` | 平台入口，通常走 gateway | `http://127.0.0.1:8080` |
-| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 调用域开通接口的内部凭据 | 开启自动开通时必填 |
-| `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 凭据加密主密钥 | 表驱动模式必填 |
+| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/step-credential` | 声明 `executionPrincipalId` 时必填 |
+| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与步骤后台凭据申请） | 开启自动开通 / 后台派单时必填 |
+| `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 敏感字段加密主密钥 | 表驱动模式必填 |
 | `ONTOPRAXIS_DOMAIN_REFRESH_MS` | 多实例同步域注册表的间隔 | `3000` |
-| `ONTOMATO_DOMAIN_ID` | 兼容 5.0 的单域模式 | 单域模式必填 |
-| `ONTOMATO_LOGIN_CODE` / `ONTOMATO_PASSWORD` | 服务账号 | `test` / — |
-| `ONTOMATO_PRINCIPAL_CREDENTIALS` | 每个执行主体的登录凭据（JSON） | 空 |
-| `ONTOMATO_EXECUTOR_FALLBACK` | 没配凭据的主体：`deny` 或 `service` | `deny` |
-| `ONTOMATO_ACTION_DEFAULT_APPROVAL` | Action 没写 approvalMode 时的默认 | `human` |
-| `ONTOPRAXIS_REQUIRE_CREDENTIAL` | 写接口是否必须带平台 token | `true` |
+| `ONTOMATO_DOMAIN_ID` | 可选单域模式（无表驱动域时使用） | 可选 |
+| `ONTOPRAXIS_ACTION_DEFAULT_APPROVAL` | Action 没写 approvalMode 时的默认 | `human` |
+| `ONTOPRAXIS_REQUIRE_CREDENTIAL` | 全部业务读/写接口是否必须带平台凭据（`tk` 或 `X-API-Key`） | `true` |
 | `ONTOPRAXIS_SINGLE_SUBJECT` | 无账户目录版本的唯一主体 | 空 |
 | `ONTOPRAXIS_READER_ROLE` / `_PASSWORD` | 单域模式给 Ontomato 读账本的只读角色 | `ontopraxis_reader` / 空 |
 
@@ -593,12 +591,12 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 
 | 步骤 | 执行 Action 的主体 | 凭据来源 |
 |---|---|---|
-| fixed | `step.executor ?? "requester"` → Run 的申请人 | `ONTOMATO_PRINCIPAL_CREDENTIALS[principal]`；缺失则 `deny` |
-| human | 决定人 `decision.decider` | 同上 |
-| Trigger 创建 Run | 只负责创建，不执行 Action；内部 API Key 仅用于 `POST /runs` | `ScheduleIdentity.issueKey` |
+| fixed | `step.executor ?? "requester"` → Run 的申请人 | 当前请求调用方自身的 `tk` 或 `X-API-Key`（调用方不是执行主体时步骤暂停在 `waiting` 并置 `assignedTo=actor`，待该主体携自身凭据调 `POST /runs/:id/tick` 继续） |
+| human | 决定人 `decision.decider` | 决定人当前请求的 `tk` 或 `X-API-Key` |
+| rule / agent 派单 | 声明了 `executionPrincipalId` 时为该域内启用成员；`rule` 未声明时为当前调用方 | 声明时按流程坐标调 `POST /internal/praxis/step-credential` 获取该成员的后台内部 API Key；未声明（仅 `rule`）透传当前调用方凭据 |
+| Trigger 创建 Run | 触发器执行主体（`executorId`） | `TriggerCapabilities` 发送该成员的后台内部 `X-API-Key` |
 
-`ONTOMATO_EXECUTOR_FALLBACK=deny`（默认）意味着：**没有为某个主体配置登录凭据，它执行的步骤会失败**，不会静默借用服务账号。
-这是“以谁的身份执行”这件事必须显式化的代价。
+Praxis 绝不保存任何平台用户密码、绝不调用 `/api/auth/doLogin`，也不缓存平台 token 或候选人目录。
 
 ---
 
@@ -1171,10 +1169,9 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 9. **内部 Key 单槽轮换**：见 §14.6；多副本会间歇 401。
 
-10. **读接口无鉴权**：见 §14.7；`/inbox` 可以按任意 `assignee` 查询。
+10. **所有业务读/写接口均强制鉴权**：`/runs*`、`/steps*`、`/inbox`、`/subjects`、`/workflows/:id/template` 均校验调用方 `tk` 或 `X-API-Key` 并核对域归属；`/inbox` 仅返回当前调用主体自己的待办（跨人查询返回 403）。
 
-11. **空角色池 + 显式指派不校验候选集**：`resolveAssignment` 的 `candidates.length > 0` 条件；  
-    但仍过 `canAssign`。要收紧就改这个条件。
+11. **空角色池明确拒绝**：当目录未退化（`degraded=false`）且角色无成员时，显式指派与 `decide` 均拒绝，不会静默放行。
 
 12. **`degraded` 不是“没人”**：空目录与空角色都是空列表，含义相反；策略必须先看 `degraded`。
 
@@ -1241,8 +1238,8 @@ curl -s 127.0.0.1:18600/workflows/wf-leave/template
 
 ### 16.3 用 token 走一遍
 
-`packages/praxis/scripts/e2e-client.mjs` 提供 `login(principal)`，它读取 `packages/praxis/.env` 的
-`ONTOMATO_PRINCIPAL_CREDENTIALS` 并做 RSA 加密登录。最小脚本：
+`apps/praxis/scripts/e2e-client.mjs` 提供 `login(principal)`，它读取环境变量
+`E2E_PRINCIPAL_CREDENTIALS` 并做 RSA 加密登录（仅用于本地 E2E 脚本模拟用户登录，Praxis 进程本身不存密码也不登录）。最小脚本：
 
 ```js
 import { login } from "./scripts/e2e-client.mjs";

@@ -26,6 +26,7 @@ import io.ontomato.dataengine.dao.sys.SysSaTokenKVDao;
 import io.ontomato.dataengine.controller.sys.SiteAppearanceController;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.SaTokenDaoImpl;
@@ -84,7 +85,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
     }
 
     @Bean
-    SaServletFilter getSaServletFilter(SSOProps ssoProps, UserSvc userSvc, WorkbenchServiceAuthentication workbench) {
+    SaServletFilter getSaServletFilter(SSOProps ssoProps, UserSvc userSvc,
+            WorkbenchServiceAuthentication workbench, PraxisServiceAuthentication praxisAuth) {
         return new SaServletFilter()
                 // validate all
                 .addInclude("/**")
@@ -137,8 +139,12 @@ public class BaseConfiguration implements WebMvcConfigurer {
                     }
                 }).setAuth(obj -> {
                     // Platform service calls are authenticated by the platform; each endpoint decides what the service may do.
-                    if (workbench.authenticated(SpringMVCUtil.getRequest())) return;
-                    if (SpringMVCUtil.getRequest().getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
+                    HttpServletRequest servletRequest = SpringMVCUtil.getRequest();
+                    if (workbench.authenticated(servletRequest)) return;
+                    String requestPath = SaHolder.getRequest().getRequestPath();
+                    if (requestPath != null && requestPath.startsWith(PraxisServiceAuthentication.INTERNAL_PREFIX)
+                            && praxisAuth.authenticated(servletRequest)) return;
+                    if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
                     if (io.ontomato.dataengine.util.SystemUtils.getCurUser() == null) {
                         // Return 401
                         if (SaHolder.getRequest().isAjax()) {

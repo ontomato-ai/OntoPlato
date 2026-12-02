@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "هوية نظام Praxis"
+    "value": "المتصل الحالي (وضع القاعدة فقط)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "تُنفّذ السياسة بأذونات هذه الهوية. اترك الحقل فارغًا لاستخدام هوية نظام Praxis."
+    "value": "تُنفّذ السياسة بأذونات هذا العضو. مطلوبة لتعيين الوكيل؛ اترك الحقل فارغًا في خطوة القاعدة لاستخدام المتصل الحالي."
   },
   {
     "key": "panels.workflow.automaticReserved",

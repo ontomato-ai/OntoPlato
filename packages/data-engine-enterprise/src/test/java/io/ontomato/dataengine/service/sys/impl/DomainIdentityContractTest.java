@@ -304,7 +304,7 @@ public class DomainIdentityContractTest {
         initOrder.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()), false);
         org.mockito.Mockito.verify(f.agentPresets).initialize(created.getId());
         org.mockito.Mockito.verify(f.praxisProvisioner)
-                .provisionAsync(created.getId(), "created-admin");
+                .provisionAsync(created.getId());
         List<SysRole> roles = userRoles;
         assertEquals(1, roles.size());
         assertNull(f.userSvc.findAccount("user"));
@@ -546,11 +546,18 @@ public class DomainIdentityContractTest {
         }
         /** The edition login filter as BaseConfiguration builds it. */
         public SaServletFilter loginFilter(String serviceToken) throws Exception {
+            return loginFilter(serviceToken, "");
+        }
+
+        public SaServletFilter loginFilter(String serviceToken, String praxisToken) throws Exception {
             BaseConfiguration config = new BaseConfiguration();
             config.setSSOProps(props);
-            var method = BaseConfiguration.class.getDeclaredMethod("getSaServletFilter", SSOProps.class, UserSvc.class, WorkbenchServiceAuthentication.class);
+            var method = BaseConfiguration.class.getDeclaredMethod("getSaServletFilter", SSOProps.class, UserSvc.class,
+                    WorkbenchServiceAuthentication.class, io.ontomato.dataengine.service.PraxisServiceAuthentication.class);
             method.setAccessible(true);
-            return (SaServletFilter) method.invoke(config, props, userSvc, new WorkbenchServiceAuthentication(serviceToken));
+            return (SaServletFilter) method.invoke(config, props, userSvc,
+                    new WorkbenchServiceAuthentication(serviceToken),
+                    new io.ontomato.dataengine.service.PraxisServiceAuthentication(praxisToken));
         }
         public void request(String token, String path) {
             headers.clear(); if (token != null) headers.put("tk", token);

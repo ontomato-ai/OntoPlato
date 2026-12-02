@@ -28,24 +28,24 @@ public class PraxisDomainProvisioner {
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
-    public void provisionAsync(String domainId, String adminLoginCode) {
+    public void provisionAsync(String domainId) {
         String base = trim(environment("ONTOPRAXIS_BASE_URL"));
         String token = trim(environment("ONTOPRAXIS_ADMIN_TOKEN"));
         if (base == null || token == null) {
             log.debug("Praxis domain provisioning is disabled");
             return;
         }
-        Thread.startVirtualThread(() -> provision(base, token, domainId, adminLoginCode));
+        Thread.startVirtualThread(() -> provision(base, token, domainId));
     }
 
-    HttpRequest buildRequest(String base, String token, String domainId, String adminLoginCode) {
+    HttpRequest buildRequest(String base, String token, String domainId) {
         String encodedDomain = URLEncoder.encode(domainId, StandardCharsets.UTF_8).replace("+", "%20");
         return HttpRequest.newBuilder(
                         URI.create(base.replaceAll("/+$", "") + "/internal/domains/" + encodedDomain))
                 .timeout(Duration.ofSeconds(60))
                 .header("content-type", "application/json")
                 .header("x-ontopraxis-admin-token", token)
-                .PUT(HttpRequest.BodyPublishers.ofString(buildBody(adminLoginCode).toJSONString()))
+                .PUT(HttpRequest.BodyPublishers.ofString(buildBody().toJSONString()))
                 .build();
     }
 
@@ -96,20 +96,16 @@ public class PraxisDomainProvisioner {
         }
     }
 
-    JSONObject buildBody(String adminLoginCode) {
-        var body = new JSONObject();
-        body.put("loginCode", adminLoginCode);
-        body.put("password", "admin");
-        body.put("executorFallback", "deny");
-        return body;
+    JSONObject buildBody() {
+        return new JSONObject();
     }
 
-    private void provision(String base, String token, String domainId, String adminLoginCode) {
+    private void provision(String base, String token, String domainId) {
         String lastError = null;
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
                 var response = http.send(
-                        buildRequest(base, token, domainId, adminLoginCode),
+                        buildRequest(base, token, domainId),
                         HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() >= 200 && response.statusCode() < 300) {
                     log.info("Praxis provisioned domain {}", domainId);

@@ -843,8 +843,14 @@ if (cmd === "login") {
     }, null, 2));
   }
 } else if (cmd === "domain-praxis-check") {
+  if (!DRY) await login();
   const domainId = args[0] || DOMAIN;
-  if (!domainId) die(msg("domain-praxis-check \u9700\u8981 domainId\uFF08superAdmin \u8DE8\u57DF\u68C0\u67E5\u65F6\u5FC5\u987B\u663E\u5F0F\u4F20\u5165\uFF09", "domain-praxis-check requires domainId (pass explicitly for cross-domain superAdmin checks)"));
+  if (!domainId) {
+    die(msg(
+      "domain-praxis-check \u9700\u8981\u76EE\u6807\u57DF\u7684\u57DF\u6210\u5458\u51ED\u636E\uFF08\u8BF7\u4F7F\u7528\u8BE5\u57DF\u7BA1\u7406\u5458/\u6210\u5458\u8D26\u53F7\u5E76\u4F20\u5165\u6216\u63A8\u5BFC domainId\uFF09",
+      "domain-praxis-check requires credentials belonging to the target domain (sign in as a member of that domain)"
+    ));
+  }
   const runs = await praxisGet("/runs?limit=1", domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : void 0 }, null, 2));
 } else if (cmd === "schema-overview") {
@@ -1234,9 +1240,8 @@ if (cmd === "login") {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === "verify") {
   const workflowId = requireArg(args, 0, "verify <workflowId>");
-  const [workflow, grants, subjects, roles, publishedMetrics] = await Promise.all([
+  const [workflow, subjects, roles, publishedMetrics] = await Promise.all([
     post("/workflow/query", { id: workflowId, status: "ACTIVE" }),
-    post("/workflow/grants", {}),
     post("/workflow/subjects", {}),
     post("/role/getRoleInfoPage", page),
     post("/metricView/queryList", { status: "PUBLISHED" })
@@ -1249,9 +1254,6 @@ if (cmd === "login") {
     roleIdsByCode.get(code).add(role.id);
   }
   const subjectRoleIds = new Set((subjects || []).flatMap((s) => s.roleIds || []));
-  const inForceRoleCodes = new Set(
-    (grants || []).filter((grant) => grant.inForce).map((grant) => String(grant.roleCode || "").toUpperCase()).filter(Boolean)
-  );
   const checks = [];
   checks.push({ check: "status=ACTIVE", ok: workflow?.status === "ACTIVE", value: workflow?.status });
   checks.push({ check: "version>=1", ok: Number(workflow?.version) >= 1, value: workflow?.version });
@@ -1298,12 +1300,10 @@ if (cmd === "login") {
     }
     if (policyMode === "agent") {
       checks.push({ check: `step ${step.stepNo} agentId`, ok: Boolean(policy.agentId), value: policy.agentId });
-    }
-    if (step.caseScoped === true && (policyMode === "rule" || policyMode === "agent")) {
       checks.push({
-        check: `step ${step.stepNo} role ${step.roleCode} has in-force grant for actor resolution`,
-        ok: inForceRoleCodes.has(code),
-        value: inForceRoleCodes.has(code) ? "resolvable" : "caseScoped steps write no grant; add an in-force ordinary grant for this role"
+        check: `step ${step.stepNo} agent executionPrincipalId`,
+        ok: Boolean(String(policy.executionPrincipalId || "").trim()),
+        value: policy.executionPrincipalId || "missing (agent routing requires an enabled domain member as executionPrincipalId)"
       });
     }
   }

@@ -12,7 +12,7 @@ This directory contains the Docker Compose definitions, environment template, Po
 - `identity-plugins.example.yaml`: external identity plugin registry template (used with `backend_data/identity-plugins/<plugin-id>/`)
 - `.env.example`: environment variable reference template (also the single place to configure deployment project and database names)
 - `initdb.sh`: first-run PostgreSQL initialization script that creates `DATA_ENGINE_DB` (default `ontoplato_engine`)
-- `prepare-env.py` and `runtime_policy.py`: scripts that generate internal runtime secrets in `.env` (including `ONTOMATO_CASE_SIGNING_KEY` shared by `data-engine` and `praxis`) and run the `agent-runtime` sandbox preflight
+- `prepare-env.py` and `runtime_policy.py`: scripts that generate internal runtime secrets in `.env` (including `PRAXIS_ADMIN_TOKEN`, `PRAXIS_SECRET_KEY`, and `ONTOMATO_CASE_SIGNING_KEY` shared by `data-engine` and `praxis`) and run the `agent-runtime` sandbox preflight
 
 ## Quick Start
 

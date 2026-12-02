@@ -1,5 +1,4 @@
 import { AssignmentWorker } from "./assignment-worker.js";
-import { RoleDirectoryLoader } from "./assignment.js";
 import type { Config, DomainConfig } from "./config.js";
 import type { PraxisDomainStore } from "./domain-store.js";
 import { Engine } from "./engine.js";
@@ -14,9 +13,9 @@ export class DomainNotConfiguredError extends Error {}
 
 export interface DomainRuntime {
   readonly domainId: string;
+  readonly singleSubject: string | null;
   readonly provider: OntomatoProvider;
   readonly engine: Engine;
-  readonly directory: RoleDirectoryLoader;
   readonly assignmentWorker: AssignmentWorker;
   readonly revision: number;
 }
@@ -42,9 +41,9 @@ export interface PraxisDomainsOptions {
 /**
  * All domains served by one Praxis process.
  *
- * The ledger schema registry already makes a run or step globally resolvable. This class adds
- * the per-domain runtime objects that cannot be shared: the platform credentials, provider token
- * caches, candidate directory and assignment worker.
+ * The ledger schema registry makes every run or step globally resolvable. This class maintains the
+ * per-domain provider, engine, and asynchronous assignment worker without keeping any user
+ * credentials or cross-request permission caches.
  */
 export class PraxisDomains implements DomainLookup {
   private readonly runtimes = new Map<string, DomainRuntime>();
@@ -108,11 +107,6 @@ export class PraxisDomains implements DomainLookup {
     if (current) current.assignmentWorker.stop();
 
     const provider = new OntomatoProvider(this.config, domain);
-    const directory = new RoleDirectoryLoader(
-      provider,
-      domain.singleSubject,
-      this.config.ONTOPRAXIS_DIRECTORY_TTL_MS,
-    );
     const engine = new Engine(this.ledger, provider);
     const assignmentWorker = new AssignmentWorker(
       this.ledger,
@@ -122,9 +116,9 @@ export class PraxisDomains implements DomainLookup {
     );
     this.runtimes.set(domain.domainId, {
       domainId: domain.domainId,
+      singleSubject: domain.singleSubject,
       provider,
       engine,
-      directory,
       assignmentWorker,
       revision,
     });

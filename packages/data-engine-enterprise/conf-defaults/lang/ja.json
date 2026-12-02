@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Praxis システムの実行主体"
+    "value": "現在の呼び出し元（ルールのみ）"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "ポリシーはこの主体の権限で実行されます。未指定の場合は Praxis システムの実行主体を使用します。"
+    "value": "ポリシーはこのメンバーの権限で実行されます。エージェント割り当てでは必須です。ルールステップで未指定の場合は現在の呼び出し元を使用します。"
   },
   {
     "key": "panels.workflow.automaticReserved",

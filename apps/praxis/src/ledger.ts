@@ -88,6 +88,8 @@ export class DecisionRefused extends Error {
 /** One step plus the run facts a caller needs to reason about it. */
 export interface StepWithRun extends StepRecord {
   runRequester: string;
+  runTemplateRef: string;
+  runTemplateVersion: number | null;
 }
 
 const iso = (value: unknown): string | null =>
@@ -527,7 +529,7 @@ export class Ledger {
     const result = await this.db.query(
       `UPDATE ${this.t(schema, "_step_run")}
           SET status = 'running', started_at = now(), attempt = attempt + 1
-        WHERE id = $1 AND status = 'ready'`,
+        WHERE id = $1 AND (status = 'ready' OR (decider = 'fixed' AND status = 'waiting'))`,
       [stepId],
     );
     return (result.rowCount ?? 0) === 1;
@@ -735,6 +737,33 @@ export class Ledger {
     });
   }
 
+  /**
+   * Pause a fixed step whose executor is not currently present.
+   *
+   * Recording `status = 'waiting'` and `assigned_to = actor` lets both `GET /runs/:id` and the
+   * waiting actor's `GET /inbox` show exactly whom the run is waiting for until they resume it
+   * via `POST /runs/:id/tick`.
+   */
+  async waitFixedStep(stepId: string, actor: string): Promise<void> {
+    const schema = await this.domains.schemaForStep(stepId);
+    await this.tx(async (client) => {
+      const row = await client.query(
+        `UPDATE ${this.t(schema, "_step_run")}
+            SET status = 'waiting', assigned_to = $2
+          WHERE id = $1 AND decider = 'fixed' AND status = 'ready'
+          RETURNING run_id`,
+        [stepId, actor],
+      );
+      const runId = row.rows[0]?.run_id;
+      if (runId) {
+        await this.appendEvent(client, schema, runId, stepId, "step.waiting", {
+          actor,
+          reason: "awaiting_actor_credential",
+        });
+      }
+    });
+  }
+
   /** Unblock steps whose dependencies are all done. Returns how many became ready. */
   async refreshReadiness(runId: string): Promise<number> {
     const schema = await this.domains.schemaForRun(runId);
@@ -907,7 +936,7 @@ export class Ledger {
       throw error;
     }
     const result = await this.db.query(
-      `SELECT s.*, r.requester
+      `SELECT s.*, r.requester, r.template_ref, r.template_version
          FROM ${this.t(schema, "_step_run")} s
          JOIN ${this.t(schema, "_workflow_run")} r ON r.id = s.run_id
         WHERE s.id = $1`,
@@ -942,6 +971,8 @@ export class Ledger {
       endedAt: iso(row.ended_at),
       dependsOn: [],
       runRequester: row.requester,
+      runTemplateRef: row.template_ref,
+      runTemplateVersion: row.template_version == null ? null : Number(row.template_version),
     };
   }
 

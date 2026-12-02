@@ -2497,11 +2497,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Praxis system principal"
+    "value": "Current caller (rule only)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "The policy runs with this principal’s permissions. Leave empty to use the Praxis system principal."
+    "value": "The policy runs with this member’s permissions. Required for agent assignment; leave empty on a rule step to use the current caller."
   },
   {
     "key": "panels.workflow.automaticReserved",

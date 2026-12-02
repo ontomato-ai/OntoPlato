@@ -181,7 +181,7 @@ public class DomainSvcImpl implements DomainSvc {
             log.warn("failed to initialize preset agents for domain[{}]: {}", domainId, e.getMessage());
         }
         if (praxisDomainProvisioner != null) {
-            praxisDomainProvisioner.provisionAsync(domainId, adminLoginCode);
+            praxisDomainProvisioner.provisionAsync(domainId);
         }
 
         log.info("domain[{}] created successfully, admin account: {}", domainName, adminLoginCode);

@@ -131,8 +131,8 @@ describe("compileWorkflow", () => {
 });
 
 describe("executor identity", () => {
-  it("passes the step executor to the provider, never the service account", async () => {
-    const seen: Array<{ ref: string; as: string }> = [];
+  it("passes the step executor and matching caller credential to the provider", async () => {
+    const seen: Array<{ ref: string; as: string; cred: unknown }> = [];
     let finished = false;
     const engine = new (await import("../src/engine.js")).Engine(
       {
@@ -141,6 +141,7 @@ describe("executor identity", () => {
           id: "r1",
           templateVersion: 1,
           templateRef: "workflow:w1",
+          requester: "rnd1",
           status: "running",
           error: null,
           actsOn: [{ targetClass: "leave_request", targetId: "lr-1" }],
@@ -166,17 +167,146 @@ describe("executor identity", () => {
         failStep: async () => {},
         setRunStatus: async () => {},
         waitStep: async () => {},
+        waitFixedStep: async () => {},
         rejectStep: async () => {},
         failRun: async () => {},
       } as never,
       {
-        execute: async (ref: string, _input: unknown, as: string) => {
-          seen.push({ ref, as });
+        execute: async (ref: string, _input: unknown, as: string, _exec: unknown, cred: unknown) => {
+          seen.push({ ref, as, cred });
           return null;
         },
       } as never,
     );
-    await engine.tick("r1");
-    expect(seen).toEqual([{ ref: "action:a1", as: "rnd1" }]);
+    await engine.tick("r1", {
+      principal: "rnd1",
+      credential: { kind: "token", value: "tk-rnd1" },
+    });
+    expect(seen).toEqual([
+      { ref: "action:a1", as: "rnd1", cred: { kind: "token", value: "tk-rnd1" } },
+    ]);
+  });
+
+  it("pauses a fixed step after another user's approval and resumes when the requester ticks", async () => {
+    const executed: Array<{ ref: string; as: string; token: string }> = [];
+    const steps: Array<Record<string, unknown>> = [
+      {
+        id: "step-2",
+        stepRef: "s2",
+        decider: "human",
+        status: "ready",
+        capabilityRef: "action:a2",
+        assignee: "role:LEADER",
+        assignedTo: "bob",
+        input: {},
+        decision: { verdict: "approve", decider: "bob", comment: "ok" },
+      },
+      {
+        id: "step-3",
+        stepRef: "s3",
+        decider: "fixed",
+        status: "blocked",
+        capabilityRef: "action:a3",
+        executor: "requester",
+        assignee: null,
+        assignedTo: null,
+        input: {},
+        decision: null,
+      },
+    ];
+    let runStatus = "running";
+    const events: Array<{ kind: string; payload: unknown }> = [];
+    const ledger = {
+      refreshReadiness: async () => {
+        if (steps[0]!.status === "done" && steps[1]!.status === "blocked") {
+          steps[1]!.status = "ready";
+          return 1;
+        }
+        return 0;
+      },
+      getRun: async () => ({
+        id: "r1",
+        templateVersion: 1,
+        templateRef: "workflow:w1",
+        requester: "alice",
+        status: runStatus,
+        error: null,
+        actsOn: [{ targetClass: "leave_request", targetId: "lr-1" }],
+        steps: steps.map((s) => ({ ...s })),
+        events: [...events],
+      }),
+      claimStep: async (stepId: string) => {
+        const target = steps.find((s) => s.id === stepId)!;
+        if (target.status === "ready" || (target.decider === "fixed" && target.status === "waiting")) {
+          target.status = "running";
+          return true;
+        }
+        return false;
+      },
+      getCase: async () => null,
+      updateCaseStep: async () => {},
+      finishStep: async (stepId: string) => {
+        steps.find((s) => s.id === stepId)!.status = "done";
+      },
+      waitFixedStep: async (stepId: string, actor: string) => {
+        const target = steps.find((s) => s.id === stepId)!;
+        target.status = "waiting";
+        target.assignedTo = actor;
+        events.push({ kind: "step.waiting", payload: { actor, reason: "awaiting_actor_credential" } });
+      },
+      failStep: async (stepId: string, error: string) => {
+        const target = steps.find((s) => s.id === stepId)!;
+        target.status = "failed";
+        target.error = error;
+      },
+      setRunStatus: async (_runId: string, next: string) => {
+        runStatus = next;
+      },
+      waitStep: async () => {},
+      rejectStep: async () => {},
+      failRun: async () => {},
+    };
+    const engine = new (await import("../src/engine.js")).Engine(
+      ledger as never,
+      {
+        execute: async (
+          ref: string,
+          _input: unknown,
+          as: string,
+          _exec: unknown,
+          cred?: { value: string },
+        ) => {
+          executed.push({ ref, as, token: cred?.value ?? "" });
+          return null;
+        },
+      } as never,
+    );
+
+    // Bob approves s2: s2 runs as bob, s3 pauses waiting for alice (never fails or borrows bob's token).
+    const afterApproval = await engine.tick("r1", {
+      principal: "bob",
+      credential: { kind: "token", value: "tk-bob" },
+    });
+    expect(afterApproval.status).toBe("waiting");
+    expect(afterApproval.steps[0]?.status).toBe("done");
+    expect(afterApproval.steps[1]).toMatchObject({
+      stepRef: "s3",
+      decider: "fixed",
+      status: "waiting",
+      assignedTo: "alice",
+    });
+    expect(executed).toEqual([{ ref: "action:a2", as: "bob", token: "tk-bob" }]);
+
+    // Alice returns and ticks with her own credential: s3 runs as alice and completes the run.
+    const afterResume = await engine.tick("r1", {
+      principal: "alice",
+      credential: { kind: "token", value: "tk-alice" },
+    });
+    expect(afterResume.status).toBe("completed");
+    expect(afterResume.steps[1]?.status).toBe("done");
+    expect(executed).toEqual([
+      { ref: "action:a2", as: "bob", token: "tk-bob" },
+      { ref: "action:a3", as: "alice", token: "tk-alice" },
+    ]);
   });
 });

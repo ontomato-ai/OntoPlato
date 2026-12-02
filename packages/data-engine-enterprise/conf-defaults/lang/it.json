@@ -2505,11 +2505,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Identità di sistema Praxis"
+    "value": "Chiamante corrente (solo regola)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "Il criterio usa i permessi di questa identità. Lascia vuoto per usare l’identità di sistema Praxis."
+    "value": "Il criterio usa i permessi di questo membro. Obbligatorio per l’assegnazione tramite agente; lascia vuoto su una regola per usare il chiamante corrente."
   },
   {
     "key": "panels.workflow.automaticReserved",

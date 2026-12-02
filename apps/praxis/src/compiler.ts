@@ -3,6 +3,7 @@ import type { OntomatoProvider } from "./provider.js";
 import type {
   CapabilityDescription,
   Decider,
+  PlatformCredential,
   RunTemplate,
   StepActorPolicy,
   TemplateStep,
@@ -13,6 +14,7 @@ export class CompileError extends Error {}
 
 export interface CompileOptions {
   schemaRef?: string | null;
+  credential?: PlatformCredential;
 }
 
 /**
@@ -43,7 +45,11 @@ export async function compileWorkflow(
 
     if (!step.actionId) throw new CompileError(`Step ${stepId} has no actionId`);
     const capability = `action:${step.actionId}`;
-    const described: CapabilityDescription = await provider.describe(capability, workflow);
+    const described: CapabilityDescription = await provider.describe(
+      capability,
+      workflow,
+      options.credential,
+    );
 
     const decider = deriveDecider(step.decider, step.actionType, described.approvalMode);
     const actorPolicy = normalizeActorPolicy(step.actorPolicy);
