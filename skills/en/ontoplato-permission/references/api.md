@@ -357,17 +357,17 @@ Entrypoint and object policies (`postType=3`) control which UI entrypoints a rol
 
 - Changing entrypoint and object grants is a human-confirmed write operation and **does not expose a direct data-engine write endpoint for external CLIs or domain-admin tokens** (data-engine routes `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` are internal workbench-service RPCs and return `403 Workbench service authorization is required` if called directly with a user token).
 - Official paths to manage `postType=3` grants:
-  1. **Governance UI page or in-platform page operations**: open `/governance/policies` (Permissions → Policies), select the target `postType=3` policy, and grant or revoke entrypoint and object rights through the registered panel operations on the policy detail page (inside platform conversations, pair with `ontoplato-page-operator` to fill forms and request explicit user confirmation).
+  1. **Governance UI page or in-platform page operations**: open `/permissions/policies` (Permissions → Permission policies; policy detail route `/permissions/policies/detail?selected=<policyId>`), select the target `postType=3` policy, and grant or revoke entrypoint and object rights through the registered panel operations on the policy detail page (inside platform conversations, pair with `ontoplato-page-operator` to fill forms and request explicit user confirmation).
   2. **Product-object grant APIs (applications / panels / projections only, base `<workbenchUrl>/api`)**:
      - Read current grants on a product object: `GET /api/product-{applications|panels|projections}/{id}/grants`
-     - Change a policy's grant on a product object: `POST /api/product-{applications|panels|projections}/{id}/grants`
+     - Change a policy's grant on a product object: `POST /api/product-{applications|panels|projections}/{id}/grants` with body `{"policyId":"<policyId>","verb":"USE"|"EDIT","remove":false|true}` (`remove` is a required boolean: `false` to grant, `true` to revoke; omitting it returns HTTP `400`)
      - Toggle domain-wide sharing on a product object: `POST /api/product-{applications|panels|projections}/{id}/domain-grant` (`{"shared": true|false}`)
 - **Supporting operations available directly via data-engine APIs**:
   1. **Create or reuse a `postType=3` policy and attach it to a role**:
      - Create a policy with `POST /post/saveOrUpdate`: `{"id":null,"postName":"Object Capability Policy","postType":3,"fullData":0,"postDesc":"Purpose","parentId":"0","sort":0}`, reading response `data` as `policyId`.
      - Read existing bindings with `POST /role/getRolePosts` (`{"id":"<roleId>"}`), merge existing `postId` values with the new `policyId`, and save via `POST /role/addRolePostRlt` (replace semantics).
   2. **Read back existing object grants on a policy**: call `POST /platform/governance/policy-configuration/objects` with `{"policyId":"<policyId>"}` to inspect the object grants currently attached to that policy.
-- **Rules when configuring grants on `/governance/policies`**:
+- **Rules when configuring grants on `/permissions/policies`**:
   - `CREATE` grants for object kinds (`ACTION`, `WORKFLOW`, `AGENT`, etc.) apply at the kind level without an instance ID or data scope;
   - `EXECUTE` grants on an `ACTION` require the Action to be `PUBLISHED` and specify an execution scope (`all`, or scoped to `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`). An Action appears in App Builder's `panel type` / type-table and becomes executable by roles or `ObjectForm` only after this grant is in place.
 

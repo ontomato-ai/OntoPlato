@@ -181,7 +181,7 @@ assets/
 
 2. **沙箱试跑（`action trial <id> [--sample <JSON|@file>] [--parameters <JSON|@file>]`）**：调用 `POST /action/trial`，在隔离业务库沙箱中加载样本、校验前置条件、执行并按规范摘要 `(domainId, codeHash, target, parameters)` 记录试跑回执后自动销毁沙箱。修改代码、目标或参数声明后须重新试跑。
 3. **发布门禁（`action publish <id>`）**：通过 `POST /action/setStatus` 发布前，需在 `action get <id>` 中确认当前 `codeHash` 已有非空 `codeSegments` 且 `trialStatus === "passed"`（解释尚未就绪可运行 `action re-explain --missing --id <id>`）。
-4. **角色执行授权（绑定到面板前的必经前提）**：Action 发布后默认尚未授予任何角色执行权——未授角色前，`action execute` 会返回 `403 ACTION_NOT_GRANTED`，`panel type <class>` 不会在 `operations` 中暴露该 Action，将其绑定到 `ObjectForm` 也会在 `panel check` 时报 `not declared in the type table`。请先按 `ontoplato-permission` 的 `postType=3` 路径，在治理页 `/governance/policies`（平台内可配合 `ontoplato-page-operator` 填表并交用户确认）为目标角色授予该已发布 Action 的 `EXECUTE` 权限，再运行 `panel type` 与 `panel check`。若对象类当前没有任何已授权写 Action，`panel scaffold` 只会生成 `ObjectSummary` 只读详情页而非 `ObjectForm` 编辑表单。
+4. **角色执行授权（绑定到面板前的必经前提）**：Action 发布后默认尚未授予任何角色执行权——未授角色前，`action execute` 会返回 `403 ACTION_NOT_GRANTED`，`panel type <class>` 不会在 `operations` 中暴露该 Action，将其绑定到 `ObjectForm` 也会在 `panel check` 时报 `not declared in the type table`。请先按 `ontoplato-permission` 的 `postType=3` 路径，在治理页 `/permissions/policies`（平台内可配合 `ontoplato-page-operator` 填表并交用户确认）为目标角色授予该已发布 Action 的 `EXECUTE` 权限，再运行 `panel type` 与 `panel check`。若对象类当前没有任何已授权写 Action，`panel scaffold` 只会生成 `ObjectSummary` 只读详情页而非 `ObjectForm` 编辑表单。
 
 Action 编排 Praxis 流程时，使用 `query_runtime` 的 `praxis_*` 脚手架与平台注入的 `ONTOMATO_PRAXIS_URL` / `ONTOMATO_CALLER_TK`（绝不把 caller token 写入 `function.parameters`、日志、本体对象或返回值），详细输入输出与幂等查询模式见 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`。
 
