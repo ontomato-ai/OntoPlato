@@ -12,8 +12,7 @@ import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.VerifiedExternalIdentity;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
@@ -71,18 +70,17 @@ public class ExternalIdentityResolver {
      */
     public UserDetail resolve(String pluginId, VerifiedExternalIdentity identity, AuthPolicy policy) {
         if (identity == null || identity.loginCode() == null || identity.loginCode().isBlank()) {
-            throw new IdentityPluginException(400, "INVALID_REQUEST", "identity.loginCode is required", false);
+            throw new IdentityPluginException(400, "INVALID_REQUEST", "identity.loginCode is required");
         }
         String loginCode = identity.loginCode().trim();
-        AuthPolicy effectivePolicy = policy == null ? AuthPolicy.defaults() : policy;
 
         UserDetail existing = lookupExistingOrReject(loginCode);
         if (existing != null) {
             return existing;
         }
-        if (!effectivePolicy.autoProvision()) {
+        if (!policy.autoProvision()) {
             throw new IdentityPluginException(403, "ACCOUNT_NOT_FOUND",
-                    "Local account [" + loginCode + "] does not exist", false);
+                    "Local account [" + loginCode + "] does not exist");
         }
 
         synchronized (userDao) {
@@ -105,10 +103,10 @@ public class ExternalIdentityResolver {
             String userId = userDao.insert(sysUser);
             sysUser.setId(userId);
 
-            for (String domainId : effectivePolicy.provisionDomainIds()) {
+            for (String domainId : policy.provisionDomainIds()) {
                 memberships.add(userId, domainId, false);
-                if (!effectivePolicy.provisionRoleNames().isEmpty()) {
-                    List<String> roleIds = roleSvc.getRolesByName(effectivePolicy.provisionRoleNames(), domainId)
+                if (!policy.provisionRoleNames().isEmpty()) {
+                    List<String> roleIds = roleSvc.getRolesByName(policy.provisionRoleNames(), domainId)
                             .stream().map(SysRole::getId).toList();
                     if (!roleIds.isEmpty()) {
                         roleSvc.addUserRolesRlt(userId, roleIds, domainId);
@@ -126,16 +124,16 @@ public class ExternalIdentityResolver {
         }
         if (rows.size() > 1) {
             throw new IdentityPluginException(403, "ACCOUNT_AMBIGUOUS",
-                    "Multiple local accounts share loginCode [" + loginCode + "]", false);
+                    "Multiple local accounts share loginCode [" + loginCode + "]");
         }
         SysUser user = rows.getFirst();
         if (isBuiltinUserId(user.getId())) {
             throw new IdentityPluginException(403, "BUILTIN_ACCOUNT_FORBIDDEN",
-                    "Built-in administrator accounts must sign in locally", false);
+                    "Built-in administrator accounts must sign in locally");
         }
         if (!Objects.equals(1, user.getActive()) || !Objects.equals(1, user.getEnable())) {
             throw new IdentityPluginException(403, "ACCOUNT_DISABLED",
-                    "Local account [" + loginCode + "] is disabled or deleted", false);
+                    "Local account [" + loginCode + "] is disabled or deleted");
         }
         return UserDetailFactory.from(user);
     }

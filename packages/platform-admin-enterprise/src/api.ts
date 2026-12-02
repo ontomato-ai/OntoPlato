@@ -55,10 +55,13 @@ export interface IdentityPluginAdminView {
   effectiveCapabilities: string[];
   pluginVersion: string | null;
   displayName: Record<string, string>;
-  checkedAt: string | null;
+  pluginDir: string;
+  jarName: string | null;
+  declaredApiVersion: string | null;
+  expectedApiVersion: number;
   lastError: string | null;
-  authPolicy: IdentityPluginAuthPolicy;
-  directoryPolicy: IdentityPluginDirectoryPolicy;
+  authPolicy: IdentityPluginAuthPolicy | null;
+  directoryPolicy: IdentityPluginDirectoryPolicy | null;
   latestRun: IdentityPluginSyncRun | null;
 }
 
@@ -162,8 +165,6 @@ function enterpriseApi(client: PlatformClient) {
     // Super admin identity plugin operations. These views never carry plugin secrets.
     listIdentityPlugins: (): Promise<PlatformResponse<IdentityPluginAdminView[]>> =>
       client.get("/platform/identity-plugins"),
-    refreshIdentityPlugin: (pluginId: string): Promise<PlatformResponse<IdentityPluginAdminView>> =>
-      client.post(`/platform/identity-plugins/${encodeURIComponent(pluginId)}/refresh`),
     previewIdentityPluginDirectory: (pluginId: string): Promise<PlatformResponse<DirectorySyncReport>> =>
       client.post(`/platform/identity-plugins/${encodeURIComponent(pluginId)}/directory/preview`),
     syncIdentityPluginDirectory: (pluginId: string): Promise<PlatformResponse<DirectorySyncReport>> =>

@@ -92,7 +92,7 @@ npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --sk
 OntoPlato 为按职能组织的单一仓库（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
 - `apps/` — 最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
-- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。外部身份插件与外部数据适配器插件均通过标准 Java SPI 以部署目录 JAR 形式接入，分别见[`docs/zh/identity-plugins/development-and-install.md`](docs/zh/identity-plugins/development-and-install.md)与[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)；官方标准 LDAP 等外部插件托管在公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
 - `applications/` — 内置应用源文件（`data-agent`）
 - `skills/` — 统一内置技能目录（`skills/zh/` 与 `skills/en/`，20 个 `ontoplato-*` 技能对内对外同源；见 [`skills/README.md`](skills/README.md)）
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
