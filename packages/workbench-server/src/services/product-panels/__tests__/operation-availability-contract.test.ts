@@ -73,7 +73,6 @@ beforeAll(async () => {
     path.join(packagesRoot, "ontology-manager/resources/builtin-panels"),
     path.join(packagesRoot, "platform-schedules/resources/builtin-panels"),
     path.join(packagesRoot, "platform-admin/resources/builtin-panels"),
-    path.join(packagesRoot, "platform-admin-enterprise/resources/builtin-panels"),
     path.join(packagesRoot, "platform-shell/resources/builtin-panels"),
     path.join(packagesRoot, "workbench-ui/resources/builtin-panels"),
   ]);

@@ -18,11 +18,11 @@ const enterpriseRoot = resolve(__dirname, "../../../../../..");
 const publicRoot = enterpriseRoot;
 const listPanelDir = resolve(
   enterpriseRoot,
-  "packages/platform-admin-enterprise/resources/builtin-panels/governance-roles",
+  "packages/platform-admin/resources/builtin-panels/governance-roles",
 );
 const detailPanelDir = resolve(
   enterpriseRoot,
-  "packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail",
+  "packages/platform-admin/resources/builtin-panels/governance-role-detail",
 );
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;

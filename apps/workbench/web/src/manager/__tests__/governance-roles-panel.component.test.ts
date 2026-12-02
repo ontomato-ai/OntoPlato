@@ -22,12 +22,12 @@ import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import rolesPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.json";
-import rolesPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.html?raw";
-import rolesPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.mjs?raw";
-import roleDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.json";
-import roleDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.html?raw";
-import roleDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
+import rolesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.json";
+import rolesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.html?raw";
+import rolesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.mjs?raw";
+import roleDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.json";
+import roleDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.html?raw";
+import roleDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
 
 /*
  * 治理层「角色」列表面板（builtin-product-governance-roles）与「角色详情」面板

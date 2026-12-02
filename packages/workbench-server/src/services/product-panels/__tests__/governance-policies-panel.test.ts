@@ -20,11 +20,11 @@ const enterpriseRoot = resolve(__dirname, "../../../../../..");
 const publicRoot = enterpriseRoot;
 const catalogPanelDir = resolve(
   enterpriseRoot,
-  "packages/platform-admin-enterprise/resources/builtin-panels/governance-policies",
+  "packages/platform-admin/resources/builtin-panels/governance-policies",
 );
 const detailPanelDir = resolve(
   enterpriseRoot,
-  "packages/platform-admin-enterprise/resources/builtin-panels/governance-policy-detail",
+  "packages/platform-admin/resources/builtin-panels/governance-policy-detail",
 );
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;

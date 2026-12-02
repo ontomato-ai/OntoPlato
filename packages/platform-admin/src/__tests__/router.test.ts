@@ -3,10 +3,10 @@ import { defineComponent, h } from "vue";
 import { RouterView, type RouteRecordRaw } from "vue-router";
 import { installPageGuard } from "../router";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { managerDestination } from "../legacy-manager";
+import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { availableGroups, availablePages, type PlatformAccess, type PlatformNavigation } from "../navigation";
-import { formerParentRoutes, ossPlatformPages, pageRoutes, sharedPageRoutes } from "../pages";
+import { formerParentRoutes, platformNativePages, pageRoutes, platformAdminPageRoutes } from "../pages";
 
 const navigation: PlatformNavigation = {
   groups: [
@@ -18,7 +18,7 @@ const navigation: PlatformNavigation = {
     { path: "/objects", titleKey: "o", group: "ontology", ownHeader: true },
     { path: "/data", titleKey: "d", group: "ontology", ownHeader: true },
     { path: "/permissions", titleKey: "p", group: "platform" },
-    ...ossPlatformPages,
+    ...platformNativePages,
   ],
 };
 
@@ -54,7 +54,7 @@ function access(granted: string[], error: string | null = null): PlatformAccess 
     "ontology-modeling": ["/playground", "/objects"],
     "data-browser": ["/data"],
     "role-management": ["/permissions"],
-    "system-monitoring": [ossPlatformPages[0]!.path],
+    "system-monitoring": [platformNativePages[0]!.path],
   };
   const paths = granted.flatMap(value => entries[value as keyof typeof entries] ?? []);
   const state = {
@@ -150,11 +150,12 @@ describe("the service router", () => {
   });
 });
 
-describe("the shared page routes", () => {
-  it("route every settings page this package ships and the former parents' addresses", () => {
+describe("the platform administration page routes", () => {
+  it("route the permissions parent, every native settings page and the former parents' addresses", () => {
     const paths = (routes: RouteRecordRaw[]) => routes.map((route) => route.path);
-    expect(paths(sharedPageRoutes())).toEqual([
-      ...ossPlatformPages.map(({ path }) => path),
+    expect(paths(platformAdminPageRoutes())).toEqual([
+      platformRoutes.permissions.path,
+      ...platformNativePages.map(({ path }) => path),
       platformRoutes.models.path,
       platformRoutes.settings.path,
       platformRoutes.records.path,
