@@ -19,8 +19,9 @@ function setup() {
     if (stepId === "step-b") return "domain-b";
     throw new Error(`Step not found: ${stepId}`);
   });
+  const evict = vi.fn();
   const ledger = {
-    registry: { domainForRun, domainForStep },
+    registry: { domainForRun, domainForStep, evict },
   } as unknown as Ledger;
   const config = loadConfig({
     DATABASE_URL: "postgresql://unused",
@@ -83,6 +84,7 @@ describe("PraxisDomains", () => {
       registry: {
         domainForRun: async () => "domain-b",
         domainForStep: async () => "domain-b",
+        evict: () => undefined,
       },
     } as unknown as Ledger;
     const domains = new PraxisDomains(ledger, config, {
@@ -122,7 +124,7 @@ describe("PraxisDomains", () => {
       getActive: async () => null,
     };
     const domains = new PraxisDomains(
-      { registry: {} } as unknown as Ledger,
+      { registry: { evict: () => undefined } } as unknown as Ledger,
       config,
       { store: store as never },
     );

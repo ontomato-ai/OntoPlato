@@ -3,6 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { z } from "zod";
 import {
   DomainProvisioner,
+  DomainProvisionInputError,
   provisionDomainSchema,
 } from "./domain-provisioner.js";
 import type { PraxisDomainStore } from "./domain-store.js";
@@ -37,7 +38,7 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
 
   router.put("/:domainId", asyncRoute(async (request, response) => {
     const domainId = request.params.domainId;
-    if (!domainId) throw new Error("domainId is required");
+    if (!domainId) throw new DomainProvisionInputError("domainId is required");
     const input = provisionDomainSchema.parse(request.body);
     const result = await options.provisioner.provision(domainId, input);
     await options.domains.refresh();
@@ -55,13 +56,18 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
 
   router.delete("/:domainId", asyncRoute(async (request, response) => {
     const domainId = request.params.domainId;
-    if (!domainId) throw new Error("domainId is required");
-    await options.store.disable(domainId);
+    if (!domainId) throw new DomainProvisionInputError("domainId is required");
+    const result = await options.provisioner.deprovision(domainId, {
+      beforeDrop: () => {
+        options.domains.remove(domainId);
+      },
+    });
     await options.domains.refresh();
     response.json({
-      domainId,
-      status: "disabled",
-      schemaPreserved: true,
+      domainId: result.domainId,
+      status: "deleted",
+      schemaName: result.schemaName,
+      readerRole: result.readerRole,
     });
   }));
 
@@ -70,7 +76,11 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
       response.status(400).json({ error: error.issues[0]?.message ?? "Invalid domain input" });
       return;
     }
-    response.status(400).json({
+    if (error instanceof DomainProvisionInputError) {
+      response.status(400).json({ error: error.message });
+      return;
+    }
+    response.status(500).json({
       error: error instanceof Error ? error.message : String(error),
     });
   });
