@@ -165,6 +165,7 @@ const WORKSPACE_EXCLUDE = new Set([
 // package resource dirs is kept. No second packlist: git is the authority.
 const WORKSPACE_ROOT_FILES = new Set(["package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"]);
 const RESOURCE_DIRS = new Set(["prompts", "skills", "data", "resources", "chart-maps"]);
+const TEST_FILE = /(\.(node-)?test\.[^/]+|\.spec\.[^/]+|^test_[^/]+\.py)$/;
 
 function workspaceAllowed(path) {
   const parts = path.split("/");
@@ -173,6 +174,7 @@ function workspaceAllowed(path) {
   if (parts.some((part) => WORKSPACE_EXCLUDE.has(part))) return false;
   const base = parts.at(-1);
   if (base === ".env" || base === ".npmrc" || base.startsWith(".env.")) return false;
+  if (TEST_FILE.test(base)) return false;
   return !(base.endsWith(".md") && !parts.some((part) => RESOURCE_DIRS.has(part)));
 }
 
