@@ -362,7 +362,7 @@ class DomainConfigImportServicePostgresTest {
         assertEquals(baselineUsers, count("sys_user"));
         assertEquals(baselineMemberships, count("sys_domain_membership"));
         ImportResult imported = replace(validBundle);
-        for (var table : DomainConfigImportService.Table.values()) {
+        for (var table : DomainDataTable.CONFIG_PACKAGE_TABLES) {
             assertTrue(imported.counts().getOrDefault(table.key(), 0) >= 1, "Expected >=1 row for " + table.key());
         }
 

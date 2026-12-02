@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import type { PanelRowOperationAvailability, PanelRowOperationsMap } from "@ontomato/contracts/panel-host";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
@@ -557,6 +558,21 @@ async function saveDraft(): Promise<unknown> {
 }
 
 if (props.saveOperation) {
+  const formInstanceId = ref(randomId());
+  let editGeneration = 0;
+  watch(internalDraftValues, () => {
+    editGeneration += 1;
+  }, { flush: "sync" });
+  watch(
+    () => (containerRecord.value ? `${containerRecord.value.className}:${containerRecord.value.primaryKey}` : null),
+    (next, prev) => {
+      if (next !== prev) {
+        formInstanceId.value = randomId();
+        editGeneration += 1;
+      }
+    },
+    { flush: "sync" },
+  );
   const draftIdentity = () => JSON.stringify([panel.instance.memberPathOf(slot.slot), member.inputs.value]);
   const draftInputStateKeys = () => {
     const declaration = panel.manifest.members[slot.slot];
@@ -634,10 +650,12 @@ if (props.saveOperation) {
         internalDraftValues.value = draft ? { ...(draft as Record<string, RuntimeJsonValue>) } : null;
       },
     },
+    revision: () => editGeneration,
     snapshot: () => {
       const target = containerRecord.value;
       if (!target && isRecordMode) return null;
       return {
+        formInstanceId: formInstanceId.value,
         dirty: hasInternalDraft.value,
         values: internalDraftValues.value ?? {},
         dirtyFields: Object.keys(internalDraftValues.value ?? {}),

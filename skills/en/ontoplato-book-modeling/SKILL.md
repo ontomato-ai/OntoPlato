@@ -192,7 +192,21 @@ Create `ontoplato/` beside the workbook:
 | `upload-manifest.jsonl` | Exact evidence text and stable resource bindings, including any declared segments. |
 | `import-map.md` | Name/type/storage mappings, readiness results and unresolved prerequisites. Keep repair history and detailed audits in the existing project review. |
 
-Read the saved Excel and package independently. Reconcile class/property inventories, metadata, full ID sets, values and nulls in both directions; compare relationship links/qualifiers, support targets and exact evidence text after decoding. Check manifest coverage and duplicate bindings. Counts alone are insufficient; any unexplained addition, omission or value change blocks readiness.
+Each line of `upload-manifest.jsonl` is one JSON object with the minimal field contract `resource_id`, `paragraph_id`, `path`, `sha256`, `media_type`, `target_class`, `target_record_id` (plus optional `segment_index` when split into declared segments), and `text` (exact verbatim passage text). Example:
+
+```json
+{"resource_id":"res_p001","paragraph_id":"p001","path":"evidence/p001.txt","sha256":"<hex>","media_type":"text/plain","target_class":"evidence_passage","target_record_id":"p001","text":"<exact passage>"}
+```
+
+- **Normative handbooks and synthetic smoke-test boundary**: when the source is a normative policy, specification, or handbook that contains no real operational ledger records, never fabricate rows presented as factual records from the book. Mark schema-level rule citations explicitly (for example `target_record_id: "*"`), and if synthetic smoke-test rows are included solely to verify the import pipeline, label them explicitly as non-factual test fixtures in both `import-map.md` and the guide, keeping them strictly separated from extracted records.
+
+Read the saved Excel and package independently and reconcile them in both directions against a machine-verifiable checklist:
+- **Schema parity**: identical class and attribute sets across Excel class sheets/headers, `ontomap.draft.json`, `ddl.sql`, and `import/<class>.csv` headers;
+- **Key and reference integrity**: non-null unique primary keys per class, and every foreign-key or relationship endpoint resolves to an existing target record ID;
+- **Lossless values and nulls**: bidirectional match on full ID sets, values, nulls, and decoded relationship links/qualifiers and support targets;
+- **Manifest coverage**: `upload-manifest.jsonl` covers every non-empty passage or declared segment exactly once with zero duplicate bindings, and both file `sha256` and `text` match the workbook and original source.
+
+Counts alone are insufficient; any unexplained addition, omission or value change blocks readiness.
 
 ### Deployment verification
 

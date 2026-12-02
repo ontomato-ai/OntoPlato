@@ -244,11 +244,6 @@ class ActionExplanationReuseTest {
 
   @Test
   void savePopulatesEmbeddedFunctionCreatedByAndPreservesExistingAuthor() throws Exception {
-    when(actions.saveDraft(any(), anyString())).thenAnswer(call -> call.getArgument(0));
-    Action created = service.save(draft(), null, owner, "en");
-    assertEquals("user-a", created.getCreatedBy());
-    assertEquals("user-a", created.getFunction().getCreatedBy());
-
     Action previous = draft();
     previous.setId("a1");
     previous.setCreatedBy("original-author");
@@ -256,8 +251,13 @@ class ActionExplanationReuseTest {
     previous.getFunction().setCreatedBy("original-author");
     var functions = mock(FunctionDao.class);
     ReflectionTestUtils.setField(service, "functionDao", functions);
+    when(actions.saveDraft(any(), anyString())).thenAnswer(call -> call.getArgument(0));
     when(actions.queryById("a1")).thenReturn(new Object[] {previous, "f1"});
     when(functions.queryById("f1")).thenReturn(previous.getFunction());
+
+    Action created = service.save(draft(), null, owner, "en");
+    assertEquals("user-a", created.getCreatedBy());
+    assertEquals("user-a", created.getFunction().getCreatedBy());
 
     Action edited = draft();
     edited.setId("a1");

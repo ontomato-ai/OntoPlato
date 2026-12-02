@@ -10,11 +10,15 @@ import { createServer, type Server } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { mkdtemp, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { RUNTIME_DOMAIN_TABLES, RUNTIME_NON_DOMAIN_TABLES } from "../domain-data";
+import { domainSkillDirectory } from "../skills";
+import { workspaceDirectory } from "../workspaces";
+import { sessionSandboxDirectory } from "../sandbox";
 import { runtimeRunSnapshotSchema, runtimeSessionSnapshotSchema } from "@ontomato/contracts/agent-runtime";
 import { runtimeSessionRunFrameSchema, type RuntimeSessionRunFrame } from "@ontomato/contracts/agent-runtime-events";
 import { codeExecutionSchema, codeLimitsSchema, codeExecutionVirtualAddressSpaceBytes } from "@ontomato/contracts/agent-runtime-code";
@@ -121,6 +125,7 @@ describe("standard runtime real HTTP/PG/processes", () => {
               token,
               providers: ["workbench"],
               publishProviders: ["workbench"],
+              domainSkills: true,
             },
             { id: "b", token: "other-host", providers: ["workbench"] },
           ]),
@@ -917,5 +922,125 @@ ${logs}`);
     });
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({ error: { code: "RUN_CLOSED" } });
+  });
+  it("cleans every runtime domain table and disk directory on DELETE /v1/domains/:domainId without touching other domains or provider skills", async () => {
+    const victim = "domain-delete-victim";
+    const victimHeaders = { "x-domain-id": victim };
+    const hostBHeaders = { authorization: "Bearer other-host", "x-domain-id": victim };
+
+    // Verify real PostgreSQL schema matches RUNTIME_DOMAIN_TABLES ∪ RUNTIME_NON_DOMAIN_TABLES.
+    const pool = new pg.Pool({ connectionString: database });
+    try {
+      const schemaTables = (
+        await pool.query<{ table_name: string }>(
+          "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE'",
+          [schema],
+        )
+      ).rows.map((r) => r.table_name);
+      const classified = new Set([
+        ...RUNTIME_DOMAIN_TABLES.map((spec) => spec.table),
+        ...RUNTIME_NON_DOMAIN_TABLES,
+      ]);
+      expect(schemaTables.filter((name) => !classified.has(name))).toEqual([]);
+
+      // Unprivileged host "b" must receive 403 FORBIDDEN.
+      const denied = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: "Bearer other-host", "x-correlation-id": "delete-denied" },
+      });
+      expect(denied.status).toBe(403);
+
+      // Seed victim domain across BOTH host "a" and host "b", plus model_settings, workspace, code execution, and domain skill.
+      expect((await api("/v1/models/settings", {
+        connections: { fixture: { provider: "custom_openai", apiBase: base + "/v1", apiKey: "sk-fixture-key-1234" } },
+        models: { "deepseek-chat": { connection: "fixture", model: "deepseek-chat", type: "chat",
+          maxOutputTokens: 4096, contextWindow: 16000 } },
+        defaultModel: "deepseek-chat", embeddingModel: null,
+      }, victimHeaders, "PUT")).status).toBe(200);
+      const ws = await api("/v1/workspaces", { name: "victim-ws" }, { ...victimHeaders, "x-workspace-owner-id": "u1" }, "POST");
+      expect(ws.status).toBe(201);
+      const wsId = ws.body.id as string;
+
+      const sessionA = randomUUID();
+      expect((await api("/v1/sessions", {}, { ...victimHeaders, "idempotency-key": sessionA })).status).toBe(201);
+      const runA = randomUUID();
+      expect((await api(`/v1/sessions/${sessionA}/runs`, input("hello victim"), { ...victimHeaders, "idempotency-key": runA })).status).toBe(202);
+      const settledA = await (async () => {
+        const waited = await api(`/v1/runs/${runA}/status?waitFor=stopped&timeoutMs=20000`, undefined, victimHeaders);
+        expect(waited.status).toBe(200);
+        return waited.body.run;
+      })();
+      expect(settledA.status).toBe("stopped");
+
+      const sessionB = randomUUID();
+      expect((await api("/v1/sessions", {}, { ...hostBHeaders, "idempotency-key": sessionB })).status).toBe(201);
+
+      const domainSkill = {
+        skill: { namespace: { kind: "domain", domainId: victim }, name: "victim-skill" },
+        files: [{ path: "SKILL.md", content: "---\nname: victim-skill\ndescription: Victim skill\n---\nBody" }],
+      };
+      expect((await api("/v1/skills", domainSkill, victimHeaders, "POST")).status).toBe(201);
+
+      const codeId = randomUUID();
+      expect(
+        (await api("/v1/code-executions", {
+          language: "python",
+          files: [{ path: "main.py", content: "print('victim-code')" }],
+          entry: "main.py",
+          arguments: [],
+          outputPaths: [],
+          libraries: [],
+          environment: { values: {}, secrets: {} },
+          limits: codeLimitsSchema.parse({}),
+        }, { ...victimHeaders, "idempotency-key": codeId })).status,
+      ).toBe(202);
+      await waitFor("victim code execution stops", async () => {
+        const r = await api(`/v1/code-executions/${codeId}`, undefined, victimHeaders);
+        return r.body.status === "stopped";
+      });
+
+      const wsDir = workspaceDirectory(root, { hostId: "a", domainId: victim }, wsId);
+      const skillDir = domainSkillDirectory(path.join(root, "skills"), victim);
+      expect((await stat(wsDir)).isDirectory()).toBe(true);
+      expect((await stat(skillDir)).isDirectory()).toBe(true);
+
+      // Delete victim domain via authorized host "a", then repeat idempotently.
+      const deleted = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}`, "x-correlation-id": "delete-victim-1" },
+      });
+      expect(deleted.status).toBe(204);
+      const deletedAgain = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}`, "x-correlation-id": "delete-victim-2" },
+      });
+      expect(deletedAgain.status).toBe(204);
+
+      // Assert every single RUNTIME_DOMAIN_TABLES table has 0 rows for victim.
+      for (const spec of RUNTIME_DOMAIN_TABLES) {
+        const sql = spec.table === "skills"
+          ? `SELECT count(*)::int AS c FROM "${schema}"."skills" WHERE identity::jsonb->'namespace'->>'kind'='domain' AND identity::jsonb->'namespace'->>'domainId'=$1`
+          : `SELECT count(*)::int AS c FROM "${schema}"."${spec.table}" WHERE domain_id=$1`;
+        const { rows } = await pool.query<{ c: number }>(sql, [victim]);
+        expect(rows[0]!.c, `residual rows in ${spec.table}`).toBe(0);
+      }
+
+      // Disk directories for workspace, session sandbox, and domain skill must be gone.
+      await expect(stat(wsDir)).rejects.toThrow();
+      await expect(stat(skillDir)).rejects.toThrow();
+      await expect(stat(sessionSandboxDirectory(root, { hostId: "a", domainId: victim }, sessionA))).rejects.toThrow();
+
+      // Provider skills and other domains (domain-a) must remain intact.
+      const providerSkills = await pool.query<{ c: number }>(
+        `SELECT count(*)::int AS c FROM "${schema}"."skills" WHERE identity::jsonb->'namespace'->>'kind'='provider'`,
+      );
+      expect(providerSkills.rows[0]!.c).toBeGreaterThan(0);
+      const survivingSessions = await pool.query<{ c: number }>(
+        `SELECT count(*)::int AS c FROM "${schema}"."sessions" WHERE domain_id='domain-a'`,
+      );
+      expect(survivingSessions.rows[0]!.c).toBeGreaterThan(0);
+    } finally {
+      await pool.end();
+    }
   });
 });

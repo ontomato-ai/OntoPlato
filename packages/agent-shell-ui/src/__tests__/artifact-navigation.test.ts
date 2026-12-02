@@ -10,6 +10,7 @@ function file(path: string): OpenArtifact {
     title: path,
     key: `${runId}:${path}`,
     artifact: { runId, path } as RuntimeArtifact,
+    referenceRunId: runId,
   };
 }
 

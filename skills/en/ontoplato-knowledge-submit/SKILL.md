@@ -10,7 +10,7 @@ This skill is the single authoritative specification across OntoPlato for submit
 
 > **Runtime boundary**: This skill relies on host-injected platform callbacks (`ONTOMATO_KNOWLEDGE_SUBMIT_URL` and `ONTOMATO_EXECUTION_CALLBACK`) and is **only available inside OntoPlato platform-managed conversations**. Outside the platform, use the `ontoplato-knowledge-governance` skill to import pending business knowledge.
 
-Run commands from the workspace root as `node <this-skill>/scripts/submit.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are relative to the workspace root.
+Run commands from the workspace root as `node <this-skill>/scripts/submit.mjs <command>`, where `<this-skill>` is the directory containing this `SKILL.md`; `@file` arguments are relative to the workspace root. When staging the JSON payload in a file, write under a writable workspace directory (such as `outputs/kb-submit.json` or `work/kb-submit.json`, not `/tmp`).
 
 ## Admission Criteria
 
@@ -18,7 +18,7 @@ Submit only durable, reusable business scope that the user **explicitly agreed t
 
 - `title`: Concisely name the term or scope being settled, for example `"College (unit level)"`.
 - `text`: State the rule in plain business terms directly reusable by readers of the business knowledge page—without database field names, codes, or current-turn figures.
-- `quote`: Copy the user's exact original words verbatim.
+- `quote`: Copy verbatim the excerpt of the user's message that states the rule or definition (do not paraphrase; omit unrelated greetings or meta-instructions).
 
 ## Deduplication Before Submission
 

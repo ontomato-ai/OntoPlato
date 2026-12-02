@@ -54,7 +54,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
     @BeforeEach void setup() {
         new ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
-        new ApplicationEntryEvents(jdbc).run();
+        new io.ontomato.dataengine.service.PlatformEvents(jdbc).initialize();
         access = mock(ApplicationAccess.class);
         identity = mock(IdentityService.class);
         when(identity.workbenchSubjectId(any())).thenAnswer(call ->
@@ -521,7 +521,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                 "inputs":{"value":{"literal":null}}}]}
             """;
         http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(registration)).andExpect(status().isOk());
-        var events = new ApplicationEntryEvents(jdbc);
+        var events = new io.ontomato.dataengine.service.PlatformEvents(jdbc);
         var first = events.read(0, 10);
         var updated = registration.replace("\"literal\":null", "\"literal\":1.25");
         http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isOk());

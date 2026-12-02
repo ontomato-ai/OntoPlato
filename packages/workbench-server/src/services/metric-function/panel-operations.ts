@@ -350,7 +350,7 @@ export const m5ServerOperations = [
     availability: refusalRead(METRIC_VIEW, "deleteRefusal"),
     async execute(host: Host, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
       if (target.kind !== "object") throw new Error("Delete acts on a selected metric");
-      return remove(host, "/metricView/delete", target, "METRIC_VIEW_DELETE_FAILED");
+      return remove(host, "/metricView/delete", target, "METRIC_VIEW_DELETE_FAILED", [METRIC_VIEW, FUNCTION]);
     },
   },
   {

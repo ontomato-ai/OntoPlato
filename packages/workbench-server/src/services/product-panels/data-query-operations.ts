@@ -127,9 +127,10 @@ export async function save(
 
 export async function remove(
   host: DataQueryOperationHost, path: string, target: PanelRecordTarget, failureCode: string,
+  objectTypes: string[] = [target.objectType],
 ): Promise<SinglePanelOperationOutcome> {
   const envelope = await ownerPost(host, path, { id: target.primaryKey }, ownerEnvelopeSchema);
   return envelope.success
-    ? { kind: "success", data: {}, affected: { ...affected(target.objectType, target.primaryKey, [target.objectType]), removed: [{ objectType: target.objectType, primaryKey: target.primaryKey }] } }
+    ? { kind: "success", data: {}, affected: { ...affected(target.objectType, target.primaryKey, objectTypes), removed: [{ objectType: target.objectType, primaryKey: target.primaryKey }] } }
     : ownerWriteFailure(envelope, failureCode, "The owner could not delete the record");
 }

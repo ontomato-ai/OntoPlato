@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  buildInfoSources,
   buildStamp,
   imageCacheArgs,
   output,
@@ -92,26 +91,15 @@ test("source identity reads the given repo and reports all untracked source chan
     writeFileSync(join(dir, "other.txt"), "wip");
     assert.equal(sourceIdentity(dir).dirty, true);
   }));
-test("the build stamp takes the app repo's revision and any dirty source dirties it", () => {
-  const entries = [
-    { id: "ontomato", root: "/repos/ontomato", revision: "a".repeat(40), dirty: false },
-    { id: "enterprise", root: "/repos/enterprise", revision: "b".repeat(40), dirty: false },
-  ];
+test("the build stamp takes the repo revision and appends -dirty when dirty", () => {
+  const clean = { revision: "b".repeat(40), dirty: false };
   assert.match(
-    buildStamp("4.0.0-dev", "/repos/enterprise", entries),
+    buildStamp("4.0.0-dev", clean),
     /^4\.0\.0-dev-\d{8}-\d{6}-gbbbbbbbbbbbb$/,
   );
-  // One dirty source dirties the whole stamp, even when the app repo is clean.
   assert.match(
-    buildStamp("4.0.0-dev", "/repos/enterprise", [
-      { ...entries[0], dirty: true },
-      entries[1],
-    ]),
+    buildStamp("4.0.0-dev", { ...clean, dirty: true }),
     /^4\.0\.0-dev-\d{8}-\d{6}-gbbbbbbbbbbbb-dirty$/,
-  );
-  assert.throws(
-    () => buildStamp("4.0.0-dev", "/repos/other", entries),
-    /not a build source/,
   );
 });
 test("the image cache is one dedicated registry ref with maximal mode", () => {
@@ -161,41 +149,18 @@ delete process.env.CI_PIPELINE_ID;
 delete process.env.GITHUB_RUN_ID;
 
 test("CI components share one build identity and a rerun gets a new identity", () => {
-  const entries = [{ id: "ontomato", root: "/repo", revision: "a".repeat(40), dirty: false }];
+  const source = { revision: "a".repeat(40), dirty: false };
   try {
     process.env.GITHUB_RUN_ID = "123";
     process.env.GITHUB_RUN_ATTEMPT = "1";
-    assert.equal(buildStamp("4.1.0-dev", "/repo", entries), "4.1.0-dev-ci123.1-gaaaaaaaaaaaa");
+    assert.equal(buildStamp("4.1.0-dev", source), "4.1.0-dev-ci123.1-gaaaaaaaaaaaa");
     process.env.GITHUB_RUN_ATTEMPT = "2";
-    assert.equal(buildStamp("4.1.0-dev", "/repo", entries), "4.1.0-dev-ci123.2-gaaaaaaaaaaaa");
+    assert.equal(buildStamp("4.1.0-dev", source), "4.1.0-dev-ci123.2-gaaaaaaaaaaaa");
     process.env.CI_PIPELINE_ID = "456";
-    assert.equal(buildStamp("4.1.0-dev", "/repo", entries), "4.1.0-dev-ci456-gaaaaaaaaaaaa");
+    assert.equal(buildStamp("4.1.0-dev", source), "4.1.0-dev-ci456-gaaaaaaaaaaaa");
   } finally {
     delete process.env.GITHUB_RUN_ID;
     delete process.env.GITHUB_RUN_ATTEMPT;
     delete process.env.CI_PIPELINE_ID;
   }
-});
-
-test("buildInfoSources collapses monorepo workspace trees into one source entry", () => {
-  const rev = "c".repeat(40);
-  const monorepoEntries = [
-    { id: "ontomato", root: "/repos/ontoplato/ontomato", gitRoot: "/repos/ontoplato", revision: rev, dirty: false },
-    { id: "enterprise", root: "/repos/ontoplato/platform", gitRoot: "/repos/ontoplato", revision: rev, dirty: false },
-  ];
-  assert.deepEqual(buildInfoSources(monorepoEntries, { monorepoId: "ontoplato" }), [
-    { id: "ontoplato", revision: rev },
-  ]);
-  assert.deepEqual(buildInfoSources(monorepoEntries), [
-    { id: "ontomato", revision: rev },
-  ]);
-
-  const dualRepoEntries = [
-    { id: "ontomato", root: "/repos/ontomato", gitRoot: "/repos/ontomato", revision: "a".repeat(40), dirty: false },
-    { id: "enterprise", root: "/repos/enterprise", gitRoot: "/repos/enterprise", revision: "b".repeat(40), dirty: false },
-  ];
-  assert.deepEqual(buildInfoSources(dualRepoEntries, { monorepoId: "ontoplato" }), [
-    { id: "ontomato", revision: "a".repeat(40) },
-    { id: "enterprise", revision: "b".repeat(40) },
-  ]);
 });

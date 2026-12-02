@@ -52,7 +52,7 @@ function mountPdf(presentation: "panel" | "inline" = "panel", size = 10) {
   const root = document.createElement("div");
   document.body.append(root);
   const app = createApp({ render: () => h(PdfRenderer, {
-    artifact: artifact(size), title: "Report", presentation, read: async () => new Blob(["pdf"]),
+    artifact: artifact(size), referenceRunId: "r1", title: "Report", presentation, read: async () => new Blob(["pdf"]),
   }) });
   app.provide(shellContextKey, { labels: ref({ download: "Download", loading: "Loading" }) } as unknown as ShellContext);
   app.mount(root);
@@ -117,7 +117,7 @@ describe("PdfRenderer cancellation and disposal", () => {
     const root = document.createElement("div");
     document.body.append(root);
     const app = createApp({ render: () => h(PdfRenderer, {
-      artifact: currentArtifact.value, title: "Report", presentation: "panel", read: () => readImpl(),
+      artifact: currentArtifact.value, referenceRunId: "r1", title: "Report", presentation: "panel", read: () => readImpl(),
     }) });
     app.provide(shellContextKey, { labels: ref({ download: "Download", loading: "Loading" }) } as unknown as ShellContext);
     app.mount(root);

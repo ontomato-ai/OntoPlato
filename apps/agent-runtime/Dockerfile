@@ -39,7 +39,7 @@ ARG TARGETPLATFORM
 RUN npm install -g pnpm@9.15.9
 ENV npm_config_store_dir=/pnpm/store
 COPY sources/ /build/workspace/
-WORKDIR /build/workspace/ontoplato
+WORKDIR /build/workspace
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile
 COPY workspace/ /build/workspace/
 COPY inputs.json /inputs.json

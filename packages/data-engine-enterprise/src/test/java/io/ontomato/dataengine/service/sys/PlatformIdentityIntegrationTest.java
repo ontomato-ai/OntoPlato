@@ -63,6 +63,7 @@ import io.ontomato.dataengine.service.agent.KnowledgeGovernanceService;
 import io.ontomato.dataengine.upgrade.ApplicationIdentityUpgrade;
 import io.ontomato.dataengine.upgrade.AuthorizationSchemaUpgrade;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -73,8 +74,7 @@ class PlatformIdentityIntegrationTest {
     JdbcTemplate jdbc;
     TransactionTemplate transactions;
     ApplicationRegistry registry;
-    AccountDeletionEvents events;
-    ApplicationEntryEvents platformEvents;
+    PlatformEvents platformEvents;
 
     @AfterEach void cleanup() {
         database.close();
@@ -84,8 +84,7 @@ class PlatformIdentityIntegrationTest {
         jdbc = database.open();
         transactions = new TransactionTemplate(new DataSourceTransactionManager(database.dataSource()));
         registry = new ApplicationRegistry(jdbc);
-        events = new AccountDeletionEvents(jdbc);
-        platformEvents = new ApplicationEntryEvents(jdbc);
+        platformEvents = new PlatformEvents(jdbc);
         jdbc.execute(AbsJdbcBaseDao.get(SysUser.class).ddl());
         jdbc.execute(AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());
     }
@@ -102,7 +101,7 @@ class PlatformIdentityIntegrationTest {
         jdbc.update("INSERT INTO sys_domain(id) VALUES ('domain')");
         new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), new SysPostDaoJdbcImpl(jdbc),
                 new SysRolePostRltDaoJdbcImpl(jdbc)).run();
-        platformEvents.run();
+        platformEvents.initialize();
         return new DomainMemberPolicy(jdbc);
     }
 
@@ -284,7 +283,7 @@ class PlatformIdentityIntegrationTest {
         var changes = new EntryDependencyChanges(store, catalog, transactions, jdbc);
         changes.run();
         String sequence = jdbc.queryForObject("""
-                SELECT sequence FROM sys_account_deletion_event WHERE application_change ->> 'entryId' = ?
+                SELECT sequence FROM sys_platform_event WHERE payload ->> 'entryId' = ?
                 """, String.class, entryId);
         changes.apply(new EntryDependencyChanges.Publication("domain",
                 new EntryDependencyChanges.Source("application", sequence, "author"),
@@ -387,7 +386,7 @@ class PlatformIdentityIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    UserSvcImpl users(AccountDeletionEvents eventWriter) {
+    UserSvcImpl users(PlatformEvents eventWriter) {
         var members = mock(SysDomainMembershipDao.class);
         when(members.queryList(any(CSysDomainMembership.class))).thenReturn(List.of());
         var governance = mock(org.springframework.beans.factory.ObjectProvider.class);
@@ -401,31 +400,31 @@ class PlatformIdentityIntegrationTest {
     }
 
     @Test void eventWriteFailureRollsBackAccountAndSuccessfulDeletionPersistsForOfflineConsumer() throws Exception {
-        upgrade(); platformEvents.run(); account("alice");
-        var failing = spy(events);
-        doAnswer(call -> { call.callRealMethod(); throw new IllegalStateException("event failure"); }).when(failing).append(any());
+        upgrade(); platformEvents.initialize(); account("alice");
+        var failing = spy(platformEvents);
+        doAnswer(call -> { call.callRealMethod(); throw new IllegalStateException("event failure"); }).when(failing).appendAccountDeleted(any());
         assertThrows(IllegalStateException.class, () -> users(failing).deleteGlobalAccounts(Set.of("alice")));
         assertNotNull(new SysUserDaoJdbcImpl(jdbc).getById("alice"));
         assertTrue(platformEvents.read(0, 100).events().isEmpty());
-        users(events).deleteGlobalAccounts(Set.of("alice"));
+        users(platformEvents).deleteGlobalAccounts(Set.of("alice"));
         var page = platformEvents.read(0, 100);
-        assertEquals("alice", ((ApplicationEntryEvents.AccountDeleted) page.events().getFirst()).userId());
-        assertEquals(page, new ApplicationEntryEvents(jdbc).read(0, 100));
+        assertEquals("alice", ((PlatformEvents.AccountDeleted) page.events().getFirst()).userId());
+        assertEquals(page, new PlatformEvents(jdbc).read(0, 100));
         assertEquals(page.nextCursor(), platformEvents.read(Long.parseLong(page.nextCursor()), 100).nextCursor());
         assertThrows(ResponseStatusException.class, () -> platformEvents.read(-1, 100));
     }
 
     @Test void laterTransactionCannotCommitAheadOfEarlierEvent() throws Exception {
-        upgrade(); platformEvents.run();
+        upgrade(); platformEvents.initialize();
         var inserted = new CountDownLatch(1); var release = new CountDownLatch(1); var secondStarted = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                events.lockDeletionStream(); events.append(List.of("first")); inserted.countDown();
+                platformEvents.lockStream(); platformEvents.appendAccountDeleted(List.of("first")); inserted.countDown();
                 try { assertTrue(release.await(10, TimeUnit.SECONDS)); } catch (InterruptedException e) { throw new RuntimeException(e); }
             }));
             assertTrue(inserted.await(10, TimeUnit.SECONDS));
             var second = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                secondStarted.countDown(); events.lockDeletionStream(); events.append(List.of("second"));
+                secondStarted.countDown(); platformEvents.lockStream(); platformEvents.appendAccountDeleted(List.of("second"));
             }));
             try {
                 assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
@@ -436,7 +435,7 @@ class PlatformIdentityIntegrationTest {
         }
         var firstPage = platformEvents.read(0, 1);
         assertTrue(firstPage.hasMore());
-        assertEquals("first", ((ApplicationEntryEvents.AccountDeleted) firstPage.events().getFirst()).userId());
-        assertEquals("second", ((ApplicationEntryEvents.AccountDeleted) platformEvents.read(Long.parseLong(firstPage.nextCursor()), 1).events().getFirst()).userId());
+        assertEquals("first", ((PlatformEvents.AccountDeleted) firstPage.events().getFirst()).userId());
+        assertEquals("second", ((PlatformEvents.AccountDeleted) platformEvents.read(Long.parseLong(firstPage.nextCursor()), 1).events().getFirst()).userId());
     }
 }

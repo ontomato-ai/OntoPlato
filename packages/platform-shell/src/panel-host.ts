@@ -217,6 +217,7 @@ export interface DirectPanelMount {
     readonly panelInstanceId?: string;
     readonly memberInstances?: Readonly<Record<string, string>>;
     readonly entryInstances?: Readonly<Record<string, string>>;
+    readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
   };
   isLoading?(): boolean;
@@ -300,6 +301,7 @@ export interface PanelInstanceView {
     readonly panelInstanceId?: string;
     readonly memberInstances?: Readonly<Record<string, string>>;
     readonly entryInstances?: Readonly<Record<string, string>>;
+    readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
   };
   /** True while the panel definition, direct mount, or declared members are still loading. */

@@ -23,7 +23,7 @@ async function draw(text: string) {
   const root = document.createElement("div");
   document.body.append(root);
   const app = createApp({ render: () => h(ChartRenderer, {
-    artifact: { id: "chart", runId: "run", path: "outputs/chart.chart.json" } as never,
+    artifact: { id: "chart", runId: "run", path: "outputs/chart.chart.json" } as never, referenceRunId: "run",
     title: "Chart", presentation: "inline",
     read: async () => new Blob([text]),
   }) });

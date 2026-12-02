@@ -2,8 +2,8 @@ ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24.21.0-bookworm-slim@sha256:d6aa7
 FROM ${NODE_RUNTIME_IMAGE} AS dependencies
 RUN npm install -g pnpm@9.15.9
 ENV npm_config_store_dir=/pnpm/store
+WORKDIR /build
 COPY sources/ /build/
-WORKDIR /build/ontoplato
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile --filter @ontomato/praxis... --prod
 COPY workspace/ /build/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm --filter @ontomato/praxis deploy --prod /out

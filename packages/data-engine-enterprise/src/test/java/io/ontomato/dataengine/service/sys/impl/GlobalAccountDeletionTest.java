@@ -86,7 +86,7 @@ class GlobalAccountDeletionTest {
                     }
                 });
         UserSvcImpl failing = new UserSvcImpl(failingDelete, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
         String rows = "SELECT (SELECT COUNT(*) FROM sys_user WHERE id = 'alice') || '/'"
                 + " || (SELECT COUNT(*) FROM sys_domain_membership WHERE user_id = 'alice') || '/'"
                 + " || (SELECT COUNT(*) FROM sys_role_user_rlt WHERE user_id = 'alice') || '/'"
@@ -99,7 +99,7 @@ class GlobalAccountDeletionTest {
         assertNotNull(memberships.get("alice", "A"));
 
         new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class))
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class))
                 .deleteGlobalAccounts(Set.of("alice"));
         assertEquals("0/0/0/0/0", jdbc.queryForObject(rows, String.class));
     }

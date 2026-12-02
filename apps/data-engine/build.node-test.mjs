@@ -24,40 +24,37 @@ function pomResources(pomXml, targetPrefix) {
   return resources;
 }
 
-function assertStagedFromSource(source, paths, kind) {
+function assertStagedFromRepo(repoRoot, contextPaths, paths, kind) {
   assert.ok(paths.length > 0);
   for (const target of paths) {
     assert.ok(existsSync(target), `Missing source ${kind}: ${target}`);
-    assert.ok(source.paths.some((path) => {
-      const staged = resolve(source.root, path);
+    assert.ok(contextPaths.some((path) => {
+      const staged = resolve(repoRoot, path);
       return target === staged || target.startsWith(staged + "/");
-    }), `${kind} omitted from enterprise build context: ${target}`);
+    }), `${kind} omitted from build context: ${target}`);
   }
 }
 
 // Inspect the staging declaration without invoking Maven or Docker.
 test("data-engine staging includes every ontology contract resource declared by the core POM", () => {
   const app = describe({ parsed: buildOptions });
-  const source = app.contextTrees.find((tree) => tree.dest === "ontoplato");
-  const pom = readFileSync(resolve(source.root, "packages/data-engine-core/pom.xml"), "utf8");
+  const pom = readFileSync(resolve(app.repoRoot, "packages/data-engine-core/pom.xml"), "utf8");
   const contracts = [];
   for (const { directory, includes } of pomResources(pom, "ontology-contracts")) {
     assert.ok(directory?.startsWith("../contracts"), `Unexpected contract resource directory: ${directory}`);
     for (const include of includes)
-      contracts.push(resolve(source.root, "packages/data-engine-core", directory, include));
+      contracts.push(resolve(app.repoRoot, "packages/data-engine-core", directory, include));
   }
-  assertStagedFromSource(source, contracts, "contract");
+  assertStagedFromRepo(app.repoRoot, app.contextPaths, contracts, "contract");
 });
 
 test("data-engine staging includes unified payload/skills and POM omits classpath ontology-skills", () => {
   const app = describe({ parsed: buildOptions });
-  const source = app.contextTrees.find((tree) => tree.dest === "ontoplato");
-  const pom = readFileSync(resolve(source.root, "packages/data-engine-core/pom.xml"), "utf8");
+  const pom = readFileSync(resolve(app.repoRoot, "packages/data-engine-core/pom.xml"), "utf8");
   assert.deepEqual(pomResources(pom, "ontology-skills"), []);
-  const skillsResource = app.resources.find(([, src, dest]) => src === "skills" && dest === "payload/skills");
+  const skillsResource = app.resources.find(([src, dest]) => src === "skills" && dest === "payload/skills");
   assert.ok(skillsResource, "Data-engine resources must include unified payload/skills");
-  assert.equal(skillsResource[0], app.repoRoot);
-  assert.ok(existsSync(resolve(skillsResource[0], skillsResource[1])), "Unified skills directory must exist at repository root");
+  assert.ok(existsSync(resolve(app.repoRoot, skillsResource[0])), "Unified skills directory must exist at repository root");
 });
 
 test("data-engine bake definition forwards MVNW_REPOURL to the export stage when set", () => {

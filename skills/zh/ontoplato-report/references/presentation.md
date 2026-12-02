@@ -41,4 +41,5 @@ node <this-skill>/scripts/render.cjs work/slides.json
 - 保持原报告路径不变（包括文件名不是 `report.md` 的报告），严禁重命名或建软链接；输出快照要求普通文件。
 - 渲染器在与报告同目录下写出与报告同名的 `.pptx` 文件。中间清单留在 `work/`，技能目录为只读；在最终回复正文中链接实际生成的 `.pptx`。
 - 渲染器使用内置 ECharts SVG SSR（关闭动画）+ resvg WASM 转 PNG 后写入 PptxGenJS，不嵌入 SVG。图表损坏、来源无效或字体缺失属于必须修复的错误。运行依赖镜像中的文泉驿微米黑（`WenQuanYi Micro Hei`，`fonts-wqy-microhei`）与 `DejaVu Sans`（`fonts-dejavu-core`）字体，运行期不装包。
+- **`--font-root` 目录结构**：默认字体根目录为 `/usr/share/fonts/truetype`，脚本固定读取其下两个相对路径——`wqy/wqy-microhei.ttc` 与 `dejavu/DejaVuSans.ttf`。在平台外（例如 macOS 或无系统 Linux 字体目录的环境）渲染时，先准备一个包含上述两处相对路径的目录（可将本机可用中文字体与无衬线字体复制或软链到 `<font-root>/wqy/wqy-microhei.ttc` 和 `<font-root>/dejavu/DejaVuSans.ttf`），再传 `--font-root <font-root>` 执行。
 - 图表配色沿用随包发布的 `resources/chart-theme.json`（源自平台设计令牌），切勿另造或替换平台配色。阿拉伯语标签使用 `fontFamily: "DejaVu Sans"`，中文标签使用 `WenQuanYi Micro Hei`。

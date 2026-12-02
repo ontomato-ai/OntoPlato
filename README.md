@@ -60,7 +60,7 @@ OntoPlato ships with built-in open data adapters and supports loading additional
 docker compose restart datarag
 ```
 
-See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules.
+See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules, and [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) for official external adapters (Dameng, IBM DB2, Oracle).
 
 ## Agent Skills
 

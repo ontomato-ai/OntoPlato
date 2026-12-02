@@ -45,6 +45,7 @@ Read `models` and `skills` before choosing catalog entries, and write names, des
 
 ## Create, edit, and delete
 
+- **Create permission prerequisite**: creating a new agent definition requires the `AGENT` `CREATE` object grant on the caller's role. If creation returns `403 CREATE_FORBIDDEN`, grant `AGENT` `CREATE` first via `ontoplato-permission` (`postType=3` object policy API `POST /authorization/policies/entries:grant`, or `/governance/policies`).
 - **Live page inside the platform**: follow `ontoplato-page-operator` to operate the live Agent Settings page; see [forms](references/forms.md) for this page's specific paths, form member (`form`), and operation IDs (`form.save`, `remove.delete`).
 - **Platform background or delegated runs (no page tools)**: no headless write callback is exposed; return the target ID and a structured proposed change or deletion to the user or assigning agent.
 - **Outside the platform**: use the [direct write commands](references/forms.md#direct-writes) (`create`, `update`, `delete`) in `scripts/page.mjs`.

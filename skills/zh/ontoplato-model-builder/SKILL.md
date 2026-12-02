@@ -60,7 +60,13 @@ databaseType: postgresql
 databaseCommand: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-U", "user", "-d", "business"]
 ```
 
-`databaseCommand` 由脚本原样执行、不经 shell 拼接；可以是本机 `psql`/`mysql`，也可以是 `ssh`、`docker exec -i` 加客户端。`psql` 必须带 `-v ON_ERROR_STOP=1`，否则出错后仍会继续执行。这里连接的是业务库（本体映射的库），不是 OntoPlato 自己的元数据库。
+`databaseCommand` 由脚本原样执行、不经 shell 拼接；可以是本机 `psql`/`mysql`，也可以是 `ssh`、`docker exec -i` 或临时容器包装（宿主机未安装本机 `psql` 时）：
+
+```yaml
+databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "postgres:16-alpine", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "db-host", "-p", "5432", "-U", "user", "-d", "business"]
+```
+
+`psql` 必须带 `-v ON_ERROR_STOP=1`，否则出错后仍会继续执行。这里连接的是业务库（本体映射的库），不是 OntoPlato 自己的元数据库。
 
 ## 按本体任务选择做法
 
@@ -183,7 +189,7 @@ HTTP 非 2xx 或 JSON 响应 `success: false` 均视为失败，脚本以非零�
 
 1. `node <this-skill>/scripts/ontomato.mjs list-datasources` — `GET /api/data-query/businessConfig/dataAdapters`。返回 `currentType`（本域当前适配器）和 `adapters`（本部署已安装的适配器元数据，含 `type`、`label`、`requiresJoinFields`、`fields`、`examples`）；不返回已保存的凭据。
 2. `node <this-skill>/scripts/ontomato.mjs test-datasource <type> '<json>'` — `POST /api/data-query/businessConfig/testDataAdapter`。参数与 `use-datasource` 相同，不保存配置、不切换数据源。成功时按 `kind` 输出报告：
-   - 目录型数据源（`kind: "catalog"`：JDBC、Neo4j、M3）：打印 `elapsedMs`、`databaseProduct`、`databaseVersion`、`driverName`、`driverVersion`、`catalog`、`schema` 及 `tables`（表与视图清单，含 `name`、`type` 为 `TABLE` 或 `VIEW`）。表名即类 `name` 必须解析到的名字。
+   - 目录型数据源（`kind: "catalog"`：JDBC、Neo4j、M3）：打印 `elapsedMs`、`databaseProduct`、`databaseVersion`、`driverName`、`driverVersion`、`catalog`、`schema` 及 `tables`（表与视图清单，含 `name`、`type` 为 `TABLE` 或 `VIEW`）。表名即类 `name` 必须解析到的名字。对于支持沙箱能力探测的 JDBC 数据源，测试过程会在目标 schema 内创建并立即删除一张临时空探测表，以填充 `sandboxCapability` 字段（不保留持久对象）。
    - 搜索引擎（`kind: "search"`：`elasticsearch`、`opensearch`）：打印 `elapsedMs`、`databaseProduct`、`databaseVersion`、`clusterName` 及 `indices`（可见且可查的打开索引）。物理索引由类 `name` 推导（见下方规则）。
    - 连接未落到有效 schema（如 PostgreSQL 的 `currentSchema` 不存在）或 DuckDB 文件不存在均判失败，测试不会创建该文件。测试超时 15 秒。
 3. `node <this-skill>/scripts/ontomato.mjs use-datasource <type> '{"url":"jdbc:postgresql://db.example:5432/my_database?currentSchema=public","user":"app","password":"change-me"}'` — `POST /api/data-query/businessConfig/useDataAdapter`。脚本将 `type` 合并进 JSON 后提交。字段按该适配器 `fields` 填写（通常为 `url`、`user`、`password`）。
@@ -210,6 +216,8 @@ JDBC URL 不要带 `serverTimezone=Asia/Shanghai` 这类地区化参数。
 ## ontomap 规范
 
 `get-ontomap` 调用 `GET /api/data-query/admin/getSchema`；`set-ontomap` 调用 `POST /api/data-query/admin/setSchema`，请求体即完整 ontomap 对象，**整份替换**该域的 ontomap（不与旧值合并）。
+
+> **回读规范化说明**：`get-ontomap` 返回服务端规范化后的对象——显式提交的关系 `"type": "fk"` 在回读时可能省略（按 `fromField`/`toField` 推断为 `fk`），每个类对象还会带回服务端字段（如 `classToCard: null`、`instanceToCard: null`）。核对写入是否生效时，以语义与字段结构等价为准，而非原始 JSON 字符串逐字相等。
 
 | 字段 | 写法与语义 |
 | --- | --- |

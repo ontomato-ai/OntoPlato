@@ -36,6 +36,8 @@ The workflow management UI currently offers **read-only view for existing workfl
 ## Connection and prerequisites
 
 - Node.js 24+ (the bundled script uses Node built-ins only), a deployed OntoPlato instance, and a **domain administrator** account.
+- **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, grant them via `ontoplato-permission` `postType=3` object policy API `POST /authorization/policies/entries:grant` or `/governance/policies`).
+- **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, restart the running `data-engine` so new adapter connections take effect; the read-only ledger role password for `ontopraxis_reader_<domainId>` comes from deployment administration and is not created by this CLI.
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the request locally without logging in, hitting the network, or mutating state).
 - Endpoint configuration (based on frontend base URL `ONTOMATO_URL` / `<envUrl>`, e.g., `http://host:3000`, falling back to `application.yml` in the current working directory or this skill directory):
   - `ONTOMATO_ONTOLOGY_URL` (or `OA_BASE`): data-engine endpoint, defaulting to `<envUrl>/api/data-query`;

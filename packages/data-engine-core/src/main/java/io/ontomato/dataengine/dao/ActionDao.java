@@ -419,6 +419,16 @@ public class ActionDao extends BaseDao {
 				(rs, rowNum) -> mapRowWithFunctionId(rs));
 	}
 
+	/** Returns true when any Action row references the given function. */
+	public boolean referencesFunction(String functionId) {
+		if (functionId == null || functionId.isBlank() || !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
+			return false;
+		}
+		return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+				"SELECT EXISTS(SELECT 1 FROM " + TABLE_NAME + " WHERE function_id = ?)",
+				Boolean.class, functionId));
+	}
+
 	/** The number of Actions the list filters select, without loading their functions or definitions. */
 	public long count(String status, String functionId, String className, String domainId) {
 		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {

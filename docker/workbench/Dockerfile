@@ -27,7 +27,6 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store node /tmp/tools/workbenc
 # Runs on build host platform.
 FROM --platform=$BUILDPLATFORM ${NODE_BUILDER_IMAGE} AS app-builder
 
-ARG WORKSPACE=ontoplato
 ARG APPLICATION
 ARG TARGETPLATFORM
 ARG APPS_SDK_BUILD
@@ -35,9 +34,8 @@ ARG PNPM_VERSION=9.15.9
 RUN npm install -g pnpm@${PNPM_VERSION}
 ENV npm_config_store_dir=/pnpm/store
 
-WORKDIR /build
+WORKDIR /build/workspace
 COPY sources/ /build/workspace/
-WORKDIR /build/workspace/${WORKSPACE}
 # Install and report together: registry layer caches do not carry cache mounts.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile \
@@ -49,13 +47,13 @@ COPY inputs.json /inputs.json
 COPY tools/ /tmp/tools/
 COPY launch.sh /tmp/launch.sh
 
-WORKDIR /build/workspace/${WORKSPACE}/apps/workbench
+WORKDIR /build/workspace/apps/workbench
 # The web bundle needs close to 2 GB of heap. Node's default limit follows host
 # memory and is about 2.2 GB on a 16 GB build host, so set it explicitly.
 RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build:web
 # The current apps SDK release is staged beside the web bundle in the Workbench image.
 RUN pnpm build:sdk
-# Build runtime-only binaries for ontoplato-report into /build/workspace/${WORKSPACE}/skills before staging.
+# Build runtime-only binaries for ontoplato-report into /build/workspace/skills before staging.
 RUN pnpm --filter @ontomato/skill-scripts build:binaries
 RUN TARGETPLATFORM=${TARGETPLATFORM} node /tmp/tools/workbench/stage-app.mjs
 RUN cp /tmp/launch.sh /stage/launch.sh \

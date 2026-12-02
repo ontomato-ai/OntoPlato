@@ -10,7 +10,6 @@ import { productionGraph } from "../../scripts/workbench/production-graph.mjs";
 test("build prepares an empty context before adding Python requirements and invoking Docker", async (t) => {
   const {
     cpSync,
-    existsSync,
     mkdirSync,
     mkdtempSync,
     realpathSync,
@@ -24,7 +23,7 @@ test("build prepares an empty context before adding Python requirements and invo
     mkdtempSync(join(tmpdir(), "runtime-build-order-")),
   );
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
-  const root = join(temporary, "ontomato");
+  const root = join(temporary, "ontoplato");
   const files = [
     "package.json",
     "pnpm-workspace.yaml",
@@ -56,8 +55,7 @@ test("build prepares an empty context before adding Python requirements and invo
   ];
   for (const file of files) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
-    const local = join(app.repoRoot, file);
-    cpSync(existsSync(local) ? local : join(app.repoRoot, "..", file), join(root, file), { recursive: true });
+    cpSync(join(app.repoRoot, file), join(root, file), { recursive: true });
   }
   writeFileSync(join(root, ".gitignore"), ".build/\n");
   const git = (...args) =>
@@ -103,7 +101,7 @@ childProcess.spawnSync = (command, args, options) => {
       requirements: readFileSync(join(context, "requirements-py310.txt"), "utf8"),
       codexLock: readFileSync(join(context, "codex/sources.lock"), "utf8"),
       downloads: readdirSync(join(context, "downloads")),
-      launcher: readFileSync(join(context, "workspace/ontoplato/packages/agent-runtime/src/worker-launch.py"), "utf8"),
+      launcher: readFileSync(join(context, "workspace/packages/agent-runtime/src/worker-launch.py"), "utf8"),
       stale: existsSync(join(context, "stale-marker")),
     };
     const labels = Object.fromEntries(args.flatMap((arg, i) => arg === "--label" ? [[args[i + 1].slice(0, args[i + 1].indexOf("=")), args[i + 1].slice(args[i + 1].indexOf("=") + 1)]] : []));
@@ -218,8 +216,7 @@ test("runtime production closure keeps only the runtime application and no enter
       ),
     );
   }
-  assert.equal(app.sources.length, 1);
-  assert.equal(app.sources[0].root, app.repoRoot);
+  assert.equal(app.appImporter, "apps/agent-runtime");
   assert.equal(app.component, "ontomato-agent-runtime");
 });
 

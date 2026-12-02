@@ -42,6 +42,7 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
       "expectedFormInstanceId",
       "expectedEntryInstanceId",
       "expectedTarget",
+      "expectedFormRevisions",
       "expectedCheckedKeys",
       "expectedDashboardId",
       "expectedCardId",
@@ -275,6 +276,52 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
       status: "not_executed",
       reason: "previous_step_failed",
       operation: "remove.delete",
+    });
+  });
+
+  it("stops subsequent batched steps when a filled receipt reports reobserveRequired: true", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        status: "filled",
+        reason: "form_updated",
+        member: "form",
+        filledFields: ["/description"],
+        reobserveRequired: true,
+        drift: {
+          reason: "form_modified_externally",
+          forms: ["form"],
+          message: "Form was modified externally. Call observe_display.",
+        },
+        current: samplePageSnapshot,
+      }),
+    );
+    const batch = createPresentationBatchController();
+    const tools = createPresentationTools("r1", callback, batch, fetchMock as unknown as typeof fetch);
+    const fillForm = tools.find((t) => t.declaration.name === "fill_form")!;
+    const pageAction = tools.find((t) => t.declaration.name === "page_action")!;
+    const signal = new AbortController().signal;
+
+    const first = await fillForm.execute({
+      toolCallId: "d1",
+      toolName: "fill_form",
+      args: { values: { "/description": "ok" } },
+      signal,
+    });
+    const second = await pageAction.execute({
+      toolCallId: "d2",
+      toolName: "page_action",
+      args: { operation: "form.save" },
+      signal,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((first.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "filled",
+      reobserveRequired: true,
+    });
+    expect(JSON.parse((second.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "not_executed",
+      reason: "previous_step_failed",
+      operation: "form.save",
     });
   });
 });

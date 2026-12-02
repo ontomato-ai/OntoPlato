@@ -30,6 +30,7 @@ const hostSchema = z
       providers: z.array(z.string()),
       publishProviders: z.array(z.string()).optional(),
       domainSkills: z.boolean().optional(),
+      domainLifecycle: z.boolean().optional(),
       domainHistory: z.boolean().optional(),
       channelGateway: z.boolean().optional(),
     }),

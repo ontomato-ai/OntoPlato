@@ -11,9 +11,9 @@ This skill is the single authoritative specification for OntoPlato capability fu
 ## Runtime modes and connection
 
 - **Platform generation session (sandbox mode)**: the bundled script `node <this-skill>/scripts/generation.mjs <command>` (where `<this-skill>` is the directory containing this `SKILL.md`) relies on host-injected `ONTOMATO_GENERATION_URL` and callback credential `ONTOMATO_EXECUTION_CALLBACK`, and is only available inside an active platform generation session.
-- **Outside generation sessions / general administration**: save, trial, re-explain, publish, and retire Actions and MetricViews via public platform APIs using `ontoplato-app-builder` (`action` / `metric-view` commands) or `ontoplato-workflow-admin` (`action-save`, `action-trial`, `action-reexplain`, `action-publish`, `action-retire`), following the "Action 3-step release lifecycle" below.
+- **Outside generation sessions / general administration (including regular page assistants)**: when `ONTOMATO_GENERATION_URL` is not injected (outside a system generation session), do not invoke `generation.mjs`; use the live management page form or call public platform APIs via `ontoplato-app-builder` (`action` / `metric-view` commands) or `ontoplato-workflow-admin` (`action-save`, `action-trial`, `action-reexplain`, `action-publish`, `action-retire`), following the "Action 3-step release lifecycle" below.
 - **Ontology exploration and DSL**: use `ontoplato-query` to explore permitted schema, relationships, and distinct values, and follow its DSL specification when writing read queries.
-- **Bundled contracts**: read [Function files](references/function-package.md) and [Query subgraph](references/query-subgraph.md) before authoring any package. Java server paths are never workspace paths.
+- **Bundled contracts**: read [Function files](references/function-package.md) and [Query subgraph](references/query-subgraph.md) before authoring any package (both files are mirrored verbatim from the single-source English contracts in `@ontomato/contracts`). Java server paths are never workspace paths.
 
 ## Sandbox generation commands
 
@@ -74,7 +74,7 @@ Whether creating and publishing Actions from the UI, `ontoplato-app-builder`, or
    - **Canonical digest and re-trial rule**: trial receipts bind to `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}])`, where `codeHash` is the canonical SHA-256 over sorted `function.files`. **Editing any file, target class/key parameter, or parameter declaration invalidates the previous trial** and requires re-running `POST /action/trial`; changing only runtime trial argument values does not invalidate it.
 3. **Publish and retire (`POST /action/setStatus`)**:
    - Publishing (`status: "PUBLISHED"`) enforces two sequential gates:
-     1. **Explanation gate**: the function explanation is ready and matches the current `codeHash` (otherwise rejected with `ACTION_EXPLANATION_REQUIRED` or `FUNCTION_EXPLANATION_REQUIRED`; wait briefly or run `POST /action/reExplain` with `{"ids":["<actionId>"],"missingOnly":true}`, or `POST /function/reExplain`).
+     1. **Explanation gate**: the function explanation is ready and matches the current `codeHash` (otherwise rejected with `ACTION_EXPLANATION_REQUIRED` or `FUNCTION_EXPLANATION_REQUIRED`; wait briefly or run `POST /action/re-explain` with `{"ids":["<actionId>"],"missingOnly":true}`, or `POST /function/reExplain`).
      2. **Trial gate**: the latest trial for the current canonical digest passed (untested or stale → `ACTION_TRIAL_REQUIRED`; latest trial failed → `ACTION_TRIAL_FAILED`).
    - Reading an Action returns `trialStatus` (`passed` | `failed` | `notRun`), `trialStatusLabel`, `lastTrialAt`, `lastTrialError`, `publishBlockedCode`, and `publishBlockedReason` for diagnosing publish blocks.
    - To retire a published Action, transition it to `UNUSED` via `POST /action/setStatus` (retire rather than delete).

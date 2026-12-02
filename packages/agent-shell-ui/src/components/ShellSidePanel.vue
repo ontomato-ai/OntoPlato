@@ -79,7 +79,7 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
       <p v-if="failed" class="panel-download-error" role="alert">{{ shell.labels.value.downloadFailed ?? shell.labels.value.loadFailed }}</p>
       <ArtifactView
         :key="open.key"
-        :run-id="open.artifact.runId"
+        :run-id="open.referenceRunId"
         :path="open.artifact.path"
         :title="open.title"
         :caption="open.caption"

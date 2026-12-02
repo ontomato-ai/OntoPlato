@@ -291,6 +291,7 @@ describe("the reader's navigation", () => {
     await displayOf(wrapper).openArtifact({
       key: "run:outputs/result.dataset.json",
       artifact: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", runId: "run", path: "outputs/result.dataset.json" } as never,
+      referenceRunId: "run",
       title: "Result",
     });
     await flushPromises();

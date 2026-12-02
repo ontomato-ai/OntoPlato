@@ -1,23 +1,9 @@
 #!/usr/bin/env node
 /**
- * Ontomato 流程管理员客户端。
+ * OntoPlato workflow administrator client.
  *
- * 一个域管理员用它完成：组织架构、成员、角色、角色权限（岗位 API/菜单）、
- * Action、Workflow、Trigger、激活授权与可用性检查。
- *
- * 认证（三选一，没有默认账号）：
- *   1) 用户名+密码：OA_CODE / OA_PASS / OA_DOMAIN
- *   2) 平台 token：ONTOMATO_TK（兼容 OA_TOKEN）
- *   3) Ontomato API Key：ONTOMATO_API_KEY（兼容 OA_API_KEY）
- * 也可用 --token / --api-key / --user / --password / --domain 覆盖。
- * 优先级：--token > --api-key > 用户名+密码。
- *
- * 端点：ONTOMATO_ONTOLOGY_URL（平台注入）或 OA_BASE（默认 http://localhost:8080/api/data-query）
- *       OA_AUTH（用户名+密码模式，默认 http://localhost:8080/api/auth）
- *       PRAXIS_BASE（默认由平台地址派生为 /api/praxis）
- *       ONTOMATO_WORKBENCH_URL（可选，默认由平台地址派生为 /api）
- *
- * 所有写命令都支持 --dry-run：只在本地打印方法/路径/请求体，不登录、不访问服务端、不落库。
+ * Manages organization, members, roles, policies, Actions, Workflows,
+ * Triggers, activation grants, and readiness verification for a domain.
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -35,6 +21,8 @@ import {
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_LANGUAGE = inferDefaultLanguage({ skillDir: SKILL_DIR });
+const IS_ZH = DEFAULT_LANGUAGE.toLowerCase().startsWith('zh');
+const msg = (zh, en) => (IS_ZH ? zh : en);
 const RAW_ARGV = process.argv.slice(2);
 const VALUE_FLAGS = new Set(['--token', '--api-key', '--user', '--password', '--domain']);
 function flagValue(name) {
@@ -117,7 +105,7 @@ function die(message, extra) {
 }
 
 function readJsonArg(arg) {
-  if (!arg) die('需要一个 JSON（文件路径、@文件路径，或直接给 {…}）');
+  if (!arg) die(msg('需要一个 JSON（文件路径、@文件路径，或直接给 {…}）', 'JSON argument required (file path, @file path, or inline {...})'));
   const trimmed = arg.trim();
   let text;
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -127,17 +115,17 @@ function readJsonArg(arg) {
     if (rest.startsWith('{') || rest.startsWith('[')) {
       text = rest;
     } else {
-      if (!rest || !fs.existsSync(rest)) die(`既不是 JSON 也不是存在的文件: ${arg}`);
+      if (!rest || !fs.existsSync(rest)) die(msg(`既不是 JSON 也不是存在的文件: ${arg}`, `Not valid JSON or an existing file: ${arg}`));
       text = fs.readFileSync(rest, 'utf8');
     }
   } else {
-    if (!fs.existsSync(trimmed)) die(`既不是 JSON 也不是存在的文件: ${trimmed}`);
+    if (!fs.existsSync(trimmed)) die(msg(`既不是 JSON 也不是存在的文件: ${trimmed}`, `Not valid JSON or an existing file: ${trimmed}`));
     text = fs.readFileSync(trimmed, 'utf8');
   }
   try {
     return JSON.parse(text);
   } catch (e) {
-    die(`不是合法 JSON: ${arg}`, e.message);
+    die(msg(`不是合法 JSON: ${arg}`, `Invalid JSON: ${arg}`), e.message);
   }
 }
 
@@ -230,15 +218,25 @@ async function post(backendPath, body) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body === undefined ? {} : body),
-  }).catch((e) => die(`连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`));
+  }).catch((e) => die(msg(
+    `连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`,
+    `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`,
+  )));
   const text = await r.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(json.code ? `${backendPath} 失败 (${json.code})` : `${backendPath} 失败`, json.message || json);
+  if (json.success === false) {
+    die(
+      json.code
+        ? msg(`${backendPath} 失败 (${json.code})`, `${backendPath} failed (${json.code})`)
+        : msg(`${backendPath} 失败`, `${backendPath} failed`),
+      json.message || json,
+    );
+  }
   return json.data !== undefined ? json.data : json;
 }
 
@@ -267,9 +265,16 @@ async function get(backendPath) {
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+    die(msg(`${backendPath} 返回非 JSON（HTTP ${r.status}）`, `${backendPath} returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
   }
-  if (json.success === false) die(json.code ? `${backendPath} 失败 (${json.code})` : `${backendPath} 失败`, json.message || json);
+  if (json.success === false) {
+    die(
+      json.code
+        ? msg(`${backendPath} 失败 (${json.code})`, `${backendPath} failed (${json.code})`)
+        : msg(`${backendPath} 失败`, `${backendPath} failed`),
+      json.message || json,
+    );
+  }
   return json.data !== undefined ? json.data : json;
 }
 
@@ -286,16 +291,16 @@ async function workbenchRequest(method, backendPath, body) {
       ...authHeaders(),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-  }).catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
+  }).catch((error) => die(msg(`连不上 Workbench ${WORKBENCH}（${error.message}）`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`${backendPath} 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+    die(msg(`${backendPath} 返回非 JSON（HTTP ${response.status}）`, `${backendPath} returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
   if (!response.ok || json.success === false) {
-    die(`${backendPath} 失败（HTTP ${response.status}）`, json.message || json.error || json);
+    die(msg(`${backendPath} 失败（HTTP ${response.status}）`, `${backendPath} failed (HTTP ${response.status})`), json.message || json.error || json);
   }
   return json.data !== undefined ? json.data : json;
 }
@@ -310,7 +315,7 @@ async function workbenchUpload(file, overwrite) {
     }, null, 2));
     return { dryRun: true };
   }
-  if (!fs.existsSync(file)) die(`技能包不存在: ${file}`);
+  if (!fs.existsSync(file)) die(msg(`技能包不存在: ${file}`, `Skill package not found: ${file}`));
   await login();
   const form = new FormData();
   form.append('file', new Blob([fs.readFileSync(file)], { type: 'application/zip' }), file.split('/').at(-1));
@@ -318,15 +323,15 @@ async function workbenchUpload(file, overwrite) {
     method: 'POST',
     headers: authHeaders(),
     body: form,
-  }).catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
+  }).catch((error) => die(msg(`连不上 Workbench ${WORKBENCH}（${error.message}）`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch {
-    die(`/skills/import 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+    die(msg(`/skills/import 返回非 JSON（HTTP ${response.status}）`, `/skills/import returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
-  if (!response.ok || json.success === false) die('/skills/import 失败', json.message || json.error || json);
+  if (!response.ok || json.success === false) die(msg('/skills/import 失败', '/skills/import failed'), json.message || json.error || json);
   return json;
 }
 
@@ -342,8 +347,8 @@ async function workbenchDownload(backendPath, output) {
   }
   await login();
   const response = await fetch(`${WORKBENCH}${backendPath}`, { headers: authHeaders() })
-    .catch((error) => die(`连不上 Workbench ${WORKBENCH}（${error.message}）`));
-  if (!response.ok) die(`${backendPath} 失败（HTTP ${response.status}）`, await response.text());
+    .catch((error) => die(msg(`连不上 Workbench ${WORKBENCH}（${error.message}）`, `Cannot reach Workbench ${WORKBENCH} (${error.message})`)));
+  if (!response.ok) die(msg(`${backendPath} 失败（HTTP ${response.status}）`, `${backendPath} failed (HTTP ${response.status})`), await response.text());
   fs.writeFileSync(output, Buffer.from(await response.arrayBuffer()));
   return { output, bytes: fs.statSync(output).size };
 }
@@ -358,15 +363,15 @@ async function praxisGet(path, domainId = DOMAIN) {
   if (domainId && !target.searchParams.has('domainId')) target.searchParams.set('domainId', domainId);
   const response = await fetch(target, {
     headers: authHeaders(),
-  }).catch((error) => die(`连不上 Praxis 产品接口 ${PRAXIS}: ${error.message}`));
+  }).catch((error) => die(msg(`连不上 Praxis 产品接口 ${PRAXIS}: ${error.message}`, `Cannot reach Praxis API ${PRAXIS}: ${error.message}`)));
   const text = await response.text();
   let body;
   try {
     body = JSON.parse(text);
   } catch {
-    die(`Praxis ${path} 返回非 JSON（HTTP ${response.status}）`, text.slice(0, 500));
+    die(msg(`Praxis ${path} 返回非 JSON（HTTP ${response.status}）`, `Praxis ${path} returned non-JSON (HTTP ${response.status})`), text.slice(0, 500));
   }
-  if (!response.ok) die(`Praxis ${path} 失败（HTTP ${response.status}）`, body.error || body);
+  if (!response.ok) die(msg(`Praxis ${path} 失败（HTTP ${response.status}）`, `Praxis ${path} failed (HTTP ${response.status})`), body.error || body);
   return body;
 }
 
@@ -391,7 +396,7 @@ function queryString(params) {
 }
 
 function requireObject(value, usage) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) die(`${usage} 需要一个 JSON 对象`);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) die(msg(`${usage} 需要一个 JSON 对象`, `${usage} requires a JSON object`));
   return value;
 }
 
@@ -412,45 +417,48 @@ function praxisMultiSourceDefinition(input) {
   const business = body.business ?? rawSources?.find((source) => source.id === 'business');
   const ledger = body.ledger ?? rawSources?.find((source) => source.id === 'ledger');
   if (!business || !ledger) {
-    die('praxis-multisource-save 需要 business 和 ledger 两个源；也可直接提交含 id=business/ledger 的 dataSources');
+    die(msg(
+      'praxis-multisource-save 需要 business 和 ledger 两个源；也可直接提交含 id=business/ledger 的 dataSources',
+      'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")',
+    ));
   }
   for (const [id, source] of [['business', business], ['ledger', ledger]]) {
     if (!source.adapterType || String(source.adapterType).trim() === '' || source.adapterType === 'multi') {
-      die(`${id} 源必须指定已安装的非 multi adapterType`);
+      die(msg(`${id} 源必须指定已安装的非 multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
     if (!source.connection || typeof source.connection !== 'object' || Array.isArray(source.connection)) {
-      die(`${id} 源必须提供 connection 对象`);
+      die(msg(`${id} 源必须提供 connection 对象`, `${id} source must provide a connection object`));
     }
   }
   const businessClasses = body.businessClasses
     ?? body.classes?.filter((route) => route.sourceId === 'business').map((route) => route.forOntoMap)
     ?? [];
   if (!Array.isArray(businessClasses) || businessClasses.length === 0) {
-    die('praxis-multisource-save 需要 businessClasses，至少包含一个业务对象类');
+    die(msg('praxis-multisource-save 需要 businessClasses，至少包含一个业务对象类', 'praxis-multisource-save requires businessClasses with at least one business object class'));
   }
   const ledgerClasses = body.ledgerClasses ?? PRAXIS_LEDGER_CLASSES;
   if (!Array.isArray(ledgerClasses) || ledgerClasses.length === 0) {
-    die('ledgerClasses 不能为空');
+    die(msg('ledgerClasses 不能为空', 'ledgerClasses cannot be empty'));
   }
   const classes = [
     ...businessClasses.map((forOntoMap) => ({ forOntoMap, sourceId: 'business' })),
     ...ledgerClasses.map((forOntoMap) => ({ forOntoMap, sourceId: 'ledger' })),
   ];
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
-    die('businessClasses 与 ledgerClasses 含重复类名；一个类只能路由到一个源');
+    die(msg('businessClasses 与 ledgerClasses 含重复类名；一个类只能路由到一个源', 'Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source'));
   }
   return {
     dataSources: [
       {
         id: 'business',
-        label: business.label || '业务库',
+        label: business.label || msg('业务库', 'Business DB'),
         adapterType: business.adapterType,
         readOnly: false,
         connection: business.connection,
       },
       {
         id: 'ledger',
-        label: ledger.label || 'Praxis 账本（只读）',
+        label: ledger.label || msg('Praxis 账本（只读）', 'Praxis Ledger (Read-only)'),
         adapterType: ledger.adapterType,
         readOnly: true,
         connection: ledger.connection,
@@ -464,7 +472,7 @@ function praxisMultiSourceDefinition(input) {
 async function saveActions(jsonArg) {
   const input = readJsonArg(jsonArg);
   if (!input || typeof input !== 'object' || (Array.isArray(input) && input.length === 0)) {
-    die('action-save 需要一个 Action 对象或非空数组');
+    die(msg('action-save 需要一个 Action 对象或非空数组', 'action-save requires an Action object or a non-empty array'));
   }
   const items = Array.isArray(input) ? input : [input];
   const results = [];
@@ -490,11 +498,17 @@ async function trialAction(id, jsonArg) {
   if (jsonArg !== undefined) {
     const extra = readJsonArg(jsonArg);
     if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
-      die('action-trial 第二个参数应为 JSON 对象：{"sample"?:{...},"parameters"?:{...}}');
+      die(msg(
+        'action-trial 第二个参数应为 JSON 对象：{"sample"?:{...},"parameters"?:{...}}',
+        'Second argument to action-trial must be a JSON object: {"sample"?:{...},"parameters"?:{...}}',
+      ));
     }
     const unknown = Object.keys(extra).filter((key) => key !== 'sample' && key !== 'parameters');
     if (unknown.length > 0) {
-      die(`action-trial 仅接受 sample 和 parameters 字段，发现多余字段: ${unknown.join(', ')}`);
+      die(msg(
+        `action-trial 仅接受 sample 和 parameters 字段，发现多余字段: ${unknown.join(', ')}`,
+        `action-trial only accepts sample and parameters fields; unexpected: ${unknown.join(', ')}`,
+      ));
     }
     if (extra.sample !== undefined) body.sample = extra.sample;
     if (extra.parameters !== undefined) body.parameters = extra.parameters;
@@ -510,8 +524,8 @@ async function setActionStatus(id, status) {
   if (DRY) return;
   const item = res?.items?.[0];
   if (!item || item.outcome !== 'success') {
-    const reason = item?.error?.message || item?.message || item?.code || '未知拒绝原因';
-    die(`action ${status} 失败 (${id}): ${reason}`, item);
+    const reason = item?.error?.message || item?.message || item?.code || msg('未知拒绝原因', 'Unknown rejection reason');
+    die(msg(`action ${status} 失败 (${id}): ${reason}`, `action ${status} failed (${id}): ${reason}`), item);
   }
   const saved = item.data || {};
   const out = { id: saved.id || item.id || id, status: saved.status || status };
@@ -526,7 +540,7 @@ function rowsOf(data) {
 }
 
 function requireArg(args, index, usage) {
-  if (!args[index]) die(`用法: ${usage}`);
+  if (!args[index]) die(msg(`用法: ${usage}`, `Usage: ${usage}`));
   return args[index];
 }
 
@@ -555,7 +569,7 @@ if (cmd === 'login') {
   console.log(JSON.stringify(await post('/domain/list', {}), null, 2));
 } else if (cmd === 'domain-create') {
   const body = readJsonArg(requireArg(args, 0, 'domain-create <json>{domainName,domainDesc,adminLoginCode,adminPassword}'));
-  if (!body.adminPassword || !String(body.adminPassword).trim()) die('建域必须提供 adminPassword');
+  if (!body.adminPassword || !String(body.adminPassword).trim()) die(msg('建域必须提供 adminPassword', 'domain-create requires adminPassword'));
   const plainPasswd = body.adminPasswordEncrypted ? null : String(body.adminPassword);
   delete body.adminPasswordEncrypted;
   if (plainPasswd && !DRY) {
@@ -567,22 +581,30 @@ if (cmd === 'login') {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(payload),
-      }).catch((e) => die(`连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`));
+      }).catch((e) => die(msg(
+        `连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`,
+        `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`,
+      )));
       const text = await r.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch {
-        die(`/domain/create 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+        die(msg(`/domain/create 返回非 JSON（HTTP ${r.status}）`, `/domain/create returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
       }
       if (json.success === false && json.data === 'AUTH_KEY_EXPIRED' && attempt === 0) continue;
       if (json.success === false) {
-        die(json.code ? `/domain/create 失败 (${json.code})` : '/domain/create 失败', json.message || json);
+        die(
+          json.code
+            ? msg(`/domain/create 失败 (${json.code})`, `/domain/create failed (${json.code})`)
+            : msg('/domain/create 失败', '/domain/create failed'),
+          json.message || json,
+        );
       }
       const data = json.data !== undefined ? json.data : json;
       console.log(JSON.stringify({
         ...data,
-        note: 'Praxis ledger 会在后台自动开通，用 domain-praxis-check 核对',
+        note: msg('Praxis ledger 会在后台自动开通，用 domain-praxis-check 核对', 'Praxis ledger is provisioned automatically in the background; verify with domain-praxis-check'),
       }, null, 2));
       break;
     }
@@ -590,12 +612,12 @@ if (cmd === 'login') {
     const data = await post('/domain/create', body);
     console.log(JSON.stringify({
       ...data,
-      note: 'Praxis ledger 会在后台自动开通，用 domain-praxis-check 核对',
+      note: msg('Praxis ledger 会在后台自动开通，用 domain-praxis-check 核对', 'Praxis ledger is provisioned automatically in the background; verify with domain-praxis-check'),
     }, null, 2));
   }
 } else if (cmd === 'domain-praxis-check') {
   const domainId = args[0] || DOMAIN;
-  if (!domainId) die('domain-praxis-check 需要 domainId（superAdmin 跨域检查时必须显式传入）');
+  if (!domainId) die(msg('domain-praxis-check 需要 domainId（superAdmin 跨域检查时必须显式传入）', 'domain-praxis-check requires domainId (pass explicitly for cross-domain superAdmin checks)'));
   const runs = await praxisGet('/runs?limit=1', domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : undefined }, null, 2));
 } else if (cmd === 'schema-overview') {
@@ -622,7 +644,12 @@ if (cmd === 'login') {
   console.log(JSON.stringify(await post('/ontology/model/attribute/create', body), null, 2));
 } else if (cmd === 'attribute-update') {
   const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-update <json>{className,name,showName,attrDesc,enable,businessKey,primaryKey?,options?}')), 'attribute-update');
-  if (Object.hasOwn(body, 'type')) die('attribute-update 不能直接改 type；新建同义属性并迁移数据，或按平台模型升级流程处理');
+  if (Object.hasOwn(body, 'type')) {
+    die(msg(
+      'attribute-update 不能直接改 type；新建同义属性并迁移数据，或按平台模型升级流程处理',
+      'attribute-update cannot change type directly; create a new attribute and migrate data, or follow the model upgrade flow',
+    ));
+  }
   console.log(JSON.stringify(await post('/ontology/model/attribute/update', body), null, 2));
 } else if (cmd === 'attribute-primary-key') {
   const body = requireObject(readJsonArg(requireArg(args, 0, 'attribute-primary-key <json>{className,name}')), 'attribute-primary-key');
@@ -658,15 +685,20 @@ if (cmd === 'login') {
 } else if (cmd === 'role-save') {
   const body = readJsonArg(requireArg(args, 0, 'role-save <json>{id?,roleName,roleDesc,roleType?}'));
   if (!body.roleDesc) {
-    body.roleDesc = body.roleName ? `${body.roleName}（业务流程角色）` : '';
-    console.error(`! 未提供 roleDesc，已补为「${body.roleDesc}」`);
+    body.roleDesc = body.roleName ? msg(`${body.roleName}（业务流程角色）`, `${body.roleName} (workflow role)`) : '';
+    console.error(msg(`! 未提供 roleDesc，已补为「${body.roleDesc}」`, `! roleDesc omitted; defaulted to "${body.roleDesc}"`));
   }
   const id = await post('/role/saveOrUpdate', body);
   console.log(JSON.stringify({ roleId: id }, null, 2));
 } else if (cmd === 'role-members') {
-  const roleId = requireArg(args, 0, 'role-members <roleId> [userIds逗号分隔]');
+  const roleId = requireArg(args, 0, msg('role-members <roleId> [userIds逗号分隔]', 'role-members <roleId> [comma-separated userIds]'));
   if (DRY) {
-    console.log(JSON.stringify({ dryRun: true, note: '实际会先读当前成员再取并集', path: '/role/addRoleUserRlt', body: { roleId, userIds: args[1] ? args[1].split(',').filter(Boolean) : [] } }, null, 2));
+    console.log(JSON.stringify({
+      dryRun: true,
+      note: msg('实际会先读当前成员再取并集', 'Live runs read current members first and merge as a union'),
+      path: '/role/addRoleUserRlt',
+      body: { roleId, userIds: args[1] ? args[1].split(',').filter(Boolean) : [] },
+    }, null, 2));
   } else {
     const current = rowsOf(await post('/role/getRoleUsers', { id: roleId })).map((r) => r.userId).filter(Boolean);
     if (!args[1]) {
@@ -675,11 +707,11 @@ if (cmd === 'login') {
       const wanted = args[1].split(',').map((s) => s.trim()).filter(Boolean);
       const merged = [...new Set([...current, ...wanted])];
       await post('/role/addRoleUserRlt', { roleId, userIds: merged });
-      console.log(JSON.stringify({ roleId, before: current, now: merged, note: 'replace 语义，已保留原成员' }, null, 2));
+      console.log(JSON.stringify({ roleId, before: current, now: merged, note: msg('replace 语义，已保留原成员', 'Replace semantics; existing members preserved') }, null, 2));
     }
   }
 } else if (cmd === 'role-posts') {
-  const roleId = requireArg(args, 0, 'role-posts <roleId> [postIds逗号分隔]');
+  const roleId = requireArg(args, 0, msg('role-posts <roleId> [postIds逗号分隔]', 'role-posts <roleId> [comma-separated postIds]'));
   if (DRY) {
     console.log(JSON.stringify({ dryRun: true, path: '/role/addRolePostRlt', body: { roleId, postIds: args[1] ? args[1].split(',').filter(Boolean) : [] } }, null, 2));
   } else {
@@ -694,10 +726,10 @@ if (cmd === 'login') {
     }
   }
 } else if (cmd === 'role-posts-set') {
-  const roleId = requireArg(args, 0, 'role-posts-set <roleId> <postIds逗号分隔>');
+  const roleId = requireArg(args, 0, msg('role-posts-set <roleId> <postIds逗号分隔>', 'role-posts-set <roleId> <comma-separated postIds>'));
   const postIds = args[1] ? args[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
   await post('/role/addRolePostRlt', { roleId, postIds });
-  console.log(JSON.stringify({ roleId, postIds, note: 'exact replace；不保留旧岗位' }, null, 2));
+  console.log(JSON.stringify({ roleId, postIds, note: msg('exact replace；不保留旧岗位', 'Exact replace; previous policies not retained') }, null, 2));
 } else if (cmd === 'post-delete') {
   const id = requireArg(args, 0, 'post-delete <postId>');
   await post('/post/deleteById', { id });
@@ -707,8 +739,8 @@ if (cmd === 'login') {
   console.log(JSON.stringify(rowsOf(data), null, 2));
 } else if (cmd === 'user-save') {
   const body = readJsonArg(requireArg(args, 0, 'user-save <json>{id?,loginCode,userName,loginPasswd?,roles?,permissionAttributes?}'));
-  if (!body.id && !body.loginPasswd) die('新建用户必须提供 loginPasswd');
-  // 平台在 UserSvcImpl.pwd 里用私钥 decrypt，先向实例拉取公钥加密，遇重启换钥自动重试一次。
+  if (!body.id && !body.loginPasswd) die(msg('新建用户必须提供 loginPasswd', 'New users require loginPasswd'));
+  // Encrypt loginPasswd with the instance SSO RSA public key and retry once on key rotation.
   const plainPasswd = body.loginPasswd && !body.loginPasswdEncrypted ? body.loginPasswd : null;
   delete body.loginPasswdEncrypted;
   if (plainPasswd && !DRY) {
@@ -720,17 +752,25 @@ if (cmd === 'login') {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(payload),
-      }).catch((e) => die(`连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`));
+      }).catch((e) => die(msg(
+        `连不上后端 ${BASE}（${e.cause ? e.cause.code || e.cause.message : e.message}）`,
+        `Cannot reach backend ${BASE} (${e.cause ? e.cause.code || e.cause.message : e.message})`,
+      )));
       const text = await r.text();
       let json;
       try {
         json = JSON.parse(text);
       } catch {
-        die(`/user/saveOrUpdate 返回非 JSON（HTTP ${r.status}）`, text.slice(0, 500));
+        die(msg(`/user/saveOrUpdate 返回非 JSON（HTTP ${r.status}）`, `/user/saveOrUpdate returned non-JSON (HTTP ${r.status})`), text.slice(0, 500));
       }
       if (json.success === false && json.data === 'AUTH_KEY_EXPIRED' && attempt === 0) continue;
       if (json.success === false) {
-        die(json.code ? `/user/saveOrUpdate 失败 (${json.code})` : '/user/saveOrUpdate 失败', json.message || json);
+        die(
+          json.code
+            ? msg(`/user/saveOrUpdate 失败 (${json.code})`, `/user/saveOrUpdate failed (${json.code})`)
+            : msg('/user/saveOrUpdate 失败', '/user/saveOrUpdate failed'),
+          json.message || json,
+        );
       }
       console.log(JSON.stringify(json.data !== undefined ? json.data : json, null, 2));
       break;
@@ -745,21 +785,21 @@ if (cmd === 'login') {
 } else if (cmd === 'user-apikey') {
   const userId = requireArg(args, 0, 'user-apikey <userId>');
   const apiKey = await post('/user/generateApiKey', { userId });
-  console.log(JSON.stringify({ userId, apiKey, note: '明文只返回一次' }, null, 2));
+  console.log(JSON.stringify({ userId, apiKey, note: msg('明文只返回一次', 'Plaintext is returned only once') }, null, 2));
 } else if (cmd === 'business-config') {
   console.log(JSON.stringify(await get('/businessConfig/getConfig'), null, 2));
 } else if (cmd === 'datasource-multi') {
   const body = readJsonArg(requireArg(args, 0, 'datasource-multi <json>{dataSources,classes,relationships}'));
   await post('/businessConfig/useMultiDataSource', body);
-  console.log(JSON.stringify({ ok: true, note: 'multiSource 已保存；运行中的数据引擎可能需要重启才会换连接' }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg('multiSource 已保存；运行中的数据引擎可能需要重启才会换连接', 'multiSource saved; a running data engine may need a restart to apply new connections') }, null, 2));
 } else if (cmd === 'praxis-multisource-save') {
-  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, 'praxis-multisource-save <json> 或 reference 示例')));
+  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg('praxis-multisource-save <json> 或 reference 示例', 'praxis-multisource-save <json>'))));
   await post('/businessConfig/useMultiDataSource', definition);
   console.log(JSON.stringify({
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === 'business').map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === 'ledger').map((route) => route.forOntoMap),
-    note: 'multiSource 已保存；运行中的数据引擎必须重启后才会建立新连接',
+    note: msg('multiSource 已保存；运行中的数据引擎必须重启后才会建立新连接', 'multiSource saved; restart the data engine to establish the new connections'),
   }, null, 2));
 } else if (cmd === 'praxis-multisource-check') {
   const config = await get('/businessConfig/getConfig');
@@ -780,7 +820,7 @@ if (cmd === 'login') {
 } else if (cmd === 'org-unit-save') {
   const body = readJsonArg(requireArg(args, 0, 'org-unit-save <json>{id?,parentId?,name,code?,description?,sort?}'));
   const id = await post('/organization/unit/save', body);
-  console.log(JSON.stringify({ orgId: id, note: '每个域只允许一个根；code 缺省时由平台生成 org-<uuid>' }, null, 2));
+  console.log(JSON.stringify({ orgId: id, note: msg('每个域只允许一个根；code 缺省时由平台生成 org-<uuid>', 'Each domain allows one root unit; omitted code defaults to org-<uuid>') }, null, 2));
 } else if (cmd === 'org-unit-delete') {
   const id = requireArg(args, 0, 'org-unit-delete <orgId>');
   await post('/organization/unit/delete', { id });
@@ -803,7 +843,7 @@ if (cmd === 'login') {
   console.log(JSON.stringify({ ok: true, userId, orgId, locked }, null, 2));
 } else if (cmd === 'position-save') {
   const body = readJsonArg(requireArg(args, 0, 'position-save <json>{id?,orgId,name,description?,assigneeIds:[]}'));
-  if (!Array.isArray(body.assigneeIds)) die('position-save 必须提供 assigneeIds 数组（空数组表示清空）');
+  if (!Array.isArray(body.assigneeIds)) die(msg('position-save 必须提供 assigneeIds 数组（空数组表示清空）', 'position-save requires an assigneeIds array (use [] to clear)'));
   const id = await post('/organization/position/state/save', body);
   console.log(JSON.stringify({ positionId: id }, null, 2));
 } else if (cmd === 'position-delete') {
@@ -813,7 +853,7 @@ if (cmd === 'login') {
 } else if (cmd === 'grant-save') {
   const body = readJsonArg(requireArg(args, 0, 'grant-save <json>{original?,recipient:{grantType,sourceId},roleIds:[],scopes:[]}'));
   await post('/organization/grant/save', body);
-  console.log(JSON.stringify({ ok: true, note: 'grantType: organization|subtree|position；scopeType 另见 SKILL.md' }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg('grantType: organization|subtree|position；scopeType 另见 SKILL.md', 'grantType: organization|subtree|position; see SKILL.md for scopeType') }, null, 2));
 } else if (cmd === 'grant-delete') {
   const body = readJsonArg(requireArg(args, 0, 'grant-delete <json>{grantType,sourceId}'));
   await post('/organization/grant/delete', body);
@@ -828,7 +868,7 @@ if (cmd === 'login') {
 } else if (cmd === 'management-catalog') {
   console.log(JSON.stringify(await get('/platform/governance/policy-configuration/management-catalog'), null, 2));
 } else if (cmd === 'post-management') {
-  const policyId = requireArg(args, 0, 'post-management <policyId> [operationIds逗号分隔]');
+  const policyId = requireArg(args, 0, msg('post-management <policyId> [operationIds逗号分隔]', 'post-management <policyId> [comma-separated operationIds]'));
   if (args[1] === undefined) {
     console.log(JSON.stringify(await post('/platform/governance/policy-configuration/management', { policyId }), null, 2));
   } else {
@@ -1023,12 +1063,12 @@ if (cmd === 'login') {
   }
   console.log(JSON.stringify({ workflowId, hasDraft: workflow?.hasDraft ?? false, ok: checks.every((c) => c.ok), checks }, null, 2));
 } else {
-  console.log(`Ontomato 流程管理员客户端
+  console.log(msg(`OntoPlato 流程管理员客户端
 
 认证（三选一，无默认账号）：
   OA_CODE / OA_PASS / OA_DOMAIN   用户名+密码
   ONTOMATO_TK / OA_TOKEN          平台 token
-  ONTOMATO_API_KEY / OA_API_KEY   Ontomato API Key
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
   优先级：--token > --api-key > 用户名+密码；也可用 --user/--password/--domain。
 
 环境变量：ONTOMATO_ONTOLOGY_URL 或 OA_BASE / OA_AUTH；PRAXIS_BASE 可覆盖产品 Praxis 入口；
@@ -1049,7 +1089,7 @@ if (cmd === 'login') {
   users                            用户分页
   user-save <json>                 新建/修改用户（新建必须有 loginPasswd）
   user-delete <id1,id2>            删除用户
-  user-apikey <userId>             生成 Ontomato API Key（明文只返回一次）
+  user-apikey <userId>             生成 OntoPlato API Key（明文只返回一次）
   business-config                  当前业务配置
   datasource-multi <json>          配置 multiSource（业务 + 账本）
   praxis-multisource-save <json>   用 business/ledger 双源模板保存 multiSource
@@ -1110,5 +1150,92 @@ if (cmd === 'login') {
   trigger-status <id> <status> <revision> / trigger-delete <id> <revision>
   trigger-run <id> / trigger-history <id> [runId]
   verify <workflowId>              检查激活状态、授权、每步角色成员、runContract
-`);
+`, `OntoPlato Workflow Admin Client
+
+Authentication (choose one; no default account):
+  OA_CODE / OA_PASS / OA_DOMAIN   Username + password
+  ONTOMATO_TK / OA_TOKEN          Platform token
+  ONTOMATO_API_KEY / OA_API_KEY   OntoPlato API Key
+  Precedence: --token > --api-key > username+password; flags --user/--password/--domain also supported.
+
+Environment: ONTOMATO_ONTOLOGY_URL or OA_BASE / OA_AUTH; PRAXIS_BASE overrides the Praxis API base;
+             ONTOMATO_WORKBENCH_URL overrides the platform /api base.
+Write commands support --dry-run (local only; no login, network call, or persistence).
+
+Identity & Environment
+  login [--token <tk> | --api-key <key> | <code> <pass> [domainId]]
+                                   Verify current authentication
+  me                               Current user summary
+  me-full                          Full current user info (including permissions)
+  ping                             Check workflow endpoint reachability
+  domains / domain-create <json>   List domains / create domain (superAdmin)
+  domain-praxis-check [domainId]   Verify domain Praxis ledger readiness
+
+Subjects & Organization
+  subjects                         Domain subjects and effective roles
+  users                            List users (paged)
+  user-save <json>                 Create/update user (new user requires loginPasswd)
+  user-delete <id1,id2>            Delete users
+  user-apikey <userId>             Generate OntoPlato API Key (shown once)
+  business-config                  Read current business configuration
+  datasource-multi <json>          Configure multiSource (business + ledger)
+  praxis-multisource-save <json>   Save multiSource using the business/ledger template
+  praxis-multisource-check         Verify multiSource and all 7 Praxis ledger routes
+  org-tree                         Organization snapshot (units/positions/members/grants)
+  org-unit-save <json>             Create/update org unit
+  org-unit-delete <id>             Delete org unit
+  member-save <userId> <orgId>     Add org member
+  member-remove <userId> <orgId>   Remove org member
+  member-lock <userId> <orgId> <true|false>
+  position-save <json>             Save position (assigneeIds required)
+  position-delete <id>
+  grant-save <json>                Save org grant (recipient + roleIds + scopes)
+  grant-delete <json>              {grantType,sourceId}
+
+Roles & Policies
+  roles / role-save <json>         List roles / create or rename role
+  role-members <roleId> [ids]      Read/merge role members
+  role-posts <roleId> [postIds]    Read/merge role policies
+  role-posts-set <roleId> <postIds> Exact replace of role policies
+  posts / post-save <json>         List policies / create or rename policy
+  post-delete <id>                 Delete policy
+  management-catalog              List owner-registered management operations
+  post-management <policyId> [operationIds] Read/replace management operations on a policy
+  post-objects <policyId>         List entry and object grants on a policy
+  post-data <postId>               List business data permissions on a policy
+  data-permission-save <json>      Create/update data permission (dataType 1=row, 2=field)
+  data-permission-delete <id>      Delete data permission
+
+Conceptual Components
+  schema-overview                  Ontology object and relationship summary
+  capability-map                   Platform capability map
+  object-types / object-type <class> / object-type-create|update|delete
+  attributes [class] / attribute-create|update|delete|primary-key
+  relationships [class] / relationship <name> / relationship-create|update|delete
+  knowledge-search <json>          Search business knowledge
+  metric-list|get|save|set-status|delete
+  function-list|get|save|delete
+  skills / skill-files <id>        Skill catalog / files in a skill package
+  skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
+
+Capabilities & Workflows
+  actions [status]                 List Actions
+  action-get <id>                  Inspect Action detail
+  action-save <json|@json>         Save Action draft (omit id on create)
+  action-trial <id> [json|@json]   Run sandbox trial on saved Action (POST /action/trial)
+  action-reexplain <json>          Refresh Action code explanation
+  action-publish <id>              Publish Action once explained and trial-passed (setStatus)
+  action-retire <id>               Retire Action to UNUSED without deleting (setStatus)
+  wf-save <json>                   Save workflow draft
+  wf-query [id]                    Query workflows
+  wf-activate <id>                 Activate: freeze version + apply grants
+  wf-deactivate <id>               Deactivate: revoke grants for that version
+  wf-delete <id>                   Delete draft/deactivated workflow
+  wf-grants / wf-access            Active grants / role platform operations
+  trigger-create <json> [--publish] / trigger-update <id> <json with revision>
+  trigger-list [status] / trigger-get <id> / trigger-targets
+  trigger-status <id> <status> <revision> / trigger-delete <id> <revision>
+  trigger-run <id> / trigger-history <id> [runId]
+  verify <workflowId>              Check activation, grants, role members per step, and runContract
+`));
 }
