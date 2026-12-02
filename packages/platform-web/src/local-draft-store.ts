@@ -4,7 +4,7 @@ import {
   type PanelLocalDraftStore,
 } from "@ontomato/apps-sdk/direct";
 import type { PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 
 const STORAGE_PREFIX = "ontomato:draft:v1:";
 
@@ -14,7 +14,7 @@ const STORAGE_PREFIX = "ontomato:draft:v1:";
  */
 export function draftUserScope(): string {
   try {
-    const user = authHost().getUserInfo();
+    const user = workbenchAuth.getUserInfo();
     if (!user) return "local";
     const domain = user.domainId?.trim() || "default";
     const principal = user.userId?.trim() || user.loginCode?.trim() || "local";

@@ -8,12 +8,9 @@ import {
 } from "@ontomato/platform-auth";
 import { nodeApiGet } from "@ontomato/workbench-ui";
 import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
-import { enterpriseAuthHost } from "../../../auth-host";
-import { enterpriseLanguage } from "../../../language";
 
-// 工作台请求在调用时读已装配的宿主与语言，按企业入口装配；登录签发与校验的约定在平台认证包里另有用例。
-installAuthHost(enterpriseAuthHost);
+// 工作台请求在调用时读语言与平台身份存储；登录签发与校验的约定在平台认证包里另有用例。
+
 
 function pending() {
   let resolve!: (response: Response) => void;
@@ -24,7 +21,7 @@ function pending() {
 describe("workbench request domain context", () => {
   beforeEach(() => {
     localStorage.clear();
-    installWorkbenchI18n(enterpriseLanguage());
+    installWorkbenchI18n();
     vi.spyOn(window.location, "replace").mockImplementation(() => {});
   });
   afterEach(() => {

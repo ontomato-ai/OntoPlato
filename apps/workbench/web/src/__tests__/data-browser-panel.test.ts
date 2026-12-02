@@ -602,7 +602,7 @@ describe("builtin-product-data-browser panel", () => {
       });
       const saved = route.personalStateSaves.at(-1)?.positions as Record<string, { x: number; y: number }>;
       expect(saved?.[orderNodeId]).toEqual({ x: 240, y: 180 });
-      expect(localStorage.length).toBe(0);
+      expect(Object.keys({ ...localStorage }).filter((key) => !key.startsWith("data_agent_"))).toEqual([]);
 
       // Selecting a node switches the permanent inspector to node details with Box icon, key, display class label, and ObjectSummary.
       canvasRecorder.emitSelect?.([orderNodeId]);

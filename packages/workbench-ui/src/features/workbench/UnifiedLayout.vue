@@ -2,12 +2,12 @@
 import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getApiKey, getToken, isAuthenticated, platformAuth, setApiKey } from "../auth";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import BusinessWorkbench from "./components/BusinessWorkbench.vue";
+import { workbenchI18n } from "../../i18n";
 import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
 
 /**
- * 企业工作台：恢复登录态，中间挂公共的业务工作台。
+ * 工作台：恢复登录态，中间挂业务工作台。
  *
  * 账号、语言、主题与退出都在平台侧栏的账号菜单里，这里不再画；登录在本体管理器的统一登录页完成，未登录由守卫
  * 整页送去登录页，这里只恢复已有身份。

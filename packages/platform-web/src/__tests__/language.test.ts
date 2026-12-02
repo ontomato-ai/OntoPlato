@@ -1,23 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createApp, defineComponent, h, nextTick } from "vue";
 import ElementPlus from "element-plus";
-import en from "element-plus/es/locale/lang/en";
 import { createMemoryHistory, createRouter } from "vue-router";
 import App from "../App.vue";
-import { startShellPreferences, type ManagerShellProfile } from "../shell";
 import { useLocale } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
 
-async function mountWithLocale(initialLocale: SupportedLocale, save: ((l: SupportedLocale) => void) | null) {
-  const i18n = installWorkbenchI18n({
-    supported: ["zh-CN", "en"],
-    defaultLocale: "zh-CN",
-    initialLocale,
-    switchEnabled: true,
-    save,
-    messages: {},
-    elementLocale: () => en,
-  });
+async function mountWithLocale() {
+  const i18n = installWorkbenchI18n();
   let locale!: ReturnType<typeof useLocale>["currentLocale"];
   const Probe = defineComponent({
     setup() {
@@ -33,42 +23,17 @@ async function mountWithLocale(initialLocale: SupportedLocale, save: ((l: Suppor
   return () => locale;
 }
 
-describe("app language profile", () => {
-  it("sets the document language at startup without persisting, and saves only on explicit user switch; unsupported locale returns to default", async () => {
-    const save = vi.fn();
-    const locale = await mountWithLocale("en", save);
+describe("workbench language profile", () => {
+  it("sets the document language at startup and saves an explicit user switch", async () => {
+    localStorage.clear();
+    delete window.__APP_CONFIG__;
+    const locale = await mountWithLocale();
     expect(document.documentElement.lang).toBe("en");
-    expect(save).not.toHaveBeenCalled();
+    expect(localStorage.getItem("app-locale")).toBeNull();
     locale().value = "ja";
     await nextTick();
-    expect(locale().value).toBe("zh-CN");
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenLastCalledWith("zh-CN");
-    expect(document.documentElement.lang).toBe("zh-CN");
-  });
-
-  it("persists explicit shell preference switches through language.save without saving on boot", async () => {
-    const save = vi.fn();
-    await mountWithLocale("en", save);
-    expect(save).not.toHaveBeenCalled();
-    const preferences = startShellPreferences({
-      locale: "en",
-      messages: { en: {} as never, "zh-CN": {} as never },
-      dataFallbacks: {} as never,
-      presentation: {} as never,
-    } satisfies ManagerShellProfile);
-    preferences.setLocale("zh-CN");
-    await nextTick();
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenLastCalledWith("zh-CN");
-    expect(document.documentElement.lang).toBe("zh-CN");
-  });
-
-  it("an app without persistence (open source) writes no storage when switching locale", async () => {
-    localStorage.clear();
-    const locale = await mountWithLocale("en", null);
-    locale().value = "zh-CN";
-    await nextTick();
-    expect(localStorage.length).toBe(0);
+    expect(locale().value).toBe("ja");
+    expect(localStorage.getItem("app-locale")).toBe("ja");
+    expect(document.documentElement.lang).toBe("ja");
   });
 });

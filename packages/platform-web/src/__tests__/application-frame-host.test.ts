@@ -8,8 +8,6 @@ import { AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
 import type { PanelManifest } from "@ontomato/contracts/panel-manifest";
 import { provideApplicationFrame, providePageHeading, type DirectPanelRun } from "@ontomato/platform-shell";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
-import elementEn from "element-plus/es/locale/lang/en";
 import type { PlatformAppDeclaration } from "../apps";
 import type { PanelObjectChange } from "../panel-host";
 
@@ -378,15 +376,7 @@ async function mountPlatformShell(initialPath: string) {
 }
 
 beforeAll(() => {
-  installWorkbenchI18n({
-    supported: ["en"],
-    defaultLocale: "en",
-    initialLocale: "en",
-    switchEnabled: false,
-    save: null,
-    messages: { en: publicEn },
-    elementLocale: () => elementEn,
-  });
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {

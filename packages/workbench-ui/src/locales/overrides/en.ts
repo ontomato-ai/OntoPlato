@@ -14,8 +14,6 @@ export default {
     "deletedSuccess": "Deleted successfully",
     "skillExists": "Skill 【{id}】already exists, overwrite?"
   },
-  // 公共仓的 assistant 词条由公共分支维护；这两个键在企业装配的公共英文包尚未带上时先由本 overlay 提供，
-  // 保证企业有效词包的 en 与其余七语键集一致。公共仓合入后同名叶子被公共英文包覆盖为同一文案。
   "assistant": {
     "chartUndated": "Undated",
     "noChartRows": "No rows to draw."

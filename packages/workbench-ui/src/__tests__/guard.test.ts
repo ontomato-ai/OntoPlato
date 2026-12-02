@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 
-// 企业菜单配置读取公共命名菜单常量，取真实值；部署根为 /wenshu/。
+// 菜单配置读取公共命名菜单常量，取真实值；部署根为 /wenshu/。
 vi.mock("@ontomato/workbench-ui", async (importOriginal) => {
   const { workbenchPermissions, workbenchPermissionGroups } =
     await importOriginal<typeof import("@ontomato/workbench-ui")>();
@@ -16,14 +16,15 @@ vi.mock("@ontomato/workbench-ui", async (importOriginal) => {
     nodeApiGet: vi.fn(),
   };
 });
+window.__APP_CONFIG__ = { API_BASE: "/wenshu/api" };
 const { apiGet } = await import("@ontomato/workbench-ui");
 
-const { installEnterpriseGuards } = await import("../router/guard");
+const { installWorkbenchGuards } = await import("../router/guard");
 
 const page = { render: () => h("div") };
 const replace = vi.fn();
 
-function enterpriseRouter() {
+function workbenchRouter() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -44,11 +45,11 @@ function enterpriseRouter() {
       },
     ],
   });
-  installEnterpriseGuards(router);
+  installWorkbenchGuards(router);
   return router;
 }
 
-describe("企业导航守卫", () => {
+describe("工作台导航守卫", () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.replaceState(null, "", "/wenshu/");
@@ -61,14 +62,14 @@ describe("企业导航守卫", () => {
   });
 
   it("未登录进入对话或运维诊断页：整页去管理器统一登录页，带工作台完整地址回跳，工作台不渲染目标页", async () => {
-    const router = enterpriseRouter();
+    const router = workbenchRouter();
     await router.push("/observe/turn?page=2");
     expect(router.currentRoute.value.path).toBe("/login");
     expect(router.currentRoute.value.query.redirect).toBe("/wenshu/#/observe/turn?page=2");
-    const chat = enterpriseRouter();
+    const chat = workbenchRouter();
     await chat.push("/agents/chat");
     expect(chat.currentRoute.value.query.redirect).toBe("/wenshu/#/agents/chat");
-    const panelApp = enterpriseRouter();
+    const panelApp = workbenchRouter();
     await panelApp.push("/applications/app-m4-object-types/objects?standalone=1");
     expect(panelApp.currentRoute.value.path).toBe("/login");
     expect(panelApp.currentRoute.value.query.redirect).toBe(
@@ -77,23 +78,23 @@ describe("企业导航守卫", () => {
   });
 
   it("地址里的 apiKey 在无凭据时保存并作为本次登录", async () => {
-    const router = enterpriseRouter();
+    const router = workbenchRouter();
     await router.push("/observe/turn?apiKey=key");
     expect(localStorage.getItem("data_agent_apikey")).toBe("key");
     expect(window.location.hash).toBe("#/observe/turn");
     expect(window.location.reload).toHaveBeenCalledOnce();
   });
 
-  it("企业登录守卫允许有效会话继续到运维入口裁决", async () => {
+  it("工作台登录守卫允许有效会话继续到运维入口裁决", async () => {
     localStorage.setItem("data_agent_token", "tok");
-    const denied = enterpriseRouter();
+    const denied = workbenchRouter();
     await denied.push("/observe/turn");
     expect(denied.currentRoute.value.fullPath).toBe("/observe/turn");
   });
 
-  it("企业登录守卫不根据旧菜单结果改变入口路由", async () => {
+  it("工作台登录守卫不根据旧菜单结果改变入口路由", async () => {
     localStorage.setItem("data_agent_token", "tok");
-    const router = enterpriseRouter();
+    const router = workbenchRouter();
     await router.push("/observe/turn");
     expect(router.currentRoute.value.path).toBe("/observe/turn");
     expect(apiGet).not.toHaveBeenCalled();
@@ -104,7 +105,7 @@ describe("企业导航守卫", () => {
     localStorage.setItem("data_agent_user", JSON.stringify({ userId: "superAdmin", roles: ["superAdmin"] }));
     for (const path of ["/agents/chat", "/observe/diagnosis", "/observe/turn"]) {
       replace.mockReset();
-      const router = enterpriseRouter();
+      const router = workbenchRouter();
       await router.push(path);
       expect(router.currentRoute.value.path).toBe("/super-admin");
     }

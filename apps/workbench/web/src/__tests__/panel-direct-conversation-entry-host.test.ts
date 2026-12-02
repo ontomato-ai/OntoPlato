@@ -6,7 +6,7 @@ import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversat
 import type { DirectProjection, ProductPanel } from "@ontomato/contracts/product-panels";
 import type { PageCounter } from "../../../../../packages/agent-shell-ui/src/page-counter";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import { installPlatform, mountPlatformPage, nothingAt, panelAnswer, panelSnapshot, panelUse, PLACE_EVERY_MEMBER, type Sent } from "./panel-frame";
+import { installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelSnapshot, panelUse, PLACE_EVERY_MEMBER, type Sent } from "./panel-frame";
 
 /*
  * A conversation entry in a panel at its application's own address (big main's ruling, 2026-11-21): the page has the
@@ -52,7 +52,7 @@ function answer(request: Sent) {
 }
 
 afterEach(() => {
-  document.body.innerHTML = "";
+  leaveFrame();
 });
 
 it("expands the page's own composer with the member's declared agent and sentence, sending nothing", async () => {
@@ -96,7 +96,7 @@ it("expands the page's own composer with the member's declared agent and sentenc
 });
 
 it("suppresses the bottom PageComposer when pageComposer is none while an inline ConversationEntry serves sibling triggers and submits prompts", async () => {
-  const inlineUse = { ...use, id: "use-inline", pageKey: "inline", path: `/applications/${application}/inline`, pageComposer: "none" as const };
+  const inlineUse = { ...use, id: "use-inline", pageKey: "inline", panelId: "panel-inline-knowledge", path: `/applications/${application}/inline`, pageComposer: "none" as const };
   const inlinePanel: ProductPanel = {
     ...base,
     id: inlineUse.panelId,

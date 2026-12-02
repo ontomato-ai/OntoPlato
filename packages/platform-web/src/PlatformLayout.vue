@@ -8,7 +8,7 @@ import { useRoute, useRouter, RouterView, RouterLink } from "vue-router";
 import { Link } from "lucide-vue-next";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 import {
   PlatformPageHeader,
   PlatformShell,
@@ -79,7 +79,7 @@ const currentUser = computed<PanelCurrentUser | null>(() => {
   const fromAccount = props.account?.userName?.trim();
   if (fromAccount) return { displayName: fromAccount };
   try {
-    const fromAuth = authHost().getUserInfo()?.userName?.trim();
+    const fromAuth = workbenchAuth.getUserInfo()?.userName?.trim();
     return fromAuth ? { displayName: fromAuth } : null;
   } catch {
     return null;

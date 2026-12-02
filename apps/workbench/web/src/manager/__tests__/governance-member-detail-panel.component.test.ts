@@ -14,7 +14,6 @@ import {
   USER,
 } from "@ontomato/contracts/platform-object-types";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
@@ -88,15 +87,7 @@ const cleanups: Array<() => void> = [];
 
 beforeAll(async () => {
   await useTemplateCompiler();
-  installWorkbenchI18n({
-    supported: ["zh-CN", "en"],
-    defaultLocale: "zh-CN",
-    initialLocale: "zh-CN",
-    switchEnabled: false,
-    save: null,
-    messages: { "zh-CN": publicEn, en: publicEn },
-    elementLocale: () => zhCn,
-  });
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {

@@ -6,9 +6,9 @@ import zhTw from "element-plus/es/locale/lang/zh-tw";
 import fr from "element-plus/es/locale/lang/fr";
 import de from "element-plus/es/locale/lang/de";
 import it from "element-plus/es/locale/lang/it";
-import type { SupportedLocale, WorkbenchLanguage } from "@ontomato/workbench-ui";
-import { SUPPORTED_LOCALES, enterpriseMessages } from "./messages";
-export { SUPPORTED_LOCALES, mergeMessages } from "./messages";
+import type { SupportedLocale, WorkbenchLanguage } from "./i18n";
+import { SUPPORTED_LOCALES, workbenchMessages } from "./messages";
+export { SUPPORTED_LOCALES } from "./messages";
 
 const STORAGE_KEY = "app-locale";
 
@@ -90,12 +90,12 @@ function saveLocale(locale: SupportedLocale): void {
 }
 
 /**
- * Platform UI language profile:
+ * Workbench UI language profile:
  * - Deployment default: runtime DEFAULT_LOCALE -> build-time VITE_APP_DEFAULT_LOCALE -> "en" (unsupported falls back to "en").
  * - Startup locale: saved choice -> supported browser language -> deployment default.
  * - Language switcher is enabled by default unless explicitly disabled by runtime config.
  */
-export function enterpriseLanguage(): WorkbenchLanguage {
+export function workbenchLanguageProfile(): WorkbenchLanguage {
   const runtime = window.__APP_CONFIG__;
   const appDefault = normalizeLocale(
     runtime?.DEFAULT_LOCALE || import.meta.env.VITE_APP_DEFAULT_LOCALE,
@@ -109,7 +109,7 @@ export function enterpriseLanguage(): WorkbenchLanguage {
     switchEnabled: runtime?.LANGUAGE_SWITCH_ENABLED ?? true,
     save: saveLocale,
     storedChange: (event) => event.key === STORAGE_KEY ? resolveInitialLocale(defaultLocale) : undefined,
-    messages: enterpriseMessages,
+    messages: workbenchMessages,
     elementLocale: (locale) => elementLocales[locale] || en,
   };
 }

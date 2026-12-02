@@ -30,8 +30,8 @@ vi.mock("@ontomato/workbench-ui", () => ({
   ApiRequestError: class ApiRequestError extends Error {},
 }));
 
-vi.mock("@ontomato/workbench-ui/features/workbench", () => ({
-  BusinessWorkbench: defineComponent({
+vi.mock("../components/BusinessWorkbench.vue", () => ({
+  default: defineComponent({
     name: "BusinessWorkbench",
     props: { conversationPanel: [Object, Function] as PropType<Component> },
     render() { return h("div", this.conversationPanel ? [h(this.conversationPanel)] : []); },
@@ -42,7 +42,7 @@ vi.mock("@ontomato/workbench-ui/composables/useTheme", () => ({
   useTheme: () => ({ toggleTheme: vi.fn() }),
 }));
 
-vi.mock("@ontomato/workbench-ui/i18n", () => ({
+vi.mock("../../../i18n", () => ({
   workbenchI18n: () => ({ global: { t: (key: string) => key, locale: { value: "zh-CN" } } }),
   workbenchLanguage: () => ({ supported: ["zh-CN", "en"], switchEnabled: true }),
 }));
@@ -52,11 +52,11 @@ vi.mock("@ontomato/foundation-ui/theme", async () => {
   return { useDarkMode: () => ref(false) };
 });
 
-import EnterpriseUnifiedLayout from "../EnterpriseUnifiedLayout.vue";
+import UnifiedLayout from "../UnifiedLayout.vue";
 
-describe("EnterpriseUnifiedLayout loading placeholder", () => {
+describe("UnifiedLayout loading placeholder", () => {
   it("renders the shared skeleton bar without spinner or visible loading text while session verification is pending", () => {
-    const wrapper = mount(EnterpriseUnifiedLayout);
+    const wrapper = mount(UnifiedLayout);
 
     const placeholder = wrapper.find("[data-panel-loading-placeholder]");
     expect(placeholder.exists()).toBe(true);
@@ -73,7 +73,7 @@ describe("EnterpriseUnifiedLayout loading placeholder", () => {
 it("mounts the conversation panel provided by the chat route after admission", async () => {
   verifySession.mockResolvedValueOnce("valid");
   const conversationPanel = markRaw(defineComponent(() => () => h("div", { "data-chat-pane": "" })));
-  const wrapper = mount(EnterpriseUnifiedLayout, { props: { conversationPanel } });
+  const wrapper = mount(UnifiedLayout, { props: { conversationPanel } });
   try {
     await flushPromises();
     expect(wrapper.find("[data-chat-pane]").exists()).toBe(true);

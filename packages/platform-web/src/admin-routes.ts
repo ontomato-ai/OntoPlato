@@ -1,5 +1,6 @@
 import type { RouteLocation, RouteRecordRaw } from "vue-router";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
+import { workbenchAdminRedirects } from "@ontomato/workbench-ui";
 
 export function managerViewQuery(query: Record<string, unknown>) {
   return Object.fromEntries(["focus", "id", "back"].flatMap((key) => {
@@ -23,6 +24,7 @@ export function managerLocation(query: Record<string, unknown>) {
 
 // Legacy console links open the matching Skill or MCP page.
 export const legacyAdminRoutes: RouteRecordRaw[] = [
+  ...Object.values(workbenchAdminRedirects),
   { path: "/admin/ontology-manager", redirect: (to) => to.query.view === "visual-modeling"
     ? { path: routes.modeling.path, query: managerViewQuery(to.query) }
     : { path: managerLocation(to.query), query: {} } },

@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodeApiPost, nodeApiPostFormData } from "../api";
-import { installErrorPunctuation } from "../error-punctuation";
 
 describe("web API errors", () => {
   it("reads structured assistant errors without coercing the error object", async () => {
@@ -16,9 +15,6 @@ describe("web API errors", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(400, { error: { details: {} } })));
     await expect(nodeApiPost("/assistant/action", {})).rejects.not.toThrow("[object Object]");
   });
-  // Distinct app punctuation, so the message shows the details are joined with the installed value.
-  beforeEach(() => installErrorPunctuation({ detailSeparator: " — ", listSeparator: " | " }));
-
   afterEach(() => {
     vi.unstubAllGlobals();
   });

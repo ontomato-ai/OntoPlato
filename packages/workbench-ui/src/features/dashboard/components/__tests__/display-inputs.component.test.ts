@@ -16,13 +16,13 @@ vi.mock("interactjs", () => ({
   }),
 }));
 
-const ossContent = workbenchContent();
+const baseContent = workbenchContent();
 /** Overrides the dashboard display inputs another layout may supply (the non-default values). */
 function useDashboardVisuals(patch: Partial<DashboardVisuals>) {
-  installWorkbenchContent({ ...ossContent, dashboard: { ...ossContent.dashboard, ...patch } });
+  installWorkbenchContent({ ...baseContent, dashboard: { ...baseContent.dashboard, ...patch } });
 }
 afterEach(() => {
-  installWorkbenchContent(ossContent);
+  installWorkbenchContent(baseContent);
   document.body.innerHTML = "";
 });
 
@@ -58,7 +58,7 @@ describe("dashboard display inputs under both layouts", () => {
     useDashboardVisuals({ loadingMask: "default" });
     expect(card(drawing).find(".chart-wrapper").classes()).not.toContain("chart-wrapper--transparent-loading");
 
-    installWorkbenchContent(ossContent);
+    installWorkbenchContent(baseContent);
     expect(card(drawing).find(".chart-wrapper").classes()).toContain("chart-wrapper--transparent-loading");
 
     const metric = { id: "n1", name: "Total", query: { kind: "metric", metricId: "m", parameters: {} }, valueField: "total", state: "ready", rows: [{ total: 3 }], columns: [{ key: "total", label: "Total", type: null }] };
