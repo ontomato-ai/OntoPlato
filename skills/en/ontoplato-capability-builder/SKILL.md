@@ -81,7 +81,7 @@ Whether creating and publishing Actions from the UI, `ontoplato-app-builder`, or
 
 ## Code explanation (`explain`) and query quality (`quality`)
 
-- **Code explanation (`explain`)**: call `source` first to list and read every source file in full, then produce a package-wide structured explanation (`segs` citing file path and line ranges, `operations`, `negativeEffect`, plus `outputColumns` for read functions). When the user only asks to refresh the current draft's explanation, invoke the `explain` command without modifying source.
+- **Code explanation (`explain`)**: call `source` first to list and read every source file in full, then produce a package-wide structured explanation (`segs` citing file path and line ranges, `operations`, `negativeEffect`, plus `outputColumns` for read functions and optional `joins` when Python associates multiple queries on matching fields). When the user only asks to refresh the current draft's explanation, invoke the `explain` command without modifying source.
 - **Program description (`describe`)**: summarize the full program logic (`meaning`) and concise `summary` strictly from the source files without prompt hints.
 - **Query quality (`quality`)**: evaluate the result against the user's original wording and execution evidence according to the task's scoring rubric, outputting `conclusion`, numeric `score`, and `fittedQuestion`.
 
@@ -93,7 +93,7 @@ At the end of a platform generation session, write a single JSON object to `outp
 | --- | --- |
 | `action` | `filePaths`, `parameters` (array), `classNames` (nonempty array), `name`, `logic`, optional `target` (`{className, keyParameter}`), optional `submissionCriteria` (`operator`, `conditions`, `unrepresentable`) |
 | `metricview` | `filePaths`, `parameters`, `columnLabels`, `name`, `logic` |
-| `explain` | `segs`, `operations`, `negativeEffect`, and `outputColumns` for read functions |
+| `explain` | `segs`, `operations`, `negativeEffect`, `outputColumns` for read functions (and optional `joins` when Python associates queries) |
 | `describe` | `meaning` (complete program logic), `summary` |
 | `quality` | `conclusion`, numeric `score`, `fittedQuestion` |
 

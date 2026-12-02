@@ -27,6 +27,11 @@ public final class FunctionDefinitionWriter {
    */
   public static Function prepareForPersistence(
       Function function, List<Map<String, Object>> classDefs, String lang) {
+    return prepareForPersistence(function, classDefs, null, lang);
+  }
+
+  public static Function prepareForPersistence(
+      Function function, List<Map<String, Object>> classDefs, Map<String, ?> relationships, String lang) {
     Objects.requireNonNull(function, "Function is required");
     FunctionDao.requireSupported(function, lang);
     List<FunctionFile> files = function.getFiles();
@@ -38,7 +43,7 @@ public final class FunctionDefinitionWriter {
             function.getReturnDef() == null ? null : function.getReturnDef().getColumnLabels();
         var det =
             FunctionPackage.buildPureDslExplanation(
-                files, labels, classDefs == null ? List.of() : classDefs, lang);
+                files, labels, classDefs == null ? List.of() : classDefs, relationships, lang);
         applyDeterministicExplanation(function, det);
       } else {
         clearExplanation(function);

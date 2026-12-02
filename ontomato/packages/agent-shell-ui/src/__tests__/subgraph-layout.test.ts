@@ -197,4 +197,53 @@ describe("buildSubgraphModel", () => {
     expect(emptyModel.hasClasses).toBe(false);
     expect(emptyModel.hasDetails).toBe(false);
   });
+
+  it("merges queries connected by Python join edges into one band and disambiguates repeated classes by query index", () => {
+    const graph = valid({
+      schema: "ontomato.query-subgraph.v1",
+      queries: [
+        { id: "q1", label: "Faculty papers" },
+        { id: "q2", label: "Faculty projects" },
+      ],
+      nodes: [
+        { id: "c_p1", kind: "class", queryId: "q1", label: "教职工", className: "person", variable: "p" },
+        { id: "c_paper", kind: "class", queryId: "q1", label: "论文", className: "paper", variable: "pa" },
+        { id: "c_p2", kind: "class", queryId: "q2", label: "教职工", className: "person", variable: "p" },
+        { id: "c_proj", kind: "class", queryId: "q2", label: "项目", className: "project", variable: "pr" },
+        { id: "f_p1_id", kind: "field", label: "工号", attrName: "id" },
+        { id: "f_p2_id", kind: "field", label: "工号", attrName: "id" },
+        { id: "op_out", kind: "operation", queryId: null, operation: "calculate", label: "工号", expression: "p.id" },
+        { id: "out_id", kind: "output", key: "id", label: "工号" },
+      ],
+      edges: [
+        { id: "c1", kind: "contains", source: "c_p1", target: "f_p1_id" },
+        { id: "c2", kind: "contains", source: "c_p2", target: "f_p2_id" },
+        { id: "r1", kind: "relation", source: "c_p1", target: "c_paper", label: "发表", name: "person_paper", relationType: "person_paper", direction: "forward", hops: { min: 1, max: 1 } },
+        { id: "r2", kind: "relation", source: "c_p2", target: "c_proj", label: "主持", name: "person_proj", relationType: "person_proj", direction: "forward", hops: { min: 1, max: 1 } },
+        { id: "j1", kind: "join", source: "c_p1", target: "c_p2", sourceAttr: "id", targetAttr: "id", label: "工号 = 工号" },
+        { id: "d1", kind: "dependency", source: "f_p1_id", target: "op_out", role: "value", label: "" },
+        { id: "d2", kind: "dependency", source: "op_out", target: "out_id", role: "value", label: "" },
+      ],
+      filters: [],
+    });
+
+    const model = buildSubgraphModel(graph);
+    // Both queries are linked by a Python join edge so they merge into one visual band.
+    expect(model.bands).toHaveLength(1);
+    const band = model.bands[0]!;
+    expect(band.classes).toHaveLength(4);
+    expect(band.classes.find((c) => c.id === "c_p1")?.displayBadge).toBe("Q1");
+    expect(band.classes.find((c) => c.id === "c_p2")?.displayBadge).toBe("Q2");
+    expect(band.classes.find((c) => c.id === "c_paper")?.displayBadge).toBeNull();
+
+    const relEdges = band.edges.filter((e) => e.kind === "relation");
+    const joinEdges = band.edges.filter((e) => e.kind === "join");
+    expect(relEdges).toHaveLength(2);
+    expect(relEdges.every((e) => e.endArrow)).toBe(true);
+    expect(joinEdges).toHaveLength(1);
+    expect(joinEdges[0]!.displayLabel).toBe("工号 = 工号");
+    expect(joinEdges[0]!.startArrow).toBe(false);
+    expect(joinEdges[0]!.endArrow).toBe(false);
+    expect(joinEdges[0]!.tooltip).toContain("教职工.id = 教职工.id");
+  });
 });

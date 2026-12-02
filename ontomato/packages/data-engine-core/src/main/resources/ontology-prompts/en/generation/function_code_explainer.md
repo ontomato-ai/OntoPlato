@@ -51,6 +51,13 @@ Include exact structured detail fields when applicable (consumed directly by Act
     - Use `[]` only when the column value is completely independent of ontology data (e.g., fixed constant).
   - `transform`: clear description of how the column is derived (retaining lineage across renames, joins, ratios, formulas, and post-processing).
 
+## Python query joins (`joins`, optional)
+
+- Optional for `OPERATION_READ` when Python links or merges rows from two queries on matching fields (such as dict lookup, merge, or loop comparison); omit or use `[]` when no Python-side query join occurs.
+- Each entry identifies the matched pair using canonical schema names:
+  `{"left": {"className": "ObjectTypeA", "attrName": "fieldA"}, "right": {"className": "ObjectTypeB", "attrName": "fieldB"}}`
+- Report only joins performed in Python code between queries—do not repeat ontology relationships already defined inside a single DSL query.
+
 ## Output format
 
 Write valid JSON only (no comments, ellipses, or trailing commas):

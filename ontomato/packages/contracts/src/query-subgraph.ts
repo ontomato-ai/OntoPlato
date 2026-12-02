@@ -22,6 +22,7 @@ export const querySubgraphShapeSchema = z.object({
       direction: z.enum(["forward", "reverse", "both"]),
       hops: z.object({ min: z.number().int().nonnegative(), max: z.number().int().nonnegative().nullable() }).strict(),
     }).strict(),
+    z.object({ ...edgeBase, kind: z.literal("join"), label: text, sourceAttr: text, targetAttr: text }).strict(),
     z.object({ ...edgeBase, kind: z.literal("dependency"), role: z.enum(["value", "group", "filter", "join"]), label: z.string() }).strict(),
   ])),
   filters: z.array(z.object({ id: text, queryId: text, targetIds: z.array(text).min(1),
@@ -61,6 +62,8 @@ export function querySubgraphIssues(graph: QuerySubgraph): string[] {
         issues.push(`Invalid ontology relation: ${edge.id}`);
       if (edge.hops.max !== null && edge.hops.max < edge.hops.min) issues.push(`Invalid hop range: ${edge.id}`);
     }
+    if (edge.kind === "join" && !(from.kind === "class" && to.kind === "class"))
+      issues.push(`Invalid join link: ${edge.id}`);
     if (edge.kind === "dependency" &&
       (!(from.kind === "field" || from.kind === "operation") || !(to.kind === "operation" || to.kind === "output") ||
         (to.kind === "output" && edge.role !== "value"))) issues.push(`Invalid dependency: ${edge.id}`);

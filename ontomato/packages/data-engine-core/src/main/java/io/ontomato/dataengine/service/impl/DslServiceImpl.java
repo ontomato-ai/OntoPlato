@@ -55,7 +55,7 @@ public class DslServiceImpl implements DslService {
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
 		var definitions = (List<Map<String, Object>>) jsonRule.get("classDef");
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
-		var analysis = QuerySourceAnalysis.fromDsl(dsl, definitions);
+		var analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, definitions);
 		DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), null, true, jsonRule, vectorResourceDao, permission, DslExecutionMode.RAW, user.getDomainId());
 		return QueryPermissions.response(results[1].rawResponse(), analysis, permission, false);
@@ -99,7 +99,7 @@ public class DslServiceImpl implements DslService {
     	dsls.add(dsl);
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
-		var analysis = QuerySourceAnalysis.fromDsl(dsl, classDefs);
+		var analysis = QuerySourceAnalysis.fromDsl(dsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
         if (targetPredicate != null) dsl.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
                 .getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)

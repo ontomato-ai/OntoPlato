@@ -308,6 +308,49 @@
               },
               "kind": {
                 "type": "string",
+                "const": "join"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceAttr": {
+                "type": "string",
+                "minLength": 1
+              },
+              "targetAttr": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "target",
+              "kind",
+              "label",
+              "sourceAttr",
+              "targetAttr"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
                 "const": "dependency"
               },
               "role": {

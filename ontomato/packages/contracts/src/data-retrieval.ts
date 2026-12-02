@@ -101,9 +101,9 @@ export const datasetPayloadSchema = z
   });
 export function datasetSourceClasses(payload: DatasetPayload): string[] {
   if (payload.sourceAnalysis)
-    return payload.sourceAnalysis.nodes.flatMap(node => node.kind === "class" ? [node.className] : []);
+    return [...new Set(payload.sourceAnalysis.nodes.flatMap(node => node.kind === "class" ? [node.className] : []))];
   if (payload.schema === "workbench.dataset.v1")
-    return (payload.outKeyRefs ?? []).flatMap(ref => ref.className ? [ref.className] : []);
+    return [...new Set((payload.outKeyRefs ?? []).flatMap(ref => ref.className ? [ref.className] : []))];
   return [];
 }
 

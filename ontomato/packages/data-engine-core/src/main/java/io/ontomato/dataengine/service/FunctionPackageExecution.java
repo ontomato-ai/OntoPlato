@@ -185,12 +185,14 @@ public final class FunctionPackageExecution {
             : JSON.parseObject(JSON.toJSONString(parameters, Feature.WriteMapNullValue));
     List<Parameter> syntheticParams = syntheticParameters(values);
     List<FunctionFile> files = FunctionPackage.accept(rawFiles, syntheticParams, lang);
+    Map<String, Object> rule = ontology.rule(access);
     List<Map<String, Object>> definitions =
-        (List<Map<String, Object>>) ontology.rule(access).get("classDef");
+        (List<Map<String, Object>>) rule.get("classDef");
+    Map<String, ?> relationships = QuerySourceAnalysis.relationships(rule);
 
     if (FunctionPackage.isPureDsl(files, syntheticParams)) {
       JSONObject dsl = FunctionPackage.pureDslQuery(files, syntheticParams);
-      JSONObject analysis = QuerySourceAnalysis.fromDsl(dsl, definitions);
+      JSONObject analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, relationships);
       if (columnLabels != null && !columnLabels.isEmpty()) {
         FunctionPackage.applyLabels(analysis, columnLabels);
       }
@@ -210,7 +212,7 @@ public final class FunctionPackageExecution {
     if (authority == null) authority = readAuthority(runId, access);
     // Start file-based column explanation concurrently with Python execution; explanation only reads files.
     String domain = access.user().getDomainId();
-    CompletableFuture<JSONArray> speculativeExplain = null;
+    CompletableFuture<FunctionCodeExplanationService.OneShotExplanation> speculativeExplain = null;
     if (explainer != null) {
       Map<String, String> mdc = ThreadContext.getImmutableContext();
       speculativeExplain =
@@ -253,11 +255,11 @@ public final class FunctionPackageExecution {
     }
     JSONObject analysis = null;
     if (speculativeExplain != null) {
-      JSONArray speculativeColumns = awaitSpeculativeExplain(speculativeExplain);
-      if (speculativeColumns != null) {
+      FunctionCodeExplanationService.OneShotExplanation speculative = awaitSpeculativeExplain(speculativeExplain);
+      if (speculative != null) {
         analysis =
             explainer.reconcileOneShotColumns(
-                speculativeColumns, executedQueries, returnedKeys, columnLabels, definitions);
+                speculative, executedQueries, returnedKeys, columnLabels, definitions);
       }
     }
     if (analysis == null) {
@@ -275,7 +277,8 @@ public final class FunctionPackageExecution {
     return new Result(maskReadOutputs(rows, analysis, access.permission(), executedQueries), analysis, values, execution);
   }
 
-  private static JSONArray awaitSpeculativeExplain(CompletableFuture<JSONArray> future) throws Exception {
+  private static FunctionCodeExplanationService.OneShotExplanation awaitSpeculativeExplain(
+      CompletableFuture<FunctionCodeExplanationService.OneShotExplanation> future) throws Exception {
     try {
       return future.get();
     } catch (InterruptedException interrupted) {

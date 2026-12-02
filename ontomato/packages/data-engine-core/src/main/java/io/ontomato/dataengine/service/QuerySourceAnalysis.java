@@ -20,7 +20,18 @@ public final class QuerySourceAnalysis {
   }
 
   public static JSONObject fromDsl(JSONObject dsl, List<Map<String, Object>> definitions) {
-    return new DslGraph(definitions).build(dsl);
+    return fromDsl(dsl, definitions, null);
+  }
+
+  public static JSONObject fromDsl(JSONObject dsl, List<Map<String, Object>> definitions, Map<String, ?> relationships) {
+    return new DslGraph(definitions, relationships).build(dsl);
+  }
+
+  @SuppressWarnings("unchecked")
+  public static Map<String, ?> relationships(Map<String, Object> rule) {
+    if (rule == null) return Map.of();
+    Object raw = rule.get("relationship_rule");
+    return raw instanceof Map<?, ?> map ? (Map<String, ?>) map : Map.of();
   }
 
   static JSONObject empty() {
@@ -78,15 +89,26 @@ public final class QuerySourceAnalysis {
 
   private static final class DslGraph extends Builder {
     final List<Map<String, Object>> definitions;
+    final Map<String, ?> relationships;
     final Map<String, JSONObject> metadata = new HashMap<>();
     final Map<String, Map<String, String>> tables = new HashMap<>();
     final Map<String, String> owners = new HashMap<>(), ownerClasses = new HashMap<>();
     final Map<String, Map<String, String>> variables = new HashMap<>();
     final String query = "dsl-query";
 
-    DslGraph(List<Map<String, Object>> definitions) {
+    DslGraph(List<Map<String, Object>> definitions, Map<String, ?> relationships) {
       this.definitions = definitions;
+      this.relationships = relationships == null ? Map.of() : relationships;
       definitions.forEach(d -> metadata.put((String) d.get("className"), JSONObject.from(d)));
+    }
+
+    String relationLabel(String name) {
+      Object raw = relationships.get(name);
+      if (raw instanceof Map<?, ?> map) {
+        Object desc = map.get("desc");
+        if (desc instanceof String text && !text.isBlank()) return text.strip();
+      }
+      return name;
     }
 
     JSONObject build(JSONObject dsl) {
@@ -124,7 +146,8 @@ public final class QuerySourceAnalysis {
             for (Object type : relation.getJSONArray("type")) {
               String name = type.toString();
               Integer maximum = relation.getInteger("max_hops");
-              edge("relation", from, to, "name", name, "relationType", name, "direction", "forward", "label", name,
+              edge("relation", from, to, "name", name, "relationType", name, "direction", "forward",
+                  "label", relationLabel(name),
                   "hops", JSONObject.of("min", relation.getIntValue("min_hops", 1), "max", maximum == null || maximum < 0 ? null : maximum));
             }
           }

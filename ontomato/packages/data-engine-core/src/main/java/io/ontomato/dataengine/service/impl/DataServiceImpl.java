@@ -629,7 +629,8 @@ public class DataServiceImpl implements DataService {
 			Integer totalCount = getCountByClassName(queryObject, pk, jsonRule, permission, domainId);
             int totalPage = totalCount % pagecount == 0 ? totalCount / pagecount : totalCount / pagecount + 1;
             rows = io.ontomato.dataengine.service.QueryPermissions.mask(rows,
-                io.ontomato.dataengine.service.QuerySourceAnalysis.fromDsl(dsl, classDefs), permission);
+                io.ontomato.dataengine.service.QuerySourceAnalysis.fromDsl(
+                    dsl, classDefs, io.ontomato.dataengine.service.QuerySourceAnalysis.relationships(jsonRule)), permission);
             ret.put("data", rows);
             if (!withBizzKey) {
                 ret.put("readable_fields", readableFields);

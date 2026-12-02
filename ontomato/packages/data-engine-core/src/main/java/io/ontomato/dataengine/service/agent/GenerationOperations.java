@@ -261,7 +261,7 @@ public class GenerationOperations {
                 .filter(definition -> access.classNames().isEmpty() || access.classNames().contains(definition.get("className"))).toList();
             var query = body.getJSONObject("dsl");
             QueryPermissions.restrictRelations(query, rule, permission);
-            var analysis = QuerySourceAnalysis.fromDsl(query, definitions);
+            var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
             QueryPermissions.authorizeInputs(analysis, permission, definitions);
             var restricted = (JSONObject) DslPermissionUtil.addRowPermission("[" + query.toJSONString() + "]", definitions, permission)[0];
             return QueryPermissions.response(writes.query(restricted, sandbox(row), window.owner().domainId()), analysis, permission, false);

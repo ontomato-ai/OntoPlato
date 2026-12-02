@@ -66,4 +66,44 @@ class QuerySourceAnalysisTest {
         "教职工 / 组织机构 / role / campus",
         graph.getJSONArray("queries").getJSONObject(0).getString("label"));
   }
+
+  @Test
+  void relationEdgeUsesRelationshipDescAndFallsBackToInternalName() {
+    List<Map<String, Object>> definitions = List.of(
+        JSONObject.of("className", "person", "showName", "教职工",
+            "attrs", JSONArray.of(JSONObject.of("name", "id", "showName", "工号", "enable", true))),
+        JSONObject.of("className", "org", "showName", "组织机构",
+            "attrs", JSONArray.of(JSONObject.of("name", "name", "showName", "机构名称", "enable", true))),
+        JSONObject.of("className", "role", "showName", "岗位",
+            "attrs", JSONArray.of(JSONObject.of("name", "code", "enable", true))));
+
+    JSONObject dsl = JSONObject.of(
+        "answer", JSONObject.of(
+            "steps", JSONArray.of(JSONObject.of(
+                "graph", JSONObject.of(
+                    "patterns", JSONArray.of(JSONObject.of(
+                        "objects", JSONArray.of(
+                            JSONObject.of("idx", 0, "variable", "p", "class", "person"),
+                            JSONObject.of("idx", 1, "variable", "o", "class", "org"),
+                            JSONObject.of("idx", 2, "variable", "r", "class", "role")),
+                        "relationship", JSONArray.of(
+                            JSONObject.of("from", 0, "to", 1, "type", JSONArray.of("person_to_org")),
+                            JSONObject.of("from", 0, "to", 2, "type", JSONArray.of("person_to_role")))))),
+                "output", JSONObject.of(
+                    "to_user", true,
+                    "fields", JSONArray.of(
+                        JSONObject.of("variable", "o", "field", "name", "as", "org_name")))))));
+
+    Map<String, Object> relationships = Map.of(
+        "person_to_org", Map.of("fromclass", "person", "toclass", "org", "desc", " 担任 "),
+        "person_to_role", Map.of("fromclass", "person", "toclass", "role", "desc", "   "));
+
+    JSONObject graph = QuerySourceAnalysis.fromDsl(dsl, definitions, relationships);
+    Map<String, String> labelsByName = graph.getJSONArray("edges").stream()
+        .map(JSONObject::from)
+        .filter(edge -> "relation".equals(edge.getString("kind")))
+        .collect(Collectors.toMap(edge -> edge.getString("name"), edge -> edge.getString("label")));
+
+    assertEquals(Map.of("person_to_org", "担任", "person_to_role", "person_to_role"), labelsByName);
+  }
 }

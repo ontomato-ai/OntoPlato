@@ -110,3 +110,45 @@ it("renders nothing for an empty graph and keeps unique SVG marker ids across mu
     root.remove();
   }
 });
+
+it("renders ontology relation edges as solid arrows and Python join edges as undirected dashed links", async () => {
+  const joinedGraph: QuerySubgraph = {
+    schema: "ontomato.query-subgraph.v1",
+    queries: [
+      { id: "q1", label: "Employees & Departments" },
+      { id: "q2", label: "Department Budgets" },
+    ],
+    nodes: [
+      { id: "c_emp", kind: "class", queryId: "q1", label: "员工", className: "Employee", variable: "e" },
+      { id: "c_dept", kind: "class", queryId: "q1", label: "部门", className: "Department", variable: "d" },
+      { id: "c_budget", kind: "class", queryId: "q2", label: "预算", className: "Budget", variable: "b" },
+    ],
+    edges: [
+      { id: "r1", kind: "relation", source: "c_emp", target: "c_dept", label: "任职于", name: "works_in", relationType: "works_in", direction: "forward", hops: { min: 1, max: 1 } },
+      { id: "j1", kind: "join", source: "c_dept", target: "c_budget", sourceAttr: "id", targetAttr: "dept_id", label: "部门ID = 部门编号" },
+    ],
+    filters: [],
+  };
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = createApp({ render: () => h(SubgraphView, { graph: joinedGraph }) });
+  app.mount(root);
+  try {
+    await nextTick();
+    expect(root.querySelectorAll(".query-band")).toHaveLength(1);
+    const paths = [...root.querySelectorAll("svg path.relation-path")];
+    expect(paths).toHaveLength(2);
+    const relPath = paths.find((p) => !p.classList.contains("join"))!;
+    const joinPath = paths.find((p) => p.classList.contains("join"))!;
+    expect(relPath.getAttribute("marker-end")).toBeTruthy();
+    expect(joinPath.getAttribute("marker-start")).toBeNull();
+    expect(joinPath.getAttribute("marker-end")).toBeNull();
+
+    const pills = [...root.querySelectorAll(".relation-pill")];
+    expect(pills.find((p) => !p.classList.contains("join"))?.textContent?.trim()).toBe("任职于");
+    expect(pills.find((p) => p.classList.contains("join"))?.textContent?.trim()).toBe("部门ID = 部门编号");
+  } finally {
+    app.unmount();
+    root.remove();
+  }
+});

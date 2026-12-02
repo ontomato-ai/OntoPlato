@@ -78,12 +78,14 @@ public interface FunctionCodeExplanationService {
       String correlationId,
       String lang) throws Exception;
 
+  record OneShotExplanation(JSONArray outputColumns, Object joins) {}
+
   /**
    * Concurrent one-shot column lineage analysis derived from package files alone (started in parallel
    * with Python execution so explanation does not wait for execution to finish). Returns raw
-   * outputColumns entries to be reconciled via {@link #reconcileOneShotColumns}, or null if unsupported.
+   * outputColumns and optional joins to be reconciled via {@link #reconcileOneShotColumns}, or null if unsupported.
    */
-  default JSONArray explainOneShotFiles(
+  default OneShotExplanation explainOneShotFiles(
       List<FunctionFile> files,
       JSONObject columnLabels,
       String domainId,
@@ -98,7 +100,7 @@ public interface FunctionCodeExplanationService {
    * queried sources mismatch runtime execution (signaling fallback to {@link #explainOneShotColumns}).
    */
   default JSONObject reconcileOneShotColumns(
-      JSONArray outputColumns,
+      OneShotExplanation speculative,
       List<ExecutedQueryTracker.ExecutedQuery> executedQueries,
       Set<String> returnedKeys,
       JSONObject columnLabels,

@@ -51,6 +51,13 @@
     - 仅当该列与本体数据完全无关（如固定常量）时填 `[]`。
   - `transform`：说明该列的加工变换方式（经重命名、关联、占比、公式或二次计算仍须保留全部上游字段来源）。
 
+## Python 查询间关联（`joins`，可选）
+
+- 当 `{{OPERATION}}` 为 `OPERATION_READ` 且 Python 代码把两条查询的结果按字段关联/合并（如字典查找、连接合并或循环比对）时填报；没有 Python 侧查询关联时可省略或填 `[]`。
+- 每项用域 Schema 中的规范类名与已启用属性名标出对上的两个字段：
+  `{"left": {"className": "ObjectTypeA", "attrName": "fieldA"}, "right": {"className": "ObjectTypeB", "attrName": "fieldB"}}`
+- 仅填 Python 代码里实现的查询间关联，不要重复填单条 DSL 内部已有的本体关系。
+
 ## 输出格式
 
 输出必须是合法 JSON（不得含注释、省略号或尾逗号）：

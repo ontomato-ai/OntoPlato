@@ -12,6 +12,8 @@ type FieldNode = Extract<GraphNode, { kind: "field" }>;
 type OperationNode = Extract<GraphNode, { kind: "operation" }>;
 type OutputNode = Extract<GraphNode, { kind: "output" }>;
 type RelationEdge = Extract<QuerySubgraph["edges"][number], { kind: "relation" }>;
+type JoinEdge = Extract<QuerySubgraph["edges"][number], { kind: "join" }>;
+type BandEdge = RelationEdge | JoinEdge;
 type DependencyEdge = Extract<QuerySubgraph["edges"][number], { kind: "dependency" }>;
 type GraphFilter = QuerySubgraph["filters"][number];
 
@@ -36,8 +38,10 @@ export interface SubgraphClassNode {
   label: string;
   className: string;
   variable: string;
-  /** True when the same query contains another occurrence with the same label or className. */
+  /** True when the same band contains another occurrence with the same label or className. */
   showVariable: boolean;
+  /** Disambiguator badge shown on duplicate classes (variable within one query, or Q1/Q2 across joined queries). */
+  displayBadge: string | null;
   fields: SubgraphFieldItem[];
   filters: SubgraphFilterItem[];
   col: number;
@@ -50,12 +54,13 @@ export interface SubgraphClassNode {
 
 export interface SubgraphRelationEdge {
   id: string;
+  kind: "relation" | "join";
   sourceId: string;
   targetId: string;
   label: string;
   displayLabel: string;
   tooltip: string;
-  direction: RelationEdge["direction"];
+  direction: RelationEdge["direction"] | "undirected";
   path: string;
   labelX: number;
   labelY: number;
@@ -167,18 +172,48 @@ function layoutBand(
   queryId: string,
   queryLabel: string,
   classNodes: ClassNode[],
-  relationEdges: RelationEdge[],
+  bandEdges: BandEdge[],
+  queryOrder: Map<string, number>,
   fieldsByClass: Map<string, SubgraphFieldItem[]>,
   filtersByClass: Map<string, SubgraphFilterItem[]>,
 ): SubgraphQueryBand {
   const labelCounts = new Map<string, number>();
   const classNameCounts = new Map<string, number>();
+  const labelQuerySets = new Map<string, Set<string>>();
+  const classNameQuerySets = new Map<string, Set<string>>();
+  const perQueryLabelCounts = new Map<string, number>();
+  const perQueryClassCounts = new Map<string, number>();
   for (const node of classNodes) {
     labelCounts.set(node.label, (labelCounts.get(node.label) ?? 0) + 1);
     classNameCounts.set(node.className, (classNameCounts.get(node.className) ?? 0) + 1);
+    if (!labelQuerySets.has(node.label)) labelQuerySets.set(node.label, new Set());
+    labelQuerySets.get(node.label)!.add(node.queryId);
+    if (!classNameQuerySets.has(node.className)) classNameQuerySets.set(node.className, new Set());
+    classNameQuerySets.get(node.className)!.add(node.queryId);
+    const qlKey = `${node.queryId}\0${node.label}`;
+    const qcKey = `${node.queryId}\0${node.className}`;
+    perQueryLabelCounts.set(qlKey, (perQueryLabelCounts.get(qlKey) ?? 0) + 1);
+    perQueryClassCounts.set(qcKey, (perQueryClassCounts.get(qcKey) ?? 0) + 1);
   }
 
+  const badgeFor = (node: ClassNode): string | null => {
+    const dupInBand = (labelCounts.get(node.label) ?? 0) > 1 || (classNameCounts.get(node.className) ?? 0) > 1;
+    if (!dupInBand) return null;
+    const acrossQueries =
+      (labelQuerySets.get(node.label)?.size ?? 0) > 1 ||
+      (classNameQuerySets.get(node.className)?.size ?? 0) > 1;
+    const dupInQuery =
+      (perQueryLabelCounts.get(`${node.queryId}\0${node.label}`) ?? 0) > 1 ||
+      (perQueryClassCounts.get(`${node.queryId}\0${node.className}`) ?? 0) > 1;
+    if (acrossQueries) {
+      const qTag = `Q${(queryOrder.get(node.queryId) ?? 0) + 1}`;
+      return dupInQuery ? `${qTag} · ${node.variable}` : qTag;
+    }
+    return node.variable;
+  };
+
   const orderIndex = new Map(classNodes.map((n, index) => [n.id, index]));
+  const classById = new Map(classNodes.map((n) => [n.id, n]));
 
   // Build effective directed adjacency for left-to-right layering (ignoring self-loops).
   const outgoing = new Map<string, string[]>();
@@ -187,10 +222,23 @@ function layoutBand(
     outgoing.set(node.id, []);
     incoming.set(node.id, []);
   }
-  for (const edge of relationEdges) {
+  for (const edge of bandEdges) {
     if (edge.source === edge.target) continue;
-    const from = edge.direction === "reverse" ? edge.target : edge.source;
-    const to = edge.direction === "reverse" ? edge.source : edge.target;
+    let from = edge.source;
+    let to = edge.target;
+    if (edge.kind === "relation") {
+      if (edge.direction === "reverse") {
+        from = edge.target;
+        to = edge.source;
+      }
+    } else {
+      const srcQ = queryOrder.get(classById.get(edge.source)?.queryId ?? "") ?? 0;
+      const tgtQ = queryOrder.get(classById.get(edge.target)?.queryId ?? "") ?? 0;
+      if (srcQ > tgtQ) {
+        from = edge.target;
+        to = edge.source;
+      }
+    }
     if (!outgoing.has(from) || !incoming.has(to)) continue;
     outgoing.get(from)!.push(to);
     incoming.get(to)!.push(from);
@@ -245,8 +293,8 @@ function layoutBand(
   const colWidths = columns.map((group) => {
     let maxW = CARD_MIN_WIDTH;
     for (const node of group) {
-      const showVar = (labelCounts.get(node.label) ?? 0) > 1 || (classNameCounts.get(node.className) ?? 0) > 1;
-      const titleWidth = estimateTextWidth(node.label, 13) + (showVar ? estimateTextWidth(node.variable, 11) + 18 : 0) + 46;
+      const badge = badgeFor(node);
+      const titleWidth = estimateTextWidth(node.label, 13) + (badge ? estimateTextWidth(badge, 11) + 18 : 0) + 46;
       const w = clamp(Math.ceil(titleWidth), CARD_MIN_WIDTH, CARD_MAX_WIDTH);
       nodeWidth.set(node.id, w);
       if (w > maxW) maxW = w;
@@ -254,15 +302,16 @@ function layoutBand(
     return maxW;
   });
 
-  // Compute dynamic horizontal gaps between adjacent columns from the widest relation pill crossing each gap,
+  // Compute dynamic horizontal gaps between adjacent columns from the widest edge pill crossing each gap,
   // plus room for same-column arcs that bulge to the right of a column.
   const colGaps = Array.from({ length: maxCol }, () => MIN_COL_GAP);
-  for (const edge of relationEdges) {
+  for (const edge of bandEdges) {
     const c1 = colOf.get(edge.source);
     const c2 = colOf.get(edge.target);
     if (c1 === undefined || c2 === undefined) continue;
-    const display = `${edge.label}${hopSuffix(edge.hops)}`;
-    const pillW = clamp(Math.ceil(estimateTextWidth(display, 11) + 20), 56, 176);
+    const display = edge.kind === "relation" ? `${edge.label}${hopSuffix(edge.hops)}` : edge.label;
+    const maxPillW = edge.kind === "join" ? 210 : 176;
+    const pillW = clamp(Math.ceil(estimateTextWidth(display, 11) + 20), 56, maxPillW);
     if (Math.abs(c1 - c2) === 1) {
       const gapIndex = Math.min(c1, c2);
       colGaps[gapIndex] = Math.max(colGaps[gapIndex]!, pillW + 44);
@@ -294,13 +343,14 @@ function layoutBand(
       const w = nodeWidth.get(node.id)!;
       const x = colX[col]! + (colWidths[col]! - w) / 2;
       const y = startY + row * (CARD_HEIGHT + ROW_GAP);
-      const showVariable = (labelCounts.get(node.label) ?? 0) > 1 || (classNameCounts.get(node.className) ?? 0) > 1;
+      const displayBadge = badgeFor(node);
       const item: SubgraphClassNode = {
         id: node.id,
         label: node.label,
         className: node.className,
         variable: node.variable,
-        showVariable,
+        showVariable: displayBadge !== null,
+        displayBadge,
         fields: fieldsByClass.get(node.id) ?? [],
         filters: filtersByClass.get(node.id) ?? [],
         col,
@@ -315,9 +365,9 @@ function layoutBand(
     });
   }
 
-  // Group parallel relation edges between the same pair of nodes so curves fan apart cleanly.
-  const pairGroups = new Map<string, RelationEdge[]>();
-  for (const edge of relationEdges) {
+  // Group parallel edges between the same pair of nodes so curves fan apart cleanly.
+  const pairGroups = new Map<string, BandEdge[]>();
+  for (const edge of bandEdges) {
     const key = pairKey(edge.source, edge.target);
     pairGroups.set(key, [...(pairGroups.get(key) ?? []), edge]);
   }
@@ -328,9 +378,10 @@ function layoutBand(
   let minX = 0;
 
   type RawEdge = {
-    edge: RelationEdge;
+    edge: BandEdge;
     displayLabel: string;
     tooltip: string;
+    direction: SubgraphRelationEdge["direction"];
     startArrow: boolean;
     endArrow: boolean;
     points: [number, number, number, number, number, number, number, number];
@@ -339,7 +390,7 @@ function layoutBand(
   };
   const rawEdges: RawEdge[] = [];
 
-  for (const edge of relationEdges) {
+  for (const edge of bandEdges) {
     const src = placed.get(edge.source);
     const tgt = placed.get(edge.target);
     if (!src || !tgt) continue;
@@ -347,12 +398,26 @@ function layoutBand(
     const siblingIndex = siblings.indexOf(edge);
     const offsetIndex = siblingIndex - (siblings.length - 1) / 2;
 
-    const suffix = hopSuffix(edge.hops);
-    const displayLabel = `${edge.label}${suffix}`;
-    const meta = edge.name === edge.relationType ? edge.name : `${edge.name} · ${edge.relationType}`;
-    const tooltip = `${displayLabel}\n${meta}`;
-    const startArrow = edge.direction === "reverse" || edge.direction === "both";
-    const endArrow = edge.direction === "forward" || edge.direction === "both";
+    let displayLabel: string;
+    let tooltip: string;
+    let direction: SubgraphRelationEdge["direction"];
+    let startArrow: boolean;
+    let endArrow: boolean;
+    if (edge.kind === "relation") {
+      const suffix = hopSuffix(edge.hops);
+      displayLabel = `${edge.label}${suffix}`;
+      const meta = edge.name === edge.relationType ? edge.name : `${edge.name} · ${edge.relationType}`;
+      tooltip = `${displayLabel}\n${meta}`;
+      direction = edge.direction;
+      startArrow = edge.direction === "reverse" || edge.direction === "both";
+      endArrow = edge.direction === "forward" || edge.direction === "both";
+    } else {
+      displayLabel = edge.label;
+      tooltip = `${displayLabel}\n${src.label}.${edge.sourceAttr} = ${tgt.label}.${edge.targetAttr}`;
+      direction = "undirected";
+      startArrow = false;
+      endArrow = false;
+    }
     const startPad = startArrow ? ARROW_SETBACK : 0;
     const endPad = endArrow ? ARROW_SETBACK : 0;
 
@@ -430,7 +495,7 @@ function layoutBand(
       maxY = Math.max(maxY, labelY + 18);
     }
 
-    rawEdges.push({ edge, displayLabel, tooltip, startArrow, endArrow, points, labelX, labelY });
+    rawEdges.push({ edge, displayLabel, tooltip, direction, startArrow, endArrow, points, labelX, labelY });
   }
 
   // Shift everything so top/left margins stay clean and non-negative.
@@ -443,17 +508,18 @@ function layoutBand(
     }
   }
 
-  const edges: SubgraphRelationEdge[] = rawEdges.map(({ edge, displayLabel, tooltip, startArrow, endArrow, points, labelX, labelY }) => {
+  const edges: SubgraphRelationEdge[] = rawEdges.map(({ edge, displayLabel, tooltip, direction, startArrow, endArrow, points, labelX, labelY }) => {
     const [x0, y0, x1, y1, x2, y2, x3, y3] = points;
     const path = `M ${x0 + shiftX} ${y0 + shiftY} C ${x1 + shiftX} ${y1 + shiftY}, ${x2 + shiftX} ${y2 + shiftY}, ${x3 + shiftX} ${y3 + shiftY}`;
     return {
       id: edge.id,
+      kind: edge.kind,
       sourceId: edge.source,
       targetId: edge.target,
       label: edge.label,
       displayLabel,
       tooltip,
-      direction: edge.direction,
+      direction,
       path,
       labelX: labelX + shiftX,
       labelY: labelY + shiftY,
@@ -567,16 +633,58 @@ export function buildSubgraphModel(graph: QuerySubgraph): SubgraphModel {
   const filtersByClass = new Map<string, SubgraphFilterItem[]>();
   for (const [classId, map] of classFilterMap) filtersByClass.set(classId, [...map.values()]);
 
-  // Build one ABC object-path band per query that declares class nodes.
+  // Build one ABC object-path band per connected group of queries (queries linked by Python join edges share a band).
+  const queryOrder = new Map(graph.queries.map((q, index) => [q.id, index]));
+  const classesByQuery = new Map<string, ClassNode[]>();
+  const classQueryId = new Map<string, string>();
+  for (const node of graph.nodes) {
+    if (node.kind !== "class") continue;
+    classesByQuery.set(node.queryId, [...(classesByQuery.get(node.queryId) ?? []), node]);
+    classQueryId.set(node.id, node.queryId);
+  }
+  const activeQueries = graph.queries.filter((q) => (classesByQuery.get(q.id)?.length ?? 0) > 0);
+  const parent = new Map(activeQueries.map((q) => [q.id, q.id]));
+  const findRoot = (id: string): string => {
+    let curr = id;
+    while (parent.get(curr) && parent.get(curr) !== curr) curr = parent.get(curr)!;
+    let p = id;
+    while (parent.get(p) && parent.get(p) !== curr) {
+      const next = parent.get(p)!;
+      parent.set(p, curr);
+      p = next;
+    }
+    return curr;
+  };
+  for (const edge of graph.edges) {
+    if (edge.kind !== "join") continue;
+    const q1 = classQueryId.get(edge.source);
+    const q2 = classQueryId.get(edge.target);
+    if (!q1 || !q2 || !parent.has(q1) || !parent.has(q2)) continue;
+    const r1 = findRoot(q1);
+    const r2 = findRoot(q2);
+    if (r1 !== r2) {
+      if ((queryOrder.get(r1) ?? 0) <= (queryOrder.get(r2) ?? 0)) parent.set(r2, r1);
+      else parent.set(r1, r2);
+    }
+  }
+  const queryGroups = new Map<string, typeof activeQueries>();
+  for (const query of activeQueries) {
+    const root = findRoot(query.id);
+    queryGroups.set(root, [...(queryGroups.get(root) ?? []), query]);
+  }
+
   const bands: SubgraphQueryBand[] = [];
-  for (const query of graph.queries) {
-    const classNodes = graph.nodes.filter((n): n is ClassNode => n.kind === "class" && n.queryId === query.id);
+  for (const group of queryGroups.values()) {
+    const classNodes = group.flatMap((query) => classesByQuery.get(query.id) ?? []);
     if (!classNodes.length) continue;
     const classIds = new Set(classNodes.map((n) => n.id));
-    const relations = graph.edges.filter(
-      (e): e is RelationEdge => e.kind === "relation" && classIds.has(e.source) && classIds.has(e.target),
+    const bandEdges = graph.edges.filter(
+      (e): e is BandEdge =>
+        (e.kind === "relation" || e.kind === "join") && classIds.has(e.source) && classIds.has(e.target),
     );
-    bands.push(layoutBand(query.id, query.label, classNodes, relations, fieldsByClass, filtersByClass));
+    const bandId = group.map((q) => q.id).join("+");
+    const bandLabel = group.map((q) => q.label).join(" + ");
+    bands.push(layoutBand(bandId, bandLabel, classNodes, bandEdges, queryOrder, fieldsByClass, filtersByClass));
   }
 
   // Detect duplicate field labels across classes so operation/output input references stay unambiguous.
@@ -591,7 +699,7 @@ export function buildSubgraphModel(graph: QuerySubgraph): SubgraphModel {
     if (node.kind === "field" && (fieldLabelCount.get(node.label) ?? 0) > 1) {
       const owner = placedClassById.get(ownerOfField.get(node.id) ?? "");
       if (owner) {
-        const prefix = owner.showVariable ? `${owner.label} (${owner.variable})` : owner.label;
+        const prefix = owner.displayBadge ? `${owner.label} (${owner.displayBadge})` : owner.label;
         return `${prefix} · ${node.label}`;
       }
     }
@@ -613,7 +721,6 @@ export function buildSubgraphModel(graph: QuerySubgraph): SubgraphModel {
     depthMemo.set(id, depth);
     return depth;
   };
-  const queryOrder = new Map(graph.queries.map((q, index) => [q.id, index]));
   const orderedOps = [...operationNodes].sort((a, b) => {
     const aCross = a.queryId === null ? 1 : 0;
     const bCross = b.queryId === null ? 1 : 0;
