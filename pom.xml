@@ -245,6 +245,7 @@
                                 <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
                                 <include>**/MetricRecallPostgresBoundaryTest.java</include>
                                 <include>**/MetricViewDeleteFunctionPostgresTest.java</include>
+                                <include>**/ActionDeleteFunctionPostgresTest.java</include>
                                 <include>**/VectorRecallDomainIsolationPostgresTest.java</include>
                                 <include>**/RuntimeFunctionIntegrationTest.java</include>
                                 <include>**/ModelConfigurationMigrationTest.java</include>

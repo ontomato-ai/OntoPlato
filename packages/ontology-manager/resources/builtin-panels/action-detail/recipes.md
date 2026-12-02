@@ -88,8 +88,8 @@ The owner refuses changes to a published action's files at `/function/files`.
   `/ontology/assets/actions`.
 - A system action has no delete. The owner refuses to delete an action a scheduled task references and says why; tell
   the reader in its words and do not work around it.
-- Deleting removes the action with its definition and code explanation. The write function it references is a separate
-  asset and is not deleted with it.
+- Deleting removes the action with its definition and code explanation, and deletes its backing write function in the
+  same transaction when no other action, metric view, or scheduled task references it (system functions are preserved).
 
 ## Returning to the catalog
 

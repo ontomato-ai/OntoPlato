@@ -348,7 +348,7 @@ export const m6ServerOperations = [
     availability: refusalRead(ACTION, "deleteRefusal"),
     async execute(host: Host, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
       if (target.kind !== "object") throw new Error("Delete acts on a selected action");
-      return remove(host, "/action/delete", target, "ACTION_DELETE_FAILED");
+      return remove(host, "/action/delete", target, "ACTION_DELETE_FAILED", [ACTION, FUNCTION]);
     },
   },
   {
