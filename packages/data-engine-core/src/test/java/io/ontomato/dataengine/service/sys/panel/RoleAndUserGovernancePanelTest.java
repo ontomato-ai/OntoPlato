@@ -53,6 +53,8 @@ import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.schedules.TaskDefinition;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -111,7 +113,7 @@ class RoleAndUserGovernancePanelTest {
             null, null, null, null, definitions, null);
     private final PermissionPolicyObjectForm objectForm = spy(new PermissionPolicyObjectForm(
             mock(ApplicationCatalog.class), mock(ActionDao.class), mock(MetricViewDao.class), mock(FunctionDao.class),
-            workflowDao, tasks, adminService));
+            workflowDao, tasks, adminService, new OntologyAgentLabels(mock(LangService.class))));
     private final UserPermissionSvc userPermissionSvc = mock(UserPermissionSvc.class);
     private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
 

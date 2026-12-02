@@ -56,6 +56,9 @@ import io.ontomato.dataengine.schedules.TaskDefinition;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
+import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -119,6 +122,8 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final PlatformTasks platformTasks = mock(PlatformTasks.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final DomainMemberPolicy domainMemberPolicy = mock(DomainMemberPolicy.class);
+    private final LangService langService = mock(LangService.class);
+    private final OntologyAgentLabels ontologyAgentLabels = new OntologyAgentLabels(langService);
 
     private final InMemoryAuthorizationStore store = new InMemoryAuthorizationStore();
     private final ManagementOperations managementOperations = new ManagementOperations(List.of(
@@ -132,7 +137,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final AuthorizationPolicies authorizationPolicies = new AuthorizationPolicies(
             store, managementOperations, authorizationService, actionDao, admin, null, null, null);
     private final PermissionPolicyObjectForm objectForm = new PermissionPolicyObjectForm(
-            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin);
+            applications, actionDao, metricViewDao, functionDao, workflowDao, platformTasks, admin, ontologyAgentLabels);
     private final PermissionPolicyDataForm dataForm = new PermissionPolicyDataForm(grants, admin, users);
     private final PermissionPolicyGovernancePanelSvc owner = ownerWithObjectForm(objectForm);
 
@@ -160,6 +165,10 @@ class PermissionPolicyGovernancePanelSvcTest {
         when(postDao.getById(POST)).thenReturn(post);
         when(postDao.queryList(any())).thenReturn(List.of(post));
         when(posts.saveOrUpdate(any())).thenReturn(POST);
+        when(langService.get("zh-CN", "OntologyAgent.retrieval.name")).thenReturn("取数员");
+        when(langService.get("zh-CN", "OntologyAgent.retrieval.description")).thenReturn("基于当前本体回答完整的数据问题");
+        when(langService.get("en", "OntologyAgent.retrieval.name")).thenReturn("Data retrieval");
+        when(langService.get("en", "OntologyAgent.retrieval.description")).thenReturn("Answer a data question using the ontology");
         when(posts.isKnownPolicyType(any())).thenCallRealMethod();
         when(domainMemberPolicy.isReservedPolicy(DOMAIN, POST)).thenReturn(false);
         when(domainMemberPolicy.require(DOMAIN)).thenThrow(new IllegalStateException("none"));
@@ -214,7 +223,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         var realTasks = new PlatformTasks(taskStore, new SaTokenIdentityService(null, null), null,
                 null, null, null, definitions, null);
         var formOwner = ownerWithObjectForm(new PermissionPolicyObjectForm(
-                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin));
+                applications, actionDao, metricViewDao, functionDao, workflowDao, realTasks, admin, ontologyAgentLabels));
 
         JSONObject form = formOwner.form(reader, POST, null, null, COPY);
 
@@ -437,6 +446,70 @@ class PermissionPolicyGovernancePanelSvcTest {
                 .filter(o -> "custom-app/custom-detail-use".equals(o.getString("value")))
                 .findFirst().orElseThrow();
         assertEquals("定制详情入口", customDetailOpt.getString("label"));
+    }
+
+    @Test
+    void includesOntologyRetrieverInAgentRowsCandidatesSaveAndObjectNameWhileKeepingDeletedAgentsMarkedMissing() {
+        post.setPostType(PolicyTypes.OBJECT);
+        String missingAgentId = "0b3a58e3-e523-40d2-982d-8f8d8ed5f869";
+        String liveAgentId = "a4565732-17b2-4a9a-86f8-38aed8c42d2b";
+        store.objectGrants.put(POST, new LinkedHashSet<>(List.of(
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, OntologyAgentStore.RETRIEVER), Verb.USE, null),
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, missingAgentId), Verb.USE, null))));
+        JSONObject workbenchCatalog = JSONObject.of(
+                "agents", JSONArray.of(JSONObject.of("id", liveAgentId, "label", "智能助手")));
+
+        JSONObject zhForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
+        JSONArray zhRows = fieldByPath(zhForm.getJSONArray("fields"), "/agentGrants")
+                .getJSONObject("control").getJSONArray("rows");
+        JSONObject retrieverRow = zhRows.stream().map(JSONObject.class::cast)
+                .filter(row -> OntologyAgentStore.RETRIEVER.equals(row.getString("key")))
+                .findFirst().orElseThrow();
+        assertEquals("取数员", retrieverRow.getString("label"));
+        assertFalse(retrieverRow.containsKey("badge"));
+        assertEquals("基于当前本体回答完整的数据问题", retrieverRow.getString("description"));
+        assertEquals("use", zhForm.getJSONObject("values").getJSONObject("agentGrants").getString(OntologyAgentStore.RETRIEVER));
+
+        // Genuinely deleted agent still carries the missing badge and cleanup description
+        JSONObject missingRow = zhRows.stream().map(JSONObject.class::cast)
+                .filter(row -> missingAgentId.equals(row.getString("key")))
+                .findFirst().orElseThrow();
+        assertEquals(missingAgentId, missingRow.getString("label"));
+        assertEquals("已不存在", missingRow.getString("badge"));
+
+        // English locale switches retriever name consistently
+        GovernancePanelCopy enCopy = GovernancePanelCopy.of("en");
+        JSONObject enForm = owner.form(actor, POST, null, workbenchCatalog, enCopy);
+        JSONObject enRetrieverRow = fieldByPath(enForm.getJSONArray("fields"), "/agentGrants")
+                .getJSONObject("control").getJSONArray("rows").stream().map(JSONObject.class::cast)
+                .filter(row -> OntologyAgentStore.RETRIEVER.equals(row.getString("key")))
+                .findFirst().orElseThrow();
+        assertEquals("Data retrieval", enRetrieverRow.getString("label"));
+
+        // Effective access name lookup resolves retriever instead of marking it missing
+        var reader = new SubjectContext(new VerifiedIdentity(DOMAIN, "admin", CredentialLimit.UNRESTRICTED),
+                new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true),
+                Map.of(), Set.of(), Set.of());
+        assertEquals("取数员", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, COPY));
+        assertEquals("Data retrieval", objectForm.objectName(reader, Kind.AGENT, OntologyAgentStore.RETRIEVER, workbenchCatalog, enCopy));
+
+        // When retriever is not granted in saved grants or draft, it appears in the Add Object -> Agent picker
+        store.objectGrants.put(POST, new LinkedHashSet<>());
+        JSONObject candidates = owner.objectGrantCandidates(actor, POST, "agentGrants", null, "取数员", workbenchCatalog, COPY);
+        assertEquals(1, candidates.getIntValue("total"));
+        JSONObject retrieverOption = candidates.getJSONArray("options").getJSONObject(0);
+        assertEquals(OntologyAgentStore.RETRIEVER, retrieverOption.getString("value"));
+        assertEquals("取数员", retrieverOption.getString("label"));
+
+        // Adding and saving retriever persists Verb.USE and reloads without missing badge
+        owner.save(actor, JSONObject.of(
+                "id", POST,
+                "agentGrants", JSONObject.of(OntologyAgentStore.RETRIEVER, "use"),
+                "submittedFields", List.of("/agentGrants")), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).contains(
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, OntologyAgentStore.RETRIEVER), Verb.USE, null)));
+        JSONObject afterSaveCandidates = owner.objectGrantCandidates(actor, POST, "agentGrants", null, "取数员", workbenchCatalog, COPY);
+        assertEquals(0, afterSaveCandidates.getIntValue("total"));
     }
 
     @Test
