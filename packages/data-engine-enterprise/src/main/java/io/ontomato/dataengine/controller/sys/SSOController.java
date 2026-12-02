@@ -23,8 +23,8 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.CommUtils;
 import io.ontomato.dataengine.core.utils.EnterpriseAuthCrypto;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.PublicProvidersView;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginManifestCache;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicProvidersView;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
@@ -63,7 +63,7 @@ public class SSOController {
     final SSOSvc ssoSvc;
     final UserSvc userSvc;
     final io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc;
-    final IdentityPluginManifestCache manifestCache;
+    final IdentityPluginRegistry pluginRegistry;
 
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc) {
@@ -73,12 +73,12 @@ public class SSOController {
     @Autowired
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc,
-            IdentityPluginManifestCache manifestCache) {
+            IdentityPluginRegistry pluginRegistry) {
         this.props = props;
         this.ssoSvc = ssoSvc;
         this.userSvc = userSvc;
         this.userPermissionSvc = userPermissionSvc;
-        this.manifestCache = manifestCache;
+        this.pluginRegistry = pluginRegistry;
     }
 
     /**
@@ -86,9 +86,9 @@ public class SSOController {
      */
     @GetMapping("/providers")
     public ResponseEntity<R<PublicProvidersView>> providers() {
-        PublicProvidersView view = manifestCache == null
+        PublicProvidersView view = pluginRegistry == null
                 ? new PublicProvidersView(false, List.of())
-                : manifestCache.publicProviders();
+                : pluginRegistry.publicProviders();
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(R.of(view));

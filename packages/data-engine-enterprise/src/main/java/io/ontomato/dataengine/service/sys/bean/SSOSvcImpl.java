@@ -20,11 +20,9 @@ import io.ontomato.dataengine.core.utils.Constants;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.service.identityplugin.ExternalIdentityResolver;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.PasswordAuthResult;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.VerifiedExternalIdentity;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginHttpClient;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
@@ -39,10 +37,7 @@ import io.ontomato.dataengine.util.SystemUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * 统一认证与一次性票据服务：本地密码优先，失败后仅对非内置账号回落至已登记的唯一账密插件；
- * 外部跳转认证统一经签名断言调用 {@link #issuePluginLoginTicket} 换取一次性票据（支持单域直登与多域选域）。
- */
+/** Local authentication, external identity resolution and platform login tickets. */
 @Slf4j
 @Service
 public class SSOSvcImpl implements SSOSvc {
@@ -51,12 +46,11 @@ public class SSOSvcImpl implements SSOSvc {
     final UserPermissionSvc userPermissionSvc;
     final SSOProps props;
     final IdentityPluginRegistry pluginRegistry;
-    final IdentityPluginHttpClient pluginHttpClient;
     final ExternalIdentityResolver externalIdentityResolver;
     final DomainMembershipSvc domainMemberships;
 
     public SSOSvcImpl(UserSvc userSvc, UserPermissionSvc userPermissionSvc, SSOProps props) {
-        this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null, null);
+        this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null);
     }
 
     @Autowired
@@ -65,14 +59,12 @@ public class SSOSvcImpl implements SSOSvc {
             UserPermissionSvc userPermissionSvc,
             SSOProps props,
             IdentityPluginRegistry pluginRegistry,
-            IdentityPluginHttpClient pluginHttpClient,
             ExternalIdentityResolver externalIdentityResolver,
             DomainMembershipSvc domainMemberships) {
         this.userSvc = userSvc;
         this.userPermissionSvc = userPermissionSvc;
         this.props = props;
-        this.pluginRegistry = pluginRegistry == null ? IdentityPluginRegistry.empty() : pluginRegistry;
-        this.pluginHttpClient = pluginHttpClient;
+        this.pluginRegistry = pluginRegistry;
         this.externalIdentityResolver = externalIdentityResolver;
         this.domainMemberships = domainMemberships;
     }
@@ -157,25 +149,14 @@ public class SSOSvcImpl implements SSOSvc {
             return null;
         }
         IdentityPluginConfig plugin = pluginRegistry.passwordPlugin().orElse(null);
-        if (plugin == null || pluginHttpClient == null || externalIdentityResolver == null) {
+        if (plugin == null || externalIdentityResolver.isBuiltinLoginCode(loginCode)) {
             return null;
         }
-        // Built-in superAdmin and domain built-in admins never send passwords to any external plugin.
-        if (externalIdentityResolver.isBuiltinLoginCode(loginCode)) {
-            return null;
-        }
-        try {
-            PasswordAuthResult result = pluginHttpClient.verifyPassword(plugin, loginCode, passwd, null);
-            if (!result.authenticated() || result.identity() == null) {
-                return null;
-            }
-            UserDetail resolved = externalIdentityResolver.resolve(plugin.id(), result.identity(), plugin.authPolicy());
-            return new PasswordPluginAuth(resolved, plugin.authPolicy().allowedDomains());
-        } catch (IdentityPluginException e) {
-            log.warn("Password authentication via identity plugin [{}] did not succeed: code={}, message={}",
-                    plugin.id(), e.errorCode(), e.getMessage());
-            return null;
-        }
+        return pluginRegistry.verifyPassword(plugin.id(), loginCode, passwd)
+                .map(identity -> new PasswordPluginAuth(
+                        externalIdentityResolver.resolve(plugin.id(), identity, plugin.authPolicy()),
+                        plugin.authPolicy().allowedDomains()))
+                .orElse(null);
     }
 
     private record PasswordPluginAuth(UserDetail user, Set<String> allowedDomains) {}
@@ -201,10 +182,10 @@ public class SSOSvcImpl implements SSOSvc {
     public PluginTicketIssueResult issuePluginLoginTicket(VerifiedExternalIdentity identity, String pluginId, String domainHint) {
         IdentityPluginConfig plugin = pluginRegistry.find(pluginId)
                 .orElseThrow(() -> new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
-                        "Identity plugin not found: " + pluginId, false));
+                        "Identity plugin not found: " + pluginId));
         if (!plugin.allows(Capability.REDIRECT)) {
             throw new IdentityPluginException(403, "CAPABILITY_DISABLED",
-                    "Identity plugin [" + pluginId + "] is not authorized for redirect login", false);
+                    "Identity plugin [" + pluginId + "] is not authorized for redirect login");
         }
         if (externalIdentityResolver == null || domainMemberships == null) {
             throw new IllegalStateException("Identity plugin runtime dependencies are not configured");
@@ -213,14 +194,14 @@ public class SSOSvcImpl implements SSOSvc {
         List<DomainOption> eligibleDomains = eligibleDomainsFor(account.getId(), plugin.authPolicy().allowedDomains());
         if (eligibleDomains.isEmpty()) {
             throw new IdentityPluginException(403, "NO_AVAILABLE_DOMAIN",
-                    "Local account [" + account.getLoginCode() + "] has no accessible business domain", false);
+                    "Local account [" + account.getLoginCode() + "] has no accessible business domain");
         }
         String normalizedHint = (domainHint == null || domainHint.isBlank()) ? null : domainHint.trim();
         if (normalizedHint != null) {
             boolean allowed = eligibleDomains.stream().anyMatch(d -> normalizedHint.equals(d.id()));
             if (!allowed) {
                 throw new IdentityPluginException(403, "DOMAIN_NOT_AUTHORIZED",
-                        "The account is not authorized to access domain [" + normalizedHint + "]", false);
+                        "The account is not authorized to access domain [" + normalizedHint + "]");
             }
             return issueSessionTicket(account.getId(), normalizedHint);
         }
@@ -295,7 +276,7 @@ public class SSOSvcImpl implements SSOSvc {
         UserDetail detail = userSvc.getUserDetailByUserId(userId, domainId);
         if (detail == null) {
             throw new IdentityPluginException(403, "DOMAIN_NOT_AUTHORIZED",
-                    "The user is not authorized to access domain [" + domainId + "]", false);
+                    "The user is not authorized to access domain [" + domainId + "]");
         }
         String ticket = LoginTicketStore.createTicket(signInDomainUser(detail));
         return new PluginTicketIssueResult(ticket, false, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);

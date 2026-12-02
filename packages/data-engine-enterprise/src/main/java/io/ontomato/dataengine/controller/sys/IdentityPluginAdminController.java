@@ -23,13 +23,11 @@ import io.ontomato.dataengine.dao.sys.IdentityPluginSyncRunDao;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.identityplugin.DirectorySyncEngine;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.Capability;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.DirectorySyncReport;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.IdentityPluginException;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.PluginManifest;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginContract.SyncRunRecord;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginManifestCache;
-import io.ontomato.dataengine.service.identityplugin.IdentityPluginManifestCache.PluginState;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.DirectorySyncReport;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.SyncRunRecord;
+import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.PluginState;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.UserSvc;
 
@@ -65,25 +63,25 @@ public class IdentityPluginAdminController {
             List<String> effectiveCapabilities,
             String pluginVersion,
             Map<String, String> displayName,
-            String checkedAt,
+            String pluginDir,
+            String jarName,
+            String declaredApiVersion,
+            int expectedApiVersion,
             String lastError,
             AuthPolicyView authPolicy,
             DirectoryPolicyView directoryPolicy,
             SyncRunRecord latestRun) {}
 
     private final IdentityPluginRegistry registry;
-    private final IdentityPluginManifestCache manifestCache;
     private final DirectorySyncEngine syncEngine;
     private final IdentityPluginSyncRunDao syncRunDao;
 
     @Autowired
     public IdentityPluginAdminController(
             IdentityPluginRegistry registry,
-            IdentityPluginManifestCache manifestCache,
             DirectorySyncEngine syncEngine,
             @Nullable IdentityPluginSyncRunDao syncRunDao) {
         this.registry = registry;
-        this.manifestCache = manifestCache;
         this.syncEngine = syncEngine;
         this.syncRunDao = syncRunDao;
     }
@@ -92,29 +90,13 @@ public class IdentityPluginAdminController {
     public ResponseEntity<R<List<PluginAdminView>>> listPlugins() {
         UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
         List<PluginAdminView> views = new ArrayList<>();
-        for (IdentityPluginConfig plugin : registry.all()) {
-            PluginState state = manifestCache.getState(plugin.id()).orElse(null);
-            SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(plugin.id()).orElse(null);
-            views.add(toAdminView(plugin, state, latest));
+        for (PluginState state : registry.all()) {
+            SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(state.id()).orElse(null);
+            views.add(toAdminView(state, latest));
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(R.of(List.copyOf(views)));
-    }
-
-    @PostMapping("/{pluginId}/refresh")
-    public ResponseEntity<?> refreshManifest(@PathVariable("pluginId") String pluginId) {
-        UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
-        try {
-            PluginState state = manifestCache.refresh(pluginId);
-            IdentityPluginConfig plugin = registry.find(pluginId).orElseThrow();
-            SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(pluginId).orElse(null);
-            return ResponseEntity.ok()
-                    .cacheControl(CacheControl.noStore())
-                    .body(R.of(toAdminView(plugin, state, latest)));
-        } catch (IdentityPluginException e) {
-            return errorResponse(e);
-        }
     }
 
     @PostMapping("/{pluginId}/directory/preview")
@@ -148,9 +130,9 @@ public class IdentityPluginAdminController {
             @PathVariable("pluginId") String pluginId,
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
         UserSvc.requireSuperAdmin(SUPER_ADMIN_ONLY);
-        if (registry.find(pluginId).isEmpty()) {
+        if (!registry.contains(pluginId)) {
             return errorResponse(new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
-                    "Identity plugin not found: " + pluginId, false));
+                    "Identity plugin not found: " + pluginId));
         }
         List<SyncRunRecord> runs = syncRunDao == null ? List.of() : syncRunDao.findRecentByPlugin(pluginId, limit);
         return ResponseEntity.ok()
@@ -158,33 +140,22 @@ public class IdentityPluginAdminController {
                 .body(R.of(runs));
     }
 
-    private static PluginAdminView toAdminView(IdentityPluginConfig plugin, PluginState state, SyncRunRecord latestRun) {
-        PluginManifest manifest = state == null ? null : state.manifest();
-        List<String> allowedCaps = plugin.allowedCapabilities().stream().map(Capability::wireName).toList();
-        List<String> effectiveCaps = state == null
-                ? List.of()
-                : state.effectiveCapabilities().stream().map(Capability::wireName).toList();
-        return new PluginAdminView(
-                plugin.id(),
-                plugin.enabled(),
-                plugin.order(),
-                state == null ? "UNKNOWN" : state.status().name(),
-                allowedCaps,
-                effectiveCaps,
-                manifest == null ? null : manifest.pluginVersion(),
-                manifest == null ? Map.of() : manifest.displayName(),
-                state == null || state.checkedAt() == null ? null : state.checkedAt().toString(),
-                state == null ? null : state.lastError(),
-                new AuthPolicyView(
-                        plugin.authPolicy().autoProvision(),
-                        plugin.authPolicy().provisionDomainIds(),
-                        plugin.authPolicy().provisionRoleNames(),
-                        plugin.authPolicy().allowedDomains()),
-                new DirectoryPolicyView(
-                        plugin.directoryPolicy().cron(),
-                        plugin.directoryPolicy().targetDomainIds(),
-                        plugin.directoryPolicy().allowGlobalAccountDelete(),
-                        plugin.directoryPolicy().allowDomainMembershipRevoke()),
+    private static PluginAdminView toAdminView(PluginState state, SyncRunRecord latestRun) {
+        IdentityPluginConfig plugin = state.config();
+        var description = state.description();
+        var auth = plugin == null ? null : plugin.authPolicy();
+        var directory = plugin == null ? null : plugin.directoryPolicy();
+        return new PluginAdminView(state.id(), plugin != null && plugin.enabled(), plugin == null ? 0 : plugin.order(),
+                state.status().name(),
+                plugin == null ? List.of() : plugin.allowedCapabilities().stream().map(Capability::wireName).toList(),
+                state.effectiveCapabilities().stream().map(Capability::wireName).toList(),
+                description == null ? null : description.pluginVersion(),
+                description == null ? Map.of() : description.displayName(),
+                state.id(), state.jarName(), state.declaredApiVersion(), state.expectedApiVersion(), state.reason(),
+                auth == null ? null : new AuthPolicyView(auth.autoProvision(), auth.provisionDomainIds(),
+                        auth.provisionRoleNames(), auth.allowedDomains()),
+                directory == null ? null : new DirectoryPolicyView(directory.cron(), directory.targetDomainIds(),
+                        directory.allowGlobalAccountDelete(), directory.allowDomainMembershipRevoke()),
                 latestRun);
     }
 
@@ -192,9 +163,8 @@ public class IdentityPluginAdminController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("success", false);
         body.put("code", e.errorCode());
-        body.put("message", e.getMessage());
-        body.put("retryable", e.retryable());
-        return ResponseEntity.status(e.httpStatus())
+        body.put("message", e.getReason());
+        return ResponseEntity.status(e.getStatusCode())
                 .cacheControl(CacheControl.noStore())
                 .body(body);
     }
