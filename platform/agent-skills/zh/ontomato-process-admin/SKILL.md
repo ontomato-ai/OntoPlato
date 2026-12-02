@@ -155,10 +155,10 @@ node client.mjs praxis-multisource-save @praxis-multisource.json
 node client.mjs praxis-multisource-check
 ```
 
-完整请求、7 个只读视图、连接约束和跨源验收见 [业务库与 Praxis 账本 multiSource](references/praxis-multisource.md)。要点：
+完整请求、13 个只读视图、连接约束和跨源验收见 [业务库与 Praxis 账本 multiSource](references/praxis-multisource.md)。要点：
 
 - `business` 源可写；`ledger` 源必须 `readOnly=true`。
-- 最新 Praxis reader 授权涉及 `workflow_run / workflow_case / assignment_request / step_run / approval_decision / model_decision / context_assembly` 7 个视图。
+- 最新 Praxis reader 授权涉及 `workflow_run / workflow_case / step_run / node_instance / node_transition / work_item / artifact / approval_decision / model_decision / context_assembly / assignment_request / agent_execution_request / agent_mailbox_item` 13 个视图。
 - 一个本体类只能路由到一个源；业务类与账本类不能重名或重复路由。
 - 跨源不能 JOIN；先按 `workflow_run.acts_on_class/acts_on_id` 找 Run，再查业务对象。
 - 保存后运行中的数据引擎必须重启才会建立新连接。
@@ -695,7 +695,7 @@ node client.mjs trigger-run <triggerId>
 29. 创建型 Action 没有返回 `targetClass + run_id/id` 时，Workflow 虽然可能显示第一步成功，但 Run 不会绑定业务对象；必须视为未完成并修复 Action 输出契约。
 30. `actorPolicy` 只作用于 human 步骤；fixed 步骤不会派单。rule/agent 的候选角色映射读取 in-force grants，caseScoped 本身不产生该映射。
 31. `multi` 不是普通单连接 adapter；它只通过 `/businessConfig/useMultiDataSource` 保存，不能嵌套另一个 `multi` 源。
-32. 最新 Praxis ledger reader 包含 7 个只读视图；新增 `workflow_case` 与 `assignment_request`，不要继续按旧的 5 类清单接入。
+32. 最新 Praxis ledger reader 包含 13 个只读视图；Workflow v2 主链是 `node_instance/node_transition/work_item/artifact`，Agent 执行看 `agent_execution_request/agent_mailbox_item`，不要继续按旧的 5/7 类清单接入。
 33. 账本连接必须使用 reader 角色；`readOnly=true` 只是路由提示，真正的写保护来自数据库角色授权。
 34. 保存 `multiSource` 后不要假设运行进程已切换连接；必须重启数据引擎并重新走跨源读取验收。
 

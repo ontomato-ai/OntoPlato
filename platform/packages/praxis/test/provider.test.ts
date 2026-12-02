@@ -176,6 +176,7 @@ describe("caller identity", () => {
     await expect(ontology.whoami("token-a")).resolves.toEqual({
       id: "user-1",
       loginCode: "alice",
+      credentialKind: "token",
     });
     expect(fetch).toHaveBeenCalledWith(
       "http://127.0.0.1:8080/api/auth/verify",
@@ -204,6 +205,101 @@ describe("caller identity", () => {
         body: "{}",
       }),
     );
+    fetch.mockRestore();
+  });
+});
+
+describe("Agent WorkItem execution", () => {
+  it("runs a configured Agent and parses its final JSON output", async () => {
+    const ontology = provider();
+    vi.spyOn(
+      ontology as unknown as { login(as?: string): Promise<string> },
+      "login",
+    ).mockResolvedValue("agent-token");
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ session: { id: "session-1" } }))
+      .mockResolvedValueOnce(Response.json({ delivery: { runId: "agent-run-1" } }))
+      .mockResolvedValueOnce(Response.json({
+        run: { status: "stopped", errorMessage: null },
+        pendingQuestions: [],
+        messages: [{
+          message: {
+            role: "assistant",
+            content: "```json\n{\"accepted\":true}\n```",
+          },
+        }],
+      }));
+
+    const result = await ontology.runAgentTask({
+      requestId: "request-1",
+      agentId: "agent-1",
+      instruction: "Review the record",
+      outputMode: "json",
+      timeoutMs: 2000,
+      runId: "run-1",
+      workflowId: "workflow-1",
+      nodeId: "review",
+      workItemId: "item-1",
+      workItemKey: "review:item-1",
+      requester: "alice",
+      triggerRef: "trigger:review",
+      input: { recordId: "record-1", decision: "approved" },
+      executeAs: "univadmin",
+    });
+
+    expect(result).toMatchObject({
+      sessionId: "session-1",
+      agentRunId: "agent-run-1",
+      output: { accepted: true },
+    });
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8080/api/assistant/sessions",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "Idempotency-Key": expect.stringMatching(/^[0-9a-f-]{36}$/),
+        }),
+      }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8080/api/assistant/sessions/session-1/runs",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "Idempotency-Key": expect.stringMatching(/^[0-9a-f-]{36}$/),
+        }),
+      }),
+    );
+    fetch.mockRestore();
+  });
+});
+
+describe("execution credential kind", () => {
+  it("sends an API key as x-api-key instead of tk", async () => {
+    const ontology = provider();
+    vi.spyOn(
+      ontology as unknown as {
+        describe(ref: string): Promise<{ parameterNames?: string[] }>;
+      },
+      "describe",
+    ).mockResolvedValue({ parameterNames: [] });
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ success: true, data: { result: "{\"ok\":true}" } }),
+    );
+
+    await expect(
+      ontology.execute("action:a1", {}, "univadmin", undefined, "api-key", "apiKey"),
+    ).resolves.toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:8080/api/data-query/action/execute",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "x-api-key": "api-key" }),
+      }),
+    );
+    const headers = (fetch.mock.calls[0]?.[1] as {
+      headers?: Record<string, string>;
+    }).headers ?? {};
+    expect(headers.tk).toBeUndefined();
     fetch.mockRestore();
   });
 });

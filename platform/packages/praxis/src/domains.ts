@@ -1,4 +1,7 @@
 import { AssignmentWorker } from "./assignment-worker.js";
+import { AgentTaskWorker } from "./agent-task-worker.js";
+import { AgentMailboxWorker } from "./agent-mailbox-worker.js";
+import { WaitWorker } from "./wait-worker.js";
 import { RoleDirectoryLoader } from "./assignment.js";
 import type { Config, DomainConfig } from "./config.js";
 import type { PraxisDomainStore } from "./domain-store.js";
@@ -18,6 +21,9 @@ export interface DomainRuntime {
   readonly engine: Engine;
   readonly directory: RoleDirectoryLoader;
   readonly assignmentWorker: AssignmentWorker;
+  readonly agentWorker: AgentTaskWorker;
+  readonly mailboxWorker: AgentMailboxWorker;
+  readonly waitWorker: WaitWorker;
   readonly revision: number;
 }
 
@@ -106,6 +112,9 @@ export class PraxisDomains implements DomainLookup {
     const current = this.runtimes.get(domain.domainId);
     if (current && current.revision >= revision) return;
     if (current) current.assignmentWorker.stop();
+    if (current) current.agentWorker.stop();
+    if (current) current.mailboxWorker.stop();
+    if (current) current.waitWorker.stop();
 
     const provider = new OntomatoProvider(this.config, domain);
     const directory = new RoleDirectoryLoader(
@@ -120,22 +129,49 @@ export class PraxisDomains implements DomainLookup {
       engine,
       domain.domainId,
     );
+    const agentWorker = new AgentTaskWorker(
+      this.ledger,
+      provider,
+      engine,
+      domain.domainId,
+    );
+    const mailboxWorker = new AgentMailboxWorker(
+      this.ledger,
+      provider,
+      domain.domainId,
+    );
+    const waitWorker = new WaitWorker(
+      this.ledger,
+      engine,
+      domain.domainId,
+    );
     this.runtimes.set(domain.domainId, {
       domainId: domain.domainId,
       provider,
       engine,
       directory,
       assignmentWorker,
+      agentWorker,
+      mailboxWorker,
+      waitWorker,
       revision,
     });
     if (managed) this.managedDomains.add(domain.domainId);
-    if (this.started) assignmentWorker.start();
+    if (this.started) {
+      assignmentWorker.start();
+      agentWorker.start();
+      mailboxWorker.start();
+      waitWorker.start();
+    }
   }
 
   remove(domainId: string): void {
     const runtime = this.runtimes.get(domainId);
     if (!runtime) return;
     runtime.assignmentWorker.stop();
+    runtime.agentWorker.stop();
+    runtime.mailboxWorker.stop();
+    runtime.waitWorker.stop();
     this.runtimes.delete(domainId);
     this.managedDomains.delete(domainId);
   }
@@ -195,7 +231,12 @@ export class PraxisDomains implements DomainLookup {
   start(): void {
     if (this.started) return;
     this.started = true;
-    for (const runtime of this.runtimes.values()) runtime.assignmentWorker.start();
+    for (const runtime of this.runtimes.values()) {
+      runtime.assignmentWorker.start();
+      runtime.agentWorker.start();
+      runtime.mailboxWorker.start();
+      runtime.waitWorker.start();
+    }
     if (this.store) {
       this.refreshTimer = setInterval(() => {
         void this.refresh().catch(() => undefined);
@@ -208,7 +249,12 @@ export class PraxisDomains implements DomainLookup {
     this.started = false;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.refreshTimer = undefined;
-    for (const runtime of this.runtimes.values()) runtime.assignmentWorker.stop();
+    for (const runtime of this.runtimes.values()) {
+      runtime.assignmentWorker.stop();
+      runtime.agentWorker.stop();
+      runtime.mailboxWorker.stop();
+      runtime.waitWorker.stop();
+    }
   }
 
   private reconcile(

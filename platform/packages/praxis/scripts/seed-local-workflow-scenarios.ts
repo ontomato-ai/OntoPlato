@@ -1,0 +1,846 @@
+import crypto from "node:crypto";
+import "dotenv/config";
+import pg from "pg";
+
+type CompletionPolicy =
+  | "singleImmediate"
+  | "all"
+  | "any"
+  | { kind: "quorum"; count: number };
+
+interface ScenarioWorkflow {
+  id: string;
+  name: string;
+  description: string;
+  definition: Record<string, unknown>;
+}
+
+const javaBase = (process.env.ONTOMATO_BASE_URL ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
+const domainId = process.env.ONTOMATO_DOMAIN_ID;
+const productDatabaseUrl =
+  process.env.DATABASE_URL
+  ?? "postgresql://data_agent:data_agent@127.0.0.1:5432/data_agent";
+const workflowDatabaseUrl =
+  process.env.WORKFLOW_DATABASE_URL
+  ?? `postgresql://${process.env.POSTGRE_USER_NAME ?? "data_agent"}:${encodeURIComponent(
+    process.env.POSTGRE_PASSWORD ?? "data_agent",
+  )}@${process.env.POSTGRE_HOST ?? "127.0.0.1"}:${process.env.POSTGRE_PORT ?? "5432"}/datarag`;
+
+if (!domainId) throw new Error("ONTOMATO_DOMAIN_ID is required");
+for (const [name, value] of Object.entries({ ONTOMATO_BASE_URL: javaBase, DATABASE_URL: productDatabaseUrl })) {
+  const host = new URL(value).hostname;
+  if (!["127.0.0.1", "localhost", "::1"].includes(host) && process.env.PRAXIS_ALLOW_REMOTE_SCENARIO_SEED !== "1") {
+    throw new Error(`${name} must be local; set PRAXIS_ALLOW_REMOTE_SCENARIO_SEED=1 only if that is intentional`);
+  }
+}
+
+const ACTIONS = {
+  human: "praxis_demo_human",
+  service: "praxis_demo_service",
+  agent: "praxis_demo_agent",
+} as const;
+const FUNCTION_ID = "fun_praxis_demo";
+
+async function login(): Promise<string> {
+  const publicKeyResponse = await fetch(`${javaBase}/api/auth/publicKey`);
+  const publicKeyBody = await publicKeyResponse.json() as {
+    success?: boolean;
+    message?: string;
+    data?: { publicKey?: string };
+  };
+  const rawKey = publicKeyBody.data?.publicKey?.trim();
+  if (!publicKeyResponse.ok || publicKeyBody.success !== true || !rawKey) {
+    throw new Error(`Unable to read login key: ${publicKeyBody.message ?? publicKeyResponse.status}`);
+  }
+  const publicKey = rawKey.includes("BEGIN PUBLIC KEY")
+    ? rawKey
+    : `-----BEGIN PUBLIC KEY-----\n${rawKey}\n-----END PUBLIC KEY-----`;
+  const encrypt = (value: string) => crypto.publicEncrypt(
+    { key: publicKey, padding: crypto.constants.RSA_PKCS1_PADDING },
+    Buffer.from(value, "utf8"),
+  ).toString("base64");
+  const response = await fetch(`${javaBase}/api/auth/doLogin`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      loginCode: encrypt(process.env.ONTOMATO_LOGIN_CODE ?? "univadmin"),
+      password: encrypt(process.env.ONTOMATO_PASSWORD ?? "admin"),
+      domainId,
+    }),
+  });
+  const body = await response.json() as {
+    success?: boolean;
+    message?: string;
+    data?: { tk?: string } | string;
+  };
+  const token = typeof body.data === "object" && body.data ? body.data.tk : undefined;
+  if (!response.ok || body.success !== true || !token) {
+    throw new Error(`Local scenario seed login failed: ${body.message ?? response.status}`);
+  }
+  return token;
+}
+
+async function javaPost<T>(path: string, body: unknown, token: string): Promise<T> {
+  const response = await fetch(`${javaBase}/api/data-query${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      tk: token,
+      "Accept-Language": "zh-CN",
+    },
+    body: JSON.stringify(body),
+  });
+  const parsed = await response.json() as { success?: boolean; message?: string; data?: T };
+  if (!response.ok || parsed.success !== true) {
+    throw new Error(`${path}: ${parsed.message ?? response.status}`);
+  }
+  return parsed.data as T;
+}
+
+async function ensureNoopActions(): Promise<void> {
+  const client = new pg.Client({ connectionString: workflowDatabaseUrl });
+  await client.connect();
+  const now = Date.now();
+  const code = "# ontomato-python:2\nfrom query_runtime import parameters\nprint('done')\n";
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO function
+         (id, name, origin, description, operation, parameters, return_def, code, logic,
+          class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by, published)
+       VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',true)
+       ON CONFLICT (id) DO UPDATE SET
+         name=excluded.name, description=excluded.description, code=excluded.code,
+         modify_timestamp=excluded.modify_timestamp, published=true`,
+      [
+        FUNCTION_ID,
+        "Praxis 本地场景空动作",
+        "只用于本地流程图形演示，不写入任何业务数据。",
+        JSON.stringify({ isVoid: true, classNames: [] }),
+        code,
+        "Returns a fixed result without touching business data.",
+        now,
+        domainId,
+      ],
+    );
+    for (const [id, name] of [
+      [ACTIONS.human, "Praxis 场景 · 人工办理"],
+      [ACTIONS.service, "Praxis 场景 · 自动节点"],
+      [ACTIONS.agent, "Praxis 场景 · Agent 执行"],
+    ] as const) {
+      await client.query(
+        `INSERT INTO action
+           (id, name, description, origin, function_id, code_segments, business_meaning,
+            code_hash, explanation_version, status, class_names, submission_criteria, target,
+            domain_id, create_timestamp, modify_timestamp, created_by, reviewed_by,
+            approval_mode, brief, coauthor_ids, adopted)
+         VALUES ($1,$2,$3,'USER',$4,'[]',NULL,$5,1,'PUBLISHED',NULL,NULL,NULL,$6,$7,$7,
+                 'univadmin','univadmin','auto',NULL,NULL,true)
+         ON CONFLICT (id) DO UPDATE SET
+           name=excluded.name, description=excluded.description, function_id=excluded.function_id,
+           status='PUBLISHED', modify_timestamp=excluded.modify_timestamp, adopted=true`,
+        [
+          id,
+          name,
+          "本地流程图形演示夹具；执行时只返回固定结果。",
+          FUNCTION_ID,
+          crypto.createHash("sha256").update(`${code}:${id}`).digest("hex"),
+          domainId,
+          now,
+        ],
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+async function resolveAgentId(): Promise<string> {
+  const client = new pg.Client({ connectionString: productDatabaseUrl });
+  await client.connect();
+  try {
+    const configured = process.env.PRAXIS_LOCAL_SCENARIO_AGENT_ID?.trim();
+    const result = await client.query<{ id: string }>(
+      `SELECT id FROM public.assistant_agents
+       WHERE domain_id=$1 AND enabled
+         ${configured ? "AND id::text=$2" : ""}
+       ORDER BY name, id LIMIT 1`,
+      configured ? [domainId, configured] : [domainId],
+    );
+    const id = result.rows[0]?.id;
+    if (!id) throw new Error(`No enabled Agent found in domain ${domainId}`);
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+async function resetSeededWorkflows(ids: string[], token: string): Promise<void> {
+  const productClient = new pg.Client({ connectionString: workflowDatabaseUrl });
+  const ledgerClient = new pg.Client({ connectionString: productDatabaseUrl });
+  await productClient.connect();
+  await ledgerClient.connect();
+  try {
+    const existing = await productClient.query<{ id: string }>(
+      "SELECT id FROM workflow WHERE domain_id=$1 AND id = ANY($2::text[])",
+      [domainId, ids],
+    );
+    const existingIds = existing.rows.map((row) => row.id);
+    if (existingIds.length === 0) return;
+    for (const id of existingIds) {
+      await javaPost("/workflow/deactivate", { id }, token).catch(() => undefined);
+    }
+    const schema = `ledger_${domainId!.replace(/[^A-Za-z0-9_]/g, "_")}`;
+    const quoted = `"${schema.replaceAll("\"", "\"\"")}"`;
+    await ledgerClient.query(
+      `DELETE FROM ${quoted}."_workflow_run" WHERE template_ref = ANY($1::text[])`,
+      [existingIds.map((id) => `workflow:${id}`)],
+    );
+    await productClient.query("BEGIN");
+    await productClient.query("DELETE FROM workflow_version WHERE workflow_id = ANY($1::text[])", [existingIds]);
+    await productClient.query("DELETE FROM workflow_event WHERE workflow_id = ANY($1::text[])", [existingIds]);
+    await productClient.query("DELETE FROM workflow WHERE id = ANY($1::text[])", [existingIds]);
+    await productClient.query("COMMIT");
+  } catch (error) {
+    await productClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    await productClient.end();
+    await ledgerClient.end();
+  }
+}
+
+function actor(
+  expansion: Record<string, unknown>,
+  eligible: Record<string, unknown>,
+  options: {
+    multiplicity?: "single" | "perUnit";
+    dispatch?: "assign" | "preset" | "claim";
+    selector?: Record<string, unknown>;
+    timing?: "onRunCreate" | "onEnter" | "onClaim";
+  } = {},
+): Record<string, unknown> {
+  return {
+    expansion,
+    multiplicity: options.multiplicity ?? (expansion.kind === "none" ? "single" : "perUnit"),
+    eligible,
+    dispatch: options.dispatch ?? "assign",
+    selector: options.selector ?? { kind: "none" },
+    timing: options.timing ?? "onEnter",
+  };
+}
+
+function task(
+  id: string,
+  name: string,
+  options: {
+    performer?: "human" | "service" | "agent";
+    actor?: Record<string, unknown> | null;
+    completionPolicy?: CompletionPolicy;
+    executionIdentity?: string | Record<string, unknown>;
+    roleCode?: string;
+    input?: Record<string, unknown>;
+    agentInstruction?: string;
+    joinPolicy?: "all" | "any";
+    waitSeconds?: number;
+  } = {},
+  agentId?: string,
+): Record<string, unknown> {
+  const performer = options.performer ?? "human";
+  return {
+    kind: "task",
+    id,
+    name,
+    capability: `action:${ACTIONS[performer]}`,
+    performer,
+    actor: performer === "human" || performer === "agent" ? options.actor ?? null : null,
+    ...(performer === "agent"
+      ? {
+          agent: {
+            id: agentId,
+            instruction: options.agentInstruction ?? "按节点输入完成工作项并返回 JSON。",
+            outputMode: "json",
+            timeoutMs: 120_000,
+          },
+        }
+      : {}),
+    invocationMode: performer === "human" ? "manual" : "automatic",
+    executionIdentity:
+      options.executionIdentity
+      ?? (performer === "human" ? "actor" : performer === "agent" ? "requester" : "triggerExecutor"),
+    startPolicy: "onEnter",
+    completionPolicy: options.completionPolicy ?? "all",
+    ...(options.joinPolicy ? { joinPolicy: options.joinPolicy } : {}),
+    authorization: options.roleCode ? { roleCode: options.roleCode, scope: "all" } : {},
+    input: options.input ?? {},
+    ...(options.waitSeconds
+      ? {
+          capability: "wait:timer",
+          wait: { durationSeconds: options.waitSeconds },
+          completionPolicy: "singleImmediate",
+        }
+      : {}),
+  };
+}
+
+function flow(
+  id: string,
+  name: string,
+  description: string,
+  nodes: Record<string, unknown>[],
+  transitions: Record<string, unknown>[],
+  startNode = String(nodes[0]?.id),
+): ScenarioWorkflow {
+  return {
+    id,
+    name: `Praxis 示例 · ${name}`,
+    description,
+    definition: {
+      schema: "ontomato.workflow.v2",
+      ref: `workflow:${id}`,
+      version: 1,
+      startNode,
+      nodes,
+      transitions,
+    },
+  };
+}
+
+function completed(from: string, to: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { from, to, outcome: "completed", priority: 0, isDefault: true, ...extra };
+}
+
+function scenarios(agentId: string): ScenarioWorkflow[] {
+  const principal = { kind: "principal", id: "univadmin" };
+  const staff = { kind: "role", roleCode: "STAFF" };
+  const hr = { kind: "role", roleCode: "HR_SPECIALIST" };
+  const leader = { kind: "role", roleCode: "DEPT_LEADER" };
+
+  return [
+    flow(
+      "praxis_business_task_order",
+      "00 任务工单主流程",
+      "项目经理创建有预算的任务单；负责人澄清并评估成本；下单人、项目经理和双方三级部门负责人全部通过后排队；负责人启动并执行，提单人和项目经理验收。预算、成本汇总、子单关闭和锁定由业务 Action/领域规则保证。",
+      [
+        task("create-task-order", "项目经理创建任务单", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "preset", timing: "onRunCreate" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+          input: {
+            fields: ["任务简称", "任务类型", "任务要求", "附件", "期望截止日期", "资源类型", "资源提供组", "计划负责人"],
+            projectRules: ["创建人有项目权限", "项目可用预算 > 0"],
+          },
+        }, agentId),
+        task("clarify-estimate", "负责人澄清需求并评估成本", {
+          actor: actor({ kind: "none" }, staff, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+          input: {
+            updates: ["需求沟通时间", "计划完成时间", "成本评估结论"],
+            rules: ["成本评估不得超过项目可用预算"],
+          },
+        }, agentId),
+        task("requester-approval", "下单人审批", {
+          actor: actor({ kind: "none" }, { kind: "requester" }, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+        }, agentId),
+        task("pm-approval", "项目经理审批成本", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+          input: { review: ["成本评估结论", "项目可用预算"] },
+        }, agentId),
+        task("requester-dept-approval", "下单人三级部门负责人审批", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("owner-dept-approval", "负责人三级部门负责人审批", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("queue-task-order", "确认成本并进入排队", {
+          performer: "service",
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          joinPolicy: "all",
+          roleCode: "admin",
+        }, agentId),
+        task("start-task-order", "负责人启动任务", {
+          actor: actor({ kind: "none" }, staff, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+        }, agentId),
+        task("execute-task-order", "执行任务并维护执行记录", {
+          actor: actor({ kind: "none" }, staff, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+          input: {
+            mutableWork: ["增加成员", "拆分子任务", "使用服务资源", "使用零工资源", "日报", "完成说明", "资料地址"],
+            closeGuards: ["子任务未关闭不可提交", "服务单未关闭不可提交", "零工单未关闭不可提交"],
+            costRules: ["已发生成本实时汇总", "子单不得超过任务可用预算"],
+          },
+        }, agentId),
+        task("requester-acceptance", "提单人验收", {
+          actor: actor({ kind: "none" }, { kind: "requester" }, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+        }, agentId),
+        task("pm-acceptance", "项目经理验收", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("complete-task-order", "完成并锁定任务单", {
+          performer: "service",
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          joinPolicy: "all",
+          roleCode: "admin",
+          input: {
+            updates: ["实际完成时间", "锁定执行字段"],
+            rules: ["锁定后只允许追加成本后评估记录"],
+          },
+        }, agentId),
+      ],
+      [
+        completed("create-task-order", "clarify-estimate"),
+        completed("clarify-estimate", "requester-approval"),
+        completed("clarify-estimate", "pm-approval"),
+        completed("clarify-estimate", "requester-dept-approval"),
+        completed("clarify-estimate", "owner-dept-approval"),
+        completed("requester-approval", "queue-task-order"),
+        completed("pm-approval", "queue-task-order"),
+        completed("requester-dept-approval", "queue-task-order"),
+        completed("owner-dept-approval", "queue-task-order"),
+        {
+          from: "requester-approval",
+          to: "clarify-estimate",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+        {
+          from: "pm-approval",
+          to: "clarify-estimate",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+        {
+          from: "requester-dept-approval",
+          to: "clarify-estimate",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+        {
+          from: "owner-dept-approval",
+          to: "clarify-estimate",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+        completed("queue-task-order", "start-task-order"),
+        completed("start-task-order", "execute-task-order"),
+        completed("execute-task-order", "requester-acceptance"),
+        completed("requester-acceptance", "pm-acceptance"),
+        {
+          from: "requester-acceptance",
+          to: "execute-task-order",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+        completed("pm-acceptance", "complete-task-order"),
+        {
+          from: "pm-acceptance",
+          to: "execute-task-order",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+      ],
+      "create-task-order",
+    ),
+    flow(
+      "praxis_scenario_one",
+      "01 单人承办",
+      "one：一个节点固定生成一个工作项，预设给明确主体。用于观察最小可运行流程。",
+      [
+        task("single-check", "管理员核对", {
+          actor: actor({ kind: "none" }, principal, { dispatch: "preset", timing: "onRunCreate" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "admin",
+          input: { check: "basic-profile" },
+        }, agentId),
+        task("single-publish", "管理员确认结果", {
+          actor: actor({ kind: "none" }, principal, { dispatch: "preset", timing: "onEnter" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "admin",
+        }, agentId),
+      ],
+      [completed("single-check", "single-publish")],
+    ),
+    flow(
+      "praxis_scenario_pool",
+      "02 角色池领取",
+      "pool：只生成一个可领取工作项，同角色成员先到先得，领取后才固定承办人。",
+      [
+        task("pool-claim", "值班人员领取", {
+          actor: actor({ kind: "none" }, staff, { dispatch: "claim", timing: "onClaim" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+        }, agentId),
+      ],
+      [],
+    ),
+    flow(
+      "praxis_scenario_all",
+      "03 全员逐人办理",
+      "all：按角色成员展开，每位员工生成独立工作项；所有工作项完成后节点才完成。",
+      [
+        task("all-ack", "员工确认本人信息", {
+          actor: actor({ kind: "actors" }, staff, { dispatch: "assign", timing: "onEnter" }),
+          completionPolicy: "all",
+          roleCode: "STAFF",
+          input: { fields: ["name", "phone", "title"] },
+        }, agentId),
+        task("all-summary", "HR 汇总完成情况", {
+          actor: actor({ kind: "none" }, hr, { dispatch: "assign", timing: "onEnter" }),
+          completionPolicy: "all",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+      ],
+      [completed("all-ack", "all-summary")],
+    ),
+    flow(
+      "praxis_scenario_hr_rework",
+      "04 员工核对、HR 逐项验收与退回",
+      "perItem + perOutcome：员工按记录逐项核对，HR 按员工产出逐项验收；只有被退回的产出回到对应员工返工。",
+      [
+        task("employee-check", "员工核对本人信息", {
+          actor: actor({ kind: "items", source: "items" }, { kind: "itemOwner" }),
+          completionPolicy: "all",
+          roleCode: "STAFF",
+          input: { fields: ["name", "phone", "title"] },
+        }, agentId),
+        task("hr-review", "HR 逐项验收", {
+          actor: actor(
+            { kind: "outcomes", sourceNode: "employee-check", selection: "all" },
+            hr,
+          ),
+          completionPolicy: "all",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+        task("employee-rework", "员工修改被退回信息", {
+          actor: actor(
+            { kind: "outcomes", sourceNode: "hr-review", selection: "rejected" },
+            { kind: "outcomeOwner" },
+          ),
+          completionPolicy: "all",
+          roleCode: "STAFF",
+        }, agentId),
+      ],
+      [
+        completed("employee-check", "hr-review"),
+        {
+          from: "hr-review",
+          to: "employee-rework",
+          outcome: "rejected",
+          priority: 0,
+          isDefault: false,
+        },
+      ],
+    ),
+    flow(
+      "praxis_scenario_selector",
+      "05 规则与 Agent 选人",
+      "selector：规则或 Agent 只负责从候选范围里选人，实际 WorkItem 仍由被选中的人执行。",
+      [
+        task("rule-select", "规则选出负责人", {
+          actor: actor({ kind: "none" }, leader, {
+            dispatch: "assign",
+            selector: { kind: "rule", metricViewId: "praxis-demo-reviewer-metric", metricRevision: "1" },
+          }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("agent-select", "Agent 从候选范围选人", {
+          actor: actor({ kind: "none" }, leader, {
+            dispatch: "assign",
+            selector: {
+              kind: "agent",
+              agentId,
+              instruction: "阅读候选人的职责和当前负载，只返回一个候选人。",
+            },
+          }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("selector-confirm", "被选负责人办理", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+      ],
+      [completed("rule-select", "agent-select"), completed("agent-select", "selector-confirm")],
+    ),
+    flow(
+      "praxis_scenario_trigger_fixed",
+      "06 Trigger 固定步骤后转人工",
+      "Trigger.executor：首节点是自动服务节点，以触发执行人身份运行；完成后进入人工确认。",
+      [
+        task("trigger-sync", "同步外部数据", {
+          performer: "service",
+          executionIdentity: "triggerExecutor",
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+        task("trigger-confirm", "HR 确认同步结果", {
+          actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+      ],
+      [completed("trigger-sync", "trigger-confirm")],
+    ),
+    flow(
+      "praxis_scenario_agent_performer",
+      "07 Agent 执行工作项后转人工发布",
+      "agent performer：Agent 真正执行工作项并输出 JSON，下游人工节点继续发布或确认。",
+      [
+        task("agent-draft", "Agent 起草材料", {
+          performer: "agent",
+          actor: actor({ kind: "none" }, principal, { dispatch: "preset", timing: "onRunCreate" }),
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          roleCode: "admin",
+          agentInstruction: "根据输入起草材料，返回 JSON：{draft, risks}。",
+        }, agentId),
+        task("agent-publish", "HR 审核并发布", {
+          actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+      ],
+      [completed("agent-draft", "agent-publish")],
+    ),
+    flow(
+      "praxis_scenario_agent_proxy",
+      "08 Agent 代办与补充信息",
+      "Agent 代理：Agent 代表员工办理；缺少信息时进入 waiting_input，员工回答后恢复同一 Session。",
+      [
+        task("agent-proxy", "Agent 代办员工任务", {
+          performer: "agent",
+          actor: actor(
+            { kind: "none" },
+            { kind: "principal", id: "staff01" },
+            { dispatch: "preset", timing: "onRunCreate" },
+          ),
+          executionIdentity: "actor",
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+          agentInstruction: "代表员工完成信息核对；缺失信息时向员工提问。",
+        }, agentId),
+      ],
+      [],
+    ),
+    flow(
+      "praxis_scenario_scheduled_agent",
+      "09 定时 Agent 扫描待办",
+      "schedule + agent：定时 Trigger 启动后由 Agent 以 Trigger.executor 身份扫描并处理待办。",
+      [
+        task("scheduled-agent", "Agent 扫描并处理待办", {
+          performer: "agent",
+          executionIdentity: "triggerExecutor",
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+          input: { scan: "assigned-work-items" },
+          agentInstruction: "读取当前执行人的待办，逐项处理并返回 JSON 汇总。",
+        }, agentId),
+      ],
+      [],
+    ),
+    flow(
+      "praxis_scenario_quorum",
+      "10 法定人数提前完成",
+      "quorum：每位委员各有一个工作项，达到法定人数后节点提前完成，剩余工作项取消。",
+      [
+        task("quorum-vote", "委员投票", {
+          actor: actor(
+            { kind: "actors" },
+            { kind: "role", roleCode: "ACADEMIC_COMMITTEE" },
+            { dispatch: "assign" },
+          ),
+          completionPolicy: { kind: "quorum", count: 2 },
+          roleCode: "ACADEMIC_COMMITTEE",
+        }, agentId),
+        task("quorum-publish", "发布表决结果", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+      ],
+      [completed("quorum-vote", "quorum-publish")],
+    ),
+    flow(
+      "praxis_scenario_any",
+      "11 任一响应即可",
+      "any：同一节点为多人生成工作项，任意一人完成后节点完成，其余工作项取消。",
+      [
+        task("duty-response", "值班人员响应", {
+          actor: actor(
+            { kind: "actors" },
+            { kind: "role", roleCode: "STAFF" },
+            { dispatch: "assign" },
+          ),
+          completionPolicy: "any",
+          roleCode: "STAFF",
+        }, agentId),
+      ],
+      [],
+    ),
+    flow(
+      "praxis_scenario_parallel",
+      "12 固定并行与全部汇合",
+      "parallel + all join：开案后法务与财务并行办理，两条分支都完成后才进入最终审批。",
+      [
+        task("parallel-start", "开案", {
+          actor: actor({ kind: "none" }, principal, { dispatch: "preset" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "admin",
+        }, agentId),
+        task("legal-review", "法务复核", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("finance-review", "财务复核", {
+          actor: actor({ kind: "none" }, staff, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "STAFF",
+        }, agentId),
+        task("final-approval", "最终审批", {
+          actor: actor({ kind: "none" }, { kind: "role", roleCode: "UNIVERSITY_LEADER" }, { dispatch: "assign" }),
+          completionPolicy: "all",
+          joinPolicy: "all",
+          roleCode: "UNIVERSITY_LEADER",
+        }, agentId),
+      ],
+      [
+        completed("parallel-start", "legal-review"),
+        completed("parallel-start", "finance-review"),
+        completed("legal-review", "final-approval"),
+        completed("finance-review", "final-approval"),
+      ],
+    ),
+    flow(
+      "praxis_scenario_guard",
+      "13 声明式条件路由",
+      "guard + default：根据工作项输出选择自动通过或人工复核；未命中条件时走默认分支。",
+      [
+        task("risk-route", "风险评估", {
+          actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+          input: { expectedOutput: { risk: "low | high" } },
+        }, agentId),
+        task("auto-pass", "低风险自动通过", {
+          performer: "service",
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+        task("manual-review", "高风险人工复核", {
+          actor: actor({ kind: "none" }, leader, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+      ],
+      [
+        {
+          from: "risk-route",
+          to: "auto-pass",
+          outcome: "approved",
+          priority: 10,
+          isDefault: false,
+          guard: { path: "/output/risk", operator: "eq", value: "low" },
+        },
+        {
+          from: "risk-route",
+          to: "manual-review",
+          outcome: "approved",
+          priority: 5,
+          isDefault: false,
+          guard: { path: "/output/risk", operator: "eq", value: "high" },
+        },
+        {
+          from: "risk-route",
+          to: "manual-review",
+          outcome: "approved",
+          priority: 0,
+          isDefault: true,
+        },
+      ],
+    ),
+    flow(
+      "praxis_scenario_timer",
+      "14 Timer 等待后唤醒人工",
+      "wait:timer：先持久化唤醒时间，不生成工作项；WaitWorker 到期后继续创建人工确认工作项。",
+      [
+        task("timer-wait", "等待复核窗口", {
+          performer: "service",
+          completionPolicy: "singleImmediate",
+          executionIdentity: "system",
+          roleCode: "HR_SPECIALIST",
+          waitSeconds: 60,
+        }, agentId),
+        task("timer-confirm", "到期后人工确认", {
+          actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+      ],
+      [completed("timer-wait", "timer-confirm")],
+    ),
+  ];
+}
+
+async function main(): Promise<void> {
+  const token = await login();
+  const agentId = await resolveAgentId();
+  await ensureNoopActions();
+  const workflows = scenarios(agentId);
+  await resetSeededWorkflows(workflows.map(({ id }) => id), token);
+  for (const workflow of workflows) {
+    await javaPost<{ id: string }>(
+      "/workflow/save",
+      {
+        id: workflow.id,
+        name: workflow.name,
+        description: workflow.description,
+        definition: workflow.definition,
+      },
+      token,
+    );
+    await javaPost<{ id: string; version: number }>(
+      "/workflow/activate",
+      { id: workflow.id },
+      token,
+    );
+  }
+  console.log(JSON.stringify({
+    domainId,
+    agentId,
+    seeded: workflows.map(({ id, name }) => ({ id, name })),
+  }, null, 2));
+}
+
+await main();

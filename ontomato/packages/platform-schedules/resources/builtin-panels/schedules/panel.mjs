@@ -47,17 +47,13 @@ await mountPanel({
 
     // Assistants use page state (`compose: "new"` or `compose: "edit"`) to open the owner's form before calling `fill_form`.
     const mode = computed(() => {
-      const compose = inline.value ? (values.value.workspaceCompose ?? values.value.compose) : values.value.compose;
+      if (!inline.value) return "view";
+      const compose = values.value.workspaceCompose ?? values.value.compose;
       if (compose === "new") return "create";
       return compose === "edit" && selected.value ? "edit" : "view";
     });
     const formDialogOpen = computed(() => mode.value === "create" || mode.value === "edit");
-    const pageTitle = computed(() => {
-      if (!inline.value) return t("panel.name");
-      if (mode.value === "create") return t("form.newScheduleTitle");
-      if (mode.value === "edit") return t("form.editScheduleTitle");
-      return t("workspace.title");
-    });
+    const pageTitle = computed(() => inline.value ? t("workspace.title") : t("panel.name"));
 
     // Independent right-side run records drawer state (SC-11, SC-12).
     const runsDrawerOpen = ref(Boolean(selected.value && mode.value === "view"));
@@ -455,12 +451,7 @@ await mountPanel({
     function onTaskRowAction(id, task) {
       const taskId = task?.id ?? task?.ref?.primaryKey;
       if (!taskId) return;
-      if (id === "review" || id === "edit") {
-        rememberFocus();
-        runsDrawerOpen.value = false;
-        selectTask(taskId);
-        setMode("edit");
-      } else if (id === "records" || id === "recordsQuick") {
+      if (id === "records" || id === "recordsQuick") {
         showRecords(taskId);
       } else if (id === "viewResult" || id === "viewEarlierResult") {
         void openTaskLatestResult(taskId, task);

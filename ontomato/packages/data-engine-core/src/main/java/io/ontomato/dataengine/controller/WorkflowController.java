@@ -409,7 +409,8 @@ public class WorkflowController {
                 var definition = workflow == null ? null : render(workflow);
                 if (workflow != null && Workflow.STATUS_ACTIVE.equals(status) && "execution".equals(param.getString("purpose"))) {
                     var descriptors = new JSONObject();
-                    for (String actionId : workflow.getSteps().stream().map(WorkflowStep::getActionId).distinct().toList()) {
+                    for (String actionId : workflow.getSteps().stream().map(WorkflowStep::getActionId)
+                            .filter(capability -> !"wait:timer".equals(capability)).distinct().toList()) {
                         var action = actions.queryById(actionId);
                         if (action == null || !user.getDomainId().equals(action.getDomainId())
                                 || !io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED.equals(action.getStatus()))
@@ -515,6 +516,14 @@ public class WorkflowController {
         return new WorkbenchPanelRead(WORKFLOW, "record", (subject, parameters) -> {
             var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
             return workflowPanelRecords(subject, List.of(workflow)).describe(workflow, workflowReviewer(workflow));
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead workflowPanelGraph() {
+        return new WorkbenchPanelRead(WORKFLOW, "graph", (subject, parameters) -> {
+            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
+            return WorkflowPanelRecords.graph(workflow);
         });
     }
 
@@ -744,6 +753,7 @@ public class WorkflowController {
         workflow.setRunClassName(param.getString("runClassName"));
         workflow.setTemporary(param.getBoolean("temporary"));
         workflow.setCaseFormSchema(param.getJSONObject("caseFormSchema"));
+        workflow.setDefinition(param.getJSONObject("definition"));
         if (param.getJSONObject("runContract") != null) {
             workflow.setRunContract(param.getJSONObject("runContract").to(RunContract.class));
         }
@@ -768,6 +778,7 @@ public class WorkflowController {
         result.put("runClassName", workflow.getRunClassName());
         result.put("temporary", workflow.getTemporary());
         result.put("caseFormSchema", workflow.getCaseFormSchema());
+        result.put("definition", workflow.getDefinition());
         result.put("runContract", workflow.getRunContract());
         // Reported so an operator who just activated learns whether the convenient queries were produced.
         result.put("activationNotes", workflow.getActivationNotes());

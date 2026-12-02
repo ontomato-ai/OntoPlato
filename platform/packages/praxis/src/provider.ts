@@ -12,6 +12,57 @@ import type {
   RunRecord,
 } from "./types.js";
 
+export interface AgentTaskRunInput {
+  requestId: string;
+  agentId: string;
+  instruction: string;
+  outputMode: "text" | "json";
+  timeoutMs: number;
+  runId: string;
+  workflowId: string;
+  nodeId: string;
+  workItemId: string;
+  workItemKey: string;
+  requester: string;
+  triggerRef: string | null;
+  input: Record<string, unknown>;
+  executeAs?: string;
+  onBehalfOf?: string;
+}
+
+export interface AgentTaskResumeInput {
+  requestId: string;
+  sessionId: string;
+  questionRequestId?: string;
+  message: string;
+  selectedOption?: number;
+  outputMode: "text" | "json";
+  timeoutMs: number;
+  executeAs?: string;
+}
+
+export type AgentTaskRunResult =
+  | {
+      status: "completed";
+      sessionId: string;
+      agentRunId: string;
+      text: string;
+      output: unknown;
+    }
+  | {
+      status: "waiting_input";
+      sessionId: string;
+      agentRunId: string;
+      question: {
+        requestId?: string;
+        message: string;
+        defaultAssumption?: string;
+        options?: unknown[];
+      };
+    };
+
+export type ActorCredentialKind = "token" | "apiKey";
+
 /**
  * The only coupling between Ontopraxis and Ontomato.
  *
@@ -510,6 +561,193 @@ export class OntomatoProvider {
     return subjects.filter((subject) => subject.roleIds.some((id) => roleIds.has(id)));
   }
 
+  /**
+   * Perform one Agent WorkItem through the same assistant session API people
+   * use. The Agent owns tool selection and business execution; Praxis only
+   * freezes the task context and records its final output.
+   */
+  async runAgentTask(input: AgentTaskRunInput): Promise<AgentTaskRunResult> {
+    const token = await this.login(this.principalOf(input.executeAs));
+    const headers = {
+      tk: token,
+      "content-type": "application/json",
+      "accept-language": "zh-CN",
+    };
+    const sessionResponse = await fetch(`${this.base}/api/assistant/sessions`, {
+      method: "POST",
+      headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:session`) },
+      body: JSON.stringify({ agentId: input.agentId }),
+    });
+    const sessionBody = await this.jsonResponse<{ session?: { id?: string } }>(
+      sessionResponse,
+      "create Agent task session",
+    );
+    const sessionId = sessionBody.session?.id;
+    if (!sessionId) throw new Error("Agent task session id is missing");
+
+    const variables = {
+      operation: "perform-workflow-work-item",
+      runId: input.runId,
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      workItemId: input.workItemId,
+      workItemKey: input.workItemKey,
+      requester: input.requester,
+      triggerRef: input.triggerRef,
+      executeAs: input.executeAs ?? null,
+      onBehalfOf: input.onBehalfOf ?? null,
+      input: input.input,
+    };
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(sessionId)}/runs`,
+      {
+        method: "POST",
+        headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:run`) },
+        body: JSON.stringify({
+          message:
+            `${input.instruction}\n\n` +
+            "You are performing one formal workflow WorkItem. Use the available tools and permissions " +
+            "to complete the requested work, then return the final business result. Do not claim or " +
+            `complete a different WorkItem. variables:\n${JSON.stringify(variables)}`,
+          variables,
+        }),
+      },
+    );
+    const runBody = await this.jsonResponse<{
+      delivery?: { runId?: string };
+      snapshot?: { run?: { id?: string } };
+    }>(response, "start Agent task run");
+    const agentRunId = runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
+    if (!agentRunId) throw new Error("Agent task run id is missing");
+
+    const deadline = Date.now() + input.timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const snapshotResponse = await fetch(
+        `${this.base}/api/assistant/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(agentRunId)}`,
+        { headers },
+      );
+      const snapshot = await this.jsonResponse<{
+        run?: { status?: string; errorMessage?: string | null };
+        messages?: Array<{ message?: { role?: string; content?: unknown } }>;
+        pendingQuestions?: unknown[];
+      }>(snapshotResponse, "read Agent task run");
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
+      if ((snapshot.pendingQuestions ?? []).length > 0) {
+        const raw = snapshot.pendingQuestions![0];
+        const question = raw !== null && typeof raw === "object"
+          ? raw as Record<string, unknown>
+          : {};
+        return {
+          status: "waiting_input",
+          sessionId,
+          agentRunId,
+          question: {
+            ...(typeof question.requestId === "string"
+              ? { requestId: question.requestId }
+              : {}),
+            message: String(question.message ?? "Agent requested human input"),
+            ...(typeof question.defaultAssumption === "string"
+              ? { defaultAssumption: question.defaultAssumption }
+              : {}),
+            ...(Array.isArray(question.options) ? { options: question.options } : {}),
+          },
+        };
+      }
+      const assistant = [...(snapshot.messages ?? [])]
+        .reverse()
+        .find((message) => message.message?.role === "assistant");
+      const text = messageContent(assistant?.message?.content).trim();
+      if (!text) throw new Error("Agent task returned no final message");
+      return {
+        status: "completed",
+        sessionId,
+        agentRunId,
+        text,
+        output: input.outputMode === "json" ? parseAgentJson(text) : text,
+      };
+    }
+    throw new Error("Agent task timed out");
+  }
+
+  async resumeAgentTask(input: AgentTaskResumeInput): Promise<AgentTaskRunResult> {
+    const token = await this.login(this.principalOf(input.executeAs));
+    const headers = {
+      tk: token,
+      "content-type": "application/json",
+      "accept-language": "zh-CN",
+    };
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}/runs`,
+      {
+        method: "POST",
+        headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:resume`) },
+        body: JSON.stringify({
+          message: input.message,
+          replyTo: input.questionRequestId,
+          selectedOption: input.selectedOption,
+        }),
+      },
+    );
+    const runBody = await this.jsonResponse<{
+      delivery?: { runId?: string };
+      snapshot?: { run?: { id?: string } };
+    }>(response, "resume Agent task run");
+    const agentRunId = runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
+    if (!agentRunId) throw new Error("Resumed Agent task run id is missing");
+
+    const deadline = Date.now() + input.timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const snapshotResponse = await fetch(
+        `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}/runs/${encodeURIComponent(agentRunId)}`,
+        { headers },
+      );
+      const snapshot = await this.jsonResponse<{
+        run?: { status?: string; errorMessage?: string | null };
+        messages?: Array<{ message?: { role?: string; content?: unknown } }>;
+        pendingQuestions?: unknown[];
+      }>(snapshotResponse, "read resumed Agent task run");
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
+      if ((snapshot.pendingQuestions ?? []).length > 0) {
+        const raw = snapshot.pendingQuestions![0];
+        const question = raw !== null && typeof raw === "object"
+          ? raw as Record<string, unknown>
+          : {};
+        return {
+          status: "waiting_input",
+          sessionId: input.sessionId,
+          agentRunId,
+          question: {
+            ...(typeof question.requestId === "string"
+              ? { requestId: question.requestId }
+              : {}),
+            message: String(question.message ?? "Agent requested human input"),
+            ...(typeof question.defaultAssumption === "string"
+              ? { defaultAssumption: question.defaultAssumption }
+              : {}),
+            ...(Array.isArray(question.options) ? { options: question.options } : {}),
+          },
+        };
+      }
+      const assistant = [...(snapshot.messages ?? [])]
+        .reverse()
+        .find((message) => message.message?.role === "assistant");
+      const text = messageContent(assistant?.message?.content).trim();
+      if (!text) throw new Error("Resumed Agent task returned no final message");
+      return {
+        status: "completed",
+        sessionId: input.sessionId,
+        agentRunId,
+        text,
+        output: input.outputMode === "json" ? parseAgentJson(text) : text,
+      };
+    }
+    throw new Error("Resumed Agent task timed out");
+  }
+
   async resolveAgentActor(
     policy: StepActorPolicy,
     context: {
@@ -635,23 +873,32 @@ export class OntomatoProvider {
    * who holds the token. A token that the platform no longer accepts answers nothing, which is the point — revocation is
    * the platform's, not a copy here.</p>
    */
-  async whoami(token: string): Promise<{ id: string; loginCode: string } | null> {
+  async whoami(
+    token: string,
+  ): Promise<{
+    id: string;
+    loginCode: string;
+    credentialKind: ActorCredentialKind;
+  } | null> {
     if (!token) return null;
     // Two credential kinds reach this: an interactive token (a person acting now) and an internal API key (a service
     // acting for a person, e.g. the trigger engine). Both are the platform's, so both are verified by it rather than
     // trusted here; the second is only tried after the first refuses.
     const credentials: Array<{
       path: string;
+      kind: ActorCredentialKind;
       headers: Record<string, string>;
       body: string;
     }> = [
       {
         path: "/api/auth/verify",
+        kind: "token",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tk: token }),
       },
       {
         path: "/api/auth/verifyByApiKey",
+        kind: "apiKey",
         headers: { "content-type": "application/json", "x-api-key": token },
         body: "{}",
       },
@@ -675,7 +922,11 @@ export class OntomatoProvider {
         owner !== undefined &&
         String(owner) === this.domain.domainId
       ) {
-        return { id: String(body.data.id ?? ""), loginCode: String(body.data.loginCode) };
+        return {
+          id: String(body.data.id ?? ""),
+          loginCode: String(body.data.loginCode),
+          credentialKind: credential.kind,
+        };
       }
     }
     return null;
@@ -697,7 +948,17 @@ export class OntomatoProvider {
       target?.targetClass ?? null,
       target?.targetId ?? null,
     ])).toString("base64url");
-    const proof = [execution.runId, execution.workflowId, execution.version, execution.stepNo, Date.now() + 60_000, targetBinding].join(":");
+    const proof = [
+      execution.runId,
+      execution.workflowId,
+      execution.version,
+      execution.stepNo,
+      Date.now() + 60_000,
+      ...(execution.nodeId && execution.workItemId
+        ? [execution.nodeId, execution.workItemId]
+        : []),
+      targetBinding,
+    ].join(":");
     const payload = [proof, this.config.ONTOMATO_DOMAIN_ID, execution.actor, actionId, parameters].join("\n");
     const signature = crypto.createHmac("sha256", key).update(payload).digest("base64url");
     return {
@@ -712,6 +973,7 @@ export class OntomatoProvider {
     as: string,
     execution?: WorkflowStepExecution,
     executionToken?: string,
+    executionCredentialKind: ActorCredentialKind = "token",
   ): Promise<unknown> {
     const id = this.actionId(ref);
     const workflow = execution ? await this.workflow(execution.workflowId) : undefined;
@@ -735,14 +997,17 @@ export class OntomatoProvider {
     const parameters = JSON.stringify(actionInput);
     const principal = this.principalOf(as);
     // A fresh FormData per attempt: a body cannot be sent twice.
-    const send = async (token: string) => {
+    const send = async (
+      token: string,
+      kind: ActorCredentialKind = "token",
+    ) => {
       const form = new FormData();
       form.append("id", id);
       form.append("param", parameters);
       return fetch(`${this.base}/api/data-query/action/execute`, {
         method: "POST",
         headers: {
-          tk: token,
+          ...(kind === "apiKey" ? { "x-api-key": token } : { tk: token }),
           "Accept-Language": "zh-CN",
           ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
         },
@@ -750,7 +1015,9 @@ export class OntomatoProvider {
       });
     };
     // A caller-supplied token is the platform's current user: never replace it with the service account.
-    let response = await send(executionToken ?? (await this.login(as)));
+    let response = executionToken
+      ? await send(executionToken, executionCredentialKind)
+      : await send(await this.login(as), "token");
     if (response.status === 401 && !executionToken) {
       // The platform restarted under a cached token; a real refusal would still be 401 after this second attempt.
       this.invalidate(principal);
@@ -807,6 +1074,24 @@ function parseAssignmentProposal(text: string): Record<string, unknown> {
     throw new Error("Assignment Agent proposal must be a JSON object");
   }
   return parsed as Record<string, unknown>;
+}
+
+function parseAgentJson(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1]?.trim();
+  const candidate = fenced ?? text;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    throw new Error("Agent task did not return valid JSON");
+  }
+}
+
+function stableUuid(seed: string): string {
+  const bytes = crypto.createHash("sha256").update(seed).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function toPublicKeyPem(key: string): string {

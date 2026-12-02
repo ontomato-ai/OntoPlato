@@ -86,7 +86,7 @@ description: 以使用方主体身份在 Ontomato/Praxis 上办理当前待办�
   域创建后由 Ontomato 自动开通 ledger，不需要新增环境变量或重启服务。superAdmin 跨域操作时才需
   显式传 `--domain <domainId>`。
 - 业务对象与账本通过管理员配置的 `multiSource` 分开读取；账本源是只读视图。使用方不修改
-  adapter、schema 或 7 个 ledger 类路由。
+  adapter、schema 或 13 个 ledger 类路由。
 - 如果要建临时 Workflow：你的账号要有 workflow 保存/激活权限；没有就先用管理员技能。
 
 ## 认证（三选一，没有默认账号）
@@ -527,7 +527,7 @@ node client.mjs case-close <runId>
 13. **申请与历史分离**：审批中的目标等级、职务写申请对象；只有最终聘任/任命成功后才新增真实历史记录。不能用“目标历史记录已存在”当作发起前置条件。
 14. **Case 专属 Action 不可直调**：同角色但未被 `assignedTo` 选中的主体，直调 Action 和 `decide` 都应被拒绝；以接口返回和 Run 当前状态为准，不要寻找第二条写入路径。
 15. **创建结果必须绑定业务对象**：创建型 Action 成功后，Run 的 `actsOn` 应指向新对象；若返回 `{"completed":true}` 且没有 `targetClass/run_id`，后续步骤不能假装正常，先报告流程绑定配置错误。
-16. **账本模型由管理员维护**：最新 Praxis 可开放 `workflow_run/workflow_case/assignment_request/step_run/approval_decision/model_decision/context_assembly` 7 个只读视图，但使用方只读 Run、Step 和 Case，不直接写账本表。
+16. **账本模型由管理员维护**：最新 Praxis 可开放 13 个只读视图；Workflow v2 的执行主链是 `workflow_run/workflow_case/node_instance/node_transition/work_item/artifact`，Agent 执行看 `agent_execution_request/agent_mailbox_item`，`step_run/assignment_request` 只保留固定步骤兼容投影。使用方不直接写账本表。
 
 ### 10.1 actorPolicy 的办理方式
 

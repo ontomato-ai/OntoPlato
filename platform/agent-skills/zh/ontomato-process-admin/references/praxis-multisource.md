@@ -9,14 +9,20 @@
 ```text
 workflow_run
 workflow_case
-assignment_request
 step_run
+node_instance
+node_transition
+work_item
+artifact
 approval_decision
 model_decision
 context_assembly
+assignment_request
+agent_execution_request
+agent_mailbox_item
 ```
 
-其中 `workflow_case` 的主键就是 Run id，`assignment_request` 承载异步派单请求。它们都是只读视图；写入真值仍由 Praxis 自己的迁移和账本逻辑完成。
+`workflow_case` 的主键就是 Run id；`node_instance/node_transition/work_item/artifact` 是 Workflow v2 的执行主链；`step_run/assignment_request` 是固定步骤兼容投影；`agent_execution_request/agent_mailbox_item` 记录 Agent 执行与拉取式待办。它们都是只读视图，写入真值仍由 Praxis 自己的迁移和账本逻辑完成。
 
 本体的对象类名必须与视图名一致，主键 `id` 为字符串。Praxis 开通 schema 和 reader 权限，不自动创建 Ontomato 的本体类。
 
@@ -61,7 +67,7 @@ node client.mjs praxis-multisource-save '{
 客户端会固定生成：
 
 - `business`：`readOnly=false`，业务类都路由到它；
-- `ledger`：`readOnly=true`，默认路由到上文 7 个 Praxis 视图；
+- `ledger`：`readOnly=true`，默认路由到上文 13 个 Praxis 视图；
 - 一个类只路由到一个源；两个源不能嵌套 `multi`。
 
 如果现场还有第三个源或需要特定类集合，可直接使用底层命令：
@@ -78,14 +84,15 @@ node client.mjs datasource-multi @multi-source.json
 node client.mjs praxis-multisource-check
 ```
 
-它检查 `dataAdapter=multi`、`business` 源可写、`ledger` 源只读，以及 7 个账本视图是否全部路由到 `ledger`。历史部署只路由 5 个类时，这里会明确列出缺少的 `workflow_case` 和 `assignment_request`。
+它检查 `dataAdapter=multi`、两个源都使用已安装的非 `multi` adapter、`business` 源可写、`ledger` 源只读，并核对 13 个账本视图是否全部路由到 `ledger`、13 个本体类与 21 条 Praxis 关系是否都已落盘。历史部署只路由旧 5/7 个类时，这里会明确列出缺少的新 v2 视图。
 
 保存后用对象浏览器或 DSL 分开验证：
 
 1. 查业务对象，确认仍由 `business` 源返回；
 2. 查 `workflow_run`，确认由 `ledger` 源返回；
-3. 查 `workflow_case` 与 `assignment_request`，确认新视图可读；
-4. 以业务单 id 和 `workflow_run.acts_on_id` 做两步关联，不写跨源 JOIN。
+3. 查 `node_instance/work_item/artifact`，确认 Workflow v2 执行视图可读；
+4. 查 `agent_execution_request/agent_mailbox_item`，确认 Agent 执行与信箱视图可读；
+5. 以业务单 id 和 `workflow_run.acts_on_id` 做两步关联，不写跨源 JOIN。
 
 ## 运行注意
 

@@ -1,11 +1,64 @@
 import { describe, expect, it } from "vitest";
 import { compileWorkflow, deriveDecider } from "../src/compiler.js";
+import type { ActorRequirement, TaskNode, WorkflowModel } from "../src/workflow-model.js";
 import type { CapabilityDescription, WorkflowDefinition } from "../src/types.js";
 
 const describeCapability = (modes: Record<string, CapabilityDescription["approvalMode"]>) => ({
   async describe(ref: string): Promise<CapabilityDescription> {
     return { ref, approvalMode: modes[ref] ?? "auto", deterministic: true };
   },
+});
+
+const actor = (overrides: Partial<ActorRequirement> = {}): ActorRequirement => ({
+  expansion: { kind: "none" },
+  multiplicity: "single",
+  eligible: { kind: "role", roleCode: "DEPT_LEADER" },
+  dispatch: "claim",
+  selector: { kind: "none" },
+  timing: "onClaim",
+  ...overrides,
+});
+
+const task = (
+  id: string,
+  performer: TaskNode["performer"],
+  capability: string,
+  overrides: Partial<TaskNode> = {},
+): TaskNode => ({
+  kind: "task",
+  id,
+  name: id,
+  capability,
+  performer,
+  actor: performer === "human" ? actor() : null,
+  invocationMode: "manual",
+  executionIdentity: performer === "human" ? "actor" : "requester",
+  startPolicy: "onEnter",
+  completionPolicy: "singleImmediate",
+  authorization: {},
+  input: {},
+  ...overrides,
+});
+
+const model = (nodes: TaskNode[]): WorkflowModel => ({
+  schema: "ontomato.workflow.v2",
+  ref: "workflow:wf-test",
+  version: 3,
+  nodes,
+  transitions: nodes.slice(1).map((node, index) => ({
+    from: nodes[index]!.id,
+    to: node.id,
+    outcome: "completed" as const,
+    priority: 0,
+    isDefault: true,
+  })),
+  startNode: nodes[0]!.id,
+});
+
+const workflow = (definition: WorkflowModel): WorkflowDefinition => ({
+  id: "wf-test",
+  version: 3,
+  definition,
 });
 
 describe("deriveDecider", () => {
@@ -28,105 +81,141 @@ describe("deriveDecider", () => {
   });
 });
 
-describe("compileWorkflow", () => {
-  const workflow: WorkflowDefinition = {
-    id: "wf-test",
-    version: 3,
-    steps: [
-      { stepNo: 1, actionId: "a1", actionType: "execute", roleCode: "RND" },
-      { stepNo: 2, actionId: "a2", actionType: "approve", roleCode: "DEPT_LEADER" },
-      { stepNo: 3, actionId: "a3", actionType: "execute", roleCode: "IT_OPS" },
-    ],
-  };
+describe("compileWorkflow v2", () => {
+  const source = model([
+    task("s1", "service", "action:a1"),
+    task("s2", "human", "action:a2", {
+      actor: actor({
+        dispatch: "claim",
+        eligible: { kind: "role", roleCode: "DEPT_LEADER" },
+      }),
+    }),
+    task("s3", "service", "action:a3"),
+  ]);
 
-  it("derives deciders, dependencies and a stable hash", async () => {
-    const template = await compileWorkflow(workflow, describeCapability({ "action:a2": "human" }));
+  it("derives the current engine steps from the canonical graph", async () => {
+    const template = await compileWorkflow(workflow(source), describeCapability({}));
     expect(template.ref).toBe("workflow:wf-test");
     expect(template.steps.map((step) => step.decider)).toEqual(["fixed", "human", "fixed"]);
     expect(template.steps.map((step) => step.dependsOn)).toEqual([[], ["s1"], ["s2"]]);
     expect(template.steps[1]?.assignee).toBe("role:DEPT_LEADER");
+    expect(template.model?.nodes.map((node) => node.id)).toEqual(["s1", "s2", "s3"]);
+    expect(template.model?.nodes.map((node) => node.performer)).toEqual([
+      "service",
+      "human",
+      "service",
+    ]);
     expect(template.hash).toMatch(/^sha256:[0-9a-f]{64}$/);
-
-    const again = await compileWorkflow(workflow, describeCapability({ "action:a2": "human" }));
-    expect(again.hash).toBe(template.hash);
   });
 
-  it("changes the hash when a gate changes", async () => {
-    // a3 is an execute step: its decider follows the Action's approvalMode. a2 is an approve
-    // step and is human regardless, so it cannot demonstrate a gate change.
-    const auto = await compileWorkflow(workflow, describeCapability({ "action:a3": "auto" }));
-    const human = await compileWorkflow(workflow, describeCapability({ "action:a3": "human" }));
-    expect(auto.hash).not.toBe(human.hash);
-  });
-
-  it("binds the schema reference into the template", async () => {
-    const template = await compileWorkflow(workflow, describeCapability({}), { schemaRef: "schema:7" });
-    expect(template.schemaRef).toBe("schema:7");
-  });
-
-  it("rejects an empty workflow", async () => {
-    await expect(
-      compileWorkflow({ id: "wf-empty", steps: [] }, describeCapability({})),
-    ).rejects.toThrow(/no steps/);
-  });
-
-  it("compiles actor policy and preserves the reserved automatic invocation mode", async () => {
-    const template = await compileWorkflow(
-      {
-        id: "wf-policy",
-        steps: [
-          {
-            stepNo: 1,
-            actionId: "a1",
-            actionType: "approve",
-            roleCode: "DEPT_LEADER",
-            invocationMode: "automatic",
-            actorPolicy: {
-              mode: "rule",
-              metricViewId: "metric-1",
-              metricRevision: "rev-1",
-              principalField: "next_actor",
-              parameterBindings: { department: "$business.main_dept" },
-              valueMap: { A003: "dean01" },
-              executionPrincipalId: "univadmin",
-            },
-          },
-        ],
+  it("compiles timer waits without describing them as actions", async () => {
+    const timer = model([
+      task("wait", "service", "wait:timer", {
+        wait: { durationSeconds: 1 },
+      }),
+      task("after", "human", "action:a2"),
+    ]);
+    const provider = {
+      async describe(ref: string): Promise<CapabilityDescription> {
+        if (ref === "wait:timer") throw new Error("timer must not be described as an action");
+        return { ref, approvalMode: "auto", deterministic: true };
       },
-      describeCapability({}),
-    );
-    expect(template.steps[0]).toMatchObject({
-      invocationMode: "automatic",
-      actorPolicy: {
-        mode: "rule",
-        metricViewId: "metric-1",
-        metricRevision: "rev-1",
-        principalField: "next_actor",
-        parameterBindings: { department: "$business.main_dept" },
-        valueMap: { A003: "dean01" },
-        executionPrincipalId: "univadmin",
-      },
-    });
+    };
+
+    const template = await compileWorkflow(workflow(timer), provider);
+    expect(template.steps.map((step) => step.capability)).toEqual(["wait:timer", "action:a2"]);
   });
 
-  it("rejects an incomplete rule policy", async () => {
+  it("rejects legacy definitions that have not been migrated", async () => {
     await expect(
       compileWorkflow(
         {
-          id: "wf-invalid-rule",
-          steps: [
-            {
-              stepNo: 1,
-              actionId: "a1",
-              actionType: "approve",
-              roleCode: "DEPT_LEADER",
-              actorPolicy: { mode: "rule", metricViewId: "metric-1" },
-            },
-          ],
+          id: "legacy",
+          steps: [{ stepNo: 1, actionId: "a1", actionType: "approve", roleCode: "RND" }],
         },
         describeCapability({}),
       ),
-    ).rejects.toThrow(/metricRevision/);
+    ).rejects.toThrow(/run the workflow migration/);
+  });
+
+  it("does not let a service task loosen an Action approval gate", async () => {
+    await expect(
+      compileWorkflow(workflow(source), describeCapability({ "action:a1": "human" })),
+    ).rejects.toThrow(/cannot loosen Action action:a1 gate human/);
+  });
+
+  it("changes the hash when the canonical graph changes", async () => {
+    const changed = model([
+      task("s1", "service", "action:a1"),
+      task("s2", "human", "action:a2", {
+        actor: actor({ eligible: { kind: "role", roleCode: "HR_SPECIALIST" } }),
+      }),
+    ]);
+    const first = await compileWorkflow(workflow(source), describeCapability({}));
+    const second = await compileWorkflow(workflow(changed), describeCapability({}));
+    expect(first.hash).not.toBe(second.hash);
+  });
+
+  it("binds the schema reference into the template", async () => {
+    const template = await compileWorkflow(workflow(source), describeCapability({}), {
+      schemaRef: "schema:7",
+    });
+    expect(template.schemaRef).toBe("schema:7");
+  });
+
+  it("compiles a per-unit actor expansion for the WorkItem runtime", async () => {
+    const source = model([
+      task("s1", "human", "action:a1", {
+        actor: actor({
+          expansion: { kind: "actors" },
+          multiplicity: "perUnit",
+          dispatch: "assign",
+        }),
+      }),
+    ]);
+    const template = await compileWorkflow(workflow(source), describeCapability({}));
+    expect(template.model?.nodes[0]?.actor).toMatchObject({
+      expansion: { kind: "actors" },
+      multiplicity: "perUnit",
+    });
+    expect(template.steps[0]?.assignee).toBe("role:DEPT_LEADER");
+  });
+
+  it("compiles rule and agent selectors into the current actorPolicy shape", async () => {
+    const rule = model([
+      task("s1", "human", "action:a1", {
+        actor: actor({
+          dispatch: "assign",
+          selector: {
+            kind: "rule",
+            metricViewId: "metric-1",
+            metricRevision: "rev-1",
+            principalField: "next_actor",
+          },
+        }),
+      }),
+    ]);
+    const agent = model([
+      task("s1", "human", "action:a1", {
+        actor: actor({
+          dispatch: "assign",
+          selector: { kind: "agent", agentId: "agent-1", instruction: "choose" },
+        }),
+      }),
+    ]);
+    const ruleTemplate = await compileWorkflow(workflow(rule), describeCapability({}));
+    expect(ruleTemplate.steps[0]?.actorPolicy).toMatchObject({
+      mode: "rule",
+      metricViewId: "metric-1",
+      metricRevision: "rev-1",
+      principalField: "next_actor",
+    });
+    const agentTemplate = await compileWorkflow(workflow(agent), describeCapability({}));
+    expect(agentTemplate.steps[0]?.actorPolicy).toMatchObject({
+      mode: "agent",
+      agentId: "agent-1",
+      instruction: "choose",
+    });
   });
 });
 

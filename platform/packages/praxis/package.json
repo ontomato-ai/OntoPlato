@@ -12,6 +12,11 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "migrate": "node scripts/migrate.mjs",
+    "migrate-workflows-v2": "tsx scripts/migrate-workflows-v2.ts",
+    "migrate-triggers-v2": "tsx scripts/migrate-triggers-v2.ts",
+    "seed:local-workflow-scenarios": "tsx scripts/seed-local-workflow-scenarios.ts",
+    "sync:local-praxis-ledger": "tsx scripts/sync-local-praxis-ledger.ts",
+    "e2e:univ-local": "tsx scripts/univ-local-workflow-e2e.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
     "test:integration": "vitest run test/engine.integration.test.ts"

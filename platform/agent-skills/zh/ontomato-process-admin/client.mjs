@@ -333,11 +333,40 @@ const page = { pageNum: 1, pageSize: 200, cdt: '' };
 const PRAXIS_LEDGER_CLASSES = [
   'workflow_run',
   'workflow_case',
-  'assignment_request',
   'step_run',
+  'node_instance',
+  'node_transition',
+  'work_item',
+  'artifact',
   'approval_decision',
   'model_decision',
   'context_assembly',
+  'assignment_request',
+  'agent_execution_request',
+  'agent_mailbox_item',
+];
+const PRAXIS_LEDGER_RELATIONSHIPS = [
+  'workflow_run_workflow_case',
+  'workflow_run_steps',
+  'workflow_run_nodes',
+  'workflow_run_transitions',
+  'workflow_run_work_items',
+  'workflow_run_artifacts',
+  'node_instance_work_items',
+  'node_instance_artifacts',
+  'node_instance_outgoing_transitions',
+  'work_item_artifacts',
+  'workflow_run_approvals',
+  'step_run_approvals',
+  'workflow_run_model_decisions',
+  'step_run_model_decisions',
+  'workflow_run_contexts',
+  'step_run_contexts',
+  'workflow_run_assignments',
+  'step_run_assignments',
+  'workflow_run_agent_requests',
+  'node_instance_agent_requests',
+  'work_item_agent_requests',
 ];
 
 function queryString(params) {
@@ -719,17 +748,49 @@ if (cmd === 'login') {
   }, null, 2));
 } else if (cmd === 'praxis-multisource-check') {
   const config = await get('/businessConfig/getConfig');
+  const schema = await get('/admin/getSchema');
   const definition = config?.multiDataSource;
   const checks = [];
   const sources = new Map((definition?.dataSources || []).map((source) => [source.id, source]));
   const routes = new Map((definition?.classes || []).map((route) => [route.forOntoMap.replace(/^\/+/, ''), route.sourceId]));
   checks.push({ check: 'dataAdapter=multi', ok: config?.dataAdapter === 'multi', value: config?.dataAdapter });
-  checks.push({ check: 'business source', ok: sources.has('business') && sources.get('business')?.readOnly !== true, value: sources.get('business')?.label });
-  checks.push({ check: 'ledger source readOnly', ok: sources.has('ledger') && sources.get('ledger')?.readOnly === true, value: sources.get('ledger')?.label });
+  checks.push({
+    check: 'business source',
+    ok: sources.has('business')
+      && sources.get('business')?.readOnly !== true
+      && sources.get('business')?.adapterType
+      && sources.get('business')?.adapterType !== 'multi',
+    value: sources.get('business')?.label,
+  });
+  checks.push({
+    check: 'ledger source readOnly',
+    ok: sources.has('ledger')
+      && sources.get('ledger')?.readOnly === true
+      && sources.get('ledger')?.adapterType
+      && sources.get('ledger')?.adapterType !== 'multi',
+    value: sources.get('ledger')?.label,
+  });
   const missingLedger = PRAXIS_LEDGER_CLASSES.filter((className) => routes.get(className) !== 'ledger');
   checks.push({ check: 'Praxis ledger routes', ok: missingLedger.length === 0, value: { missing: missingLedger } });
+  const classNames = new Set(schema?.classList || []);
+  const missingClasses = PRAXIS_LEDGER_CLASSES.filter((className) => !classNames.has(className));
+  checks.push({ check: 'Praxis ontology classes', ok: missingClasses.length === 0, value: { missing: missingClasses } });
+  const relationships = new Set(Object.keys(schema?.relationshipDefs || {}));
+  const missingRelationships = PRAXIS_LEDGER_RELATIONSHIPS.filter((name) => !relationships.has(name));
+  checks.push({
+    check: 'Praxis ontology relationships',
+    ok: missingRelationships.length === 0,
+    value: { missing: missingRelationships },
+  });
   const ok = checks.every((check) => check.ok);
-  console.log(JSON.stringify({ ok, checks }, null, 2));
+  console.log(JSON.stringify({
+    ok,
+    expected: {
+      ledgerClasses: PRAXIS_LEDGER_CLASSES.length,
+      ledgerRelationships: PRAXIS_LEDGER_RELATIONSHIPS.length,
+    },
+    checks,
+  }, null, 2));
   if (!ok) process.exitCode = 2;
 } else if (cmd === 'org-tree') {
   console.log(JSON.stringify(await get('/organization/snapshot'), null, 2));
@@ -1009,7 +1070,7 @@ if (cmd === 'login') {
   business-config                  当前业务配置
   datasource-multi <json>          配置 multiSource（业务 + 账本）
   praxis-multisource-save <json>   用 business/ledger 双源模板保存 multiSource
-  praxis-multisource-check         核对双源与 7 个 Praxis ledger 视图路由
+  praxis-multisource-check         核对双源、13 个 Praxis ledger 视图与 21 条本体关系
   org-tree                         组织快照（单位/岗位/成员/授权）
   org-unit-save <json>             建/改组织单位
   org-unit-delete <id>             删组织单位

@@ -40,6 +40,8 @@ const props = withDefaults(
     resolveLabel?: string;
     /** Whether to display the conditional inline resolve button on rows requiring intervention (default `true`). */
     showResolveAction?: boolean;
+    /** Displays state without offering the enabled switch or intervention action. */
+    readonly?: boolean;
     /** Optional panel message key or literal empty state message when no tasks require attention. */
     emptyText?: string;
   }>(),
@@ -48,6 +50,7 @@ const props = withDefaults(
     maxPerGroup: 6,
     resolveLabel: undefined,
     showResolveAction: true,
+    readonly: false,
     emptyText: undefined,
   },
 );
@@ -496,7 +499,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
       :result="{ ...staleError, retry: staleError.retry ?? refreshRows ?? undefined }"
       :labels="labels"
     />
-    <DataState :result="resolvedData" :labels="labels" v-slot="{ value }">
+    <DataState v-slot="{ value }" :result="resolvedData" :labels="labels">
       <div v-if="presentation === 'cards'" class="sdk-sts-cards" :aria-busy="cardsRefreshing">
         <article
           v-for="task in value"
@@ -517,7 +520,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
               <span class="sdk-sts-dot" :class="statusDotClass(task)" aria-hidden="true" />
               {{ task.stateLabel || statusText(task) }}
             </span>
-            <span v-if="!task.statusCode || task.statusCode === 'PUBLISHED'" class="sdk-sts-card-switch" @click.stop>
+            <span v-if="!readonly && (!task.statusCode || task.statusCode === 'PUBLISHED')" class="sdk-sts-card-switch" @click.stop>
               <UnavailableTooltip
                 :reason="switches.get(taskKey(task))?.reason"
                 :label="t('platformSchedules.card.switch', { title: task.title })"
@@ -659,7 +662,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
             <div class="sdk-sts-row-actions">
               <slot name="row-actions" :task="task" :needs-intervention="needsIntervention(task)">
                 <button
-                  v-if="showResolveAction && needsIntervention(task)"
+                  v-if="!readonly && showResolveAction && needsIntervention(task)"
                   type="button"
                   class="sdk-sts-resolve-btn"
                   data-testid="scheduled-task-resolve"

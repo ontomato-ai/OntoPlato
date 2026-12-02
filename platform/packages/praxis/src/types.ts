@@ -1,3 +1,5 @@
+import type { CompletionPolicy, WorkflowModel } from "./workflow-model.js";
+
 export type Decider = "fixed" | "human" | "model";
 export type ActorPolicyMode = "none" | "rule" | "agent";
 export type InvocationMode = "manual" | "automatic";
@@ -54,6 +56,29 @@ export type RunStatus =
   | "routing"
   | "waiting"
   | "completed"
+  | "failed"
+  | "cancelled";
+
+export type NodeStatus =
+  | "pending"
+  | "ready"
+  | "running"
+  | "waiting"
+  | "routing"
+  | "completed"
+  | "skipped"
+  | "failed"
+  | "cancelled";
+
+export type WorkItemStatus =
+  | "available"
+  | "assigned"
+  | "ready"
+  | "running"
+  | "waiting_input"
+  | "submitted"
+  | "completed"
+  | "rejected"
   | "failed"
   | "cancelled";
 
@@ -124,6 +149,9 @@ export interface RunTemplate {
   /** A temporary run owns a Case; the form schema travels with the frozen template. */
   temporary?: boolean;
   caseFormSchema?: unknown;
+  /** Canonical graph model consumed by the WorkItem runtime. */
+  model?: WorkflowModel;
+  /** Projection used only by pre-v2 ledger runs and grant-facing read models. */
   steps: TemplateStep[];
 }
 
@@ -178,7 +206,10 @@ export interface WorkflowDefinition {
   } | null;
   temporary?: boolean;
   caseFormSchema?: unknown;
-  steps: WorkflowStep[];
+  /** Canonical v2 definition. Legacy steps are migration input only. */
+  definition?: WorkflowModel | null;
+  /** Migration input. The runtime compiler must not consume this field. */
+  steps?: WorkflowStep[];
 }
 
 export type CaseStatus = "open" | "closed" | "cancelled";
@@ -219,8 +250,103 @@ export interface RunRecord {
   createdAt: string;
   updatedAt: string;
   actsOn: Array<{ targetClass: string; targetId: string }>;
+  model: WorkflowModel | null;
+  runtimeInputs: Record<string, unknown>;
+  nodes: NodeInstanceRecord[];
+  workItems: WorkItemRecord[];
+  transitions: NodeTransitionRecord[];
   steps: StepRecord[];
   events: RunEventRecord[];
+}
+
+export interface NodeInstanceRecord {
+  id: string;
+  runId: string;
+  nodeId: string;
+  round: number;
+  status: NodeStatus;
+  capabilityRef: string;
+  performer: "human" | "service" | "agent";
+  completionPolicy: CompletionPolicy;
+  joinPolicy: "all" | "any";
+  input: Record<string, unknown>;
+  output: unknown;
+  outcome: "approved" | "rejected" | null;
+  error: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface WorkItemRecord {
+  id: string;
+  runId: string;
+  nodeInstanceId: string;
+  nodeId: string;
+  key: string;
+  status: WorkItemStatus;
+  performer: "human" | "service" | "agent";
+  actor: string | null;
+  itemKey: string | null;
+  outcomeKey: string | null;
+  input: Record<string, unknown>;
+  decision: { verdict: "approve" | "reject"; decider: string; comment: string | null } | null;
+  output: unknown;
+  error: string | null;
+  attempt: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface AgentExecutionRequest {
+  id: string;
+  runId: string;
+  nodeInstanceId: string;
+  nodeId: string;
+  workItemId: string;
+  agentId: string;
+  status: "pending" | "running" | "waiting_input" | "completed" | "failed" | "cancelled";
+  attempt: number;
+  sessionId: string | null;
+  agentRunId: string | null;
+  question: unknown;
+  result: unknown;
+  error: string | null;
+}
+
+export interface AgentMailboxItem {
+  id: string;
+  idempotencyKey: string;
+  agentId: string;
+  instruction: string;
+  outputMode: "text" | "json";
+  timeoutMs: number;
+  sourceKind: string;
+  sourceRef: string | null;
+  executeAs: string | null;
+  onBehalfOf: string | null;
+  input: Record<string, unknown>;
+  status: "pending" | "running" | "waiting_input" | "completed" | "failed" | "cancelled";
+  attempt: number;
+  sessionId: string | null;
+  agentRunId: string | null;
+  question: unknown;
+  result: unknown;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface NodeTransitionRecord {
+  id: string;
+  runId: string;
+  fromInstanceId: string;
+  fromNodeId: string;
+  toNodeId: string;
+  outcome: string;
+  status: "active" | "dead";
+  createdAt: string;
 }
 
 export interface StepRecord {
@@ -283,5 +409,7 @@ export interface WorkflowStepExecution {
   version: number;
   stepNo: number;
   actor: string;
+  nodeId?: string;
+  workItemId?: string;
   targets: RunRecord["actsOn"];
 }
