@@ -16,13 +16,21 @@ public final class QueryPermissions {
   public record Source(String className, String attrName, Use use) {}
 
   public static Map<String, Object> visibleRule(Map<String, Object> original, UserDataPermission permission, List<String> scope) {
+    return visibleRule(original, permission, scope,
+        scope == null || scope.isEmpty() ? ExecutionTarget.ClassScopeMode.CALLER : ExecutionTarget.ClassScopeMode.RESTRICTED);
+  }
+
+  public static Map<String, Object> visibleRule(Map<String, Object> original, UserDataPermission permission,
+      List<String> scope, ExecutionTarget.ClassScopeMode mode) {
     Map<String, Object> result = new LinkedHashMap<>(original);
     List<Map<String, Object>> visible = new ArrayList<>();
     Set<String> names = new HashSet<>();
+    boolean restricted = mode == ExecutionTarget.ClassScopeMode.RESTRICTED;
     for (Object value : (List<?>) original.get("classDef")) {
       var definition = JSONObject.from(value);
       String name = definition.getString("className");
-      if (!QueryPermissions.classAllowed(permission, name) || scope != null && !scope.isEmpty() && !scope.contains(name)) continue;
+      if (!QueryPermissions.classAllowed(permission, name)
+          || (restricted && (scope == null || !scope.contains(name)))) continue;
       var copy = new JSONObject(definition);
       copy.put("attrs", definition.getJSONArray("attrs").stream().map(JSONObject::from)
           .filter(a -> !Boolean.FALSE.equals(a.getBoolean("enable")) && QueryPermissions.fieldAvailable(permission, name, a.getString("name"))).toList());

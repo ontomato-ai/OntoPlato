@@ -481,7 +481,10 @@ class PlatformScheduleTest extends PostgresTestDatabase {
           assertThrows(OwnerRefusal.class, () -> grants.requireActionOwner(claims, user("bob", "another-domain"), realActions));
           var limit = QueryGrantService.limit(callback);
           assertTrue(limit.permits(new AuthorizationService.Data(List.of("Ledger"))));
-          assertFalse(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          assertTrue(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          QueryGrantService.requireWriteClasses(claims, "Ledger");
+          assertThrows(ResponseStatusException.class,
+              () -> QueryGrantService.requireWriteClasses(claims, "AnotherClass"));
           signed.set(claims);
           output = "{}";
         } else if (exchange.getRequestURI().getPath().endsWith("/outputs/stdout")) {

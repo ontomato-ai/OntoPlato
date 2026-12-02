@@ -56,7 +56,9 @@ class WriteClassScopeTest {
         "run", writeFunction(), "user", new UserDataPermission(), null, "en", 1, "domain");
 
     assertEquals(
-        List.of("monthly_expense_stat", "expense_result"), authority.get().classNames());
+        List.of("monthly_expense_stat", "expense_result"), authority.get().writeClassNames());
+    assertEquals(ExecutionTarget.ClassScopeMode.CALLER, authority.get().classScopeMode());
+    assertEquals(List.of(), authority.get().classNames());
   }
 
   @Test

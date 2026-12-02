@@ -267,7 +267,13 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
         }
         runningHash = FunctionPackage.hash(function.getFiles());
         if (explanationStatus != null) explanationStatus.markRunning(job.domain(), function.getId(), runningHash);
-        var explanation = explanations.explainFunction(function, lang);
+        FunctionCodeExplanationService.ExplainedFunction reused = null;
+        if (missingOnly) {
+          JSONObject labels = function.getReturnDef() == null ? null : function.getReturnDef().getColumnLabels();
+          reused = explanations.findReusableExplanation(
+              job.domain(), function.getOperation(), function.getFiles(), labels);
+        }
+        final var explanation = reused != null ? reused : explanations.explainFunction(function, lang);
         previousModelFailure = null;
         consecutiveModelFailures = 0;
         boolean recorded = store.transaction(() -> {

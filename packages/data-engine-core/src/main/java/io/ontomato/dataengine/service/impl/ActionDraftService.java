@@ -194,11 +194,13 @@ public class ActionDraftService {
     action.setTarget(result.getObject("target", io.ontomato.dataengine.bean.action.ActionTarget.class));
     actionDao.validateDefinition(action);
     boolean explanationMissing = false;
-    try {
-      actions.explainForDraft(action, lang);
-    } catch (Exception error) {
-      explanationMissing = true;
-      log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+    if (!actions.reuseExplanationForDraft(action)) {
+      try {
+        actions.explainForDraft(action, lang);
+      } catch (Exception error) {
+        explanationMissing = true;
+        log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+      }
     }
     if (!explanationMissing) {
       function.setCodeHash(codeHash);

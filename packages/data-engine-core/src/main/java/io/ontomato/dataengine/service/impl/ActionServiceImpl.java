@@ -297,7 +297,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       action.setSubmissionCriteria(envelope.getJSONObject("submissionCriteria"));
       action.setTarget(envelope.getObject("target", io.ontomato.dataengine.bean.action.ActionTarget.class));
       if (!persistence) actionDao.validateDefinition(action);
-      if (explanationService != null) {
+      if (explanationService != null && !reuseExplanationForDraft(action)) {
         var explained = explanationService.explainFunction(function, lang);
         setExplanation(action, explained.codeHash(), explained.codeSegments(), explained.businessMeaning(), explained.sourceAnalysis());
       }
@@ -394,6 +394,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         }
       } else if (sameFiles && FunctionPackage.isExplanationReady(previous.getFunction())) {
         copyExplanation(action, previous);
+      } else if (explanationService != null) {
+        var reused = explanationService.findReusableExplanation(
+            owner.domainId(), Function.OPERATION_WRITE, function.getFiles(), null);
+        if (reused != null) {
+          applyVerifiedExplanation(action, null, reused.codeHash(), reused.codeSegments(),
+              reused.businessMeaning(), reused.sourceAnalysis());
+        }
       }
       action.setStatus(previous == null ? Action.STATUS_PENDING_REVIEW : previous.getStatus());
       return persistDraft(action, lang);
@@ -815,7 +822,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           skippedCount++;
           continue;
         }
-        var explained = explanationService.explainFunction(function, lang);
+        var reused = missingOnly && explanationService != null
+            ? explanationService.findReusableExplanation(
+                action.getDomainId(), Function.OPERATION_WRITE, function.getFiles(), null)
+            : null;
+        var explained = reused != null ? reused : explanationService.explainFunction(function, lang);
         var written = writeExplanation(id, action.getDomainId(), codeHash, explained.codeSegments(),
             explained.businessMeaning(), explained.sourceAnalysis());
         var warning = written.warning(id);
@@ -1166,6 +1177,17 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     String message = error.getMessage();
     if (message == null || message.isBlank()) return error.getClass().getName();
     return message;
+  }
+
+  /** Reuses a verified same-domain, same-codeHash explanation for a draft Action without calling the LLM. */
+  public boolean reuseExplanationForDraft(Action action) {
+    Function function = action == null ? null : action.getFunction();
+    if (function == null || explanationService == null) return false;
+    var reused = explanationService.findReusableExplanation(
+        action.getDomainId(), Function.OPERATION_WRITE, function.getFiles(), null);
+    if (reused == null) return false;
+    setExplanation(action, reused.codeHash(), reused.codeSegments(), reused.businessMeaning(), reused.sourceAnalysis());
+    return true;
   }
 
   /** Fills the explanation of an already assembled draft Action. */
