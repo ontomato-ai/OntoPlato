@@ -19,7 +19,6 @@ async function main() {
   const conn = await resolveConnection("ontology", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false,
   });
 

@@ -48,7 +48,6 @@ async function recallMetrics(question) {
   const conn = await resolveConnection("ontology", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false,
   });
   const signal = AbortSignal.timeout(3000);
@@ -64,7 +63,6 @@ async function runMetric(selector, question) {
   const conn = await resolveConnection("retrieval", {
     cwd: process.cwd(),
     skillDir,
-    defaultLanguage: "en",
     requireAuth: false,
   });
   const isCallback = conn.mode === "callback";
@@ -148,7 +146,6 @@ const run = unknown ? async () => { throw new Error(usage); } : command === "rec
     const conn = await resolveConnection("ontology", {
       cwd: process.cwd(),
       skillDir,
-      defaultLanguage: "en",
       requireAuth: false,
     });
     return ontologyQueryCommand(

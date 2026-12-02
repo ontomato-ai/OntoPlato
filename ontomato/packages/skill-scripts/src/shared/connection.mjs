@@ -33,6 +33,17 @@ function trimSlash(value) {
   return String(value ?? "").trim().replace(/\/+$/u, "");
 }
 
+export function inferDefaultLanguage({ skillDir } = {}) {
+  if (!skillDir) return "en";
+  const resolved = path.resolve(skillDir);
+  for (const segment of [path.basename(path.dirname(resolved)), path.basename(resolved)]) {
+    const normalized = segment.toLowerCase();
+    if (normalized === "zh" || normalized === "zh-cn") return "zh-CN";
+    if (normalized === "en" || normalized === "en-us") return "en";
+  }
+  return "en";
+}
+
 function isWorkbenchCallbackPath(rawUrl, runId) {
   if (!rawUrl) return false;
   try {
@@ -99,7 +110,7 @@ export function encryptRsaPkcs1(plain, publicKeyPem) {
 
 export async function fetchSsoPublicKey(
   authBaseUrl,
-  { language = "zh-CN", fetchImpl = fetch } = {},
+  { language = "en", fetchImpl = fetch } = {},
 ) {
   const base = trimSlash(authBaseUrl);
   if (!base) {
@@ -128,7 +139,7 @@ export async function fetchSsoPublicKey(
 
 export async function authenticateWithSso(
   cfg,
-  { language = "zh-CN", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {},
+  { language = "en", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {},
 ) {
   const ontologyBase = trimSlash(
     cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : ""),
@@ -234,11 +245,13 @@ export async function resolveConnection(channel, {
   env = process.env,
   cwd = process.cwd(),
   skillDir,
-  defaultLanguage = "zh-CN",
+  defaultLanguage,
   requireAuth = true,
   fetchImpl = fetch,
 } = {}) {
-  const language = env.ONTOMATO_LANGUAGE || defaultLanguage || "";
+  const fallbackLanguage =
+    defaultLanguage === undefined ? inferDefaultLanguage({ skillDir }) : defaultLanguage || "";
+  const language = env.ONTOMATO_LANGUAGE || fallbackLanguage;
 
   // 1. In-platform managed callback mode (never reads external tokens or application.yml).
   if (isPlatformCallbackMode(channel, env)) {
@@ -328,7 +341,7 @@ export async function resolveConnection(channel, {
   } else if (fileCfg.user) {
     const auth = await authenticateWithSso(
       { ...fileCfg, envUrl, ontologyUrl },
-      { language: language || "zh-CN", fetchImpl },
+      { language: language || inferDefaultLanguage({ skillDir }), fetchImpl },
     );
     headers.tk = auth.tk;
   } else if (requireAuth) {

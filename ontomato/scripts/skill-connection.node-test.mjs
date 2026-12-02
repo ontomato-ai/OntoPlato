@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import {
   authenticateWithSso,
   encryptRsaPkcs1,
+  inferDefaultLanguage,
   isPlatformCallbackMode,
   loadApplicationYml,
   parseApplicationYml,
@@ -752,5 +753,59 @@ test("workflow-admin and workflow-operator read @file.json payloads and normaliz
     );
     assert.match(opDry.stdout, /"dryRun":\s*true/);
     assert.match(opDry.stdout, /"steps":\s*\[\]/);
+  });
+});
+
+test("inferDefaultLanguage follows the skill language directory and falls back to en", async () => {
+  assert.equal(inferDefaultLanguage(), "en");
+  assert.equal(inferDefaultLanguage({ skillDir: "/app/skills/zh/ontoplato-query" }), "zh-CN");
+  assert.equal(inferDefaultLanguage({ skillDir: "/app/skills/en/ontoplato-query" }), "en");
+  assert.equal(inferDefaultLanguage({ skillDir: "/Users/alice/.claude/skills/ontoplato-query" }), "en");
+
+  const zhConn = await resolveConnection("ontology", {
+    env: { ONTOMATO_URL: "http://host.example.com", ONTOMATO_API_KEY: "k" },
+    cwd: "",
+    skillDir: "/app/skills/zh/ontoplato-query",
+  });
+  assert.equal(zhConn.headers["Accept-Language"], "zh-CN");
+
+  const enConn = await resolveConnection("ontology", {
+    env: { ONTOMATO_URL: "http://host.example.com", ONTOMATO_API_KEY: "k" },
+    cwd: "",
+    skillDir: "/app/skills/en/ontoplato-query",
+  });
+  assert.equal(enConn.headers["Accept-Language"], "en");
+
+  const unknownConn = await resolveConnection("ontology", {
+    env: { ONTOMATO_URL: "http://host.example.com", ONTOMATO_API_KEY: "k" },
+    cwd: "",
+    skillDir: "/tmp/custom-skills/ontoplato-query",
+  });
+  assert.equal(unknownConn.headers["Accept-Language"], "en");
+
+  const overrideConn = await resolveConnection("ontology", {
+    env: { ONTOMATO_URL: "http://host.example.com", ONTOMATO_API_KEY: "k", ONTOMATO_LANGUAGE: "ja" },
+    cwd: "",
+    skillDir: "/app/skills/zh/ontoplato-query",
+  });
+  assert.equal(overrideConn.headers["Accept-Language"], "ja");
+
+  await withServer((req, res) => {
+    jsonReply(res, 200, { success: true, data: { objectClasses: [] } });
+  }, async ({ base, requests }) => {
+    const repoRoot = path.resolve(ONTOMATO_ROOT, "..");
+    await exec(
+      process.execPath,
+      [path.join(repoRoot, "skills/zh/ontoplato-query/scripts/ontomato.mjs"), "classes"],
+      { env: { PATH: process.env.PATH, ONTOMATO_URL: base, ONTOMATO_API_KEY: "k" } },
+    );
+    assert.equal(requests.at(-1).headers["accept-language"], "zh-CN");
+
+    await exec(
+      process.execPath,
+      [path.join(repoRoot, "skills/en/ontoplato-query/scripts/ontomato.mjs"), "classes"],
+      { env: { PATH: process.env.PATH, ONTOMATO_URL: base, ONTOMATO_API_KEY: "k" } },
+    );
+    assert.equal(requests.at(-1).headers["accept-language"], "en");
   });
 });

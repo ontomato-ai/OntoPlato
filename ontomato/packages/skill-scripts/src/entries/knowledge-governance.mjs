@@ -31,7 +31,6 @@ const governanceConn = await resolveConnection("governance", {
   env: effectiveEnv,
   cwd: process.cwd(),
   skillDir,
-  defaultLanguage: "en",
   requireAuth: false,
 });
 const platform = governanceConn.mode === "callback";
@@ -40,7 +39,6 @@ const ontologyConn = platform
       env: effectiveEnv,
       cwd: process.cwd(),
       skillDir,
-      defaultLanguage: "en",
       requireAuth: false,
     })
   : null;

@@ -17,7 +17,7 @@ function encryptRsaPkcs1(plain, publicKeyPem) {
     Buffer.from(plain, "utf8")
   ).toString("base64");
 }
-async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = fetch } = {}) {
+async function fetchSsoPublicKey(authBaseUrl, { language = "en", fetchImpl = fetch } = {}) {
   const base = trimSlash(authBaseUrl);
   if (!base) {
     throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
@@ -42,7 +42,7 @@ async function fetchSsoPublicKey(authBaseUrl, { language = "zh-CN", fetchImpl = 
   }
   return toPublicKeyPem(rawKey);
 }
-async function authenticateWithSso(cfg, { language = "zh-CN", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
+async function authenticateWithSso(cfg, { language = "en", authUrl, allowDomainSelection = false, fetchImpl = fetch } = {}) {
   const ontologyBase = trimSlash(
     cfg.ontologyUrl || (cfg.envUrl ? `${trimSlash(cfg.envUrl)}/api/data-query` : "")
   );

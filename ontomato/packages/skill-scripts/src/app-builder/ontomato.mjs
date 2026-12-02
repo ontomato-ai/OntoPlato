@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import {
   agentChannelCommand,
+  inferDefaultLanguage,
   isPlatformCallbackMode,
   ontologyQueryCommand,
   resolveConnection,
@@ -574,7 +575,7 @@ async function resolveWorkspace(api, workspaceId) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  const lang = takeOption(argv, "--lang") ?? "en";
+  const lang = takeOption(argv, "--lang") ?? inferDefaultLanguage({ skillDir: SKILL_DIR });
   const explicitWorkspaceId = takeOption(argv, "--workspace");
   const cmd = argv[0];
   if (!cmd || cmd === "--help") return usage();

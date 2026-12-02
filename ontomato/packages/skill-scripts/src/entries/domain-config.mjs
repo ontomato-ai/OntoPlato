@@ -2,18 +2,19 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import path, { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { authenticateWithSso, resolveConnection } from '../shared/connection.mjs';
+import { authenticateWithSso, inferDefaultLanguage, resolveConnection } from '../shared/connection.mjs';
 
 const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const defaultLanguage = inferDefaultLanguage({ skillDir });
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
-const english = client => client.config.locale?.startsWith('en');
+const english = client => (client.config.locale ?? defaultLanguage).startsWith('en');
 
 export class Client {
   constructor(config = {}) {
     this.config = config;
     this.url = config.url ? new URL(config.url).href.replace(/\/$/, '') : '';
     this.ontologyUrl = this.url ? `${this.url}/api/data-query` : '';
-    this.headers = { 'Content-Type': 'application/json', 'Accept-Language': config.locale ?? 'zh-CN' };
+    this.headers = { 'Content-Type': 'application/json', 'Accept-Language': config.locale ?? defaultLanguage };
   }
   async call(endpoint, body) {
     if (!this.ontologyUrl) {
@@ -35,7 +36,7 @@ export class Client {
     const conn = await resolveConnection('ontology', {
       cwd: process.cwd(),
       skillDir,
-      defaultLanguage: this.config.locale ?? 'zh-CN',
+      defaultLanguage: this.config.locale ?? defaultLanguage,
     });
     this.ontologyUrl = conn.baseUrl;
     if (!this.url) {
@@ -59,7 +60,7 @@ export class Client {
         password,
         ...(domainId ? { domainId } : {}),
       },
-      { language: this.config.locale ?? 'zh-CN', allowDomainSelection: true },
+      { language: this.config.locale ?? defaultLanguage, allowDomainSelection: true },
     );
     if (auth.requiresDomainSelection) return auth.domains;
     this.headers.tk = auth.tk;
