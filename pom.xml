@@ -241,6 +241,7 @@
                                 <include>**/VectorResourcePostgresBoundaryTest.java</include>
                                 <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
                                 <include>**/MetricRecallPostgresBoundaryTest.java</include>
+                                <include>**/VectorRecallDomainIsolationPostgresTest.java</include>
                                 <include>**/RuntimeFunctionIntegrationTest.java</include>
                                 <include>**/ModelConfigurationMigrationTest.java</include>
                                 <include>**/GovernanceWindowTest.java</include>
