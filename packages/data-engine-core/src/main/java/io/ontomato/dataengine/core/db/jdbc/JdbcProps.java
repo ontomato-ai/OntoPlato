@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @ConfigurationProperties(prefix = "ontomato.data-engine.jdbc")
 public class JdbcProps {
 
-    /** PostgreSQL connection URL, e.g. jdbc:postgresql://127.0.0.1:5432/datarag */
+    /** PostgreSQL connection URL, e.g. jdbc:postgresql://127.0.0.1:5432/ontoplato_engine */
     String url;
 
     String username;

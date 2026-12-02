@@ -8,7 +8,7 @@ Confirm that the target server meets the following requirements:
 
 - **CPU architecture**: `amd64` (`x86_64`) or `arm64` (`aarch64`). Run `uname -m` to confirm.
 - **Runtime environment**: **Docker Engine 26+**, the **Docker Compose v2** plugin, **Python 3.8+**, and `openssl` are installed.
-- **Image source**: OntoPlato application images are pulled from GitHub Container Registry (`ghcr.io/ontomato-ai`) by default; PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images directly. The default full stack includes five services: `gateway`, `data-agent` (workbench application), `datarag` (ontology service / data engine), `agent-runtime` (agent runtime), and `postgres` (database).
+- **Image source**: OntoPlato application images are pulled from GitHub Container Registry (`ghcr.io/ontomato-ai`) by default; PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images directly. The default full stack includes five services: `gateway`, `workbench` (workbench application), `data-engine` (ontology service / data engine), `agent-runtime` (agent runtime), and `postgres` (database).
 - **Host sandbox policy privileges (as needed)**: if the host has AppArmor or SELinux enabled, `prepare-env.py --sandbox-preflight` needs the corresponding tool (`apparmor_parser` or `semodule`) and administrator privileges to load the `agent-runtime` host policy.
 
 <a name="deploy-with-docker-compose"></a>
@@ -69,7 +69,7 @@ To use the following extension capabilities, turn on the corresponding setting i
 - **Workflow execution plane (`praxis`)**: set `COMPOSE_PROFILES=praxis` in `.env`, and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example).
 - **External unified authentication and directory sync plugins**: OntoPlato supports integrating external identity plugins over its HTTP contract; official identity plugins are not bundled with the open-source distribution at this time. See the [plugin orchestration example](../../../deploy/docker-compose.plugins.example.yml), the [plugin registry manifest example](../../../deploy/identity-plugins.example.yaml), and the [identity plugin HTTP contract](../identity-plugins/contract-v1.md).
 - **Optional automatic updates (recommended for development and test environments only)**: see the [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml) and [Update deployment](operations.md#update-deployment).
-- **External data adapter plugins**: to connect to a data source not built in, place each plugin subdirectory (containing the plugin JAR and any required vendor JDBC driver JAR) in `deploy/backend_data/adapters/` (inside the container, `/deploy/adapters/`) and run `docker compose restart datarag`. For details, see [Data adapter plugins](../capabilities/data-adapter-plugins.md).
+- **External data adapter plugins**: to connect to a data source not built in, place each plugin subdirectory (containing the plugin JAR and any required vendor JDBC driver JAR) in `deploy/backend_data/adapters/` (inside the container, `/deploy/adapters/`) and run `docker compose restart data-engine`. For details, see [Data adapter plugins](../capabilities/data-adapter-plugins.md).
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 

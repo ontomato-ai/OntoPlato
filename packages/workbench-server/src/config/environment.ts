@@ -18,6 +18,8 @@ export const environment = {
       url.username = encodeURIComponent(read("POSTGRES_USER")!);
     if (read("POSTGRES_PASSWORD") !== undefined)
       url.password = encodeURIComponent(read("POSTGRES_PASSWORD")!);
+    const database = read("POSTGRES_DB")?.trim();
+    if (database) url.pathname = "/" + encodeURIComponent(database);
     return url.toString();
   },
   pgSchema: () => read("PG_SCHEMA") || "public",

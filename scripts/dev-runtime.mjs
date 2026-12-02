@@ -40,7 +40,7 @@ export function runtimeEnvironment(
       channelGateway: true,
     },
   ]);
-  env.AGENT_RUNTIME_DATABASE ||= runtimeDatabase;
+  env.AGENT_RUNTIME_DATABASE ||= env.POSTGRES_DB || runtimeDatabase;
   env.POSTGRES_HOST ||= "127.0.0.1";
   env.POSTGRES_PORT ||= "5432";
   env.AGENT_RUNTIME_ROOT ||= join(root, "data/agent-runtime");

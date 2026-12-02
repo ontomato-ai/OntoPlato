@@ -1,22 +1,24 @@
-# OntoPlato Docker Compose 部署参考
+# OntoPlato Docker Compose Deployment Reference
 
-本目录提供 OntoPlato 的 Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及可选扩展配置。应用镜像默认来自 `ghcr.io/ontomato-ai`（可通过 `.env` 中的 `IMAGE_REGISTRY` 覆盖）；PostgreSQL 与可选 Watchtower 默认使用 Docker Hub 上游官方镜像。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-## 文件说明
+This directory contains the Docker Compose definitions, environment template, PostgreSQL initialization script, secret-generation and sandbox-preflight scripts, and optional extensions for deploying OntoPlato. Application images default to `ghcr.io/ontomato-ai` (overridable via `IMAGE_REGISTRY` in `.env`); PostgreSQL and optional Watchtower default to official upstream Docker Hub images.
 
-- `docker-compose.yml`：主编排文件（PostgreSQL、Data Engine、Agent Runtime、Workbench、Gateway，及可选的 `praxis` profile）
-- `docker-compose.registry.yml`：镜像仓库覆写编排文件（用于显式指定从镜像仓库拉取各应用镜像）
-- `docker-compose.autoupdate.yml`：可选自动更新编排（Watchtower）
-- `docker-compose.plugins.example.yml` 与 `identity-plugins.example.yaml`：统一认证插件挂载示例
-- `.env.example`：环境变量配置模板
-- `initdb.sql`：PostgreSQL 首次初始化脚本
-- `prepare-env.py` 与 `runtime_policy.py`：生成 `.env` 运行时密钥（含 DataRAG 与 Praxis 共用的 `ONTOMATO_CASE_SIGNING_KEY`）与执行 `agent-runtime` 沙箱预检的脚本
+## Files
 
-## 快速开始
+- `docker-compose.yml`: main Compose stack (`postgres`, `data-engine`, `agent-runtime`, `workbench`, `gateway`, and optional `praxis` profile)
+- `docker-compose.registry.yml`: registry overlay for pulling application images explicitly from a container registry
+- `docker-compose.autoupdate.yml`: optional automatic-update overlay (Watchtower)
+- `docker-compose.plugins.example.yml` and `identity-plugins.example.yaml`: external identity plugin examples
+- `.env.example`: environment variable reference template (also the single place to configure deployment project and database names)
+- `initdb.sh`: first-run PostgreSQL initialization script that creates `DATA_ENGINE_DB` (default `ontoplato_engine`)
+- `prepare-env.py` and `runtime_policy.py`: scripts that generate internal runtime secrets in `.env` (including `ONTOMATO_CASE_SIGNING_KEY` shared by `data-engine` and `praxis`) and run the `agent-runtime` sandbox preflight
 
-宿主机需提前安装 **Docker 26+**（含 Docker Compose v2 插件）、**Python 3.8+** 和 `openssl`。
+## Quick Start
 
-**1. 克隆仓库并初始化 `.env`**（自动识别本机架构并生成随机密码/令牌）：
+The host requires **Docker 26+** (with Docker Compose v2), **Python 3.8+**, and `openssl`.
+
+**1. Clone the repository and initialize `.env`** (auto-detects `ARCH` as `amd64` or `arm64`, and generates random database and runtime tokens):
 
 ```bash
 git clone https://github.com/ontomato-ai/OntoPlato.git
@@ -30,14 +32,14 @@ ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
 ```
 
-**2. 编辑 `.env`，在末尾补充访问地址与初始超管密码：**
+**2. Add your access host and initial `superAdmin` password** to `.env`:
 
 ```dotenv
-PUBLIC_HOST=你的服务器IP或域名
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=你设置的初始超管密码
+PUBLIC_HOST=your-server-ip-or-domain
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-strong-password
 ```
 
-**3. 生成服务内部密钥、拉取镜像、执行沙箱预检并启动：**
+**3. Generate internal secrets, pull images, run sandbox preflight, and start:**
 
 ```bash
 python3 prepare-env.py .env
@@ -46,25 +48,25 @@ python3 prepare-env.py .env --sandbox-preflight
 docker compose up -d --wait
 ```
 
-- `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步已自动识别）。
-- PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用上游官方镜像；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
-- `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开页面（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
-- 浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与第 2 步设置的初始超管密码登录。
-- 新装的系统是空的：超管登录后先**新建域**并创建域管理员；域管理员登录后在 **系统设置 → 模型 → 服务商和模型** 添加服务商与模型，再到 **模型用途** 同时选定域默认对话模型与向量模型（两项都选才能保存；如对话服务商不提供向量模型，需另配一个提供向量模型的服务商）；问数前还需连接数据源并建本体。
+- `ARCH` must match your host architecture (`amd64` or `arm64`, detected automatically in Step 1).
+- PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) default to official upstream Docker Hub images. If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
+- Wait about **30 seconds** after `docker compose up -d --wait` returns before opening the browser (the gateway may briefly return `502` for ~10 seconds while `workbench` finishes starting).
+- Open `http://<PUBLIC_HOST>:3000` and sign in as `superAdmin` with the password configured in Step 2.
+- A fresh installation starts empty: sign in as `superAdmin` to create your first domain and domain administrator, then sign in as the domain administrator to add model providers and models under **System Settings -> Models -> Providers and Models** and select **both** the domain default chat model and embedding model under **Model Usage** before connecting data sources and building an ontology.
 
-## 可选外部数据适配器插件
+## Optional External Data Adapter Plugins
 
-如需接入平台未内置的数据源，可将独立的数据适配器插件子目录（含插件 JAR 及对应厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内 `/deploy/adapters/`），随后重启数据引擎：
+To connect a data source that is not built in, place each adapter plugin subdirectory (containing the plugin JAR and its vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (mounted at `/deploy/adapters/` inside `data-engine`), then restart the data engine:
 
 ```bash
-docker compose restart datarag
+docker compose restart data-engine
 ```
 
-目录结构、SPI 发现与接口版本约定见[`docs/zh/capabilities/data-adapter-plugins.md`](../docs/zh/capabilities/data-adapter-plugins.md) / [`docs/en/capabilities/data-adapter-plugins.md`](../docs/en/capabilities/data-adapter-plugins.md)。
+See [Data adapter plugins](../docs/en/capabilities/data-adapter-plugins.md) for directory layout, classloader isolation, and API version rules.
 
-## 同发布线更新
+## Updating Within the Same Release Line
 
-更新前先备份数据库与包含原盐的 `.env`，在 `.env` 中更新 `ONTOMATO_VERSION`，然后执行：
+Back up PostgreSQL and your `.env` (which contains the authentication salt) first, update the Compose files and `initdb.sh` together with `ONTOMATO_VERSION` in `.env`, then run:
 
 ```bash
 docker compose pull
@@ -72,9 +74,11 @@ python3 prepare-env.py .env --sandbox-preflight
 docker compose up -d --wait
 ```
 
-## 完整文档
+If you are updating an existing deployment whose PostgreSQL volume was initialized with older default names (for example `COMPOSE_PROJECT_NAME=data-agent-v4`, `POSTGRES_USER=data_agent`, `POSTGRES_DB=data_agent`, `DATA_ENGINE_DB=datarag`), pin those values explicitly in `.env` before running `docker compose up -d --wait` so the updated stack continues using the existing volume and databases.
 
-- 安装与首次初始化：[`docs/zh/deployment/install.md`](../docs/zh/deployment/install.md) / [`docs/en/deployment/install.md`](../docs/en/deployment/install.md)
-- 环境变量与密钥保管：[`docs/zh/deployment/configuration.md`](../docs/zh/deployment/configuration.md) / [`docs/en/deployment/configuration.md`](../docs/en/deployment/configuration.md)
-- 日常运维与更新：[`docs/zh/deployment/operations.md`](../docs/zh/deployment/operations.md) / [`docs/en/deployment/operations.md`](../docs/en/deployment/operations.md)
-- 统一认证插件契约：[`docs/zh/identity-plugins/contract-v1.md`](../docs/zh/identity-plugins/contract-v1.md) / [`docs/en/identity-plugins/contract-v1.md`](../docs/en/identity-plugins/contract-v1.md)（平台支持通过 HTTP 契约接入外部身份插件；官方身份插件目前不随开源版提供）
+## Full Documentation
+
+- Installation and first-time setup: [Install](../docs/en/deployment/install.md)
+- Environment variables and secret custody: [Configuration](../docs/en/deployment/configuration.md)
+- Operations, backups, and upgrades: [Operations](../docs/en/deployment/operations.md)
+- External identity plugin contract: [Identity plugin contract v1](../docs/en/identity-plugins/contract-v1.md) (official identity plugins are not bundled with the open-source distribution at this time)

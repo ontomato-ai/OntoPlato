@@ -47,19 +47,19 @@ Ontomato（语义/业务平台）                 Praxis（执行面）
   ▼
 gateway（容器）
   ├── /            → workbench :3000（Node）
-  └── /api/*       → datarag :18087（Java，数据引擎）
+  └── /api/*       → data-engine :18087（Java，数据引擎）
                          │
-                         ├── PostgreSQL :5432 / data_agent   （平台表 + agent_runtime）
-                         ├── PostgreSQL :5432 / datarag      （本体、业务配置等）
-                         ├── PostgreSQL :5432 / business     （业务对象）
+                         ├── PostgreSQL :5432 / ontoplato        （平台表 + agent_runtime，可由 POSTGRES_DB 配置）
+                         ├── PostgreSQL :5432 / ontoplato_engine （本体、业务配置等，可由 DATA_ENGINE_DB 配置）
+                         ├── PostgreSQL :5432 / business         （业务对象）
                          └── HTTP → praxis :18600
 
 praxis :18600（Node/tsx，仅监听 127.0.0.1）
-  ├── HTTP → datarag :18087 /api/data-query/*   （读定义、执行 Action）
-  ├── HTTP → datarag :18087 /api/auth/*         （登录、校验 token）
-  └── PostgreSQL :5432 / data_agent             （control + ledger_<domainId>）
+  ├── HTTP → data-engine :18087 /api/data-query/* （读定义、执行 Action）
+  ├── HTTP → data-engine :18087 /api/auth/*       （登录、校验 token）
+  └── PostgreSQL :5432 / ontoplato                （control + ledger_<domainId>）
 
-datarag 内的 PlatformScheduler（Java，每秒）
+data-engine 内的 PlatformScheduler（Java，每秒）
   └── HTTP → praxis :18600 /runs               （带内部 API Key）
 ```
 
@@ -80,7 +80,7 @@ Praxis 的环境变量见 `packages/praxis/.env.example`。关键项：
 | 变量 | 作用 | 当前默认 |
 |---|---|---|
 | `PORT` | 监听端口 | `18600` |
-| `DATABASE_URL` | 账本库；企业版与平台共用 `data_agent` | 必填 |
+| `DATABASE_URL` | 账本库；与平台共用 `POSTGRES_DB`（默认 `ontoplato`） | 必填 |
 | `ONTOMATO_BASE_URL` | 平台入口，通常走 gateway | `http://127.0.0.1:8080` |
 | `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 调用域开通接口的内部凭据 | 开启自动开通时必填 |
 | `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 凭据加密主密钥 | 表驱动模式必填 |
@@ -877,10 +877,10 @@ assigned_to_self
 
 ### 12.1 结构
 
-Praxis 使用 `data_agent`（与企业平台同一个库），靠 schema 隔离：
+Praxis 使用平台主库 `POSTGRES_DB`（默认 `ontoplato`），靠 schema 隔离：
 
 ```
-data_agent
+ontoplato
 ├── public / agent_runtime / ...        # 平台自己的
 ├── control                             # praxis 控制面
 │   ├── ledger_domain(domain_id, schema_name)
@@ -939,7 +939,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
         "readOnly": false,
         "connection": {
           "url": "jdbc:postgresql://127.0.0.1:5432/business?currentSchema=public",
-          "user": "data_agent",
+          "user": "ontoplato",
           "password": "..."
         }
       },
@@ -949,7 +949,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
         "adapterType": "postgresql",
         "readOnly": true,
         "connection": {
-          "url": "jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_429578005950000",
+          "url": "jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_429578005950000",
           "user": "ontopraxis_reader",
           "password": "<ONTOPRAXIS_READER_PASSWORD>"
         }
@@ -1018,7 +1018,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
 4. **发布**：`/workflow/activate`，这一步才写授权；DRAFT 不产生 grant。
 5. **配角色/成员**（企业版）：给 EMPLOYEE / DEPT_LEADER 配人和组织范围。
 6. **开账本**：`pnpm --filter @ontomato/praxis migrate --domain <domainId>`。
-7. **配 multiDataSource**：见 §12.3，ledger 源指向 `data_agent`；保存后重启数据引擎。
+7. **配 multiDataSource**：见 §12.3，ledger 源指向平台主库（默认 `ontoplato`）；保存后重启数据引擎。
 8. **配 Praxis 环境**：`ONTOPRAXIS_ADMIN_TOKEN`、`ONTOPRAXIS_SECRET_KEY`、
    `ONTOMATO_BASE_URL`。域配置由 Ontomato 建域后写入 `control.praxis_domain`；
    5.0 环境继续用 legacy `ONTOMATO_DOMAIN_ID`。
@@ -1059,7 +1059,7 @@ curl -s -X POST 127.0.0.1:18600/steps/<stepId>/decide \
 12. **验收**：
     - `GET /runs/<runId>` → `status=completed`；
     - 业务库 `foo_request` → 状态/节点已变；
-    - `data_agent` 的 `ledger_<domainId>` → run/step/decision 行存在；
+    - 平台主库（默认 `ontoplato`）的 `ledger_<domainId>` → run/step/decision 行存在；
     - `step.approved` / `step.done` / `run.status` 事件齐全。
 
 要从任务触发自动启动流程，选择 `targetKind=workflow` 和 `targetId=wf-foo`，在 `content` 中填写申请人和流程输入。发布并启用后，调度器到点向 Praxis 提交启动请求。
@@ -1263,7 +1263,7 @@ console.log(r.status, await r.text());
 ### 16.4 看账本
 
 ```bash
-docker exec <pg容器> psql -U data_agent -d data_agent \
+docker exec <pg容器> psql -U ontoplato -d ontoplato \
   -c "select domain_id, schema_name from control.ledger_domain;" \
   -c "select id,status,requester,acts_on_class,acts_on_id from ledger_429578005950000._workflow_run order by created_at desc limit 5;" \
   -c "select step_ref,status,decider,assigned_to,error from ledger_429578005950000._step_run order by ordinal;" \
@@ -1273,7 +1273,7 @@ docker exec <pg容器> psql -U data_agent -d data_agent \
 ### 16.5 验证只读角色
 
 ```bash
-docker exec <pg容器> psql -U ontopraxis_reader -d data_agent \
+docker exec <pg容器> psql -U ontopraxis_reader -d ontoplato \
   -c "select count(*) from ledger_429578005950000.workflow_run;" \
   -c "select count(*) from ledger_429578005950000._workflow_run;"   # 应该被拒绝
 ```
@@ -1281,8 +1281,8 @@ docker exec <pg容器> psql -U ontopraxis_reader -d data_agent \
 ### 16.6 验收“共用数据库”
 
 ```bash
-# 账本行在 data_agent，而不是 ontopraxis
-docker exec <pg容器> psql -U data_agent -d data_agent -tAc \
+# 账本行在平台主库（默认 ontoplato），而不是单独的 ontopraxis 库
+docker exec <pg容器> psql -U ontoplato -d ontoplato -tAc \
   "select count(*) from ledger_429578005950000._workflow_run;"
 ```
 

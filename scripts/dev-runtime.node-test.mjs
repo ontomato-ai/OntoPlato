@@ -33,6 +33,11 @@ test("dev shares a persistent credential and keeps data in the calling checkout"
     { id: "ontology", providers: ["platform"], publishProviders: ["platform"] },
   ]);
   assert.equal(first.AGENT_RUNTIME_DATABASE, "fixture_database");
+  assert.equal(runtimeEnvironment(product, { POSTGRES_DB: "custom_platform" }).AGENT_RUNTIME_DATABASE, "custom_platform");
+  assert.equal(
+    runtimeEnvironment(product, { POSTGRES_DB: "custom_platform", AGENT_RUNTIME_DATABASE: "explicit_runtime" }).AGENT_RUNTIME_DATABASE,
+    "explicit_runtime",
+  );
   assert.equal(first.AGENT_RUNTIME_URL, "http://127.0.0.1:3131");
   assert.equal(new URL(first.AGENT_RUNTIME_CALLBACK_URL).origin, "http://host.docker.internal:3000");
   assert.equal(new URL(JSON.parse(first.AGENT_CHANNEL_PROVIDERS).find(provider => provider.id === "ontology").url).origin,

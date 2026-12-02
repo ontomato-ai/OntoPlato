@@ -19,8 +19,8 @@ LICENSE_ID=LicenseRef-OntoPlato
 ARCHES=(amd64 arm64)
 # make target -> local build name -> published image name
 IMAGES=(
-  "workbench data-agent ontoplato-workbench"
-  "data-engine datarag ontoplato-data-engine"
+  "workbench workbench ontoplato-workbench"
+  "data-engine data-engine ontoplato-data-engine"
   "agent-runtime ontomato-agent-runtime ontoplato-agent-runtime"
   "gateway ontomato-gateway ontoplato-gateway"
   "praxis ontomato-praxis ontoplato-praxis"
@@ -78,7 +78,7 @@ smoke_cleanup() {
   [ -d "$SMOKE_DIR" ] || return 0
   (cd "$SMOKE_DIR" && docker compose down -v --remove-orphans) || true
   # Containers write the mounted data directories as root.
-  docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "data-agent:deploy-$1" \
+  docker run --rm --entrypoint sh -v "$PWD/$SMOKE_DIR:/w" "workbench:deploy-$1" \
     -c 'rm -rf /w/backend_data /w/frontend_data /w/agent_runtime_data' || true
   rm -rf "$SMOKE_DIR"
 }
@@ -89,7 +89,7 @@ smoke() {
   mkdir -p "$SMOKE_DIR"
   # Expand the architecture now: the EXIT trap runs after this function's locals are gone.
   trap "smoke_cleanup $arch" EXIT
-  cp -RL deploy/docker-compose.yml deploy/initdb.sql deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
+  cp -RL deploy/docker-compose.yml deploy/initdb.sh deploy/prepare-env.py deploy/runtime_policy.py "$SMOKE_DIR"/
   cp deploy/.env.example "$SMOKE_DIR/.env"
   cat >> "$SMOKE_DIR/.env" << EOF
 ARCH=$arch
@@ -98,8 +98,8 @@ POSTGRES_PASSWORD=registry-smoke-password
 ONTOMATO_MODEL_RUNTIME_TOKEN=registry-smoke-runtime-token
 ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=registry-smoke-superadmin-password
 PUBLIC_HOST=127.0.0.1
-WORKBENCH_IMAGE=data-agent:deploy-$arch
-DATA_ENGINE_IMAGE=datarag:deploy-$arch
+WORKBENCH_IMAGE=workbench:deploy-$arch
+DATA_ENGINE_IMAGE=data-engine:deploy-$arch
 AGENT_RUNTIME_IMAGE=ontomato-agent-runtime:deploy-$arch
 GATEWAY_IMAGE=ontomato-gateway:deploy-$arch
 PRAXIS_IMAGE=ontomato-praxis:deploy-$arch
@@ -109,9 +109,6 @@ COMPOSE_PROJECT_NAME=ontoplato-registry-smoke
 PORT=$SMOKE_PORT
 POSTGRES_PORT=5990
 PRAXIS_PORT=18690
-APP_CONTAINER_NAME=ontoplato-registry-smoke-app
-POSTGRES_CONTAINER_NAME=ontoplato-registry-smoke-postgres
-DATARAG_CONTAINER_NAME=ontoplato-registry-smoke-datarag
 EOF
   (cd "$SMOKE_DIR" && python3 prepare-env.py .env)
   (cd "$SMOKE_DIR" && docker compose pull postgres)

@@ -205,5 +205,5 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  void runCli({ root: ROOT, runtimeDatabase: "data_agent" });
+  void runCli({ root: ROOT, runtimeDatabase: "ontoplato" });
 }

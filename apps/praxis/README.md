@@ -31,11 +31,11 @@
 
 Ledger 不进业务库，也不走 Ontomato 的 `createClass`。Praxis 自己拥有存储与迁移。
 
-OntoPlato 把 Praxis 作为 `apps/praxis` 应用交付，数据库与平台共用（`data_agent`），
+OntoPlato 把 Praxis 作为 `apps/praxis` 应用交付，数据库与平台共用（`POSTGRES_DB`，默认 `ontoplato`），
 隔离靠 schema 而不是靠独立数据库：
 
 ```
-data_agent (database, shared with the enterprise platform)
+ontoplato (database, shared with the platform; configurable via POSTGRES_DB)
 ├── control                     # 域注册表、域→schema 映射、run/step 索引、迁移记录
 ├── ledger_<domainId>/
 │   ├── _workflow_run           # 基表，写入目标
@@ -94,7 +94,7 @@ pnpm migrate --domain <ontomatoDomainId>
 把 5 个 Ledger 类路由到 `ledger`，连接串写（库名与平台相同，只换 `currentSchema`）：
 
 ```
-jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_<domainId>
+jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>
 ```
 
 ## 指派：谁是这一环的人

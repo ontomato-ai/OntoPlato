@@ -6,14 +6,14 @@
 
 ## 一、运行形态与接口可达范围
 
-插件是部署编排里多出来的一个普通容器，与 Ontomato 产品服务（`datarag`、`gateway` 等）同处 `data-agent-network` 内部网络，对外**不新开宿主端口**。部署者在 `./backend_data/identity-plugins.yaml`（容器内路径 `/deploy/identity-plugins.yaml`）中登记插件 ID、内网地址、每插件独立密钥与授权策略。
+插件是部署编排里多出来的一个普通容器，与 OntoPlato 产品服务（`data-engine`、`gateway` 等）同处 `ontoplato-network` 内部网络，对外**不新开宿主端口**。部署者在 `./backend_data/identity-plugins.yaml`（容器内路径 `/deploy/identity-plugins.yaml`）中登记插件 ID、内网地址、每插件独立密钥与授权策略。
 
 | 接口 | 调用方向 | 可达范围 | 认证与防护机制 |
 | --- | --- | --- | --- |
-| `GET /v1/manifest` | 平台 Java → 插件 | 仅 `data-agent-network` 内网 | 平台 HMAC-SHA256 签名；插件验签 + 300s 时间窗 + Nonce 防重放 |
-| `POST /v1/auth/password` | 平台 Java → 插件 | 仅 `data-agent-network` 内网 | 平台 HMAC-SHA256 签名；密码仅在本地口令失败且账号非内置管理员时透传，双方禁写日志 |
-| `POST /v1/directory/snapshot` | 平台 Java → 插件 | 仅 `data-agent-network` 内网 | 平台 HMAC-SHA256 签名；**必须始终只读**，绝不接收 `mode` 参数 |
-| `POST /internal/identity-plugins/{pluginId}/assertions` | 插件 → 平台 Java | 仅 `data-agent-network` 内网（网关对 `/internal/*` 外网返回 `404`） | 每插件独立密钥 HMAC-SHA256 签名 + 300s 时间窗 + 按插件分桶 Nonce 防重放；硬禁内置账号；校验 `redirect` 仅限站内相对路径 |
+| `GET /v1/manifest` | 平台 Java → 插件 | 仅 `ontoplato-network` 内网 | 平台 HMAC-SHA256 签名；插件验签 + 300s 时间窗 + Nonce 防重放 |
+| `POST /v1/auth/password` | 平台 Java → 插件 | 仅 `ontoplato-network` 内网 | 平台 HMAC-SHA256 签名；密码仅在本地口令失败且账号非内置管理员时透传，双方禁写日志 |
+| `POST /v1/directory/snapshot` | 平台 Java → 插件 | 仅 `ontoplato-network` 内网 | 平台 HMAC-SHA256 签名；**必须始终只读**，绝不接收 `mode` 参数 |
+| `POST /internal/identity-plugins/{pluginId}/assertions` | 插件 → 平台 Java | 仅 `ontoplato-network` 内网（网关对 `/internal/*` 外网返回 `404`） | 每插件独立密钥 HMAC-SHA256 签名 + 300s 时间窗 + 按插件分桶 Nonce 防重放；硬禁内置账号；校验 `redirect` 仅限站内相对路径 |
 | `GET/POST ${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/*` | 浏览器 → 网关 Nginx → 插件 `/v1/redirect/*` | 经产品既有对外入口公网可达，不多开端口 | 网关 `auth_request` 调 Java `/internal/identity-plugins/route` 仲裁（只返 `204`/`403`）；路径强锁定在 `/v1/redirect/*`；剥离 `X-Ontomato-*` / `tk` / `x-api-key`；`proxy_cookie_path` 将插件 Cookie 限在 `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/` |
 | `GET /sso/providers` | 浏览器 → 平台 Java | 公开（无认证，`Cache-Control: no-store`） | 只返回 `hasPasswordPlugin` 与已就绪跳转插件的展示元数据，绝不含密钥或内网地址 |
 | `GET/POST /platform/identity-plugins/**` | 超管控制台 → 平台 Java | 管理口可达 | 仅限无域 `superAdmin`，零密钥回显，目录同步进程内按插件互斥防重入 |
@@ -138,7 +138,7 @@ Platform → Plugin 与 Plugin → Platform 均采用完全一致的请求头与
 
 1. 浏览器访问 `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}{entryPath}`（可选带 `?redirect=/#/workspace`），网关转发至插件 `/v1/redirect{entryPath}`，并透传 `X-Forwarded-Proto`、`X-Forwarded-Host`、`X-Forwarded-Prefix`。
 2. 插件将浏览器 302 重定向到外部 IdP（CAS / OIDC / OAuth2 / SAML / 企业微信等），IdP 验证完毕回调至 `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/callback`。
-3. 插件服务端向外部 IdP 验票得到可靠身份后，调用平台内网接口 `POST http://datarag:18087/internal/identity-plugins/{pluginId}/assertions`（携带双向 HMAC 签名）：
+3. 插件服务端向外部 IdP 验票得到可靠身份后，调用平台内网接口 `POST http://data-engine:18087/internal/identity-plugins/{pluginId}/assertions`（携带双向 HMAC 签名）：
    ```json
    {
      "contractVersion": "v1",
@@ -222,7 +222,7 @@ Platform → Plugin 与 Plugin → Platform 均采用完全一致的请求头与
 - **最坏能做到**：若某个具备 `redirect`/`password` 能力的插件被攻破或密钥泄露，攻击者可在内网以该插件身份伪造认证，换取该插件 `allowedDomains` 范围内**已在用普通账号**的一次性登录票据（若同时攻破跳转响应，可在 `/identity-plugins/{id}/*` 向访问者下发恶意页面）。
 - **绝对做不到**：
   1. 绝无法接管 `superAdmin` 或任何域的内置管理员（`is_admin = 1`）：平台硬性只认本地密码且绝不向插件发送其口令；
-  2. 绝无法从公网直接访问 `/internal/identity-plugins/*/assertions`（网关外网返 `404`、`datarag` 无宿主端口）；
+  2. 绝无法从公网直接访问 `/internal/identity-plugins/*/assertions`（网关外网返 `404`、`data-engine` 无宿主端口）；
   3. 绝无法越权跨能力或冒充其他插件（每插件独立密钥；纯账密/纯目录插件调断言返 `403`）；
   4. 绝无法越出 `allowedDomains`、`targetDomainIds` 边界，绝无法复活停用/删除账号、覆写已有账号密码与资料、或直接授予/窃取角色；
   5. 绝无法借目录同步破坏人工锁定关系，或借外部数据源故障清空本地授权（上游失败/校验失败即中止且零改动；全局删号与缺席撤域默认关闭）；

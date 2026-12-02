@@ -7,7 +7,7 @@ const repoRoot = resolve(appRoot, "../..");
 
 export const app = {
   repoRoot,
-  component: "data-agent",
+  component: "workbench",
   appImporter: "apps/workbench",
 };
 

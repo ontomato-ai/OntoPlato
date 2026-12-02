@@ -1,11 +1,23 @@
 import { spawnSync } from "node:child_process";
 
-const { POSTGRES_USER, POSTGRES_PASSWORD, ONTOMATO_DOMAIN_ID } = process.env;
+const {
+  POSTGRES_HOST,
+  POSTGRES_PORT,
+  POSTGRES_USER,
+  POSTGRES_PASSWORD,
+  POSTGRES_DB,
+  ONTOMATO_DOMAIN_ID,
+} = process.env;
 
-const url = new URL("postgresql://postgres:5432/data_agent");
-url.username = POSTGRES_USER;
-url.password = POSTGRES_PASSWORD;
-process.env.DATABASE_URL ??= url.href;
+if (!process.env.DATABASE_URL) {
+  const url = new URL("postgresql://postgres:5432/ontoplato");
+  if (POSTGRES_HOST) url.hostname = POSTGRES_HOST;
+  if (POSTGRES_PORT) url.port = POSTGRES_PORT;
+  url.username = encodeURIComponent(POSTGRES_USER || "ontoplato");
+  if (POSTGRES_PASSWORD !== undefined) url.password = encodeURIComponent(POSTGRES_PASSWORD);
+  url.pathname = "/" + encodeURIComponent(POSTGRES_DB || "ontoplato");
+  process.env.DATABASE_URL = url.href;
+}
 
 // Apply the shared control migration and any ledger migrations already registered. New domains
 // are provisioned by the running internal API instead of requiring a process restart.

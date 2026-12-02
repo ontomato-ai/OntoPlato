@@ -1,11 +1,12 @@
-# Ontomato 5.0 身份认证与花名册同步插件登记清单样例
-# 部署时复制到 ./backend_data/identity-plugins.yaml（datarag 容器内路径 /deploy/identity-plugins.yaml）。
-# 支持使用 ${ENV_VAR} 引用 .env 中的环境变量，避免在 YAML 明文保存密钥。
+# Example identity authentication and directory sync plugin registry manifest for OntoPlato.
+# Copy to ./backend_data/identity-plugins.yaml (mounted at /deploy/identity-plugins.yaml inside data-engine).
+# Use ${ENV_VAR} placeholders to reference secrets from .env instead of storing plaintext credentials here.
 
 contractVersion: v1
 
 plugins:
-  # 示例 1：外部账密校验插件（v1 最多启用 1 个 password 插件，通过 docker-compose.plugins.yml 挂入 data-agent-network）
+  # Example 1: External password authentication plugin (at most one active password plugin in contract v1;
+  # attach the container to ontoplato-network via docker-compose.plugins.yml).
   - id: custom-password
     enabled: false
     baseUrl: http://my-password-plugin:8090
@@ -23,7 +24,8 @@ plugins:
       provisionRoleNames: []
       allowedDomains: []
 
-  # 示例 2：FDE 自建的外部 SSO / 花名册同步插件容器（通过 docker-compose.plugins.yml 挂入 data-agent-network）
+  # Example 2: External SSO redirect and directory sync plugin container
+  # (attach to ontoplato-network via docker-compose.plugins.yml).
   - id: campus-cas
     enabled: false
     baseUrl: http://identity-plugin-cas:8091

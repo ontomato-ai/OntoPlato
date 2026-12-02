@@ -6,14 +6,14 @@ This document defines the single stable contract (`contractVersion: "v1"`) betwe
 
 ## 1. Runtime model and interface reachability
 
-A plugin is just another ordinary container in the deployment orchestration. It sits on the internal `data-agent-network` alongside Ontomato product services (`datarag`, `gateway`, and so on) and **opens no new host port** to the outside. In `./backend_data/identity-plugins.yaml` (container path `/deploy/identity-plugins.yaml`), the deployer registers each plugin's ID, internal address, per-plugin secret and authorization policy.
+A plugin is just another ordinary container in the deployment orchestration. It sits on the internal `ontoplato-network` alongside OntoPlato product services (`data-engine`, `gateway`, and so on) and **opens no new host port** to the outside. In `./backend_data/identity-plugins.yaml` (container path `/deploy/identity-plugins.yaml`), the deployer registers each plugin's ID, internal address, per-plugin secret and authorization policy.
 
 | Interface | Call direction | Reachability | Authentication and protection |
 | --- | --- | --- | --- |
-| `GET /v1/manifest` | Platform Java → plugin | Internal `data-agent-network` only | Platform HMAC-SHA256 signature; the plugin verifies the signature, plus a 300s time window and nonce replay protection |
-| `POST /v1/auth/password` | Platform Java → plugin | Internal `data-agent-network` only | Platform HMAC-SHA256 signature; the password is forwarded only when the local credential check fails and the account is not a built-in administrator, and neither side may log it |
-| `POST /v1/directory/snapshot` | Platform Java → plugin | Internal `data-agent-network` only | Platform HMAC-SHA256 signature; **must always be read-only** and never receives a `mode` parameter |
-| `POST /internal/identity-plugins/{pluginId}/assertions` | Plugin → platform Java | Internal `data-agent-network` only (the gateway returns `404` for `/internal/*` from the public network) | Per-plugin secret HMAC-SHA256 signature + 300s time window + per-plugin bucketed nonce replay protection; built-in accounts hard-blocked; validates that `redirect` is an in-site relative path only |
+| `GET /v1/manifest` | Platform Java → plugin | Internal `ontoplato-network` only | Platform HMAC-SHA256 signature; the plugin verifies the signature, plus a 300s time window and nonce replay protection |
+| `POST /v1/auth/password` | Platform Java → plugin | Internal `ontoplato-network` only | Platform HMAC-SHA256 signature; the password is forwarded only when the local credential check fails and the account is not a built-in administrator, and neither side may log it |
+| `POST /v1/directory/snapshot` | Platform Java → plugin | Internal `ontoplato-network` only | Platform HMAC-SHA256 signature; **must always be read-only** and never receives a `mode` parameter |
+| `POST /internal/identity-plugins/{pluginId}/assertions` | Plugin → platform Java | Internal `ontoplato-network` only (the gateway returns `404` for `/internal/*` from the public network) | Per-plugin secret HMAC-SHA256 signature + 300s time window + per-plugin bucketed nonce replay protection; built-in accounts hard-blocked; validates that `redirect` is an in-site relative path only |
 | `GET/POST ${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/*` | Browser → gateway Nginx → plugin `/v1/redirect/*` | Publicly reachable through the product's existing external entry point, with no extra port | The gateway's `auth_request` calls Java `/internal/identity-plugins/route` to arbitrate (returns only `204`/`403`); the path is hard-locked to `/v1/redirect/*`; strips `X-Ontomato-*` / `tk` / `x-api-key`; `proxy_cookie_path` confines plugin cookies to `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/` |
 | `GET /sso/providers` | Browser → platform Java | Public (no authentication, `Cache-Control: no-store`) | Returns only `hasPasswordPlugin` and the display metadata of ready redirect plugins; never contains secrets or internal addresses |
 | `GET/POST /platform/identity-plugins/**` | Super administrator console → platform Java | Reachable through the management interface | Domain-free `superAdmin` only; no secrets echoed; directory syncs are mutually exclusive per plugin within the process to prevent re-entry |
@@ -138,7 +138,7 @@ Platform → Plugin and Plugin → Platform use exactly the same request headers
 
 1. The browser visits `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}{entryPath}` (optionally with `?redirect=/#/workspace`); the gateway forwards the request to the plugin's `/v1/redirect{entryPath}` and passes through `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Prefix`.
 2. The plugin redirects the browser (302) to the external IdP (CAS / OIDC / OAuth2 / SAML / WeCom, etc.), and the IdP calls back to `${PUBLIC_BASE_PATH}/identity-plugins/{pluginId}/callback` once verification is complete.
-3. After the plugin's server has validated the ticket with the external IdP and obtained a trusted identity, it calls the platform's internal endpoint `POST http://datarag:18087/internal/identity-plugins/{pluginId}/assertions` (carrying the bidirectional HMAC signature):
+3. After the plugin's server has validated the ticket with the external IdP and obtained a trusted identity, it calls the platform's internal endpoint `POST http://data-engine:18087/internal/identity-plugins/{pluginId}/assertions` (carrying the bidirectional HMAC signature):
    ```json
    {
      "contractVersion": "v1",
@@ -222,7 +222,7 @@ Platform → Plugin and Plugin → Platform use exactly the same request headers
 - **Worst case**: if a plugin with the `redirect`/`password` capability is compromised or its secret leaks, the attacker can, from the internal network, forge authentication as that plugin and exchange it for a one-time login ticket for **an ordinary account already in use** within that plugin's `allowedDomains` (if the attacker also controls the redirect response, they can serve malicious pages to visitors at `/identity-plugins/{id}/*`).
 - **Absolutely cannot**:
   1. Take over `superAdmin` or any domain's built-in administrator (`is_admin = 1`): the platform accepts local passwords only and never sends their credentials to a plugin;
-  2. Reach `/internal/identity-plugins/*/assertions` directly from the public network (the gateway returns `404` externally and `datarag` has no host port);
+  2. Reach `/internal/identity-plugins/*/assertions` directly from the public network (the gateway returns `404` externally and `data-engine` has no host port);
   3. Exceed their capability or impersonate another plugin (each plugin has its own secret; a password-only or directory-only plugin gets `403` from the assertion endpoint);
   4. Step outside `allowedDomains` or `targetDomainIds`, resurrect a disabled or deleted account, overwrite an existing account's password or profile, or grant or steal roles directly;
   5. Use directory sync to break manually locked relationships, or a failure of the external data source to wipe local grants (an upstream or validation failure aborts with zero changes; global account deletion and absence-based domain revocation are off by default);

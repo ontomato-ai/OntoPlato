@@ -13,7 +13,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 1. **绝不静默丢弃、忽略或截断任何 DSL 构造。** 要么忠实渲染，要么抛出带位置的 `DslContractViolationException`。漏掉条件的查询会返回看似正常的错误答案。
 2. **规划器对适配器保持无感。** 不把适配器能力差异写进提示词；差异只在适配器内强制校验（抛异常）或通过测试能力声明体现。
 3. **能编译不算完成。** 共享契约套件 `AbstractDataAdapterTest` 必须在真实引擎上跑通，并给出 Surefire 计数（`tests run / failures / errors / skipped`）及每条跳过的理由。
-4. **交付独立插件子目录，不改产品仓模块清单。** 外部适配器打包为独立子目录 `<name>/`（内含插件 JAR 与所需 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `datarag` 生效；不要修改产品仓 POM 或构建脚本，也不存在旧的独立 `backend_data/drivers/` 目录。
+4. **交付独立插件子目录，不改产品仓模块清单。** 外部适配器打包为独立子目录 `<name>/`（内含插件 JAR 与所需 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `data-engine` 生效；不要修改产品仓 POM 或构建脚本，也不存在旧的独立 `backend_data/drivers/` 目录。
 5. **只读适配器必须显式拒绝写操作。** 所有不支持的写方法统一抛 `UnsupportedDataAdapterOperationException`，绝不留返回成功的空实现。
 
 ## 1. 插件化架构、目录与边界
@@ -66,7 +66,7 @@ adapter-<name>/
 
 ### 运行期插件子目录与隔离加载
 
-`datarag` 启动时扫描工作目录下的 `adapters/`（部署路径 `backend_data/adapters/`，容器内 `/deploy/adapters/`，可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或系统属性 `-Dontomato.adapters.dir` 覆盖）：
+`data-engine` 启动时扫描工作目录下的 `adapters/`（部署路径 `backend_data/adapters/`，容器内 `/deploy/adapters/`，可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或系统属性 `-Dontomato.adapters.dir` 覆盖）：
 
 ```text
 backend_data/adapters/
@@ -78,7 +78,7 @@ backend_data/adapters/
 - **同子目录共放驱动**：每个插件独占一个子目录，适配器插件 JAR、所需 JDBC 驱动 JAR 及私有第三方依赖一并放入同一子目录；不要重打包（shade）厂商签名的 JDBC 驱动，以免破坏签名。直接散落在 `adapters/` 根目录的 JAR 会被忽略并打告警日志。
 - **先验版本再建独立类加载器**：`DataAdapterPluginLoader` 在加载任何字节码前先检查 Manifest 中的 `OntoPlato-Adapter-Api-Version`；通过后为该子目录创建独立 `URLClassLoader` 并自动触发同目录 `java.sql.Driver` 注册，适配器直接调用 `DriverManager.getConnection(...)` 即可连通且各插件驱动互不干扰。
 - **故障隔离**：版本缺失/不匹配、加载异常或 `type()` 重名时仅跳过该插件并记录目录名、JAR 名与原因，不影响后端启动与其他适配器；运行期请求该数据源类型会返回明确的“适配器未安装或插件接口版本不匹配”提示。
-- **安装 / 卸载**：放入或删除 `<name>/` 子目录后重启 `datarag`。
+- **安装 / 卸载**：放入或删除 `<name>/` 子目录后重启 `data-engine`。
 
 ## 2. Java SPI 提供者（`DataAdapterProvider`）与配置元数据
 

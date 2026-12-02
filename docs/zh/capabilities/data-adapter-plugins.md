@@ -6,7 +6,7 @@
 
 ## 目录怎么放
 
-后端（`datarag`）启动时从工作目录下的 `adapters/`（对应部署目录的 `backend_data/adapters/`，容器内挂载为 `/deploy/adapters/`）扫描外部适配器插件；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 覆盖目录路径。
+后端（`data-engine`）启动时从工作目录下的 `adapters/`（对应部署目录的 `backend_data/adapters/`，容器内挂载为 `/deploy/adapters/`）扫描外部适配器插件；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 覆盖目录路径。
 
 **每个插件独占一个子目录**，把适配器插件 JAR 和它依赖的 JDBC 驱动（或其他私有第三方依赖 JAR）一起放在这个子目录里：
 
@@ -17,8 +17,8 @@ backend_data/adapters/
     └── <vendor-jdbc-driver>.jar
 ```
 
-- **安装**：将插件子目录放入 `backend_data/adapters/`，重启 `datarag` 后生效。
-- **卸载**：删除对应的 `<plugin-name>/` 子目录，重启 `datarag`。
+- **安装**：将插件子目录放入 `backend_data/adapters/`，重启 `data-engine` 后生效。
+- **卸载**：删除对应的 `<plugin-name>/` 子目录，重启 `data-engine`。
 - 厂商自带签名的 JDBC 驱动保持独立 JAR 放在同一子目录下，不要重打包（shade）进适配器 JAR，以免破坏签名。
 - 直接散落在 `backend_data/adapters/` 根目录下的 JAR 会被忽略并记录告警日志。
 
@@ -27,7 +27,7 @@ backend_data/adapters/
 内置适配器与外部插件使用**同一套标准 Java SPI 机制**，不使用 Spring `@Component` 扫描：
 
 1. 在适配器插件 JAR 中提供服务登记文件 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider`，写入实现类的全限定名（每行一个，须提供无参构造方法，不注入 Spring Bean）。
-2. `datarag` 启动时为每个通过版本检查的插件子目录创建**独立的 `URLClassLoader`**，彼此隔离；同子目录内的 `java.sql.Driver` 会在加载时自动触发静态注册，适配器内直接调用标准 `DriverManager.getConnection(...)` 即可连通，且各插件子目录的驱动互不可见。
+2. `data-engine` 启动时为每个通过版本检查的插件子目录创建**独立的 `URLClassLoader`**，彼此隔离；同子目录内的 `java.sql.Driver` 会在加载时自动触发静态注册，适配器内直接调用标准 `DriverManager.getConnection(...)` 即可连通，且各插件子目录的驱动互不可见。
 3. 任意插件子目录发生加载错误、接口版本不匹配或与已安装 `type()` 重名时，仅跳过该插件并在启动日志中记录明确原因，后端照常启动，不影响其他内置和外部适配器。
 
 ## 接口版本与兼容规则
