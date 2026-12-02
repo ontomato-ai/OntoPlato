@@ -18,7 +18,7 @@
 
 输入组件写入变量；按钮组件可刷新数据、将绑定值写入变量或打开其他对象；条件显隐支持将绑定值与固定值比较或判断是否存在。动作组件从数据引擎（`/action/form`）打开已发布动作的表单，并以绑定的值作为字段初始文本（只读参数保持绑定值）；数据引擎解析用户输入（数字、列表、对象和数据集按 JSON 解析，文本和时间按输入解析），提交后刷新对象数据和查询组件。
 
-图表组件保存一份图文件及它所绘制的单个指标视图。图文件为 `.chart.json` 文档（见 `ontomato/packages/contracts/chart-data.md`），保存呈现方式、字段绑定与显示设置，数据集只声明绘制所需的列而不存行快照。指标视图标识保存在组件的 `resourceId` 中，参数值保存在 `ViewBinding` 中以绑定当前对象和交互变量。
+图表组件保存一份图文件及它所绘制的单个指标视图。图文件为 `.chart.json` 文档（见 `packages/contracts/chart-data.md`），保存呈现方式、字段绑定与显示设置，数据集只声明绘制所需的列而不存行快照。指标视图标识保存在组件的 `resourceId` 中，参数值保存在 `ViewBinding` 中以绑定当前对象和交互变量。
 
 图表由 `@ontomato/foundation-ui/chart` 的 `MetricChart` 渲染：运行态按指标视图标识读取一次声明的输出列，再按当前对象和参数读取数据行并交给图表组件；打开视图、切换对象或修改参数时仅重新读取该指标视图，不在页面中执行技能。若指标输出缺少图文件所需的列或形状不符，界面会直接显示图表组件给出的原因；对于未完整返回的指标结果，运行态拒绝绘制半成品图表。
 
@@ -36,8 +36,8 @@
 
 ## 实现边界
 
-- `ontomato/packages/contracts/src/object-views.ts`：类型化文档定义、校验与绑定。
-- `ontomato/packages/ontology-manager/src/object-views`：编辑器、运行态与组件执行。
+- `packages/contracts/src/object-views.ts`：类型化文档定义、校验与绑定。
+- `packages/ontology-manager/src/object-views`：编辑器、运行态与组件执行。
 - 图表绘制归 `@ontomato/foundation-ui/chart`：按平台主题渲染存储的图文件，不调用技能。
 - 数据引擎 `ObjectViewStore`：PostgreSQL 表 `object_view` 与 `object_view_version`，随服务初始化自动创建。
 - 接口：`/objectView/read`（已发布配置）、`/objectView/edit`（修订历史）、`/objectView/save`（追加草稿）、`/objectView/publish`（切换发布修订）。

@@ -1,0 +1,38 @@
+{
+  "name": "@enterprise/workbench-ui-enterprise",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./features/workbench/EnterpriseUnifiedLayout.vue": "./src/features/workbench/EnterpriseUnifiedLayout.vue",
+    "./language": "./src/language.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enterprise/brand-enterprise": "workspace:*",
+    "@ontomato/platform-auth": "workspace:*",
+    "@ontomato/agent-shell-ui": "workspace:*",
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/foundation-ui": "workspace:*",
+    "@ontomato/platform-shell": "workspace:*",
+    "@ontomato/workbench-ui": "workspace:*",
+    "element-plus": "2.13.6",
+    "lucide-vue-next": "1.0.0",
+    "pinia": "3.0.4",
+    "vue": "3.5.30",
+    "vue-router": "5.0.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.2.4",
+    "@vue/test-utils": "2.5.1",
+    "happy-dom": "20.14.3",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vitest": "1.6.0",
+    "vue-tsc": "3.2.6"
+  }
+}

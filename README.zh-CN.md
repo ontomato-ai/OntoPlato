@@ -89,21 +89,22 @@ npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --sk
 
 ## 仓库目录结构
 
-OntoPlato 为单一合并仓库，将 Ontomato 核心底座与 OntoPlato 平台发行层并排放在同一仓库中（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
+OntoPlato 为按职能组织的单一仓库（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
 
-- `ontomato/` — Ontomato 核心引擎（`workbench-server`、`agent-runtime`、`data-engine-core`、`gateway`、开放数据适配器、SDK 及核心包）
-- `platform/` — OntoPlato 平台发行层（`apps/` 工作台与数据引擎组装、`applications/` 内置应用、`packages/` 身份与权限治理/品牌主题/Praxis 流程执行面/扩展适配器 `m3`、`dev/`）；通过 `../ontomato` 直接引用同仓核心底座。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `apps/` — 最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
+- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
+- `applications/` — 内置应用源文件（`data-agent`）
 - `skills/` — 统一内置技能目录（`skills/zh/` 与 `skills/en/`，20 个 `ontoplato-*` 技能对内对外同源；见 [`skills/README.md`](skills/README.md)）
 - `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
+- `docker/` 与 `dev/` — 容器镜像构建 Dockerfile 与本地开发 Compose 编排
 - `docs/` — 平台能力、部署、配置、插件契约与接口文档
-- `Makefile` — 仓根薄转发入口，将 `make build` 及各服务镜像目标转发至 `platform/`
+- `Makefile` — 仓根镜像构建入口（`make build`、`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
 
 ## 本地构建与开发
 
-仅需克隆本仓库即可完成全部依赖安装、测试与构建，无需另行检出核心仓：
+克隆本仓库后直接在仓根执行依赖安装、测试与构建：
 
 ```bash
-cd platform
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
@@ -113,4 +114,4 @@ pnpm test
 
 ## 开源协议
 
-本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。核心部分（`ontomato/`）此前在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库按 Apache License 2.0 开发和发布，在那里发布过的版本仍按该协议提供。
+本仓库全部内容统一采用附带附加条款的修改版 Apache License 2.0 许可协议，完整条款见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。早期 Ontomato 核心此前在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato) 仓库按 Apache License 2.0 开发和发布，在那里发布过的版本仍按该协议提供。

@@ -4,7 +4,7 @@
 
 ## 仓库源码结构
 
-OntoPlato 将核心底座（[`ontomato/`](../../../ontomato/)）、平台发行层（[`platform/`](../../../platform/)）与全部 20 个中英文内置技能（[`skills/`](../../../skills/README.md)）并排保存在同一个仓库中；只需克隆这一个仓库，`platform/` 即可通过 `../ontomato` 直接引用核心底座源码与构建脚本，无需另行检出核心仓或维护跨仓 pin。
+OntoPlato 按职能组织在单一仓库根目录：最终应用入口（[`apps/`](../../../apps/)）、共享 TypeScript/Vue/Java 代码包（[`packages/`](../../../packages/)）、内置应用源文件（[`applications/`](../../../applications/)）、全部 20 个中英文内置技能（[`skills/`](../../../skills/README.md)）与公开编排目录（[`deploy/`](../../../deploy/)）。只需克隆这一个仓库，即可在仓根直接运行统一的 pnpm 工作区与 Maven 构建，无需另行检出核心仓或维护跨仓 pin。
 
 本地开发工具与全栈启动说明见[本地开发与构建](development.md)。
 

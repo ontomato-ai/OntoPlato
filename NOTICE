@@ -10,7 +10,7 @@ This repository includes the following third-party files:
 
 --------------------------------------------------------------------------------
 Apache ECharts 5.6.0
-ontomato/packages/workbench-server/data/echart/echarts.min.js
+packages/workbench-server/data/echart/echarts.min.js
 Licensed under the Apache License, Version 2.0.
 
 Apache ECharts
@@ -21,19 +21,19 @@ The Apache Software Foundation (https://www.apache.org/).
 
 --------------------------------------------------------------------------------
 Apache Maven Wrapper 3.3.4
-ontomato/mvnw, ontomato/mvnw.cmd, ontomato/.mvn/wrapper/maven-wrapper.properties
+mvnw, mvnw.cmd, .mvn/wrapper/maven-wrapper.properties
 Copyright The Apache Software Foundation
 Licensed under the Apache License, Version 2.0.
 
 --------------------------------------------------------------------------------
 cross-spawn 7.0.6 (argument escaping, adapted)
-ontomato/scripts/data-engine/dev-java.mjs
+scripts/data-engine/dev-java.mjs
 Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
 Licensed under the MIT License; the full license text is kept in the file header.
 
 --------------------------------------------------------------------------------
 PI agent core 1.3.0 (adapted)
-ontomato/packages/agent-runtime/src/core/pi/
+packages/agent-runtime/src/core/pi/
 Copyright (c) 2025 Mario Zechner
 Licensed under the MIT License; the full license text and source provenance are
 kept in that directory's LICENSE and UPSTREAM.md files.

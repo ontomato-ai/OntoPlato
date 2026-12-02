@@ -50,21 +50,21 @@ Inside a running OntoPlato deployment, open **Ontology Manager → Skills** (`/o
 
 ## Maintenance and Parity Checks
 
-All bundled scripts (`scripts/*.mjs`), mirrored language-neutral assets (`ontoplato.json`, `application.yml`, template assets), and contract references are built from `ontomato/packages/skill-scripts/`:
+All bundled scripts (`scripts/*.mjs`), mirrored language-neutral assets (`ontoplato.json`, `application.yml`, template assets), and contract references are built from `packages/skill-scripts/`:
 
 ```bash
 # Rebuild all git-tracked scripts and mirrored assets (skipping heavy report binaries)
-node ontomato/packages/skill-scripts/build.mjs --no-binaries
+node packages/skill-scripts/build.mjs --no-binaries
 
 # Full build including ontoplato-report PPTX runtime binaries (gitignored)
-node ontomato/packages/skill-scripts/build.mjs
+node packages/skill-scripts/build.mjs
 
 # Verify generated scripts and mirrored assets match source (used in CI)
-node ontomato/packages/skill-scripts/build.mjs --check
+node packages/skill-scripts/build.mjs --check
 
 # Verify zh/en structural parity, frontmatter, ontoplato.json schemas, and translation manifest
-node ontomato/packages/skill-scripts/check-parity.mjs
+node packages/skill-scripts/check-parity.mjs
 
 # Refresh skills/en/.translation-manifest.json after updating zh and en Markdown files together
-node ontomato/packages/skill-scripts/check-parity.mjs --update-manifest
+node packages/skill-scripts/check-parity.mjs --update-manifest
 ```

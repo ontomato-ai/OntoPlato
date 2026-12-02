@@ -22,8 +22,7 @@ Use this skill to develop or fix a data source adapter for OntoPlato so ontology
 
 The OntoPlato monorepo ships open-source core adapters and M3 using the exact same standard Java SPI discovery mechanism as external plugins:
 
-- **Core built-in adapters** (`ontomato/packages/data-adapters/`): `postgresql`, `mysql`, `sqlserver`, `gaussdb`, `duckdb`, `neo4j`, `elasticsearch` (serves both `elasticsearch` and `opensearch`), `mongodb`, `clickhouse`, `arangodb`.
-- **Extended built-in adapter** (`platform/packages/data-adapters/`): `m3`.
+- **Built-in adapters** (`packages/data-adapters/`): `postgresql`, `mysql`, `sqlserver`, `gaussdb`, `duckdb`, `neo4j`, `elasticsearch` (serves both `elasticsearch` and `opensearch`), `mongodb`, `clickhouse`, `arangodb`, and `m3`.
 - **External standalone plugins** (such as DM/Dameng, DB2, Oracle in private plugin repositories like `ontoplato-plugins`, or customer-specific data sources): maintained and built outside the product repository and dropped in as `<name>/` plugin subdirectories without modifying product code.
 
 ### Standalone plugin project and manifest contract
@@ -193,21 +192,21 @@ Fixture and hook rules:
 
 ### OntoPlato monorepo build and test commands
 
-Use `ontomato/mvnw` in the monorepo, and **never run unfiltered `-am test`** (which would execute upstream database/model integration tests):
+Use `./mvnw` from the repository root, and **never run unfiltered `-am test`** (which would execute upstream database/model integration tests):
 
 ```bash
 # 1. Install core contract and test-support artifacts locally (once before external plugin builds)
-cd ontomato && ./mvnw -B -ntp -pl packages/data-engine-core,packages/data-adapter-test-support -am -DskipTests install
+./mvnw -B -ntp -pl packages/data-engine-core,packages/data-adapter-test-support -am -DskipTests install
 
-# 2. Build the platform data-engine reactor (includes built-in adapters and m3)
-cd platform && ../ontomato/mvnw -B -ntp -pl apps/data-engine -am -DskipTests package
+# 2. Build the data-engine reactor (includes built-in adapters and m3)
+./mvnw -B -ntp -pl apps/data-engine -am -DskipTests package
 
 # 3. Run a targeted built-in adapter test class or method
-cd ontomato && ./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
+./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
   -Dtest=PostgreAdapterTest -Dsurefire.failIfNoSpecifiedTests=false
 
 # 4. Run targeted m3 adapter tests
-cd platform && ../ontomato/mvnw -B -ntp -pl packages/data-adapters/m3 -am test \
+./mvnw -B -ntp -pl packages/data-adapters/m3 -am test \
   -Dtest=M3AdapterTest -Dsurefire.failIfNoSpecifiedTests=false
 
 # 5. Test and package an external standalone plugin project (producing a JAR with OntoPlato-Adapter-Api-Version)
