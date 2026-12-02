@@ -1234,11 +1234,12 @@ if (cmd === "login") {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === "verify") {
   const workflowId = requireArg(args, 0, "verify <workflowId>");
-  const [workflow, grants, subjects, roles] = await Promise.all([
+  const [workflow, grants, subjects, roles, publishedMetrics] = await Promise.all([
     post("/workflow/query", { id: workflowId, status: "ACTIVE" }),
     post("/workflow/grants", {}),
     post("/workflow/subjects", {}),
-    post("/role/getRoleInfoPage", page)
+    post("/role/getRoleInfoPage", page),
+    post("/metricView/queryList", { status: "PUBLISHED" })
   ]);
   const roleIdsByCode = /* @__PURE__ */ new Map();
   for (const role of rowsOf(roles)) {
@@ -1254,8 +1255,25 @@ if (cmd === "login") {
   const checks = [];
   checks.push({ check: "status=ACTIVE", ok: workflow?.status === "ACTIVE", value: workflow?.status });
   checks.push({ check: "version>=1", ok: Number(workflow?.version) >= 1, value: workflow?.version });
-  checks.push({ check: "activationNotes empty", ok: !(workflow?.activationNotes || []).length, value: workflow?.activationNotes });
   checks.push({ check: "runContract or temporary declared", ok: Boolean(workflow?.runContract) || workflow?.temporary === true, value: workflow?.runContract || workflow?.temporary });
+  if (workflow?.runContract) {
+    const wfVersion = Number(workflow?.version);
+    const generated = rowsOf(publishedMetrics).filter(
+      (m) => m?.workflowSource?.workflowId === workflowId && Number(m?.workflowSource?.version) === wfVersion
+    );
+    const pendingMetric = generated.find((m) => m?.workflowSource?.purpose === "pending");
+    const detailMetric = generated.find((m) => m?.workflowSource?.purpose === "detail");
+    checks.push({
+      check: "workflow pending MetricView generated",
+      ok: Boolean(pendingMetric),
+      value: pendingMetric ? pendingMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+    checks.push({
+      check: "workflow detail MetricView generated",
+      ok: Boolean(detailMetric),
+      value: detailMetric ? detailMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+  }
   for (const step of workflow?.steps || []) {
     const code = String(step.roleCode || "").toUpperCase();
     const roleIds = roleIdsByCode.get(code) || /* @__PURE__ */ new Set();

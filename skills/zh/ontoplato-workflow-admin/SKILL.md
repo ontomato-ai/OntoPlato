@@ -36,7 +36,8 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 ## 连接方式与前置条件
 
 - 运行环境需具备 Node.js 24+（脚本只使用 Node 内置模块），且目标 OntoPlato 服务已部署、持有**域管理员**账号。
-- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 的 `postType=3` 入口与对象策略接口 `POST /authorization/policies/entries:grant` 或 `/governance/policies` 为角色补齐 `CREATE` 授权）。
+- **对象创建前置授权**：新建 Action 与 Workflow 要求当前账号角色持有 `ACTION` 与 `WORKFLOW` 的 `CREATE` 对象授权（如遇 `403 CREATE_FORBIDDEN`，请先按 `ontoplato-permission` 在治理页 `/governance/policies` 的 `postType=3` 策略页面操作中为角色补齐 `CREATE` 授权，平台内可配合 `ontoplato-page-operator` 填表交用户确认）。
+- **业务库类型与类名格式前提**：对象类名须符合当前域所配业务库适配器的命名规范（例如域的业务库配置为 `m3` 时，类名须符合其 `/...` 路径格式；使用常规 SQL 风格类名须先确认域业务库已配置为关系型数据源）。
 - **多数据源生效边界**：通过 `praxis-multisource-save` / `datasource-multi` 切换或更新 `multiSource` 后，运行中的数据引擎必须重启后才会建立新连接；账本只读角色 `ontopraxis_reader_<domainId>` 的密码由部署运维提供，不由此 CLI 创建。
 - 下文 `<this-skill>` 表示本技能 `SKILL.md` 所在目录；JSON 参数支持内联 JSON（`{...}`）、文件路径（`file.json`）或 `@file.json`；所有写命令均支持 `--dry-run`（纯本地打印请求，不登录、不访问服务端、不落库）。
 - 端点配置（以平台前端基础地址 `ONTOMATO_URL` / `<envUrl>` 如 `http://host:3000` 为准，缺省时回退读取当前目录或技能目录 `application.yml`）：
@@ -169,7 +170,7 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 
 - `idField` 缺省为 `id`；其余字段缺省表示对应投影能力不可用。
 - `stepField` 与 `statusField` 必须是不同属性；`statusOpen` 至少一个值；开放 / 完成 / 驳回三组状态值不得重叠；激活时逐字段对照类定义校验。
-- 声明 `runContract` 后，激活会自动生成“我的待办”“单据详情”两个已发布 MetricView。
+- 声明 `runContract` 后，激活会自动生成“我的待办”“单据详情”两个已发布 MetricView（该自动生成要求目标域已配置可用 Embedding 向量模型；若未配置向量模型或生成失败，`wf-activate` 响应会在 `activationNotes` 中返回告警，该字段仅存在于 `wf-activate` 当次响应而不落库）。
 - 多个流程共用同一运行类时，必须声明 `workflowRefField`，并由发起 Action 写入流程 ID。
 - `scope` 使用 `self_organization` / `self_subtree` / `self_descendants` 须声明 `orgField`；`initiated_by_self` 须声明 `initiatorField`；`assigned_to_self` 须声明 `assigneeField`。
 
@@ -311,7 +312,7 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 node <this-skill>/scripts/client.mjs verify <workflowId>
 ```
 
-检查项包括：`status=ACTIVE`、`version>=1`、`activationNotes` 为空、`runContract` 或 `temporary=true` 已声明、每步 `roleCode` 在域内存在且有成员、`actionId` 非空、`invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId`），以及 `caseScoped=true` 搭配 `rule|agent` 时角色存在用于候选人解析的 in-force 授权。任一项失败必须先修正定义。
+检查项包括：`status=ACTIVE`、`version>=1`、`runContract` 或 `temporary=true` 已声明、声明 `runContract` 时当前生效版本对应的“我的待办（`pending`）”与“单据详情（`detail`）”两个已发布 MetricView 均已真实生成（`activationNotes` 仅随 `wf-activate` 当次响应返回、不落库，须在激活时直接核对并由 `verify` 实查生成产物）、每步 `roleCode` 在域内存在且有成员、`actionId` 非空、`invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId`），以及 `caseScoped=true` 搭配 `rule|agent` 时角色存在用于候选人解析的 in-force 授权。任一项失败必须先修正定义。
 
 ### 7.2 动态验收与域开通核对
 

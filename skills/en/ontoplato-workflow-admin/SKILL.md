@@ -36,7 +36,8 @@ The workflow management UI currently offers **read-only view for existing workfl
 ## Connection and prerequisites
 
 - Node.js 24+ (the bundled script uses Node built-ins only), a deployed OntoPlato instance, and a **domain administrator** account.
-- **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, grant them via `ontoplato-permission` `postType=3` object policy API `POST /authorization/policies/entries:grant` or `/governance/policies`).
+- **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, follow `ontoplato-permission` to grant them through `/governance/policies` `postType=3` panel operations, paired with `ontoplato-page-operator` for user confirmation inside platform conversations).
+- **Business store type & class naming prerequisite**: object class names must follow the naming rules of the domain's configured business database adapter (for example, when the domain's business store is `m3`, class names must conform to its `/...` path format; SQL-style table/class names require a relational business datasource).
 - **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, restart the running `data-engine` so new adapter connections take effect; the read-only ledger role password for `ontopraxis_reader_<domainId>` comes from deployment administration and is not created by this CLI.
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the request locally without logging in, hitting the network, or mutating state).
 - Endpoint configuration (based on frontend base URL `ONTOMATO_URL` / `<envUrl>`, e.g., `http://host:3000`, falling back to `application.yml` in the current working directory or this skill directory):
@@ -169,7 +170,7 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 
 - `idField` defaults to `id`; omitting other fields disables those projections.
 - `stepField` and `statusField` must be distinct attributes; `statusOpen` must be non-empty; open / done / rejected status sets must be disjoint; all declared fields are validated against the run class at activation.
-- Declaring `runContract` auto-generates two published MetricViews ("My Pending" and "Record Detail") upon activation.
+- Declaring `runContract` auto-generates two published MetricViews ("My Pending" and "Record Detail") upon activation (auto-generation requires a configured Embedding model in the target domain; if missing or generation fails, `wf-activate` reports warnings in `activationNotes`, which is response-only and not persisted on subsequent reads).
 - When multiple workflows share a run class, declare `workflowRefField` and have the initiation Action populate the workflow ID.
 - `self_organization` / `self_subtree` / `self_descendants` require `orgField`; `initiated_by_self` requires `initiatorField`; `assigned_to_self` requires `assigneeField`.
 
@@ -311,7 +312,7 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 node <this-skill>/scripts/client.mjs verify <workflowId>
 ```
 
-Checks: `status=ACTIVE`, `version>=1`, empty `activationNotes`, `runContract` or `temporary=true`, every step's `roleCode` exists with members, non-empty `actionId`, `invocationMode=manual`, complete `actorPolicy` (`metricViewId/metricRevision` for `rule`, `agentId` for `agent`), and an in-force ordinary role grant whenever `caseScoped=true` is paired with `rule|agent`. Fix every failure before dynamic testing.
+Checks: `status=ACTIVE`, `version>=1`, `runContract` or `temporary=true`, actual existence of both published generated MetricViews (`pending` and `detail`) for the active version whenever `runContract` is declared (`activationNotes` is returned only by `wf-activate` and is not persisted, so inspect it at activation time and let `verify` check the generated MetricViews directly), every step's `roleCode` exists with members, non-empty `actionId`, `invocationMode=manual`, complete `actorPolicy` (`metricViewId/metricRevision` for `rule`, `agentId` for `agent`), and an in-force ordinary role grant whenever `caseScoped=true` is paired with `rule|agent`. Fix every failure before dynamic testing.
 
 ### 7.2 Dynamic verification and domain provisioning check
 

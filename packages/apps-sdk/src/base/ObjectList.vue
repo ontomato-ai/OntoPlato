@@ -6812,7 +6812,9 @@ defineExpose({
 }
 .sdk-object-list-card-actions {
   display: flex;
+  flex: 0 0 auto;
   justify-content: flex-end;
+  margin-top: auto;
   padding-top: var(--spacing-xs);
   border-top: 1px solid var(--ui-divider);
 }
@@ -7344,6 +7346,7 @@ defineExpose({
   display: grid;
   flex: 1 1 auto;
   gap: var(--spacing-md);
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
   min-height: 0;
   overflow-y: auto;

@@ -39,9 +39,9 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, enterprise private modules, or Spring Beans):
 
 - **Core extension points**: `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DataAdapterPluginLoader`
-- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException`, `ConfigurationProblem`
+- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`
 - **Write actions & sandbox (optional)**: `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`
-- **Signature parameters & utilities**: `DataRagConfig`, `BusinessConfig`, `VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
+- **Signature parameters & utilities**: `io.ontomato.dataengine.config.DataRagConfig`, `io.ontomato.dataengine.config.BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
 
 ## 3. `DataAdapterProvider` Interface Signatures
 
@@ -137,3 +137,4 @@ public final class DataAdapterPluginLoader {
 Recommended loader assertions:
 1. Place the packaged plugin JAR (with `OntoPlato-Adapter-Api-Version: 1` and `META-INF/services/...DataAdapterProvider`) plus its JDBC driver JAR into a temp subdirectory `<tmp>/<name>/`, invoke `try (var result = DataAdapterPluginLoader.load(tmp, Set.of(), getClass().getClassLoader()))`, and assert `result.providers()` loads the expected `type()` with `result.skipped()` empty.
 2. Package a second JAR with `OntoPlato-Adapter-Api-Version: 999` in a separate subdirectory, run `load(...)`, and assert it is excluded from `providers()`, recorded in `skipped()` with `declaredApiVersion == "999"`, `expectedApiVersion == DataAdapterPluginApi.VERSION`, and an explicit incompatibility `reason`.
+3. **Same-module classpath isolation tip**: when running `DataAdapterPluginLoader` tests inside the plugin's own Maven module, Surefire puts `target/classes` on the parent test classpath by default, so the provider class loads from the parent classloader and is rejected as not defined by the plugin directory. Configure `<classesDirectory>${project.build.directory}/surefire-empty-classes</classesDirectory>` on `maven-surefire-plugin` (packaging the plugin JAR before the test runs) to verify true isolated directory loading.
