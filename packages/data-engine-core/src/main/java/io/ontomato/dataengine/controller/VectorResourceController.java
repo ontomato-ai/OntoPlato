@@ -50,6 +50,7 @@ public class VectorResourceController {
     @Autowired private WriteFunctionOperationService writes;
     @Autowired private SaTokenIdentityService identity;
     @Autowired(required = false) private LangService langService;
+    @Autowired(required = false) private QueryGrantService queryGrantService;
 
 
 	@Autowired
@@ -76,7 +77,7 @@ public class VectorResourceController {
         String attrName = requiredText(param, "attrName");
         String objectId = requiredText(param, "objectId");
         String path = requiredText(param, "path");
-        QueryGrantService.requireWriteClasses(execution.claims(), requestLang(request), langService, className);
+        checkWriteClasses(execution.claims(), requestLang(request), className);
         if (execution.target().testing()) {
             writes.deleteVector(className, attrName, objectId, Path.of(path).getFileName().toString(),
                     execution.target().sandboxId(), execution.domainId());
@@ -107,7 +108,7 @@ public class VectorResourceController {
         }
         if (content == null || className == null || attrName == null || objectId == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content, className, attrName and objectId are required");
-        QueryGrantService.requireWriteClasses(execution.claims(), requestLang(request), langService, className);
+        checkWriteClasses(execution.claims(), requestLang(request), className);
         if (file != null && file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Uploaded file cannot be empty");
         if (file != null && file.getSize() > 10L * 1024L * 1024L)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file exceeds 10MB limit");
@@ -147,6 +148,14 @@ public class VectorResourceController {
         return new VectorWrite(identity.getCurrentUser().getDomainId(), target, null);
     }
 
+    private void checkWriteClasses(JSONObject claims, String lang, String... names) {
+        if (queryGrantService != null) {
+            queryGrantService.enforceWriteClasses(claims, lang, langService, names);
+        } else {
+            QueryGrantService.requireWriteClasses(claims, lang, langService, names);
+        }
+    }
+
     private static String requestLang(HttpServletRequest request) {
         String lang = request == null ? null : request.getHeader(ControllerConst.LANG_HEADER_KEY);
         if (lang == null || lang.isBlank()) lang = request == null ? null : request.getHeader("Accept-Language");
@@ -178,7 +187,7 @@ public class VectorResourceController {
             resource.setAttrName(requiredText(item, "attrName"));
             resource.setObjectId(requiredText(item, "objectId"));
             resource.setName(optionalName(item, "name"));
-            QueryGrantService.requireWriteClasses(execution.claims(), lang, langService, resource.getClassName());
+            checkWriteClasses(execution.claims(), lang, resource.getClassName());
             resources.add(resource);
         }
         List<JSONObject> results = vectorResourceService.saveAndAttachAll(resources, execution.domainId());

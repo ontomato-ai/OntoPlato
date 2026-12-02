@@ -50,6 +50,8 @@ public class WriteFunctionOperationController {
 
     @Autowired(required = false) private LangService langService;
 
+    @Autowired(required = false) private QueryGrantService queryGrantService;
+
     @SuppressWarnings("unchecked")
     private JSONObject validatedWhere(Object raw, String className, String domainId) {
         WriteWhereValidator.validateStructure(raw);
@@ -63,8 +65,13 @@ public class WriteFunctionOperationController {
     }
 
     private void checkClasses(String... names) {
+        JSONObject claims = grant();
         String lang = requestLang();
-        QueryGrantService.requireWriteClasses(grant(), lang, langService, names);
+        if (queryGrantService != null) {
+            queryGrantService.enforceWriteClasses(claims, lang, langService, names);
+        } else {
+            QueryGrantService.requireWriteClasses(claims, lang, langService, names);
+        }
     }
 
     private String requestLang() {

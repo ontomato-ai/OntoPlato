@@ -78,8 +78,10 @@ class ActionAuthorizationParityTest {
     ReflectionTestUtils.setField(ontology, "writes", writeService);
     ReflectionTestUtils.setField(ontology, "executedQueries", new ExecutedQueryTracker());
     ReflectionTestUtils.setField(writeController, "writeFunctionOperationService", writeService);
+    ReflectionTestUtils.setField(writeController, "queryGrantService", grants);
     ReflectionTestUtils.setField(vectorController, "writes", writeService);
     ReflectionTestUtils.setField(vectorController, "vectorResourceService", vectorService);
+    ReflectionTestUtils.setField(vectorController, "queryGrantService", grants);
 
     when(jdbc.queryForObject(contains("id=? AND run_id=?"), eq(Integer.class),
         anyString(), anyString(), anyString(), anyLong())).thenReturn(1);
@@ -153,11 +155,27 @@ class ActionAuthorizationParityTest {
     assertTrue(canDetachVector(liveToken, liveRun, "DispatchInput"));
     assertTrue(canDetachVector(trialToken, trialRun, "DispatchInput"));
 
-    // 7. Vector attach/detach on Task (outside writeClassScope): DENIED in BOTH trial and live.
+    // 7. Vector attach/detach on Task (outside writeClassScope): DENIED in BOTH trial and live,
+    // and the host-owned write-scope refusal is recorded on query_runtime_grants.query_error.
+    clearInvocations(jdbc);
     assertFalse(canAttachVector(liveToken, liveRun, "Task"));
     assertFalse(canAttachVector(trialToken, trialRun, "Task"));
     assertFalse(canDetachVector(liveToken, liveRun, "Task"));
     assertFalse(canDetachVector(trialToken, trialRun, "Task"));
+    verify(jdbc, times(2)).update(
+        contains("UPDATE query_runtime_grants SET query_error=?"),
+        contains("Task"),
+        anyString(),
+        eq(liveRun.toString()),
+        eq(DOMAIN),
+        anyLong());
+    verify(jdbc, times(2)).update(
+        contains("UPDATE query_runtime_grants SET query_error=?"),
+        contains("Task"),
+        anyString(),
+        eq(trialRun.toString()),
+        eq(DOMAIN),
+        anyLong());
   }
 
   @Test

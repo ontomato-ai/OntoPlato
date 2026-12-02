@@ -151,7 +151,7 @@ class ActionTrialPostgresIntegrationTest {
     ReflectionTestUtils.setField(writes,"dataSandboxes",sandboxes);
     var admin=mock(AdminService.class);when(admin.getJSONRule("contract")).thenAnswer(call->JSON.parseObject(rule.toJSONString()));
     var ontology=new OntologyQueryService(admin,null,null,null);ReflectionTestUtils.setField(ontology,"writes",writes);ReflectionTestUtils.setField(ontology,"grants",grants);ReflectionTestUtils.setField(ontology,"executedQueries",new ExecutedQueryTracker());
-    var http=new WriteFunctionOperationController();ReflectionTestUtils.setField(http,"jsonRuleDao",rules);ReflectionTestUtils.setField(http,"writeFunctionOperationService",writes);
+    var http=new WriteFunctionOperationController();ReflectionTestUtils.setField(http,"jsonRuleDao",rules);ReflectionTestUtils.setField(http,"writeFunctionOperationService",writes);ReflectionTestUtils.setField(http,"queryGrantService",grants);
     ontologyHttp=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
     ontologyHttp.createContext("/",exchange->{
       try {
@@ -366,6 +366,15 @@ class ActionTrialPostgresIntegrationTest {
         assertNotNull(metrics.testExecute(metric, null, values, "en", owner, permission, 1, target)[0]);
         assertNotNull(metrics.execute("metric-test", null, values, null, "en", owner, permission, 1, target)[0]);
       }
+      // Unlisted write class inside a real Python sandbox trial must surface the host-owned
+      // write-scope refusal message through query_runtime_grants.query_error rather than a bare RuntimeError.
+      function.setFrozenWriteClasses(List.of("contract_person"));
+      function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py",
+          "# ontomato-python:2\nfrom query_runtime import deleteEdge\ndeleteEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\n")));
+      result = actions.execute(action.getId(), JSONObject.of("id", "contract-person-1", "age", 99), "en", owner, permission, 1, target);
+      assertNotNull(result.getError());
+      assertTrue(result.getError().contains("Code explanation did not list this write") && result.getError().contains("contract_group"), result.getError());
+
       function.setFrozenWriteClasses(List.of("contract_person", "contract_group"));
       function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py",
           "# ontomato-python:2\nfrom query_runtime import deleteEdge, createEdge\ndeleteEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\ncreateEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\n")));
