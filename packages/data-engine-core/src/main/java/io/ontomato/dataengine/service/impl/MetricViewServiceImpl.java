@@ -411,6 +411,7 @@ public class MetricViewServiceImpl implements MetricViewService {
       metricViewDao.save(metric);
     }
     if (firstPublish) firstPublication.grantUse(actor, access(metric, Verb.USE).target(), publication);
+    else if (kind == WriteKind.WORKFLOW_PUBLICATION) firstPublication.grantDomainUse(access(metric, Verb.USE).target());
     if (kind == WriteKind.STATUS) return metric;
     // A shared definition's class projection follows the same edit as its bindings.
     for (MetricView other : sharing) {
