@@ -9,6 +9,7 @@ it("runs an agent's HTML file in an opaque-origin sandbox, scripts only and with
   document.body.append(root);
   const app = createApp({ render: () => h(HtmlRenderer, {
     artifact: { id: "page", runId: "run", path: "outputs/report.html" } as never,
+    referenceRunId: "run",
     title: "Report", presentation: "inline",
     read: async () => new Blob(["<html><body>Quarterly report</body></html>"]),
   }) });

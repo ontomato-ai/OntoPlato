@@ -38,7 +38,7 @@ function mountPanel(options: {
   const file = artifact();
   const app = createApp({
     render: () => h(ShellSidePanel, {
-      open: { key: "k", artifact: file, title: "Deck" },
+      open: { key: "k", artifact: file, referenceRunId: file.runId, title: "Deck" },
       showHeader: options.showHeader ?? true,
     }),
   });

@@ -22,7 +22,7 @@ import { presentationAppliesAddress } from "@ontomato/contracts/panel-host";
 import type { PanelCompletedOperation, PanelOperationAffected } from "@ontomato/contracts/panel-operations";
 import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import { fileName } from "./artifacts";
-import { nameArtifactInTrail, popArtifactTrail, pushArtifactTrail } from "./artifact-trail";
+import { nameArtifactInTrail, openArtifactForReference, popArtifactTrail, pushArtifactTrail } from "./artifact-trail";
 import type { OpenArtifact, ShellFeatureDeclaration } from "./types";
 
 /**
@@ -1183,7 +1183,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           const { artifact } = frame.target;
           const next: DisplayTarget = {
             kind: "artifact",
-            open: { key: `${artifact.runId}:${artifact.path}`, artifact, title: fileName(artifact.path) },
+            open: openArtifactForReference({ artifact, referenceRunId: frame.runId, title: fileName(artifact.path) }),
           };
           const same = current.target?.kind === "artifact" && current.target.open.key === next.open.key;
           if (!same) {

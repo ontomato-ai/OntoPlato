@@ -2,6 +2,7 @@
 import { computed, inject, shallowRef, watch } from "vue";
 import { artifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import { openArtifactForReference } from "../artifact-trail";
 import { plainText, type InlineMarkdownNode } from "../artifacts";
 import { messageContextKey, shellContextKey } from "../context";
 import type { ArtifactLinkSlotScope } from "../types";
@@ -48,7 +49,7 @@ const linkSlotScope = computed<ArtifactLinkSlotScope>(() => {
     artifact: resolvedArtifact.value,
     open: () => {
       if (!resolvedArtifact.value) return;
-      shell.openArtifact({ key: `${runId}:${currentPath}`, artifact: resolvedArtifact.value, title });
+      shell.openArtifact(openArtifactForReference({ artifact: resolvedArtifact.value, referenceRunId: runId, title }));
     },
     fallback: {
       component: ArtifactCard,
