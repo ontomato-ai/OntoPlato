@@ -108,7 +108,7 @@ public final class QuerySourceAnalysis {
               name = DBSchemaUtil.normalizeClassName(name, definitions);
               if (!metadata.containsKey(name)) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "Unknown DSL class: " + name);
               var definition = metadata.get(name);
-              String owner = node("class", label(definition.get("classDesc"), name),
+              String owner = node("class", OntologyModelService.objectTypeLabel(name, definition.getString("showName")),
                   "queryId", query, "className", name, "variable", variable);
               owners.put(variable, owner); ownerClasses.put(variable, name);
               variables.put(variable, new LinkedHashMap<>());

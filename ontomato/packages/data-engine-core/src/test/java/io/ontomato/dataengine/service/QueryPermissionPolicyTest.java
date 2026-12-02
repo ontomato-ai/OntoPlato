@@ -65,7 +65,7 @@ class QueryPermissionPolicyTest {
   }
 
   private List<Map<String, Object>> definitions() {
-    return List.of(JSONObject.of("className", "/Employee", "classDesc", "员工", "attrs", JSONArray.of(
+    return List.of(JSONObject.of("className", "/Employee", "showName", "员工", "classDesc", "公司员工信息", "attrs", JSONArray.of(
         JSONObject.of("name", "salary", "attrDesc", "工资", "enable", true),
         JSONObject.of("name", "department", "attrDesc", "部门", "enable", true))));
   }
