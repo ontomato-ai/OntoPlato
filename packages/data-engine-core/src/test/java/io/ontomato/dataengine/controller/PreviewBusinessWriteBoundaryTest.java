@@ -25,13 +25,15 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  */
 class PreviewBusinessWriteBoundaryTest {
   private static final JSONObject LIVE = JSONObject.of("domainId", "d", "purpose", "action-execution",
-      "classNames", List.of("person"));
+      "classScopeMode", QueryGrantService.SCOPE_CALLER, "classNames", List.of(), "writeClassNames", List.of("person"));
   private static final JSONObject SANDBOX = JSONObject.of("domainId", "d", "purpose", "action-execution",
-      "executionKind", "action-trial", "contextId", "sb-1", "sandboxId", "sb-1", "classNames", List.of("person"));
+      "executionKind", "action-trial", "contextId", "sb-1", "sandboxId", "sb-1",
+      "classScopeMode", QueryGrantService.SCOPE_RESTRICTED, "classNames", List.of("person"), "writeClassNames", List.of("person"));
 
   /** A generation check's grant binds its sandbox alone, with no action-trial context. */
   private static final JSONObject GENERATION = JSONObject.of("domainId", "d", "purpose", "sandbox-write",
-      "target", "sandbox", "sandboxId", "gen-1", "classNames", List.of("person"));
+      "target", "sandbox", "sandboxId", "gen-1",
+      "classScopeMode", QueryGrantService.SCOPE_RESTRICTED, "classNames", List.of("person"));
 
   private final WriteFunctionOperationService writes = mock(WriteFunctionOperationService.class);
   private final VectorResourceService vectors = mock(VectorResourceService.class);

@@ -74,7 +74,7 @@ public class VectorResourceController {
         String attrName = requiredText(param, "attrName");
         String objectId = requiredText(param, "objectId");
         String path = requiredText(param, "path");
-        execution.target().requireClasses(List.of(className));
+        QueryGrantService.requireWriteClasses(execution.claims(), className);
         if (execution.target().testing()) {
             writes.deleteVector(className, attrName, objectId, Path.of(path).getFileName().toString(),
                     execution.target().sandboxId(), execution.domainId());
@@ -105,7 +105,7 @@ public class VectorResourceController {
         }
         if (content == null || className == null || attrName == null || objectId == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content, className, attrName and objectId are required");
-        target.requireClasses(List.of(className));
+        QueryGrantService.requireWriteClasses(execution.claims(), className);
         if (file != null && file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Uploaded file cannot be empty");
         if (file != null && file.getSize() > 10L * 1024L * 1024L)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file exceeds 10MB limit");
@@ -131,18 +131,18 @@ public class VectorResourceController {
         }
     }
 
-    private record VectorWrite(String domainId, ExecutionTarget target) {}
+    private record VectorWrite(String domainId, ExecutionTarget target, JSONObject claims) {}
 
     private VectorWrite vectorWrite(HttpServletRequest request) {
         if (request.getAttribute(QueryGrantService.ATTRIBUTE) instanceof JSONObject claims) {
             if (!QueryGrantService.isActionExecution(claims))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An action execution grant is required");
-            return new VectorWrite(claims.getString("domainId"), QueryGrantService.target(claims));
+            return new VectorWrite(claims.getString("domainId"), QueryGrantService.target(claims), claims);
         }
         var target = ExecutionTarget.LIVE;
         if (!target.testing())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An action execution grant is required for live writes");
-        return new VectorWrite(identity.getCurrentUser().getDomainId(), target);
+        return new VectorWrite(identity.getCurrentUser().getDomainId(), target, null);
     }
 
 	/**
@@ -170,7 +170,7 @@ public class VectorResourceController {
             resource.setAttrName(requiredText(item, "attrName"));
             resource.setObjectId(requiredText(item, "objectId"));
             resource.setName(optionalName(item, "name"));
-            execution.target().requireClasses(List.of(resource.getClassName()));
+            QueryGrantService.requireWriteClasses(execution.claims(), resource.getClassName());
             resources.add(resource);
         }
         List<JSONObject> results = vectorResourceService.saveAndAttachAll(resources, execution.domainId());

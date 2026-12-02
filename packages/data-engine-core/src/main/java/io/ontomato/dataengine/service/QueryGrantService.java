@@ -33,9 +33,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @DependsOn("jdbcInitDb")
 public class QueryGrantService {
-  // Retire credentials signed with the previous purpose and operation set.
-  private static final int VERSION = 4;
+  // Split read classScopeMode from action writeClassNames; retire v4 credentials.
+  private static final int VERSION = 5;
   private static final String ACTION_EXECUTION = "action-execution";
+  public static final String SCOPE_CALLER = "caller";
+  public static final String SCOPE_RESTRICTED = "restricted";
   public static final String ATTRIBUTE = QueryGrantService.class.getName();
   private final JdbcTemplate jdbc;
   private final String signingKey;
@@ -86,7 +88,9 @@ public class QueryGrantService {
 
   private String issueDerived(PythonAuthority authority, String run, long expiresAt, JSONObject binding) {
     var sandbox = sandboxId(authority.sandboxId());
+    var readMode = authority.classScopeMode();
     var classes = authority.classNames();
+    var writeClasses = authority.writeClassNames();
     var target = authority.target();
     var action = authority.action();
     String purpose = action == null ? authority.purpose() : ACTION_EXECUTION;
@@ -99,10 +103,15 @@ public class QueryGrantService {
               || (action.target() != null && !action.target().equals(action.workflowStep().target())))))
         throw forbidden();
       binding.put("actionExecution", action);
+      binding.put("writeClassNames", writeClasses == null ? List.of() : List.copyOf(writeClasses));
+    } else if (writeClasses != null) {
+      binding.put("writeClassNames", List.copyOf(writeClasses));
     }
     if (target.expiresAt() != null) expiresAt = Math.min(expiresAt, target.expiresAt());
-    if (target.contextId() != null)
+    if (target.contextId() != null) {
+      if (readMode != ExecutionTarget.ClassScopeMode.RESTRICTED) throw forbidden();
       expiresAt = Math.min(expiresAt, requireContext(binding, authority.userId(), authority.domainId(), classes).expiresAt());
+    }
     if (authority.parentGrant() != null) {
       var reference = authority.parentGrant();
       var parent = verify(reference.token(), reference.runId());
@@ -114,8 +123,17 @@ public class QueryGrantService {
           || !Objects.equals(sandbox, parent.getString("sandboxId"))
           || !Objects.equals(binding.getString("contextId"), parent.getString("contextId")))
         throw forbidden();
+      var parentMode = classScopeMode(parent);
       var parentClasses = parent.getList("classNames", String.class);
-      classes = intersectClasses(parentClasses, classes);
+      if (parentMode == ExecutionTarget.ClassScopeMode.RESTRICTED) {
+        if (readMode == ExecutionTarget.ClassScopeMode.CALLER) {
+          readMode = ExecutionTarget.ClassScopeMode.RESTRICTED;
+          classes = parentClasses;
+        } else {
+          if (parentClasses.isEmpty() || classes.isEmpty()) throw forbidden();
+          classes = intersectClasses(parentClasses, classes);
+        }
+      }
       operations.retainAll(operationKeys(parent));
       if (operations.isEmpty()) throw forbidden();
       expiresAt = Math.min(expiresAt, parent.getLongValue("expiresAt"));
@@ -125,7 +143,7 @@ public class QueryGrantService {
       binding.put("requiresQueryAccess", parent.getBooleanValue("requiresQueryAccess"));
     }
     return issue(authority.userId(), authority.domainId(), purpose, run, expiresAt,
-        classes, sandbox, binding, operations, true);
+        readMode, classes, sandbox, binding, operations, true);
   }
 
   static List<String> intersectClasses(List<String> ceiling, List<String> requested) {
@@ -182,7 +200,11 @@ public class QueryGrantService {
       JSONObject binding) {
     if (ACTION_EXECUTION.equals(purpose)) throw forbidden();
     var claims = binding == null ? new JSONObject() : binding;
-    return issue(userId, domainId, purpose, runId, expiresAt, classNames, sandboxId(sandboxId),
+    List<String> safeClasses = classNames == null ? List.of() : List.copyOf(classNames);
+    var mode = (!safeClasses.isEmpty() || claims.getString("contextId") != null
+        || "action-trial".equals(claims.getString("executionKind")))
+        ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
+    return issue(userId, domainId, purpose, runId, expiresAt, mode, safeClasses, sandboxId(sandboxId),
         claims, operations(purpose, claims), true);
   }
 
@@ -198,8 +220,10 @@ public class QueryGrantService {
       expiresAt = Math.min(expiresAt, requireContext(
           binding, access.user().getId(), access.user().getDomainId(), access.classNames()).expiresAt());
     }
+    var mode = (target.restricted() || !access.classNames().isEmpty())
+        ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
     return issue(access.user().getId(), access.user().getDomainId(), purpose, runId,
-        expiresAt, access.classNames(), target.sandboxId(), binding, operations(purpose, binding), false);
+        expiresAt, mode, access.classNames(), target.sandboxId(), binding, operations(purpose, binding), false);
   }
 
   /** The authoring owner binds the child to its actual write sandbox before issuing the parent. */
@@ -211,16 +235,25 @@ public class QueryGrantService {
       expiresAt = Math.min(expiresAt, Math.min(target.expiresAt(),
           requireContext(binding, authority.userId(), authority.domainId(), authority.classNames()).expiresAt()));
     binding.put("delegatedPurpose", authority.purpose());
+    var mode = (authority.classScopeMode() == ExecutionTarget.ClassScopeMode.RESTRICTED || target.restricted())
+        ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
     return issue(authority.userId(), authority.domainId(), "authoring-test", runId, expiresAt,
-        authority.classNames(), sandboxId(authority.sandboxId()), binding,
+        mode, authority.classNames(), sandboxId(authority.sandboxId()), binding,
         operations(authority.purpose(), binding), false);
   }
 
   private String issue(String userId, String domainId, String purpose, String runId,
-      long expiresAt, List<String> classNames, String sandboxId, JSONObject binding,
-      Set<QueryGrantOperation> operations, boolean codeExecution) {
+      long expiresAt, ExecutionTarget.ClassScopeMode classScopeMode, List<String> classNames,
+      String sandboxId, JSONObject binding, Set<QueryGrantOperation> operations, boolean codeExecution) {
     if (userId == null || domainId == null || runId == null || expiresAt <= System.currentTimeMillis())
       throw new IllegalArgumentException("Query grant requires a valid subject, domain, run and deadline");
+    List<String> safeClasses = classNames == null ? List.of() : List.copyOf(classNames);
+    if (classScopeMode == null)
+      throw new IllegalArgumentException("Query grant requires an explicit classScopeMode");
+    if (classScopeMode == ExecutionTarget.ClassScopeMode.CALLER
+        && (!safeClasses.isEmpty() || binding.getString("contextId") != null
+            || "action-trial".equals(binding.getString("executionKind"))))
+      throw forbidden();
     String id = UUID.randomUUID().toString();
     JSONObject claims = new JSONObject(binding);
     claims.put("version", VERSION);
@@ -239,7 +272,11 @@ public class QueryGrantService {
       claims.put("requiresQueryAccess", true);
     claims.putIfAbsent("ancestors", List.of());
     claims.put("target", sandboxId == null ? "live" : "sandbox");
-    claims.put("classNames", classNames == null ? List.of() : classNames);
+    claims.put("classScopeMode", classScopeMode == ExecutionTarget.ClassScopeMode.CALLER ? SCOPE_CALLER : SCOPE_RESTRICTED);
+    claims.put("classNames", safeClasses);
+    if (ACTION_EXECUTION.equals(purpose) && !claims.containsKey("writeClassNames")) {
+      claims.put("writeClassNames", List.of());
+    }
     claims.put("sandboxId", sandboxId);
     String encoded =
         Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.toJSONBytes(claims));
@@ -266,9 +303,12 @@ public class QueryGrantService {
   public JSONObject verifyRequest(String token, String runId, QueryGrantOperation.Call call) {
     var claims = verify(token, runId);
     if (call == null || "authoring-test".equals(claims.getString("purpose"))
-        || !operationKeys(claims).contains(call.operation()) || !call.matches(claims)
-        || (ACTION_EXECUTION.equals(claims.getString("purpose")) || "action-trial".equals(claims.getString("executionKind")))
-            && claims.getList("classNames", String.class).isEmpty())
+        || !operationKeys(claims).contains(call.operation()) || !call.matches(claims))
+      throw forbidden();
+    if (classScopeMode(claims) == ExecutionTarget.ClassScopeMode.RESTRICTED
+        && claims.getList("classNames", String.class).isEmpty())
+      throw forbidden();
+    if (call.operation().isWrite() && hasWriteClassScope(claims) && writeClassNames(claims).isEmpty())
       throw forbidden();
     return claims;
   }
@@ -280,6 +320,17 @@ public class QueryGrantService {
     if (!Integer.valueOf(VERSION).equals(claims.getInteger("version"))
         || !"ontology".equals(claims.getString("iss")) || !"ontology-query".equals(claims.getString("aud"))
         || !runIdMatches(runId, claims) || claims.getLongValue("expiresAt") <= now)
+      throw invalid();
+    String scopeMode = claims.getString("classScopeMode");
+    boolean callerScope = SCOPE_CALLER.equals(scopeMode);
+    boolean restrictedScope = SCOPE_RESTRICTED.equals(scopeMode);
+    List<String> readClasses = claims.getList("classNames", String.class);
+    if ((!callerScope && !restrictedScope) || readClasses == null) throw invalid();
+    if (callerScope && (!readClasses.isEmpty() || claims.getString("contextId") != null
+        || claims.getString("executionKind") != null))
+      throw invalid();
+    if (ACTION_EXECUTION.equals(claims.getString("purpose"))
+        && claims.getList("writeClassNames", String.class) == null)
       throw invalid();
     String domain = claims.getString("domainId");
     Integer count = jdbc.queryForObject(
@@ -297,7 +348,7 @@ public class QueryGrantService {
     if (claims.getString("executionKind") != null && (claims.getString("contextId") == null
         || !"sandbox".equals(claims.getString("target")))) throw invalid();
     if (claims.getString("contextId") != null)
-      requireContext(claims, claims.getString("userId"), domain, claims.getList("classNames", String.class));
+      requireContext(claims, claims.getString("userId"), domain, readClasses);
     return claims;
   }
 
@@ -385,6 +436,52 @@ public class QueryGrantService {
     return ACTION_EXECUTION.equals(claims.getString("purpose"));
   }
 
+  public static boolean hasWriteClassScope(JSONObject claims) {
+    return claims != null && (isActionExecution(claims) || claims.containsKey("writeClassNames"));
+  }
+
+  public static List<String> writeClassNames(JSONObject claims) {
+    if (claims == null) return List.of();
+    List<String> classes = claims.getList("writeClassNames", String.class);
+    return classes == null ? List.of() : List.copyOf(classes);
+  }
+
+  public static ExecutionTarget.ClassScopeMode classScopeMode(JSONObject claims) {
+    if (claims == null) return ExecutionTarget.ClassScopeMode.CALLER;
+    String mode = claims.getString("classScopeMode");
+    if (SCOPE_CALLER.equals(mode)) return ExecutionTarget.ClassScopeMode.CALLER;
+    if (SCOPE_RESTRICTED.equals(mode)) return ExecutionTarget.ClassScopeMode.RESTRICTED;
+    List<String> classes = claims.getList("classNames", String.class);
+    boolean restricted = claims.getString("contextId") != null
+        || "action-trial".equals(claims.getString("executionKind"))
+        || (classes != null && !classes.isEmpty());
+    return restricted ? ExecutionTarget.ClassScopeMode.RESTRICTED : ExecutionTarget.ClassScopeMode.CALLER;
+  }
+
+  /**
+   * Single write-class authorization gate shared by write-function and vector-resource endpoints.
+   * Action executions (both live and sandbox trial) and any grant carrying explicit writeClassNames
+   * require every written class to be listed in non-empty {@code writeClassNames} and within any
+   * restricted caller/sandbox class ceiling.
+   */
+  public static void requireWriteClasses(JSONObject claims, String... names) {
+    if (claims == null)
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A scoped write grant is required");
+    if (names == null || names.length == 0)
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
+    List<String> requested = List.of(names);
+    if (hasWriteClassScope(claims)) {
+      List<String> writeScope = writeClassNames(claims);
+      if (writeScope.isEmpty() || !writeScope.containsAll(requested)) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
+      }
+    }
+    var target = target(claims);
+    if (target.restricted() && !target.allowsClasses(requested)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this operation");
+    }
+  }
+
   /** Invoked after verifyRequest and edition-specific restoration of the credential's current caller. */
   public void requireActionOwner(JSONObject claims, User user, ActionRuntimeGrant.Owner owner) throws Exception {
     var action = claims.getJSONObject("actionExecution").toJavaObject(ActionRuntimeGrant.class);
@@ -394,10 +491,11 @@ public class QueryGrantService {
   }
 
   public static ExecutionTarget target(JSONObject claims) {
+    List<String> classes = claims.getList("classNames", String.class);
     return new ExecutionTarget(claims.getString("contextId"), claims.getString("sandboxId"),
-        claims.getList("classNames", String.class), claims.getLong("expiresAt"),
+        classes == null ? List.of() : classes, claims.getLong("expiresAt"),
         claims.getString("executionUserId"), claims.getString("initiatorUserId"),
-        "action-trial".equals(claims.getString("executionKind")));
+        "action-trial".equals(claims.getString("executionKind")), classScopeMode(claims));
   }
 
   /** Adapt scope at a trusted request boundary; ordinary identities are still resolved by their owner. */
@@ -413,8 +511,7 @@ public class QueryGrantService {
         && (operations.stream().anyMatch(QueryGrantOperation.QUERY::contains)
             || operations.stream().anyMatch(QueryGrantOperation.WRITE::contains))
         && target.expiresAt() > System.currentTimeMillis()
-        && (!target.testing() && target.classNames().isEmpty()
-            || !data.classes().isEmpty() && target.classNames().containsAll(data.classes()));
+        && target.allowsClasses(data.classes());
   }
 
   private static ResponseStatusException invalid() {

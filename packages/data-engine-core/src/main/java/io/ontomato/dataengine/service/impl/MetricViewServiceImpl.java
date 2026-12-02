@@ -579,8 +579,26 @@ public class MetricViewServiceImpl implements MetricViewService {
       } catch (Exception error) {
         throw new IllegalStateException(error.getMessage(), error);
       }
-    } else if (explanationRequiredForPublish) {
-      throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", explanationMessage(lang, "Function.publishedNeedsExplanation"));
+    } else {
+      FunctionCodeExplanationService.ExplainedFunction reused = null;
+      if (explanationService != null) {
+        try {
+          reused = explanationService.findReusableExplanation(
+              domain, Function.OPERATION_READ, files, requestedLabels);
+        } catch (IllegalArgumentException error) {
+          throw new OwnerFieldRefusal("METRIC_VIEW_COLUMN_LABELS_INVALID",
+              "/function/returnDef/columnLabels", "invalid_object", error.getMessage());
+        }
+      }
+      if (reused != null) {
+        function.setCodeSegments(reused.codeSegments());
+        function.setBusinessMeaning(reused.businessMeaning());
+        function.setCodeHash(reused.codeHash());
+        function.setExplanationVersion(reused.explanationVersion());
+        FunctionDefinitionWriter.applyReadSourceAnalysis(function, reused.sourceAnalysis());
+      } else if (explanationRequiredForPublish) {
+        throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", explanationMessage(lang, "Function.publishedNeedsExplanation"));
+      }
     }
   }
 

@@ -92,6 +92,7 @@ public class FunctionDao {
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE");
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_id ON " + TABLE_NAME + "(domain_id)");
+		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_op_hash ON " + TABLE_NAME + "(domain_id, operation, code_hash)");
 		log.info(">>>function table initialization complete");
 	}
 
@@ -253,6 +254,27 @@ public class FunctionDao {
 
 	public void lock(String id) {
 		jdbcTemplate.queryForList("SELECT id FROM function WHERE id=? FOR UPDATE", String.class, id);
+	}
+
+	public Function findReadyExplanationByCodeHash(
+			String domainId, String operation, String codeHash, int explanationVersion) {
+		if (domainId == null || domainId.isBlank() || operation == null || operation.isBlank()
+				|| codeHash == null || codeHash.isBlank()) {
+			return null;
+		}
+		List<Function> candidates = jdbcTemplate.query(
+				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
+						+ " WHERE domain_id = ? AND operation = ? AND code_hash = ? AND explanation_version = ?"
+						+ " ORDER BY CASE WHEN code_segments IS NOT NULL AND code_segments <> '' AND code_segments <> '[]' THEN 0 ELSE 1 END,"
+						+ " modify_timestamp DESC NULLS LAST LIMIT 5",
+				(rs, rowNum) -> mapRow(rs),
+				domainId, operation, codeHash, explanationVersion);
+		for (Function candidate : candidates) {
+			if (FunctionPackage.isExplanationReady(candidate)) {
+				return candidate;
+			}
+		}
+		return null;
 	}
 
 	public Function queryById(String id) {
