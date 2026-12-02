@@ -24,6 +24,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Understand the monorepo layout, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
 | Run the local development stack (Node, Vite, Java data engine, full-stack dev) | [Local development](deployment/development.md) |
 | Configure and publish per-type layouts for individual ontology objects | [Object views](capabilities/object-views.md) |
+| Follow the product UI design specification, page architecture, and agent interaction patterns | [UI design](../design/DESIGN.md) / [Agent interactions](../design/AGENT-INTERACTIONS.md) |
 | Upgrade existing schedules to unified task triggers before a release cutover | [Schedules upgrade](deployment/platform-schedules-upgrade.md) |
 
 ## Common product terms
