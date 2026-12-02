@@ -4,12 +4,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
+import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationRequest;
+import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationTarget;
 import io.ontomato.dataengine.core.bean.Entity;
+import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
 import io.ontomato.dataengine.dao.ActionDao;
@@ -20,11 +26,14 @@ import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.*;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.SubjectAttributeLookup;
 import io.ontomato.dataengine.service.SubjectValueResolver;
+import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -35,6 +44,7 @@ import io.ontomato.dataengine.service.impl.FunctionServiceImpl;
 import io.ontomato.dataengine.service.impl.KnowledgeServiceImpl;
 import io.ontomato.dataengine.service.impl.MetricViewServiceImpl;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
+import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Credential;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportRequest;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportResult;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigPackage.Refusal;
@@ -42,10 +52,14 @@ import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import io.ontomato.dataengine.service.vector.VectorRebuildStatus;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
 import io.ontomato.dataengine.upgrade.AuthorizationSchemaUpgrade;
+import java.net.InetSocketAddress;
 import java.sql.Timestamp;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +80,8 @@ class DomainConfigImportServicePostgresTest {
     private final User actor = mock(User.class);
     private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
+    private AuthorizationPolicyGovernanceController registrations;
+    private HttpServer workbenchServer;
     private DomainConfigImportService imports;
     private PostPermissionSvcImpl dataPermissions;
 
@@ -84,6 +100,7 @@ class DomainConfigImportServicePostgresTest {
                 SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class))
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
+        jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
 
         var jsonRuleDao = new JSONRuleDao();
         ReflectionTestUtils.setField(jsonRuleDao, "jdbcTemplate", jdbc);
@@ -160,7 +177,7 @@ class DomainConfigImportServicePostgresTest {
         var vectors = mock(VectorRebuildService.class);
         var ready = new VectorRebuildStatus();
         ready.setState(VectorRebuildStatus.State.READY);
-        when(vectors.status(DOMAIN)).thenReturn(ready);
+        when(vectors.status(anyString())).thenReturn(ready);
         when(actor.getDomainId()).thenReturn(DOMAIN);
         when(actor.getId()).thenReturn(ADMIN);
 
@@ -177,14 +194,37 @@ class DomainConfigImportServicePostgresTest {
         var rowPermissions = new ParameterizedRowPermissionSvc(admin, users, userDao, memberships, organizations);
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);
 
+        registrations = mock(AuthorizationPolicyGovernanceController.class);
+        workbenchServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        workbenchServer.createContext("/api/platform/governance/registered-targets/check", exchange -> {
+            JsonNode body = json.readTree(exchange.getRequestBody());
+            List<Map<String, String>> matches = new java.util.ArrayList<>();
+            for (JsonNode target : body.path("targets")) {
+                String kind = target.path("kind").asText();
+                String key = target.path("key").asText();
+                if (("PANEL".equals(kind) || "PROJECTION".equals(kind)) && BuiltinProductIds.isValid(key)) {
+                    matches.add(Map.of("kind", kind, "key", key));
+                }
+            }
+            byte[] response = json.writeValueAsBytes(Map.of("matches", matches));
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(response);
+            }
+        });
+        workbenchServer.start();
+        String workbenchUrl = "http://127.0.0.1:" + workbenchServer.getAddress().getPort();
+
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
-                mock(OntologyScheduleReferences.class), null, authorization, admin, actions, knowledge, organizations,
+                mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                "http://127.0.0.1:3000");
+                workbenchUrl);
     }
 
     @AfterEach
     void close() {
+        if (workbenchServer != null) workbenchServer.stop(0);
         database.close();
     }
 
@@ -490,6 +530,203 @@ class DomainConfigImportServicePostgresTest {
         ImportResult releaseResult = replace(releaseBundle);
         assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM sys_user WHERE login_code = 'bob-new'", Long.class));
         assertTrue(releaseResult.counts().get("sys_post") >= 4);
+    }
+
+    @Test
+    void releaseSnapshotFiltersNonMigratedObjectGrantsAndImportsCleanlyWithoutRelaxingPreflight() throws Exception {
+        String source = "source";
+        String sourceAdmin = "source-admin";
+        String sourcePolicy = "source-policy";
+        String sourceMemberPolicy = "source-member-policy";
+        String builtinPanel = BuiltinProductIds.PREFIX + "ontology-objects";
+        String builtinProjection = BuiltinProductIds.PREFIX + "ontology-projection";
+
+        jdbc.update("INSERT INTO sys_application(id, domain_id, kind) VALUES ('ontology', NULL, 'builtin')");
+        jdbc.update("INSERT INTO sys_application(id, domain_id, kind) VALUES ('custom-app', ?, 'panel')", source);
+
+        jdbc.update("INSERT INTO sys_domain(id) VALUES (?)", source);
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, ?, ?, 1, 1)",
+                sourceAdmin, sourceAdmin, sourceAdmin);
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('src-admin-member', ?, ?, 1)",
+                sourceAdmin, source);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-admin-role', ?, 'Admin', 1)", source);
+        jdbc.update("INSERT INTO sys_role_user_rlt(id, user_id, role_id) VALUES ('src-admin-link', ?, 'src-admin-role')", sourceAdmin);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-member-role', ?, ?, ?)",
+                source, DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE);
+        jdbc.update("INSERT INTO sys_post(id, domain_id, parent_id, post_name, post_type, full_data) VALUES (?, ?, '0', 'Member policy', ?, 0)",
+                sourceMemberPolicy, source, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('src-member-link', 'src-member-role', ?, ?)",
+                sourceMemberPolicy, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_post(id, domain_id, parent_id, post_name, post_type, full_data) VALUES (?, ?, '0', 'Source policy', ?, 0)",
+                sourcePolicy, source, PolicyTypes.OBJECT);
+
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", source, """
+                {"classDef":[{"className":"Employee","attrs":[
+                  {"name":"id","type":"varchar","enable":true,"primaryKey":true},
+                  {"name":"name","type":"varchar","enable":true,"primaryKey":false}
+                ]}]}
+                """);
+        String filesJson = "[{\"path\":\"main.py\",\"content\":" + com.alibaba.fastjson2.JSON.toJSONString(PYTHON_CODE) + "}]";
+        jdbc.update("""
+                INSERT INTO "function"(id, name, origin, description, operation, parameters, return_def, files, domain_id, created_by, published, create_timestamp, modify_timestamp)
+                VALUES ('src-fn-read', 'Read Employee', 'USER', 'Read', ?, '[{"name":"dept","type":"TYPE_STRING","required":false}]', '{"isVoid":false}', ?, ?, ?, true, 1000, 1000)
+                """, Function.OPERATION_READ, filesJson, source, sourceAdmin);
+        jdbc.update("""
+                INSERT INTO "function"(id, name, origin, description, operation, parameters, return_def, files, domain_id, created_by, published, create_timestamp, modify_timestamp)
+                VALUES ('src-fn-write', 'Write Employee', 'USER', 'Write', ?, '[{"name":"empId","type":"TYPE_STRING","required":true}]', '{"isVoid":true}', ?, ?, ?, true, 1000, 1000)
+                """, Function.OPERATION_WRITE, filesJson, source, sourceAdmin);
+        jdbc.update("INSERT INTO \"function\"(id, domain_id, name, operation) VALUES ('src-product-fn', ?, 'Product fn', ?)",
+                source, Function.OPERATION_PRODUCT);
+        jdbc.update("""
+                INSERT INTO action(id, name, description, origin, function_id, status, target, domain_id, created_by, approval_mode, adopted, create_timestamp, modify_timestamp, brief, brief_vector)
+                VALUES ('src-act-1', 'Update Employee', 'Desc', 'USER', 'src-fn-write', ?, '{"className":"Employee","keyParameter":"empId"}', ?, ?, 'auto', true, 1000, 1000, 'brief', '[1,2]'::vector)
+                """, Action.STATUS_PUBLISHED, source, sourceAdmin);
+        jdbc.update("""
+                INSERT INTO metric_view(id, name, origin, type, function_id, description, status, match_questions, domain_id, created_by, adopted, previously_published, create_timestamp, modify_timestamp, brief, brief_vector)
+                VALUES ('src-metric-pub', 'Employee Count', 'USER', 'GENERAL', 'src-fn-read', 'Count', ?, '["how many"]', ?, ?, true, true, 1000, 1000, 'brief', '[1,2]'::vector)
+                """, MetricView.STATUS_PUBLISHED, source, sourceAdmin);
+        jdbc.update("""
+                INSERT INTO metric_view(id, name, origin, type, function_id, description, status, match_questions, domain_id, created_by, adopted, previously_published, create_timestamp, modify_timestamp)
+                VALUES ('src-metric-draft', 'Draft Metric', 'USER', 'GENERAL', 'src-fn-read', 'Draft', ?, '["draft"]', ?, ?, false, false, 1000, 1000)
+                """, MetricView.STATUS_PENDING_REVIEW, source, sourceAdmin);
+        jdbc.update("INSERT INTO metric_view(id, domain_id, name, status, workflow_source) VALUES ('src-workflow-metric', ?, 'WF Metric', 'PUBLISHED', '{}'::jsonb)", source);
+
+        // 10 grants that MUST be retained in release packages (in-package assets, type-level CREATE, global built-ins).
+        insertGrant(source, sourcePolicy, "ACTION", "src-act-1", "EXECUTE", "{\"kind\":\"all\"}");
+        insertGrant(source, sourcePolicy, "METRIC", "src-metric-pub", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-fn-read", "VIEW", "null");
+        insertGrant(source, sourceMemberPolicy, "TRIGGER", "", "CREATE", "null");
+        insertGrant(source, sourcePolicy, "AGENT", "", "CREATE", "null");
+        insertGrant(source, sourceMemberPolicy, "AGENT", OntologyAgentStore.RETRIEVER, "USE", "null");
+        insertGrant(source, sourceMemberPolicy, "ENTRY", "ontology/ontology-objects", "ENTER", "null");
+        insertGrant(source, sourcePolicy, "APPLICATION", "ontology", "USE", "null");
+        insertGrant(source, sourcePolicy, "PANEL", builtinPanel, "USE", "null");
+        insertGrant(source, sourcePolicy, "PROJECTION", builtinProjection, "USE", "null");
+
+        // 11 grants referencing non-migrated domain-scoped objects (MUST be filtered as non_migrated_object_type).
+        insertGrant(source, sourcePolicy, "AGENT", "source-preset-agent-uuid-1", "USE", "null");
+        insertGrant(source, sourcePolicy, "AGENT", "source-preset-agent-uuid-1", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "TRIGGER", "source-trigger-1", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "WORKFLOW", "source-workflow-1", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "COMPONENT", "source-component-1", "USE", "null");
+        insertGrant(source, sourcePolicy, "SKILL", "source-skill-1", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "PANEL", "custom-panel-1", "USE", "null");
+        insertGrant(source, sourcePolicy, "PROJECTION", "custom-projection-1", "USE", "null");
+        insertGrant(source, sourcePolicy, "APPLICATION", "custom-app", "USE", "null");
+        insertGrant(source, sourcePolicy, "ENTRY", "custom-app/home", "ENTER", "null");
+        insertGrant(source, sourcePolicy, "ENTRY", "ontology", "ENTER", "null");
+
+        // 2 retained-asset grants + 1 unpublished-metric grant.
+        insertGrant(source, sourcePolicy, "METRIC", "src-workflow-metric", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-product-fn", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "METRIC", "src-metric-draft", "VIEW", "null");
+
+        var releaseEn = (ObjectNode) imports.snapshot(source, "release", Locale.ENGLISH);
+        var releaseZh = (ObjectNode) imports.snapshot(source, "release", Locale.SIMPLIFIED_CHINESE);
+
+        assertEquals(10, tables(releaseEn).withArray("object_policy_grant").size());
+        Set<String> exportedKeys = new LinkedHashSet<>();
+        for (JsonNode row : tables(releaseEn).withArray("object_policy_grant")) {
+            assertFalse(row.has("excluded_reason"));
+            exportedKeys.add(row.path("target_kind").asText() + ":" + row.path("target_key").asText() + ":" + row.path("verb").asText());
+        }
+        assertEquals(Set.of(
+                "ACTION:src-act-1:EXECUTE",
+                "METRIC:src-metric-pub:VIEW",
+                "READ_FUNCTION:src-fn-read:VIEW",
+                "TRIGGER::CREATE",
+                "AGENT::CREATE",
+                "AGENT:" + OntologyAgentStore.RETRIEVER + ":USE",
+                "ENTRY:ontology/ontology-objects:ENTER",
+                "APPLICATION:ontology:USE",
+                "PANEL:" + builtinPanel + ":USE",
+                "PROJECTION:" + builtinProjection + ":USE"), exportedKeys);
+
+        var excludedEn = releaseEn.path("excluded");
+        assertEquals(14, excludedEn.path("object_policy_grant").intValue());
+        var detailsEn = excludedEn.path("object_policy_grant_details");
+        assertEquals(3, detailsEn.size());
+        assertEquals("non_migrated_object_type", detailsEn.get(0).path("reasonCode").asText());
+        assertEquals(11, detailsEn.get(0).path("count").intValue());
+        assertEquals(2, detailsEn.get(0).path("kinds").path("AGENT").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("TRIGGER").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("WORKFLOW").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("COMPONENT").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("SKILL").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("PANEL").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("PROJECTION").intValue());
+        assertEquals(1, detailsEn.get(0).path("kinds").path("APPLICATION").intValue());
+        assertEquals(2, detailsEn.get(0).path("kinds").path("ENTRY").intValue());
+        assertTrue(detailsEn.get(0).path("reason").asText().contains("Skipped 11 object grant(s)"));
+        assertTrue(excludedEn.path("reason").asText().contains("Skipped 11 object grant(s)"));
+
+        assertEquals("retained_asset", detailsEn.get(1).path("reasonCode").asText());
+        assertEquals(2, detailsEn.get(1).path("count").intValue());
+        assertEquals("unpublished_metric", detailsEn.get(2).path("reasonCode").asText());
+        assertEquals(1, detailsEn.get(2).path("count").intValue());
+
+        var detailsZh = releaseZh.path("excluded").path("object_policy_grant_details");
+        assertTrue(detailsZh.get(0).path("reason").asText().contains("跳过 11 条指向不随域配置迁移的对象实例的授权"));
+        assertTrue(releaseZh.path("excluded").path("reason").asText().contains("跳过 11 条"));
+
+        // Backup snapshot keeps all 24 grants untouched for same-domain restore.
+        var sourceBackup = (ObjectNode) imports.snapshot(source, "backup", Locale.ENGLISH);
+        assertEquals(24, tables(sourceBackup).withArray("object_policy_grant").size());
+        assertEquals(0, sourceBackup.path("excluded").path("object_policy_grant").intValue());
+        assertTrue(sourceBackup.path("excluded").path("object_policy_grant_details").isEmpty());
+
+        // Simulate target domain's Java owner registrations (only global built-ins, never source-domain private objects).
+        when(registrations.registeredTargets(any(RegistrationRequest.class))).thenAnswer(call -> {
+            RegistrationRequest req = call.getArgument(0);
+            Set<RegistrationTarget> matched = new LinkedHashSet<>();
+            for (RegistrationTarget target : req.targets()) {
+                if ((target.kind() == Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(target.key()))
+                        || (target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
+                        || (target.kind() == Kind.APPLICATION && "ontology".equals(target.key()))) {
+                    matched.add(target);
+                }
+            }
+            return R.ok(matched);
+        });
+
+        // Raw release snapshot passes preflight and imports directly into the empty target domain.
+        var credential = new Credential("tk", "test-token");
+        var beforeTarget = backup().path("tables");
+        imports.preflight(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, credential, Locale.ENGLISH);
+        assertEquals(beforeTarget, backup().path("tables"));
+        ImportResult imported = imports.replace(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, credential, Locale.ENGLISH);
+        assertEquals(10, imported.counts().get("object_policy_grant"));
+        assertEquals(10L, jdbc.queryForObject("SELECT count(*) FROM object_policy_grant WHERE domain_id = ?", Long.class, DOMAIN));
+
+        // Preflight/import MUST NOT be relaxed: manually injecting source-domain AGENT or TRIGGER grants is still rejected.
+        var withForeignAgent = releaseEn.deepCopy();
+        tables(withForeignAgent).withArray("object_policy_grant").addObject()
+                .put("domain_id", source).put("policy_id", sourcePolicy)
+                .put("target_kind", "AGENT").put("target_key", "source-preset-agent-uuid-1")
+                .put("verb", "USE").putNull("scope");
+        var targetTablesNow = backup().get("tables");
+        var agentPreflightErr = assertThrows(Refusal.class, () ->
+                imports.preflight(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, credential, Locale.ENGLISH));
+        var agentReplaceErr = assertThrows(Refusal.class, () ->
+                imports.replace(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, credential, Locale.ENGLISH));
+        assertEquals(agentPreflightErr.getMessage(), agentReplaceErr.getMessage());
+        assertTrue(agentPreflightErr.getMessage().contains("no owner registration for AGENT, key source-preset-agent-uuid-1"),
+                agentPreflightErr::getMessage);
+
+        var withForeignTrigger = releaseEn.deepCopy();
+        tables(withForeignTrigger).withArray("object_policy_grant").addObject()
+                .put("domain_id", source).put("policy_id", sourcePolicy)
+                .put("target_kind", "TRIGGER").put("target_key", "source-trigger-1")
+                .put("verb", "VIEW").putNull("scope");
+        var triggerPreflightErr = assertThrows(Refusal.class, () ->
+                imports.preflight(new ImportRequest(DOMAIN, withForeignTrigger, targetTablesNow), actor, credential, Locale.ENGLISH));
+        assertTrue(triggerPreflightErr.getMessage().contains("no owner registration for TRIGGER, key source-trigger-1"),
+                triggerPreflightErr::getMessage);
+    }
+
+    private void insertGrant(String domain, String policyId, String kind, String key, String verb, String scopeJson) {
+        jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, ?, ?, ?, ?::jsonb)",
+                domain, policyId, kind, key, verb, scopeJson);
     }
 
     private void assertParityRefusal(String label, String expectedRowPrefix, String expectedReason,

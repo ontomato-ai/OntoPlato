@@ -8,15 +8,19 @@ import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationRequest;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationTarget;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -192,13 +196,70 @@ public class DomainConfigImportService {
                 UNION ALL
                 SELECT kinds.target_kind, f.id, f.metric_id, CASE WHEN f.metric_id IS NULL THEN f.id END
                 FROM excluded_functions f CROSS JOIN (VALUES ('READ_FUNCTION'), ('WRITE_FUNCTION')) kinds(target_kind)
-            ),
-            excluded_grants AS (
-                SELECT g.target_kind, g.target_key FROM object_policy_grant g
-                WHERE g.domain_id = (SELECT id FROM package_domain)
-                    AND (g.target_kind, g.target_key) IN (SELECT target_kind, target_key FROM excluded_targets)
             )
             """.formatted(Function.OPERATION_PRODUCT);
+    private static final String REASON_NON_MIGRATED_OBJECT_TYPE = "non_migrated_object_type";
+    private static final String REASON_RETAINED_ASSET = "retained_asset";
+    private static final String REASON_UNPUBLISHED_METRIC = "unpublished_metric";
+    // Single-source classification for release-excluded object grants (drives both export filtering and excluded summary).
+    private static final String RELEASE_SCOPE = SCOPE + """
+            , release_object_grants AS (
+                SELECT g.*,
+                    CASE
+                        WHEN g.verb <> 'CREATE' AND (g.target_kind, g.target_key) IN (SELECT target_kind, target_key FROM excluded_targets)
+                            THEN '%s'
+                        WHEN g.verb <> 'CREATE' AND g.target_kind = 'METRIC'
+                            AND g.target_key IN (SELECT id FROM metric_view WHERE %s AND status IS DISTINCT FROM 'PUBLISHED')
+                            THEN '%s'
+                        WHEN g.verb <> 'CREATE' AND (
+                            (g.target_kind = 'AGENT' AND g.target_key <> '%s')
+                            OR g.target_kind IN ('TRIGGER', 'WORKFLOW', 'COMPONENT', 'SKILL')
+                            OR (g.target_kind IN ('PANEL', 'PROJECTION') AND NOT starts_with(g.target_key, '%s'))
+                            OR (g.target_kind = 'APPLICATION' AND NOT EXISTS (
+                                SELECT 1 FROM sys_application a
+                                WHERE a.id = g.target_key AND a.domain_id IS NULL AND a.kind IS NOT NULL
+                            ))
+                            OR (g.target_kind = 'ENTRY' AND (strpos(g.target_key, '/') <= 1 OR NOT EXISTS (
+                                SELECT 1 FROM sys_application a
+                                WHERE a.id = split_part(g.target_key, '/', 1) AND a.domain_id IS NULL AND a.kind IS NOT NULL
+                            )))
+                        )
+                            THEN '%s'
+                    END AS excluded_reason
+                FROM object_policy_grant g
+                WHERE g.domain_id = (SELECT id FROM package_domain)
+            )
+            """.formatted(
+                    REASON_RETAINED_ASSET,
+                    METRIC_VIEW.where(),
+                    REASON_UNPUBLISHED_METRIC,
+                    OntologyAgentStore.RETRIEVER,
+                    BuiltinProductIds.PREFIX,
+                    REASON_NON_MIGRATED_OBJECT_TYPE);
+    private static final String RELEASE_EXCLUDED_GRANT_DETAILS_SQL = """
+            (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                'reasonCode', grp.reason_code,
+                'count', grp.total,
+                'kinds', grp.kinds
+            ) ORDER BY CASE grp.reason_code
+                WHEN '%s' THEN 1
+                WHEN '%s' THEN 2
+                WHEN '%s' THEN 3
+                ELSE 9
+            END), '[]'::jsonb)
+            FROM (
+                SELECT k.excluded_reason AS reason_code,
+                    sum(k.kind_count)::bigint AS total,
+                    jsonb_object_agg(k.target_kind, k.kind_count ORDER BY k.target_kind) AS kinds
+                FROM (
+                    SELECT excluded_reason, target_kind, count(*)::bigint AS kind_count
+                    FROM release_object_grants
+                    WHERE excluded_reason IS NOT NULL
+                    GROUP BY excluded_reason, target_kind
+                ) k
+                GROUP BY k.excluded_reason
+            ) grp)
+            """.formatted(REASON_NON_MIGRATED_OBJECT_TYPE, REASON_RETAINED_ASSET, REASON_UNPUBLISHED_METRIC);
     private static final String EMBEDDING_JSON = """
             (SELECT jsonb_build_object('baseUrl', content::jsonb->'embeddingModelProperties'->'baseUrl',
                 'modelName', content::jsonb->'embeddingModelProperties'->'modelName',
@@ -235,17 +296,18 @@ public class DomainConfigImportService {
     private static String tablesJson(boolean release) {
         String metricFilter = release ? " AND status = 'PUBLISHED'" : "";
         return "jsonb_build_object(" + TABLES.stream().map(table -> {
+            if (table == OBJECT_POLICY_GRANT && release) {
+                return "'" + table.key() + "', (SELECT coalesce(jsonb_agg(to_jsonb(t) - 'excluded_reason' ORDER BY "
+                        + String.join(", ", table.keys()) + "), '[]'::jsonb) FROM release_object_grants t WHERE t.excluded_reason IS NULL)";
+            }
             String row = switch (table) {
-                case OBJECT_POLICY_GRANT -> release ? "to_jsonb(t)"
-                        : "CASE WHEN " + RETAINED + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
+                case OBJECT_POLICY_GRANT -> "CASE WHEN " + RETAINED
+                        + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
                 default -> "to_jsonb(t)";
             };
             String filter = switch (table) {
                 case METRIC_VIEW -> metricFilter;
                 case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.where() + metricFilter + ")";
-                case OBJECT_POLICY_GRANT -> release ? " AND NOT (" + RETAINED + ")"
-                        + " AND NOT (target_kind = 'METRIC' AND target_key IN (SELECT id FROM metric_view WHERE "
-                        + METRIC_VIEW.where() + " AND status IS DISTINCT FROM 'PUBLISHED'))" : "";
                 default -> "";
             };
             return "'" + table.key() + "', (SELECT coalesce(jsonb_agg(" + row + " ORDER BY "
@@ -320,8 +382,12 @@ public class DomainConfigImportService {
     public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap, GrantImpact authorizationChanges) {}
 
     public JsonNode snapshot(String domain, String kind) throws JsonProcessingException {
+        return snapshot(domain, kind, Locale.SIMPLIFIED_CHINESE);
+    }
+
+    public JsonNode snapshot(String domain, String kind, Locale locale) throws JsonProcessingException {
         boolean release = !backup(kind);
-        String sql = SCOPE + """
+        String sql = (release ? RELEASE_SCOPE : SCOPE) + """
                 SELECT jsonb_build_object(
                     'format', '%s', 'formatVersion', %d, 'kind', '%s',
                     'domain', (SELECT to_jsonb(d) FROM sys_domain d WHERE id = (SELECT id FROM package_domain)),
@@ -335,14 +401,82 @@ public class DomainConfigImportService {
                         'metric_view', (SELECT count(*) FROM workflow_metrics%s),
                         'function', (SELECT count(DISTINCT function_id) FROM workflow_metrics),
                         'product_function', (SELECT count(*) FROM product_functions),
-                        'object_policy_grant', %s))::text
+                        'object_policy_grant', %s,
+                        'object_policy_grant_details', %s))::text
                 """.formatted(FORMAT, VERSION, kind, EMBEDDING_JSON, tablesJson(release),
-                        release ? " WHERE status = 'PUBLISHED'" : "", release ? "(SELECT count(*) FROM excluded_grants)" : "0");
+                        release ? " WHERE status = 'PUBLISHED'" : "",
+                        release ? "(SELECT count(*) FROM release_object_grants WHERE excluded_reason IS NOT NULL)" : "0",
+                        release ? RELEASE_EXCLUDED_GRANT_DETAILS_SQL : "'[]'::jsonb");
         JsonNode result = json.readTree(jdbc.queryForObject(sql, String.class, domain));
         if (release && hasVectorRows(result.path("tables"))
                 && vectors.status(domain).getState() != VectorRebuildStatus.State.READY)
             throw invalid("Source vectors are not ready; finish the vector rebuild before exporting a release");
+        enrichExcludedReasons(result, release, locale);
         return result;
+    }
+
+    private static void enrichExcludedReasons(JsonNode result, boolean release, Locale locale) {
+        if (!(result instanceof ObjectNode root) || !(root.get("excluded") instanceof ObjectNode excluded)) return;
+        boolean english = locale != null && "en".equalsIgnoreCase(locale.getLanguage());
+        List<String> parts = new ArrayList<>();
+        boolean excludedAssets = excluded.path("metric_view").asLong(0) > 0
+                || excluded.path("function").asLong(0) > 0
+                || excluded.path("product_function").asLong(0) > 0;
+        if (excludedAssets) {
+            parts.add(english
+                    ? "Excluded workflow-owned metrics and product-published functions that stay in the target domain."
+                    : "排除了由工作流或产品发布拥有的指标与函数，这些资产留在各自域内。");
+        }
+        if (excluded.get("object_policy_grant_details") instanceof ArrayNode details) {
+            for (JsonNode item : details) {
+                if (!(item instanceof ObjectNode detail)) continue;
+                String reason = describeExcludedGrantDetail(
+                        detail.path("reasonCode").asText(""),
+                        detail.path("count").asLong(0),
+                        formatKindCounts(detail.get("kinds")),
+                        english);
+                detail.put("reason", reason);
+                parts.add(reason);
+            }
+        }
+        if (!parts.isEmpty()) {
+            excluded.put("reason", String.join(english ? " " : "", parts));
+        } else if (release) {
+            excluded.put("reason", english
+                    ? "Assets owned by workflows or product publication and grants referencing non-migrated domain-scoped objects are outside the release package."
+                    : "由工作流或产品发布拥有的资产，以及指向不随域配置迁移的对象实例的授权，均不在发布包范围内。");
+        } else {
+            excluded.put("reason", english
+                    ? "Owned by workflows or product publication and outside the domain configuration package."
+                    : "由工作流或应用发布拥有，不在域配置包范围内。");
+        }
+    }
+
+    private static String describeExcludedGrantDetail(String reasonCode, long count, String kinds, boolean english) {
+        return switch (reasonCode) {
+            case REASON_NON_MIGRATED_OBJECT_TYPE -> english
+                    ? "Skipped " + count + " object grant(s) referencing non-migrated domain-scoped objects (" + kinds
+                            + "); those objects stay in their own domains and are not included in the package."
+                    : "跳过 " + count + " 条指向不随域配置迁移的对象实例的授权（" + kinds + "），这些对象留在各自域内、不在配置包中。";
+            case REASON_RETAINED_ASSET -> english
+                    ? "Skipped " + count + " object grant(s) referencing workflow metrics or product functions (" + kinds
+                            + "); those retained assets are excluded from release packages."
+                    : "跳过 " + count + " 条指向工作流指标或产品函数的授权（" + kinds + "），这些保留资产不随发布包迁移。";
+            case REASON_UNPUBLISHED_METRIC -> english
+                    ? "Skipped " + count + " object grant(s) referencing unpublished metrics (" + kinds
+                            + "); release packages include only published metrics."
+                    : "跳过 " + count + " 条指向未发布指标的授权（" + kinds + "），发布包仅包含已发布指标。";
+            default -> english
+                    ? "Skipped " + count + " excluded object grant(s) (" + kinds + ")."
+                    : "跳过 " + count + " 条被排除的对象授权（" + kinds + "）。";
+        };
+    }
+
+    private static String formatKindCounts(JsonNode kindsNode) {
+        if (!(kindsNode instanceof ObjectNode kinds) || kinds.isEmpty()) return "";
+        List<String> entries = new ArrayList<>();
+        kinds.fields().forEachRemaining(entry -> entries.add(entry.getKey() + ": " + entry.getValue().asLong(0)));
+        return String.join(", ", entries);
     }
 
     private static boolean hasVectorRows(JsonNode tables) {

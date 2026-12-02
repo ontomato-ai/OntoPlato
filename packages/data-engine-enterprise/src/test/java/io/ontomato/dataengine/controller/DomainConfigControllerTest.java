@@ -210,6 +210,33 @@ class DomainConfigControllerTest {
                 .andExpect(jsonPath("$.data.formatVersion").value(3));
     }
 
+    @Test
+    void releaseSnapshotEnrichesExcludedGrantReasonsByLocale() throws Exception {
+        administrator();
+        when(jdbc.queryForObject(anyString(), eq(String.class), eq("target"))).thenReturn("""
+                {"format":"ontomato-domain-config","formatVersion":3,"kind":"release",
+                  "tables":{"action":[],"metric_view":[],"metric_view_binding":[],"knowledgeindex":[]},
+                  "excluded":{"metric_view":0,"function":0,"product_function":0,"object_policy_grant":20,
+                    "object_policy_grant_details":[{"reasonCode":"non_migrated_object_type","count":20,"kinds":{"AGENT":20}}]}}
+                """);
+        mvc.perform(get("/domain-config/snapshot").param("kind", "release"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.excluded.object_policy_grant").value(20))
+                .andExpect(jsonPath("$.data.excluded.object_policy_grant_details[0].reasonCode").value("non_migrated_object_type"))
+                .andExpect(jsonPath("$.data.excluded.object_policy_grant_details[0].reason")
+                        .value("跳过 20 条指向不随域配置迁移的对象实例的授权（AGENT: 20），这些对象留在各自域内、不在配置包中。"))
+                .andExpect(jsonPath("$.data.excluded.reason")
+                        .value("跳过 20 条指向不随域配置迁移的对象实例的授权（AGENT: 20），这些对象留在各自域内、不在配置包中。"));
+
+        mvc.perform(get("/domain-config/snapshot").param("kind", "release")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.excluded.object_policy_grant_details[0].reason")
+                        .value("Skipped 20 object grant(s) referencing non-migrated domain-scoped objects (AGENT: 20); those objects stay in their own domains and are not included in the package."))
+                .andExpect(jsonPath("$.data.excluded.reason")
+                        .value("Skipped 20 object grant(s) referencing non-migrated domain-scoped objects (AGENT: 20); those objects stay in their own domains and are not included in the package."));
+    }
+
     private ObjectNode releaseRequest() {
         var request = json.createObjectNode().put("targetDomainId", "target");
         var bundle = request.putObject("bundle").put("format", "ontomato-domain-config")
