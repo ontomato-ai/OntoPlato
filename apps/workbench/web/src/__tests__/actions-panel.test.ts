@@ -13,7 +13,7 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
@@ -73,6 +73,14 @@ const actionTypeEntry = platformTypeTableEntrySchema.parse({
     },
     {
       id: TRIAL_ACTION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "input", input: "action" },
+    },
+    {
+      id: RE_EXPLAIN_ACTION,
       kind: "action",
       effect: "write",
       batch: false,
@@ -370,6 +378,7 @@ interface MountDetailOptions {
   locale?: "en" | "zh-CN";
   headerResponse?: ProductPanelReadResponse | (() => Promise<ProductPanelReadResponse>);
   removeUnavailable?: { reason: string } | null;
+  trialSummaryOutputs?: Record<string, RuntimeJsonValue>;
   formFiles?: Array<{ path: string; content: string }>;
   derivedData?: {
     summary?: unknown;
@@ -529,17 +538,18 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
             } as never,
           };
         }
-        if (member === "trial" || member === "publish") {
+        if (member === "trial" || member === "publish" || member === "reExplain") {
           const trial = member === "trial";
+          const reExplain = member === "reExplain";
           return {
             status: "ready",
             value: {
-              [trial ? "trial" : "setStatus"]: {
+              [reExplain ? "reExplain" : trial ? "trial" : "setStatus"]: {
                 kind: "action",
-                handlerRef: trial ? TRIAL_ACTION : SET_ACTION_STATUS,
-                label: trial ? "Run sandbox trial" : "Change status",
+                handlerRef: reExplain ? RE_EXPLAIN_ACTION : trial ? TRIAL_ACTION : SET_ACTION_STATUS,
+                label: reExplain ? "Re-explain" : trial ? "Run sandbox trial" : "Change status",
                 effect: "write",
-                batch: !trial,
+                batch: !trial && !reExplain,
                 target: { source: "input", input: "action" },
                 inputSchema: {},
                 resultSchema: {},
@@ -565,6 +575,7 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
             outputs: {
               actionStatus: "PENDING_REVIEW", trialStatus: "notRun",
               publishBlockedCode: "ACTION_TRIAL_REQUIRED", publishBlockedReason: "Sandbox trial required.",
+              ...options.trialSummaryOutputs,
             },
           },
         };
@@ -1260,6 +1271,38 @@ describe("builtin action-detail panel (action-detail)", () => {
         .toContain("没有参数。");
       expect(zhMount.element.querySelector('[data-member="derivedConditions"]')?.textContent)
         .toContain("没有推导出提交条件。");
+    });
+  });
+
+  it("renders the re-explain button and surfaces explanation running and failure notices", async () => {
+    const failedMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        explanationStatus: "failed",
+        explanationError: "Gateway timeout after retries",
+        publishBlockedCode: "ACTION_EXPLANATION_FAILED",
+        publishBlockedReason: "Code explanation failed: Gateway timeout after retries",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(failedMount.element.querySelector('[data-member="reExplain"] button')?.textContent)
+        .toContain("Re-explain");
+      expect(failedMount.element.querySelector('.ac-trial-bar [role="alert"]')?.textContent)
+        .toContain("Gateway timeout after retries");
+    });
+
+    const runningMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        explanationStatus: "running",
+        explanationError: null,
+        publishBlockedCode: "ACTION_EXPLANATION_REQUIRED",
+        publishBlockedReason: "Code explanation is still running. Wait for it to finish before publishing.",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(runningMount.element.querySelector('.ac-trial-bar [role="status"]')?.textContent)
+        .toContain("Generating code explanation in the background");
     });
   });
 });

@@ -4,6 +4,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import java.util.Objects;
@@ -21,6 +22,7 @@ class FunctionDraftExplanation {
   private final FunctionDao functions;
   private final TransactionTemplate transaction;
   @Autowired(required = false) private FunctionCodeExplanationService explanations;
+  @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
   FunctionDraftExplanation(FunctionDao functions, PlatformTransactionManager transactionManager) {
     this.functions = functions;
@@ -91,14 +93,35 @@ class FunctionDraftExplanation {
   }
 
   private void start(Function draft, String expectedHash, Owner owner, String lang) {
+    String id = draft.getId();
+    String domain = owner.domainId();
+    if (explanationStatus != null) explanationStatus.markRunning(domain, id, expectedHash);
     Thread.startVirtualThread(() -> {
       try {
         var explained = explanations.explainFunction(draft, lang);
         transaction.executeWithoutResult(status -> write(draft, expectedHash, owner, explained));
       } catch (Exception error) {
-        log.warn("Could not explain draft function {}", draft.getId(), error);
+        log.warn("Could not explain draft function {}", id, error);
+        recordFailure(id, domain, expectedHash, FunctionExplanationStatus.summarizeError(error));
+      } finally {
+        if (explanationStatus != null) explanationStatus.clearRunning(domain, id, expectedHash);
       }
     });
+  }
+
+  private void recordFailure(String id, String domain, String expectedHash, String errorMessage) {
+    try {
+      transaction.executeWithoutResult(status -> {
+        functions.lock(id);
+        Function current = functions.queryById(id);
+        if (current == null || !domain.equals(current.getDomainId()) || current.isPublished()
+            || !expectedHash.equals(FunctionPackage.hash(current.getFiles()))
+            || FunctionCodeExplanationValidator.ready(current)) return;
+        functions.updateExplanationError(id, domain, errorMessage);
+      });
+    } catch (Exception ignored) {
+      log.warn("Could not record draft explanation error for function {}", id, ignored);
+    }
   }
 
   private void write(Function draft, String expectedHash, Owner owner,

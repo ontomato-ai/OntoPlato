@@ -641,6 +641,7 @@ export const zhTW = {
   "panels.action.operations.save": "儲存",
   "panels.action.operations.setStatus": "變更狀態",
   "panels.action.operations.trial": "執行沙箱試跑",
+  "panels.action.operations.reExplain": "重新解讀",
   "panels.action.trial.sampleTitle": "範例資料",
   "panels.action.trial.sampleHelp": "輸入 JSON 物件。objDatas 的每一項包含技術類別名稱 className 和存放範例記錄的 rows 陣列。關係與向量範例分別填在 relDatas 與 vectorDatas 中。",
   "panels.action.trial.parametersTitle": "試跑參數",

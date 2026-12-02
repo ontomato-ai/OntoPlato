@@ -641,6 +641,7 @@ export const it = {
   "panels.action.operations.save": "Salva",
   "panels.action.operations.setStatus": "Cambia stato",
   "panels.action.operations.trial": "Esegui prova in sandbox",
+  "panels.action.operations.reExplain": "Riesamina spiegazione",
   "panels.action.trial.sampleTitle": "Dati di esempio",
   "panels.action.trial.sampleHelp": "Inserisci un oggetto JSON. Ogni elemento di objDatas contiene il nome tecnico della classe (className) e un array rows con i record di esempio. Usa relDatas e vectorDatas per gli esempi di relazioni e vettori.",
   "panels.action.trial.parametersTitle": "Parametri della prova",

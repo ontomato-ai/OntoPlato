@@ -641,6 +641,7 @@ export const de = {
   "panels.action.operations.save": "Speichern",
   "panels.action.operations.setStatus": "Status ändern",
   "panels.action.operations.trial": "Sandbox-Test ausführen",
+  "panels.action.operations.reExplain": "Neu erklären",
   "panels.action.trial.sampleTitle": "Beispieldaten",
   "panels.action.trial.sampleHelp": "Geben Sie ein JSON-Objekt ein. Jeder Eintrag in objDatas enthält den technischen Klassennamen className und ein Array rows mit Beispieldatensätzen. Verwenden Sie relDatas und vectorDatas für Beziehungs- und Vektordaten.",
   "panels.action.trial.parametersTitle": "Testparameter",

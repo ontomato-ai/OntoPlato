@@ -1092,6 +1092,14 @@
     "value": "أنشئ شرحًا للشفرة الحالية للإجراء قبل النشر."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "جارٍ إنشاء شرح الكود في الخلفية…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "فشل إنشاء شرح الكود"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "شغّل تجربة ناجحة لهذا الإجراء في البيئة المعزولة قبل النشر."
   },

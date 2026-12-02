@@ -1244,6 +1244,14 @@
     "value": "Generate an explanation for the current action code before publishing."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "Generating code explanation in the background…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Code explanation failed"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "Run a successful sandbox trial for this action before publishing."
   },

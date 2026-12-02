@@ -1092,6 +1092,14 @@
     "value": "公開する前に、現在のアクションコードの解説を生成してください。"
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "バックグラウンドでコード解説を生成しています…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "コード解説の生成に失敗しました"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "公開する前に、このアクションのサンドボックス試行を成功させてください。"
   },

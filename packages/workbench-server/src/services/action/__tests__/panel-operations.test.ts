@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ZodNull } from "zod";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
 import { configureI18n } from "../../../i18n";
 import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
+import { reExplainPollOptions } from "../../metric-function/panel-operations";
 import { m6ServerOperations } from "../panel-operations";
 
 vi.mock("../../assistant/skills", () => ({}));
@@ -470,5 +471,58 @@ describe("action panel server operations", () => {
         kind: "refusal", code: "ACTION_STATUS_INVALID", message: "status: expected PENDING_REVIEW, PUBLISHED or UNUSED",
       } },
     ] });
+  });
+
+  it("re-explains an action through /action/re-explain without imposing a default poll timeout", async () => {
+    expect(reExplainPollOptions.timeoutMs).toBeNull();
+    const operation = action(RE_EXPLAIN_ACTION);
+    const originalInterval = reExplainPollOptions.intervalMs;
+    reExplainPollOptions.intervalMs = 0;
+    try {
+      let polls = 0;
+      const succeeded = hostWith((path) => {
+        if (path === "/api/data-query/action/re-explain") {
+          return Response.json({ success: true, data: { jobId: "job-1", status: "running" } });
+        }
+        polls++;
+        if (polls === 1) {
+          return Response.json({ success: true, data: { jobId: "job-1", status: "running" } });
+        }
+        return Response.json({
+          success: true,
+          data: { jobId: "job-1", status: "completed", succeeded: 1, skipped: 0, failed: 0, failures: [] },
+        });
+      });
+
+      const outcome = await operation.execute(succeeded.host, actionTarget, {});
+      expect(outcome).toEqual({
+        kind: "success",
+        data: { jobId: "job-1", status: "completed", succeeded: 1, skipped: 0, failed: 0, failures: [] },
+        affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION, FUNCTION] },
+      });
+      expect(succeeded.sent[0]?.path).toBe("/api/data-query/action/re-explain");
+      expect(JSON.parse(String(succeeded.sent[0]?.init.body))).toEqual({ ids: ["a1"], missingOnly: false });
+      expect(succeeded.sent[1]?.path).toBe("/api/data-query/function/reExplain/job-1");
+
+      const failed = hostWith((path) => {
+        if (path === "/api/data-query/action/re-explain") {
+          return Response.json({ success: true, data: { jobId: "job-2", status: "running" } });
+        }
+        return Response.json({
+          success: true,
+          data: {
+            jobId: "job-2", status: "completed", succeeded: 0, skipped: 0, failed: 1,
+            failures: [{ id: "f1", message: "Model timed out" }],
+          },
+        });
+      });
+      expect(await operation.execute(failed.host, actionTarget, {})).toEqual({
+        kind: "failure",
+        code: "ACTION_REEXPLAIN_FAILED",
+        message: "Model timed out",
+      });
+    } finally {
+      reExplainPollOptions.intervalMs = originalInterval;
+    }
   });
 });

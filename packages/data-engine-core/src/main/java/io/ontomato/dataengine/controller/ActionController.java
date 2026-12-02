@@ -50,6 +50,7 @@ import io.ontomato.dataengine.service.ActionPreconditionService.CallerScopeDenie
 import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ActionTrialService;
 import io.ontomato.dataengine.service.ActionTrialStore;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.ActionDerivedPanelPresentation;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
@@ -128,6 +129,8 @@ public class ActionController {
 	@Autowired private ActionTrialService actionTrials;
 
 	@Autowired private ActionTrialStore actionTrialStore;
+
+	@Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
 	@Autowired
 	private SubjectDirectory subjectDirectory;
@@ -650,7 +653,7 @@ public class ActionController {
 		var outputs = objectMapper.createObjectNode();
 		outputs.set("actionStatus", action.get("status"));
 		for (String key : List.of("trialStatus", "trialStatusLabel", "lastTrialAt", "lastTrialError",
-				"publishBlockedCode", "publishBlockedReason"))
+				"publishBlockedCode", "publishBlockedReason", "explanationStatus", "explanationError"))
 			outputs.set(key, action.get(key));
 		return outputs;
 	}
@@ -1168,6 +1171,8 @@ public class ActionController {
 		item.put("lastTrialError", "failed".equals(trialStatus) ? latest.error() : null);
 		item.put("publishBlockedCode", block == null ? null : block.code());
 		item.put("publishBlockedReason", block == null ? null : block.reason());
+		item.put("explanationStatus", FunctionExplanationStatus.statusOf(explanationStatus, action.getFunction()));
+		item.put("explanationError", FunctionExplanationStatus.visibleError(explanationStatus, action.getFunction()));
 		labelKinds(item.path("codeSegments"), lang);
 		labelKinds(item.path("definition").path("effects"), lang);
 		return item;

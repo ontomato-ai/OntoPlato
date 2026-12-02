@@ -306,7 +306,7 @@ export async function startWorkbench(
   startArtifactCleanupScheduler();
   startAssistantReconciliation();
   logger.info(tApp("foundation.log.boot.cleanupStarted"));
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     logger.info(`Server running on http://localhost:${port}`);
     try {
       const pgUrl = new URL(config.postgres.connectionString);
@@ -319,4 +319,6 @@ export async function startWorkbench(
     }
     if (isDev) logger.info(tApp("foundation.log.boot.devFrontend"));
   });
+  // Long-running operations (such as async explanation jobs and SSE) own their own lifecycle.
+  server.requestTimeout = 0;
 }

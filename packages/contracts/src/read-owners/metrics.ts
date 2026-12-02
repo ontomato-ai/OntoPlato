@@ -141,6 +141,13 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         result: sdkResults.panelRecordQuery,
       },
       ...modelReads,
+      record: {
+        ...modelReads.record,
+        outputs: {
+          explanationStatus: { kind: "scalar", type: "string" },
+          explanationError: { kind: "scalar", type: "string" },
+        },
+      },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
     },
     operations: [`${FUNCTION}.save`, DELETE_FUNCTION, RE_EXPLAIN_FUNCTION, EXPLAIN_FUNCTION_DRAFT],

@@ -731,6 +731,7 @@ export const en = {
   "panels.action.operations.save": "Save",
   "panels.action.operations.setStatus": "Change status",
   "panels.action.operations.trial": "Run sandbox trial",
+  "panels.action.operations.reExplain": "Re-explain",
   "panels.action.trial.sampleTitle": "Sample data",
   "panels.action.trial.sampleHelp": "Enter a JSON object. Each objDatas item has a technical className and a rows array containing sample records. Use relDatas and vectorDatas for relationship and vector samples.",
   "panels.action.trial.parametersTitle": "Trial parameters",

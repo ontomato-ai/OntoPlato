@@ -3,7 +3,7 @@
 This non-menu detail page at `/ontology/assets/actions/detail` inspects and edits one domain action (`platform:Action`):
 its definition form, the definition the owner derives from its explained code, its annotated code explanation, and
 deletion. The single-row page header carries the back link to `/ontology/assets/actions`, the action title/status
-(`header.record`), sandbox trial, publish, delete, and the Save/Discard controls wired to `form`.
+(`header.record`), re-explain, sandbox trial, publish, delete, and the Save/Discard controls wired to `form`.
 
 ## Seeing what is on the page
 
@@ -29,7 +29,8 @@ deletion. The single-row page header carries the back link to `/ontology/assets/
 ## Saving, trialing and publishing
 
 1. Save the draft with `page_action` `form.save` (owner endpoint `POST /action/save`). Saving does not require a trial.
-   Saving changed code generates a current explanation in the background. Wait for the save before trialing.
+   Saving changed code generates a current explanation in the background; if explanation fails or needs to be refreshed,
+   trigger `page_action` `reExplain.reExplain` (`actions.reExplain`, targeting `selected`). Wait for the save before trialing.
 2. Trial the saved action with `page_action` `trial.trial` (`actions.trial`, targeting `selected`). Supply `sample`
    and `parameters` as JSON objects. An external caller uses `POST /action/trial` with `{ id, sample, parameters }`.
    A sample can contain `objDatas`, `relDatas`, and `vectorDatas`. Each item in `objDatas` has a technical

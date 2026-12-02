@@ -650,6 +650,7 @@ export const zhCN = {
   "panels.action.operations.save": "保存",
   "panels.action.operations.setStatus": "修改状态",
   "panels.action.operations.trial": "运行沙箱试跑",
+  "panels.action.operations.reExplain": "重新解读",
   "panels.action.trial.sampleTitle": "样例数据",
   "panels.action.trial.sampleHelp": "输入 JSON 对象。objDatas 的每一项包含技术类名 className 和存放样例记录的 rows 数组。关系和向量样例分别填在 relDatas 和 vectorDatas 中。",
   "panels.action.trial.parametersTitle": "试跑参数",

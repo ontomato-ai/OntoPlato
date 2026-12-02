@@ -114,6 +114,14 @@ export const annotatedCodeOutputColumnSchema = z.object({
 }).strict();
 export type AnnotatedCodeOutputColumn = z.infer<typeof annotatedCodeOutputColumnSchema>;
 
+/** Owner-supplied status or error notice displayed when an annotated code view needs user attention. */
+export const annotatedCodeNoticeSchema = z.object({
+  tone: z.enum(["info", "warning", "danger"]),
+  title: z.string().min(1),
+  detail: z.string().min(1).optional(),
+}).strict();
+export type AnnotatedCodeNotice = z.infer<typeof annotatedCodeNoticeSchema>;
+
 /** Complete annotated-code payload returned by an owner read for the `AnnotatedCode` component. */
 export const annotatedCodeSchema = z.object({
   code: z.string().optional(),
@@ -125,5 +133,7 @@ export const annotatedCodeSchema = z.object({
   /** Optional output column lineage projected for read functions and metric views. */
   outputColumns: z.array(annotatedCodeOutputColumnSchema).optional(),
   summary: z.array(annotatedCodeSummarySectionSchema).optional(),
+  /** Optional owner status or failure banner (for example background explanation running or failed). */
+  notice: annotatedCodeNoticeSchema.optional(),
 }).strict();
 export type AnnotatedCode = z.infer<typeof annotatedCodeSchema>;
