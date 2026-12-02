@@ -1,3 +1,4 @@
+import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { ARTIFACT_CHART_SKILLS } from "@ontomato/contracts/agent-artifact-markdown";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
@@ -16,4 +17,5 @@ export const OPS_DIAGNOSIS = {
     ...ARTIFACT_CHART_SKILLS,
     platformSkillRef("ontoplato-page-operator"),
   ],
+  delegationTargets: [] as readonly AgentRef[],
 };

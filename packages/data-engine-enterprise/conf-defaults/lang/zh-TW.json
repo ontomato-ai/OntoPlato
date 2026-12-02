@@ -1756,6 +1756,10 @@
     "value": "根據對話描述編寫並測試業務操作"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "目前帳號沒有{agent}的使用權，請聯絡管理員"
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "目前使用者訊息"
   },

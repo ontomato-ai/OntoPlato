@@ -1756,6 +1756,10 @@
     "value": "会話でデータを書き換える操作を説明すると、エージェントがアクションを作成してテストします"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "現在のアカウントには{agent}の使用権限がありません。管理者にお問い合わせください。"
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "現在のユーザーメッセージ"
   },

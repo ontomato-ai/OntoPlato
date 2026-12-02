@@ -429,6 +429,27 @@ class ModelSettingsControllerTest {
     assertSame(directoryFailure, assertThrows(IllegalStateException.class, () -> read.handler().read(subject, Map.of())));
   }
 
+  @Test void delegationCandidatesContributesTheRetrieverOnlyWhenTheBatchSubjectMayUseIt() {
+    var applications = mock(ApplicationCatalog.class);
+    var names = Map.of("agents", "Agents");
+    when(applications.catalogueApplicationNames(eq(subject), any())).thenReturn(names);
+    var read = controller.agentDefinitionDelegationCandidates(applications);
+    permit(Verb.VIEW, true);
+    permit(Verb.USE, false);
+    var denied = (JSONObject) read.handler().read(subject, java.util.Map.of());
+    assertTrue(denied.containsKey("retriever"));
+    assertNull(denied.get("retriever"));
+    verifyNoInteractions(agents, access, management);
+
+    permit(Verb.USE, true);
+    permit(Verb.EDIT, false);
+    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
+        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "retriever-model")));
+    var model = ((JSONObject) read.handler().read(subject, java.util.Map.of())).getJSONObject("retriever");
+    assertEquals("retriever-model", model.getJSONObject("modelSelection").getString("modelId"));
+    verify(agents).read("verified-domain", OntologyAgentStore.RETRIEVER);
+  }
+
   @Test void panelRecordRequiresViewAndReadsSharingOnlyForEditorsOfTheStoredTarget() {
     var policies = mock(AuthorizationPolicies.class);
     var applications = mock(ApplicationCatalog.class);

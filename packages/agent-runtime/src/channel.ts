@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { agentChannelCommandSchema, agentDeliverySchema, agentProviderAcknowledgementSchema, agentSteerPreparationSchema, agentDirectorySchema, type AgentRunIntent, type AgentRunContext, type AgentExecutionRef, type AgentSessionRef, type AgentInput, type AgentNotification, type AgentPrepareRequest, type AgentActorRef, type AgentCredential , type AgentInputDelivery, type AgentRef } from "@ontomato/contracts/agent-channel";
+import { agentChannelCommandSchema, agentDeliverySchema, agentProviderAcknowledgementSchema, agentSteerPreparationSchema, agentDirectorySchema, type AgentDelegationGrant, type AgentRunIntent, type AgentRunContext, type AgentExecutionRef, type AgentSessionRef, type AgentInput, type AgentNotification, type AgentPrepareRequest, type AgentActorRef, type AgentCredential , type AgentInputDelivery, type AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AgentUserQuestionRequest } from "@ontomato/contracts/agent-user-questions";
 import { isDirectUserRun, MID_ROUND_RESULT_NOTIFICATION_FACT } from "@ontomato/contracts/agent-visibility";
 import type { PresentationBinding } from "@ontomato/contracts/agent-presentation";
@@ -88,6 +88,7 @@ type AgentNameLookup = {
   domainId: string;
   language: string;
   executionUserId?: string | null;
+  delegationGrant?: AgentDelegationGrant;
 };
 type Listener = () => void;
 type SealedCancellation = { scope: Scope; intent: AgentRunIntent; cancelHost: boolean; wasStarting: boolean };
@@ -212,12 +213,14 @@ export class AgentChannel {
     return intent.executionUserId ? {userId:intent.executionUserId,domainId:intent.channel.actor.domainId} : null;
   }
   private async directoryAgentName(lookup: AgentNameLookup, credential: AgentCredential, signal?: AbortSignal) {
-    const { agent, actor, domainId, language, executionUserId } = lookup;
+    const { agent, actor, domainId, language, executionUserId, delegationGrant } = lookup;
     const provider = this.provider(agent.providerId);
     const directory = agentDirectorySchema.safeParse(await this.post(provider, "/list", {
       providerId: provider.id, actor,
       executionActor: executionUserId ? { userId: executionUserId, domainId } : null,
       language,
+      agentId: agent.agentId,
+      ...(delegationGrant === "target-list" ? { listedAgentIds: [agent.agentId] } : {}),
     }, domainId, credential, signal));
     if (!directory.success) throw new RuntimeError(502, "INVALID_PROVIDER_DIRECTORY", "The provider returned invalid agent directory entries or display names");
     const match = directory.data.agents.find(entry => entry.ref.providerId === agent.providerId && entry.ref.agentId === agent.agentId);
@@ -227,12 +230,12 @@ export class AgentChannel {
   }
   async file(intent:AgentRunIntent,fileId:string,signal?:AbortSignal) {
     const provider=this.provider(intent.session.providerId);
-    const response=await fetch(provider.url.replace(/\/$/u,"")+"/read",{method:"POST",redirect:"error",signal:requestSignal(signal),headers:{"Content-Type":"application/json",Accept:"application/octet-stream","X-Ontomato-Query-Service-Token":provider.token,"X-Domain-Id":intent.channel.actor.domainId},body:JSON.stringify({execution:{session:intent.session,runId:intent.id},actor:intent.channel.actor,executionActor:this.executionActor(intent),fileId})});
+    const response=await fetch(provider.url.replace(/\/$/u,"")+"/read",{method:"POST",redirect:"error",signal:requestSignal(signal),headers:{"Content-Type":"application/json",Accept:"application/octet-stream","X-Ontomato-Query-Service-Token":provider.token,"X-Domain-Id":intent.channel.actor.domainId},body:JSON.stringify({execution:{session:intent.session,runId:intent.id},actor:intent.channel.actor,executionActor:this.executionActor(intent),fileId,...(intent.delegationGrant ? { delegationGrant: intent.delegationGrant } : {})})});
     if(!response.ok) { const failure=z.object({error:z.object({code:z.string(),message:z.string()})}).parse(await response.json());throw new RuntimeError(response.status,failure.error.code,failure.error.message); }
     return response;
   }
   async callback(intent: AgentRunIntent, action: "settle" | "read" | "cancel", signal?: AbortSignal) {
-    const value = await this.post(this.provider(intent.session.providerId), "/" + action, { execution: { session: intent.session, runId: intent.id }, actor: intent.channel.actor, executionActor: this.executionActor(intent) }, intent.channel.actor.domainId, undefined, signal);
+    const value = await this.post(this.provider(intent.session.providerId), "/" + action, { execution: { session: intent.session, runId: intent.id }, actor: intent.channel.actor, executionActor: this.executionActor(intent), ...(action === "read" && intent.delegationGrant ? { delegationGrant: intent.delegationGrant } : {}) }, intent.channel.actor.domainId, undefined, signal);
     return action === "read" ? value : agentProviderAcknowledgementSchema.parse(value);
   }
   private emitChange(scope: Scope, sessionId: string) { for (const listener of this.listeners.get(JSON.stringify([scope,sessionId])) ?? []) listener(); }
@@ -360,7 +363,7 @@ export class AgentChannel {
       const bound = preview ? account : undefined;
       const offered = preview ? bound : account ?? null;
       const request: AgentPrepareRequest = { mode: "run",
-        ...(offered!==undefined && { executionActor: offered===null ? null : { userId: offered, domainId: scope.domainId } }), language: intent.language, agent: intent.channel.agent, sessionId: intent.session.sessionId, runId: intent.id, actor: intent.channel.actor, inputId: intent.inputId, input, authority: intent.channel.authority, requestedBy: intent.channel.requestedBy, root: intent.channel.root, userRecipient: intent.channel.userRecipient ?? null, context: intent.context, presentationBinding };
+        ...(offered!==undefined && { executionActor: offered===null ? null : { userId: offered, domainId: scope.domainId } }), language: intent.language, agent: intent.channel.agent, sessionId: intent.session.sessionId, runId: intent.id, actor: intent.channel.actor, inputId: intent.inputId, input, authority: intent.channel.authority, requestedBy: intent.channel.requestedBy, root: intent.channel.root, userRecipient: intent.channel.userRecipient ?? null, context: intent.context, presentationBinding, ...(intent.delegationGrant ? { delegationGrant: intent.delegationGrant } : {}) };
       const { presentationCallback, ...prepared } = runtimeStartRunRequestSchema.parse(
         await this.post(this.provider(intent.session.providerId), "/prepare", request, scope.domainId, this.credential(intent.channel)));
       hostPrepared = true;
@@ -514,9 +517,10 @@ export class AgentChannel {
       const channel:AgentRunContext={...baseChannel,authority:{...baseChannel.authority,executionKind:latest?.channel.authority.executionKind ?? baseChannel.authority.executionKind}};
       const language = web?.language ?? external?.language ?? requesterRun?.language ?? previous!.language;
       const executionUserId = web ? web.executionUserId : external ? null : requesterRun ? requesterRun.executionUserId : previous?.executionUserId;
+      const delegationGrant = channel.requestedBy ? (binding.delegationGrant ?? previous?.delegationGrant) : undefined;
       let agentName: string | undefined;
       if (channel.requestedBy) {
-        const lookup = { agent: channel.agent, actor: channel.actor, domainId: scope.domainId, language, executionUserId };
+        const lookup: AgentNameLookup = { agent: channel.agent, actor: channel.actor, domainId: scope.domainId, language, executionUserId, ...(delegationGrant ? { delegationGrant } : {}) };
         if (!name || !isDeepStrictEqual(name.lookup, lookup)) {
           return { lookup, credential: web?.credential ?? external?.credential ?? this.credential(channel) };
         }
@@ -528,6 +532,7 @@ export class AgentChannel {
         context:resultRecipientRunId ? previous!.context : web?.context ?? binding.context,
         executionUserId,
         queued, agentName,
+        ...(delegationGrant ? { delegationGrant } : {}),
     });
       if((web || external) && channel.root.runId===runId)
         this.remember(channel,web?.credential ?? external!.credential,web?.presentationBinding);
@@ -585,11 +590,13 @@ export class AgentChannel {
     const binding = await this.facts.binding(scope, run.sessionId);
     if (!isDeepStrictEqual(binding.agent, channel.agent) || !isDeepStrictEqual(intent.channel, channel))
       throw new RuntimeError(409, "AGENT_CHANGED", "The delegated session is bound to another agent or caller");
+    const delegationGrant = binding.delegationGrant ?? intent.delegationGrant;
     const lookup: AgentNameLookup = {
       agent: binding.agent, actor: channel.actor, domainId: scope.domainId,
       language: intent.language, executionUserId: run.executionUserId,
+      ...(delegationGrant ? { delegationGrant } : {}),
     };
-    return { lookup, channel, binding, inputId: input.id, inputIntentId: input.intentId, context: intent.context };
+    return { lookup, channel, binding, inputId: input.id, inputIntentId: input.intentId, context: intent.context, delegationGrant };
   }
 
   async continueDelegationAfterStop(scope: Scope, run: RuntimeRun) {
@@ -605,6 +612,7 @@ export class AgentChannel {
         throw new RuntimeError(409, "AGENT_CHANGED", "The delegated follow-up changed while reading its directory");
       const followUp = await this.facts.reserve(scope, run.sessionId, randomUUID(), current.inputId, current.channel, {
         language: current.lookup.language, context: current.context, executionUserId: current.lookup.executionUserId, agentName,
+        ...(current.delegationGrant ? { delegationGrant: current.delegationGrant } : {}),
       });
       this.retain(followUp);
       return followUp;
@@ -680,11 +688,13 @@ export class AgentChannel {
   }
   async prepareSteer(scope: Scope, run: RuntimeRun, row: MessageRow, signal?: AbortSignal) {
     const channel = run.channel!;
+    const delegationGrant = channel.requestedBy ? (await this.facts.intent(scope, run.id)).delegationGrant : undefined;
     const prepared = agentSteerPreparationSchema.parse(await this.post(this.provider(channel.agent.providerId), "/prepare", {
       mode: "steer", executionActor: run.executionUserId ? {userId:run.executionUserId,domainId:scope.domainId} : null,
       language: run.language, agent: channel.agent, actor: channel.actor, sessionId: run.sessionId, runId: run.id,
       inputId: row.id, input: row.message, authority: channel.authority, requestedBy: channel.requestedBy,
       root: channel.root, userRecipient: channel.userRecipient ?? null,
+      ...(delegationGrant ? { delegationGrant } : {}),
     }, scope.domainId, this.credential(channel), signal));
     return {
       id: row.id,
@@ -773,14 +783,24 @@ export class AgentChannel {
     if (!channel) throw new RuntimeError(403, "ACTOR_REQUIRED", "The host did not supply an agent caller");
     const source:AgentExecutionRef|undefined=current?{session:{providerId:channel.agent!.providerId,sessionId:current.sessionId},runId:current.id}:undefined;
     const delegationTargets = current?.definition?.delegationTargets;
-    const delegatable = (ref: AgentRef) => delegationTargets == null
-      || delegationTargets.some(target => target.providerId === ref.providerId && target.agentId === ref.agentId);
+    const isListedTarget = (ref: AgentRef) => delegationTargets != null
+      && delegationTargets.some(target => target.providerId === ref.providerId && target.agentId === ref.agentId);
+    const delegatable = (ref: AgentRef) => delegationTargets == null || isListedTarget(ref);
     const refuseUndelegatable = (ref: AgentRef) => {
       if (!delegatable(ref)) throw new RuntimeError(403, "AGENT_NOT_DELEGATABLE", "The target is outside this agent's delegation targets; change the delegation targets in the agent settings");
     };
     if (command.op === "list") {
       const directories = await Promise.all((this.runtime.options.agentProviders ?? []).map(async provider => {
-        const result = agentDirectorySchema.parse(await this.post(provider,"/list",{ providerId: provider.id,actor: channel.actor,executionActor:current?.executionUserId ? {userId:current.executionUserId,domainId:scope.domainId} : null,language:run.language },scope.domainId, external?.credential ?? this.credential(current!.channel!), signal));
+        const listed = delegationTargets == null
+          ? undefined
+          : [...new Set(delegationTargets.filter(target => target.providerId === provider.id).map(target => target.agentId))];
+        if (listed && listed.length === 0) return [];
+        const result = agentDirectorySchema.parse(await this.post(provider,"/list",{
+          providerId: provider.id, actor: channel.actor,
+          executionActor: current?.executionUserId ? { userId: current.executionUserId, domainId: scope.domainId } : null,
+          language: run.language,
+          ...(listed ? { listedAgentIds: listed } : {}),
+        }, scope.domainId, external?.credential ?? this.credential(current!.channel!), signal));
         if (result.agents.some(entry => entry.ref.providerId !== provider.id)) throw new RuntimeError(502,"INVALID_PROVIDER_DIRECTORY","A provider must list only its own agents");
         return result.agents;
       }));
@@ -788,15 +808,17 @@ export class AgentChannel {
     }
     if (command.op === "start") {
       refuseUndelegatable(command.agent);
+      const delegationGrant: AgentDelegationGrant | undefined = isListedTarget(command.agent) ? "target-list" : undefined;
       const target = { providerId: command.agent.providerId, sessionId: randomUUID() }, targetScope = this.scope(target, scope.domainId);
       const runId=randomUUID();
       const agentName = await this.directoryAgentName({
         agent: command.agent, actor: channel.actor, domainId: scope.domainId,
         language: run.language, executionUserId: current?.executionUserId,
+        ...(delegationGrant ? { delegationGrant } : {}),
       }, external?.credential ?? this.credential(current!.channel!), signal);
       const intent = await this.runtime.locked(targetScope, target.sessionId, () => this.facts.reserve(targetScope, target.sessionId,runId,randomUUID(),
         { agent: command.agent, actor: channel.actor, authority: channel.authority, requestedBy: source ?? null, root: channel.root ?? {session:target,runId}, userRecipient: current?.channel?.userRecipient ?? null },
-        { language: run.language,context: command.context, title: command.title, agentName, create: { binding: { agent: command.agent, actor: channel.actor, parent: source ?? null, context: command.context },
+        { language: run.language,context: command.context, title: command.title, agentName, ...(delegationGrant ? { delegationGrant } : {}), create: { binding: { agent: command.agent, actor: channel.actor, parent: source ?? null, context: command.context, ...(delegationGrant ? { delegationGrant } : {}) },
           input: { role: "notification", kind: "agent-message", source: source ?? {kind:"external"}, content: command.message, timestamp: Date.now() } } }));
       if (external) this.remember(intent.channel,external.credential);
       this.retain(intent);

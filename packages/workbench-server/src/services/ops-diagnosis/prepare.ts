@@ -49,6 +49,7 @@ export async function prepareOpsDiagnosisRun({
     pageControl,
   );
   definition.agentId = a.id;
+  definition.delegationTargets = a.delegation_targets ?? [...OPS_DIAGNOSIS.delegationTargets];
 
   const callbackRoot = environment.agentRuntime().callbackUrl.replace(/\/$/, "");
   const expiresAt = Date.now() + definition.sandbox.limits.wallTimeMs;

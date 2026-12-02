@@ -149,7 +149,7 @@ afterEach(() => {
 });
 
 async function planDirectoryRead(
-  method: "conversationCandidates" | "available" | "count",
+  method: "conversationCandidates" | "delegationCandidates" | "available" | "count",
   entryApplication?: RegisteredDataReadContext["entryApplication"],
   params: Record<string, unknown> = {},
 ) {
@@ -220,6 +220,39 @@ it("offers the same complete set as available at the agents platform entrance", 
   });
   expect(offered.find(row => row.primaryKey === customId)?.outputs).not.toHaveProperty("kind");
   expect(fetchOwner).not.toHaveBeenCalled();
+});
+
+it("reads delegationCandidates with AGENT/USE visibility and includes retriever only when Java returns it", async () => {
+  const { plan, context } = await planDirectoryRead("delegationCandidates");
+  expect(plan.reads).toEqual([{
+    call: { type: AGENT_DEFINITION, name: "delegationCandidates", parameters: {} },
+    visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }],
+  }]);
+  mocks.summaries.mockResolvedValue([
+    { ...preset, editable: false },
+  ]);
+  const useRange = { fixed: false, all: false, authorId: null, objectIds: [presetId] };
+  const withoutRetriever = panelRecordListSchema.parse(await plan.present([{
+    status: "ready",
+    payload: { retriever: null, applicationNames: { agents: "Agents" } },
+    visibility: { AGENT: { USE: useRange } },
+  }], context));
+  expect(withoutRetriever.map(row => row.primaryKey)).toEqual([presetId]);
+  expect(mocks.summaries).toHaveBeenCalledWith(requester.owner.domainId, useRange, { includeSystem: true });
+
+  const withRetriever = panelRecordListSchema.parse(await plan.present([{
+    status: "ready",
+    payload: {
+      retriever: { ...retrieval, editable: false },
+      applicationNames: { agents: "Agents" },
+    },
+    visibility: { AGENT: { USE: useRange } },
+  }], context));
+  expect(withRetriever.map(row => row.primaryKey)).toEqual([presetId, retrievalId]);
+  expect(withRetriever.find(row => row.primaryKey === retrievalId)?.fields).toMatchObject({
+    delegationProviderId: "ontology",
+    delegationAgentId: retrievalId,
+  });
 });
 
 it.each([{ search: " ACCOUNTS " }, { favoritesOnly: true }])("keeps the available directory's filtering with %j", async params => {

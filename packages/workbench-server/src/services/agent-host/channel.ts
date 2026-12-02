@@ -13,24 +13,62 @@ import { assistantStore } from "../assistant/store";
 import { diagnosisService, createDiagnosis, requireDiagnosisAgent, prepareDiagnosis } from "../ops-diagnosis/service";
 import { allowedAgents } from "../assistant/authorization";
 import { restoreAgentCaller } from "./caller";
+import { tForLocale } from "../../i18n";
+import { createLogger } from "../../logging/logger";
 import { HttpError } from "../../utils/errors";
 import { presentationCallback, releasePresentationRun, visibilityReader } from "./presentation";
+
+const logger = createLogger("agent-channel");
 
 export const agentChannelService = {
   async list(raw: unknown, domain: string, supplied: AssistantCredentials = {}) {
     const body = agentProviderListRequestSchema.parse(raw);
     if (!["workbench","observe"].includes(body.providerId)) throw new HttpError(404,"Agent provider not found","NOT_FOUND");
     const { owner, credentials } = await restoreAgentCaller(body.actor, domain, false, supplied);
+    const listedIds = body.listedAgentIds ? new Set(body.listedAgentIds) : null;
     if (body.providerId === "workbench") {
       const agents = [];
       const enabled = (await assistantStore.channelAgents(domain)).filter(agent => agent.enabled);
-      for (const agent of await allowedAgents(enabled, "USE", credentials)) {
+      const allowed = listedIds
+        ? enabled.filter(agent => listedIds.has(agent.id))
+        : await allowedAgents(enabled, "USE", credentials);
+      if (!listedIds && body.agentId && !allowed.some(agent => agent.id === body.agentId)) {
+        const denied = enabled.find(agent => agent.id === body.agentId);
+        if (denied) {
+          throw new HttpError(
+            403,
+            tForLocale(body.language, "agentChannel.useDenied", { agent: assistantName(denied, body.language) }),
+            "AGENT_USE_DENIED",
+          );
+        }
+      }
+      for (const agent of allowed) {
         agents.push({ ref: { providerId: "workbench", agentId: agent.id }, name: assistantName(agent,body.language), description: assistantDescription(agent,body.language),
           ...(isAppBuilderKind(agent.kind) ? { contextSchema: { type: "object", properties: { workspaceId: { type: "string", format: "uuid" } }, required: ["workspaceId"], additionalProperties: false } } : {}) });
       }
       return { agents };
     }
+    if (listedIds) {
+      if (!listedIds.has(DIAGNOSIS_AGENT_ID)) return { agents: [] };
+      const existing = await assistantStore.opsDiagnosis(domain);
+      if (!existing?.enabled) return { agents: [] };
+      return { agents: [{
+        ref: { providerId: "observe", agentId: DIAGNOSIS_AGENT_ID },
+        name: assistantName(existing, body.language),
+        description: assistantDescription(existing, body.language),
+      }] };
+    }
     const { agents } = await diagnosisService.agents(owner, { ...credentials, locale: body.language });
+    if (body.agentId === DIAGNOSIS_AGENT_ID && !agents.some(agent => agent.id === DIAGNOSIS_AGENT_ID)) {
+      const existing = await assistantStore.opsDiagnosis(domain);
+      if (existing?.enabled) {
+        throw new HttpError(
+          403,
+          tForLocale(body.language, "agentChannel.useDenied", { agent: assistantName(existing, body.language) }),
+          "AGENT_USE_DENIED",
+        );
+      }
+    }
     return { agents: agents.map(({ id, name, description }) => ({
       ref: { providerId: "observe", agentId: id }, name, description,
     })) };
@@ -40,14 +78,18 @@ export const agentChannelService = {
     const owner = restored.owner, credentials = { ...restored.credentials,locale: body.language };
     const provider = body.agent.providerId;
     if (provider !== "workbench" && provider !== "observe") throw new HttpError(404, "Agent provider not found", "NOT_FOUND");
+    if (body.delegationGrant === "target-list" && body.requestedBy == null) {
+      throw new HttpError(400, "delegationGrant requires a delegated run", "INVALID_REQUEST");
+    }
+    const skipUseCheck = body.delegationGrant === "target-list";
     if (body.mode === "steer") {
       const service = body.agent.providerId === "observe" ? diagnosisService : assistantService;
       await service.ownRun(body.sessionId, body.runId, owner);
       if (provider === "observe") {
-        await requireDiagnosisAgent(owner, credentials);
+        await requireDiagnosisAgent(owner, credentials, { skipUseCheck });
       } else {
         const session = await assistantStore.session(body.sessionId, owner);
-        await assistantService.admitAgent(session.agent_id, owner, credentials, body.authority);
+        await assistantService.admitAgent(session.agent_id, owner, credentials, body.authority, { skipUseCheck });
       }
       if (body.agent.providerId === "workbench" &&
         (body.input.role === "user" || (body.input.kind === "agent-answer" && "kind" in body.input.source && body.input.source.kind === "user"))) {
@@ -65,10 +107,18 @@ export const agentChannelService = {
     // Legacy "observe" provider compatibility layer for `/api/observe/agent/*` and pre-migration ops_sessions.
     if (provider === "observe") {
       if (body.agent.agentId !== DIAGNOSIS_AGENT_ID) throw new HttpError(404, "Agent not found", "NOT_FOUND");
-      await createDiagnosis(body.sessionId, owner, credentials, null, true);
+      if (skipUseCheck) {
+        logger.info("Delegated observe agent admitted via target-list grant", {
+          domainId: owner.domainId,
+          initiator: owner.userId,
+          parent: body.requestedBy,
+          target: body.agent,
+        });
+      }
+      await createDiagnosis(body.sessionId, owner, credentials, null, true, { skipUseCheck });
       // A preview's diagnosis run keeps the account the runtime binds it to; a live one runs as its initiator, as before.
       prepared = await prepareDiagnosis(body.sessionId, body.runId, body.input, owner, credentials, visibilityReader(body), body.authority,
-        body.authority.executionKind === "preview" ? body.executionActor : undefined);
+        body.authority.executionKind === "preview" ? body.executionActor : undefined, { skipUseCheck });
     } else {
       prepared = await assistantService.prepare(body,owner,credentials);
     }
