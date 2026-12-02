@@ -1,0 +1,24 @@
+{
+  "name": "@ontomato/platform-auth",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/platform-admin": "workspace:*",
+    "@ontomato/platform-shell": "workspace:*",
+    "jsencrypt": "3.5.4"
+  },
+  "devDependencies": {
+    "happy-dom": "20.14.3",
+    "typescript": "5.9.3",
+    "vitest": "1.6.0"
+  }
+}

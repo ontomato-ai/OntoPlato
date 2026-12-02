@@ -14,25 +14,14 @@ Thank you for helping improve OntoPlato. Bug reports with clear reproduction ste
 1. Fork the repository and branch from `develop` as `feature/<topic>` or `fix/<topic>`.
 2. Set up local development per [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) and [`docs/en/deployment/development.md`](docs/en/deployment/development.md).
 3. Keep one topic per pull request, and preserve existing behavior unless the change is explicitly about that behavior.
-4. Run the checks covering the directories you changed:
+4. Run the checks covering the directories you changed from the repository root:
 
    ```bash
-   # Platform layer (platform/)
-   cd platform
    pnpm install --frozen-lockfile
+   pnpm lint
    pnpm typecheck
    pnpm test
    pnpm test:scripts
-
-   # Core layer (ontomato/)
-   cd ../ontomato
-   pnpm install --frozen-lockfile
-   pnpm typecheck:workbench
-   pnpm test:workbench
-   pnpm lint:workbench
-   pnpm lint:runtime
-   pnpm test:scripts
-   pnpm lint:scripts
    ```
 
    Java tests that require a database, a model, or an external service should be run selectively for the classes you touched.

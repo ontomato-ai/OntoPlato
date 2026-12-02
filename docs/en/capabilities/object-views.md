@@ -18,7 +18,7 @@ Linked object components choose a relationship and direction and query fifty row
 
 Input components write variables. Buttons refresh data, set a variable from a binding, or open another object. Conditional visibility compares a binding with a fixed value or checks whether it is present. Action components open the published Action's form from the data engine (`/action/form`), with the configured bindings as the fields' initial text; read-only parameters keep their bound values. The data engine interprets what is typed (JSON for numbers, lists, objects, and datasets; text and times as typed), and the dialog submits the parameters through the Action endpoint, then refreshes object data and query components.
 
-A chart component stores a chart file and the one MetricView it draws. The file is a `.chart.json` document (`ontomato/packages/contracts/chart-data.md`): it holds the presentation, its bindings, and its display settings, and its dataset declares the columns it draws with no row snapshot. The MetricView identity is the component's `resourceId`; its parameter values are the component's `ViewBinding`s, binding the current object and interaction variables.
+A chart component stores a chart file and the one MetricView it draws. The file is a `.chart.json` document (`packages/contracts/chart-data.md`): it holds the presentation, its bindings, and its display settings, and its dataset declares the columns it draws with no row snapshot. The MetricView identity is the component's `resourceId`; its parameter values are the component's `ViewBinding`s, binding the current object and interaction variables.
 
 `@ontomato/foundation-ui/chart`'s `MetricChart` draws the component. The view reads the MetricView's declared output columns once for the identity and its current rows for the object and parameters, and hands both to the component; opening the view, opening another object, or changing a parameter only reads that MetricView again. No skill runs in the page. MetricView reads go directly to the data engine.
 
@@ -38,8 +38,8 @@ Runtime layouts collapse to one column below `600px`; between `601px` and `800px
 
 ## Implementation boundaries
 
-- `ontomato/packages/contracts/src/object-views.ts`: typed documents, validation, and bindings.
-- `ontomato/packages/ontology-manager/src/object-views`: editor, runtime, and widget execution.
+- `packages/contracts/src/object-views.ts`: typed documents, validation, and bindings.
+- `packages/ontology-manager/src/object-views`: editor, runtime, and widget execution.
 - Chart drawing belongs to `@ontomato/foundation-ui/chart`: the component fills the stored file from the MetricView output and draws it in the platform's theme; no skill is invoked for a stored chart.
 - Data engine `ObjectViewStore`: PostgreSQL tables `object_view` and `object_view_version`, created during normal service initialization.
 - `/objectView/read`: published configuration; `/objectView/edit`: revision history; `/objectView/save`: append draft; `/objectView/publish`: select published revision.

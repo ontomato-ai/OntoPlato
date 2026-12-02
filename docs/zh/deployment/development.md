@@ -4,14 +4,16 @@
 
 ## 仓库目录结构
 
-- `platform/`：OntoPlato 平台发行层（`apps/workbench`、`apps/data-engine`、`packages/praxis`、多域身份与 RBAC/ABAC 治理、扩展数据源适配器与品牌资源），通过 `../ontomato` 引用相邻的核心底座。
-- `ontomato/`：共用的 Ontomato 核心包（`packages/workbench-server`、`packages/workbench-ui`、`packages/data-engine-core`、`packages/apps-sdk`、开源数据适配器、`apps/agent-runtime`、`apps/gateway` 以及共用构建脚本）。
+- `apps/`：最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。
+- `packages/`：共享的 TypeScript、Vue 与 Java 包（`workbench-server`、`workbench-ui`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI/治理包）。
+- `applications/`：内置应用源文件（`data-agent`）。
 - `skills/`：全部 20 个中英文内置 `ontoplato-*` 技能（`skills/zh/` 与 `skills/en/`）。
 - `deploy/`：公开 Docker Compose 编排、`.env.example`、`initdb.sql`、`prepare-env.py` 与 `runtime_policy.py`。
+- `docker/` 与 `dev/`：容器构建 Dockerfile 与本地开发 Compose 编排。
 
 ## 产品镜像构建入口
 
-在仓库根目录执行 `make build ARCH=amd64`（或 `arm64`，也可执行 `make -C platform build`），按顺序构建 5 张可运行镜像：workbench、data-engine、agent-runtime、gateway 与 praxis。每个服务也都有各自的 Make 目标（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。Docker 会缓存依赖层，之后再拷贝应用源码；workbench 镜像同时包含统一浏览器前端。
+在仓库根目录执行 `make build ARCH=amd64`（或 `arm64`），按顺序构建 5 张可运行镜像：workbench、data-engine、agent-runtime、gateway 与 praxis。每个服务也都有各自的 Make 目标（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。Docker 会缓存依赖层，之后再拷贝应用源码；workbench 镜像同时包含统一浏览器前端。
 
 本地构建别名分别为 `ontoplato-workbench:deploy-<arch>`、`datarag:deploy-<arch>`、`ontomato-agent-runtime:deploy-<arch>`、`ontomato-gateway:deploy-<arch>` 和 `ontoplato-praxis:deploy-<arch>`（GHCR 发布镜像名见 `scripts/registry.sh`）。带版本号的标签包含源码提交哈希；任一参与构建的源码树存在未提交改动时会附带 dirty 标记。
 
@@ -21,32 +23,32 @@ CI 负责发布正式镜像：推送 `develop` 发布 `edge` 标签，正式 `v*
 
 ## 本地开发（Node 与统一前端）
 
-进入 `platform/` 执行 `pnpm install` 后，可通过以下命令启动前端与 Node 工作台进程：
+在仓库根目录执行 `pnpm install` 后，可通过以下命令启动前端与 Node 工作台进程：
 
 - `pnpm dev`：先启动 agent runtime，再在前台运行以下两个进程；Vite 会等待工作台服务就绪，信号会转发给子进程。
-- `pnpm dev:server`：Node 工作台服务（在 `platform/apps/workbench` 中执行 `tsx watch src/index.ts`，默认端口 `3000`）。
+- `pnpm dev:server`：Node 工作台服务（在 `apps/workbench` 中执行 `tsx watch src/index.ts`，默认端口 `3000`）。
 - `pnpm dev:web`：统一前端的 Vite 开发服务（内部端口 `5173`，通过网关 `8080` 访问）。
 
 需要 Node 24+ 和 pnpm 9+。依赖一律使用精确版本号，不使用 `^` 或 `~`；`.npmrc` 配置了 `save-exact=true`，`pnpm add` 会写入精确版本。
 
-agent runtime 运行在带 Linux 会话沙箱的 Docker 容器中。在 `platform/.env` 中设置 `AGENT_RUNTIME_DEV_IMAGE` 选择兼容的运行时镜像。PostgreSQL 与运行时配置的回调地址必须可从 Docker 容器访问。
+agent runtime 运行在带 Linux 会话沙箱的 Docker 容器中。在仓库根目录 `.env` 中设置 `AGENT_RUNTIME_DEV_IMAGE` 选择兼容的运行时镜像。PostgreSQL 与运行时配置的回调地址必须可从 Docker 容器访问。
 
-Node 服务读取 `platform/.env`（进程环境变量优先级更高），运行数据写入 `platform/data/`。本体管理器请求经由网关转发到数据引擎。单独运行 `pnpm dev` 时，Java 数据引擎与 PostgreSQL 需另行就绪。
+Node 服务读取仓根 `.env`（进程环境变量优先级更高），运行数据写入 `data/`。本体管理器请求经由网关转发到数据引擎。单独运行 `pnpm dev` 时，Java 数据引擎与 PostgreSQL 需另行就绪。
 
 ## 本地开发（Java 数据引擎）
 
 实例图谱浏览按需查询 PostgreSQL，启动时不扫描业务表也不在内存中构建实例图谱。概览会统计每个 `inStarChart` 对象类型的实例数，再按最大余数法按比例最多读取 500 条记录（并列按类名排序）；总数不超过 500 时全部返回，极小类可能没有概览节点但仍可搜索。概览最多读取采样记录间的 2,000 条关系；搜索最多返回 50 条匹配，邻域展开每页返回 100 条关系。查询为只读，单语句超时 10 秒，共享 4 并发上限。刷新概览会重新计数并把统计结果缓存 60 秒；浏览期间不计算全量连接数和连通性统计。
 
-在 `platform/` 中执行 `node apps/data-engine/dev.mjs [额外 Maven 参数]` 会从聚合根在前台运行官方 Maven Wrapper（POSIX 为 `../ontomato/mvnw`，Windows 为 `..\ontomato\mvnw.cmd`），参数为 `-B -ntp -DskipTests -pl apps/data-engine -am spring-boot:run`，直接运行当前工作树源码而无需 `mvn install`。额外参数原样透传给 Maven（例如 `-o`）。
+在仓库根目录执行 `node apps/data-engine/dev.mjs [额外 Maven 参数]` 会从聚合根在前台运行官方 Maven Wrapper（POSIX 为 `./mvnw`，Windows 为 `.\mvnw.cmd`），参数为 `-B -ntp -DskipTests -pl apps/data-engine -am spring-boot:run`，直接运行当前工作树源码而无需 `mvn install`。额外参数原样透传给 Maven（例如 `-o`）。
 
-- JVM 在 Spring 启动前准备 `platform/apps/data-engine/.dev`（`conf`、`skills`、`logs`、`python`；作为 JVM 工作目录且 `conf` 排在 classpath 首位），同步规则与容器一致：同名覆盖、新增补齐、多余保留，`application.yml` 仅在缺失时复制。
-- 从 `platform/.env.example` 准备 `platform/.env`；Node 与 Java 共用该文件，进程环境变量优先。缺失文件会在启动 Maven 前报错。
+- JVM 在 Spring 启动前准备 `apps/data-engine/.dev`（`conf`、`skills`、`logs`、`python`；作为 JVM 工作目录且 `conf` 排在 classpath 首位），同步规则与容器一致：同名覆盖、新增补齐、多余保留，`application.yml` 仅在缺失时复制。
+- 从仓根 `.env.example` 准备 `.env`；Node 与 Java 共用该文件，进程环境变量优先。缺失文件会在启动 Maven 前报错。
 - 该入口只启动 JVM，PostgreSQL 需单独就绪；外部 MCP 服务在 agent runtime 中配置。
 - 前台信号规则与全栈入口一致：Unix 下 `SIGINT`/`SIGTERM` 转发给 Maven Wrapper；Windows 下等待同一控制台中的子进程自行退出。
 
 ## 一键全栈开发入口
 
-在 `platform/` 下，`pnpm dev:up` / `pnpm dev:down` / `pnpm dev:status` / `pnpm dev:logs` 按 PostgreSQL → Java 就绪 → 独立运行时与前台 Node 进程的顺序管理整套本地开发栈。Java 日志追加写入 `platform/apps/data-engine/.dev/logs/dev-backend.log`。编排只依赖 Node 与系统内置工具。
+在仓库根目录下，`pnpm dev:up` / `pnpm dev:down` / `pnpm dev:status` / `pnpm dev:logs` 按 PostgreSQL → Java 就绪 → 独立运行时与前台 Node 进程的顺序管理整套本地开发栈。Java 日志追加写入 `apps/data-engine/.dev/logs/dev-backend.log`。编排只依赖 Node 与系统内置工具。
 
 - `dev:up`：检查端口、`.env` 和 `dev/postgres.compose.yml` 后启动 Compose。仅 Node/Vite 进程在前台运行（显式设置 `PORT=3000`），`Ctrl-C` 只停这一组；本工作树的 PG/Java 已在运行时会复用，端口被其他进程占用时报错退出且不动其他进程。
 - `dev:down`：按当前工作树的实际命令与入口识别并停止前端、Java 入口和残留的 Maven/RAGMain 进程，停止前会复核 PID 启动身份；最后执行不带 `-v` 的 `docker compose down`，保留数据卷。

@@ -1,6 +1,24 @@
-# Thin forwarding Makefile at repository root; build targets live in platform/.
-.DEFAULT_GOAL := build
+NODE ?= node
+HOST_ARCH := $(shell $(NODE) -p "process.arch === 'x64' ? 'amd64' : process.arch")
+ARCH ?= $(HOST_ARCH)
+PROMPT_LANG ?= en
 
-.PHONY: build workbench data-engine agent-runtime gateway praxis
-build workbench data-engine agent-runtime gateway praxis:
-	$(MAKE) -C platform $@
+include scripts/product-targets.mk
+
+.PHONY: praxis workbench data-engine agent-runtime gateway
+build: praxis
+
+praxis:
+	$(NODE) apps/praxis/build.mjs --arch $(ARCH)
+
+workbench:
+	$(NODE) apps/workbench/build.mjs --arch $(ARCH)
+
+data-engine:
+	$(NODE) apps/data-engine/build.mjs --arch $(ARCH) --prompt-lang $(PROMPT_LANG)
+
+agent-runtime:
+	$(NODE) apps/agent-runtime/build.mjs --arch $(ARCH)
+
+gateway:
+	$(NODE) apps/gateway/build.mjs --arch $(ARCH)

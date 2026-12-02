@@ -10,8 +10,7 @@
 #                                       (<file> holds the image=build lines printed by push)
 #
 # Versions: v<version> tag -> <version> plus latest; develop -> edge.
-# Runs from the repository root: the platform builds in platform/, the core it builds on
-# is ontomato/, and the public quick-start files are deploy/.
+# Runs from the repository root: the public quick-start files are in deploy/.
 set -euo pipefail
 
 REGISTRY=${REGISTRY:-ghcr.io/ontomato-ai}
@@ -28,7 +27,7 @@ IMAGES=(
 )
 
 cd "$(dirname "$0")/.."
-RETRY=(bash ontomato/scripts/ci-retry-ghcr.sh)
+RETRY=(bash scripts/ci-retry-ghcr.sh)
 
 require_arch() {
   case "${1:-}" in amd64 | arm64) ;; *) echo "architecture must be amd64 or arm64" >&2; exit 2 ;; esac
@@ -43,7 +42,7 @@ publish_version() {
 }
 
 build() {
-  make -C platform build ARCH="$1"
+  make build ARCH="$1"
 }
 
 # A one-line layer so every image carries this distribution's license and points GHCR at
