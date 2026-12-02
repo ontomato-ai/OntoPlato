@@ -1092,6 +1092,14 @@
     "value": "請先為目前的動作程式碼產生解讀，再發佈。"
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "正在背景產生程式碼解讀…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "程式碼解讀失敗"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "發布前請在沙箱中成功試跑此動作。"
   },

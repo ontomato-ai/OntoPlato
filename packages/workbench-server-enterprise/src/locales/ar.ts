@@ -641,6 +641,7 @@ export const ar = {
   "panels.action.operations.save": "حفظ",
   "panels.action.operations.setStatus": "تغيير الحالة",
   "panels.action.operations.trial": "تشغيل تجربة في البيئة المعزولة",
+  "panels.action.operations.reExplain": "إعادة الشرح",
   "panels.action.trial.sampleTitle": "بيانات العينة",
   "panels.action.trial.sampleHelp": "أدخل كائن JSON. يتضمن كل عنصر في objDatas اسم الفئة التقني className ومصفوفة rows لسجلات العينة. استخدم relDatas وvectorDatas لعينات العلاقات والمتجهات.",
   "panels.action.trial.parametersTitle": "معلمات التجربة",

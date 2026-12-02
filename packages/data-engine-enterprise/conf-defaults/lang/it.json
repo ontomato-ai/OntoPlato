@@ -1092,6 +1092,14 @@
     "value": "Genera una spiegazione per il codice corrente dell’azione prima di pubblicarla."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "Generazione della spiegazione del codice in background…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Generazione della spiegazione del codice non riuscita"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "Esegui con successo una prova in sandbox per questa azione prima di pubblicarla."
   },

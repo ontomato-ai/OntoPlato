@@ -84,6 +84,7 @@ export const SET_HOME_PANEL = "productPanels.setAsHome";
 export const RESET_HOME_PANEL = "productPanels.resetHome";
 export const SET_ACTION_STATUS = "actions.setStatus";
 export const TRIAL_ACTION = "actions.trial";
+export const RE_EXPLAIN_ACTION = "actions.reExplain";
 export const DELETE_ACTION = "actions.delete";
 export const SET_TRIGGER_STATUS = "triggers.setStatus";
 export const DELETE_TRIGGER = "triggers.delete";

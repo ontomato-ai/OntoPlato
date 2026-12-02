@@ -85,6 +85,8 @@ export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, ro
       );
     },
   );
+  // Model timeouts and retries are owned solely by the model gateway; do not cut off requests here.
+  server.requestTimeout = 0;
   let stopping = false;
   const stop = async () => {
     if (stopping) return;

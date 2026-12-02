@@ -25,7 +25,7 @@ public enum DomainDataTable {
     // --- Domain configuration package tables (20 tables; order preserved for package format v3) ---
     JSON_RULE("id content"),
     FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
-            + "logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
+            + "explanation_error logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
     ACTION("id name description origin function_id status class_names submission_criteria target domain_id "
             + "created_by reviewed_by approval_mode coauthor_ids brief brief_vector",
             "", "create_timestamp modify_timestamp", "adopted", ""),

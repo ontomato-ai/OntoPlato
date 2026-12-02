@@ -641,6 +641,7 @@ export const fr = {
   "panels.action.operations.save": "Enregistrer",
   "panels.action.operations.setStatus": "Modifier le statut",
   "panels.action.operations.trial": "Lancer un essai en bac à sable",
+  "panels.action.operations.reExplain": "Ré-expliquer",
   "panels.action.trial.sampleTitle": "Données d’exemple",
   "panels.action.trial.sampleHelp": "Saisissez un objet JSON. Chaque élément de objDatas contient le nom technique de la classe (className) et un tableau rows d’enregistrements d’exemple. Utilisez relDatas et vectorDatas pour les exemples de relations et de vecteurs.",
   "panels.action.trial.parametersTitle": "Paramètres de l’essai",

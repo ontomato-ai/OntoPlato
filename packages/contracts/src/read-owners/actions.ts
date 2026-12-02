@@ -3,7 +3,7 @@ import { annotatedCodeSchema } from "../annotated-code";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   ACTION, ACTIVATE_WORKFLOW, CHECK_ACTION_SANDBOX_PERMISSION, DEACTIVATE_WORKFLOW, DELETE_ACTION,
-  DELETE_WORKFLOW, SET_ACTION_STATUS, TRIAL_ACTION, WORKFLOW,
+  DELETE_WORKFLOW, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, WORKFLOW,
 } from "../platform-object-identifiers";
 import {
   countRead, definitionFormParams, describeType, metadataList, modelReads, objectListRead,
@@ -18,6 +18,8 @@ const actionTrialOutputs = {
   lastTrialError: { kind: "scalar", type: "string" },
   publishBlockedCode: { kind: "scalar", type: "string" },
   publishBlockedReason: { kind: "scalar", type: "string" },
+  explanationStatus: { kind: "scalar", type: "string" },
+  explanationError: { kind: "scalar", type: "string" },
 } as const satisfies Readonly<Record<string, PanelReadOutputType>>;
 
 const definitionQuery = {
@@ -67,7 +69,7 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
         },
       },
     },
-    operations: [`${ACTION}.save`, SET_ACTION_STATUS, TRIAL_ACTION, DELETE_ACTION, CHECK_ACTION_SANDBOX_PERMISSION],
+    operations: [`${ACTION}.save`, SET_ACTION_STATUS, TRIAL_ACTION, RE_EXPLAIN_ACTION, DELETE_ACTION, CHECK_ACTION_SANDBOX_PERMISSION],
   },
   [WORKFLOW]: {
     ...describeType("workflow", "capability"),

@@ -855,6 +855,7 @@ public class DomainConfigImportService {
                 function.setBusinessMeaning(meaning);
                 function.setCodeHash(row.text("code_hash"));
                 function.setExplanationVersion(row.intValue("explanation_version"));
+                function.setExplanationError(row.text("explanation_error"));
                 return functions.insertDomainConfig(function, lang);
             } catch (IllegalArgumentException refusal) {
                 if (!Function.OPERATION_PRODUCT.equals(row.text("operation"))) throw refusal;

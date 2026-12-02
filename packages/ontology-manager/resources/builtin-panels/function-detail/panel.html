@@ -78,6 +78,31 @@
   .fn-draft-explain-error {
     color: var(--sdk-color-danger-text);
   }
+  .fn-explain-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--radius-sm);
+    background: var(--ui-fill-tertiary);
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .fn-explain-banner.is-failed {
+    border-color: var(--sdk-color-danger-light-7, var(--ui-divider));
+    background: var(--sdk-color-danger-light-9, var(--ui-fill-tertiary));
+    color: var(--sdk-color-danger-text, var(--sdk-color-danger));
+  }
+  .fn-explain-banner-title {
+    margin: 0;
+    font-weight: var(--font-medium);
+  }
+  .fn-explain-banner-detail {
+    margin: 0;
+    word-break: break-word;
+  }
   .fn-detail-form {
     display: flex;
     flex-direction: column;
@@ -153,6 +178,21 @@
     </page-header>
 
     <div v-if="formMounted" class="fn-detail-body">
+      <div
+        v-if="canShowCodeExplanation && explanationStatus === 'failed'"
+        class="fn-explain-banner is-failed"
+        role="alert"
+      >
+        <p class="fn-explain-banner-title">{{ t("explanation.failed") }}</p>
+        <p v-if="explanationError" class="fn-explain-banner-detail">{{ explanationError }}</p>
+      </div>
+      <div
+        v-else-if="canShowCodeExplanation && explanationStatus === 'running'"
+        class="fn-explain-banner"
+        role="status"
+      >
+        <p class="fn-explain-banner-title">{{ t("explanation.running") }}</p>
+      </div>
       <div v-if="canShowCodeExplanation" class="fn-tabs" role="tablist">
         <button
           v-for="tab in tabs"

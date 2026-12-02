@@ -332,6 +332,27 @@ class ActionTrialServiceTest {
   }
 
   @Test
+  void displayBlockDistinguishesRunningAndFailedExplanations() {
+    var status = new FunctionExplanationStatus();
+    ReflectionTestUtils.setField(store, "explanationStatus", status);
+    Action action = action(Action.STATUS_PENDING_REVIEW);
+    action.getFunction().setId("fn-1");
+    var passed = new ActionTrialStore.TrialSummary("passed", "PASSED", null, null, 12L, Instant.EPOCH);
+    String hash = FunctionPackage.hash(action.getFunction().getFiles());
+
+    action.getFunction().setExplanationError("Gateway 504");
+    var failedBlock = store.publishBlock(action, passed, "en");
+    assertEquals("ACTION_EXPLANATION_FAILED", failedBlock.code());
+    assertTrue(failedBlock.reason().contains("Gateway 504"));
+
+    status.markRunning(DOMAIN, action.getFunction().getId(), hash);
+    var runningBlock = store.publishBlock(action, passed, "en");
+    assertEquals("ACTION_EXPLANATION_REQUIRED", runningBlock.code());
+    assertEquals("Action.explanationRunning", runningBlock.reason());
+    status.clearRunning(DOMAIN, action.getFunction().getId(), hash);
+  }
+
+  @Test
   void batchUsesOneSchemaReadAndOneLatestTrialQueryForSharedDigests() throws Exception {
     Action first = action(Action.STATUS_PENDING_REVIEW);
     Action second = action(Action.STATUS_PENDING_REVIEW);

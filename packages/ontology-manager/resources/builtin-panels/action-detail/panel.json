@@ -60,6 +60,19 @@
         },
         "id": "builtin-product-08e8b2a3-6240-4083-8bac-f14502bc063f"
       },
+      "reExplain": {
+        "component": "OperationButton",
+        "target": "selected",
+        "operation": "actions.reExplain",
+        "config": {
+          "type": "default",
+          "plain": true,
+          "labelKey": "reExplain",
+          "notifySuccess": false,
+          "hideWhenUnavailable": true
+        },
+        "id": "builtin-product-8e4c2a19-7d31-4f8b-9c62-1a5e8f3b2d90"
+      },
       "publish": {
         "component": "OperationButton",
         "target": "selected",
@@ -380,6 +393,11 @@
         "missing": "This action does not exist or has been deleted.",
         "retry": "Retry",
         "trial": "Sandbox trial",
+        "reExplain": "Re-explain",
+        "reExplainDone": "Code explanation updated.",
+        "reExplainSaveFirst": "Save your changes before re-explaining.",
+        "explanationRunning": "Generating code explanation in the background…",
+        "explanationFailed": "Code explanation failed",
         "publish": "Publish",
         "trialPassed": "Sandbox trial passed.",
         "trialFailed": "Sandbox trial failed.",
@@ -387,6 +405,7 @@
         "publishBlockedNotRun": "Run a sandbox trial before publishing.",
         "publishBlockedFailed": "The latest sandbox trial failed. Run a successful trial before publishing.",
         "publishBlockedExplanation": "Wait for the current code explanation before publishing.",
+        "publishBlockedExplanationFailed": "Code explanation failed. Click Re-explain to retry.",
         "publishBlockedDirty": "Save your changes before publishing.",
         "publishedSuccess": "Action published."
       },
@@ -422,6 +441,11 @@
         "missing": "动作不存在或已删除。",
         "retry": "重试",
         "trial": "沙箱试跑",
+        "reExplain": "重新解读",
+        "reExplainDone": "代码解读已更新。",
+        "reExplainSaveFirst": "请先保存改动，再重新解读。",
+        "explanationRunning": "正在后台生成代码解读…",
+        "explanationFailed": "代码解读失败",
         "publish": "发布",
         "trialPassed": "沙箱试跑通过。",
         "trialFailed": "沙箱试跑失败。",
@@ -429,6 +453,7 @@
         "publishBlockedNotRun": "尚未试跑，试跑通过后才能发布。",
         "publishBlockedFailed": "最近一次试跑失败，试跑通过后才能发布。",
         "publishBlockedExplanation": "当前代码的解读尚未生成。",
+        "publishBlockedExplanationFailed": "代码解读失败，请点击「重新解读」重试。",
         "publishBlockedDirty": "有未保存的改动，请先保存再发布。",
         "publishedSuccess": "动作已发布。"
       }

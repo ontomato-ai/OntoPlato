@@ -641,6 +641,7 @@ export const ja = {
   "panels.action.operations.save": "保存",
   "panels.action.operations.setStatus": "ステータスを変更",
   "panels.action.operations.trial": "サンドボックスで試行",
+  "panels.action.operations.reExplain": "再解説",
   "panels.action.trial.sampleTitle": "サンプルデータ",
   "panels.action.trial.sampleHelp": "JSON オブジェクトを入力してください。objDatas の各要素には、技術クラス名 className とサンプルレコードの配列 rows を指定します。関係やベクトルのサンプルには relDatas と vectorDatas を使用します。",
   "panels.action.trial.parametersTitle": "試行パラメーター",
