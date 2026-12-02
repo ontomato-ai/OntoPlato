@@ -111,7 +111,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   const { id: pickerId, content: pickerContent, manifest: pickerManifest, revision: pickerRevision } = picker.panel;
   const opened: ApplicationOpenResponse = { applicationId: "agents", use, content, frame: null, allowStandalone: false,
     menu: { names: use.names, singleEntry: true, groups: [], panelUses: [use] } };
-  const routes = workbenchPages(BusinessWorkbench);
+  const routes = workbenchPages();
   const chatRoute = routes.find(route => route.path === use.path);
   if (options.conversationPanel && chatRoute?.component) chatRoute.props = { conversationPanel: options.conversationPanel };
   const router = createRouter({ history: createMemoryHistory(), routes });

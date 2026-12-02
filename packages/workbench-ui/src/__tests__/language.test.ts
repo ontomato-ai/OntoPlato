@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "element-plus/es/locale/lang/en";
 import fr from "element-plus/es/locale/lang/fr";
-import { enterpriseLanguage, matchBrowserLocale, mergeMessages } from "../language";
+import { workbenchLanguageProfile, matchBrowserLocale } from "../language";
+import { mergeMessages } from "../locales/merge";
 
 function stubBrowserLanguages(languages: readonly string[], language = languages[0] ?? "") {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
   vi.spyOn(navigator, "language", "get").mockReturnValue(language);
 }
 
-describe("platform UI language profile", () => {
+describe("workbench UI language profile", () => {
   beforeEach(() => {
     localStorage.clear();
     stubBrowserLanguages([]);
@@ -22,16 +23,16 @@ describe("platform UI language profile", () => {
   it("resolves defaultLocale: runtime DEFAULT_LOCALE -> VITE_APP_DEFAULT_LOCALE -> en", () => {
     vi.stubEnv("VITE_APP_DEFAULT_LOCALE", "ja");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "zh-CN" };
-    expect(enterpriseLanguage().defaultLocale).toBe("zh-CN");
+    expect(workbenchLanguageProfile().defaultLocale).toBe("zh-CN");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "  " };
-    expect(enterpriseLanguage().defaultLocale).toBe("en");
+    expect(workbenchLanguageProfile().defaultLocale).toBe("en");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "" };
-    expect(enterpriseLanguage().defaultLocale).toBe("ja");
+    expect(workbenchLanguageProfile().defaultLocale).toBe("ja");
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "xx" };
-    expect(enterpriseLanguage().defaultLocale).toBe("en");
+    expect(workbenchLanguageProfile().defaultLocale).toBe("en");
     vi.stubEnv("VITE_APP_DEFAULT_LOCALE", "");
     delete window.__APP_CONFIG__;
-    expect(enterpriseLanguage().defaultLocale).toBe("en");
+    expect(workbenchLanguageProfile().defaultLocale).toBe("en");
   });
 
   it("matches browser language tags: exact -> zh variant -> primary subtag", () => {
@@ -54,39 +55,39 @@ describe("platform UI language profile", () => {
   it("resolves initialLocale in order: saved -> supported browser -> deployment default", () => {
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "de" };
     stubBrowserLanguages(["ko-KR", "ru-RU"]);
-    expect(enterpriseLanguage().initialLocale).toBe("de");
+    expect(workbenchLanguageProfile().initialLocale).toBe("de");
 
     delete window.__APP_CONFIG__;
-    expect(enterpriseLanguage().initialLocale).toBe("en");
+    expect(workbenchLanguageProfile().initialLocale).toBe("en");
 
     stubBrowserLanguages(["ko-KR", "zh-CN"]);
-    expect(enterpriseLanguage().initialLocale).toBe("zh-CN");
+    expect(workbenchLanguageProfile().initialLocale).toBe("zh-CN");
 
     stubBrowserLanguages(["en-US"]);
-    expect(enterpriseLanguage().initialLocale).toBe("en");
+    expect(workbenchLanguageProfile().initialLocale).toBe("en");
 
     localStorage.setItem("app-locale", "fr");
-    expect(enterpriseLanguage().initialLocale).toBe("fr");
+    expect(workbenchLanguageProfile().initialLocale).toBe("fr");
 
     localStorage.setItem("app-locale", "xx");
     stubBrowserLanguages(["ko-KR"]);
-    expect(enterpriseLanguage().initialLocale).toBe("en");
+    expect(workbenchLanguageProfile().initialLocale).toBe("en");
 
-    enterpriseLanguage().save?.("de");
+    workbenchLanguageProfile().save?.("de");
     expect(localStorage.getItem("app-locale")).toBe("de");
   });
 
   it("falls back to English Element Plus locale for unknown values", () => {
     window.__APP_CONFIG__ = { DEFAULT_LOCALE: "zh-CN" };
-    const language = enterpriseLanguage();
+    const language = workbenchLanguageProfile();
     expect(language.elementLocale("fr")).toBe(fr);
     expect(language.elementLocale("xx")).toBe(en);
   });
 
   it("enables language switcher by default unless runtime config disables it", () => {
-    expect(enterpriseLanguage().switchEnabled).toBe(true);
+    expect(workbenchLanguageProfile().switchEnabled).toBe(true);
     window.__APP_CONFIG__ = { LANGUAGE_SWITCH_ENABLED: false };
-    expect(enterpriseLanguage().switchEnabled).toBe(false);
+    expect(workbenchLanguageProfile().switchEnabled).toBe(false);
   });
 
   it("merges nested overlays without losing shared messages", () => {

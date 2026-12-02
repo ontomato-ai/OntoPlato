@@ -4,12 +4,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { enterpriseMessages } from "../messages";
+import { workbenchMessages } from "../messages";
 
 type Messages = { [key: string]: string | Messages };
 type MissingKeyBaseline = Record<string, Record<string, { owner: string; keys: string[] }>>;
 
-const baselinePath = "packages/workbench-ui-enterprise/src/locales/missing-key-baseline.json";
+const baselinePath = "packages/workbench-ui/src/locales/missing-key-baseline.json";
+const previousBaselinePath = "packages/workbench-ui-enterprise/src/locales/missing-key-baseline.json";
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const baseline = JSON.parse(readFileSync(new URL("../locales/missing-key-baseline.json", import.meta.url), "utf8")) as MissingKeyBaseline;
 
@@ -24,15 +25,15 @@ function flattenKeys(messages: Messages, prefix = ""): string[] {
   });
 }
 
-describe("企业有效词包缺键棘轮", () => {
-  const { en, ...translations } = enterpriseMessages;
+describe("工作台有效词包缺键棘轮", () => {
+  const { en, ...translations } = workbenchMessages;
 
   it("英文新键必须同批补七语，补齐的旧键必须移出基线", () => {
     expect(Object.keys(baseline).sort()).toEqual(Object.keys(translations).sort());
     const englishKeys = flattenKeys(en);
     const englishKeySet = new Set(englishKeys);
     for (const [locale, messages] of Object.entries(translations)) {
-      const translated = new Set(flattenKeys(messages));
+      const translated = new Set(flattenKeys(messages as Messages));
       const debt = Object.entries(baseline[locale]).flatMap(([group, { owner, keys }]) => {
         expect(owner.trim(), `${locale}/${group} 缺少负责线`).not.toBe("");
         expect(keys.every(key => key.startsWith(`${group}.`)), `${locale}/${group} 有键放错组`).toBe(true);
@@ -51,13 +52,16 @@ describe("企业有效词包缺键棘轮", () => {
 
   it("基线沿提交历史只能缩小", () => {
     const git = (...args: string[]) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" });
-    expect(git("rev-parse", "--is-shallow-repository").trim(), "缺键棘轮需要完整的企业提交历史").toBe("false");
+    expect(git("rev-parse", "--is-shallow-repository").trim(), "缺键棘轮需要完整提交历史").toBe("false");
 
-    const revisions = git("log", "--first-parent", "--format=%H", "--reverse", "--", baselinePath).trim().split(/\s+/).filter(Boolean);
+    const revisions = git("log", "--follow", "--first-parent", "--format=%H", "--reverse", "--", baselinePath).trim().split(/\s+/).filter(Boolean);
     const history = revisions.map(revision => {
-      const snapshot: MissingKeyBaseline = git("ls-tree", revision, "--", baselinePath).trim()
-        ? JSON.parse(git("show", `${revision}:./${baselinePath}`)) as MissingKeyBaseline
-        : {};
+      const path = git("ls-tree", revision, "--", baselinePath).trim()
+        ? baselinePath
+        : git("ls-tree", revision, "--", previousBaselinePath).trim()
+          ? previousBaselinePath
+          : null;
+      const snapshot: MissingKeyBaseline = path ? JSON.parse(git("show", `${revision}:./${path}`)) as MissingKeyBaseline : {};
       return { revision, snapshot };
     });
     history.push({ revision: "当前工作树", snapshot: baseline });

@@ -6,7 +6,6 @@ import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import { PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import type { BundledPanelProjection, ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import {
   clearPanelDefinitionCache,
@@ -118,17 +117,18 @@ function installReaderAuth(options: {
   loginCode?: string;
   domainId?: string;
 }) {
-  installAuthHost({
-    getToken: () => options.token ?? null,
-    getApiKey: () => options.apiKey ?? null,
-    getUserInfo: () =>
-      options.userId || options.loginCode || options.domainId
-        ? { userId: options.userId, loginCode: options.loginCode, domainId: options.domainId }
-        : null,
-    responseStatusError: () => null,
-    verifySessionOnce: async () => "valid",
-    handleAuthExpired: () => {},
-  });
+  localStorage.removeItem("data_agent_token");
+  localStorage.removeItem("data_agent_apikey");
+  localStorage.removeItem("data_agent_user");
+  if (options.token) localStorage.setItem("data_agent_token", options.token);
+  if (options.apiKey) localStorage.setItem("data_agent_apikey", options.apiKey);
+  if (options.userId || options.loginCode || options.domainId) {
+    localStorage.setItem("data_agent_user", JSON.stringify({
+      userId: options.userId,
+      loginCode: options.loginCode,
+      domainId: options.domainId,
+    }));
+  }
 }
 
 afterEach(() => {
@@ -623,38 +623,19 @@ describe("panel definition cache & bundled projections", () => {
     expect(getCachedPanel(PANEL_ID)?.id).toBe(PANEL_ID);
     expect(getCachedProjection(PROJ_A_ID)?.projection.id).toBe(PROJ_A_ID);
 
-    // Switching domain clears cache immediately.
-    let currentDomain = "d-1";
-    let currentToken: string | null = "tok-1";
-    let currentUserId = "u-1";
-    installAuthHost({
-      getToken: () => currentToken,
-      getApiKey: () => null,
-      getUserInfo: () => ({ userId: currentUserId, domainId: currentDomain }),
-      responseStatusError: () => null,
-      verifySessionOnce: async () => "valid",
-      handleAuthExpired: () => {},
-    });
-    // New auth host instance already isolated from prior host.
-    expect(getCachedPanel(PANEL_ID)).toBeUndefined();
-
-    setCachedPanel(PANEL_ID, panel);
-    setCachedProjection({ projection: projA });
-    expect(getCachedPanel(PANEL_ID)?.id).toBe(PANEL_ID);
-
-    // Same auth host, domain changes -> cache cleared.
-    currentDomain = "d-2";
+    // Domain changes clear the cache immediately.
+    installReaderAuth({ token: "tok-1", userId: "u-1", domainId: "d-2" });
     expect(getCachedPanel(PANEL_ID)).toBeUndefined();
     expect(getCachedProjection(PROJ_A_ID)).toBeUndefined();
 
     setCachedPanel(PANEL_ID, panel);
-    // Same auth host, user changes -> cache cleared.
-    currentUserId = "u-2";
+    // User changes clear it too.
+    installReaderAuth({ token: "tok-1", userId: "u-2", domainId: "d-2" });
     expect(getCachedPanel(PANEL_ID)).toBeUndefined();
 
     setCachedPanel(PANEL_ID, panel);
-    // Logout (token becomes null) -> cache cleared.
-    currentToken = null;
+    // Signing out clears it as well.
+    installReaderAuth({ userId: "u-2", domainId: "d-2" });
     expect(getCachedPanel(PANEL_ID)).toBeUndefined();
   });
 

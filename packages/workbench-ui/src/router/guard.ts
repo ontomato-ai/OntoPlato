@@ -16,13 +16,13 @@ function workbenchAddress(to: Pick<RouteLocationNormalized, "fullPath">): string
 }
 
 /**
- * 企业导航守卫（原 router/index.ts 的 beforeEach）：
+ * 工作台导航守卫（原 router/index.ts 的 beforeEach）：
  * - 需要登录的页面在无凭据时整页去统一登录页（管理器 #/login），带目标地址回跳；
  * - superAdmin 没有域，不使用工作台，整页去管理器超管页；
  * - 要权限的页面（运维诊断）按权限进入，没有权限直接回个人工作台：个人工作台所有域成员都能进，不会再被拦（不经平台根，
  *   以免部署配置的初始路由正是这个无权页面而来回跳转）。
  */
-export function installEnterpriseGuards(router: Router): void {
+export function installWorkbenchGuards(router: Router): void {
   router.beforeEach(async (to) => {
     if (to.name === routes.login.name || to.name === routes.callback.name) return true;
     const queryApiKey = to.query.apiKey;

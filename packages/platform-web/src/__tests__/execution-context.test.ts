@@ -7,7 +7,6 @@ import { APP_HOST_GLOBAL, type AppHost } from "@ontomato/contracts/app-host";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { installAppHost, registerBuildPreview, registerLiveFrame } from "../app-host";
 import ApplicationRoute from "../pages/ApplicationRoute.vue";
-import {installAuthHost} from '@ontomato/workbench-ui/utils/auth';
 vi.mock('@ontomato/workbench-ui',async original=>({...await original<object>(),nodeApiRequest:async()=>Response.json({messageBridge:0})}));
 
 const elements:HTMLIFrameElement[]=[];
@@ -15,7 +14,7 @@ let route:ReturnType<typeof mount>|undefined;
 function frame() {const element=document.createElement("iframe");document.body.append(element);elements.push(element);return element.contentWindow!;}
 function host() {return (window as unknown as Record<string,AppHost>)[APP_HOST_GLOBAL]!;}
 beforeEach(()=>{
-  installAuthHost({getToken:()=>null,getApiKey:()=>null,getUserInfo:()=>null,responseStatusError:()=>null,verifySessionOnce:async()=>'valid',handleAuthExpired:()=>{}});
+
   installAppHost({credential:{type:"anonymous"},preferences:{locale:ref("en"),theme:ref("light")} as PlatformPreferences,
     router:createRouter({history:createMemoryHistory(),routes:[]}),onAuthFailure:vi.fn()});
 });

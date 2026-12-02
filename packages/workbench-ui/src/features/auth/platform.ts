@@ -1,4 +1,4 @@
-import { apiUrl } from "@ontomato/workbench-ui";
+import { apiUrl } from "../../utils/api-base";
 import { createPlatformAuth, type PlatformAuth } from "@ontomato/platform-auth";
 
 let instance: PlatformAuth | null = null;

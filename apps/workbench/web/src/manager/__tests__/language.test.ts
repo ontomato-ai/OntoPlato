@@ -97,7 +97,7 @@ describe("页面唯一的 vue-i18n 词树（平台词条 + Manager 词条）", (
      * 守的是什么：公共包新增 Manager 词条后，企业版若一个语种都没翻，界面上直接显示原始键（知识治理栏的
      * `governance.text.feedback`，2026-11-06 的 128 截图）。企业各语种之间比对查不出这种缺，因为大家都缺；
      * 只有拿公共英文的键逐语种对，缺的那一条才会露出来。页面词树的另两部分已各有这道检查：平台词条见
-     * platform-admin-enterprise 的 locales.test.ts，工作台词条见 workbench-ui-enterprise 的 locale-key-parity.test.ts
+     * platform-admin-enterprise 的 locales.test.ts，工作台词条见 workbench-ui 的 locale-key-parity.test.ts
      * （en 取公共英文，与 zh-CN 比对时多出的键同样会报出来）。
      */
     const publicKeys = leaves(managerMessageTree(englishMessages)).map(([key]) => key);

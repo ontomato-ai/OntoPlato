@@ -5,8 +5,6 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
-import elementEn from "element-plus/es/locale/lang/en";
 import { useApplicationCatalog } from "../catalog";
 import { platformLayoutRoute } from "../layout-route";
 import { servePanelEntries } from "../panel-entries";
@@ -86,15 +84,7 @@ function fakePanel(id: string, inlineComposer: boolean): ProductPanel {
 }
 
 beforeAll(() => {
-  installWorkbenchI18n({
-    supported: ["en"],
-    defaultLocale: "en",
-    initialLocale: "en",
-    switchEnabled: false,
-    save: null,
-    messages: { en: publicEn },
-    elementLocale: () => elementEn,
-  });
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {

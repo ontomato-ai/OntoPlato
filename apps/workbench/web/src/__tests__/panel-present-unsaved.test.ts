@@ -155,7 +155,7 @@ async function openDirtyForm(fixedScope = false) {
   const scenario = liveFormScenario(fixedScope);
   chat = nativeChatFixture(scenario);
   // The conversation the reader is in, by its address, with the panel beside it.
-  const router = createRouter({ history: createMemoryHistory(), routes: workbenchPages(BusinessWorkbench) });
+  const router = createRouter({ history: createMemoryHistory(), routes: workbenchPages() });
   const sent = installPlatform(chat.answer, router);
   installCatalogueEntryGuard(router);
   await router.push({ path: platformRoutes.chat.path, query: { sessionId: SESSION, page: scenario.address } });
