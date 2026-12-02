@@ -688,6 +688,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         allDirtyForms: () => placed.allDirtyForms(),
         memberInstances: () => placed.memberInstances(),
         entryInstances: () => placed.entryInstances(),
+        formRevisions: () => placed.formRevisions(),
         checkedKeys: () => placed.checkedKeys(),
         isLoading: () => mount.isLoading?.() ?? false,
         fillForm: (request) => placed.fillForm(request),

@@ -122,6 +122,19 @@ public class LiveInstanceGraph {
         this.adapters = adapters;
     }
 
+    /** Evict all cached schema, statistics, and overview entries belonging to a deleted domain. */
+    public void evictDomain(String domainId) {
+        if (domainId == null || domainId.isBlank()) return;
+        schemaSnapshots.remove(domainId);
+        statisticsCache.keySet().removeIf(k -> domainId.equals(k.domainId()));
+        overviewCache.keySet().removeIf(k -> domainId.equals(k.domainId()));
+        overviewBuilds.entrySet().removeIf(entry -> {
+            if (!domainId.equals(entry.getKey().domainId())) return false;
+            entry.getValue().cancel(true);
+            return true;
+        });
+    }
+
     private record ObjectType(String name, String showName, String pk, String label, List<String> searchFields, boolean hasBusinessName) {}
     private record Relation(
             String type,

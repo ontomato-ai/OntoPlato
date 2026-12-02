@@ -69,7 +69,7 @@ public final class OrganizationWorld {
         userSvc = new UserSvcImpl(userDao, null, attrs.proxy(SysUserPermissionAttrDao.class), organization,
                 domainMembership, domainMembers.proxy(SysDomainMembershipDao.class),
                 new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(),
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.AccountDeletionEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
         rowRules = new ParameterizedRowPermissionSvc(admin, userSvc, userDao, domainMembership, organization);
         permissions = new UserPermissionSvcImpl(directRoles.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                 data.proxy(SysDataPermissionDao.class),

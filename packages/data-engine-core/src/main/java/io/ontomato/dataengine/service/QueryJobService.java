@@ -32,6 +32,7 @@ public class QueryJobService {
   private final ThreadLocal<Job> currentJob = new ThreadLocal<>();
   private final org.springframework.transaction.support.TransactionTemplate transactions;
   private final ConcurrentMap<String, Future<?>> running = new ConcurrentHashMap<>();
+  private final ConcurrentMap<String, String> runningDomains = new ConcurrentHashMap<>();
 
   public QueryJobService(
       JdbcTemplate jdbc,
@@ -159,6 +160,7 @@ public class QueryJobService {
                     user.getId());
                 sessions.registerEnd(sessionId);
                 running.remove(sessionId);
+                runningDomains.remove(sessionId);
                 currentJob.remove();
                 if(kind.equals("quality")) changes.job(id);
                 else if(kind.equals("candidate") && sourceRun!=null) changes.reply(user.getDomainId(),sourceRun);
@@ -166,6 +168,7 @@ public class QueryJobService {
               return null;
             });
     running.put(sessionId, task);
+    runningDomains.put(sessionId, user.getDomainId());
     executor.execute(io.ontomato.dataengine.logging.ServiceLogContext.wrap(task));
     return accepted;
   }
@@ -242,6 +245,39 @@ public class QueryJobService {
     }
     if(kind.equals("quality")) changes.job(id);
     return get(id,user,kind);
+  }
+
+  /** Stop all in-flight query jobs belonging to a domain being deleted. */
+  public void cancelDomain(String domainId) {
+    if (domainId == null || domainId.isBlank()) return;
+    var rows = jdbc.queryForList(
+        "SELECT id, user_id FROM ontology_query_jobs WHERE domain_id=? AND state->>'status'='running'",
+        domainId);
+    jdbc.update(
+        "UPDATE ontology_query_jobs SET state=state || ?::jsonb WHERE domain_id=? AND state->>'status'='running'",
+        JSON.toJSONString(
+            Map.of(
+                "status", "cancelled",
+                "error", Map.of("code", "DOMAIN_DELETED", "message", "Domain deleted"),
+                "finishedAt", java.time.Instant.now().toString()),
+            com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue),
+        domainId);
+    long now = System.currentTimeMillis();
+    for (var row : rows) {
+      String sid = UUID.nameUUIDFromBytes(
+          (domainId + "\0" + row.get("user_id") + "\0" + row.get("id"))
+              .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+      sessions.markSessionCancelled(sid, now);
+      Future<?> task = running.get(sid);
+      if (task != null) task.cancel(true);
+    }
+    for (var entry : runningDomains.entrySet()) {
+      if (domainId.equals(entry.getValue())) {
+        sessions.markSessionCancelled(entry.getKey(), now);
+        Future<?> task = running.get(entry.getKey());
+        if (task != null) task.cancel(true);
+      }
+    }
   }
 
   @PreDestroy

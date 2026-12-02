@@ -23,7 +23,7 @@ Use this skill to develop or fix a data source adapter for OntoPlato so ontology
 The OntoPlato monorepo ships open-source core adapters and M3 using the exact same standard Java SPI discovery mechanism as external plugins:
 
 - **Built-in adapters** (`packages/data-adapters/`): `postgresql`, `mysql`, `sqlserver`, `gaussdb`, `duckdb`, `neo4j`, `elasticsearch` (serves both `elasticsearch` and `opensearch`), `mongodb`, `clickhouse`, `arangodb`, and `m3`.
-- **External standalone plugins** (such as DM/Dameng, DB2, Oracle in private plugin repositories like `ontoplato-plugins`, or customer-specific data sources): maintained and built outside the product repository and dropped in as `<name>/` plugin subdirectories without modifying product code.
+- **External standalone plugins** (such as DM/Dameng, DB2, and Oracle in the official public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins), or customer-specific data sources): maintained and built outside the product repository and dropped in as `<name>/` plugin subdirectories without modifying product code.
 
 ### Standalone plugin project and manifest contract
 

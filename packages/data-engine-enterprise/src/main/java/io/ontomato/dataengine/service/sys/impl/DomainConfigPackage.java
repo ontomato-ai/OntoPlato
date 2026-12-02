@@ -1,6 +1,6 @@
 package io.ontomato.dataengine.service.sys.impl;
 
-import static io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Table.*;
+import static io.ontomato.dataengine.service.sys.impl.DomainDataTable.*;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -23,7 +23,6 @@ import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.db.jdbc.TableDesc;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Table;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -44,7 +43,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<Table, List<Row>> tables) {
+public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
     static final String FORMAT = "ontomato-domain-config";
     static final int VERSION = 3;
     static final String RETAINED_TARGET = "retained_asset_target";
@@ -107,16 +106,16 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
     }
 
     private static void requireTableSet(JsonNode input) {
-        if (input == null || !input.isObject() || input.size() != Table.values().length)
+        if (input == null || !input.isObject() || input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size())
             throw invalid("Incomplete or unknown table set");
-        for (Table table : Table.values())
+        for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES)
             if (!input.path(table.key()).isArray()) throw invalid("Missing table " + table.key());
     }
 
-    private static Map<Table, List<Row>> parseTables(JsonNode input, String domain, boolean backup) {
+    private static Map<DomainDataTable, List<Row>> parseTables(JsonNode input, String domain, boolean backup) {
         requireTableSet(input);
-        Map<Table, List<Row>> tables = new EnumMap<>(Table.class);
-        for (Table table : Table.values()) {
+        Map<DomainDataTable, List<Row>> tables = new EnumMap<>(DomainDataTable.class);
+        for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES) {
             List<Row> rows = new ArrayList<>();
             Set<List<JsonNode>> keys = new HashSet<>();
             for (JsonNode inputRow : input.path(table.key())) {
@@ -237,7 +236,7 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
     private static boolean invalidType(Object value, Class<?> type) {
         return value != null && !type.isInstance(value);
     }
-    record Row(Table table, int number, Map<String, Object> values, Map<String, Object> payloads) {
+    record Row(DomainDataTable table, int number, Map<String, Object> values, Map<String, Object> payloads) {
         String text(String field) { return (String) values.get(field); }
         Long longValue(String field) { return (Long) values.get(field); }
         Integer intValue(String field) { return (Integer) values.get(field); }

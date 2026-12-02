@@ -98,7 +98,7 @@ jobs:
           BUILD_CACHE_READ_ONLY: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
         run: bash scripts/registry.sh build "$ARCH"
 
-      - name: Add the OntoPlato license layer
+      - name: Verify the OntoPlato license files and labels
         run: bash scripts/registry.sh license "$ARCH"
 
       - name: Start the stack from the built images

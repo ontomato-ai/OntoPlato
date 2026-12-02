@@ -23,7 +23,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 OntoPlato 单仓内置开源通用适配器与 M3，全部与外部插件共用同一套标准 Java SPI 发现机制：
 
 - **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
-- **独立外部插件**（如私有插件仓 `ontoplato-plugins` 中的达梦 DM、DB2、Oracle 或客户自定义数据源）：在产品仓之外独立维护与构建，交付插件子目录即可热插拔接入，不侵入产品仓。
+- **独立外部插件**（如官方公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 中的达梦 DM、DB2、Oracle，或客户自定义数据源）：在产品仓之外独立维护与构建，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 ### 独立插件工程与 Manifest 契约
 

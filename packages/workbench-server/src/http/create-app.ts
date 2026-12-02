@@ -290,7 +290,7 @@ export async function startWorkbench(
   await installRegisteredPanelDependencies();
   const { initializeExistingDomainPresetAgents } = await import("../services/assistant/preset-initialization");
   await initializeExistingDomainPresetAgents();
-  const { startWorkbenchPlatformEvents } = await import("../services/admin/account-deletion-consumer");
+  const { startWorkbenchPlatformEvents } = await import("../services/admin/platform-event-consumer");
   const stopPlatformEvents = startWorkbenchPlatformEvents();
   const shutdown = async () => {
     stopModelMigration();

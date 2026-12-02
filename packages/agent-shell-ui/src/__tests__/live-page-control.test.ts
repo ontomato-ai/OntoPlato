@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { nextTick, ref } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import {
   presentationReceiptSchema,
@@ -1096,6 +1096,165 @@ describe("live agent page control (requirement-64995244)", () => {
     });
     const refreshedSnap = display.snapshot();
     expect(refreshedSnap.known && refreshedSnap.target?.kind === "page" ? refreshedSnap.target.pageInstanceId : undefined).toContain(":mount-v2");
+
+    unregister();
+  });
+
+  it("computes in-place compact form deltas, flags external revision drift on fill/present, and rejects drifted form save/discard/reset as stale", async () => {
+    const formValues = ref<Record<string, unknown>>({
+      name: "Metric A",
+      description: "Initial",
+      function: { name: "fn_a", returnType: "scalar", files: { "main.py": "print(1)\n".repeat(400) } },
+    });
+    let formRev = 1;
+    const dirtyFields = ref<string[]>([]);
+    const display = useConversationDisplay({
+      features: () => [{ id: "metrics", label: "Metrics", icon: "pages", availability: "page", withConversation: true }],
+      resolve: (address) => ({ featureId: "metrics", address, instance: "metrics-instance" }),
+      context: (page) => ({
+        url: page.address,
+        label: "Metrics",
+        selection: [],
+        forms: [
+          {
+            member: "form",
+            formInstanceId: "form-inst-1",
+            target: { kind: "draft", objectType: "platform:MetricView" },
+            dirty: dirtyFields.value.length > 0,
+            ...(dirtyFields.value.length ? { dirtyFields: dirtyFields.value } : {}),
+            values: formValues.value as never,
+          },
+        ],
+      }),
+      leave: { leaves: () => false, confirm: async () => true },
+    });
+
+    await display.navigate("/ontology/metric-views/new", { view: "side", history: "push" });
+    const executeAction = vi.fn(async () => ({ ok: true as const, kind: "executed" as const, operation: "page.refresh" }));
+    const unregister = display.registerPageController("metrics-instance", {
+      applyState: () => {},
+      snapshotMeta: () => ({
+        mountId: "m1",
+        panelInstanceId: "panel-1",
+        entryInstances: { "form.save": "form-inst-1", "form.discard": "form-inst-1", "form.reset": "form-inst-1" },
+        formRevisions: { form: `form-inst-1:${formRev}` },
+      }),
+      async fillForm(request) {
+        const nextFn = { ...(formValues.value.function as Record<string, unknown>) };
+        const filled: string[] = [];
+        for (const [k, v] of Object.entries(request.values)) {
+          if (k === "/function/name") {
+            nextFn.name = v;
+            // Simulate owner linkage updating /function/returnType when /function/name changes.
+            nextFn.returnType = "table";
+            filled.push("/function/name");
+          } else if (k === "/description") {
+            formValues.value = { ...formValues.value, description: v };
+            filled.push("/description");
+          }
+        }
+        formValues.value = { ...formValues.value, function: nextFn };
+        formRev += 1;
+        dirtyFields.value = ["/function/name", "/function/returnType"];
+        return { ok: true, member: "form", filledFields: filled };
+      },
+      executeAction,
+    });
+
+    const pageId = display.pageInstanceId.value!;
+
+    // 1. fill_form without external drift: verbatim /function/name elided, linked /function/returnType reported, huge /function/files omitted.
+    const fillReceipt = await display.present(frame({
+      kind: "fill_form",
+      member: "form",
+      values: { "/function/name": "calc_rev" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:1" },
+    }));
+    expect(fillReceipt).toMatchObject({
+      status: "filled",
+      reason: "form_updated",
+      filledFields: ["/function/name"],
+    });
+    expect("reobserveRequired" in fillReceipt).toBe(false);
+    expect(fillReceipt.status === "filled" && fillReceipt.current.known && fillReceipt.current.target?.kind === "page").toBe(true);
+    if (fillReceipt.status === "filled" && fillReceipt.current.known && fillReceipt.current.target?.kind === "page") {
+      const compactForm = fillReceipt.current.target.forms?.[0];
+      expect(compactForm?.changedFields).toEqual({ "/function/returnType": "table" });
+      expect("values" in (compactForm ?? {})).toBe(false);
+    }
+
+    // 2. Simulate user editing the form manually in the browser (formRev advances from 2 -> 3).
+    formValues.value = { ...formValues.value, name: "Manual User Edit" };
+    formRev = 3;
+
+    // 2a. Non-conflicting fill_form still completes, but MUST report reobserveRequired + drift(form_modified_externally).
+    const driftedFill = await display.present(frame({
+      kind: "fill_form",
+      member: "form",
+      values: { "/description": "Agent note" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(driftedFill).toMatchObject({
+      status: "filled",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+    expect(presentationResultSchema.safeParse(driftedFill).success).toBe(true);
+
+    // 2b. Same-page present state patch also reports reobserveRequired + drift(form_modified_externally).
+    const driftedPresent = await display.present(frame({
+      kind: "page",
+      address: "/ontology/metric-views/new",
+      state: { tab: "preview" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(driftedPresent).toMatchObject({
+      status: "opened",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+
+    // 2c. Form save / discard / reset against the drifted form are unconditionally rejected as stale + reobserveRequired.
+    for (const op of ["form.save", "form.discard", "form.reset"]) {
+      const blocked = await display.present(frame({
+        kind: "page_action",
+        operation: op,
+        expectedPageInstanceId: pageId,
+        expectedFormRevisions: { form: "form-inst-1:2" },
+      }));
+      expect(blocked).toMatchObject({
+        status: "not_executed",
+        reason: "stale",
+        operation: op,
+        reobserveRequired: true,
+        drift: { reason: "form_modified_externally", forms: ["form"] },
+      });
+    }
+    expect(executeAction).not.toHaveBeenCalled();
+
+    // 2d. Non-settling page action (e.g. page.refresh) still runs and attaches drift warning.
+    const nonFormAction = await display.present(frame({
+      kind: "page_action",
+      operation: "page.refresh",
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(nonFormAction).toMatchObject({
+      status: "executed",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+    expect(executeAction).toHaveBeenCalledTimes(1);
+
+    // 3. observe_display still returns complete form values unchanged.
+    const observed = await display.present(frame({ kind: "observe" }));
+    expect(observed.status).toBe("observed");
+    if (observed.status === "observed" && observed.current.known && observed.current.target?.kind === "page") {
+      expect(observed.current.target.forms?.[0]?.values).toMatchObject({ name: "Manual User Edit" });
+    }
 
     unregister();
   });

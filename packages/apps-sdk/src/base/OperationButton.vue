@@ -296,9 +296,21 @@ watch(entryBindingSignature, (next, prev) => {
 
 const unregisterAction = panel.instance.registerActionHandler(
   panel.instance.operationIdOf(slot.slot, props.operation),
-  async ({ input, expectedTarget, expectedCheckedKeys, agentContext }) => {
+  async ({ input, expectedTarget, expectedFormRevisions, expectedCheckedKeys, agentContext }) => {
     if (!descriptor.value) {
       return missingOperationDescriptorResult(operations.value, props.operation);
+    }
+    if (draftSlot.value && descriptor.value.effect === "write" && expectedFormRevisions) {
+      const fullFormKey = panel.instance.memberPathOf(draftSlot.value).map((segment) => segment.member).join(".");
+      const expectedRev = expectedFormRevisions[fullFormKey];
+      const currentRev = panel.instance.formRevisions()[draftSlot.value];
+      if (expectedRev !== undefined && currentRev !== expectedRev) {
+        return {
+          ok: false,
+          reason: "stale",
+          message: `Form '${fullFormKey}' was modified, reset, or reloaded externally since your last observation. Call observe_display to inspect the latest form before executing '${props.operation}'.`,
+        };
+      }
     }
     if (expectedCheckedKeys !== undefined && targetInfo.value.checkedState !== null) {
       if (!matchesExpectedCheckedKeys(targetInfo.value.checkedTargets, expectedCheckedKeys)) {
