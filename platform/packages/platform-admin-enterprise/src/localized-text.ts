@@ -14,8 +14,8 @@ export function localizedText(
     const language = locale.split("-", 1)[0];
     if (language && language !== locale) candidates.add(language);
   }
-  candidates.add("zh-CN");
   candidates.add("en");
+  candidates.add("zh-CN");
   for (const key of candidates) {
     const value = values[key];
     if (typeof value === "string" && value.trim()) return value;

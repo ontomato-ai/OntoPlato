@@ -22,7 +22,6 @@ installWorkbenchProduct(enterpriseProduct);
 installModelAgentCatalog(enterpriseModelAgents);
 installRuntimeDefaults({
   postgresFallback: "postgresql://test:test@127.0.0.1:5432/test",
-  requestLocaleFallback: "zh-CN",
 });
 configureEnterpriseI18n();
 installWorkspaceArtifactText(enterpriseWorkspaceArtifactText);

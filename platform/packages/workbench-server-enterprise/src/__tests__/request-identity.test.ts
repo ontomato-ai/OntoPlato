@@ -1,6 +1,7 @@
 import type { NextFunction, Response } from "express";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticate } from "../authenticate";
+import { configureEnterpriseI18n } from "../i18n";
 import { enterpriseIdentity } from "../identity";
 import { expectComponentPackageMaintenance } from "@ontomato/workbench-server/__tests__/fixtures/component-packages";
 import type { AuthenticatedRequest } from "@ontomato/workbench-server/utils/request-identity";
@@ -31,7 +32,11 @@ async function run(headers: Record<string, string>) {
   return { req, next, ...output };
 }
 
-afterEach(() => void vi.unstubAllGlobals());
+beforeEach(() => configureEnterpriseI18n());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  configureEnterpriseI18n();
+});
 
 describe("trusted request identity", () => {
   it("installs a component package only as a verified super admin outside a domain", async () => {
@@ -96,24 +101,54 @@ describe("trusted request identity", () => {
     );
   });
 
-  it("maps missing/rejected credentials to 401 and dependency failure to 502", async () => {
+  it("maps missing/rejected credentials to 401 and dependency failure to 502 with localized errors", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const missing = await run({});
     expect(missing.status).toHaveBeenCalledWith(401);
-    expect(missing.json).toHaveBeenCalledWith(expect.objectContaining({ code: "AUTH_REQUIRED" }));
+    expect(missing.json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "AUTH_REQUIRED", error: "Unauthorized: missing valid token" })
+    );
     expect(fetchMock).not.toHaveBeenCalled();
+
+    const missingZh = await run({ "accept-language": "zh-CN" });
+    expect(missingZh.status).toHaveBeenCalledWith(401);
+    expect(missingZh.json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "AUTH_REQUIRED", error: "未授权访问，缺少有效令牌" })
+    );
 
     const rejected = await run({ tk: "expired" });
     expect(rejected.status).toHaveBeenCalledWith(401);
-    expect(rejected.json).toHaveBeenCalledWith(expect.objectContaining({ code: "AUTH_INVALID" }));
+    expect(rejected.json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "AUTH_INVALID", error: "Invalid or expired credentials" })
+    );
 
     fetchMock.mockRejectedValue(new Error("offline"));
     const unavailable = await run({ tk: "valid" });
     expect(unavailable.status).toHaveBeenCalledWith(502);
     expect(unavailable.json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "AUTH_UPSTREAM_UNAVAILABLE" })
+      expect.objectContaining({ code: "AUTH_UPSTREAM_UNAVAILABLE", error: "Authentication service temporarily unavailable" })
     );
+  });
+
+  it("resolves request locale from Accept-Language with English fallback", async () => {
+    const fetchMock = vi.fn(async () => Response.json({
+      success: true,
+      data: { id: "u1", userName: "User", roles: [], domainId: "domain-a" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const noHeader = await run({ tk: "valid" });
+    expect(noHeader.req.locale).toBe("en");
+
+    const enUs = await run({ tk: "valid", "accept-language": "en-US,en;q=0.9" });
+    expect(enUs.req.locale).toBe("en");
+
+    const zhHk = await run({ tk: "valid", "accept-language": "zh-HK,zh;q=0.9" });
+    expect(zhHk.req.locale).toBe("zh-TW");
+
+    const zhCn = await run({ tk: "valid", "accept-language": "zh-CN,zh;q=0.9" });
+    expect(zhCn.req.locale).toBe("zh-CN");
   });
 });

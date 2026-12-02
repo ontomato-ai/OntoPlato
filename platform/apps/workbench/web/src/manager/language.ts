@@ -17,25 +17,25 @@ import sharedIt from "./locales/shared-it";
 
 type PartialShared = { readonly [Group in keyof SharedMessages]: Partial<SharedMessages[Group]> };
 
-/** 原 sharedText 规则：其他语种所缺的共用词条取 zh-CN（Manager 构建的默认语言）。 */
-function withZhCNFallback(shared: PartialShared): SharedMessages {
+/** Missing shared keys in other locales fall back to English. */
+function withEnglishFallback(shared: PartialShared): SharedMessages {
   return {
-    admin: { ...sharedZhCN.admin, ...shared.admin },
-    common: { ...sharedZhCN.common, ...shared.common },
-    dataBrowser: { ...sharedZhCN.dataBrowser, ...shared.dataBrowser },
-    hotData: { ...sharedZhCN.hotData, ...shared.hotData },
-    nav: { ...sharedZhCN.nav, ...shared.nav },
+    admin: { ...englishMessages.shared.admin, ...shared.admin },
+    common: { ...englishMessages.shared.common, ...shared.common },
+    dataBrowser: { ...englishMessages.shared.dataBrowser, ...shared.dataBrowser },
+    hotData: { ...englishMessages.shared.hotData, ...shared.hotData },
+    nav: { ...englishMessages.shared.nav, ...shared.nav },
   };
 }
 
-/** 其他语种未翻译的 Manager 词条沿用英文。 */
+/** Untranslated Manager keys in other locales fall back to English. */
 function otherLocale(shared: PartialShared, locale: keyof typeof assetSubtitles): ManagerMessages {
-  return { ontology: { ...englishMessages.ontology, ...objectViewMessages[locale], ...productMessages[locale], ...assetSubtitles[locale] }, shared: withZhCNFallback(shared) };
+  return { ontology: { ...englishMessages.ontology, ...objectViewMessages[locale], ...productMessages[locale], ...assetSubtitles[locale] }, shared: withEnglishFallback(shared) };
 }
 
 /**
- * 企业八语的 Manager 词条：自有词条原有中英两种，共用词条八语；键即页面接受的语言。Element Plus 语言包随平台词包
- * （platform-admin-enterprise 的 enterpriseLocales）给出，一页只有一份。未知语言在页面已落回默认 zh-CN。
+ * Platform Manager messages for all eight locales. Element Plus locales come from platform-admin-enterprise
+ * (`enterpriseLocales`), keeping one bundle per page; unknown locales fall back to English.
  */
 export const enterpriseMessages: Readonly<Record<string, ManagerMessages>> = {
   "zh-CN": { ontology: { ...englishMessages.ontology, ...ontologyZhCN, ...objectViewMessages["zh-CN"], ...productMessages['zh-CN'], ...assetSubtitles['zh-CN'] }, shared: sharedZhCN },

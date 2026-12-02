@@ -27,7 +27,7 @@ export function configureI18n(input: {
   packs: Partial<Record<Locale, LocalePack>>;
   /** The host decides whether users may switch languages; the language given by the caller is passed through to DataRAG as-is. The OSS build is fixed to English. */
   languageSwitchEnabled: boolean;
-  /** Fixed language for artifacts, matcher terms, and existing error substrings. Does not follow request setLocale or APP_DEFAULT_LOCALE. */
+  /** Language for app-level text (default errors, logs, and non-request artifacts). Follows deployment default; independent of per-request setLocale. */
   appTextLocale: Locale;
 }): void {
   const selected = input.packs[input.defaultLocale];
@@ -64,11 +64,25 @@ export function getDefaultLocale(): Locale {
   return defaultLocale;
 }
 
-/** Only registered locales are accepted; otherwise fall back to the locale installed by the app, never through a third language. */
+/** Only registered locales are accepted; exact match first, then primary/script match (zh-HK/zh-Hant -> zh-TW, other zh-* -> zh-CN, en-US -> en), otherwise fall back to the deployment default locale. */
 export function resolveLocale(locale: string | undefined): Locale {
   assertConfigured();
-  const trimmed = locale?.trim();
-  if (trimmed && packs.has(trimmed as Locale)) return trimmed as Locale;
+  const trimmed = locale?.trim().replace(/_/g, "-");
+  if (!trimmed) return defaultLocale;
+  if (packs.has(trimmed as Locale)) return trimmed as Locale;
+  const lower = trimmed.toLowerCase();
+  for (const supported of packs.keys()) {
+    if (supported.toLowerCase() === lower) return supported;
+  }
+  const parts = lower.split("-").filter(Boolean);
+  const primary = parts[0];
+  if (primary === "zh") {
+    const isTraditional = parts.includes("hant") || parts.includes("tw") || parts.includes("hk") || parts.includes("mo");
+    const candidate: Locale = isTraditional ? "zh-TW" : "zh-CN";
+    if (packs.has(candidate)) return candidate;
+  } else if (primary && packs.has(primary as Locale)) {
+    return primary as Locale;
+  }
   return defaultLocale;
 }
 
@@ -98,7 +112,9 @@ export function getConclusionPrefix(locale?: string): string {
 
 function translate(locale: Locale, key: string, params?: Record<string, any>): string {
   assertConfigured();
-  const message = packs.get(locale)?.messages[key] || packs.get(defaultLocale)?.messages[key]
+  const message = packs.get(locale)?.messages[key]
+    || packs.get(defaultLocale)?.messages[key]
+    || packs.get(appTextLocale)?.messages[key]
     || (locale === "zh-CN" ? appBuilderZhCN : appBuilderEn)[key];
   if (!message) {
     createLogger("i18n").warn(`Missing translation key: ${key}`);

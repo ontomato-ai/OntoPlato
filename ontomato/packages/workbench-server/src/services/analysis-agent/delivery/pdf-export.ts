@@ -1,8 +1,7 @@
 import { parseProductMarkdown, type CodeBlockNode, type ParsedNode } from "@ontomato/markdown";
-import { t } from "../../../i18n";
+import { resolveLocale, tForLocale } from "../../../i18n";
 import { renderChartHtmlToDataUrl } from "./chart-renderer";
 import { getBrowser } from "./browser";
-import { tApp } from "../../../i18n";
 import { nodesOfType } from "./markdown-nodes";
 import { reportHtml } from "./report-html";
 
@@ -25,12 +24,12 @@ function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
-function buildChartImageHtml(dataUrl: string, index: number) {
-  const alt = escapeHtml(tApp("analysis.delivery.pdf-export.26", { value: index + 1 }));
+function buildChartImageHtml(dataUrl: string, index: number, locale?: string) {
+  const alt = escapeHtml(tForLocale(locale, "analysis.delivery.pdf-export.26", { value: index + 1 }));
   return [
     `<div class="pdf-chart-card">`,
     `  <div class="pdf-chart-card__header">`,
-    tApp("analysis.delivery.pdf-export.27"),
+    tForLocale(locale, "analysis.delivery.pdf-export.27"),
     `  </div>`,
     `  <div class="pdf-chart-card__body">`,
     `    <img src="${dataUrl}" alt="${alt}" />`,
@@ -40,14 +39,14 @@ function buildChartImageHtml(dataUrl: string, index: number) {
 }
 
 /** The ```html blocks that draw a chart, each mapped to its image; a chart that cannot be drawn stays code. */
-async function renderInlineCharts(nodes: readonly ParsedNode[], timeoutMs: number, offline?: boolean) {
+async function renderInlineCharts(nodes: readonly ParsedNode[], timeoutMs: number, offline?: boolean, locale?: string) {
   const charts = new Map<ParsedNode, string>();
   for (const block of nodesOfType<CodeBlockNode>(nodes, "code_block")) {
     const chartHtml = block.code.trim();
     if (block.language !== "html" || !(chartHtml.includes("<!DOCTYPE html>") || chartHtml.includes("echarts.init(")))
       continue;
     try {
-      charts.set(block, buildChartImageHtml(await renderChartHtmlToDataUrl(chartHtml, timeoutMs, { offline }), charts.size));
+      charts.set(block, buildChartImageHtml(await renderChartHtmlToDataUrl(chartHtml, timeoutMs, { offline }), charts.size, locale));
     } catch {
       continue;
     }
@@ -57,13 +56,14 @@ async function renderInlineCharts(nodes: readonly ParsedNode[], timeoutMs: numbe
 
 function buildPdfHtml(title: string, bodyHtml: string, locale?: string) {
   const safeTitle = escapeHtml(title);
+  const resolvedLocale = resolveLocale(locale);
 
   return `<!doctype html>
-<html lang="${escapeHtml(locale || "zh-CN")}">
+<html lang="${escapeHtml(resolvedLocale)}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${safeTitle || t("report.defaultTitle")}</title>
+    <title>${safeTitle || tForLocale(resolvedLocale, "report.defaultTitle")}</title>
     <style>
       html, body {
         margin: 0;
@@ -188,9 +188,10 @@ function buildPdfHtml(title: string, bodyHtml: string, locale?: string) {
 }
 
 export async function exportMarkdownPdf(input: ExportMarkdownPdfInput) {
+  const locale = resolveLocale(input.locale);
   const markdown = String(input.markdown || "").trim();
   if (!markdown) {
-    throw new Error(t("api.noReportToExport"));
+    throw new Error(tForLocale(locale, "api.noReportToExport"));
   }
 
   const browser = await getBrowser();
@@ -203,9 +204,9 @@ export async function exportMarkdownPdf(input: ExportMarkdownPdfInput) {
     }
     const nodes = parseProductMarkdown(markdown);
     const charts = input.renderInlineCharts
-      ? await renderInlineCharts(nodes, timeoutMs, input.offline)
+      ? await renderInlineCharts(nodes, timeoutMs, input.offline, locale)
       : new Map<ParsedNode, string>();
-    const html = buildPdfHtml(input.title || t("report.defaultTitle"), reportHtml(nodes, charts), input.locale);
+    const html = buildPdfHtml(input.title || tForLocale(locale, "report.defaultTitle"), reportHtml(nodes, charts), locale);
     await page.setContent(html, {
       waitUntil: "load",
       timeout: timeoutMs,
