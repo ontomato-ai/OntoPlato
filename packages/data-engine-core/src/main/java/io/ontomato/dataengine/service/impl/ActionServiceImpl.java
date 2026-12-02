@@ -30,6 +30,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.KnowledgeDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ABCProgramService;
@@ -94,6 +95,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Autowired private FunctionDao functionDao;
 
+  @Autowired private MetricViewDao metricViewDao;
+
   @Autowired(required = false) private FunctionCodeExplanationService explanationService;
 
   @Autowired(required = false) private FunctionReExplainJobService reExplainJobService;
@@ -143,8 +146,10 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 						for (Object[] o : oList) {
 							Action action = (Action)o[0];
 							if (!action.isAdopted() && !Action.ORIGIN_SYSTEM.equals(action.getOrigin())) {
-								if (now - action.getModifyTimestamp() > timeoutTimeRange && !scheduledReferences.referencesAction(action.getId())) {
-									actionDao.deleteExpiredCandidate(action.getId(), now - timeoutTimeRange);
+								if (action.getModifyTimestamp() != null
+										&& now - action.getModifyTimestamp() > timeoutTimeRange
+										&& !scheduledReferences.referencesAction(action.getId())) {
+									deleteExpiredUnpublishedAction(action.getId(), action.getDomainId(), now, timeoutTimeRange);
 								}
 							}
 						}
@@ -564,15 +569,73 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public void delete(String id, String lang, User user) {
-    Action action = queryById(id);
-    if (action == null || !user.getDomainId().equals(action.getDomainId()))
-      throw new OwnerRefusal("ACTION_NOT_FOUND", langService.get(lang, "Action.notFound"));
-    authorization.requireEdit(authorization.subject(user), action);
-    if (scheduledReferences.referencesAction(id))
-      throw new OwnerRefusal("ACTION_REFERENCED", "Action is referenced by a scheduled task");
-    OwnerRefusal refusal = systemDeletionRefusal(action, lang);
-    if (refusal != null) throw refusal;
+    String domainId = user.getDomainId();
+    store.transaction(() -> {
+      actionDao.lock(id, domainId);
+      Object[] row = actionDao.queryById(id);
+      Action action = row == null ? null : (Action) row[0];
+      if (action == null || !domainId.equals(action.getDomainId()))
+        throw new OwnerRefusal("ACTION_NOT_FOUND", langService.get(lang, "Action.notFound"));
+      String functionId = (String) row[1];
+      action.setFunction(functionId == null ? null : functionDao.queryById(functionId));
+      action.setDefinition(ActionDefinitionProjector.project(action));
+      authorization.requireEdit(authorization.subject(user), action);
+      if (scheduledReferences.referencesAction(id))
+        throw new OwnerRefusal("ACTION_REFERENCED", "Action is referenced by a scheduled task");
+      OwnerRefusal refusal = systemDeletionRefusal(action, lang);
+      if (refusal != null) throw refusal;
+      deleteActionAndUnreferencedFunction(id, domainId, functionId);
+      return null;
+    });
+  }
+
+  void deleteExpiredUnpublishedAction(String id, String domainId, long now, long timeoutTimeRange) {
+    store.transaction(() -> {
+      actionDao.lock(id, domainId);
+      Object[] row = actionDao.queryById(id);
+      if (row == null) return null;
+      Action action = (Action) row[0];
+      if (domainId == null
+          || !domainId.equals(action.getDomainId())
+          || !Action.STATUS_PENDING_REVIEW.equals(action.getStatus())
+          || action.isAdopted()
+          || Action.ORIGIN_SYSTEM.equals(action.getOrigin())
+          || action.getModifyTimestamp() == null
+          || now - action.getModifyTimestamp() <= timeoutTimeRange
+          || (scheduledReferences != null && scheduledReferences.referencesAction(id))) {
+        return null;
+      }
+      deleteActionAndUnreferencedFunction(id, domainId, (String) row[1]);
+      return null;
+    });
+  }
+
+  /**
+   * Deletes the Action and, within the same transaction, removes its backing write Function
+   * only when no other Action, MetricView, or scheduled trigger references it.
+   * Lock order matches {@link #save}: action (locked by caller) -> function.
+   */
+  private void deleteActionAndUnreferencedFunction(String id, String domainId, String functionId) {
+    if (functionId != null && !functionId.isBlank()) {
+      functionDao.lock(functionId);
+    }
     actionDao.delete(id);
+    if (functionId == null || functionId.isBlank()) return;
+    Function storedFunction = functionDao.queryById(functionId);
+    if (storedFunction == null
+        || !domainId.equals(storedFunction.getDomainId())
+        || Function.ORIGIN_SYSTEM.equals(storedFunction.getOrigin())
+        || !Function.OPERATION_WRITE.equals(storedFunction.getOperation())) {
+      return;
+    }
+    if (isFunctionReferenced(functionId)) return;
+    functionDao.delete(functionId);
+  }
+
+  private boolean isFunctionReferenced(String functionId) {
+    if (actionDao.referencesFunction(functionId)) return true;
+    if (metricViewDao != null && metricViewDao.referencesFunction(functionId)) return true;
+    return scheduledReferences != null && scheduledReferences.references(functionId);
   }
 
   @Override

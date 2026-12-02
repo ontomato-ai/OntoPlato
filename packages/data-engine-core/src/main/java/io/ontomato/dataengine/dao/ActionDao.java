@@ -220,12 +220,6 @@ public class ActionDao extends BaseDao {
 		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ?", id);
 	}
 
-	public void deleteExpiredCandidate(String id, long cutoff) {
-		jdbcTemplate.update("DELETE FROM " + TABLE_NAME
-				+ " WHERE id = ? AND status = ? AND NOT adopted AND modify_timestamp < ?",
-				id, Action.STATUS_PENDING_REVIEW, cutoff);
-	}
-
 	public void indexDraft(String id, String domainId, String name, String description) {
 		String brief = buildBrief(name, description);
 		retrievalGate.write(domainId, () -> {

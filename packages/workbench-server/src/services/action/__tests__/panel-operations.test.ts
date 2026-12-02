@@ -300,7 +300,7 @@ describe("action panel server operations", () => {
     const { host, sent } = hostWith(() => Response.json({ success: true, data: { name: "Approve order" } }));
 
     expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: actionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected action with its definition and code explanation; the write function it uses stays. The owner refuses a system action or one a scheduled task runs.",
+      summary: "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" }],
       total: 1,
     });
@@ -342,7 +342,7 @@ describe("action panel server operations", () => {
     const removed = hostWith(() => Response.json({ success: true }));
     expect(await operation.execute(removed.host, actionTarget, {})).toEqual({
       kind: "success", data: {},
-      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
+      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION, FUNCTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
     });
     expect(removed.sent[0]?.path).toBe("/api/data-query/action/delete");
     expect(JSON.parse(String(removed.sent[0]?.init.body))).toEqual({ id: "a1" });
