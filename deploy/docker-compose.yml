@@ -208,6 +208,10 @@ services:
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
+    # Nginx defaults to SIGQUIT, which waits for long-lived SSE connections to drain.
+    # Use SIGTERM for fast shutdown so restarts do not block for the full stop timeout.
+    stop_signal: SIGTERM
+    stop_grace_period: 5s
     ports:
       - "${PORT:-3000}:80"
     environment:
