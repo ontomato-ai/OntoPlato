@@ -134,17 +134,25 @@ export function bakeDefinition(app, { recipe, context, platform, tags, labels, a
   };
 }
 
+export function bakeCacheOverrides(cache = imageCacheArgs()) {
+  const overrides = [];
+  for (let i = 0; i < cache.length; i += 2) {
+    const flag = cache[i].slice(2);
+    // Import registry cache for every bake target (including export) while exporting
+    // the maximal cache once from the final image target.
+    const target = flag === "cache-from" ? "*" : "image";
+    overrides.push("--set", `${target}.${flag}=${cache[i + 1]}`);
+  }
+  return overrides;
+}
+
 function buildDataEngineImage(app, image) {
   const { mavenSettings } = app.secretExport;
   const { recipe, context } = image;
   const definition = bakeDefinition(app, image);
   const file = join(dirname(context), "docker-bake.json");
   writeFileSync(file, JSON.stringify(definition));
-  const cache = imageCacheArgs();
-  const overrides = [];
-  for (let i = 0; i < cache.length; i += 2) {
-    overrides.push("--set", `image.${cache[i].slice(2)}=${cache[i + 1]}`);
-  }
+  const overrides = bakeCacheOverrides();
   docker([
     "buildx", "bake", "-f", file, "--load",
     `--allow=fs.read=${recipe}`,

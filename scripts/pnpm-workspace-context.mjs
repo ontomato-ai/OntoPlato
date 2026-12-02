@@ -269,9 +269,54 @@ export function copyWorkspace(app, context, record, owners) {
   }
 }
 
-export function copyWorkspaceWithInstallMetadata(app, context, record) {
+const WORKSPACE_DEP_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
+
+// Derive the minimal source owners per source id from captured workspace:* dependencies,
+// starting at record.appImporter, so unrelated workspace edits never invalidate this image.
+export function workspaceOwners(context, record) {
+  const byName = new Map();
+  const byKey = new Map();
+  for (const source of record.sources) {
+    for (const candidate of source.candidates) {
+      if (WORKSPACE_ROOT_FILES.has(candidate.path) || !candidate.path.endsWith("/package.json")) continue;
+      const dir = candidate.path.slice(0, -"/package.json".length);
+      const manifest = JSON.parse(readFileSync(join(context, "sources", source.id, candidate.path), "utf8"));
+      const deps = [];
+      for (const field of WORKSPACE_DEP_FIELDS) {
+        for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
+          if (typeof spec === "string" && spec.startsWith("workspace:")) deps.push(name);
+        }
+      }
+      const node = { sourceId: source.id, dir, name: manifest.name, deps };
+      byKey.set(`${source.id}:${dir}`, node);
+      if (typeof manifest.name === "string" && manifest.name !== "") byName.set(manifest.name, node);
+    }
+  }
+  const entry = byKey.get(`${record.workspaceId}:${record.appImporter}`);
+  if (!entry) throw new Error(`workspace source ${record.workspaceId} has no package ${record.appImporter}`);
+  const selected = new Map(record.sources.map((source) => [source.id, new Set()]));
+  const queue = [entry];
+  const visited = new Set([`${entry.sourceId}:${entry.dir}`]);
+  while (queue.length > 0) {
+    const current = queue.shift();
+    selected.get(current.sourceId).add(current.dir);
+    for (const depName of current.deps) {
+      const next = byName.get(depName);
+      if (!next) continue;
+      const key = `${next.sourceId}:${next.dir}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      queue.push(next);
+    }
+  }
+  return Object.fromEntries(
+    [...selected.entries()].map(([id, dirs]) => [id, [...dirs].sort()]),
+  );
+}
+
+export function copyWorkspaceWithInstallMetadata(app, context, record, owners) {
   // The build uses the full captured manifests. Only the earlier install layer gets projections.
-  copyWorkspace(app, context, record);
+  copyWorkspace(app, context, record, owners);
   const sources = record.sources.map(({ id, candidates }) => ({
     id,
     candidates: candidates.map((candidate) => {

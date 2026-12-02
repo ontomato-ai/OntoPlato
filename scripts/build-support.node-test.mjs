@@ -115,19 +115,32 @@ test("the build stamp takes the app repo's revision and any dirty source dirties
   );
 });
 test("the image cache is one dedicated registry ref with maximal mode", () => {
-  const previous = process.env.BUILD_CACHE_REF;
+  const previousRef = process.env.BUILD_CACHE_REF;
+  const previousReadOnly = process.env.BUILD_CACHE_READ_ONLY;
   try {
     delete process.env.BUILD_CACHE_REF;
+    delete process.env.BUILD_CACHE_READ_ONLY;
     assert.deepEqual(imageCacheArgs(), []);
-    const ref = "ghcr.io/ontomato-ai/ontomato-workbench:cache-edge-amd64";
+    const ref = "ghcr.io/ontomato-ai/ontoplato-build-cache:workbench-amd64";
     process.env.BUILD_CACHE_REF = ref;
     assert.deepEqual(imageCacheArgs(), [
       "--cache-from", `type=registry,ref=${ref}`,
       "--cache-to", `type=registry,ref=${ref},mode=max`,
     ]);
+    process.env.BUILD_CACHE_READ_ONLY = "false";
+    assert.deepEqual(imageCacheArgs(), [
+      "--cache-from", `type=registry,ref=${ref}`,
+      "--cache-to", `type=registry,ref=${ref},mode=max`,
+    ]);
+    process.env.BUILD_CACHE_READ_ONLY = "true";
+    assert.deepEqual(imageCacheArgs(), [
+      "--cache-from", `type=registry,ref=${ref}`,
+    ]);
   } finally {
-    if (previous === undefined) delete process.env.BUILD_CACHE_REF;
-    else process.env.BUILD_CACHE_REF = previous;
+    if (previousRef === undefined) delete process.env.BUILD_CACHE_REF;
+    else process.env.BUILD_CACHE_REF = previousRef;
+    if (previousReadOnly === undefined) delete process.env.BUILD_CACHE_READ_ONLY;
+    else process.env.BUILD_CACHE_READ_ONLY = previousReadOnly;
   }
 });
 test("the staging directory is fixed per builder and emptied before every build", () =>

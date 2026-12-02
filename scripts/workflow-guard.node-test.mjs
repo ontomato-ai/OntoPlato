@@ -43,3 +43,14 @@ test("no workflow triggered by pull requests uses a self-hosted runner", () => {
     }
   }
 });
+
+test("images workflow keeps BuildKit cache in a dedicated package and read-only on rehearsal refs", () => {
+  const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
+  const registry = readFileSync(join(root, "scripts", "registry.sh"), "utf8");
+  const loginIndex = workflow.indexOf("docker login ghcr.io");
+  const buildIndex = workflow.indexOf('bash scripts/registry.sh build "$ARCH"');
+  assert.ok(loginIndex !== -1 && buildIndex !== -1 && loginIndex < buildIndex, "docker login must run before image builds so BuildKit can use GHCR cache");
+  assert.match(workflow, /BUILD_CACHE_REPO:\s*\$\{\{\s*env\.REGISTRY\s*\}\}\/ontoplato-build-cache/);
+  assert.match(workflow, /BUILD_CACHE_READ_ONLY:\s*\$\{\{\s*github\.ref != 'refs\/heads\/develop' && github\.ref != 'refs\/heads\/main' && github\.ref_type != 'tag'\s*\}\}/);
+  assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
+});

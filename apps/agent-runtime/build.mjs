@@ -17,6 +17,7 @@ import {
 import {
   collectMetadataContext,
   copyWorkspace,
+  workspaceOwners,
 } from "../../scripts/pnpm-workspace-context.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -43,7 +44,7 @@ function stagePinnedDownloads(destination) {
 }
 export function prepareContext(destination) {
   const record = collectMetadataContext({ ...app, destination });
-  copyWorkspace(app, destination, record);
+  copyWorkspace(app, destination, record, workspaceOwners(destination, record));
   cpSync(
     join(root, "packages/agent-runtime/requirements-py310.txt"),
     join(destination, "requirements-py310.txt"),

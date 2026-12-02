@@ -17,13 +17,13 @@ REGISTRY=${REGISTRY:-ghcr.io/ontomato-ai}
 SOURCE_URL=https://github.com/ontomato-ai/OntoPlato
 LICENSE_ID=LicenseRef-OntoPlato
 ARCHES=(amd64 arm64)
-# local build name -> published image name
+# make target -> local build name -> published image name
 IMAGES=(
-  "data-agent ontoplato-workbench"
-  "datarag ontoplato-data-engine"
-  "ontomato-agent-runtime ontoplato-agent-runtime"
-  "ontomato-gateway ontoplato-gateway"
-  "ontomato-praxis ontoplato-praxis"
+  "workbench data-agent ontoplato-workbench"
+  "data-engine datarag ontoplato-data-engine"
+  "agent-runtime ontomato-agent-runtime ontoplato-agent-runtime"
+  "gateway ontomato-gateway ontoplato-gateway"
+  "praxis ontomato-praxis ontoplato-praxis"
 )
 
 cd "$(dirname "$0")/.."
@@ -42,18 +42,29 @@ publish_version() {
 }
 
 build() {
-  make build ARCH="$1"
+  local arch=$1 entry target
+  for entry in "${IMAGES[@]}"; do
+    read -r target _ _ <<< "$entry"
+    if [ -n "${BUILD_CACHE_REPO:-}" ]; then
+      BUILD_CACHE_REF="${BUILD_CACHE_REPO}:${target}-${arch}" "${RETRY[@]}" make "$target" ARCH="$arch"
+    else
+      make "$target" ARCH="$arch"
+    fi
+  done
 }
 
 # A one-line layer so every image carries this distribution's license and points GHCR at
 # this repository from its very first push.
 license() {
-  local arch=$1 pair local_name context
+  local arch=$1 entry local_name context
   context=$(mktemp -d)
   trap 'rm -rf "$context"' RETURN
   cp LICENSE NOTICE "$context/"
-  for pair in "${IMAGES[@]}"; do
-    read -r local_name _ <<< "$pair"
+  # Pin permissions and timestamps so unchanged LICENSE/NOTICE keep one layer digest across builds.
+  chmod 0644 "$context/LICENSE" "$context/NOTICE"
+  TZ=UTC touch -t 198001010000 "$context/LICENSE" "$context/NOTICE" "$context"
+  for entry in "${IMAGES[@]}"; do
+    read -r _ local_name _ <<< "$entry"
     printf 'FROM %s\nCOPY LICENSE NOTICE /licenses/\nLABEL org.opencontainers.image.licenses="%s" org.opencontainers.image.source="%s"\n' \
       "$local_name:deploy-$arch" "$LICENSE_ID" "$SOURCE_URL" |
       docker build --quiet --platform "linux/$arch" -t "$local_name:deploy-$arch" -f - "$context" > /dev/null
@@ -126,9 +137,9 @@ EOF
 }
 
 push() {
-  local arch=$1 pair local_name image build
-  for pair in "${IMAGES[@]}"; do
-    read -r local_name image <<< "$pair"
+  local arch=$1 entry local_name image build
+  for entry in "${IMAGES[@]}"; do
+    read -r _ local_name image <<< "$entry"
     build=$(docker image inspect --format '{{index .Config.Labels "io.ontomato.build"}}' "$local_name:deploy-$arch")
     docker tag "$local_name:deploy-$arch" "$REGISTRY/$image:$build-$arch"
     "${RETRY[@]}" docker push --quiet "$REGISTRY/$image:$build-$arch" > /dev/null

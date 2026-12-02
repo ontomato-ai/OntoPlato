@@ -14,7 +14,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { collectMetadataContext, copyWorkspace, copyWorkspaceWithInstallMetadata } from "./pnpm-workspace-context.mjs";
+import {
+  collectMetadataContext,
+  copyWorkspace,
+  copyWorkspaceWithInstallMetadata,
+  workspaceOwners,
+} from "./pnpm-workspace-context.mjs";
 
 // Local identity only; the user's Git configuration and real repositories are never touched.
 const GIT = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"];
@@ -434,4 +439,45 @@ test("a source without named owners or an owner that is not its package is rejec
   rmSync(missing.context, { recursive: true, force: true });
   const wrong = stage(fixture, { ...MANAGER_OWNERS, enterprise: ["packages/ontology-manager"] });
   assert.throws(wrong.copy, /source enterprise has no package packages\/ontology-manager/);
+});
+
+test("workspaceOwners derives transitive workspace dependencies and scopes install-metadata copy", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "p4-owners-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = join(dir, "ontoplato");
+  repository(root, "ontoplato");
+  json(join(root, "apps/praxis/package.json"), {
+    name: "@ontomato/praxis",
+    dependencies: { "@ontomato/contracts": "workspace:*" },
+  });
+  text(join(root, "apps/praxis/src/index.ts"), "export const praxis = 1;\n");
+  json(join(root, "packages/contracts/package.json"), {
+    name: "@ontomato/contracts",
+    dependencies: { "@ontomato/shared": "workspace:*" },
+  });
+  text(join(root, "packages/contracts/src/index.ts"), "export const contracts = 1;\n");
+  json(join(root, "packages/shared/package.json"), { name: "@ontomato/shared" });
+  text(join(root, "packages/shared/src/index.ts"), "export const shared = 1;\n");
+  json(join(root, "apps/workbench/package.json"), { name: "@enterprise/workbench" });
+  text(join(root, "apps/workbench/src/index.ts"), "export const workbench = 1;\n");
+  commit(root, "owners fixture");
+
+  const context = join(dir, "context");
+  const app = { sources: [{ id: "ontoplato", root }] };
+  const record = collectMetadataContext({
+    sources: app.sources,
+    workspaceId: "ontoplato",
+    appImporter: "apps/praxis",
+    destination: context,
+  });
+  const owners = workspaceOwners(context, record);
+  assert.deepEqual(owners, {
+    ontoplato: ["apps/praxis", "packages/contracts", "packages/shared"],
+  });
+  copyWorkspaceWithInstallMetadata(app, context, record, owners);
+  assert.equal(existsSync(join(context, "workspace/ontoplato/apps/praxis/src/index.ts")), true);
+  assert.equal(existsSync(join(context, "workspace/ontoplato/packages/contracts/src/index.ts")), true);
+  assert.equal(existsSync(join(context, "workspace/ontoplato/packages/shared/src/index.ts")), true);
+  assert.equal(existsSync(join(context, "workspace/ontoplato/apps/workbench/package.json")), true);
+  assert.equal(existsSync(join(context, "workspace/ontoplato/apps/workbench/src/index.ts")), false);
 });
