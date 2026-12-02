@@ -1,8 +1,6 @@
 # Runtime-owned external MCP services
 
-Implemented 2026-10-29 after controller review. Extends
-[agent-runtime](agent-runtime.md); [the design](../../docs/external-mcp-runtime-design.md)
-owns placement and replacement scope.
+Implemented 2026-10-29. Extends [agent-runtime](agent-runtime.md).
 
 ## Ownership and management HTTP
 

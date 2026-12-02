@@ -1,8 +1,7 @@
 # Ontology AI host
 
 Slices A and B implemented, 2026-10-29: common host, retrieval, generation file
-consumption and the model-test gateway. B awaits controller integration acceptance.
-[Design](../../docs/ontology-ai-runtime-design.md) owns placement and deletion.
+consumption and the model-test gateway.
 Executable `agent-host`, runtime and artifact schemas are the shared definitions.
 
 ## Common proxy and admission

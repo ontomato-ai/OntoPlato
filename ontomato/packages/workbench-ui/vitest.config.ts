@@ -7,7 +7,7 @@ import { vitestTimeouts } from "../../scripts/vitest-defaults";
 
 // The platform's pages these tests draw run a panel written with code on the SDK's own sources, which name the
 // product's edition: the tests bind the platform's own, as its build does.
-const editionSource = fileURLToPath(new URL("../../apps/workbench/web/src/sdk-edition.ts", import.meta.url));
+const editionSource = fileURLToPath(new URL("../apps-sdk/src/__tests__/test-edition.ts", import.meta.url));
 
 export default defineConfig(async () => ({
   plugins: [vue(), elementComponents(), await panelAppearance(editionSource)],

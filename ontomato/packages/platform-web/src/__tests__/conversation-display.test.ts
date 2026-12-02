@@ -22,7 +22,7 @@ import { productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
 import { productPanelResponseSchema, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import type { PresentationFrame } from "@ontomato/contracts/agent-presentation";
 import type { DisplayObjectRefresh } from "@ontomato/agent-shell-ui";
-import { installPlatform, nothingAt, panelSnapshot } from "../../../../apps/workbench/web/src/__tests__/panel-frame";
+import { installPlatform, nothingAt, panelSnapshot } from "./panel-frame";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { displayOf, openLink, paneButton } from "../../../workbench-ui/src/features/workbench/__tests__/shell";
 import { noticeStreamDouble, SESSION } from "../../../workbench-ui/src/features/workbench/__tests__/host-double";

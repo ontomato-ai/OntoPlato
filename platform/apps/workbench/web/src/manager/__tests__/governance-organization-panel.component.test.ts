@@ -1019,7 +1019,10 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
     );
 
     // 切换至「组织共享」分段
-    const dialogEl = document.body.querySelector<HTMLElement>(".el-dialog")!;
+    const dialogEl = [...document.body.querySelectorAll<HTMLElement>(".el-dialog")].find((el) =>
+      el.textContent?.includes("最终生效角色"),
+    )!;
+    expect(dialogEl).toBeDefined();
     const clickDialogSegment = (label: string) => {
       const item = [...dialogEl.querySelectorAll<HTMLElement>(".el-segmented__item")].find((el) =>
         el.textContent?.includes(label),

@@ -175,11 +175,6 @@ function calls(state) {
   return readFileSync(join(state, "args.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
 }
 
-test("the public entry includes no enterprise build source", async () => {
-  const { app } = await import("../../apps/workbench/build.mjs");
-  assert.equal(app.sources.some((source) => source.id.includes("enterprise")), false);
-});
-
 test("only the --arch flag is accepted and answers help", async () => {
   await assert.rejects(() => buildWorkbenchImage({}, ["all", "--arch", "arm64"]), /Unknown argument: all/);
   await assert.rejects(() => buildWorkbenchImage({}, ["runtime", "--arch", "arm64"]), /Unknown argument: runtime/);
@@ -640,14 +635,20 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
     import { existsSync, readdirSync, readFileSync } from "node:fs";
     import { join } from "node:path";
     import * as panelCheck from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/contracts/src/panel-check.ts")).href)};
-    import { installContentLayout } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/layout.ts")).href)};
-    import { ossContentLayout } from ${JSON.stringify(pathToFileURL(join(repoRoot, "apps/workbench/src/content.ts")).href)};
+    import { installContentLayout, resolveDefaultSkillsRoot } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/layout.ts")).href)};
+    import { workbenchServerResourceRoot } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/resources.ts")).href)};
     import { workbenchApplications } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/applications/builtins.ts")).href)};
     import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "../skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href)};
     import { javaBuiltinApplications, stageBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/workbench/builtin-panels.mjs")).href)};
 
     const root = ${JSON.stringify(repoRoot)};
-    installContentLayout(ossContentLayout(root));
+    installContentLayout({
+      runtimeRoot: root,
+      prompts: [{ from: join(workbenchServerResourceRoot, "prompts"), to: "." }],
+      skillsRoot: resolveDefaultSkillsRoot(root),
+      knowledgeRoot: join(workbenchServerResourceRoot, "data", "knowledge"),
+      runtimeResources: [{ from: join(workbenchServerResourceRoot, "data", "echart"), to: "echart" }],
+    });
     const { platformTypeEntries } = await import(${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")).href)});
     const draftReadOperationIds = [...platformTypeEntries().values()].flatMap(({ operations = [] }) =>
       operations.filter(({ effect, target }) => effect === "read" && target.source === "draft").map(({ id }) => id));

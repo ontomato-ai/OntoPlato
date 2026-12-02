@@ -3,8 +3,7 @@
 Implemented 2026-10-29 after controller review on 2026-10-28. This extends
 [assistant actions](assistant-chat.md) and the [host projection](agent-host.md).
 [Runtime publication/admission](agent-runtime.md) still owns package transport,
-digests, installed files and execution. [Design and review points](../../docs/domain-skills-runtime-design.md)
-own replacement scope.
+digests, installed files and execution.
 
 ## Selection and identity
 

@@ -4,7 +4,7 @@
 
 ## 核心底座与平台层怎么配合
 
-OntoPlato 采用单一仓库维护：`ontomato/` 提供共用的核心底座，`platform/` 通过 `../ontomato` 在此之上装配多域身份、细粒度数据权限以及面向业务的应用与运维能力，全部 20 个内置 `ontoplato-*` 技能统一集中维护在仓根 [`skills/`](../../skills/README.md)（`skills/zh/` 与 `skills/en/`，对内对外同源）。查仓库源码结构、本地构建方式与发布制品见[构建与发布](deployment/build-and-release.md)；查核心底座的目录结构和开发工具见 [Ontomato 开发文档](../../ontomato/docs/development.md)。
+OntoPlato 采用单一仓库维护：`ontomato/` 提供共用的核心底座，`platform/` 通过 `../ontomato` 在此之上装配多域身份、细粒度数据权限以及面向业务的应用与运维能力，全部 20 个内置 `ontoplato-*` 技能统一集中维护在仓根 [`skills/`](../../skills/README.md)（`skills/zh/` 与 `skills/en/`，对内对外同源）。查仓库源码结构、本地构建方式与发布制品见[构建与发布](deployment/build-and-release.md)；查本地开发工具与全栈启动见[本地开发与构建](deployment/development.md)。
 
 ## 系统由哪几部分组成
 

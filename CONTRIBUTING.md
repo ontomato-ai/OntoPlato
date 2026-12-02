@@ -12,7 +12,7 @@ Thank you for helping improve OntoPlato. Bug reports with clear reproduction ste
 ## Making a change
 
 1. Fork the repository and branch from `develop` as `feature/<topic>` or `fix/<topic>`.
-2. Set up local development per [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) and [`ontomato/docs/development.md`](ontomato/docs/development.md).
+2. Set up local development per [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) and [`docs/en/deployment/development.md`](docs/en/deployment/development.md).
 3. Keep one topic per pull request, and preserve existing behavior unless the change is explicitly about that behavior.
 4. Run the checks covering the directories you changed:
 

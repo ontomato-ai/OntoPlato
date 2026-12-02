@@ -1,8 +1,7 @@
 # Ontology data retrieval contract
 
 Implemented in slice A, 2026-10-29. Ontology owns retrieval; shared schemas are in
-`src/data-retrieval.ts` and Java validates the same boundary.
-[Design](../../docs/data-retrieval-design.md) owns the cutover; [runtime](agent-runtime.md)
+`src/data-retrieval.ts` and Java validates the same boundary. [Runtime](agent-runtime.md)
 owns messages, PI state and immutable files.
 
 ## One public retrieval service
