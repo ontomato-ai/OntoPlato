@@ -983,7 +983,7 @@ it("returns a refused continuation to the report action and keeps the source vis
   await suite.display().openArtifact({ key: "sales-file", title: "Sales", artifact: {
     id: randomUUID(), runId: randomUUID(), sessionId: known, toolCallId: null,
     path, sha256: "f".repeat(64), size: 13, mediaType: "text/csv", seq: 1, createdAt: date,
-  } });
+  }, referenceRunId: randomUUID() });
   const adjust = await vi.waitFor(() => suite.app.get('button[aria-label="Adjust scope"]'));
   await adjust.trigger("click");
   const dialog = () => document.querySelector<HTMLElement>(".analysis-scope-dialog")!;
