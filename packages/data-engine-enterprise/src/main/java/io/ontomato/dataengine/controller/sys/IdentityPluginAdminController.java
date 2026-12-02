@@ -31,10 +31,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry.Plug
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.UserSvc;
 
-/**
- * 超级管理员身份插件运维与目录同步控制接口（无域 superAdmin 专用）。
- * 严禁返回任何 sharedSecret、外部凭据或敏感密钥。
- */
+/** Super-admin identity plugin status and directory sync endpoints. Never return plugin settings or credentials. */
 @RestController
 @Owned
 @RequestMapping("/platform/identity-plugins")
