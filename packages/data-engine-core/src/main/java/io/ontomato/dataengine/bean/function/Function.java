@@ -34,6 +34,7 @@ public class Function {
 	private BusinessMeaning businessMeaning;
 	private String codeHash;
 	private Integer explanationVersion;
+	private String explanationError;
 	private JSONObject sourceArtifact;
 
     public static Function fromAsset(JSONObject asset) {
@@ -69,6 +70,7 @@ public class Function {
         Function function = input.to(Function.class);
         if (parsedFiles != null) function.setFiles(parsedFiles);
         function.setCreatedBy(null);
+        function.setExplanationError(null);
         function.setPublished(true);
         return function;
     }

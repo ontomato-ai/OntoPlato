@@ -39,7 +39,8 @@ export interface HarnessPlugin {
   readonly skillCatalogDirectory?: (directories: HarnessDirectories, name: string) => string;
   /**
    * Open or resume native state without running a prompt. The runtime commits the returned reference
-   * before it calls startTurn. Throws NativeSessionMissing only if the referenced native session is absent.
+   * before it calls startTurn. Throws NativeSessionMissing only if the referenced native session is absent,
+   * or NativeSessionRebuildRequired if the engine cannot apply the requested tool surface in place.
    */
   open(request: HarnessOpenRequest): Promise<HarnessSession>;
 }
@@ -50,6 +51,40 @@ export class NativeSessionMissing extends Error {
     super("Referenced native session is missing");
     this.name = "NativeSessionMissing";
   }
+}
+
+export type NativeSessionRebuildReason = "tools-changed";
+
+export class NativeSessionRebuildRequired extends Error {
+  constructor(readonly reason: NativeSessionRebuildReason) {
+    super(`Referenced native session requires rebuild (${reason})`);
+    this.name = "NativeSessionRebuildRequired";
+  }
+}
+
+function canonicalToolJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalToolJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalToolJson(v)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Sort tool declarations stably by name so external MCP listing order never changes the declared surface. */
+export function sortToolDeclarations(tools: readonly RuntimeToolDeclaration[]): RuntimeToolDeclaration[] {
+  return [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** Deterministic signature of a run's declared tool surface (platform tools sorted by name + engineTools flag). */
+export function toolSurfaceSignature(
+  tools: readonly RuntimeToolDeclaration[],
+  engineTools: boolean,
+): string {
+  return canonicalToolJson({ engineTools, tools: sortToolDeclarations(tools) });
 }
 
 /** Row ids are the table in CAPABILITIES.md, in its order. */
@@ -117,15 +152,15 @@ export interface HarnessOpenRequest {
   readonly model: HarnessModelAccess;
   readonly prompt: HarnessPrompt;
   /**
-   * Platform tools, declared once when the native session is created and kept by the engine with its own
-   * session state; when resuming, the engine uses the list it kept and ignores this one. Every call is still authorized by the runtime at
-   * the moment it is invoked; a tool the definition gained later appears only in new sessions.
+   * Platform tools declared for this run. Resumed sessions must reflect this list (either by applying it
+   * directly on resume, or by throwing `NativeSessionRebuildRequired("tools-changed")` when the engine's
+   * native session cannot update tool declarations in place). Every call is still authorized by the runtime
+   * at invocation time.
    */
   readonly tools: readonly RuntimeToolDeclaration[];
   /**
-   * Whether the engine's own file and command tools are on. False for product sessions, which act only through
-   * `tools`. Set once with `tools` when the native session is created and kept with it; when resuming, the
-   * engine uses the value it kept.
+   * Whether the engine's own file and command tools are on for this run. False for product sessions, which
+   * act only through `tools`. Must match this value on resume (or trigger a rebuild if immutable).
    */
   readonly engineTools: boolean;
   readonly limits: CodeLimits;

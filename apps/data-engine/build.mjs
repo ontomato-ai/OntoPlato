@@ -88,7 +88,6 @@ export function describe() {
       ["packages/platform-schedules/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
       ["skills", "payload/skills"],
       ["packages/data-engine-enterprise/conf-defaults", "payload/conf-defaults"],
-      ["packages/brand-enterprise/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
     ],
     labels: {},
     tagSuffix: "",

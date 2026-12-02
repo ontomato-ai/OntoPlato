@@ -308,7 +308,7 @@
         "component": "PickerDialog",
         "type": "platform:AgentDefinition",
         "data": {
-          "rows": "list"
+          "rows": "delegationCandidates"
         },
         "state": {
           "open": "delegationPickerOpen",

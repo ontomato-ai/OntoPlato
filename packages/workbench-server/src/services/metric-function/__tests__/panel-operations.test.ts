@@ -161,7 +161,7 @@ describe("metric and function panel server operations", () => {
     expect(await operation.execute(remove.host, metricTarget)).toEqual({
       kind: "success", data: {},
       affected: {
-        objects: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }], objectTypes: [METRIC_VIEW],
+        objects: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }], objectTypes: [METRIC_VIEW, FUNCTION],
         removed: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }],
       },
     });

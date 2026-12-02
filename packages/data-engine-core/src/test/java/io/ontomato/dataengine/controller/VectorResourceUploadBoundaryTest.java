@@ -45,11 +45,14 @@ import org.springframework.web.server.ResponseStatusException;
 class VectorResourceUploadBoundaryTest {
 
 	private static final JSONObject LIVE_GRANT = JSONObject.of(
-			"domainId", "d1", "purpose", "action-execution", "classNames", List.of("/Doc"));
+			"domainId", "d1", "purpose", "action-execution",
+			"classScopeMode", QueryGrantService.SCOPE_CALLER,
+			"classNames", List.of(), "writeClassNames", List.of("/Doc"));
 	private static final JSONObject SANDBOX_GRANT = JSONObject.of(
 			"domainId", "d1", "purpose", "action-execution",
 			"executionKind", "action-trial", "contextId", "sb-1", "sandboxId", "sb-1",
-			"classNames", List.of("/Doc"));
+			"classScopeMode", QueryGrantService.SCOPE_RESTRICTED,
+			"classNames", List.of("/Doc"), "writeClassNames", List.of("/Doc"));
 
 	@AfterEach
 	void cleanup() {

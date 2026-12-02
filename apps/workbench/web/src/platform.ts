@@ -16,7 +16,6 @@ import {
   startWorkbenchWeb,
   workbenchPages,
 } from "@ontomato/platform-web";
-import { enterpriseBrand, installEnterpriseAppearance } from "@enterprise/brand-enterprise";
 import { workbenchContent } from "./workbench-content";
 
 import { loadAndApplySiteTabAppearance, standaloneRoutes } from "@enterprise/platform-admin-enterprise";
@@ -32,10 +31,8 @@ const retiredStarMapAddresses = ["/graph", "/browser/graph"];
 export function startPlatform() {
   normalizeManagerEntry();
   reloadOnStaleBuild();
-  installEnterpriseAppearance();
   void loadAndApplySiteTabAppearance(readRuntimeConfig().apiBase);
   startWorkbenchWeb({
-    brand: enterpriseBrand,
     content: workbenchContent,
     ontologyService: { visible: hasOntologyServiceEntry },
     routes: (app, router) => [

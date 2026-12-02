@@ -101,6 +101,7 @@ it("prepares a diagnosis run on assistant_sessions using the agent row model and
   }));
 
   expect(prepared.definition.agentId).toBe(agentId);
+  expect(prepared.definition.delegationTargets).toEqual([]);
   expect(prepared.definition.modelId).toBe("diagnosis-model");
   expect(prepared.definition.systemPrompt).toContain("Page operations:");
   expect(prepared).not.toHaveProperty("environment");

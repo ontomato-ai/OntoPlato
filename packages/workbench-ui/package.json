@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./brand": "./src/brand.ts",
     "./composables/useShellLabels": "./src/composables/useShellLabels.ts",
     "./composables/useTheme": "./src/composables/useTheme.ts",
     "./content": "./src/content.ts",
@@ -49,7 +48,6 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
-    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/platform-web": "workspace:*",
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.5.1",

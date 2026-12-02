@@ -1,6 +1,6 @@
 import type { ManagerShellProfile } from "@ontomato/platform-web";
 import { enterpriseMessages } from "./language";
-import { enterprisePresentation } from "./presentation";
+import { managerPresentation } from "./presentation";
 
 export const enterpriseProfile: ManagerShellProfile = {
   locale: "en",
@@ -9,5 +9,5 @@ export const enterpriseProfile: ManagerShellProfile = {
     noBusinessDescription: "No business description provided",
     unnamedAsset: "Unnamed asset",
   },
-  presentation: enterprisePresentation,
+  presentation: managerPresentation,
 };

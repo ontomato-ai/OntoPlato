@@ -1092,6 +1092,14 @@
     "value": "Erstellen Sie vor der Veröffentlichung eine Erklärung für den aktuellen Aktionscode."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "Code-Erklärung wird im Hintergrund erstellt…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Code-Erklärung fehlgeschlagen"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "Führen Sie vor der Veröffentlichung einen erfolgreichen Sandbox-Test für diese Aktion durch."
   },
@@ -1754,6 +1762,10 @@
   {
     "key": "OntologyAgent.action.description",
     "value": "Beschreiben Sie im Gespräch eine schreibende Aktion. Der Agent entwirft und testet sie."
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "Das aktuelle Konto hat keine Berechtigung zur Verwendung von {agent}. Bitte wenden Sie sich an einen Administrator."
   },
   {
     "key": "KnowledgeGovernance.source.currentMessage",

@@ -169,4 +169,19 @@ test("annotatedCodeSchema rejects invalid line ranges, missing required fields, 
     segments: [],
     summary: [{ title: "Bad tone", kind: "text", text: "Hi", tone: "danger" }],
   }));
+
+  const withNotice = annotatedCodeSchema.parse({
+    segments: [],
+    notice: { tone: "danger", title: "Explanation failed", detail: "Upstream timeout" },
+  });
+  assert.deepEqual(withNotice.notice, { tone: "danger", title: "Explanation failed", detail: "Upstream timeout" });
+
+  assert.throws(() => annotatedCodeSchema.parse({
+    segments: [],
+    notice: { tone: "success", title: "Invalid tone" },
+  }));
+  assert.throws(() => annotatedCodeSchema.parse({
+    segments: [],
+    notice: { tone: "info", title: "" },
+  }));
 });

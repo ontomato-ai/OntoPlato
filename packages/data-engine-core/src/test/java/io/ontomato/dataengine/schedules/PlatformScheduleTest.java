@@ -481,7 +481,10 @@ class PlatformScheduleTest extends PostgresTestDatabase {
           assertThrows(OwnerRefusal.class, () -> grants.requireActionOwner(claims, user("bob", "another-domain"), realActions));
           var limit = QueryGrantService.limit(callback);
           assertTrue(limit.permits(new AuthorizationService.Data(List.of("Ledger"))));
-          assertFalse(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          assertTrue(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          QueryGrantService.requireWriteClasses(claims, "Ledger");
+          assertThrows(ResponseStatusException.class,
+              () -> QueryGrantService.requireWriteClasses(claims, "AnotherClass"));
           signed.set(claims);
           output = "{}";
         } else if (exchange.getRequestURI().getPath().endsWith("/outputs/stdout")) {
@@ -531,7 +534,9 @@ class PlatformScheduleTest extends PostgresTestDatabase {
       assertEquals("live", verified.getString("target"));
       assertEquals("sales", verified.getString("domainId"));
       assertEquals("bob", verified.getString("userId"));
-      assertEquals(List.of("Ledger"), verified.getList("classNames", String.class));
+      assertEquals(QueryGrantService.SCOPE_CALLER, verified.getString("classScopeMode"));
+      assertEquals(List.of(), verified.getList("classNames", String.class));
+      assertEquals(List.of("Ledger"), verified.getList("writeClassNames", String.class));
       var actionExecution = verified.getJSONObject("actionExecution");
       assertEquals("a", actionExecution.getString("actionId"));
       assertNull(actionExecution.get("workflowStep"));

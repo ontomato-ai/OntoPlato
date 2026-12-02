@@ -1,11 +1,9 @@
 /**
- * Assembly prerequisites of the shared tests: install workbench content, brand and the single product language before
+ * Assembly prerequisites of the shared tests: install workbench content and the single product language before
  * module-level code reads them at call time. Tests that need other static content override it in their own file.
  */
 import { installWorkbenchI18n } from "../i18n";
 import { installWorkbenchContent, type WorkbenchContent } from "../content";
-import { installWorkbenchBrand } from "../brand";
-import { enterpriseBrand } from "@enterprise/brand-enterprise";
 
 const testWorkbenchContent: WorkbenchContent = {
   analysisMcpServerName: "ontomato-analysis-agents",
@@ -53,7 +51,5 @@ const testWorkbenchContent: WorkbenchContent = {
 };
 
 
-
 installWorkbenchContent(testWorkbenchContent);
-installWorkbenchBrand(enterpriseBrand);
 if (typeof window !== "undefined") installWorkbenchI18n();

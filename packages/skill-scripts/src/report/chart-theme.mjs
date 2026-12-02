@@ -1,4 +1,4 @@
-// Match the categorical colors in platform/packages/brand-enterprise/src/index.ts.
+// Match the categorical colors in packages/design-tokens/src/brand.ts.
 export const REPORT_CHART_THEME = {
   color: ["#0869ed", "#28bd70", "#0aaeb2", "#ffb02e", "#e66b7a", "#8064c7", "#7bc8a4", "#8ab9fa"],
   textStyle: { color: "#080808" },

@@ -190,6 +190,8 @@
                                 <include>**/LiveInstanceGraphPermissionsTest.java</include>
                                 <include>**/WriteWhereBoundaryTest.java</include>
                                 <include>**/ActionFunctionAdmissionTest.java</include>
+                                <include>**/ActionAuthorizationParityTest.java</include>
+                                <include>**/SameDomainExplanationReuseTest.java</include>
                                 <include>**/ActionFormTest.java</include>
                                 <include>**/FunctionProtocolSaveTest.java</include>
                                 <include>**/ActionParameterDefaultsTest.java</include>
@@ -241,6 +243,7 @@
                                 <include>**/VectorResourcePostgresBoundaryTest.java</include>
                                 <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
                                 <include>**/MetricRecallPostgresBoundaryTest.java</include>
+                                <include>**/MetricViewDeleteFunctionPostgresTest.java</include>
                                 <include>**/VectorRecallDomainIsolationPostgresTest.java</include>
                                 <include>**/RuntimeFunctionIntegrationTest.java</include>
                                 <include>**/ModelConfigurationMigrationTest.java</include>

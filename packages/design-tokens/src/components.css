@@ -1,4 +1,4 @@
-/* Shared visual treatment for both editions and the embedded Manager. Layout stays with the owning component. */
+/* Shared visual treatment for the product and the embedded Manager. Layout stays with the owning component. */
 
 /* The page's text and background in both modes, for the workbench and for every app built on the apps SDK alike: the
    one place they are set. The page's height and scrolling stay with the page. */

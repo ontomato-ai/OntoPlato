@@ -204,41 +204,220 @@ it.each([
     .toEqual(provider === null ? null : { userId: provider, domainId: scope.domainId });
 });
 
-it("passes the direct root binding to prepare once and keeps it out of intent context and later preparation", async () => {
-  const { port, prepares, starts, callback, intents, submit } = presentationAdmission();
-  await submit();
-  expect(prepares[0]).toMatchObject({ presentationBinding: browserBinding, context: { workspaceId: sessionId } });
+it("keeps the conversation's viewId across follow-up runs, scopes initialPage to the opening run, and clears on session delete", async () => {
+  const initialPage = { kind: "page" as const, url: "/ontology/views", label: "Metric views", selection: [] };
+  const bindingWithInitial = { viewId: browserBinding.viewId, initialPage };
+  const { port, prepares, starts, callback, intents } = presentationAdmission();
+  await port.request(scope, sessionId, runId, humanChannel, userInput, "en", { workspaceId: sessionId },
+    initiatingCredential, undefined, bindingWithInitial);
+  expect(prepares[0]).toMatchObject({ presentationBinding: bindingWithInitial, context: { workspaceId: sessionId } });
   expect(intents.get(runId)).not.toHaveProperty("presentationBinding");
   expect(intents.get(runId)?.context).toEqual({ workspaceId: sessionId });
   expect(starts.mock.calls[0]?.[5]).toMatchObject({ presentationCallback: callback });
-  expect(await submit()).toMatchObject({ replayed: true });
+  expect(await port.request(scope, sessionId, runId, humanChannel, userInput, "en", { workspaceId: sessionId },
+    initiatingCredential, undefined, bindingWithInitial)).toMatchObject({ replayed: true });
   expect(prepares).toHaveLength(1);
-  await port.prepare(intents.get(runId)!);
+
+  // Subsequent runs in the same conversation reuse the session's viewId without repeating the one-shot initialPage.
+  const followUpId = "66666666-6666-4666-8666-666666666666";
+  const followUp: AgentRunIntent = {
+    ...intents.get(runId)!,
+    id: followUpId,
+    status: "starting",
+  };
+  intents.set(followUpId, followUp);
+  await port.prepare(followUp);
+  expect(prepares.at(-1)?.presentationBinding).toEqual({ viewId: browserBinding.viewId });
+  expect((starts.mock.calls.at(-1)?.[5] as RuntimeStartRunRequest).presentationCallback).toEqual(callback);
+
+  // Deleting the session clears its in-memory page binding.
+  port.releaseSession(scope, sessionId);
+  port.remember(followUp.channel, initiatingCredential);
+  await port.prepare(followUp);
   expect(prepares.at(-1)).not.toHaveProperty("presentationBinding");
   expect((starts.mock.calls.at(-1)?.[5] as RuntimeStartRunRequest).presentationCallback).toBeUndefined();
 });
 
-it.each(["delegated", "notification"] as const)("omits a supplied binding on %s prepare", async (kind) => {
-  const { prepares, starts, intents, submit } = presentationAdmission();
+it("refreshes and forwards page binding on human confirmation and question answers, while omitting it on delegated and external inputs", async () => {
+  const { prepares, starts, callback, intents, submit } = presentationAdmission();
   const parent = { session: source.session, runId: inputId };
   intents.set(inputId, { id: inputId, session: source.session, channel: context, language: "en", inputId,
     status: "running", createdAt: new Date(0).toISOString(), error: null, cancelled: false });
-  if (kind === "delegated") await submit(userInput, { ...humanChannel, requestedBy: parent });
-  else await submit({ role: "notification", kind: "agent-message", source: { kind: "external" }, content: "Continue work", timestamp: 2 });
-  expect(prepares).toHaveLength(1);
-  expect(prepares[0]).not.toHaveProperty("presentationBinding");
-  expect((starts.mock.calls[0]?.[5] as RuntimeStartRunRequest).presentationCallback).toBeUndefined();
+
+  // Delegated and non-page external notifications never create or forward a binding.
+  await submit(userInput, { ...humanChannel, requestedBy: parent });
+  expect(prepares.at(-1)).not.toHaveProperty("presentationBinding");
+  expect((starts.mock.calls.at(-1)?.[5] as RuntimeStartRunRequest).presentationCallback).toBeUndefined();
+
+  const ext = presentationAdmission();
+  await ext.submit({ role: "notification", kind: "agent-message", source: { kind: "external" }, content: "Continue work", timestamp: 2 });
+  expect(ext.prepares[0]).not.toHaveProperty("presentationBinding");
+  expect((ext.starts.mock.calls[0]?.[5] as RuntimeStartRunRequest).presentationCallback).toBeUndefined();
+
+  // Ordinary human agent-answer refreshes and forwards the binding (including initialPage for the newly opened run).
+  const answered = presentationAdmission();
+  const questionId = "77777777-7777-4777-8777-777777777771";
+  const answerInitialPage = { kind: "page" as const, url: "/ontology/views/new", label: "New metric view", selection: [] };
+  vi.spyOn(answered.port.facts, "question").mockResolvedValue({
+    role: "notification", kind: "agent-question", source, content: "Proceed?", defaultAssumption: "No", timestamp: 1,
+  });
+  vi.spyOn(answered.port.facts, "pendingQuestions").mockResolvedValue([
+    { requestId: questionId, source, message: "Proceed?", defaultAssumption: "No" },
+  ]);
+  await answered.port.request(
+    scope,
+    sessionId,
+    runId,
+    humanChannel,
+    { role: "notification", kind: "agent-answer", source: { kind: "user" }, replyTo: questionId, content: "Yes", timestamp: 2, respondent: humanChannel.actor },
+    "en",
+    undefined,
+    initiatingCredential,
+    undefined,
+    { viewId: browserBinding.viewId, initialPage: answerInitialPage },
+  );
+  expect(answered.prepares[0]).toMatchObject({
+    presentationBinding: { viewId: browserBinding.viewId, initialPage: answerInitialPage },
+  });
+  expect(answered.starts.mock.calls[0]?.[5]).toMatchObject({ presentationCallback: callback });
+
+  // User-question confirmation answer (recipient: "user") with a fresh caller actor refreshes the binding,
+  // carries initialPage into the follow-up run, and updates userRecipient.actor to the fresh actor.
+  const confirm = presentationAdmission();
+  const confirmQuestionId = "77777777-7777-4777-8777-777777777772";
+  const confirmAnswerId = "77777777-7777-4777-8777-777777777773";
+  const freshActor = { id: "88888888-8888-4888-8888-888888888888", domainId: scope.domainId };
+  const confirmBinding = { viewId: "99999999-9999-4999-8999-999999999991", initialPage: answerInitialPage };
+  const priorIntent: AgentRunIntent = {
+    id: runId, session: source.session, channel: humanChannel, language: "en", inputId: runId,
+    status: "completed", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
+  };
+  confirm.intents.set(runId, priorIntent);
+  const confirmQuestion: AgentNotification = {
+    role: "notification", kind: "agent-question", recipient: "user", source,
+    content: "Save metric view?", defaultAssumption: "Cancel",
+    options: [{ label: "Cancel", isDefault: true }, { label: "Confirm" }], timestamp: 1,
+  };
+  vi.spyOn(confirm.port.facts, "question").mockResolvedValue(confirmQuestion);
+  vi.spyOn(confirm.port.facts, "userQuestion").mockResolvedValue({
+    scope, sessionId, record: { id: confirmQuestionId, runId, messageSeq: 2, contextSeq: null, message: confirmQuestion },
+  });
+  vi.spyOn(confirm.port.facts, "pendingQuestions").mockResolvedValue([
+    { requestId: confirmQuestionId, source, message: "Save metric view?", defaultAssumption: "Cancel", options: confirmQuestion.options },
+  ]);
+  let prepareResolved!: () => void;
+  const preparedFollowUp = new Promise<void>(resolve => { prepareResolved = resolve; });
+  const basePrepare = confirm.port.prepare.bind(confirm.port);
+  vi.spyOn(confirm.port, "prepare").mockImplementation(async (intent) => {
+    await basePrepare(intent);
+    prepareResolved();
+  });
+  await confirm.port.request(
+    scope,
+    sessionId,
+    confirmAnswerId,
+    { ...humanChannel, actor: freshActor, userRecipient: { session: source.session, actor: freshActor } },
+    { role: "notification", kind: "agent-answer", source: { kind: "user" }, replyTo: confirmQuestionId, selectedOption: 1, content: "Confirm [intent=1: executed]", timestamp: 3, respondent: freshActor },
+    "en",
+    undefined,
+    initiatingCredential,
+    undefined,
+    confirmBinding,
+  );
+  await preparedFollowUp;
+  expect(confirm.prepares).toHaveLength(1);
+  expect(confirm.prepares[0]).toMatchObject({
+    presentationBinding: confirmBinding,
+    actor: freshActor,
+    userRecipient: { session: source.session, actor: freshActor },
+  });
+  expect(confirm.starts.mock.calls[0]?.[5]).toMatchObject({ presentationCallback: callback });
 });
 
-it("drops a queued binding on model stop before later preparation", async () => {
+it("applies last-action-wins across tabs, omits initialPage on steered inputs, and retains viewId when host reports view offline", async () => {
+  const viewA = "55555555-5555-4555-8555-555555555551";
+  const viewB = "55555555-5555-4555-8555-555555555552";
+  const pageA = { kind: "page" as const, url: "/tab-a", label: "Tab A", selection: [] };
+  const pageB = { kind: "page" as const, url: "/tab-b", label: "Tab B", selection: [] };
+  const { runtime, port, prepares, starts, callback, intents } = presentationAdmission();
+
+  // Tab A starts run 1 and binds viewA + pageA.
+  let online = true;
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
+    const response = await baseFetch(url, init);
+    if (!url.endsWith("/prepare")) return response;
+    const body = await response.json();
+    return Response.json(online ? body : { ...body, presentationCallback: undefined });
+  });
+  await port.request(scope, sessionId, runId, humanChannel, userInput, "en", undefined, initiatingCredential, undefined, { viewId: viewA, initialPage: pageA });
+  expect(prepares[0]?.presentationBinding).toEqual({ viewId: viewA, initialPage: pageA });
+
+  // While run 1 is open, Tab B steers a message with viewB + pageB: viewB wins for later runs, but pageB is NOT kept.
+  runtime.inputReceived = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(runtime.store.session).mockResolvedValue({ activeRunId: runId } as never);
+  vi.mocked(runtime.acceptsInput).mockReturnValue(true);
+  const steerId = "77777777-7777-4777-8777-777777777774";
+  const steered = await port.request(
+    scope, sessionId, steerId, humanChannel, { ...userInput, content: "From tab B" }, "en", undefined, initiatingCredential, undefined,
+    { viewId: viewB, initialPage: pageB },
+  );
+  expect(steered.delivery.delivery).toBe("steer");
+
+  // Run 2 prepares after Tab B's steer: uses viewB (last-action-wins) with NO stale initialPage from the steer.
+  const run2Id = "77777777-7777-4777-8777-777777777775";
+  const run2: AgentRunIntent = { ...intents.get(runId)!, id: run2Id, status: "starting" };
+  intents.set(run2Id, run2);
+  online = false; // Simulate viewB temporarily offline on run 2.
+  await port.prepare(run2);
+  expect(prepares.at(-1)?.presentationBinding).toEqual({ viewId: viewB });
+  expect((starts.mock.calls.at(-1)?.[5] as RuntimeStartRunRequest).presentationCallback).toBeUndefined();
+
+  // Run 3 prepares after viewB reconnects: runtime did NOT erase viewB on the offline miss, so viewB works again.
+  const run3Id = "77777777-7777-4777-8777-777777777776";
+  const run3: AgentRunIntent = { ...intents.get(runId)!, id: run3Id, status: "starting" };
+  intents.set(run3Id, run3);
+  online = true;
+  await port.prepare(run3);
+  expect(prepares.at(-1)?.presentationBinding).toEqual({ viewId: viewB });
+  expect((starts.mock.calls.at(-1)?.[5] as RuntimeStartRunRequest).presentationCallback).toEqual(callback);
+
+  // If Tab A queued a run with pageA, and Tab B steered before that queued run prepared, Tab B's viewId wins
+  // and Tab A's initialPage is not attached to Tab B.
+  const queuedRun = presentationAdmission(inputId);
+  queuedRun.runtime.inputReceived = vi.fn().mockResolvedValue(undefined);
+  await queuedRun.port.request(
+    scope, sessionId, runId, humanChannel, userInput, "en", undefined, initiatingCredential, undefined,
+    { viewId: viewA, initialPage: pageA },
+  );
+  await queuedRun.port.request(
+    scope, sessionId, "77777777-7777-4777-8777-777777777778", humanChannel, { ...userInput, content: "Switch to B" },
+    "en", undefined, initiatingCredential, undefined, { viewId: viewB, initialPage: pageB },
+  );
+  await queuedRun.port.prepare(queuedRun.intents.get(runId)!);
+  expect(queuedRun.prepares[0]?.presentationBinding).toEqual({ viewId: viewB });
+});
+
+it("drops a cancelled run's binding on model stop without clearing the session's live view for future runs", async () => {
+  const initialPage = { kind: "page" as const, url: "/queued", label: "Queued", selection: [] };
   const queued = presentationAdmission(inputId);
-  expect(await queued.submit()).toMatchObject({ delivery: { status: "starting" } });
+  expect(await queued.port.request(
+    scope, sessionId, runId, humanChannel, userInput, "en", { workspaceId: sessionId },
+    initiatingCredential, undefined, { viewId: browserBinding.viewId, initialPage },
+  )).toMatchObject({ delivery: { status: "starting" } });
   expect(queued.prepares).toHaveLength(0);
   const pending = queued.intents.get(runId)!;
   await queued.port.stopModel(scope, runId);
   await queued.port.prepare(pending);
   expect(queued.prepares).toHaveLength(1);
   expect(queued.prepares[0]).not.toHaveProperty("presentationBinding");
+
+  // A subsequent non-cancelled run in the same conversation still keeps the session's viewId (without the cancelled run's initialPage).
+  const nextId = "77777777-7777-4777-8777-777777777777";
+  const nextIntent: AgentRunIntent = { ...pending, id: nextId, cancelled: false, cancelMode: undefined, status: "starting" };
+  queued.intents.set(nextId, nextIntent);
+  await queued.port.prepare(nextIntent);
+  expect(queued.prepares.at(-1)?.presentationBinding).toEqual({ viewId: browserBinding.viewId });
 });
 
 it.each([200, 404])("cancels only admitted executions when the child host returns %i", async hostStatus => {
@@ -2197,5 +2376,133 @@ describe("delegation target narrowing", () => {
     ] as const) {
       await expect(port.execute(scope, targetRun, command)).rejects.not.toMatchObject({ code: "AGENT_NOT_DELEGATABLE" });
     }
+  });
+
+  it("sends listedAgentIds and delegationGrant only for listed targets, keeps each hop independent, and propagates AGENT_USE_DENIED when unlisted", async () => {
+    const { runtime, channel: port } = channel();
+    const retriever = { providerId: "ontology", agentId: "dd3b91b9-9214-4aa6-9937-fb07fd37b232" };
+    runtime.options.agentProviders = [
+      ...(runtime.options.agentProviders ?? []),
+      { id: "ontology", hostId: scope.hostId, url: "http://ontology.test/channel", token: "ontology-service" },
+    ];
+    const seenCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      seenCalls.push({ url, body });
+      if (url.endsWith("/list") && body.providerId === "ontology") {
+        const listed = Array.isArray(body.listedAgentIds) ? body.listedAgentIds : [];
+        if (listed.includes(retriever.agentId)) {
+          return Response.json({ agents: [{ ref: retriever, name: "取数员", description: "检索数据" }] });
+        }
+        if (body.agentId === retriever.agentId) {
+          return Response.json(
+            { error: { code: "AGENT_USE_DENIED", message: "当前账号没有取数员的使用权，请联系管理员" } },
+            { status: 403 },
+          );
+        }
+        return Response.json({ agents: [] });
+      }
+      if (url.endsWith("/list") && body.providerId === "registered-custom") {
+        return Response.json({ agents: directories["registered-custom"] });
+      }
+      if (url.endsWith("/read")) {
+        return Response.json({ status: "completed", settled: true, files: [] });
+      }
+      return Response.json({ agents: [] });
+    });
+
+    // 1. Listed preset run: list passes listedAgentIds only to listed providers and skips unlisted providers.
+    const presetRun = { ...delegatedRun([retriever]), language: "zh-CN" };
+    await expect(port.execute(scope, presetRun, { op: "list" })).resolves.toEqual({
+      agents: [{ ref: retriever, name: "取数员", description: "检索数据" }],
+    });
+    expect(seenCalls).toHaveLength(1);
+    expect(seenCalls[0]?.body).toMatchObject({ providerId: "ontology", listedAgentIds: [retriever.agentId] });
+
+    // Start on listed target persists delegationGrant="target-list" on both intent and session binding.
+    let reservedIntent: AgentRunIntent | undefined;
+    let reservedBinding: unknown;
+    vi.spyOn(port.facts, "reserve").mockImplementation(async (_scope, targetSessionId, targetRunId, targetInputId, targetChannel, options) => {
+      reservedBinding = options.create?.binding;
+      reservedIntent = {
+        id: targetRunId,
+        session: { providerId: targetChannel.agent.providerId, sessionId: targetSessionId },
+        channel: targetChannel,
+        language: options.language,
+        inputId: targetInputId,
+        context: options.context,
+        status: "starting",
+        createdAt: new Date(0).toISOString(),
+        error: null,
+        cancelled: false,
+        agentName: options.agentName,
+        ...(options.delegationGrant ? { delegationGrant: options.delegationGrant } : {}),
+      };
+      return reservedIntent;
+    });
+    vi.spyOn(port as unknown as { launch: () => void }, "launch").mockImplementation(() => undefined);
+    const started = await port.execute(scope, presetRun, { op: "start", agent: retriever, message: "全校有多少在职教职工？" });
+    expect(started).toMatchObject({ status: "starting" });
+    expect(reservedIntent?.delegationGrant).toBe("target-list");
+    expect(reservedBinding).toMatchObject({ delegationGrant: "target-list" });
+    expect(seenCalls[1]?.body).toMatchObject({ providerId: "ontology", agentId: retriever.agentId, listedAgentIds: [retriever.agentId] });
+
+    // Provider /read carries delegationGrant="target-list" for listed delegation.
+    await port.callback(reservedIntent!, "read");
+    expect(seenCalls.at(-1)?.body).toMatchObject({ delegationGrant: "target-list" });
+
+    // Attempting to fall back to another assistant or itself is rejected immediately.
+    await expect(port.execute(scope, presetRun, {
+      op: "start",
+      agent: context.agent,
+      message: "Delegate to self",
+    })).rejects.toMatchObject({ status: 403, code: "AGENT_NOT_DELEGATABLE" });
+
+    // 2. Unlisted (delegationTargets=null) run does NOT send listedAgentIds and propagates 403 AGENT_USE_DENIED.
+    const unlistedRun = { ...delegatedRun(null), language: "zh-CN" };
+    await expect(port.execute(scope, unlistedRun, {
+      op: "start",
+      agent: retriever,
+      message: "全校有多少在职教职工？",
+    })).rejects.toMatchObject({
+      status: 403,
+      code: "AGENT_USE_DENIED",
+      message: "当前账号没有取数员的使用权，请联系管理员",
+    });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 3. Chained delegation B -> C uses B's own delegationTargets (not A's grant): when B has null targets, C is not granted.
+    const chainedRunB = {
+      ...delegatedRun(null),
+      language: "zh-CN",
+      channel: { ...context, requestedBy: { session: source.session, runId: presetRun.id } },
+    };
+    await expect(port.execute(scope, chainedRunB, {
+      op: "start",
+      agent: retriever,
+      message: "Chained hop",
+    })).rejects.toMatchObject({ status: 403, code: "AGENT_USE_DENIED" });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 4. External caller never sends listedAgentIds.
+    await expect(port.execute(scope, {
+      kind: "external",
+      actor: context.actor,
+      authority: context.authority,
+      language: "zh-CN",
+      credential: initiatingCredential,
+    }, { op: "start", agent: retriever, message: "External call" })).rejects.toMatchObject({
+      status: 403,
+      code: "AGENT_USE_DENIED",
+    });
+    expect(seenCalls.at(-1)?.body).not.toHaveProperty("listedAgentIds");
+
+    // 5. Unknown target still produces 404 AGENT_NOT_FOUND when the provider returns 200 without it.
+    const unknownTarget = { providerId: "ontology", agentId: "missing-agent" };
+    await expect(port.execute(scope, delegatedRun([unknownTarget]), {
+      op: "start",
+      agent: unknownTarget,
+      message: "Ping",
+    })).rejects.toMatchObject({ status: 404, code: "AGENT_NOT_FOUND" });
   });
 });

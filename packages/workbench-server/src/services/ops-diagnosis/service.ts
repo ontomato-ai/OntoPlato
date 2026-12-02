@@ -30,10 +30,15 @@ import { collectSkillCallbacks, publishPlatformSkillsForLocale } from "../assist
 import { agentVisibilityPrompt, type AgentVisibilityReader } from "../agent-host/visibility";
 import { OPS_DIAGNOSIS } from "./definition";
 
-export async function requireDiagnosisAgent(owner: AgentHostOwner, credentials: AssistantCredentials) {
+export async function requireDiagnosisAgent(
+  owner: AgentHostOwner,
+  credentials: AssistantCredentials,
+  options?: { skipUseCheck?: boolean },
+) {
   const agent = await assistantStore.opsDiagnosis(owner.domainId);
   if (!agent) throw new HttpError(404, "Operations diagnosis unavailable", "NOT_FOUND");
-  await requireAgent(agent, "USE", credentials);
+  if (agent.enabled === false) throw new HttpError(409, "Agent disabled", "AGENT_DISABLED");
+  if (!options?.skipUseCheck) await requireAgent(agent, "USE", credentials);
 }
 
 type Session = { id: string; domain_id: string; owner_id: string; title: string; target: DiagnosisTarget | null; created_at: Date; updated_at: Date };
@@ -56,8 +61,15 @@ const view = (s: Session, latest: LatestRun | null) => ({
   createdAt: new Date(s.created_at).toISOString(), updatedAt: new Date(s.updated_at).toISOString(),
   latestRun: latest ? runStatusView(latest) : null,
 });
-export async function createDiagnosis(id: string, owner: AgentHostOwner, credentials: AssistantCredentials, target: DiagnosisTarget | null = null, fromChannel = false) {
-  await requireDiagnosisAgent(owner, credentials);
+export async function createDiagnosis(
+  id: string,
+  owner: AgentHostOwner,
+  credentials: AssistantCredentials,
+  target: DiagnosisTarget | null = null,
+  fromChannel = false,
+  options?: { skipUseCheck?: boolean },
+) {
+  await requireDiagnosisAgent(owner, credentials, options);
   if (target) target = diagnosisTargetSchema.parse(target);
   const inserted = await transaction(async (tx) => {
     await lockSessionClaim(tx, id);
@@ -191,8 +203,8 @@ export const diagnosisService: AgentHostService<[AssistantCredentials]> & { agen
  * initiator, as it always has.
  */
 export async function prepareDiagnosis(session: string, run: string, input: AgentInput, owner: AgentHostOwner, credentials: AssistantCredentials, reader?: AgentVisibilityReader,
-  authority?: AgentRunContext["authority"], bound?: AgentExecutionActorRef | null): Promise<RuntimeStartRunRequest> {
-  await requireDiagnosisAgent(owner, credentials);
+  authority?: AgentRunContext["authority"], bound?: AgentExecutionActorRef | null, options?: { skipUseCheck?: boolean }): Promise<RuntimeStartRunRequest> {
+  await requireDiagnosisAgent(owner, credentials, options);
   const message = input.content;
   const row = await diagnosisSession(session, owner);
   const language = credentials.locale ?? "en";
@@ -220,6 +232,7 @@ export async function prepareDiagnosis(session: string, run: string, input: Agen
       pageControl,
     );
     definition.agentId = DIAGNOSIS_AGENT_ID;
+    definition.delegationTargets = [...OPS_DIAGNOSIS.delegationTargets];
     const inserted = await db().query(
       `INSERT INTO ${table("ops_run_intents")} (id,session_id,fingerprint,definition,language) VALUES($1,$2,$3,$4,$5)
       ON CONFLICT (id) DO NOTHING RETURNING *`,

@@ -1092,6 +1092,14 @@
     "value": "Genera una spiegazione per il codice corrente dell’azione prima di pubblicarla."
   },
   {
+    "key": "Action.explanationRunning",
+    "value": "Generazione della spiegazione del codice in background…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Generazione della spiegazione del codice non riuscita"
+  },
+  {
     "key": "Action.trialRequired",
     "value": "Esegui con successo una prova in sandbox per questa azione prima di pubblicarla."
   },
@@ -1754,6 +1762,10 @@
   {
     "key": "OntologyAgent.action.description",
     "value": "Descrivi in una conversazione un’azione di scrittura. L’agente la prepara e la verifica."
+  },
+  {
+    "key": "OntologyAgent.useDenied",
+    "value": "L’account corrente non dispone dell’autorizzazione per utilizzare {agent}. Contatta un amministratore."
   },
   {
     "key": "KnowledgeGovernance.source.currentMessage",

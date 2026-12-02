@@ -13,13 +13,18 @@ import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.FunctionReExplainJobService;
+import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
+import io.ontomato.dataengine.util.SystemUtils;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -30,6 +35,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -233,5 +240,98 @@ class ActionExplanationReuseTest {
 
     assertThrows(OwnerFieldRefusal.class, () -> service.save(draft(), "run-1", owner, "en"));
     verify(actions, never()).saveDraft(any(), anyString());
+  }
+
+  @Test
+  void savePopulatesEmbeddedFunctionCreatedByAndPreservesExistingAuthor() throws Exception {
+    Action previous = draft();
+    previous.setId("a1");
+    previous.setCreatedBy("original-author");
+    previous.getFunction().setId("f1");
+    previous.getFunction().setCreatedBy("original-author");
+    var functions = mock(FunctionDao.class);
+    ReflectionTestUtils.setField(service, "functionDao", functions);
+    when(actions.saveDraft(any(), anyString())).thenAnswer(call -> call.getArgument(0));
+    when(actions.queryById("a1")).thenReturn(new Object[] {previous, "f1"});
+    when(functions.queryById("f1")).thenReturn(previous.getFunction());
+
+    Action created = service.save(draft(), null, owner, "en");
+    assertEquals("user-a", created.getCreatedBy());
+    assertEquals("user-a", created.getFunction().getCreatedBy());
+
+    Action edited = draft();
+    edited.setId("a1");
+    edited.getFunction().setId("f1");
+    Action updated = service.save(edited, null, new Owner("coauthor", "domain-a"), "en");
+    assertEquals("original-author", updated.getCreatedBy());
+    assertEquals("original-author", updated.getFunction().getCreatedBy());
+  }
+
+  @Test
+  void backgroundExplanationFailurePersistsErrorAndClearsRunningStatus() throws Exception {
+    Action saved = draft();
+    saved.setId("a1");
+    saved.getFunction().setId("f1");
+    var functions = mock(FunctionDao.class);
+    var status = new FunctionExplanationStatus();
+    var explanations = mock(FunctionCodeExplanationService.class);
+    ReflectionTestUtils.setField(service, "functionDao", functions);
+    ReflectionTestUtils.setField(service, "explanationStatus", status);
+    ReflectionTestUtils.setField(service, "explanationService", explanations);
+    when(actions.queryById("a1")).thenReturn(new Object[] {saved, "f1"});
+    when(functions.queryById("f1")).thenReturn(saved.getFunction());
+    var recorded = new CountDownLatch(1);
+    when(functions.updateExplanationError(eq("f1"), eq("domain-a"), anyString())).thenAnswer(call -> {
+      recorded.countDown();
+      return 1;
+    });
+    var started = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    when(explanations.explainFunction(any(), eq("en"))).thenAnswer(call -> {
+      started.countDown();
+      assertTrue(release.await(5, TimeUnit.SECONDS));
+      throw new IllegalStateException("Upstream gateway returned 504");
+    });
+
+    service.completeDraftInBackground(saved, owner, "en");
+    assertTrue(started.await(5, TimeUnit.SECONDS));
+    assertTrue(status.isRunning(saved.getFunction()));
+    release.countDown();
+    assertTrue(recorded.await(5, TimeUnit.SECONDS));
+    verify(functions).updateExplanationError("f1", "domain-a", "Upstream gateway returned 504");
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (status.isRunning(saved.getFunction()) && System.nanoTime() < deadline) {
+      Thread.sleep(10);
+    }
+    assertFalse(status.isRunning(saved.getFunction()));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void reExplainActionsDelegatesWithActionEditAuthorization() throws Exception {
+    Action existing = draft();
+    existing.setId("a1");
+    existing.setCreatedBy("user-a");
+    existing.getFunction().setId("f1");
+    var functions = mock(FunctionDao.class);
+    var jobs = mock(FunctionReExplainJobService.class);
+    var auth = (ActionAuthorization) ReflectionTestUtils.getField(service, "authorization");
+    ReflectionTestUtils.setField(service, "functionDao", functions);
+    ReflectionTestUtils.setField(service, "reExplainJobService", jobs);
+    when(actions.queryById("a1")).thenReturn(new Object[] {existing, "f1"});
+    when(functions.queryById("f1")).thenReturn(existing.getFunction());
+    when(jobs.startAuthorized(eq(List.of("f1")), eq(false), any(), eq("en"), any()))
+        .thenReturn(JSONObject.of("jobId", "job-1", "status", "running"));
+
+    var user = new GrantUser("user-a", "domain-a");
+    try (MockedStatic<SystemUtils> system = mockStatic(SystemUtils.class)) {
+      system.when(SystemUtils::getCurUser).thenReturn(user);
+      JSONObject started = service.reExplainActions(List.of("a1"), false, "en");
+      assertEquals("job-1", started.getString("jobId"));
+      ArgumentCaptor<Consumer<Function>> authorizer = ArgumentCaptor.forClass(Consumer.class);
+      verify(jobs).startAuthorized(eq(List.of("f1")), eq(false), eq(user), eq("en"), authorizer.capture());
+      authorizer.getValue().accept(existing.getFunction());
+      verify(auth, times(2)).requireEdit(any(), argThat(item -> "a1".equals(item.getId())));
+    }
   }
 }

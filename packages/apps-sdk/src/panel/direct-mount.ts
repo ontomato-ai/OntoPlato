@@ -206,11 +206,13 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
       snapshotMeta() {
         const memberInstances = instance.memberInstances();
         const entryInstances = instance.entryInstances();
+        const formRevisions = instance.formRevisions();
         const checkedKeys = instance.checkedKeys();
         return {
           panelInstanceId: instance.instanceId,
           ...(Object.keys(memberInstances).length ? { memberInstances } : {}),
           ...(Object.keys(entryInstances).length ? { entryInstances } : {}),
+          ...(Object.keys(formRevisions).length ? { formRevisions } : {}),
           ...(Object.keys(checkedKeys).length ? { checkedKeys } : {}),
         };
       },

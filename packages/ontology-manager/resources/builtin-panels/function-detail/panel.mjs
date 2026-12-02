@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import {
   mountPanel,
   usePanelContext,
@@ -9,6 +9,7 @@ import {
 
 const CATALOG_PATH = "/ontology/assets/functions";
 const FUNCTION = "platform:Function";
+const EXPLANATION_POLL_MS = 3000;
 
 const TABS = [
   { key: "definition", label: "tab.definition" },
@@ -59,6 +60,8 @@ await mountPanel({
 
     const headerStatus = usePanelOutput("header", "status");
     const headerError = usePanelOutput("header", "errorMessage");
+    const explanationStatus = usePanelOutput("header", "explanationStatus");
+    const explanationError = usePanelOutput("header", "explanationError");
 
     const recordStatus = computed(() => {
       if (!selectedKey.value) return "empty";
@@ -215,6 +218,28 @@ await mountPanel({
       { immediate: true },
     );
 
+    let explanationPollTimer = null;
+    function stopExplanationPoll() {
+      if (explanationPollTimer !== null) {
+        clearInterval(explanationPollTimer);
+        explanationPollTimer = null;
+      }
+    }
+
+    watch(
+      () => canShowCodeExplanation.value && explanationStatus.value === "running",
+      (running) => {
+        stopExplanationPoll();
+        if (running) {
+          explanationPollTimer = setInterval(() => {
+            instance.refreshObjects();
+          }, EXPLANATION_POLL_MS);
+        }
+      },
+      { immediate: true },
+    );
+    onUnmounted(stopExplanationPoll);
+
     function goBack() {
       void navigateBack(CATALOG_PATH);
     }
@@ -224,9 +249,9 @@ await mountPanel({
     }
 
     function onReExplainDone(outcome) {
+      instance.refreshObjects();
       if (outcome?.kind !== "success") return;
       notify({ kind: "success", text: t("reExplainDone") });
-      instance.refreshObjects();
     }
 
     async function onSaved(saved) {
@@ -280,6 +305,8 @@ await mountPanel({
       formMounted,
       recordErrorText,
       detailDraft,
+      explanationStatus,
+      explanationError,
       canShowCodeExplanation,
       canExplainDraft,
       draftExplanationReady,

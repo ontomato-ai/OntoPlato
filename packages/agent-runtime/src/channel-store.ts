@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { agentRunIntentSchema, type AgentRunIntent, type AgentRunContext, type AgentExecutionRef, type AgentInput, type AgentRef, type AgentActorRef, type AgentNotification, type AgentPendingQuestion } from "@ontomato/contracts/agent-channel";
+import { agentRunIntentSchema, type AgentDelegationGrant, type AgentRunIntent, type AgentRunContext, type AgentExecutionRef, type AgentInput, type AgentRef, type AgentActorRef, type AgentNotification, type AgentPendingQuestion } from "@ontomato/contracts/agent-channel";
 import type { RuntimeStore, Scope, MessageRow } from "./store";
 import { digest } from "./store";
 import { RuntimeError } from "./errors";
 
-export interface ChannelBinding { agent: AgentRef; actor: AgentActorRef; parent: AgentExecutionRef | null; context?: AgentRunIntent["context"] }
+export interface ChannelBinding { agent: AgentRef; actor: AgentActorRef; parent: AgentExecutionRef | null; context?: AgentRunIntent["context"]; delegationGrant?: AgentDelegationGrant }
 /** Channel facts extend existing sessions, admissions and messages; no second task or input store. */
 export class ChannelStore {
   constructor(readonly store: RuntimeStore) {}
@@ -86,8 +86,8 @@ export class ChannelStore {
       AND q.message->>'kind'='agent-question' AND q.message->'source'=$2::jsonb ORDER BY q.seq`,[scope.domainId,JSON.stringify(execution),scope.hostId,execution.session.sessionId]);
     return rows.map(row=>({id:row.id,message:row.message.content as string,defaultAssumption:row.message.defaultAssumption as string,answered:row.answered as boolean,...(row.message.options ? {options:row.message.options} : {})}));
   }
-  async reserve(scope: Scope, sessionId: string, runId: string, inputId: string, channel: AgentRunContext, options: { language: string; context?: AgentRunIntent["context"]; title?: string; executionUserId?:string|null; queued?: boolean; agentName?: string; create?: { binding: ChannelBinding; input: AgentNotification } }) {
-    const intent: AgentRunIntent = { id: runId, session: { providerId: channel.agent.providerId, sessionId }, channel, language: options.language, inputId, context: options.context, title: options.title, status: "starting", createdAt: new Date().toISOString(), error: null, cancelled: false,executionUserId:options.executionUserId,agentName:options.agentName };
+  async reserve(scope: Scope, sessionId: string, runId: string, inputId: string, channel: AgentRunContext, options: { language: string; context?: AgentRunIntent["context"]; title?: string; executionUserId?:string|null; queued?: boolean; agentName?: string; delegationGrant?: AgentDelegationGrant; create?: { binding: ChannelBinding; input: AgentNotification } }) {
+    const intent: AgentRunIntent = { id: runId, session: { providerId: channel.agent.providerId, sessionId }, channel, language: options.language, inputId, context: options.context, title: options.title, status: "starting", createdAt: new Date().toISOString(), error: null, cancelled: false,executionUserId:options.executionUserId,agentName:options.agentName,...(options.delegationGrant ? { delegationGrant: options.delegationGrant } : {}) };
     await this.store.transaction(async c => {
       if (channel.requestedBy) {
         const parent = (await c.query(`SELECT intent FROM ${this.store.table("admissions")} WHERE domain_id=$1 AND key=$2 AND intent IS NOT NULL AND intent->'session'=$3::jsonb FOR UPDATE`, [scope.domainId,channel.requestedBy.runId,JSON.stringify(channel.requestedBy.session)])).rows[0];

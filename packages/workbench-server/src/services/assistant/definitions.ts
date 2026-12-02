@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { validateModelSelection } from "../../platform/agent-runtime/model-selection";
 import {
@@ -9,6 +10,8 @@ import {
   type AssistantAgentUpdateInput,
   type AssistantAgentValidation,
 } from "@ontomato/contracts/assistant-chat";
+import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
+import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 
 import {
   getPostgresPool,
@@ -17,7 +20,7 @@ import {
 import { assistantStore, type AssistantOwner, type AgentRow } from "./store";
 import { HttpError } from "../../utils/errors";
 import { agentObject, allowedAgents, requireAgent, requireAgentCreation } from "./authorization";
-import { readObjectRanges, retireObject, writeFirstPublication } from "../product-governance/authorization";
+import { decideObjects, readObjectRanges, retireObject, writeFirstPublication, type ObjectDefinition } from "../product-governance/authorization";
 import { resolveAssistantSkillReferences } from "./skill-references";
 import { AgentDefinitionFieldError, parseAgentDefinitionUpdateForm } from "./definition-form-schema";
 import type { PanelFormValues } from "@ontomato/contracts/panel-projection";
@@ -104,6 +107,91 @@ export interface AgentDefinitionSkillSelection {
   view: AssistantSkillView;
 }
 
+const delegationTargetIdSchema = z.string().uuid();
+
+/** Adding an entry to an agent's delegationTargets grants listed delegation, so the editor must hold USE on each added target. */
+export async function checkedDelegationTargets(
+  submittedTargets: AssistantAgentUpdateInput["delegationTargets"],
+  oldTargets: readonly AgentRef[] | null,
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+) {
+  if (submittedTargets === undefined || submittedTargets === null || submittedTargets.length === 0) return;
+  const existingKeys = oldTargets === null
+    ? null
+    : new Set(oldTargets.map(target => `${target.providerId}\0${target.agentId}`));
+  const seen = new Set<string>();
+  const added: AgentRef[] = [];
+  for (const target of submittedTargets) {
+    const key = `${target.providerId}\0${target.agentId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (existingKeys === null || !existingKeys.has(key)) added.push(target);
+  }
+  if (added.length === 0) return;
+
+  const unavailable = () => {
+    const message = tForLocale(credentials.locale, "panels.agentForm.delegationTargetUnavailable");
+    return new AgentDefinitionFieldError(400, message, "INVALID_REQUEST", [
+      { field: "/delegationTargets", code: "target_unavailable", message },
+    ]);
+  };
+
+  const candidates: Array<{ object: ObjectDefinition; label: string; publicLabel: boolean }> = [];
+  for (const target of added) {
+    if (target.providerId === "workbench") {
+      if (!delegationTargetIdSchema.safeParse(target.agentId).success) throw unavailable();
+      const row = await assistantStore.findAgent(target.agentId, owner.domainId);
+      if (!row) throw unavailable();
+      candidates.push({
+        object: agentObject(row),
+        label: assistantName(row, credentials.locale),
+        publicLabel: isPresetAgentKind(row.kind) || row.owner_id === null,
+      });
+    } else if (target.providerId === "ontology") {
+      if (target.agentId !== RETRIEVAL_AGENT_ID) throw unavailable();
+      candidates.push({
+        object: agentObject({ id: RETRIEVAL_AGENT_ID, domain_id: owner.domainId, owner_id: null }),
+        label: tForLocale(credentials.locale, "panels.agentDefinition.retrievalName"),
+        publicLabel: true,
+      });
+    } else if (target.providerId === "observe") {
+      if (target.agentId !== DIAGNOSIS_AGENT_ID) throw unavailable();
+      const row = await assistantStore.opsDiagnosis(owner.domainId);
+      if (!row) throw unavailable();
+      candidates.push({
+        object: agentObject(row),
+        label: assistantName(row, credentials.locale),
+        publicLabel: true,
+      });
+    } else {
+      throw unavailable();
+    }
+  }
+
+  const decisions = await decideObjects(
+    candidates.flatMap(({ object }) => [
+      { ...object, verb: "USE" as const },
+      { ...object, verb: "VIEW" as const },
+    ]),
+    credentials,
+  );
+  for (let index = 0; index < candidates.length; index++) {
+    const useDecision = decisions[index * 2];
+    const viewDecision = decisions[index * 2 + 1];
+    if (!useDecision.allowed) {
+      const candidate = candidates[index];
+      const agentLabel = candidate.publicLabel || viewDecision.allowed
+        ? candidate.label
+        : tForLocale(credentials.locale, "panels.agentForm.delegationTargetFallbackName");
+      const message = tForLocale(credentials.locale, "panels.agentForm.delegationTargetUseDenied", { agent: agentLabel });
+      throw new AgentDefinitionFieldError(403, message, "DELEGATION_TARGET_FORBIDDEN", [
+        { field: "/delegationTargets", code: "invalid_option", message },
+      ]);
+    }
+  }
+}
+
 /** The operator governs execution settings; the initiator's view governs the skill selection. */
 export async function checkedDefinition(
   input: AssistantAgentUpdateInput,
@@ -112,6 +200,7 @@ export async function checkedDefinition(
   oldExecutionUserId: string | null,
   oldSkills: readonly RuntimeSkillRef[],
   selection?: AgentDefinitionSkillSelection,
+  oldDelegationTargets: readonly AgentRef[] | null = null,
 ) {
   const executionUserId = input.executionUserId === undefined ? oldExecutionUserId : input.executionUserId;
   try {
@@ -128,6 +217,7 @@ export async function checkedDefinition(
     if (!(error instanceof HttpError) || error.status !== 400 || error.code !== "INVALID_REQUEST") throw error;
     throw AgentDefinitionFieldError.fromOption(error, "/modelSelection", "target_unavailable");
   }
+  await checkedDelegationTargets(input.delegationTargets, oldDelegationTargets, owner, credentials);
   return { executionUserId, ...await checkedAgentDefinitionSkills(input.skills, owner, credentials, oldSkills, selection) };
 }
 
@@ -163,7 +253,7 @@ export async function validateAgentDefinition(
   const old = "id" in draft.target ? await readAgentDefinitionRow(draft.target.id, owner) : null;
   if (old) await requireAgent(old, "EDIT", credentials);
   else await requireAgentCreation(credentials);
-  await checkedDefinition(draft.form, owner, credentials, old?.execution_user_id ?? null, old?.skills ?? []);
+  await checkedDefinition(draft.form, owner, credentials, old?.execution_user_id ?? null, old?.skills ?? [], undefined, old?.delegation_targets ?? null);
 }
 export async function saveAgentDefinition(
   id: string, input: AssistantAgentUpdateInput, owner: AssistantOwner, credentials: AssistantCredentials,
@@ -202,7 +292,7 @@ export async function saveAgentDefinitionSnapshot(
       } else {
         input = update;
       }
-      const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, agent.execution_user_id, agent.skills, access);
+      const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, agent.execution_user_id, agent.skills, access, agent.delegation_targets ?? null);
       if (input.executionUserId != null && input.executionUserId !== agent.execution_user_id)
         await prepareExecutionSetting(owner, agent.execution_user_id, input.executionUserId, credentials);
 
@@ -257,7 +347,7 @@ export async function createAgentDefinitionSnapshot(
   await requireAgentCreation(credentials);
   return withDomainSkills(owner.domainId, async () => {
     const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
-    const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, null, [], access);
+    const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, null, [], access, null);
     const definition = await transaction(async client => {
       const { rows: [existing] } = await client.query<AgentRow>(
         `SELECT * FROM ${t("assistant_agents")} WHERE id=$1`, [id],

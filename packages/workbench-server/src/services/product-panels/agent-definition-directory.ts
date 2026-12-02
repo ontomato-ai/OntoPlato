@@ -185,6 +185,17 @@ export function createAgentDefinitionDirectory(owner: AssistantOwner, viewer: As
         rows.push(systemRecord(retrievalDefinition(retriever, viewer.locale), retriever.editable, applicationLabel(retriever.applicationId)));
       return rows;
     },
+    async delegationCandidatesFromBatch(USE: ObjectVisibilityRange, payload: unknown, { applicationId }: { applicationId?: string } = {}) {
+      const { retriever, applicationNames } = agentListFactsSchema.parse(payload);
+      const applicationLabel = (id: string | null) =>
+        id === null ? systemLevel() : Object.hasOwn(applicationNames, id) ? applicationNames[id] : id;
+      const agents = await assistantStore.agentDefinitionSummaries(owner.domainId, USE, { includeSystem: true });
+      const owned = applicationId === undefined ? agents : agents.filter(agent => agent.application_id === applicationId);
+      const rows = await Promise.all(owned.map(agent => localRecord(agent, false, applicationLabel(agent.application_id))));
+      if (retriever && applicationId === undefined)
+        rows.push(systemRecord(retrievalDefinition(retriever, viewer.locale), false, applicationLabel(retriever.applicationId)));
+      return rows;
+    },
     localRecordFromBatch(agent: AgentRow, payload: unknown) {
       const { editable, shared } = localRecordFactsSchema.parse(payload);
       return localRecord(agent, editable, recordApplicationName(agent.application_id, payload), shared);
@@ -238,5 +249,11 @@ export const agentDefinitionDataReadRegistrations: RegisteredDataReadRegistratio
     readJavaFacts: true,
     read: (owner, ranges, facts, credentials, _key, params) =>
       createAgentDefinitionDirectory(owner, credentials).listFromBatch(ranges!.AGENT, facts, params),
+  }),
+  localReadRegistration(AGENT_DEFINITION, "delegationCandidates", {
+    visibility: [{ kind: "AGENT", verbs: ["USE"] }],
+    readJavaFacts: true,
+    read: (owner, ranges, facts, credentials, _key, params) =>
+      createAgentDefinitionDirectory(owner, credentials).delegationCandidatesFromBatch(ranges!.AGENT.USE, facts, params),
   }),
 ];

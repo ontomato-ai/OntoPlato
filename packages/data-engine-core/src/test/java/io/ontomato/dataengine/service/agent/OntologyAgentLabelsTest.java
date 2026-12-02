@@ -23,4 +23,13 @@ class OntologyAgentLabelsTest {
     var custom=JSONObject.of("id","56a15178-1111-4111-8111-111111111111","name","My governance","description","My scope");
     assertSame(custom,labels.localize(custom.getString("id"),custom,"zh-CN"));verifyNoInteractions(language);
   }
+  @Test void useDeniedFormatsLocalizedAgentNameAndFallsBackToEnglish() {
+    var language=mock(LangService.class);
+    when(language.get("zh-CN","OntologyAgent.retrieval.name")).thenReturn("取数员");
+    when(language.get("zh-CN","OntologyAgent.useDenied")).thenReturn("当前账号没有{agent}的使用权，请联系管理员");
+    var labels=new OntologyAgentLabels(language);
+    assertEquals("当前账号没有取数员的使用权，请联系管理员",labels.useDenied(OntologyAgentStore.RETRIEVER,"zh-CN"));
+    assertEquals("The current account does not have permission to use Data retrieval. Please contact an administrator.",
+        labels.useDenied(OntologyAgentStore.RETRIEVER,"en"));
+  }
 }

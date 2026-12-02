@@ -271,7 +271,16 @@ export const assistantService = {
   },
   async prepare(body: AgentPrepareRequest, owner: AssistantOwner, credentials: AssistantCredentials): Promise<RuntimeStartRunRequest> {
     const { sessionId, runId: id, input, authority } = body;
-    const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority);
+    const skipUseCheck = body.delegationGrant === "target-list";
+    if (skipUseCheck) {
+      logger.info("Delegated workbench agent admitted via target-list grant", {
+        domainId: owner.domainId,
+        initiator: owner.userId,
+        parent: body.requestedBy,
+        target: body.agent,
+      });
+    }
+    const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority,{ skipUseCheck });
     // With a logged-in user present the run reads and writes as that user, and `execution_user_id` is only for unattended
     // automation: this agent's own configuration chooses, for a live run whether it is delegated or not. A preview's run
     // keeps the execution account the runtime binds it to (`executionActor`, null being the initiator's own), so the
@@ -307,14 +316,14 @@ export const assistantService = {
     await assistantStore.admitted(id,message);
     return { ...request,input,executionActor:executionActor(executionUserId,owner.domainId),authority: { classNames: a.class_names,executionKind: preview ? "preview" : "live" } };
   },
-  async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"]) {
+  async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"], options?: { skipUseCheck?: boolean }) {
     const a = await assistantStore.agent(id,owner);
     if (!a.enabled) throw new HttpError(409,"Agent disabled","AGENT_DISABLED");
     if (authority?.classNames.length) {
       a.class_names = a.class_names.length ? a.class_names.filter(name => authority.classNames.includes(name)) : authority.classNames;
       if (!a.class_names.length) throw new HttpError(403,"No authorized classes in the delegated scope","FORBIDDEN");
     }
-    await requireAgent(a, "USE", credentials);
+    if (!options?.skipUseCheck) await requireAgent(a, "USE", credentials);
     return { agent: a };
   },
   async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {

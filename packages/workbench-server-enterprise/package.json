@@ -12,7 +12,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enterprise/brand-enterprise": "workspace:*",
     "@ontomato/contracts": "workspace:*",
     "@ontomato/platform-schedules": "workspace:*",
     "@ontomato/workbench-server": "workspace:*",

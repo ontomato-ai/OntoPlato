@@ -42,6 +42,7 @@ import io.ontomato.dataengine.service.DataPermissionLookup;
 import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.CapabilityGrantLookup;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionPackage.ExplanationWrite;
 import io.ontomato.dataengine.service.FunctionDefinitionWriter;
@@ -96,6 +97,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   @Autowired(required = false) private FunctionCodeExplanationService explanationService;
 
   @Autowired(required = false) private FunctionReExplainJobService reExplainJobService;
+
+  @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
   @Autowired private KnowledgeDao knowledgeDao;
 
@@ -294,7 +297,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       action.setSubmissionCriteria(envelope.getJSONObject("submissionCriteria"));
       action.setTarget(envelope.getObject("target", io.ontomato.dataengine.bean.action.ActionTarget.class));
       if (!persistence) actionDao.validateDefinition(action);
-      if (explanationService != null) {
+      if (explanationService != null && !reuseExplanationForDraft(action)) {
         var explained = explanationService.explainFunction(function, lang);
         setExplanation(action, explained.codeHash(), explained.codeSegments(), explained.businessMeaning(), explained.sourceAnalysis());
       }
@@ -303,6 +306,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           () -> {
             if (persistence) {
               action.setCreatedBy(creator.getId());
+              function.setCreatedBy(creator.getId());
               ActionFunctionAdmission.requireSupported(function, langService, lang);
               return actionDao.saveWithFunction(action, lang);
             }
@@ -342,6 +346,10 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       action.setCreatedBy(previous == null ? owner.userId() : previous.getCreatedBy());
       Function function = action.getFunction();
       function.setDomainId(action.getDomainId());
+      function.setCreatedBy(previous != null && previous.getFunction() != null
+          && previous.getFunction().getCreatedBy() != null
+          ? previous.getFunction().getCreatedBy()
+          : action.getCreatedBy());
       if (function.getId() != null && (previous == null
           || !function.getId().equals(previous.getFunction().getId())))
         throw new OwnerRefusal("ACTION_FUNCTION_INVALID", "The function must belong to this action");
@@ -386,6 +394,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         }
       } else if (sameFiles && FunctionPackage.isExplanationReady(previous.getFunction())) {
         copyExplanation(action, previous);
+      } else if (explanationService != null) {
+        var reused = explanationService.findReusableExplanation(
+            owner.domainId(), Function.OPERATION_WRITE, function.getFiles(), null);
+        if (reused != null) {
+          applyVerifiedExplanation(action, null, reused.codeHash(), reused.codeSegments(),
+              reused.businessMeaning(), reused.sourceAnalysis());
+        }
       }
       action.setStatus(previous == null ? Action.STATUS_PENDING_REVIEW : previous.getStatus());
       return persistDraft(action, lang);
@@ -430,15 +445,44 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     });
     if (explanationService == null || FunctionPackage.isExplanationReady(action.getFunction())) return;
     Function function = action.getFunction();
+    String functionId = function == null ? null : function.getId();
     String codeHash = FunctionPackage.hash(function.getFiles());
+    if (explanationStatus != null && functionId != null) {
+      explanationStatus.markRunning(domain, functionId, codeHash);
+    }
     Thread.startVirtualThread(() -> {
       try {
         var explained = explanationService.explainFunction(function, lang);
         writeExplanation(id, domain, codeHash, explained.codeSegments(), explained.businessMeaning(), explained.sourceAnalysis());
       } catch (Exception error) {
         log.warn("Could not explain action {}", id, error);
+        recordExplanationFailure(id, domain, codeHash, FunctionExplanationStatus.summarizeError(error));
+      } finally {
+        if (explanationStatus != null && functionId != null) {
+          explanationStatus.clearRunning(domain, functionId, codeHash);
+        }
       }
     });
+  }
+
+  private void recordExplanationFailure(String id, String domain, String codeHash, String errorMessage) {
+    if (errorMessage == null || errorMessage.isBlank() || functionDao == null) return;
+    try {
+      store.transaction(() -> {
+        actionDao.lock(id, domain);
+        Action current = queryById(id);
+        if (current == null || !domain.equals(current.getDomainId())
+            || current.getFunction() == null || current.getFunction().getId() == null
+            || FunctionPackage.isExplanationReady(current.getFunction())
+            || !codeHash.equals(FunctionPackage.hash(current.getFunction().getFiles()))) {
+          return null;
+        }
+        functionDao.updateExplanationError(current.getFunction().getId(), domain, errorMessage);
+        return null;
+      });
+    } catch (Exception ignored) {
+      log.warn("Could not persist explanation error for action {}", id, ignored);
+    }
   }
 
   private ExplanationWrite writeExplanation(String id, String domain, String codeHash, JSONArray segments,
@@ -462,8 +506,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     action.setBusinessMeaning(null);
     action.setCodeHash(null);
     action.setExplanationVersion(null);
-    if (action.getFunction() != null && action.getFunction().getReturnDef() != null)
-      action.getFunction().getReturnDef().setSourceAnalysis(null);
+    if (action.getFunction() != null) {
+      action.getFunction().setExplanationError(null);
+      if (action.getFunction().getReturnDef() != null)
+        action.getFunction().getReturnDef().setSourceAnalysis(null);
+    }
   }
 
   private static void applyVerifiedExplanation(Action action, Action previous, String hash, JSONArray segments,
@@ -688,6 +735,10 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           action.setAdopted(true);
           // A domain transfer preserves the asset's status and records the importer as its reviewer.
           action.setCreatedBy(previous == null ? importer : previous.getCreatedBy());
+          function.setCreatedBy(previous != null && previous.getFunction() != null
+              && previous.getFunction().getCreatedBy() != null
+              ? previous.getFunction().getCreatedBy()
+              : action.getCreatedBy());
           action.setCoauthorIds(null);
           action.setReviewedBy(importer);
           return actionDao.saveWithFunction(action, lang);
@@ -739,13 +790,21 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     }
     if (reExplainJobService != null && failures.isEmpty()) {
       List<String> functionIds = new ArrayList<>();
+      Map<String, String> actionIdByFunctionId = new HashMap<>();
       for (Action action : actions) {
         authorization.requireEdit(subject, action);
         if (action.getFunction() != null && action.getFunction().getId() != null) {
           functionIds.add(action.getFunction().getId());
+          actionIdByFunctionId.put(action.getFunction().getId(), action.getId());
         }
       }
-      return reExplainJobService.start(functionIds, missingOnly, user, lang);
+      return reExplainJobService.startAuthorized(functionIds, missingOnly, user, lang, fn -> {
+        String actionId = actionIdByFunctionId.get(fn.getId());
+        Action current = actionId == null ? null : queryById(actionId);
+        if (current == null || !domainId.equals(current.getDomainId()))
+          throw new OwnerRefusal("ACTION_NOT_FOUND", langService.get(lang, "Action.notFound"));
+        authorization.requireEdit(authorization.subject(user), current);
+      });
     }
     int successCount = 0;
     int skippedCount = 0;
@@ -763,7 +822,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           skippedCount++;
           continue;
         }
-        var explained = explanationService.explainFunction(function, lang);
+        var reused = missingOnly && explanationService != null
+            ? explanationService.findReusableExplanation(
+                action.getDomainId(), Function.OPERATION_WRITE, function.getFiles(), null)
+            : null;
+        var explained = reused != null ? reused : explanationService.explainFunction(function, lang);
         var written = writeExplanation(id, action.getDomainId(), codeHash, explained.codeSegments(),
             explained.businessMeaning(), explained.sourceAnalysis());
         var warning = written.warning(id);
@@ -772,6 +835,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         else skippedCount++;
       } catch (Exception e) {
         log.error("Failed to re-explain action {}: {}", id, e.getMessage(), e);
+        if (action.getFunction() != null && action.getFunction().getFiles() != null) {
+          recordExplanationFailure(id, action.getDomainId(),
+              FunctionPackage.hash(action.getFunction().getFiles()),
+              FunctionExplanationStatus.summarizeError(e));
+        }
         JSONObject failure = new JSONObject();
         failure.put("id", id);
         failure.put("message", e.getMessage());
@@ -1109,6 +1177,17 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     String message = error.getMessage();
     if (message == null || message.isBlank()) return error.getClass().getName();
     return message;
+  }
+
+  /** Reuses a verified same-domain, same-codeHash explanation for a draft Action without calling the LLM. */
+  public boolean reuseExplanationForDraft(Action action) {
+    Function function = action == null ? null : action.getFunction();
+    if (function == null || explanationService == null) return false;
+    var reused = explanationService.findReusableExplanation(
+        action.getDomainId(), Function.OPERATION_WRITE, function.getFiles(), null);
+    if (reused == null) return false;
+    setExplanation(action, reused.codeHash(), reused.codeSegments(), reused.businessMeaning(), reused.sourceAnalysis());
+    return true;
   }
 
   /** Fills the explanation of an already assembled draft Action. */

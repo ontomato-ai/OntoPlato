@@ -1,3 +1,4 @@
+import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
 export const APP_BUILDER_KIND = "app-builder";
@@ -13,4 +14,5 @@ export const APP_BUILDER = {
     platformSkillRef("ontoplato-query"),
     platformSkillRef("ontoplato-page-operator"),
   ],
+  delegationTargets: [] as readonly AgentRef[],
 };
