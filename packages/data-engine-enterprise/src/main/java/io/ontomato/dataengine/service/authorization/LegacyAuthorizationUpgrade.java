@@ -139,20 +139,26 @@ public final class LegacyAuthorizationUpgrade {
     static void prepareTriggerCreate(JdbcTemplate jdbc, TransactionTemplate transactions, AuthorizationStore store) {
         transactions.executeWithoutResult(transaction -> {
             for (String domain : jdbc.queryForList("SELECT id FROM sys_domain ORDER BY id", String.class)) {
-                String memberPolicy = store.domainPolicy(domain).policyId();
-                var target = new ObjectTarget(domain, Kind.TRIGGER, "");
-                store.grantObject(new ObjectGrant(memberPolicy, target, Verb.CREATE, null));
+                ApplicationEntryPolicies.grantMemberCreates(store, domain);
             }
         });
     }
 
-    private static void writeContract(ObjectMapper mapper, Path output) throws IOException {
+    static void writeContract(ObjectMapper mapper, Path output) throws IOException {
         try (var rules = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json");
              var stream = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
-            var entries = new TreeSet<String>();
-            BuiltinEntryDefaults.ENTRIES.values().forEach(rule -> entries.addAll(rule.keys()));
-            mapper.writeValue(stream, Map.of("rules", mapper.readTree(rules), "administratorEntries", entries,
-                    "memberEntries", new TreeSet<>(ApplicationEntryPolicies.domainMemberEntryKeys())));
+            var administratorCreateKinds = DomainDefaultObjectGrants.administratorCreateKinds().stream()
+                    .map(Enum::name)
+                    .collect(Collectors.toCollection(TreeSet::new));
+            var memberCreateKinds = DomainDefaultObjectGrants.memberCreateKinds().stream()
+                    .map(Enum::name)
+                    .collect(Collectors.toCollection(TreeSet::new));
+            mapper.writeValue(stream, Map.of(
+                    "rules", mapper.readTree(rules),
+                    "administratorEntries", new TreeSet<>(DomainDefaultObjectGrants.allBuiltinEntries()),
+                    "memberEntries", new TreeSet<>(DomainDefaultObjectGrants.memberEntries()),
+                    "administratorCreateKinds", administratorCreateKinds,
+                    "memberCreateKinds", memberCreateKinds));
         }
     }
 
@@ -223,7 +229,7 @@ public final class LegacyAuthorizationUpgrade {
             }
         }
 
-        entries.initializeDomainMemberEntries(domain);
+        entries.initializeDomainMemberDefaults(domain);
         var objectPolicies = new HashMap<String, String>();
         for (var candidate : plan.candidates()) {
             Target target = candidate.target();

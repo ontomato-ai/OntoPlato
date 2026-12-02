@@ -11,9 +11,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTar
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PendingGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.util.SystemUtils;
-import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,35 +35,38 @@ public class ApplicationEntryPolicies {
 
     @Transactional
     public void initializeDomain(String domainId, String userRoleId, String adminRoleId) {
-        var ordinary = new HashSet<String>();
-        var administrator = new HashSet<String>();
-        for (var rule : BuiltinEntryDefaults.ENTRIES.values()) {
-            if (rule.audience() == BuiltinEntryDefaults.Audience.DOMAIN) continue;
-            if (rule.audience() == BuiltinEntryDefaults.Audience.USER) ordinary.addAll(rule.keys());
-            administrator.addAll(rule.keys());
-        }
-        initializeDomainMemberEntries(domainId);
-        grantRoleEntries(domainId, userRoleId, "User", ordinary);
-        grantRoleEntries(domainId, adminRoleId, "Administrator", administrator);
+        initializeDomainMemberDefaults(domainId);
+        grantRoleDefaults(domainId, userRoleId, "User",
+                DomainDefaultObjectGrants.userEntries(), Set.of());
+        grantRoleDefaults(domainId, adminRoleId, "Administrator",
+                DomainDefaultObjectGrants.administratorRoleEntries(),
+                DomainDefaultObjectGrants.administratorCreateKinds());
     }
 
-    static Set<String> domainMemberEntryKeys() {
-        return BuiltinEntryDefaults.ENTRIES.values().stream()
-                .filter(rule -> rule.audience() == BuiltinEntryDefaults.Audience.DOMAIN)
-                .flatMap(rule -> rule.keys().stream())
-                .collect(Collectors.toUnmodifiableSet());
+    void initializeDomainMemberDefaults(String domainId) {
+        String policyId = members.require(domainId).policyId();
+        grantEntries(domainId, policyId, DomainDefaultObjectGrants.memberEntries());
+        grantCreates(domainId, policyId, DomainDefaultObjectGrants.memberCreateKinds());
     }
 
     void initializeDomainMemberEntries(String domainId) {
-        grantMemberEntries(domainId, domainMemberEntryKeys());
+        grantMemberEntries(domainId, DomainDefaultObjectGrants.memberEntries());
+    }
+
+    static void grantMemberCreates(AuthorizationStore store, String domainId) {
+        String policyId = store.domainPolicy(domainId).policyId();
+        for (Kind kind : DomainDefaultObjectGrants.memberCreateKinds()) {
+            store.grantObject(new ObjectGrant(policyId, new ObjectTarget(domainId, kind, ""), Verb.CREATE, null));
+        }
     }
 
     void grantMemberEntries(String domainId, Set<String> targetKeys) {
         if (!targetKeys.isEmpty()) grantEntries(domainId, members.require(domainId).policyId(), targetKeys);
     }
 
-    void grantRoleEntries(String domainId, String roleId, String roleName, Set<String> targetKeys) {
-        if (targetKeys.isEmpty()) return;
+    void grantRoleDefaults(String domainId, String roleId, String roleName,
+            Set<String> entryKeys, Set<Kind> createKinds) {
+        if (entryKeys.isEmpty() && createKinds.isEmpty()) return;
         var policy = new SysPost();
         policy.setDomainId(domainId);
         policy.setPostName("Application entries (" + roleName + ")");
@@ -74,12 +75,19 @@ public class ApplicationEntryPolicies {
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
         String policyId = policies.insert(policy);
         rolePolicies.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.OBJECT).build());
-        grantEntries(domainId, policyId, targetKeys);
+        grantEntries(domainId, policyId, entryKeys);
+        grantCreates(domainId, policyId, createKinds);
     }
 
     private void grantEntries(String domainId, String policyId, Set<String> targetKeys) {
         for (String key : targetKeys) {
             store.grantObject(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.ENTRY, key), Verb.ENTER, null));
+        }
+    }
+
+    private void grantCreates(String domainId, String policyId, Set<Kind> kinds) {
+        for (Kind kind : kinds) {
+            store.grantObject(new ObjectGrant(policyId, new ObjectTarget(domainId, kind, ""), Verb.CREATE, null));
         }
     }
 

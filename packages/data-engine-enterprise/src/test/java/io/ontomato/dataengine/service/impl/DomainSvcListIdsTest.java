@@ -28,7 +28,7 @@ class DomainSvcListIdsTest {
                 .thenReturn(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")));
         var entryPolicies = mock(ApplicationEntryPolicies.class);
         DomainSvcImpl svc = new DomainSvcImpl(domainDao, null, null, null, null, null, null, null, null,
-                null, null, null, entryPolicies, null);
+                null, null, null, entryPolicies);
         assertEquals(List.of("A", "B"), svc.listDomainIds());
         verifyNoInteractions(entryPolicies);
     }
