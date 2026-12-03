@@ -87,6 +87,14 @@ class AuthorizationCacheTest {
 
         f.request(null, "/api/a");
         assertNull(identity.getCurrentUser());
+
+        // Default SSOProps disables synthetic API key expiry so long-running API-key turns are bounded only by live key revocation.
+        var defaultProps = new io.ontomato.dataengine.config.SSOProps();
+        assertEquals(-1, defaultProps.getApiKeySessionTimeout());
+        var unboundedReq = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        ApiKeyRequest.bind(unboundedReq, member, defaultProps.getApiKeySessionTimeout());
+        assertNull(identity.getCurrentCredentialExpiresAt());
+        assertSame(member, identity.verifyWorkbenchPanelViewer());
     }
 
     @Test
