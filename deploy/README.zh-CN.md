@@ -50,8 +50,7 @@ docker compose up -d --wait
 
 - `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步已自动识别）。
 - PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用上游官方镜像；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
-- `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开页面（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
-- 浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与第 2 步设置的初始超管密码登录。
+- `docker compose up -d --wait` 返回后，浏览器打开 `http://<PUBLIC_HOST>:3000`，使用 `superAdmin` 与第 2 步设置的初始超管密码登录。
 - 新装的系统是空的：超管登录后先**新建域**并创建域管理员；域管理员登录后在 **系统设置 → 模型 → 服务商和模型** 添加服务商与模型，再到 **模型用途** 同时选定域默认对话模型与向量模型（两项都选才能保存；如对话服务商不提供向量模型，需另配一个提供向量模型的服务商）；问数前还需连接数据源并建本体。
 
 ## 可选外部数据适配器插件

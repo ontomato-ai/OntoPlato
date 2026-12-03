@@ -48,7 +48,7 @@ docker compose up -d --wait
 
    - `prepare-env.py .env` 只会为新版本新增的运行密钥生成值，不会覆盖 `.env` 中已有密钥。
    - `agent-runtime` 每次启动都会检查宿主沙箱策略；镜像更新或宿主策略变化后，务必执行 `--sandbox-preflight` 刷新策略文件后再 `up`。
-4. **验收**：`docker compose up -d --wait` 返回后稍候约半分钟待工作台就绪，打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号已切换，再以业务账号验证登录和常用查询。
+4. **验收**：`docker compose up -d --wait` 返回后打开原访问地址，用 `superAdmin` 在 **超管控制台 → 系统监控** 确认版本号已切换，再以业务账号验证登录和常用查询。
 
 如果当前实例包含旧版定时任务（`platform_task` / `trigger_def`）并需要切换到统一任务触发，请在启动新版服务前先按[将存量定时任务升级为统一任务触发](platform-schedules-upgrade.md)执行一次性转换。
 
