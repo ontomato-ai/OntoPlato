@@ -55,6 +55,23 @@ class WriteClassScopeTest {
   }
 
   @Test
+  void publishedActionWithoutFrozenScopeNeverFallsBackToExplanation() {
+    var function = writeFunction();
+    var published = new io.ontomato.dataengine.bean.action.Action();
+    published.setStatus(io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED);
+    published.setFunction(function);
+
+    assertEquals(List.of(), ABCProgramServiceImpl.writeClassScope(function, true));
+    assertEquals(List.of(), ABCProgramServiceImpl.writeClassScope(published));
+
+    // Draft / trial still uses the current ready explanation.
+    var draft = new io.ontomato.dataengine.bean.action.Action();
+    draft.setStatus(io.ontomato.dataengine.bean.action.Action.STATUS_PENDING_REVIEW);
+    draft.setFunction(function);
+    assertEquals(List.of("expense_result"), ABCProgramServiceImpl.writeClassScope(draft));
+  }
+
+  @Test
   void theGrantCarriesOnlyExplainedOrFrozenWriteClasses() throws Exception {
     var authority = new AtomicReference<PythonAuthority>();
     var python = mock(PythonExecuteService.class);
@@ -69,12 +86,27 @@ class WriteClassScopeTest {
     var service = new ABCProgramServiceImpl();
     ReflectionTestUtils.setField(service, "pythonExecuteService", python);
 
+    // Live execution of an unfrozen write function never falls back to codeSegments.
     service.execute(
-        "run", writeFunction(), "user", new UserDataPermission(), null, "en", 1, "domain");
+        "run-unfrozen", writeFunction(), "user", new UserDataPermission(), null, "en", 1, "domain");
+    assertEquals(List.of(), authority.get().writeClassNames());
+
+    // Live execution of a published frozen write function carries its frozen write scope.
+    var frozen = writeFunction();
+    frozen.setFrozenWriteClasses(List.of("expense_result"));
+    service.execute(
+        "run", frozen, "user", new UserDataPermission(), null, "en", 1, "domain");
 
     assertEquals(List.of("expense_result"), authority.get().writeClassNames());
     assertEquals(ExecutionTarget.ClassScopeMode.CALLER, authority.get().classScopeMode());
     assertEquals(List.of(), authority.get().classNames());
+
+    // Sandbox trial of an unfrozen draft carries the explained write scope.
+    var trialTarget = ExecutionTarget.actionTrial("sb-1", List.of("expense_result"), System.currentTimeMillis() + 60_000L);
+    service.execute(
+        "run-trial", writeFunction(), "user", new UserDataPermission(), "sb-1", "en", 1, "domain",
+        new ABCProgramService.ExecutionContext(null, null, trialTarget));
+    assertEquals(List.of("expense_result"), authority.get().writeClassNames());
   }
 
   @Test

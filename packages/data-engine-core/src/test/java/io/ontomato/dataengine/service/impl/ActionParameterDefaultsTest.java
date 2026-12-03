@@ -35,6 +35,7 @@ class ActionParameterDefaultsTest {
     function.setDomainId("domain-a");
     function.setOperation(Function.OPERATION_WRITE);
     function.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('{\"completed\":true}')\n")));
+    function.setFrozenWriteClasses(List.of());
     function.setParameters(List.of(org, parent));
     return function;
   }

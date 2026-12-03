@@ -94,6 +94,7 @@ export interface OfflineDomainModelsInput {
   domainId: string;
   models: OfflineLegacyModelInput[];
   agents?: Record<string, OfflineLegacyAgentRoleInput | null | undefined>;
+  nodeModelStreamingEnabled?: unknown;
 }
 
 export interface OfflineMcpServiceInput {
@@ -237,12 +238,36 @@ interface ParsedLegacyModel {
   warnings: string[];
 }
 
+function collectCustomRequestParameterNotices(params: Record<string, unknown>): {
+  nullKeys: string[];
+  nestedObjectKeys: string[];
+} {
+  const nullKeys: string[] = [];
+  const nestedObjectKeys: string[] = [];
+  const walk = (record: Record<string, unknown>, prefix: string) => {
+    for (const [key, value] of Object.entries(record)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (value === null) {
+        nullKeys.push(path);
+      } else if (isPlainRecord(value)) {
+        nestedObjectKeys.push(path);
+        walk(value, path);
+      }
+    }
+  };
+  walk(params, "");
+  nullKeys.sort();
+  nestedObjectKeys.sort();
+  return { nullKeys, nestedObjectKeys };
+}
+
 /**
  * Convert one 4.1.9 ModelConfig entry into validated 5.0 connection + chat model fields.
  * Never includes raw API keys, URLs, headers, or parameter values in error codes or warnings.
  */
 export function parseLegacyModel(
   raw: OfflineLegacyModelInput,
+  options?: { nodeModelStreamingEnabled?: boolean },
 ): { ok: true; value: ParsedLegacyModel } | { ok: false; sourceName: string | null; reasonCode: string; discardedKeyCount: number } {
   const sourceName = trimNonBlank(raw?.name);
   if (!sourceName) {
@@ -346,6 +371,7 @@ export function parseLegacyModel(
   }
 
   let responseMode: "complete" | undefined;
+  let explicitStream: boolean | undefined;
   let additionalRequestParameters: RuntimeJsonObject | undefined;
   if (raw.customRequestParameters !== null && raw.customRequestParameters !== undefined) {
     if (!isPlainRecord(raw.customRequestParameters)) {
@@ -356,9 +382,11 @@ export function parseLegacyModel(
       const streamValue = copy.stream;
       delete copy.stream;
       if (streamValue === false) {
+        explicitStream = false;
         responseMode = "complete";
         warnings.push("stream_false_converted_to_complete");
       } else if (streamValue === true) {
+        explicitStream = true;
         warnings.push("stream_true_removed");
       } else {
         return { ok: false, sourceName, reasonCode: "invalid_stream_parameter", discardedKeyCount };
@@ -370,7 +398,24 @@ export function parseLegacyModel(
         return { ok: false, sourceName, reasonCode: "invalid_custom_request_parameters", discardedKeyCount };
       }
       additionalRequestParameters = parsedParams.data;
+      const { nullKeys, nestedObjectKeys } = collectCustomRequestParameterNotices(parsedParams.data);
+      if (nullKeys.length > 0) {
+        warnings.push(`custom_request_parameters_null:${nullKeys.join(",")}`);
+      }
+      if (nestedObjectKeys.length > 0) {
+        warnings.push(`custom_request_parameters_nested_objects:${nestedObjectKeys.join(",")}`);
+      }
     }
+  }
+  if (options?.nodeModelStreamingEnabled === false) {
+    responseMode = "complete";
+    if (explicitStream === true) {
+      warnings.push("domain_streaming_conflict_with_stream_true");
+    } else {
+      warnings.push("domain_streaming_disabled_converted_to_complete");
+    }
+  } else if (options?.nodeModelStreamingEnabled === true && explicitStream === false) {
+    warnings.push("domain_streaming_conflict_with_stream_false");
   }
 
   const unmapped = UNMAPPED_LEGACY_MODEL_FIELDS.filter((field) => hasPresentLegacyValue(raw[field]));
@@ -488,6 +533,8 @@ export async function upgradeDomainModels(
   }
   const sourceModels = Array.isArray(input.models) ? input.models : [];
   const sourceAgents = isPlainRecord(input.agents) ? input.agents : {};
+  const nodeModelStreamingEnabled =
+    typeof input.nodeModelStreamingEnabled === "boolean" ? input.nodeModelStreamingEnabled : undefined;
 
   return store.transaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
@@ -552,7 +599,7 @@ export async function upgradeDomainModels(
       }
       if (candidateName) seenSourceNames.add(candidateName);
 
-      const parsed = parseLegacyModel(rawModel);
+      const parsed = parseLegacyModel(rawModel, { nodeModelStreamingEnabled });
       if (!parsed.ok) {
         modelOutcomes.push({
           sourceName: parsed.sourceName,
