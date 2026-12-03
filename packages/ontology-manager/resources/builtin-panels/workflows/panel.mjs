@@ -65,6 +65,11 @@ function normalizeGraph(raw) {
   const graph = field?.kind === "json" ? field.value : field;
   return {
     ...graph,
+    label: raw?.label ?? graph?.label ?? null,
+    description: raw?.fields?.viewDescription ?? graph?.description ?? null,
+    viewRevision: raw?.fields?.viewRevision ?? graph?.viewRevision ?? null,
+    viewStatus: raw?.fields?.viewStatus ?? graph?.viewStatus ?? null,
+    viewVersion: raw?.fields?.viewVersion ?? graph?.viewVersion ?? null,
     schema: graph?.schema ?? null,
     startNode: graph?.startNode ?? null,
     nodes: Array.isArray(graph?.nodes) ? graph.nodes : [],
@@ -126,12 +131,27 @@ function nodeTitle(node) {
   return String(node?.name ?? node?.id ?? "—");
 }
 
-function actorSummary(actor) {
-  if (!actor) return "—";
-  const expansion = actor.expansion?.kind ?? "none";
-  const eligible = actor.eligible?.kind ?? "any";
-  const role = actor.eligible?.roleCode ? `:${actor.eligible.roleCode}` : "";
-  return `${expansion} · ${actor.multiplicity ?? "single"} · ${eligible}${role} · ${actor.dispatch ?? "assign"}`;
+function eligibleSummary(eligible) {
+  if (!eligible) return "—";
+  if (eligible.kind === "role") return `role · ${eligible.roleCode}`;
+  if (eligible.kind === "principal") return `principal · ${eligible.id}`;
+  return String(eligible.kind);
+}
+
+function expansionSummary(expansion) {
+  if (!expansion) return "none";
+  if (expansion.kind === "items") return `items · ${expansion.source}`;
+  if (expansion.kind === "outcomes") {
+    return `outcomes · ${expansion.sourceNode} · ${expansion.selection}`;
+  }
+  return String(expansion.kind);
+}
+
+function selectorSummary(selector) {
+  if (!selector || selector.kind === "none") return "—";
+  if (selector.kind === "rule") return `rule · ${selector.metricViewId ?? "—"}`;
+  if (selector.kind === "agent") return `agent · ${selector.agentId ?? "—"}`;
+  return String(selector.kind);
 }
 
 function valueText(value) {
@@ -142,11 +162,12 @@ function valueText(value) {
 await mountPanel({
   setup() {
     const panel = usePanelContext();
-    const { instance, t } = panel;
+    const { instance, notify, t } = panel;
     const state = instance.state.values;
 
     const viewing = computed(() => state.value.viewing ?? null);
     const viewingKey = computed(() => viewing.value?.primaryKey ?? "");
+    const viewRevision = computed(() => String(state.value.viewRevision ?? "draft"));
     const inspectingGrants = computed(() => state.value.inspectingGrants ?? null);
     const inspectingGrantsKey = computed(() => inspectingGrants.value?.primaryKey ?? "");
     const workflowGraph = computed(() => state.value.workflowGraph ?? null);
@@ -154,10 +175,25 @@ await mountPanel({
     const graphError = computed(() => state.value.graphError || "");
     const selectedNodeId = computed(() => state.value.selectedGraphNode ?? "");
     const selectedEdgeId = computed(() => state.value.selectedGraphEdge ?? "");
-    const viewLabel = usePanelOutput("viewForm", "label");
-    const viewDialogTitle = computed(() =>
-      viewLabel.value ? t("view.titleNamed", { name: viewLabel.value }) : t("view.title"),
-    );
+    const viewLabel = computed(() =>
+      workflowGraph.value?.label
+      ?? (viewingKey.value ? instance.objectName("platform:Workflow", viewingKey.value) : null));
+    const viewDialogTitle = computed(() => {
+      if (!viewLabel.value) return t("view.title");
+      if (viewRevision.value === "draft") return t("view.titleDraft", { name: viewLabel.value });
+      return t(
+        workflowGraph.value?.viewStatus === "INACTIVE" ? "view.titleInactive" : "view.titleActive",
+        { name: viewLabel.value },
+      );
+    });
+    const viewSourceText = computed(() => {
+      if (viewRevision.value === "draft") return t("view.sourceDraft");
+      const version = workflowGraph.value?.viewVersion ?? "—";
+      return t(
+        workflowGraph.value?.viewStatus === "INACTIVE" ? "view.sourceInactive" : "view.sourceActive",
+        { version },
+      );
+    });
     const grantsDialogTitle = computed(() => {
       const ref = inspectingGrants.value;
       const name = ref?.primaryKey ? instance.objectName("platform:Workflow", ref.primaryKey) : null;
@@ -205,7 +241,7 @@ await mountPanel({
       || grantStates.value.superseded.count > 0);
     const grantsEmpty = computed(() => !grantsLoading.value && !grantsError.value && !grantsHasWorkflowAuthority.value);
 
-    async function loadWorkflowGraph(ref) {
+    async function loadWorkflowGraph(ref, revision = viewRevision.value) {
       instance.state.setState({
         workflowGraph: null,
         graphLoading: true,
@@ -215,7 +251,9 @@ await mountPanel({
       });
       try {
         await nextTick();
-        const context = await instance.memberContext("graphSource");
+        const context = await instance.memberContext(
+          revision === "published" ? "publishedGraphSource" : "draftGraphSource",
+        );
         const answer = await context.data.read("record", {}, { primaryKey: ref.primaryKey });
         if (answer.status !== "ready") {
           instance.state.setState({
@@ -233,16 +271,17 @@ await mountPanel({
       }
     }
 
-    async function openView(ref) {
+    async function openView(ref, revision) {
       if (!ref?.primaryKey) return;
       instance.state.setState({
+        viewRevision: revision,
         viewing: ref,
         inspectingGrants: null,
         selectedScenario: null,
         selectedGraphNode: null,
         selectedGraphEdge: null,
       });
-      await loadWorkflowGraph(ref);
+      await loadWorkflowGraph(ref, revision);
     }
 
     function closeView() {
@@ -253,6 +292,13 @@ await mountPanel({
         selectedGraphEdge: null,
         graphError: "",
       });
+    }
+
+    function onDraftPublished(outcome) {
+      if (outcome?.kind !== "success") return;
+      closeView();
+      instance.refreshObjects();
+      notify({ kind: "success", text: t("notify.published") });
     }
 
     const graphNodes = computed(() => {
@@ -279,18 +325,40 @@ await mountPanel({
     const selectedNodeFields = computed(() => {
       const node = selectedNode.value;
       if (!node) return [];
-      return [
+      const actor = node.actor;
+      const fields = [
+        { label: t("node.name"), value: nodeTitle(node) },
+        { label: t("node.id"), value: String(node.id ?? "—") },
         { label: t("node.kind"), value: valueText(node.kind) },
         { label: t("node.performer"), value: valueText(node.performer) },
         { label: t("node.capability"), value: valueText(node.capability) },
-        { label: t("node.actor"), value: actorSummary(node.actor) },
         { label: t("node.completion"), value: valueText(node.completionPolicy) },
         { label: t("node.invocation"), value: valueText(node.invocationMode ?? node.startPolicy) },
         { label: t("node.identity"), value: valueText(node.executionIdentity) },
-        { label: t("node.input"), value: valueText(node.input) },
-        { label: t("node.agent"), value: valueText(node.agent) },
-        { label: t("node.wait"), value: valueText(node.wait) },
       ];
+      if (actor) {
+        fields.push(
+          { label: t("node.eligible"), value: eligibleSummary(actor.eligible) },
+          { label: t("node.expansion"), value: expansionSummary(actor.expansion) },
+          { label: t("node.dispatch"), value: valueText(actor.dispatch) },
+          { label: t("node.selector"), value: selectorSummary(actor.selector) },
+          { label: t("node.multiplicity"), value: valueText(actor.multiplicity) },
+        );
+      }
+      if (node.agent) {
+        fields.push(
+          { label: t("node.agent"), value: valueText(node.agent.id) },
+          { label: t("node.instruction"), value: valueText(node.agent.instruction) },
+        );
+      }
+      if (node.wait) {
+        fields.push({ label: t("node.wait"), value: `${valueText(node.wait.durationSeconds)} s` });
+      }
+      return fields;
+    });
+    const selectedNodeInput = computed(() => {
+      const input = selectedNode.value?.input;
+      return input && typeof input === "object" && Object.keys(input).length > 0 ? input : null;
     });
     const selectedEdgeFields = computed(() => {
       const edge = selectedEdge.value;
@@ -364,13 +432,16 @@ await mountPanel({
     });
 
     function onRowAction({ id, ref }) {
-      if (id === "view") void openView(ref);
+      if (id === "viewPublished") void openView(ref, "published");
+      if (id === "viewDraft") void openView(ref, "draft");
     }
 
     return {
       t,
       refreshing: instance.refreshing,
       viewingKey,
+      viewRevision,
+      viewSourceText,
       viewDialogOpen,
       viewDialogTitle,
       inspectingGrantsKey,
@@ -382,6 +453,7 @@ await mountPanel({
       grantsHasWorkflowAuthority,
       grantsEmpty,
       closeView,
+      onDraftPublished,
       openGrants,
       closeGrants,
       onRowAction,
@@ -397,6 +469,7 @@ await mountPanel({
       selectedNodeId,
       selectedNode,
       selectedNodeFields,
+      selectedNodeInput,
       nodeDialogOpen,
       nodeLabel: nodeTitle,
       selectGraphNode,

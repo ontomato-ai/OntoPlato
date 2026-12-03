@@ -373,6 +373,7 @@ export const panelReadParameterSchemas = {
   functionOperation: z.enum(["OPERATION_READ", "OPERATION_WRITE", "OPERATION_PRODUCT"]),
   metricViewStatus: z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]),
   metricViewOrigin: z.enum(["USER", "SYSTEM"]),
+  workflowRevision: z.string().regex(/^(draft|published)$/),
 };
 
 export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logSource>;
@@ -418,6 +419,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "functionOperation":
     case "metricViewStatus":
     case "metricViewOrigin":
+    case "workflowRevision":
     case "productScope":
     case "productSort":
     case "productProjectionComponent":

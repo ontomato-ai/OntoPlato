@@ -635,15 +635,17 @@ public class WorkflowController {
     @Bean
     WorkbenchPanelRead workflowPanelGraph() {
         return new WorkbenchPanelRead(WORKFLOW, "graph", (subject, parameters) -> {
-            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
-            return WorkflowPanelRecords.graph(workflow);
+            var revision = requestedRevision(parameters);
+            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"), revision);
+            return WorkflowPanelRecords.graph(workflow, revision);
         });
     }
 
     @Bean
     WorkbenchPanelRead workflowPanelForm() {
         return new WorkbenchPanelRead("platform:Workflow", "form", (subject, parameters) -> {
-            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
+            var workflow = requirePanelWorkflow(
+                    subject, (String) parameters.get("primaryKey"), requestedRevision(parameters));
             return WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), workflow, null);
         });
     }
@@ -689,6 +691,22 @@ public class WorkflowController {
         Workflow workflow = readWorkflow(id, null, subject.identity().domainId());
         if (workflow == null) throw new OwnerRefusal("WORKFLOW_NOT_FOUND", "Workflow not found");
         return workflow;
+    }
+
+    private Workflow requirePanelWorkflow(SubjectContext subject, String id, String revision) {
+        if ("published".equals(revision)) {
+            Workflow workflow = workflowService.queryRevisionById(id, subject.identity().domainId());
+            if (workflow == null) {
+                throw new OwnerRefusal("WORKFLOW_REVISION_NOT_FOUND", "Published workflow revision not found");
+            }
+            return workflow;
+        }
+        return requirePanelWorkflow(subject, id);
+    }
+
+    private static String requestedRevision(Map<String, Object> parameters) {
+        Object requested = parameters.get("revision");
+        return "published".equals(requested) ? "published" : "draft";
     }
 
     @Bean

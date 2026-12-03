@@ -85,6 +85,34 @@
     gap: var(--spacing-md);
     min-width: 0;
   }
+  .wf-workflow-description {
+    display: grid;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-left: 3px solid var(--sdk-border-color);
+    background: var(--sdk-fill-color-light);
+  }
+  .wf-workflow-description h4,
+  .wf-workflow-description p {
+    margin: 0;
+  }
+  .wf-workflow-description h4 {
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+  }
+  .wf-workflow-description p {
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+  .wf-view-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: var(--spacing-sm);
+  }
   .wf-graph-meta {
     display: flex;
     flex-wrap: wrap;
@@ -196,6 +224,32 @@
     color: var(--sdk-text-color-secondary);
     font-size: var(--text-sm);
   }
+  .wf-node-summary {
+    display: grid;
+    gap: 4px;
+    margin-bottom: var(--spacing-md);
+    padding: var(--spacing-md);
+    border: 1px solid var(--sdk-border-color);
+    border-left: 3px solid var(--sdk-color-primary);
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-blank);
+  }
+  .wf-node-summary-kind {
+    color: var(--sdk-text-color-secondary);
+    font-size: 10px;
+    letter-spacing: 0;
+    text-transform: uppercase;
+  }
+  .wf-node-summary strong {
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+  }
+  .wf-node-summary code {
+    color: var(--sdk-text-color-secondary);
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--text-xs);
+  }
   .wf-node-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,6 +271,17 @@
     color: var(--sdk-text-color-primary);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+  .wf-node-input {
+    display: grid;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-md);
+  }
+  .wf-node-input h4 {
+    margin: 0;
+    color: var(--sdk-text-color-primary);
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
   }
   .wf-code {
     max-height: 260px;
@@ -342,8 +407,14 @@
       destroy-on-close
     >
       <div v-if="viewDialogOpen" :key="viewingKey" class="wf-dialog-body">
+        <div v-if="viewRevision === 'draft'" class="wf-view-toolbar" data-workflow-draft-actions>
+          <projection slot="publishDraft" @done="onDraftPublished"></projection>
+        </div>
         <div class="wf-graph-shell" data-workflow-graph>
           <div class="wf-graph-meta">
+            <sdk-tag size="small" effect="light" :type="viewRevision === 'draft' ? 'warning' : 'info'">
+              {{ viewSourceText }}
+            </sdk-tag>
             <strong>{{ t('graph.title') }}</strong>
             <span v-if="workflowGraph">
               {{ t('graph.nodes', { count: workflowGraph.nodes.length }) }}
@@ -418,8 +489,10 @@
             <pre class="wf-code">{{ pretty(workflowGraph) }}</pre>
           </details>
         </div>
-        <h3 class="wf-section-title">{{ t('view.title') }}</h3>
-        <projection slot="viewForm"></projection>
+        <section v-if="workflowGraph?.description" class="wf-workflow-description">
+          <h4>{{ t('view.description') }}</h4>
+          <p>{{ workflowGraph.description }}</p>
+        </section>
       </div>
       <template #footer>
         <div class="wf-dialog-footer">
@@ -464,12 +537,21 @@
       destroy-on-close
     >
       <div v-if="selectedNode" class="wf-dialog-body" data-workflow-node-detail>
+        <div class="wf-node-summary">
+          <span class="wf-node-summary-kind">{{ selectedNode.kind || 'task' }} · {{ selectedNode.performer || '—' }}</span>
+          <strong>{{ nodeLabel(selectedNode) }}</strong>
+          <code>{{ selectedNode.id }}</code>
+        </div>
         <div class="wf-node-grid">
           <div v-for="field in selectedNodeFields" :key="field.label" class="wf-node-field">
             <span class="wf-node-field-label">{{ field.label }}</span>
             <span class="wf-node-field-value">{{ field.value }}</span>
           </div>
         </div>
+        <section v-if="selectedNodeInput" class="wf-node-input">
+          <h4>{{ t('node.input') }}</h4>
+          <pre class="wf-code">{{ pretty(selectedNodeInput) }}</pre>
+        </section>
         <details>
           <summary>{{ t('node.raw') }}</summary>
           <pre class="wf-code">{{ pretty(selectedNode) }}</pre>

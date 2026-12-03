@@ -116,6 +116,11 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
+    public Workflow queryRevisionById(String id, String domainId) {
+        return workflows.queryRevisionById(id, domainId);
+    }
+
+    @Override
     public List<Workflow> queryList(String status, String domainId) {
         return workflows.queryList(status, domainId);
     }

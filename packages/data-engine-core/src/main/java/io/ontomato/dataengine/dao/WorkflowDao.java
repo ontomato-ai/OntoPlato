@@ -51,9 +51,9 @@ public class WorkflowDao {
 			"id, name, description, domain_id, status, version, steps, definition, run_class_name, run_contract, temporary, case_form_schema, create_timestamp, modify_timestamp, created_by, coauthor_ids";
 
 	private static final String HAS_DRAFT = """
-			(w.status = 'ACTIVE' AND ROW(w.name, w.description, w.steps, w.definition, w.run_class_name,
+			(w.status = 'ACTIVE' AND ROW(w.name, w.description, w.definition, w.run_class_name,
 				w.run_contract, w.temporary, w.case_form_schema) IS DISTINCT FROM
-				ROW(v.name, v.description, v.steps, v.definition, v.run_class_name,
+				ROW(v.name, v.description, v.definition, v.run_class_name,
 					v.run_contract, v.temporary, v.case_form_schema)) AS has_draft
 			""";
 
@@ -78,6 +78,14 @@ public class WorkflowDao {
 				v.run_class_name, v.run_contract, v.temporary, v.case_form_schema,
 				w.create_timestamp, v.create_timestamp AS modify_timestamp, w.created_by, w.coauthor_ids,
 			""" + HAS_DRAFT + " FROM workflow w " + REVISION_JOIN;
+
+	private static final String REVISION = """
+			SELECT w.id, v.name, v.description, w.domain_id, w.status, w.version, v.steps, v.definition,
+				v.run_class_name, v.run_contract, v.temporary, v.case_form_schema,
+				w.create_timestamp, v.create_timestamp AS modify_timestamp, w.created_by, w.coauthor_ids,
+				FALSE AS has_draft
+			FROM workflow w
+			""" + REVISION_JOIN;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -250,6 +258,10 @@ public class WorkflowDao {
 
 	public Workflow queryActiveById(String id, String domainId) {
 		return queryOne(ACTIVE + " WHERE w.id = ? AND w.domain_id = ? AND w.status = 'ACTIVE'", id, domainId);
+	}
+
+	public Workflow queryRevisionById(String id, String domainId) {
+		return queryOne(REVISION + " WHERE w.id = ? AND w.domain_id = ?", id, domainId);
 	}
 
 	private Workflow queryOne(String sql, Object... params) {

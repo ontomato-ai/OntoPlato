@@ -78,8 +78,14 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
     reads: {
       ...metadataList, ...definitionQuery, count: countRead,
       record: modelReads.record,
-      graph: modelReads.record,
-      form: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelFormDescription },
+      graph: {
+        source: "object", parameterMode: "fixed", params: { revision: "workflowRevision" },
+        result: sdkResults.panelRecord,
+      },
+      form: {
+        source: "object", parameterMode: "fixed", params: { revision: "workflowRevision" },
+        result: sdkResults.panelFormDescription,
+      },
       createForm: modelReads.createForm,
       grantCaseScopedSteps: objectListRead,
       grantInForce: objectListRead,
