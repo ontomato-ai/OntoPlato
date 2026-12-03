@@ -22,6 +22,9 @@ vi.mock("../../skills/operations",()=>({withDomainSkills:async(_domain:string,wo
 vi.mock("../prepare",()=>({prepareAnalystRun:async({a,input}:{a:{id:string};input:unknown})=>({
   language:"en",definition:{agentId:a.id},input,
 })}));
+vi.mock("../../ops-diagnosis/prepare",()=>({prepareOpsDiagnosisRun:async({a,input}:{a:{id:string};input:unknown})=>({
+  language:"en",definition:{agentId:a.id},input,
+})}));
 import { ensureAgentExecutionSchema } from "../../../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { ensureAssistantSchema } from "../../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureWorkspacesSchema } from "../../../infrastructure/postgres-migrations/20261109-workspaces/schema";
@@ -58,7 +61,7 @@ it("first channel preparation accepts the runtime's existing session and creates
 it("trusted preparation still refuses a session already indexed for another owner",async()=>{
   const id=randomUUID();state.runtimeSessions.add(id);
   await state.pool!.query(`INSERT INTO "${state.schema}".assistant_sessions(id,domain_id,owner_id,agent_id) VALUES($1,$2,$3,$4)`,[id,owner.domainId,"other-owner",agentId]);
-  await expect(assistantService.prepare(prepared(id),owner,{})).rejects.toMatchObject({status:409,code:"IDEMPOTENCY_CONFLICT"});
+  await expect(assistantService.prepare(prepared(id),owner,{})).rejects.toMatchObject({status:404,code:"NOT_FOUND"});
   await expect(assistantStore.session(id,owner)).rejects.toMatchObject({status:404});
 });
 it("client and scheduler creation remain strict for an existing runtime session",async()=>{

@@ -194,6 +194,12 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
           return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
         return json(200, { ids: [] });
       }
+      if (req.method === "POST" && /^\/ontology\/ai\/generation\/platform\/[^/]+\/close$/.test(req.url ?? "")) {
+        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
+          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        res.writeHead(204);
+        return res.end();
+      }
       if (req.url === "/v1/chat/completions") {
         modelCalls++; const input = JSON.parse(raw), last = input.messages.at(-1);
         res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -266,7 +272,8 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     expect(modelCalls).toBe(count);
     const other = randomUUID(); await api("/api/assistant/sessions", { agentId: diagnosisAgentA }, "alice:a", other);
     expect((await api(`/api/assistant/sessions/${other}/runs/${run}/cancel`, {}, "alice:a")).status).toBe(404);
-    expect((await api("/api/assistant/sessions", { agentId: regularAgentA }, "bob:a", session)).status).toBe(409);
+    expect((await api("/api/assistant/sessions", { agentId: regularAgentA }, "bob:a", session)).status).toBe(404);
+    expect((await api("/api/assistant/sessions", { agentId: regularAgentA }, "alice:a", session)).status).toBe(409);
     // Same-domain authorized observer can read the unified session through the evidence route; cross-domain or denied cannot.
     const evidence = await api(`/api/observe/evidence/runtime/workbench/sessions/${session}`, undefined, "bob:a");
     expect(evidence.status, JSON.stringify(evidence.body)).toBe(200);
@@ -341,12 +348,12 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
       const poll = await client.callTool({ name: "send", arguments: { sessionId: data.sessionId } });
       expect(JSON.parse((poll.content as any[])[0].text)).toEqual(data);
 
-      // The MCP-created session is stored in unified assistant_sessions and visible on the operations page.
+      // The MCP-created session is stored in unified assistant_sessions and visible under the diagnosis agent.
       const uiSession = await api(`/api/assistant/sessions/${data.sessionId}`, undefined, "alice:a");
       expect(uiSession.status).toBe(200);
       expect(uiSession.body.session).toMatchObject({ id: data.sessionId, agentId: diagnosisAgentA, applicationId: "operations" });
-      const recent = await api("/api/assistant/sessions?applicationId=operations", undefined, "alice:a");
-      expect(recent.status).toBe(200);
+      const recent = await api(`/api/assistant/sessions?agentId=${diagnosisAgentA}`, undefined, "alice:a");
+      expect(recent.status, JSON.stringify(recent.body)).toBe(200);
       expect(recent.body.sessions.some((s: { id: string }) => s.id === data.sessionId)).toBe(true);
 
       // Continuing a non-diagnosis agent's session through /mcp/ops-agent is rejected as SESSION_NOT_FOUND.
