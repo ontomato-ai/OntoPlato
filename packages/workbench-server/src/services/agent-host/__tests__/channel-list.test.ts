@@ -16,7 +16,7 @@ beforeEach(() => {
   assertManagement.mockReset();
   allowedAgents.mockReset();
   allowedAgents.mockImplementation(async (agents: unknown[]) => agents);
-  vi.mocked(restoreAgentCaller).mockResolvedValue({ owner: { userId: "user", domainId: "a" }, credentials: { apiKey: "initiating-key" }, expiresAt: 1000 });
+  vi.mocked(restoreAgentCaller).mockResolvedValue({ owner: { userId: "user", domainId: "a" }, credentials: { apiKey: "initiating-key" } });
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: actor.id, name: "Assistant", description: "Help", enabled: true, kind: "regular" } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
     { id: diagnosisId, name: "Operations diagnosis", description: "Inspect", enabled: true, kind: "ops-diagnosis" } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],

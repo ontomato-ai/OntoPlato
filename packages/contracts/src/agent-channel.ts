@@ -12,9 +12,9 @@ export const agentUserRecipientSchema = z.object({ session: agentSessionRefSchem
 export type AgentUserRecipient = z.infer<typeof agentUserRecipientSchema>;
 export const agentExecutionActorRefSchema = z.object({ userId: key, domainId: key }).strict();
 export type AgentExecutionActorRef = z.infer<typeof agentExecutionActorRefSchema>;
-export const agentCallerAdmissionSchema = z.object({ id, deadlineAt: runtimeTimestampSchema }).strict();
+export const agentCallerAdmissionSchema = z.object({ id }).strict();
 export const agentCallerResolveSchema = z.object({ actor: agentActorRefSchema, readOnly: z.boolean().optional() }).strict();
-export const agentCallerIdentitySchema = z.object({ userId: key, domainId: key, expiresAt: z.number() }).strict();
+export const agentCallerIdentitySchema = z.object({ userId: key, domainId: key }).strict();
 /** Private admission transport only; never part of a message, intent, binding or run snapshot. */
 export const agentCredentialSchema = z.object({ token: z.string().nullable(), apiKey: z.string().nullable() }).strict();
 export type AgentCredential = z.infer<typeof agentCredentialSchema>;

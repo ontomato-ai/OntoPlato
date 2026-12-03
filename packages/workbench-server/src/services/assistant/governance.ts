@@ -1,4 +1,4 @@
-import { getQueryTimeoutMs } from "../../config/query-settings";
+import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { governancePlatformWindowSchema, governanceRuntimeStatusSchema, governanceWindowSchema } from "@ontomato/contracts/knowledge-governance";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { environment } from "../../config/environment";
@@ -30,14 +30,20 @@ export async function governanceRunStatus(sessionId: string, runId: string, doma
   const run=await runtimeRun(session,turn,owner);
   return governanceRuntimeStatusSchema.parse({ sessionId: session.id, runId: turn.id, status: run.status, stopReason: run.stopReason });
 }
-export async function openGovernanceWindow(sessionId: string, runId: string, recordId: string | undefined, owner: AssistantOwner, credentials: AssistantCredentials) {
+export async function openGovernanceWindow(sessionId: string, runId: string, recordId: string | undefined, owner: AssistantOwner, credentials: AssistantCredentials, activeRun?: RuntimeRun) {
   const session = await assistantStore.session(sessionId, owner), turn = await assistantStore.turn(runId, owner);
-  const run=await runtimeRun(session,turn,owner);
-  if (!turn.admitted || turn.settled || session.latest_run_id !== turn.id || run.status !== "running")
+  let run: Pick<RuntimeRun, "id" | "sessionId" | "status" | "executionUserId">;
+  if (activeRun) {
+    if (turn.session_id !== session.id || activeRun.id !== turn.id || activeRun.sessionId !== session.id)
+      throw new HttpError(404, "Run not found", "NOT_FOUND");
+    run = activeRun;
+  } else {
+    run = await runtimeRun(session, turn, owner);
+  }
+  if (!turn.admitted || turn.settled || session.latest_run_id !== turn.id || (!activeRun && run.status !== "running"))
     throw new HttpError(409, "Governance run is closed", "GOVERNANCE_RUN_CLOSED");
-  const expiresAt = new Date(new Date(turn.created_at).getTime() + getQueryTimeoutMs()).toISOString();
   const binding = governancePlatformWindowSchema.parse({ recordId: recordId ?? session.id, domainId: session.domain_id, ownerId: session.owner_id,
-    runtimeHostId: "workbench", sessionId: turn.session_id, runId: turn.id, expiresAt,executionActor:run.executionUserId?{userId:run.executionUserId,domainId:owner.domainId}:null });
+    runtimeHostId: "workbench", sessionId: turn.session_id, runId: turn.id, executionActor: run.executionUserId ? { userId: run.executionUserId, domainId: owner.domainId } : null });
   const window=governanceWindowSchema.parse(await request("/platform-windows", owner.domainId, credentials, binding));
   await assistantStore.recordGovernanceWindow(runId,owner,window.id);
   return window;

@@ -251,6 +251,13 @@ public class DataSandboxService {
     return record;
   }
 
+  /** Extends an active sandbox's expiration while its owning lifecycle is still running. */
+  public boolean extend(String id, String domain, long expiresAt) {
+    return jdbc.update(
+        "UPDATE data_sandboxes SET expires_at = GREATEST(expires_at, ?) WHERE id=? AND domain_id=? AND state IN ('PREPARING','READY')",
+        expiresAt, id, domain) == 1;
+  }
+
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void close(String id, String domain) {
     var operation = deployment.operationLock();

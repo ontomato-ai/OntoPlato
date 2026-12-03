@@ -49,7 +49,7 @@ it("issues a callback for any run in the same user's bound conversation while th
     replyTo: "55555555-5555-4555-8555-555555555555", selectedOption: 1, content: "Confirm", timestamp: 3,
   } as const;
   const issue = (body: AgentPrepareRequest, host: "workbench" = "workbench") =>
-    presentationCallback(host, body, owner, { token: "fixture" }, Date.now() + 60_000);
+    presentationCallback(host, body, owner, { token: "fixture" });
 
   try {
     expect(issue(bound)?.url).toContain(`/runs/${runId}/presentation-call/${binding.viewId}`);
@@ -85,6 +85,16 @@ it("issues a callback for any run in the same user's bound conversation while th
       ...bound, agent: { ...bound.agent, providerId: "ontology" },
       root: { session: ontology, runId }, userRecipient: { session: ontology, actor },
     }, "workbench")).toBeUndefined();
+
+    // Binding stays active past 10 minutes while the run lives; releasePresentationRun clears it immediately.
+    vi.useFakeTimers();
+    try {
+      vi.advanceTimersByTime(15 * 60_000);
+      expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(true);
+      expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Closing the view invalidates immediately; reconnecting the same viewId restores availability.
     view.abort();
@@ -470,7 +480,7 @@ it.each([
   const request = (toolCallId: string, input: Parameters<typeof requestPresentation>[3]["input"]) =>
     requestPresentation(service, "workbench", owner, { viewId, sessionId: session.sessionId, runId, toolCallId, input }, view.signal);
   const bind = (presentationBinding: AgentPrepareRequest["presentationBinding"]) =>
-    presentationCallback("workbench", { ...direct, presentationBinding }, owner, { token: "fixture" }, Date.now() + 60_000);
+    presentationCallback("workbench", { ...direct, presentationBinding }, owner, { token: "fixture" });
 
   try {
     expect(bind({ viewId, initialPage })).toBeDefined();

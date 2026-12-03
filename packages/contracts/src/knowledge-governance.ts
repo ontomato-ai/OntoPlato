@@ -5,7 +5,7 @@ import {agentExecutionActorRefSchema} from "./agent-channel";
 export const governancePlatformWindowSchema = z.object({
   recordId: z.string().uuid(), domainId: z.string().min(1), ownerId: z.string().min(1),
   runtimeHostId: z.literal("workbench"), sessionId: z.string().uuid(), runId: z.string().uuid(),
-  expiresAt: z.string().datetime(), executionActor:agentExecutionActorRefSchema.nullable(),
+  executionActor:agentExecutionActorRefSchema.nullable(),
 }).strict();
 export const governanceWindowSchema = z.object({
   id: z.string().uuid(), sessionId: z.string().uuid(), runId: z.string().uuid(), expiresAt: z.string().datetime(),

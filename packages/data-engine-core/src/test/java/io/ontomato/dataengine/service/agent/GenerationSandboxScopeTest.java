@@ -90,6 +90,52 @@ class GenerationSandboxScopeTest {
     verifyNoInteractions(writes);
   }
 
+  @Test
+  void actionTestIssuesFreshTenMinuteParentGrantWhenAccessHasNoExpiryAndCapsByCredentialExpiry() throws Exception {
+    stubDomainRule();
+    var python = mock(io.ontomato.dataengine.service.PythonExecuteService.class);
+    var grants = mock(io.ontomato.dataengine.service.QueryGrantService.class);
+    var ops = new GenerationOperations(store, rules, sandbox, null, python, grants, null, null, null);
+    when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+    when(grants.issueAuthoringParent(any(), anyString(), anyLong())).thenReturn("oq.parent-token");
+    var execResult = new io.ontomato.dataengine.bean.PythonExecuteResult();
+    execResult.setResult("{\"ok\":true}");
+    when(python.executeFiles(anyString(), any(), anyInt(), anyString(), any(), any())).thenReturn(execResult);
+
+    String runId = java.util.UUID.randomUUID().toString();
+    var row = JSONObject.of("kind", "action", "sandbox_id", "sb-1");
+    var body = JSONObject.of(
+        "files", JSONArray.of(JSONObject.of("path", "main.py", "content", "# ontomato-python:2\nprint('ok')\n")));
+
+    // 1. Null credential expiry -> fresh 10-minute parent grant counted from test start.
+    var unboundedAccess = new io.ontomato.dataengine.service.QueryAccessService.Access(
+        new io.ontomato.dataengine.service.QueryAccessService.GrantUser(owner.userId(), owner.domainId()),
+        null, null, null, null, List.of());
+    var unboundedWindow = new GenerationOperations.Window(runId, owner, "action", () -> row, unboundedAccess, () -> {}, "scope-1");
+    long before = System.currentTimeMillis();
+    ops.test(unboundedWindow, body);
+    verify(grants).issueAuthoringParent(any(), eq(runId),
+        longThat(deadline -> deadline >= before + GenerationOperations.TEST_TIMEOUT_MS - 1_000
+            && deadline <= before + GenerationOperations.TEST_TIMEOUT_MS + 10_000));
+    verify(python).executeFiles(eq(runId), any(), eq(10), eq("en"),
+        argThat(auth -> auth.parentGrant() != null
+            && auth.parentGrant().expiresAt() >= before + GenerationOperations.TEST_TIMEOUT_MS - 1_000
+            && auth.parentGrant().expiresAt() <= before + GenerationOperations.TEST_TIMEOUT_MS + 10_000),
+        any());
+
+    // 2. Finite credential expiry shorter than 10 minutes -> capped at credential expiry.
+    long shortCredentialExpiry = System.currentTimeMillis() + 120_000L;
+    var cappedAccess = new io.ontomato.dataengine.service.QueryAccessService.Access(
+        new io.ontomato.dataengine.service.QueryAccessService.GrantUser(owner.userId(), owner.domainId()),
+        null, null, null, shortCredentialExpiry, List.of());
+    var cappedWindow = new GenerationOperations.Window(runId, owner, "action", () -> row, cappedAccess, () -> {}, "scope-1");
+    ops.test(cappedWindow, body);
+    verify(grants).issueAuthoringParent(any(), eq(runId), eq(shortCredentialExpiry));
+    verify(python).executeFiles(eq(runId), any(), eq(10), eq("en"),
+        argThat(auth -> auth.parentGrant() != null && auth.parentGrant().expiresAt() == shortCredentialExpiry),
+        any());
+  }
+
   private void stubDomainRule() {
     when(rules.query(owner.domainId())).thenReturn(Map.of("classDef", List.of(
         Map.of("className", "workflow_run"), Map.of("className", "student"), Map.of("className", "unrelated"))));

@@ -13,7 +13,7 @@ import type { AgentPrepareRequest, AgentRunContext } from "@ontomato/contracts/a
 import type { RuntimeSessionSnapshot, RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
 import { prepareAnalystRun } from "./prepare";
 import { prepareAppBuilderRun } from "../app-builder/prepare";
-import { visibilityReader } from "../agent-host/presentation";
+import { releasePresentationRun, visibilityReader } from "../agent-host/presentation";
 import {isAppBuilderKind} from '../app-builder/definition';
 import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
 import { prepareOpsDiagnosisRun } from "../ops-diagnosis/prepare";
@@ -218,6 +218,7 @@ export const assistantService = {
    * check that could not be admitted stays a quality failure; it never turns the finished reply into a failed one.
    */
   async settleTurn(id: string, owner: AssistantOwner, sessionId: string) {
+    releasePresentationRun("workbench", owner, id);
     await closeAuthoringRun(id, sessionId, owner, "terminal");
     await closeGovernanceWindow(id,owner);
     await this.adoptCited(id, owner, sessionId).catch((error: unknown) => logger.error("Answer quality admission failed", {
@@ -263,6 +264,7 @@ export const assistantService = {
     return !turn.retrieval_scope_id || (await new OntologyRetrievalClient(owner, turn.retrieval_scope_id).replyQuality()).settled;
   },
   async cancelScope(id: string,owner: AssistantOwner,credentials: AssistantCredentials) {
+    releasePresentationRun("workbench", owner, id);
     const turn=await assistantStore.turn(id,owner);
     await closeAuthoringRun(id, turn.session_id, owner, "cancelled");
     await closeGovernanceWindow(id,owner);
@@ -472,6 +474,7 @@ export const assistantService = {
     );
     if (preview) await cancelIntent();
     if (existing) {
+      releasePresentationRun("workbench", owner, id);
       await closeAuthoringRun(id, sessionId, owner, "cancelled");
       await closeGovernanceWindow(id,owner);
     }
