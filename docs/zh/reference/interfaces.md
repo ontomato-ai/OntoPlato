@@ -7,15 +7,30 @@
 | 调用场景 | 选用入口 | 接口契约在哪看 |
 | --- | --- | --- |
 | 在平台内运行的智能体 | 本次运行实际挂载的技能 | 对应技能包内的 `SKILL.md` 及其参考文件，里面说明了宿主上下文、输入参数和输出格式 |
-| 查本体结构、跑 DSL 查询或调已发布指标 | `ontoplato-query` | [`ontoplato-query` 技能说明](../../../skills/zh/ontoplato-query/SKILL.md) 列出全部命令、底层 API 和返回结构 |
-| 从外部发起自然语言问数或执行已授权动作 | `ontoplato-analyst` / `ontoplato-workflow-operator` | [`ontoplato-analyst`](../../../skills/zh/ontoplato-analyst/SKILL.md) 说明自然语言问数、派活与取回结果；[`ontoplato-workflow-operator`](../../../skills/zh/ontoplato-workflow-operator/SKILL.md) 说明查待办与执行已授权动作 |
-| 用外部 MCP 客户端调用平台智能体 | 平台对外 MCP 服务 | [`ontoplato-analyst` 技能说明](../../../skills/zh/ontoplato-analyst/SKILL.md) 给出对外 MCP 服务地址、认证方式、可用工具和结果入口 |
+| 查本体结构、跑 DSL 查询或调已发布指标 | `ontoplato-query` | 本仓 `skills/zh/ontoplato-query/SKILL.md` 列出全部命令、底层 API 和返回结构 |
+| 从外部发起自然语言问数或执行已授权动作 | `ontoplato-analyst` / `ontoplato-workflow-operator` | `skills/zh/ontoplato-analyst/SKILL.md` 说明自然语言问数、派活与取回结果；`skills/zh/ontoplato-workflow-operator/SKILL.md` 说明查待办与执行已授权动作 |
+| 用外部 MCP 客户端调用平台智能体 | 平台对外 MCP 服务 | 在 **系统设置 → 连接 → 对外 MCP 服务** 查看本实例地址与工具 Schema，详见下节与 `skills/zh/ontoplato-analyst/SKILL.md` |
+
+## 平台对外 MCP 服务
+
+平台对外开放两项固定 MCP 服务，均采用**无状态 Streamable HTTP** 传输（仅接受 `POST`，`GET` 与 `DELETE` 返回 `405`，传输层自带心跳防长连接断开）：
+
+| 服务 | 端点路径 | 能力说明 |
+| --- | --- | --- |
+| 分析智能体服务 | `/mcp/analysis-agents` | 列出本域内**已启用且当前身份具备使用权（`USE`）的业务智能体**，提交问题并立即返回任务 ID，按任务 ID 轮询状态与最终回答；若产出报告，可取得需携同凭据下载的 PDF 链接 |
+| 运维智能体服务 | `/mcp/ops-agent` | 发送消息发起诊断、携会话 ID 续聊或仅凭会话 ID 取回最近一轮结果；单次调用最多等待 50 秒，未完时返回 `running` 供后续查询。仅提供只读取证能力，要求调用方具备本域 `ops-diagnosis` 智能体的使用权 |
+
+- **认证方式**：携带目标域的 **API Key**（由域管理员在 **权限管理 → 成员** 签发）或有效登录令牌（`tk`）；两者同时提供时优先使用 API Key。认证或权限校验失败时，错误以 JSON 字符串 `{success: false, error}` 写在工具结果的 `content[].text` 中返回（调用方需二次解析 JSON），不中断 MCP 连接。
+- **会话与历史互通**：通过对外 MCP 创建的会话与平台页面共享存储，可在工作台或运维诊断页的「最近对话」中查看并继续提问。
 
 ## 直接对接本体 HTTP 接口
 
-如果不通过技能脚本、需要直接发 HTTP 请求访问本体服务，打开 [`ontoplato-query` 技能说明](../../../skills/zh/ontoplato-query/SKILL.md)，查阅具体接口路径、请求体以及网关地址和凭据请求头约定。其他平台能力优先使用上表列出的入口，所有请求都必须带上目标域的有效凭据。
+如果不通过技能脚本、需要直接发 HTTP 请求访问本体服务，打开本仓 `skills/zh/ontoplato-query/SKILL.md`，查阅具体接口路径、请求体以及网关地址（`<ONTOMATO_URL>/api/data-query`）和凭据请求头约定（`X-API-Key` 或 `tk`）。
+
+- 所有外部请求都必须携带目标域的有效凭据，优先通过请求头传递，避免把凭据拼在 URL 查询串中以防泄露到浏览器历史或代理日志。
+- 区分 HTTP 错误码：`401` 表示缺少或无效凭据；`502` 须结合路由、响应来源与错误码判断——对 `/api/data-query/*`（网关直转本体服务），既可能是网关连不上本体服务上游，也可能是本体服务自身返回并由网关透传的 `502`（例如外部身份插件返回无效跳转地址时，本体服务返回 HTTP `502`，响应体 `code` 为数字 `502`，消息为 `Invalid redirect from identity plugin`）；对工作台 `/api/*` 认证中间件，则可能表示上游身份服务不可达（不要将上游或下游调用故障误判为凭据失效）。
 
 ## 调用与容错约定
 
 - **先判成功再取数**：先检查 HTTP 状态码和返回结果里的成功标志，再解析业务字段，不要把报错内容当正常结果往下传。
-- **异步任务务必保留 ID**：发起异步查询或写操作时，先保存接口返回的运行 ID 或任务 ID，后续统一拿这个 ID 查状态、读结果。即使中途网络断开，也用已有 ID 继续查询，避免重复提交。
+- **异步任务务必保留 ID**：发起异步查询、分析任务或写操作时，先保存接口返回的运行 ID、任务 ID 或会话 ID，后续统一拿这个 ID 查状态、读结果。即使中途网络断开，已启动的运行不会自动取消，应使用已有 ID 继续查询，避免重复提交；若运行因输出长度截断（`length`）停止，本次运行**没有最终回答正文**（已生成文字仅保留在过程记录中），须按未完成处理，不要将其当作完整最终回答直接交付。
