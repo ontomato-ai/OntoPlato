@@ -47,16 +47,16 @@ public class OrganizationController {
         @Override
         public List<ManagementOperations.Operation> managementOperations() {
             return List.of(
-                    new ManagementOperations.Operation(UNIT_SAVE, "维护组织单元", Access.CHANGE),
-                    new ManagementOperations.Operation(UNIT_DELETE, "删除组织单元", Access.CHANGE),
-                    new ManagementOperations.Operation(MEMBERSHIP_ADD, "添加组织成员", Access.CHANGE),
-                    new ManagementOperations.Operation(MEMBERSHIP_REMOVE, "移除组织成员", Access.CHANGE),
-                    new ManagementOperations.Operation(MEMBERSHIP_LOCK, "设置组织成员锁定状态", Access.CHANGE),
-                    new ManagementOperations.Operation(MEMBERSHIPS_REPLACE, "替换组织成员关系", Access.CHANGE),
-                    new ManagementOperations.Operation(POSITION_SAVE, "维护组织岗位", Access.CHANGE),
-                    new ManagementOperations.Operation(POSITION_DELETE, "删除组织岗位", Access.CHANGE),
-                    new ManagementOperations.Operation(GRANT_SAVE, "维护组织授权", Access.CHANGE),
-                    new ManagementOperations.Operation(GRANT_DELETE, "撤销组织授权", Access.CHANGE));
+                    new ManagementOperations.Operation(UNIT_SAVE, "Manage organization units", Access.CHANGE),
+                    new ManagementOperations.Operation(UNIT_DELETE, "Delete organization units", Access.CHANGE),
+                    new ManagementOperations.Operation(MEMBERSHIP_ADD, "Add organization members", Access.CHANGE),
+                    new ManagementOperations.Operation(MEMBERSHIP_REMOVE, "Remove organization members", Access.CHANGE),
+                    new ManagementOperations.Operation(MEMBERSHIP_LOCK, "Set organization member lock status", Access.CHANGE),
+                    new ManagementOperations.Operation(MEMBERSHIPS_REPLACE, "Replace organization memberships", Access.CHANGE),
+                    new ManagementOperations.Operation(POSITION_SAVE, "Manage organization positions", Access.CHANGE),
+                    new ManagementOperations.Operation(POSITION_DELETE, "Delete organization positions", Access.CHANGE),
+                    new ManagementOperations.Operation(GRANT_SAVE, "Manage organization grants", Access.CHANGE),
+                    new ManagementOperations.Operation(GRANT_DELETE, "Revoke organization grants", Access.CHANGE));
         }
     }
 

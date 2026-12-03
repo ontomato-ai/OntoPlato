@@ -46,10 +46,10 @@ public class RoleController {
         @Override
         public List<ManagementOperations.Operation> managementOperations() {
             return List.of(
-                    new ManagementOperations.Operation(MEMBERS_READ, "查看角色成员", Access.READ),
-                    new ManagementOperations.Operation(SAVE, "维护角色", Access.CHANGE),
-                    new ManagementOperations.Operation(DELETE, "删除角色", Access.CHANGE),
-                    new ManagementOperations.Operation(MEMBERS_REPLACE, "替换角色成员", Access.CHANGE));
+                    new ManagementOperations.Operation(MEMBERS_READ, "View role members", Access.READ),
+                    new ManagementOperations.Operation(SAVE, "Manage roles", Access.CHANGE),
+                    new ManagementOperations.Operation(DELETE, "Delete roles", Access.CHANGE),
+                    new ManagementOperations.Operation(MEMBERS_REPLACE, "Replace role members", Access.CHANGE));
         }
     }
 

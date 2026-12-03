@@ -7,10 +7,12 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
+import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.core.bean.SimpleUser;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.dao.FunctionDao;
@@ -76,26 +78,55 @@ class FunctionExplanationBackfillControllerTest {
 
     @Test
     void readinessUsesTheExecutionGateAndReportsMissingSegmentsInTheSelectedDomain() {
-        var writer = new Function();
-        writer.setId("writer");
-        writer.setOperation(Function.OPERATION_WRITE);
-        writer.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint(1)\n")));
-        writer.setBusinessMeaning(new BusinessMeaning());
-        writer.setCodeHash(FunctionPackage.hash(writer.getFiles()));
-        writer.setExplanationVersion(Function.EXPLANATION_VERSION);
-        var reader = new Function();
-        reader.setId("reader");
-        reader.setOperation(Function.OPERATION_READ);
+        var writerWithoutSegments = new Function();
+        writerWithoutSegments.setId("writer-no-segments");
+        writerWithoutSegments.setOperation(Function.OPERATION_WRITE);
+        writerWithoutSegments.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint(1)\n")));
+        writerWithoutSegments.setBusinessMeaning(new BusinessMeaning());
+        writerWithoutSegments.setCodeHash(FunctionPackage.hash(writerWithoutSegments.getFiles()));
+        writerWithoutSegments.setExplanationVersion(Function.EXPLANATION_VERSION);
+
+        var writerReady = new Function();
+        writerReady.setId("writer-ready");
+        writerReady.setOperation(Function.OPERATION_WRITE);
+        writerReady.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint(1)\n")));
+        writerReady.setBusinessMeaning(new BusinessMeaning());
+        writerReady.setCodeSegments(JSONArray.of(JSONObject.of("kind", "UPDATE_OBJECT", "class", "Order")));
+        writerReady.setCodeHash(FunctionPackage.hash(writerReady.getFiles()));
+        writerReady.setExplanationVersion(Function.EXPLANATION_VERSION);
+
+        var readerMissingSegments = new Function();
+        readerMissingSegments.setId("reader-ready");
+        readerMissingSegments.setOperation(Function.OPERATION_READ);
+        readerMissingSegments.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint(1)\n")));
+        readerMissingSegments.setBusinessMeaning(new BusinessMeaning());
+        readerMissingSegments.setCodeHash(FunctionPackage.hash(readerMissingSegments.getFiles()));
+        readerMissingSegments.setExplanationVersion(Function.EXPLANATION_VERSION);
+        var returns = new ReturnDef();
+        returns.setSourceAnalysis(FunctionPackage.toSourceAnalysis(
+                JSONArray.of(JSONObject.of("key", "value", "transform", "Project object ID",
+                        "sources", JSONArray.of(JSONObject.of("className", "Order", "attrName", "id", "use", "detail")))),
+                null, List.of(JSONObject.of("className", "Order", "attrs", List.of(JSONObject.of("name", "id"))))));
+        readerMissingSegments.setReturnDef(returns);
+
+        var readerUnexplained = new Function();
+        readerUnexplained.setId("reader-unexplained");
+        readerUnexplained.setOperation(Function.OPERATION_READ);
         try (var identity = mockStatic(SystemUtils.class)) {
             identity.when(SystemUtils::getCurUser)
                     .thenReturn(new SimpleUser(SystemUtils.SUPER_ADMIN, "login", "Operator", true, null));
             when(domains.listDomainIds()).thenReturn(List.of("a", "b"));
-            when(functions.queryExecutableByDomain("b")).thenReturn(List.of(writer, reader));
+            when(functions.queryExecutableByDomain("b")).thenReturn(
+                    List.of(writerWithoutSegments, writerReady, readerMissingSegments, readerUnexplained));
 
             assertEquals(JSONObject.of("b", List.of(
-                    JSONObject.of("id", "writer", "operation", Function.OPERATION_WRITE,
+                    JSONObject.of("id", "writer-no-segments", "operation", Function.OPERATION_WRITE,
+                            "ready", false, "missingSegments", false),
+                    JSONObject.of("id", "writer-ready", "operation", Function.OPERATION_WRITE,
+                            "ready", true, "missingSegments", false),
+                    JSONObject.of("id", "reader-ready", "operation", Function.OPERATION_READ,
                             "ready", true, "missingSegments", true),
-                    JSONObject.of("id", "reader", "operation", Function.OPERATION_READ,
+                    JSONObject.of("id", "reader-unexplained", "operation", Function.OPERATION_READ,
                             "ready", false, "missingSegments", false))),
                     controller.readiness("en", "b").getJSONObject("data"));
             verifyNoInteractions(jobs);

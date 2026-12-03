@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.StringReader;
@@ -41,6 +44,8 @@ class ManagementOperationsLabelCatalogTest {
         scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
         scanner.scan("io.ontomato.dataengine");
         CONTEXT.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+        CONTEXT.registerBean(ManagementRequestAccess.class, () -> mock(ManagementRequestAccess.class));
+        CONTEXT.registerBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
         CONTEXT.register(ManagementOperations.class);
         CONTEXT.refresh();
 
