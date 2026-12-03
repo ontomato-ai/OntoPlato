@@ -111,6 +111,7 @@ const PUBLISH_BLOCK_BY_CODE: Readonly<Record<string, string>> = {
   SOURCE_NOT_MATERIALIZED: "notMaterialized",
   APPLICATION_SOURCE_DRIFT: "driftBlocking",
   SOURCE_MERGE_CONFLICTS: "conflictsBlocking",
+  COMMIT_NOT_PUBLISHABLE: "commitNotPublishable",
 };
 
 const appActionBase = {

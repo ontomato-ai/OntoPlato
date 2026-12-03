@@ -1620,6 +1620,7 @@ export const ja = {
   "panels.knowledge.notFound": "業務知識が存在しないか、削除されました。",
   "panels.skill.generatedExportUnavailable": "生成されたスキルにはエクスポートできるパッケージファイルがありません",
   "query.retrieval.cancelled": "データの取得がキャンセルされました。",
+  "panels.appBuilder.commitNotPublishable": "このコミットには公開可能なアプリケーションファイルがありません。",
   "query.retrieval.failed": "データの取得を完了できませんでした。もう一度お試しください。",
   "query.retrieval.interrupted": "データの取得が中断されました。もう一度お試しください。",
   "query.retrieval.startFailed": "データの取得を開始できませんでした。もう一度お試しください。",

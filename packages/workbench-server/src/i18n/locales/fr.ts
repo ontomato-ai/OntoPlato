@@ -1710,6 +1710,7 @@ export const fr = {
   "panels.knowledge.notFound": "Cette connaissance métier n’existe pas ou a été supprimée.",
   "panels.skill.generatedExportUnavailable": "Les compétences générées ne contiennent aucun fichier de paquet exportable",
   "query.retrieval.cancelled": "La récupération des données a été annulée.",
+  "panels.appBuilder.commitNotPublishable": "Ce commit ne contient aucun fichier d'application publiable.",
   "query.retrieval.failed": "Impossible de terminer la récupération des données. Veuillez réessayer.",
   "query.retrieval.interrupted": "La récupération des données a été interrompue. Veuillez réessayer.",
   "query.retrieval.startFailed": "Impossible de démarrer la récupération des données. Veuillez réessayer.",
