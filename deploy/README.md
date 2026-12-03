@@ -50,8 +50,7 @@ docker compose up -d --wait
 
 - `ARCH` must match your host architecture (`amd64` or `arm64`, detected automatically in Step 1).
 - PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) default to official upstream Docker Hub images. If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
-- Wait about **30 seconds** after `docker compose up -d --wait` returns before opening the browser (the gateway may briefly return `502` for ~10 seconds while `workbench` finishes starting).
-- Open `http://<PUBLIC_HOST>:3000` and sign in as `superAdmin` with the password configured in Step 2.
+- Once `docker compose up -d --wait` returns, open `http://<PUBLIC_HOST>:3000` and sign in as `superAdmin` with the password configured in Step 2.
 - A fresh installation starts empty: sign in as `superAdmin` to create your first domain and domain administrator, then sign in as the domain administrator to add model providers and models under **System Settings -> Models -> Providers and Models** and select **both** the domain default chat model and embedding model under **Model Usage** before connecting data sources and building an ontology.
 
 ## Optional External Data Adapter Plugins

@@ -75,7 +75,7 @@ docker compose up -d --wait
 
 ## 首次登录与超管权限边界
 
-`docker compose up -d --wait` 返回后，工作台应用可能还需要十几秒完成启动（期间网关可能短暂返回 `502`）。**等待约半分钟后**，在浏览器打开 `http://<PUBLIC_HOST>:3000`（如修改了 `PORT` 或 `PUBLIC_BASE_PATH`，请按实际端口和路径前缀访问），使用账号 `superAdmin` 和 `.env` 中设置的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 登录。
+`docker compose up -d --wait` 返回时，工作台与核心服务均已通过就绪健康检查并拉起网关。在浏览器打开 `http://<PUBLIC_HOST>:3000`（如修改了 `PORT` 或 `PUBLIC_BASE_PATH`，请按实际端口和路径前缀访问），使用账号 `superAdmin` 和 `.env` 中设置的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 登录。
 
 - **超管没有业务域**：`superAdmin` 登录后只会进入 **超管控制台**，只能管理业务域、管理全局账号、管理身份插件、设置页签外观，以及在 **系统监控** 里核对当前运行版本。配置模型、连接数据源、建本体或查业务数据，都必须改用有相应权限的域管理员或域内成员账号登录。
 - **及时修改初始密码**：可在页面右上角打开 **修改我的密码** 改密。改密后使用新密码登录，`.env` 里的 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` 只在空库第一次创建 `superAdmin` 时生效；后续重启或更新已有部署时，实例会继续沿用库里现有的账号和凭据。详见[配置初始超管](configuration.md#configure-the-initial-super-administrator)。

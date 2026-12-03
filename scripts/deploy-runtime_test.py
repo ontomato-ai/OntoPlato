@@ -1,10 +1,14 @@
 """Deployment credential and Compose boundary checks, without starting images."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
+import socket
 import subprocess
 import tempfile
+import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -211,6 +215,110 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(services["agent-runtime"]["environment"]["AGENT_RUNTIME_DATABASE"], "legacy_platform")
         self.assertEqual(services["workbench"]["environment"]["ONTOMATO_LOG_DIR"], "/var/log/ontoplato")
         self.assertEqual(services["watchtower"]["environment"]["WATCHTOWER_SCOPE"], "legacy-site")
+
+    def test_workbench_healthcheck_and_gateway_readiness_dependency(self):
+        rendered = self._render_compose(overlay_files=("docker-compose.registry.yml", "docker-compose.autoupdate.yml"))
+        services = rendered["services"]
+        workbench = services["workbench"]
+        gateway = services["gateway"]
+
+        healthcheck = workbench.get("healthcheck")
+        self.assertIsNotNone(healthcheck, "workbench must declare a readiness healthcheck")
+        test_cmd = healthcheck["test"]
+        self.assertEqual(test_cmd[:3], ["CMD", "node", "-e"])
+        self.assertIn("http://127.0.0.1:3000/api/health", test_cmd[3])
+
+        def duration_seconds(value):
+            if isinstance(value, (int, float)):
+                return value / 1_000_000_000
+            parts = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", str(value))
+            self.assertIsNotNone(parts, f"unexpected compose duration format: {value!r}")
+            hours, minutes, seconds = (int(group or 0) for group in parts.groups())
+            return hours * 3600 + minutes * 60 + seconds
+
+        self.assertEqual(duration_seconds(healthcheck["interval"]), 5)
+        self.assertEqual(duration_seconds(healthcheck["timeout"]), 5)
+        self.assertEqual(healthcheck["retries"], 12)
+        self.assertEqual(duration_seconds(healthcheck["start_period"]), 60)
+
+        self.assertEqual(gateway["depends_on"]["workbench"]["condition"], "service_healthy")
+        self.assertEqual(gateway["depends_on"]["data-engine"]["condition"], "service_healthy")
+
+        # Verify every service_healthy dependency points to a service with a healthcheck
+        # and the service dependency graph is acyclic so cold starts cannot deadlock.
+        visiting, visited = set(), set()
+
+        def walk(name):
+            if name in visited:
+                return
+            self.assertNotIn(name, visiting, f"cycle in depends_on involving {name}")
+            visiting.add(name)
+            for dep, cfg in (services[name].get("depends_on") or {}).items():
+                self.assertIn(dep, services)
+                if isinstance(cfg, dict) and cfg.get("condition") == "service_healthy":
+                    self.assertIn("healthcheck", services[dep], f"{name} waits on {dep} healthcheck")
+                walk(dep)
+            visiting.remove(name)
+            visited.add(name)
+
+        for service_name in services:
+            walk(service_name)
+
+        # Exercise the exact healthcheck script against a local HTTP server.
+        probe_script = test_cmd[3]
+        state = {"status": 200, "body": b"", "content_type": "application/json"}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/api/health":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(state["status"])
+                self.send_header("Content-Type", state["content_type"])
+                self.end_headers()
+                self.wfile.write(state["body"])
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            run_probe = lambda p: subprocess.run(
+                ["node", "-e", probe_script.replace("127.0.0.1:3000", f"127.0.0.1:{p}")],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+
+            state.update(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"status": "ok", "timestamp": "2026-12-03T00:00:00.000Z", "build": {"version": "5.0.0", "sources": []}}).encode(),
+            )
+            self.assertEqual(run_probe(port).returncode, 0)
+
+            for label, status, content_type, body in (
+                ("http-502", 502, "text/html", b"<html>Bad Gateway</html>"),
+                ("not-ok-status", 200, "application/json", json.dumps({"status": "starting", "build": {"version": "5.0.0"}}).encode()),
+                ("missing-version", 200, "application/json", json.dumps({"status": "ok", "build": {"version": ""}}).encode()),
+                ("invalid-json", 200, "text/plain", b"not-json"),
+            ):
+                with self.subTest(case=label):
+                    state.update(status=status, content_type=content_type, body=body)
+                    self.assertNotEqual(run_probe(port).returncode, 0)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        # Closed port must fail immediately rather than hanging or passing.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as closed:
+            closed.bind(("127.0.0.1", 0))
+            closed_port = closed.getsockname()[1]
+        self.assertNotEqual(run_probe(closed_port).returncode, 0)
 
 
 if __name__ == "__main__":

@@ -41,8 +41,7 @@ docker compose up -d --wait
 - `ARCH` should be `amd64` or `arm64` matching your server architecture (automatically detected in Step 1).
 - `5.0.0-preview` is a preview tag whose contents may be updated as fixes land.
 - PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) pull from official upstream Docker Hub images (while OntoPlato application images pull from `ghcr.io/ontomato-ai`). If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
-- Wait about **30 seconds** after `docker compose up -d --wait` completes before opening the browser (the gateway may briefly return `502` for ~10 seconds while the workbench finishes starting).
-- Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set in Step 2.
+- Once `docker compose up -d --wait` completes, open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set in Step 2.
 
 ### First-Time Setup
 
