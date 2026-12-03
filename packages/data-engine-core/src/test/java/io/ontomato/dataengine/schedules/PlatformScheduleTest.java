@@ -499,7 +499,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     // Simulate first boot before workbench registers the agents application.
     var missing = new ScheduleException(404, "APPLICATION_NOT_FOUND",
         "The scheduled application is not installed in this domain");
-    when(applications.require("agents", "sales")).thenThrow(missing);
+    doThrow(missing).when(applications).require("agents", "sales");
     var missedSlot = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
     var firstRun = UUID.randomUUID();
     transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", firstRun, "schedule", missedSlot));
@@ -517,7 +517,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     assertEquals(1, tasks.history(id.toString(), null, 20).path("runs").size());
 
     // Workbench registers the application -> unified recovery clears pause and schedules next future slot (no catch-up).
-    when(applications.require("agents", "sales")).thenReturn(provider);
+    doReturn(provider).when(applications).require("agents", "sales");
     Instant beforeResume = Instant.now();
     scheduler.resumeRecoveredPausedTriggers(beforeResume);
     var resumed = store.get(id.toString(), false);
