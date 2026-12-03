@@ -161,13 +161,15 @@ export class PraxisDomains implements DomainLookup {
 
   remove(domainId: string): void {
     const runtime = this.runtimes.get(domainId);
-    if (!runtime) return;
-    runtime.assignmentWorker.stop();
-    runtime.agentWorker.stop();
-    runtime.mailboxWorker.stop();
-    runtime.waitWorker.stop();
-    this.runtimes.delete(domainId);
+    if (runtime) {
+      runtime.assignmentWorker.stop();
+      runtime.agentWorker.stop();
+      runtime.mailboxWorker.stop();
+      runtime.waitWorker.stop();
+      this.runtimes.delete(domainId);
+    }
     this.managedDomains.delete(domainId);
+    this.ledger.registry.evict(domainId);
   }
 
   get(domainId: string): DomainRuntime {

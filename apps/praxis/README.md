@@ -75,7 +75,7 @@ curl -X PUT 'http://127.0.0.1:18600/internal/domains/566158698250000' \
 ```
 
 接口是幂等 `PUT`。未指定 `readerRole` 时按域名派生，未指定 `readerPassword` 时随机生成；
-首次生成的值只在该次响应中返回。`DELETE /internal/domains/:id` 只停用运行时并保留 schema。
+首次生成的值只在该次响应中返回。`DELETE /internal/domains/:id` 幂等物理删除该域的账本 schema、控制表记录与专属只读角色，并从运行时摘除。
 其他 Praxis 实例通过 `ONTOPRAXIS_DOMAIN_REFRESH_MS` 定时对账，不需要重启。
 
 ```bash

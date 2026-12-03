@@ -223,4 +223,28 @@ class WorkflowMetricGeneratorTest {
     assertTrue(error.getMessage().contains("workflowRefField"));
     verifyNoInteractions(grants);
   }
+
+  @Test
+  void propagatesWorkflowAuthorAndReportsExplicitWarningsOnFailure() {
+    Workflow flow = workflow(contract());
+    flow.setCreatedBy("author-1");
+
+    WorkflowMetricGenerator.Generated ok = generator.generate(flow);
+    assertTrue(ok.warnings().isEmpty());
+    var saved = ArgumentCaptor.forClass(MetricView.class);
+    verify(metrics, times(2)).publishWorkflowMetric(saved.capture(), anyString());
+    assertTrue(saved.getAllValues().stream().allMatch(metric -> "author-1".equals(metric.getCreatedBy())));
+
+    when(metrics.publishWorkflowMetric(any(), anyString()))
+        .thenThrow(new IllegalStateException())
+        .thenReturn(null);
+
+    WorkflowMetricGenerator.Generated failed = generator.generate(flow);
+
+    assertTrue(failed.names().isEmpty());
+    assertEquals(2, failed.warnings().size());
+    assertTrue(failed.warnings().get(0).contains("IllegalStateException"), failed.warnings().toString());
+    assertTrue(!failed.warnings().get(0).contains("null"), failed.warnings().toString());
+    assertTrue(failed.warnings().get(1).contains("publishWorkflowMetric returned no metric"), failed.warnings().toString());
+  }
 }

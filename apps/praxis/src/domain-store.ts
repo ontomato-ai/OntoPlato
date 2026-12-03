@@ -137,21 +137,6 @@ export class PraxisDomainStore {
     );
   }
 
-  async disable(domainId: string): Promise<void> {
-    const result = await this.db.query(
-      `UPDATE control.praxis_domain
-          SET status = 'disabled',
-              revision = revision + 1,
-              last_error = NULL,
-              updated_at = now()
-        WHERE domain_id = $1`,
-      [domainId],
-    );
-    if ((result.rowCount ?? 0) === 0) {
-      throw new Error(`Praxis domain ${domainId} is not registered`);
-    }
-  }
-
   private seal(config: DomainConfig): string {
     if (!this.secretKey) {
       throw new Error("ONTOPRAXIS_SECRET_KEY is required to register a Praxis domain");

@@ -358,17 +358,17 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 - 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
 - 维护 `postType=3` 策略内对象与入口授权的唯一正式路径：
-  1. **治理页人工操作或平台内页面操作**：打开 `/governance/policies`（权限管理 → 策略），选择目标 `postType=3` 策略，通过策略详情页已登记的页面操作授予/撤销入口及对象权限（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
+  1. **治理页人工操作或平台内页面操作**：打开 `/permissions/policies`（权限管理 → 权限策略；策略详情页为 `/permissions/policies/detail?selected=<policyId>`），选择目标 `postType=3` 策略，通过策略详情页已登记的页面操作授予/撤销入口及对象权限（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
   2. **产品对象自身授权接口（仅限应用 / 面板 / 投影，基址 `<workbenchUrl>/api`）**：
      - 查询产品对象当前授权：`GET /api/product-{applications|panels|projections}/{id}/grants`
-     - 修改单个策略对产品对象的授权：`POST /api/product-{applications|panels|projections}/{id}/grants`
+     - 修改单个策略对产品对象的授权：`POST /api/product-{applications|panels|projections}/{id}/grants`，请求体为 `{"policyId":"<policyId>","verb":"USE"|"EDIT","remove":false|true}`（`remove` 为必填布尔字段：`false` 授予、`true` 撤销，省略会返回 HTTP `400`）
      - 切换产品对象的域内共享授权：`POST /api/product-{applications|panels|projections}/{id}/domain-grant`（`{"shared": true|false}`）
 - **可经数据引擎 API 直接完成的配套操作**：
   1. **创建或复用 `postType=3` 策略并绑定角色**：
      - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。
      - 先查 `POST /role/getRolePosts`（`{"id":"<roleId>"}`），再把原 `postId` 列表与新 `policyId` 合并后调用 `POST /role/addRolePostRlt`（replace 语义）。
   2. **只读核对策略已有对象授权**：调用 `POST /platform/governance/policy-configuration/objects`，请求 `{"policyId":"<policyId>"}`，查看当前绑定到该策略的对象授权明细。
-- **在 `/governance/policies` 页面配置时的对象授权规则**：
+- **在 `/permissions/policies` 页面配置时的对象授权规则**：
   - 授予对象类型的创建权（`CREATE`，如 `ACTION`、`WORKFLOW`、`AGENT`）作用于对象类型本身，不绑定具体实例 ID 与数据范围；
   - 授予已发布 `ACTION` 的执行权（`EXECUTE`）须选择已处于 `PUBLISHED` 状态的动作并指定执行范围（全量 `all`，或按组织/本人收窄为 `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`）。动作只有被授执行权后，才会进入应用构建 `panel type` / type-table 并允许普通角色或 `ObjectForm` 执行。
 

@@ -37,7 +37,7 @@ compatibility: Node.js 24+
 - **Python 函数包（Action，或需入参 / 多步合并 / 二次计算的 MetricView）**：
   - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
   - 编写 Action 前务必先跑 `helpers` 获取实时运行时签名；不要臆造助手名称或参数顺序。
-  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；业务入参从 `query_runtime.parameters` 读取；写函数中仅 `update` 和 `delete` 接受 `where` 参数。
+  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
   - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。
   - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
 - **修改即重测**：每次修改任一源文件、参数定义或列标签后，必须用完全相同的最终文件集合和参数重新执行 `test` 验证。
@@ -70,7 +70,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 2. **沙箱试跑（`POST /action/trial`——唯一对外试跑入口）**：
    - 必须在**代码解读就绪后**对已保存的动作（支持 `PENDING_REVIEW`）调用 `POST /action/trial`，载荷为 `{ "id": "<actionId>", "sample": { "objDatas": [...], "relDatas": [], "vectorDatas": [] }, "parameters": { ... } }`（解读尚未就绪时拒 `ACTION_EXPLANATION_REQUIRED` 或 `ACTION_EXPLANATION_FAILED`）。
    - 服务端一次完成：开业务库短表沙箱 → 载入样例 → 校验 `submissionCriteria` 并执行（**读操作跟执行人自身权限走且不超出样例，写操作严格按当前解读列出的写入类卡控，与线上授权完全一致**）→ 按规范摘要落盘试跑回执 → 销毁沙箱（**绝不落入生产库**）。
-   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡声明了 `target`、或涉及数据读写的写动作，须在 `sample.objDatas` 提供对应技术类名的样例行，并在 `parameters` 中提供匹配的实参（无 `target` 的写动作空样例试跑可能失败，建议明确声明 `target` 并附对应样例行）。
+   - `sample` 可省略（默认空样例，仅允许纯计算 Python，禁止任何数据读写）；凡涉及数据读写的写动作，须在 `sample.objDatas` 提供对应技术类名的样例行（timestamp 字段样例使用 `yyyy-MM-dd HH:mm:ss` 格式），并在 `parameters` 中提供匹配的实参。`target`（`{className, keyParameter}`）仅用于操作既有对象的动作（会触发执行前目标存在性与可读性校验）；创建新对象的动作应省略 `target`，但仍须在 `sample.objDatas` 提供目标类样例行以建立沙箱表结构。
    - 试跑未通过（`passed=false`）视为失败；若代码尝试写入解读未列出的对象类，试跑与线上均会直接拦截并报错「解读没有列出这次写入：<类名>」——不提供手工改写入范围的入口，须点击「重新解读」（`POST /action/re-explain`）刷新解读，若反复解读仍漏报动态类名则需在代码中把写入类写明。常见拒码：`ACTION_NOT_FOUND`、`ACTION_EXPLANATION_REQUIRED`、`ACTION_EXPLANATION_FAILED`、`ACTION_TRIAL_INVALID`、`ACTION_TRIAL_FORBIDDEN`、`ACTION_TRIAL_SANDBOX_UNAVAILABLE`。
    - **规范摘要与重跑口径**：试跑回执按 `(domainId, codeHash, target {className, keyParameter}, parameters [{name, type, classNames}], writeClasses)` 绑定（`codeHash` 为规范化排序后 `function.files` 的统一 SHA-256 哈希，`writeClasses` 为解读提取的写入类集合）。**修改包内任一文件、目标类/主键参数、参数声明结构或重解后写入类清单发生变化，都会使旧试跑失效**，必须重新调用 `POST /action/trial`；仅更换试跑实参值不失效。平台生成会话内的 `generation.mjs test` 仅是解读前的编写期自测，不替代 `POST /action/trial`。
 3. **发布与退休（`POST /action/setStatus`）**：

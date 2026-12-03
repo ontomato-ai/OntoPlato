@@ -451,6 +451,23 @@ class WorkflowServiceImplTest {
     assertTrue(activated.getActivationNotes().get(0).contains("boom"), activated.getActivationNotes().toString());
   }
 
+  @Test
+  void aGenerationFailureWithoutMessageStillRecordsNonBlankActivationNote() {
+    Workflow workflow = workflow(step(1, "LEADER", "approve"));
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
+    when(workflows.publishVersion(workflow)).thenReturn(1);
+    when(metricGenerator.generate(any())).thenThrow(new IllegalStateException());
+
+    Workflow activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    assertEquals(1, activated.getActivationNotes().size());
+    assertTrue(activated.getActivationNotes().get(0).contains("IllegalStateException"),
+        activated.getActivationNotes().toString());
+    assertTrue(!activated.getActivationNotes().get(0).contains("null"),
+        activated.getActivationNotes().toString());
+  }
+
   private static RunContract contract(
       String className, String stepField, String statusField, List<String> open) {
     RunContract contract = new RunContract();
