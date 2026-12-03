@@ -12,7 +12,7 @@
     "skipped": "已略過"
   },
   "runError": {
-    "credential_invalid": "背景憑證已失效",
+    "credential_invalid": "背景憑證被拒絕或無法簽發",
     "creator_unavailable": "建立者已停用或不在目前域中",
     "permission_denied": "建立者缺少所需權限",
     "target_unavailable": "執行目標已不可用",

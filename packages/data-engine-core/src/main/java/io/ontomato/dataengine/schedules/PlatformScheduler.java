@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 public class PlatformScheduler {
+  private static final long EXECUTOR_RECOVERY_INTERVAL_SECONDS = 60;
   private final TaskStore store;
   private final TransactionTemplate transactions;
   private final ScheduleApplications applications;
@@ -35,6 +36,7 @@ public class PlatformScheduler {
   private final java.util.concurrent.atomic.AtomicBoolean settling =
       new java.util.concurrent.atomic.AtomicBoolean();
   private Instant nextSettlement = Instant.MIN;
+  private Instant nextExecutorRecovery = Instant.MIN;
 
   public PlatformScheduler(
       TaskStore store,
@@ -62,6 +64,10 @@ public class PlatformScheduler {
   @Scheduled(fixedDelay = 1000)
   public void tick() {
     Instant now = Instant.now();
+    if (!now.isBefore(nextExecutorRecovery)) {
+      nextExecutorRecovery = now.plusSeconds(EXECUTOR_RECOVERY_INTERVAL_SECONDS);
+      resumeRecoveredExecutors(now);
+    }
     transactions.executeWithoutResult(
         tx -> {
           for (var task : store.due(now)) {
@@ -105,6 +111,31 @@ public class PlatformScheduler {
     }
   }
 
+  void resumeRecoveredExecutors(Instant now) {
+    var paused = store.pausedForUnavailableExecutor();
+    if (paused.isEmpty()) return;
+    var activeExecutors = new java.util.HashMap<String, Boolean>();
+    for (var task : paused) {
+      String key = task.domain() + "\0" + task.executor();
+      boolean activeMember;
+      try {
+        activeMember = activeExecutors.computeIfAbsent(key, ignored -> {
+          var member = identity.creator(task.domain(), task.executor());
+          return member != null && member.isEnable();
+        });
+      } catch (Exception error) {
+        log.warn("Executor availability check failed for trigger {}", task.id(), error);
+        continue;
+      }
+      if (!activeMember) continue;
+      try {
+        store.resumeUnavailableExecutor(task, task.definition().next(now, now));
+      } catch (Exception error) {
+        log.warn("Failed to resume trigger {} after executor recovery", task.id(), error);
+      }
+    }
+  }
+
   void dispatch(UUID id) {
     var run = store.run(id);
     if (run == null || !"running".equals(run.status())) return;
@@ -115,7 +146,6 @@ public class PlatformScheduler {
                     + " minutes' WHERE id=? AND status='running' AND dispatched_at IS NULL",
                 id)
         == 0) return;
-    String dispatchedKey = null;
     try {
       var execution = run.execution();
       var definition = execution.definition();
@@ -126,10 +156,24 @@ public class PlatformScheduler {
             run, "creator_unavailable", "Trigger executor is no longer an active domain member", true);
         return;
       }
-      String key =
-          (provider != null && provider.remote() || "workflow".equals(definition.targetKind()))
-              ? credentials.forOwner(execution.domainId(), execution.executorId()) : null;
-      dispatchedKey = key;
+      if (provider != null && !applications.canEnter(definition.appId(), user)) {
+        throw new ScheduleException(403, "PERMISSION_DENIED", "Application entry permission is required");
+      }
+      if ("workflow".equals(definition.targetKind())) {
+        capabilities.authorize(definition, user, execution.locale());
+      }
+      boolean needsKey =
+          (provider != null && provider.remote()) || "workflow".equals(definition.targetKind());
+      boolean reissued = false;
+      String key = null;
+      if (needsKey) {
+        try {
+          key = credentials.forOwner(execution.domainId(), execution.executorId());
+        } catch (UserCredentials.Invalid invalid) {
+          key = credentials.reissueForActiveMember(execution.domainId(), execution.executorId(), null);
+          reissued = true;
+        }
+      }
       var actor =
           new ScheduleApplication.Actor(
               user,
@@ -137,47 +181,26 @@ public class PlatformScheduler {
               null,
               key,
               execution.locale());
-      if (provider != null) {
-        if (!applications.canEnter(definition.appId(), user))
-          throw new ScheduleException(403, "PERMISSION_DENIED", "Application entry permission is required");
-      }
       store.jdbc().update("UPDATE trigger_run SET deadline=now()+(? * interval '1 minute') WHERE id=?",
           provider != null ? provider.deadlineMinutes(execution) : "action".equals(definition.targetKind()) ? 61 : 2, id);
-      if (provider != null && provider.asynchronous()) {
-        var state = provider.start(execution, actor);
-        apply(run, state);
-      } else {
-        // A session advisory lock protects recovery while grants commit before the runtime calls
-        // back.
-        // Holding a row transaction across the program would hide its newly signed grants from HTTP
-        // callbacks.
-        try (var connection = store.jdbc().getDataSource().getConnection()) {
-          try (var statement =
-              connection.prepareStatement("SELECT pg_advisory_lock(hashtextextended(?,2))")) {
-            statement.setString(1, id.toString());
-            statement.execute();
-          }
-          try {
-            apply(run, provider == null ? capabilities.start(execution, actor) : provider.start(execution, actor));
-          } finally {
-            try (var statement =
-                connection.prepareStatement("SELECT pg_advisory_unlock(hashtextextended(?,2))")) {
-              statement.setString(1, id.toString());
-              statement.execute();
-            }
-          }
-        }
+      JsonNode state;
+      try {
+        state = startTarget(id, provider, execution, actor);
+      } catch (ScheduleException error) {
+        if (!needsKey || !isAuthFailure(error)) throw error;
+        state = retryAfterAuthFailure(id, run, provider, execution, key, reissued);
+        if (state == null) return;
       }
+      apply(run, state);
+    } catch (UserCredentials.MemberUnavailable unavailable) {
+      failure(run, "creator_unavailable", "Trigger executor is no longer an active domain member", true);
     } catch (UserCredentials.Invalid invalid) {
-      failure(run, "credential_invalid", "The executor's background credential is invalid", true);
+      failure(run, "credential_invalid", "The executor's background credential could not be issued", false);
     } catch (ScheduleException error) {
       switch (error.code) {
         case "PERMISSION_DENIED" -> failure(run, "permission_denied", error.getReason(), true);
-        case "UNAUTHENTICATED", "INTERACTIVE_LOGIN_REQUIRED" -> {
-          credentials.invalidate(
-              run.snapshot().domainId(), run.snapshot().executorId(), dispatchedKey);
-          failure(run, "credential_invalid", "Background credential rejected", true);
-        }
+        case "UNAUTHENTICATED", "INTERACTIVE_LOGIN_REQUIRED" ->
+            failure(run, "credential_invalid", error.getReason(), false);
         case "APPLICATION_NOT_FOUND" ->
             failure(run, "application_unavailable", error.getReason(), true);
         case "TARGET_UNAVAILABLE", "FIELD_VALIDATION_FAILED" ->
@@ -213,6 +236,97 @@ public class PlatformScheduler {
       log.error("Trigger execution failed for {}", id, error);
       failure(run, "start_failed", io.ontomato.dataengine.util.ErrorText.programError(error, run.snapshot().locale()), false);
     }
+  }
+
+  private JsonNode startTarget(
+      UUID id,
+      ScheduleApplication provider,
+      ScheduleApplication.Execution execution,
+      ScheduleApplication.Actor actor)
+      throws Exception {
+    if (provider != null && provider.asynchronous()) {
+      return provider.start(execution, actor);
+    }
+    // A session advisory lock protects recovery while grants commit before the runtime calls back.
+    // Holding a row transaction across the program would hide its newly signed grants from HTTP
+    // callbacks.
+    try (var connection = store.jdbc().getDataSource().getConnection()) {
+      try (var statement =
+          connection.prepareStatement("SELECT pg_advisory_lock(hashtextextended(?,2))")) {
+        statement.setString(1, id.toString());
+        statement.execute();
+      }
+      try {
+        return provider == null ? capabilities.start(execution, actor) : provider.start(execution, actor);
+      } finally {
+        try (var statement =
+            connection.prepareStatement("SELECT pg_advisory_unlock(hashtextextended(?,2))")) {
+          statement.setString(1, id.toString());
+          statement.execute();
+        }
+      }
+    }
+  }
+
+  private static boolean isAuthFailure(ScheduleException error) {
+    return "UNAUTHENTICATED".equals(error.code) || "INTERACTIVE_LOGIN_REQUIRED".equals(error.code);
+  }
+
+  private JsonNode retryAfterAuthFailure(
+      UUID id,
+      TaskStore.Run run,
+      ScheduleApplication provider,
+      ScheduleApplication.Execution execution,
+      String rejectedKey,
+      boolean alreadyReissued)
+      throws Exception {
+    String domain = execution.domainId();
+    String executor = execution.executorId();
+    if (identity.accepts(rejectedKey, domain, executor)) {
+      // The platform still accepts this key, so the target rejected a valid credential; keep the
+      // shared per-member key intact instead of rotating it and disrupting other triggers.
+      failure(run, "credential_invalid", "Target rejected a valid background credential", false);
+      return null;
+    }
+    credentials.invalidate(domain, executor, rejectedKey);
+    if (alreadyReissued) {
+      failAfterRejectedCredential(run, domain, executor, "Background credential rejected after automatic reissue");
+      return null;
+    }
+    String freshKey = credentials.reissueForActiveMember(domain, executor, rejectedKey);
+    var freshUser = identity.creator(domain, executor);
+    if (freshUser == null || !freshUser.isEnable()) {
+      failure(run, "creator_unavailable", "Trigger executor is no longer an active domain member", true);
+      return null;
+    }
+    var freshActor =
+        new ScheduleApplication.Actor(
+            freshUser,
+            identity.dataPermission(domain, executor),
+            null,
+            freshKey,
+            execution.locale());
+    try {
+      return startTarget(id, provider, execution, freshActor);
+    } catch (ScheduleException retryError) {
+      if (!isAuthFailure(retryError)) throw retryError;
+      if (identity.accepts(freshKey, domain, executor)) {
+        failure(run, "credential_invalid", "Target rejected a valid background credential", false);
+      } else {
+        credentials.invalidate(domain, executor, freshKey);
+        failAfterRejectedCredential(run, domain, executor, "Background credential rejected after automatic reissue");
+      }
+      return null;
+    }
+  }
+
+  private void failAfterRejectedCredential(TaskStore.Run run, String domain, String executor, String message) {
+    var current = identity.creator(domain, executor);
+    if (current == null || !current.isEnable()) {
+      failure(run, "creator_unavailable", "Trigger executor is no longer an active domain member", true);
+      return;
+    }
+    failure(run, "credential_invalid", message, false);
   }
 
   void settle(Instant now) {
@@ -332,15 +446,13 @@ WHERE id=? AND status='running'
                 .update(
                     """
 UPDATE trigger_def SET pause_code=?,pause_message=?,next_run_at=NULL,revision=revision+1,updated_at=now()
-WHERE id=? AND revision=? AND enabled AND executor_id=? AND
-(? <> 'credential_invalid' OR NOT EXISTS(SELECT FROM platform_task_credential WHERE domain_id=trigger_def.domain_id AND creator_id=trigger_def.executor_id AND valid))
+WHERE id=? AND revision=? AND enabled AND executor_id=?
 """,
                     pause.path("code").asText(),
                     pause.path("message").asText(),
                     run.taskId(),
                     run.snapshot().taskRevision(),
-                    run.snapshot().executorId(),
-                    pause.path("code").asText());
+                    run.snapshot().executorId());
           if (!"skipped".equals(status) && run.snapshot().definition().notifyEmail() != null)
             org.springframework.transaction.support.TransactionSynchronizationManager
                 .registerSynchronization(

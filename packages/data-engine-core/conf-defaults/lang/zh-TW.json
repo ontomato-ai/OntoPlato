@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "背景執行憑證已失效。請登入後開啟「任務觸發」以自動恢復。"
+    "value": "背景執行憑證被拒絕或無法簽發。"
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

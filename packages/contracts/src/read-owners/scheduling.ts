@@ -50,13 +50,6 @@ export const triggerTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         outputs: triggerRowOutputs,
       },
       counts: { source: "type", parameterMode: "fixed", params: { by: "keyword" }, result: sdkResults.panelGroupCounts },
-      status: {
-        source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
-        outputs: {
-          hasCredentialPaused: { kind: "scalar", type: "boolean" },
-          credentialStatus: { kind: "scalar", type: "string" },
-        },
-      },
       record: {
         source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
         outputs: triggerRowOutputs,

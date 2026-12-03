@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "لم تعد بيانات اعتماد التشغيل في الخلفية صالحة. افتح مشغّلات المهام بعد تسجيل الدخول لتجديدها."
+    "value": "تم رفض بيانات اعتماد التشغيل في الخلفية أو تعذّر إصدارها."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

@@ -4,7 +4,7 @@ import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { platformTaskEnabledSchema, platformTaskRunSchema, platformTaskSchema, platformTaskStatusUpdateSchema } from "@ontomato/contracts/platform-schedules";
 import { RUN_NOW } from "@ontomato/contracts/panel-client-requests";
 import {
-  APPLICATION, CREATE_TRIGGER, DELETE_TRIGGER, RENEW_TRIGGER_CREDENTIAL, TRIGGER, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS,
+  CREATE_TRIGGER, DELETE_TRIGGER, TRIGGER, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS,
 } from "@ontomato/contracts/platform-object-types";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import type { PlatformSchedulesHost } from "./host";
@@ -138,9 +138,8 @@ const scheduledTaskSetEnabled = {
 } as const;
 
 const deleteInput = z.object({ revision }).strict();
-export function createScheduledTaskServerOperations<OperationHost extends Host>(
+export function createScheduledTaskServerOperations(
   translate: (locale: string | undefined, key: string, params?: Record<string, string>) => string,
-  renewalTargetLabel: (host: OperationHost) => Promise<string>,
 ) {
   const runNow = {
     ...scheduledTaskRunNowOperation,
@@ -199,28 +198,6 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
         return outcome(async () => {
           const data = await scheduledTaskPanelOperations(host).setStatus(target.primaryKey, change);
           return { data, taskId: data.id };
-        });
-      },
-    },
-    {
-      handlerRef: RENEW_TRIGGER_CREDENTIAL,
-      labelKey: "platformSchedules.panelManagement.renewCredential",
-      kind: "action",
-      binding: { kind: "PlatformOperation", id: RENEW_TRIGGER_CREDENTIAL },
-      effect: "write",
-      batch: false,
-      targetType: APPLICATION,
-      targetInput: "application",
-      targetSchema: z.object({
-        kind: z.literal("object"), objectType: z.literal(APPLICATION), primaryKey: z.literal("schedules"),
-      }).strict(),
-      inputSchema: z.object({}).strict(),
-      resultSchema: z.object({}).strict(),
-      targetLabel: renewalTargetLabel,
-      execute(host: Host) {
-        return outcome(async () => {
-          await scheduledTaskPanelOperations(host).renewCredential();
-          return { data: {} };
         });
       },
     },

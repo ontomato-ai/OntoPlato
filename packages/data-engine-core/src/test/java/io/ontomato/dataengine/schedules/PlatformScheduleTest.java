@@ -217,7 +217,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   }
 
   @Test
-  void coauthorMayEditDraftButDelegationRequiresManagementAndExecutorRenewal() {
+  void coauthorMayEditDraftAndDelegatedPublishSchedulesWithoutPauseUntilAutoIssue() throws Exception {
     var key = UUID.randomUUID();
     var draft = appInput().put("executorId", "bob");
     draft.set("coauthorIds", JSON.valueToTree(List.of("bob")));
@@ -228,15 +228,26 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var published = tasks.status(id, publish, "en");
     assertEquals("alice", published.path("reviewedBy").asText());
-    assertEquals("credential_invalid", published.at("/pause/code").asText());
-    assertTrue(published.path("nextRunAt").isNull());
-    auth(bob);
-    assertEquals("renewal-required", tasks.list(null, "workflow", null, true, false).path("credentialStatus").asText());
-    tasks.renewOnVisit("en");
-    assertEquals("valid", tasks.list(null, null, null, true, false).path("credentialStatus").asText());
-    assertFalse(tasks.detail(id).path("nextRunAt").isNull());
+    assertTrue(published.path("pause").isNull());
+    assertFalse(published.path("nextRunAt").isNull());
+    assertFalse(credentials.hasValidKey("sales", "bob"));
+
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id, true), "bob", runId, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "ok"));
+    scheduler.dispatch(runId);
+    assertTrue(credentials.hasValidKey("sales", "bob"));
+    verify(provider).start(argThat(exec -> "bob".equals(exec.executorId())), argThat(actor -> "bob-key".equals(actor.apiKey())));
+
+    // Creating or enabling a trigger for oneself still requires an interactive login session.
     when(identity.interactiveLogin()).thenReturn(false);
-    assertEquals("INTERACTIVE_LOGIN_REQUIRED", assertThrows(ScheduleException.class, () -> tasks.renewOnVisit("en")).code);
+    var selfCreate = UUID.randomUUID();
+    assertEquals("INTERACTIVE_LOGIN_REQUIRED",
+        assertThrows(io.ontomato.dataengine.service.agent.AgentHttpException.class,
+            () -> tasks.create(selfCreate, appInput(), "en", true)).code());
+    // Legacy renewal endpoint and credentialStatus filter are removed.
+    http.perform(post("/platform/triggers/credential/renew")).andExpect(status().isNotFound());
+    http.perform(get("/platform/triggers").param("includeCredentialStatus", "true")).andExpect(status().isBadRequest());
   }
 
   @Test
@@ -323,19 +334,172 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   }
 
   @Test
-  void applicationRejectionInvalidatesOnlyActualExecutorCredentialAndDoesNotPauseTheirAuthorsDefinition() {
-    credentials.prepareForSetup(bob);
+  void targetRejectionOfPlatformAcceptedKeyDoesNotRotateSharedKeyOrAffectSiblingTask() {
+    credentials.prepareForSetup(alice);
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.creator("sales", "bob")).thenReturn(bob);
+    when(identity.interactiveLogin()).thenReturn(true);
+    when(identity.accepts("alice-key", "sales", "alice")).thenReturn(true);
+    when(identity.issueKey(alice)).thenReturn("alice-key-rotated");
+    when(identity.accepts("alice-key-rotated", "sales", "alice")).thenReturn(true);
+
+    var badTask = UUID.randomUUID();
+    var goodTask = UUID.randomUUID();
+    tasks.create(badTask, appInput().put("title", "Rejecting target"), "en", true);
+    tasks.create(goodTask, appInput().put("title", "Healthy target"), "en", true);
+
+    var badRun = UUID.randomUUID();
+    var goodRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> {
+      store.admit(store.get(badTask.toString(), true), "alice", badRun, "schedule", Instant.now());
+      store.admit(store.get(goodTask.toString(), true), "alice", goodRun, "schedule", Instant.now());
+    });
+    when(provider.start(argThat(exec -> exec != null && badTask.toString().equals(exec.taskId())), any()))
+        .thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Target rejected key"));
+    when(provider.start(argThat(exec -> exec != null && goodTask.toString().equals(exec.taskId())), any()))
+        .thenReturn(ScheduleForms.execution("completed").put("result", "sibling ok"));
+
+    scheduler.dispatch(badRun);
+    assertEquals("credential_invalid", tasks.detail(badTask.toString(), badRun).at("/error/code").asText());
+    assertEquals("Target rejected a valid background credential",
+        tasks.detail(badTask.toString(), badRun).at("/error/message").asText());
+    assertTrue(tasks.detail(badTask.toString()).path("pause").isNull());
+    assertTrue(credentials.hasValidKey("sales", "alice"));
+    verify(identity, never()).issueKey(alice);
+
+    scheduler.dispatch(goodRun);
+    assertEquals("completed", tasks.detail(goodTask.toString(), goodRun).path("status").asText());
+    verify(provider).start(argThat(exec -> exec != null && goodTask.toString().equals(exec.taskId())),
+        argThat(actor -> "alice-key".equals(actor.apiKey())));
+  }
+
+  @Test
+  void autoReissuesOnceForActiveMemberOnInvalidKeyAndNeverLoops() {
     var id = UUID.randomUUID();
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
-    tasks.create(id, appInput().put("executorId", "bob"), "en", true);
-    var runId = UUID.randomUUID();
-    tasks.manual(id.toString(), runId, "en", false);
-    when(provider.start(any(), any())).thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Key rejected"));
-    scheduler.dispatch(runId);
-    assertEquals("credential_invalid", tasks.detail(id.toString(), runId).at("/error/code").asText());
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v2");
+    when(identity.accepts("alice-key-v2", "sales", "alice")).thenReturn(true);
+
+    // 1. Invalidated credential is automatically reissued once and run completes.
+    var run1 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run1, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "reissued ok"));
+    scheduler.dispatch(run1);
+    assertEquals("completed", tasks.detail(id.toString(), run1).path("status").asText());
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider).start(any(), argThat(actor -> "alice-key-v2".equals(actor.apiKey())));
+
+    // 2. Stored key becomes unaccepted by platform during start -> reissues once and retries once.
+    reset(identity, provider);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v3");
+    when(identity.accepts("alice-key-v2", "sales", "alice")).thenReturn(true, false);
+    when(identity.accepts("alice-key-v3", "sales", "alice")).thenReturn(true);
+    when(provider.remote()).thenReturn(true);
+    when(provider.asynchronous()).thenReturn(true);
+    when(provider.start(any(), argThat(actor -> actor != null && "alice-key-v2".equals(actor.apiKey()))))
+        .thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Stale key"));
+    when(provider.start(any(), argThat(actor -> actor != null && "alice-key-v3".equals(actor.apiKey()))))
+        .thenReturn(ScheduleForms.execution("completed").put("result", "retried ok"));
+    var run2 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run2, "schedule", Instant.now()));
+    scheduler.dispatch(run2);
+    assertEquals("completed", tasks.detail(id.toString(), run2).path("status").asText());
+    verify(identity, times(1)).issueKey(alice);
+
+    // 3. Reissue once and retry still rejected with unaccepted key -> fails once, never loops, does not pause.
+    reset(identity, provider);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v4");
+    when(identity.accepts("alice-key-v3", "sales", "alice")).thenReturn(true, false);
+    when(identity.accepts("alice-key-v4", "sales", "alice")).thenReturn(true, false);
+    when(provider.remote()).thenReturn(true);
+    when(provider.asynchronous()).thenReturn(true);
+    when(provider.start(any(), any())).thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Rejected again"));
+    var run3 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run3, "schedule", Instant.now()));
+    scheduler.dispatch(run3);
+    assertEquals("failed", tasks.detail(id.toString(), run3).path("status").asText());
+    assertEquals("credential_invalid", tasks.detail(id.toString(), run3).at("/error/code").asText());
     assertTrue(tasks.detail(id.toString()).path("pause").isNull());
-    assertTrue(credentials.hasValidKey("sales", "bob"));
-    assertFalse(credentials.hasValidKey("sales", "alice"));
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider, times(2)).start(any(), any());
+  }
+
+  @Test
+  void disabledOrRemovedExecutorNeverGetsReissuedAndAutoRecoversWhenReenabled() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+
+    // Disable executor -> pauses with creator_unavailable and never issues a key.
+    reset(identity);
+    var disabledAlice = user("alice", "sales");
+    disabledAlice.setEnable(false);
+    when(identity.creator("sales", "alice")).thenReturn(disabledAlice);
+    var runDisabled = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runDisabled, "schedule", Instant.now()));
+    scheduler.dispatch(runDisabled);
+    assertEquals("failed", store.run(runDisabled).status());
+    assertEquals("creator_unavailable", store.run(runDisabled).error().code());
+    var paused = store.get(id.toString(), false);
+    assertEquals("creator_unavailable", paused.pause().code());
+    assertNull(paused.nextRunAt());
+    verify(identity, never()).issueKey(any());
+
+    // Periodic check while still disabled keeps it paused.
+    scheduler.resumeRecoveredExecutors(Instant.now());
+    assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
+
+    // Removed from domain also keeps it paused and never issues a key.
+    when(identity.creator("sales", "alice")).thenReturn(null);
+    scheduler.resumeRecoveredExecutors(Instant.now());
+    assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
+    assertThrows(UserCredentials.MemberUnavailable.class, () -> credentials.reissueForActiveMember("sales", "alice", null));
+    verify(identity, never()).issueKey(any());
+
+    // Re-enable executor -> recovery unpauses with a future slot without eagerly issuing a key.
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-recovered");
+    when(identity.accepts("alice-key-recovered", "sales", "alice")).thenReturn(true);
+    Instant beforeResume = Instant.now();
+    scheduler.resumeRecoveredExecutors(beforeResume);
+    var resumed = store.get(id.toString(), false);
+    assertNull(resumed.pause());
+    assertNotNull(resumed.nextRunAt());
+    assertTrue(resumed.nextRunAt().isAfter(beforeResume));
+    verify(identity, never()).issueKey(any());
+
+    // Next due run automatically reissues the key and completes.
+    var runRecovered = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runRecovered, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "recovered ok"));
+    scheduler.dispatch(runRecovered);
+    assertEquals("completed", store.run(runRecovered).status());
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider).start(any(), argThat(actor -> "alice-key-recovered".equals(actor.apiKey())));
+  }
+
+  @Test
+  void missingApplicationPermissionPausesWithoutIssuingCredential() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(applications.canEnter("agents", alice)).thenReturn(false);
+
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runId, "schedule", Instant.now()));
+    scheduler.dispatch(runId);
+    assertEquals("permission_denied", store.run(runId).error().code());
+    assertEquals("permission_denied", store.get(id.toString(), false).pause().code());
+    verify(identity, never()).issueKey(any());
   }
 
   @Test

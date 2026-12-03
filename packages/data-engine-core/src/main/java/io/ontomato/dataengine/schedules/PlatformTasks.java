@@ -62,7 +62,7 @@ public class PlatformTasks {
   private String configuredZone;
 
   public record Created(JsonNode task, boolean created) {}
-  private record Prepared(TaskDefinition definition, JsonNode summary, boolean requiresCredential) {}
+  private record Prepared(TaskDefinition definition, JsonNode summary) {}
 
   private User current() {
     var user = identities.getCurrentUser();
@@ -190,11 +190,11 @@ public class PlatformTasks {
         : new TaskStore.Failure(task.pause().code(), "The trigger is paused");
   }
 
-  public JsonNode list(String app, String kind, String status, boolean includeCredentialStatus, boolean countOnly) {
-    return list(definitions.subject(current()), app, kind, status, includeCredentialStatus, countOnly);
+  public JsonNode list(String app, String kind, String status, boolean countOnly) {
+    return list(definitions.subject(current()), app, kind, status, countOnly);
   }
 
-  JsonNode list(SubjectContext subject, String app, String kind, String status, boolean includeCredentialStatus, boolean countOnly) {
+  JsonNode list(SubjectContext subject, String app, String kind, String status, boolean countOnly) {
     if (app != null && !app.matches("[a-z][a-z0-9-]{0,63}")) throw bad("Invalid application ID");
     if (kind != null && !Set.of("action", "workflow", "application").contains(kind)) throw bad("Invalid target kind");
     if (status != null && !Trigger.STATUSES.contains(status)) throw bad("Invalid status");
@@ -202,9 +202,7 @@ public class PlatformTasks {
     if (countOnly) return object("total", tasks.size());
     var domain = subject.identity().domainId();
     var member = subject.identity().userId();
-    var result = object("tasks", views(tasks, domain, member), "timeZone", zone());
-    if (includeCredentialStatus) result.put("credentialStatus", credentialStatus(domain, member));
-    return result;
+    return object("tasks", views(tasks, domain, member), "timeZone", zone());
   }
 
   record PanelRow(JsonNode task, TaskAttention attention) {}
@@ -280,13 +278,6 @@ public class PlatformTasks {
     return List.of(new TargetKindLabel("application", label.apply("platformSchedules.targetKind.application")),
         new TargetKindLabel("action", label.apply("Trigger.effect.action")),
         new TargetKindLabel("workflow", label.apply("platformSchedules.targetKind.workflow")));
-  }
-
-  JsonNode panelStatus(SubjectContext subject, String label) {
-    var hasCredentialPaused = readable(subject, null, null, null).stream().anyMatch(PlatformTasks::pausedForCredential);
-    var actor = subject.identity();
-    return object("primaryKey", "schedules-status", "label", label, "fields", object(), "outputs",
-        object("hasCredentialPaused", hasCredentialPaused, "credentialStatus", credentialStatus(actor.domainId(), actor.userId())));
   }
 
   private List<Trigger> readable(SubjectContext subject, String app, String kind, String status) {
@@ -397,30 +388,31 @@ public class PlatformTasks {
     if (!definition.application()) {
       if (publish) capabilities.authorize(definition, member, locale);
       else capabilities.verifyTarget(definition, editor.getDomainId(), locale);
-      boolean needsKey = publish && "workflow".equals(definition.targetKind());
-      if (needsKey && self) credentials.prepareForSetup(editor);
-      return new Prepared(definition, array(), needsKey && !self && !credentials.hasValidKey(member.getDomainId(), member.getId()));
+      if (publish && "workflow".equals(definition.targetKind()) && self) credentials.prepareForSetup(editor);
+      return new Prepared(definition, array());
     }
     var provider = application(definition.appId(), publish ? member : editor);
     boolean needsKey = publish && provider.remote();
-    boolean missing = needsKey && !self && !credentials.hasValidKey(member.getDomainId(), member.getId());
-    var actor = !publish || self || missing ? onlineActor(editor, locale) : backgroundActor(member,
-        needsKey ? credentials.forOwner(member.getDomainId(), member.getId()) : null, locale);
+    String existingKey = null;
+    if (needsKey && !self) {
+      try {
+        existingKey = credentials.forOwner(member.getDomainId(), member.getId());
+      } catch (UserCredentials.Invalid ignored) {
+        // The scheduler will issue a background credential for an active executor when due.
+      }
+    }
+    var actor = !publish || self || (needsKey && existingKey == null)
+        ? onlineActor(editor, locale)
+        : backgroundActor(member, existingKey, locale);
     var validated = provider.validate(definition, actor);
     if (needsKey && self) credentials.prepareForSetup(editor);
-    return new Prepared(definition.validated(validated), validated.summary(), missing);
+    return new Prepared(definition.validated(validated), validated.summary());
   }
 
   private static Instant next(Prepared prepared, boolean enabled) {
-    if (!enabled || prepared.requiresCredential()) return null;
+    if (!enabled) return null;
     var now = Instant.now();
     return prepared.definition().next(now, now);
-  }
-
-  private void credentialPause(String id, Prepared prepared, boolean enabled) {
-    if (enabled && prepared.requiresCredential())
-      store.jdbc().update("UPDATE trigger_def SET pause_code='credential_invalid',pause_message=? WHERE id=?",
-          "The executor must renew their background credential", id);
   }
 
   public Created create(UUID key, JsonNode input, String locale, boolean enabled) {
@@ -445,7 +437,6 @@ public class PlatformTasks {
       if (!store.insert(id, user.getDomainId(), user.getId(), executor, coauthors, prepared.definition(), notifyEmailSetBy,
           prepared.summary(), locale, enabled ? Trigger.PUBLISHED : Trigger.PENDING_REVIEW, reviewer, next(prepared, enabled), enabled))
         throw new ScheduleException(409, "IDEMPOTENCY_CONFLICT", "Idempotency key reused");
-      credentialPause(id, prepared, enabled);
       return new Created(view(store.get(id, false), user), true);
     });
   }
@@ -484,7 +475,6 @@ public class PlatformTasks {
       }
       store.update(id, executor, coauthors, prepared.definition(), notifyEmailSetBy, prepared.summary(),
           locale, reviewer, publish, next(prepared, task.enabled()));
-      credentialPause(id, prepared, task.enabled());
       return view(store.get(id, false), user);
     });
   }
@@ -516,7 +506,6 @@ public class PlatformTasks {
       var task = accessible(id, user, Verb.EDIT, true);
       checkRevision(task, revision);
       store.lifecycle(id, state, enabled, reviewer, publish, next(prepared, enabled));
-      if (enabled) credentialPause(id, prepared, true);
       return view(store.get(id, false), user);
     });
   }
@@ -627,46 +616,5 @@ public class PlatformTasks {
     var pause = pauseView(task, member);
     if (page.runs().isEmpty()) return records.noRun(id, task.definition().timeZone(), pause);
     return records.detail(page.runs().getFirst(), member, pause);
-  }
-
-  private static boolean pausedForCredential(Trigger task) {
-    return task.enabled() && task.pause() != null && "credential_invalid".equals(task.pause().code());
-  }
-
-  private String credentialStatus(String domain, String member) {
-    var tasks = store.executedBy(domain, member);
-    if (tasks.isEmpty()) return "no-remote-tasks";
-    return tasks.stream().anyMatch(PlatformTasks::pausedForCredential) || !credentials.hasValidKey(domain, member)
-        ? "renewal-required" : "valid";
-  }
-
-  public void renewOnVisit(String locale) {
-    var user = current();
-    var tasks = store.executedBy(user.getDomainId(), user.getId());
-    if (tasks.isEmpty()) return;
-    if (!identity.interactiveLogin()) throw new ScheduleException(403, "INTERACTIVE_LOGIN_REQUIRED", "A login session is required");
-    credentials.prepareForSetup(user);
-    for (var task : tasks) {
-      if (!pausedForCredential(task)) continue;
-      try {
-        var prepared = prepare(task.definition(), user, user.getId(), locale, true);
-        store.jdbc().update("""
-            UPDATE trigger_def SET pause_code=NULL,pause_message=NULL,next_run_at=?,revision=revision+1,updated_at=now()
-            WHERE id=? AND revision=? AND enabled AND pause_code='credential_invalid'
-            """, TaskStore.timestamp(next(prepared, true)), task.id(), task.revision());
-      } catch (ScheduleException invalid) {
-        String pause = switch (invalid.code) {
-          case "PERMISSION_DENIED" -> "permission_denied";
-          case "FORM_CHANGED" -> "definition_changed";
-          case "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE" -> "target_unavailable";
-          case "APPLICATION_NOT_FOUND" -> "application_unavailable";
-          default -> throw invalid;
-        };
-        store.jdbc().update("""
-            UPDATE trigger_def SET pause_code=?,pause_message=?,revision=revision+1,updated_at=now()
-            WHERE id=? AND revision=? AND enabled AND pause_code='credential_invalid'
-            """, pause, invalid.getReason(), task.id(), task.revision());
-      }
-    }
   }
 }

@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead.ValueResult;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -29,7 +28,6 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -67,46 +65,6 @@ class TriggerPanelReadsTest {
   }
 
   @Test
-  void statusUsesReadablePausesAndTheJavaActorsOwnCredentialsIndependently() {
-    var paused = trigger("paused");
-    var unpaused = trigger("unpaused");
-    when(paused.enabled()).thenReturn(true);
-    when(paused.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Expired"));
-    when(store.candidates("tenant", null, null, null)).thenReturn(List.of(paused, unpaused));
-    when(definitions.canRead(any(), any())).thenAnswer(call -> {
-      SubjectContext actor = call.getArgument(0);
-      ObjectAccess access = call.getArgument(1);
-      assertEquals("tenant", actor.identity().domainId());
-      assertSame(subject.roles(), actor.roles());
-      return "admin".equals(actor.identity().userId()) && "paused".equals(access.target().id());
-    });
-    when(store.executedBy("tenant", "admin")).thenReturn(List.of(unpaused));
-    when(credentials.hasValidKey("tenant", "admin")).thenReturn(true);
-    when(store.executedBy("tenant", "executor")).thenReturn(List.of(paused));
-    var db = mock(JdbcTemplate.class);
-    when(db.queryForObject(anyString(), eq(String.class), eq("schedules")))
-        .thenReturn("""
-            {"en":"Registered English name","zh-CN":"登记的中文名"}
-            """);
-    var applications = new ApplicationCatalog(db, null, null, "{}", null, null, null);
-    var handler = reads.triggerPanelStatus(applications).handler();
-
-    var previousLocale = LocaleContextHolder.getLocaleContext();
-    try {
-      LocaleContextHolder.setLocale(Locale.ENGLISH);
-      assertEquals(object("primaryKey", "schedules-status", "label", "Registered English name", "fields", object(),
-          "outputs", object("hasCredentialPaused", true, "credentialStatus", "valid")), handler.read(subject, Map.of()));
-      LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-      assertEquals(object("primaryKey", "schedules-status", "label", "登记的中文名", "fields", object(),
-          "outputs", object("hasCredentialPaused", false, "credentialStatus", "renewal-required")),
-          handler.read(subject.withJavaUserId("executor"), Map.of()));
-    } finally {
-      LocaleContextHolder.setLocaleContext(previousLocale);
-    }
-    verifyNoInteractions(identity);
-  }
-
-  @Test
   void countsAndPanelRowsUseTheSameAttentionWithExistingVisibilityAndFilter() {
     var paused = trigger("paused");
     var recent = trigger("recent");
@@ -122,7 +80,7 @@ class TriggerPanelReadsTest {
         "UTC", null, null, "workflow", "wf"));
     when(recent.definition()).thenReturn(new TaskDefinition("recent", "agents", object("agentId", "agent-1"), "v1",
         frequency, "UTC", null, null, "application", null));
-    when(paused.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Expired"));
+    when(paused.pause()).thenReturn(new TaskStore.Failure("creator_unavailable", "Disabled"));
     when(store.candidates("tenant", null, null, null)).thenReturn(List.of(paused, recent, hidden));
     when(store.candidates("tenant", null, null, Trigger.PUBLISHED)).thenReturn(List.of(paused, recent, hidden));
     when(definitions.canRead(argThat(actor -> actor.identity().userId().equals("admin")),
@@ -304,7 +262,7 @@ class TriggerPanelReadsTest {
     when(definitions.canRead(any(), any())).thenReturn(true);
     when(task.executor()).thenReturn("other");
     when(task.definition()).thenReturn(runDefinition());
-    when(task.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Private pause reason"));
+    when(task.pause()).thenReturn(new TaskStore.Failure("permission_denied", "Private pause reason"));
     var active = run(task, "running", "admin");
     var completed = run(task, "completed", "admin");
     when(store.history(task, "admin", null, null, 2)).thenReturn(List.of(active), List.of());
