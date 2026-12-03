@@ -401,7 +401,7 @@ Example snippet:
 ```xml
 <properties>
   <maven.compiler.release>21</maven.compiler.release>
-  <ontomato.core.version>5.0.0-dev</ontomato.core.version>
+  <ontomato.core.version>5.0.0</ontomato.core.version>
   <identity.api.version>1</identity.api.version>
 </properties>
 
