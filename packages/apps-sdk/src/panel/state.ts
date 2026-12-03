@@ -9,6 +9,7 @@ import {
   type PanelStateValue,
 } from "@ontomato/contracts/panel-manifest";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { PAGE_SELECTION_LABEL_MAX } from "@ontomato/contracts/page-context";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelSelection } from "./types";
 
@@ -180,12 +181,27 @@ export function childObjectNameKey(parent: PanelObjectIdentity, collection: stri
   return `child\u0000${parent.objectType}\u0000${parent.primaryKey}\u0000${collection}\u0000${primaryKey}`;
 }
 
+/** Short display budget for the object name portion of a single-line selection label. */
+const SELECTION_NAME_MAX = 120;
+
+/** Collapses whitespace to one line and trims to at most `max` UTF-16 code units without splitting surrogate pairs. */
+function singleLineSelectionText(value: string, max: number): string {
+  if (max <= 0) return "";
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= max) return normalized;
+  if (max === 1) return "…";
+  let end = max - 1;
+  const last = normalized.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${normalized.slice(0, end).trimEnd()}…`;
+}
+
 /**
  * The objects a panel instance holds, as a message names them: one entry per declared object or child-object field
- * that has a value, in declaration order. The entry's label is the name the object's owner gave it, from a read this
- * instance already made, followed by its type and key, so an agent reads which object it is from the same line as the
- * page; an object not read yet is named by its type and key alone. The name lives here and nowhere else: the state and
- * the address hold the key.
+ * that has a value, in declaration order. The entry's label is a concise single-line form of the name the object's
+ * owner gave it, from a read this instance already made, followed by its type and key, so an agent reads which object
+ * it is from the same line as the page without overflowing `PAGE_SELECTION_LABEL_MAX`; an object not read yet is named
+ * by its type and key alone. The name lives here and nowhere else: the state and the address hold the key.
  */
 export function panelSelection(
   manifest: PanelManifest,
@@ -199,32 +215,49 @@ export function panelSelection(
       if (!child) return [];
       const parentTypeMeta = platformObjectTypes[child.parent.objectType];
       const parentTypeLabel = parentTypeMeta?.labelKey ? translate(parentTypeMeta.labelKey) : child.parent.objectType;
-      const parentNamed = names.get(objectNameKey(child.parent.objectType, child.parent.primaryKey));
+      const rawParentNamed = names.get(objectNameKey(child.parent.objectType, child.parent.primaryKey));
+      const parentNamed = rawParentNamed ? singleLineSelectionText(rawParentNamed, SELECTION_NAME_MAX) : "";
       const parentPart = parentNamed
         ? `${parentTypeLabel} ${parentNamed}`
         : `${parentTypeLabel} ${child.parent.primaryKey}`;
-      const childNamed = names.get(childObjectNameKey(child.parent, field.collection, child.primaryKey));
-      const childPart = childNamed && childNamed !== child.primaryKey
+      const rawChildNamed = names.get(childObjectNameKey(child.parent, field.collection, child.primaryKey));
+      const childNamed = rawChildNamed ? singleLineSelectionText(rawChildNamed, SELECTION_NAME_MAX) : "";
+      const childPart = childNamed && rawChildNamed !== child.primaryKey
         ? `${childNamed} (${child.primaryKey})`
-        : (childNamed ?? child.primaryKey);
+        : (childNamed || child.primaryKey);
       return [{
         kind: "child-object",
         parent: child.parent,
         collection: field.collection,
         id: child.primaryKey,
-        label: `${parentPart} / ${childPart}`,
+        label: singleLineSelectionText(`${parentPart} / ${childPart}`, PAGE_SELECTION_LABEL_MAX),
       }];
     }
     const value = stateObject(values[name]);
     if ((field.kind !== "object" && field.kind !== "object-union") || !value) return [];
     const objectType = field.kind === "object" ? field.objectType : value.className;
-    const reference = `${objectType} ${value.primaryKey}`;
-    const named = names.get(objectNameKey(objectType, value.primaryKey));
+    const reference = `${objectType} ${value.primaryKey}`.replace(/\s+/g, " ").trim();
+    const rawNamed = names.get(objectNameKey(objectType, value.primaryKey));
     if (field.kind === "object") {
-      return [{ kind: objectType, id: value.primaryKey, label: named ? `${named} (${reference})` : reference }];
+      const namedBudget = Math.min(SELECTION_NAME_MAX, PAGE_SELECTION_LABEL_MAX - reference.length - 3);
+      const named = rawNamed && namedBudget >= 1 ? singleLineSelectionText(rawNamed, namedBudget) : "";
+      return [{
+        kind: objectType,
+        id: value.primaryKey,
+        label: named ? `${named} (${reference})` : singleLineSelectionText(reference, PAGE_SELECTION_LABEL_MAX),
+      }];
     }
-    const typeLabel = translate(platformObjectTypes[objectType]!.labelKey!);
+    const typeLabel = singleLineSelectionText(translate(platformObjectTypes[objectType]!.labelKey!), SELECTION_NAME_MAX);
+    const namedBudget = Math.min(
+      SELECTION_NAME_MAX,
+      PAGE_SELECTION_LABEL_MAX - typeLabel.length - 1 - reference.length - 3,
+    );
+    const named = rawNamed && namedBudget >= 1 ? singleLineSelectionText(rawNamed, namedBudget) : "";
     const prefix = named ? `${typeLabel} ${named}` : typeLabel;
-    return [{ kind: objectType, id: value.primaryKey, label: `${prefix} (${reference})` }];
+    return [{
+      kind: objectType,
+      id: value.primaryKey,
+      label: singleLineSelectionText(`${prefix} (${reference})`, PAGE_SELECTION_LABEL_MAX),
+    }];
   });
 }
