@@ -534,7 +534,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   let active = true;
   /** True when a background/foreground recheck of an admitted panel hit a transient transport failure while offline. */
   let recheckInterrupted = false;
-  let author: ReturnType<Extract<PanelDefinitionMode, { kind: "author" }>["definitions"]["observe"]> | undefined;
+  type AuthorObserverHandle = ReturnType<Extract<PanelDefinitionMode, { kind: "author" }>["definitions"]["observe"]>;
+  let author: AuthorObserverHandle | undefined;
   const pending = new Map<string, ProductDefinitionRevision>();
   /** Fixed projections reported `forbidden` by the latest snapshot: forced re-read so revoked grants show immediately. */
   const pendingForbiddenProjections = new Set<string>();
@@ -807,11 +808,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     if (shown?.kind === "app-candidate") return JSON.stringify([shown.kind, shown.app.id, shown.app.ref, shown.app.entryId]);
   }
 
-  /** What decides how a source is drawn: its content and declaration, not its revision or identity. */
+  /** What decides how a source is drawn: its content, declaration, candidate projections and assets, not its revision or identity. */
   function definitionOf(shown: HostedPanelSource) {
     return {
       content: shown.panel.content,
       manifest: shown.panel.manifest,
+      ...(shown.kind === "app-candidate" && shown.projections && { projections: shown.projections }),
       ...(shown.applicationAssets && { applicationAssets: shown.applicationAssets }),
     };
   }
@@ -905,11 +907,18 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     return advance(snapshotRevisions(snapshot));
   }
 
-  /** A registered panel and its projections; a candidate has no panel record, only the registered projections it names. */
+  function candidateOwnProjectionIds(shown: HostedPanelSource): ReadonlySet<string> | null {
+    if (shown.kind !== "app-candidate" || !shown.projections) return null;
+    return new Set(Object.keys(shown.projections));
+  }
+
+  /** A registered panel and its projections; a candidate follows only formal projections it does not supply itself. */
   function targetsOf(shown: HostedPanelSource): ProductDefinitionTarget[] {
+    const localProjections = candidateOwnProjectionIds(shown);
+    const projectionIds = [...new Set(projectionIdsOf(shown))].filter(id => !localProjections?.has(id));
     return [
       ...(shown.kind === "registered" ? [{ kind: "panel" as const, id: shown.panel.id }] : []),
-      ...projectionIdsOf(shown).map(id => ({ kind: "projection" as const, id })),
+      ...projectionIds.map(id => ({ kind: "projection" as const, id })),
     ];
   }
 
@@ -930,7 +939,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         const next = pendingCandidate;
         pendingCandidate = null;
         await adopt(next);
-        author?.replace(targetsOf(next));
+        syncAuthorTargets(next);
         return;
       }
       if (shown.kind === "registered") {
@@ -943,7 +952,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
           pendingAssets = null;
           const next = withReplacedAssets(shown, loaded.panel, loaded.applicationAssets);
           await adopt(next);
-          author?.replace(targetsOf(next));
+          syncAuthorTargets(next);
           if (!active || !instanceReady || dirty.value || source.value !== next) return;
         } else if (pendingAssets !== null) {
           const nextAssets = pendingAssets.manifest;
@@ -955,7 +964,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       }
       const current = source.value;
       if (!current) return;
-      const projectionIds = new Set(projectionIdsOf(current, true));
+      const localProjections = candidateOwnProjectionIds(current);
+      const projectionIds = new Set(projectionIdsOf(current, true).filter(id => !localProjections?.has(id)));
       const directProjections = new Map<string, { id: string; revision?: number }>();
       for (const revision of pending.values()) {
         if (revision.kind === "projection" && projectionIds.has(revision.id)) {
@@ -1014,9 +1024,47 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     }
   }
 
-  /** An author's instance follows its definitions on the document's stream while it is shown, and only then. */
+  /** Keeps an author observer aligned with formal targets; a candidate preview never tears down on stream refusal. */
+  function syncAuthorTargets(shown: HostedPanelSource) {
+    if (!shownToReader() || port.mode.kind !== "author") {
+      author?.close();
+      author = undefined;
+      return;
+    }
+    const targets = targetsOf(shown);
+    if (!targets.length) {
+      author?.close();
+      author = undefined;
+      return;
+    }
+    if (author) {
+      author.replace(targets);
+      return;
+    }
+    let handle: AuthorObserverHandle | undefined;
+    let failedSynchronously = false;
+    const onError = shown.kind === "registered"
+      ? reportPanelUnavailable
+      : () => {
+          // Subscription failure on a preview must not tear down the mounted preview; close only the dead stream observer.
+          if (handle) {
+            if (author === handle) author = undefined;
+            handle.close();
+          } else {
+            failedSynchronously = true;
+          }
+        };
+    handle = port.mode.definitions.observe(targets, advance, onError);
+    if (failedSynchronously) {
+      handle.close();
+    } else {
+      author = handle;
+    }
+  }
+
+  /** An author's instance follows its formal definitions on the document's stream while it is shown, and only then. */
   function follow(shown: HostedPanelSource) {
-    if (shownToReader()) author = port.mode.kind === "author" ? port.mode.definitions.observe(targetsOf(shown), advance, reportPanelUnavailable) : undefined;
+    syncAuthorTargets(shown);
   }
 
   /**

@@ -13,7 +13,7 @@ import { platformObjectTypes } from "./platform-object-types";
 import { domainComponentIdSchema, domainComponentRuntimeSchema } from "./domain-component-runtime";
 import { panelOwnerOperationDescriptorSchema } from "./panel-operations";
 import { panelLocalOperationNameSchema } from "./panel-projection";
-import { applicationFrameSourceSchema, applicationPanelUsePathSchema, panelApplicationEntryUseSchema, panelDefinitionContentSchema, panelUseRefSchema, productPanelResponseSchema, productPanelSchema } from "./product-panels";
+import { applicationFrameSourceSchema, applicationPanelUsePathSchema, domainProductIdSchema, panelApplicationEntryUseSchema, panelDefinitionContentSchema, panelUseRefSchema, productPanelResponseSchema, productPanelSchema, productProjectionInputSchema } from "./product-panels";
 import { productCurrentIdParamsSchema } from "./product-record-id";
 import { definitionRevisionSchema, type ProductDefinitionRevision, type ProductDefinitionTarget } from "./product-subscriptions";
 import { workspaceDiffSchema, workspaceIdSchema } from "./workspaces";
@@ -43,6 +43,13 @@ export const candidatePanelSourceSchema = z.object({
   previewContext: z.object({ kind: z.literal("preview") }).strict(),
 }).strict();
 
+/** A projection definition carried by an application preview candidate rather than read from formal records. */
+export const candidateProjectionDefinitionSchema = z.object({
+  projection: productProjectionInputSchema,
+  domainComponent: domainComponentRuntimeSchema.optional(),
+}).strict();
+export type CandidateProjectionDefinition = z.infer<typeof candidateProjectionDefinitionSchema>;
+
 /** Application-scoped preview source (materialized workspace or unmaterialized live definition). */
 export const appCandidatePanelSourceSchema = z.object({
   kind: z.literal("app-candidate"),
@@ -52,6 +59,8 @@ export const appCandidatePanelSourceSchema = z.object({
     entryId: z.string().min(1).optional(),
   }).strict(),
   panel: panelDefinitionContentSchema,
+  /** Application-owned projections supplied by the candidate itself, keyed by projection ID. */
+  projections: z.record(domainProductIdSchema, candidateProjectionDefinitionSchema).optional(),
   domainComponents: z.record(domainComponentIdSchema, domainComponentRuntimeSchema).optional(),
   applicationAssets: applicationAssetManifestSchema.optional(),
   previewContext: z.object({ kind: z.literal("preview") }).strict(),

@@ -10,6 +10,7 @@ import {
   PanelMountCancelledError,
   usePanelInstance,
   type DirectPanelRun,
+  type HostedPanelSource,
   type PanelHostLabels,
   type PanelHostPort,
 } from "../panel-host";
@@ -1207,6 +1208,142 @@ describe("the panel host", () => {
       setVisible(true);
       await vi.waitFor(() => expect(instance.error.value).toBe("Access revoked"));
       expect(instance.displayLoad.value.status).toBe("error");
+    } finally {
+      scope.stop();
+      visSpy.mockRestore();
+    }
+  });
+
+  it("subscribes only to formal projections for app-candidate previews, skips stream when all are local, keeps preview alive on stream 404, and re-adopts when a local projection changes", async () => {
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
+    const setVisible = (visible: boolean) => {
+      visibilityState = visible ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    const localProjection = {
+      name: "Local Summary",
+      description: "Workspace projection",
+      visibility: "domain" as const,
+      componentId: "@ontomato/sdk:ObjectSummary",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {},
+      operations: {},
+    };
+
+    const observedTargets: Array<readonly { kind: "panel" | "projection"; id: string }[]> = [];
+    const errorHandlers: Array<(error: unknown) => void> = [];
+    const closedCount = vi.fn();
+    let mountCount = 0;
+
+    const definitions = {
+      observe(
+        targets: readonly { kind: "panel" | "projection"; id: string }[],
+        _onRevisions: (revisions: readonly { kind: "panel" | "projection"; id: string; revision: number }[]) => void,
+        onError: (error: unknown) => void,
+      ) {
+        observedTargets.push([...targets]);
+        errorHandlers.push(onError);
+        return {
+          replace(next: readonly { kind: "panel" | "projection"; id: string }[]) {
+            observedTargets.push([...next]);
+          },
+          close: closedCount,
+        };
+      },
+    };
+
+    const makeCandidate = (withFormal: boolean, projectionName = "Local Summary"): HostedPanelSource => ({
+      kind: "app-candidate",
+      app: { id: "draft-app", ref: "working", entryId: "main" },
+      panel: {
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            localSummary: { target: { projectionId: "local-proj" } },
+            ...(withFormal ? { formalSummary: { target: { projectionId: "formal-proj" } } } : {}),
+          },
+        },
+        content: { html: '<div id="app">Preview</div>' },
+      },
+      projections: {
+        "local-proj": { projection: { ...localProjection, name: projectionName } },
+      },
+      previewContext: { kind: "preview" },
+    });
+
+    let currentCandidate = makeCandidate(false);
+    const port: PanelHostPort = {
+      async source() {
+        return currentCandidate;
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called for candidate");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called for candidate");
+      },
+      async coded(_source, run) {
+        mountCount += 1;
+        run.state({}, run.url());
+        return {
+          address() {},
+          publicState: () => ({}),
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose() {},
+        };
+      },
+      mode: { kind: "author", definitions },
+    };
+
+    const scope = effectScope();
+    try {
+      const instance = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "Draft Preview",
+          address: () => "/app-preview/draft-app/working/main",
+          initial: () => ({}),
+        }),
+      )!;
+      await instance.ready;
+      expect(mountCount).toBe(1);
+      expect(instance.error.value).toBe("");
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+      // All projections are supplied by the candidate: no formal stream targets at all.
+      expect(observedTargets).toEqual([]);
+
+      // Editing only a local projection in the workspace triggers re-adoption on foreground resume.
+      currentCandidate = makeCandidate(false, "Local Summary v2");
+      setVisible(false);
+      setVisible(true);
+      await vi.waitFor(() => expect(mountCount).toBe(2));
+      expect(observedTargets).toEqual([]);
+      expect(instance.error.value).toBe("");
+
+      // Adding a formal projection subscribes ONLY to that formal projection (never local-proj).
+      currentCandidate = makeCandidate(true, "Local Summary v2");
+      setVisible(false);
+      setVisible(true);
+      await vi.waitFor(() => expect(mountCount).toBe(3));
+      expect(observedTargets).toEqual([[{ kind: "projection", id: "formal-proj" }]]);
+
+      // A 404 from definition-stream closes only the dead observer and never tears down the preview.
+      errorHandlers.at(-1)!(Object.assign(new Error("Projection 'formal-proj' does not exist"), { status: 404 }));
+      await flushPromises();
+      expect(closedCount).toHaveBeenCalledTimes(1);
+      expect(instance.error.value).toBe("");
+      expect(instance.direct.value).not.toBeNull();
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
     } finally {
       scope.stop();
       visSpy.mockRestore();
