@@ -178,7 +178,7 @@ class DataSandboxServiceLifecycleTest {
     }
 
     @Test
-    void extendOnlyMovesActiveSandboxExpiryForwardAndNeverRevivesClosedOrExpired() {
+    void extendOnlyMovesActiveSandboxExpiryForwardAndNeverRevivesClosedOrExpired() throws Exception {
         var jdbc = new Ledger();
         long initial = System.currentTimeMillis() + 60_000;
         jdbc.addTest("sb-ready", "user", "domain", "run-1", "action-trial", "READY", initial, initial - 10_000);
@@ -198,6 +198,14 @@ class DataSandboxServiceLifecycleTest {
         assertFalse(service.extend("sb-expired", "domain", later));
         assertEquals(initial, jdbc.rows.get("sb-closed").getLongValue("expires_at"));
         assertEquals(initial, jdbc.rows.get("sb-expired").getLongValue("expires_at"));
+
+        // extend() runs from inside PlatformAuthoringService's store.transaction() before replaceClasses()/reset()
+        // (both NOT_SUPPORTED), so extend() must also suspend any caller transaction to avoid a two-connection row-lock self-deadlock.
+        var transactional = DataSandboxService.class
+                .getMethod("extend", String.class, String.class, long.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(transactional, "extend() must declare @Transactional(NOT_SUPPORTED)");
+        assertEquals(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED, transactional.propagation());
     }
 
     private static final class Ledger extends JdbcTemplate {
