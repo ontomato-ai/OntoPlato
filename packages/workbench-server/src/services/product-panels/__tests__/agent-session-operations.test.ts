@@ -145,6 +145,7 @@ beforeEach(() => {
   };
   saveSession(sessionId, owner, agentId);
   vi.stubEnv("AGENT_RUNTIME_CALLBACK_URL", origin);
+  vi.stubEnv("WORKBENCH_INTERNAL_URL", origin);
   const member = { target: { projectionId: "chat-projection" }, inputs: { session: { state: "session" }, agent: { state: "agent" } } };
   mocks.entry.mockResolvedValue({ use, framePanelId: "frame" });
   mocks.panel.mockResolvedValue({

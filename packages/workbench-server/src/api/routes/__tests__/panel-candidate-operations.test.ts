@@ -170,6 +170,7 @@ beforeAll(async () => {
   vi.stubEnv("DATA_QUERY_BASE_URL", "https://java.test");
   vi.stubEnv("AGENT_RUNTIME_URL", "https://runtime.test");
   vi.stubEnv("AGENT_RUNTIME_CALLBACK_URL", "https://workbench.test");
+  vi.stubEnv("WORKBENCH_INTERNAL_URL", "https://workbench.test");
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "query-fixture");
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "runtime-fixture");
   ({ panelOperationsRouter: panelRouter } = await import("../product-panels"));

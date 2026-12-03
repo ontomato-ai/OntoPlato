@@ -263,6 +263,7 @@ export class MemoryWorkflowLedger {
         decision: null,
         output: undefined,
         error: null,
+        interaction: null,
         attempt: 0,
         createdAt: now,
         updatedAt: now,
@@ -357,11 +358,34 @@ export class MemoryWorkflowLedger {
     item.completedAt = item.updatedAt;
   }
 
-  async parkWorkItem(runId: string, workItemId: string, error?: string | null): Promise<void> {
+  async parkWorkItem(runId: string, workItemId: string): Promise<void> {
     const item = this.requireWorkItem(runId, workItemId);
     item.status = "waiting_input";
-    item.error = error ?? null;
+    item.error = null;
+    const request = [...this.agentRequests.values()].find(
+      (candidate) => candidate.runId === runId && candidate.workItemId === workItemId,
+    );
+    const question = request?.question !== null && typeof request?.question === "object"
+      ? request.question as Record<string, unknown>
+      : {};
+    item.interaction = request
+      ? {
+          kind: "agentQuestion",
+          sessionId: request.sessionId,
+          agentRunId: request.agentRunId,
+          question: {
+            requestId: typeof question.requestId === "string" ? question.requestId : null,
+            message: typeof question.message === "string" ? question.message : "Agent requested human input",
+            defaultAssumption: typeof question.defaultAssumption === "string"
+              ? question.defaultAssumption
+              : null,
+            options: Array.isArray(question.options) ? question.options : [],
+          },
+        }
+      : null;
     item.updatedAt = new Date().toISOString();
+    const node = this.require(runId).nodes.find((candidate) => candidate.id === item.nodeInstanceId);
+    if (node?.status === "routing") node.status = "waiting";
   }
 
   async queueAgentExecution(
@@ -400,6 +424,68 @@ export class MemoryWorkflowLedger {
     request.status = "running";
     request.attempt += 1;
     return structuredClone(request);
+  }
+
+  async waitingAgentExecutions(_domainId: string): Promise<AgentExecutionRequest[]> {
+    return [...this.agentRequests.values()]
+      .filter((request) => request.status === "waiting_input")
+      .map((request) => structuredClone(request));
+  }
+
+  async refreshWaitingAgentExecution(
+    _domainId: string,
+    requestId: string,
+    waiting: { sessionId: string; agentRunId: string | null; question: unknown },
+  ): Promise<boolean> {
+    const request = this.agentRequests.get(requestId);
+    if (!request || request.status !== "waiting_input") return false;
+    request.sessionId = waiting.sessionId;
+    request.agentRunId = waiting.agentRunId;
+    request.question = waiting.question;
+    return true;
+  }
+
+  async completeWaitingAgentExecution(
+    _domainId: string,
+    requestId: string,
+    result: { sessionId: string; agentRunId: string; output: unknown },
+  ): Promise<{ runId: string; workItemId: string } | null> {
+    const request = this.agentRequests.get(requestId);
+    if (!request || request.status !== "waiting_input") return null;
+    const run = this.require(request.runId);
+    const workItem = run.workItems.find((item) => item.id === request.workItemId);
+    if (workItem?.status !== "waiting_input") return null;
+    request.status = "completed";
+    request.sessionId = result.sessionId;
+    request.agentRunId = result.agentRunId;
+    request.result = result.output;
+    request.question = null;
+    workItem.status = "completed";
+    workItem.output = result.output;
+    workItem.completedAt = new Date().toISOString();
+    workItem.updatedAt = workItem.completedAt;
+    return { runId: request.runId, workItemId: request.workItemId };
+  }
+
+  async failWaitingAgentExecution(
+    _domainId: string,
+    requestId: string,
+    error: string,
+  ): Promise<{ runId: string; workItemId: string } | null> {
+    const request = this.agentRequests.get(requestId);
+    if (!request || request.status !== "waiting_input") return null;
+    request.status = "failed";
+    request.error = error;
+    request.question = null;
+    const run = this.require(request.runId);
+    const workItem = run.workItems.find((item) => item.id === request.workItemId);
+    if (workItem && !["completed", "rejected", "failed", "cancelled"].includes(workItem.status)) {
+      workItem.status = "failed";
+      workItem.error = error;
+      workItem.completedAt = new Date().toISOString();
+      workItem.updatedAt = workItem.completedAt;
+    }
+    return { runId: request.runId, workItemId: request.workItemId };
   }
 
   async completeAgentExecution(

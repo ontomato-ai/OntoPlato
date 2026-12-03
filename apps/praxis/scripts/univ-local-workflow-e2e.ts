@@ -575,14 +575,21 @@ async function createEventTrigger(mode: "queue" | "httpService", eventSuffix: st
     description: "Local queue/httpService event trigger integration fixture.",
     content: {
       source: {
-        kind: mode,
-        ...(mode === "queue"
+        kind: "event",
+        ingress: mode === "queue"
           ? {
-              queueName: `praxis-e2e-${eventSuffix}`,
-              orderingKey: "employeeId",
-              maxConcurrency: 2,
+              kind: "rabbitmq",
+              host: "127.0.0.1",
+              port: 5672,
+              vhost: "/",
+              username: "ontomato",
+              password: "ontomato",
+              queue: `praxis-e2e-${eventSuffix}`,
+              declareQueue: true,
+              eventTypes: ["employee.review.requested"],
             }
-          : {}),
+          : { kind: "http", eventTypes: ["employee.review.requested"] },
+        ...(mode === "queue" ? { orderingKey: "/employeeId", maxConcurrency: 2 } : {}),
       },
       activation: {
         kind: "workflow",
@@ -595,11 +602,12 @@ async function createEventTrigger(mode: "queue" | "httpService", eventSuffix: st
     notifyEmail: null,
   }, "univadmin", { "Idempotency-Key": crypto.randomUUID() });
   const eventBody = {
-    payload: {
-      eventId,
-      source: mode,
-      employeeId: "staff01",
-    },
+    specversion: "1.0",
+    id: eventId,
+    source: `local-${mode}`,
+    type: "employee.review.requested",
+    datacontenttype: "application/json",
+    data: { eventId, source: mode, employeeId: "staff01" },
   };
   await javaPostRaw(`/platform/triggers/${wrapper.id}/events`, eventBody, "univadmin", {
     "Idempotency-Key": eventId,
@@ -640,9 +648,19 @@ async function createQueueSemanticsTrigger(label: string, maxConcurrency: number
     description: "Queue ordering and concurrency integration fixture.",
     content: {
       source: {
-        kind: "queue",
-        queueName: `praxis-e2e-semantics-${label}`,
-        orderingKey: "employeeId",
+        kind: "event",
+        ingress: {
+          kind: "rabbitmq",
+          host: "127.0.0.1",
+          port: 5672,
+          vhost: "/",
+          username: "ontomato",
+          password: "ontomato",
+          queue: `praxis-e2e-semantics-${label}`,
+          declareQueue: true,
+          eventTypes: ["employee.review.requested"],
+        },
+        orderingKey: "/employeeId",
         maxConcurrency,
       },
       activation: {
@@ -657,10 +675,19 @@ async function createQueueSemanticsTrigger(label: string, maxConcurrency: number
   }, "univadmin", { "Idempotency-Key": crypto.randomUUID() });
 }
 
-async function sendQueueEvent(triggerId: string, employeeId: string) {
+async function sendQueueEvent(
+  triggerId: string,
+  employeeId: string,
+  eventType = "employee.review.requested",
+) {
   const eventId = crypto.randomUUID();
   await javaPostRaw(`/platform/triggers/${triggerId}/events`, {
-    payload: { eventId, employeeId, source: "queue-semantics" },
+    specversion: "1.0",
+    id: eventId,
+    source: "queue-semantics",
+    type: eventType,
+    datacontenttype: "application/json",
+    data: { eventId, employeeId, source: "queue-semantics" },
   }, "univadmin", {
     "Idempotency-Key": eventId,
   });
@@ -823,9 +850,19 @@ const mailboxTrigger = await javaPostRaw<{ id: string }>("/platform/triggers", {
   description: "Backend activation and cancellation fixture.",
   content: {
     source: {
-      kind: "queue",
-      queueName: "praxis-e2e-agent-mailbox",
-      orderingKey: "employeeId",
+      kind: "event",
+      ingress: {
+        kind: "rabbitmq",
+        host: "127.0.0.1",
+        port: 5672,
+        vhost: "/",
+        username: "ontomato",
+        password: "ontomato",
+        queue: "praxis-e2e-agent-mailbox",
+        declareQueue: true,
+        eventTypes: ["agent.signal"],
+      },
+      orderingKey: "/employeeId",
       maxConcurrency: 1,
     },
     activation: {
@@ -840,11 +877,11 @@ const mailboxTrigger = await javaPostRaw<{ id: string }>("/platform/triggers", {
   frequency: { kind: "event" },
   notifyEmail: null,
 }, "univadmin", { "Idempotency-Key": crypto.randomUUID() });
-const mailboxEventId = await sendQueueEvent(mailboxTrigger.id, "staff03");
+const mailboxEventId = await sendQueueEvent(mailboxTrigger.id, "staff03", "agent.signal");
 const mailboxItem = await waitForAgentMailboxItem(mailboxEventId);
 if (
   mailboxItem.agent_id !== "praxis-e2e-missing-agent"
-  || mailboxItem.source_kind !== "queue"
+  || mailboxItem.source_kind !== "rabbitmq"
   || mailboxItem.source_ref !== mailboxTrigger.id
 ) {
   throw new Error("AgentMailbox Trigger did not preserve its activation metadata");
@@ -936,8 +973,12 @@ let agentRun = await praxis<{
   triggerKey: `trigger:praxis-agent-e2e:${suffix}`,
   variables: {
     event: {
-      id: `external-event-${suffix}`,
-      payload: { employeeId: "staff01" },
+      specversion: "1.0",
+      id: crypto.randomUUID(),
+      source: "local-agent-signal",
+      type: "agent.signal",
+      datacontenttype: "application/json",
+      data: { employeeId: "staff01" },
     },
   },
 }, "hr01");

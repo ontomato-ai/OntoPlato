@@ -52,3 +52,8 @@ CREATE TABLE IF NOT EXISTS platform_task_credential (
  domain_id text NOT NULL, creator_id text NOT NULL, sealed_key text, valid boolean NOT NULL,
  PRIMARY KEY(domain_id,creator_id)
 );
+CREATE TABLE IF NOT EXISTS trigger_source_secret (
+  task_id text PRIMARY KEY REFERENCES trigger_def(id) ON DELETE CASCADE,
+  sealed_fields jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

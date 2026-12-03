@@ -18,7 +18,7 @@ export class AgentTaskWorker {
     private readonly ledger: Ledger,
     private readonly provider: Pick<
       OntomatoProvider,
-      "runAgentTask" | "resumeAgentTask" | "runCredential"
+      "runAgentTask" | "resumeAgentTask" | "inspectAgentTask" | "runCredential"
     >,
     private readonly engine: Pick<Engine, "tick">,
     private readonly domainId: string,
@@ -80,7 +80,11 @@ export class AgentTaskWorker {
               agentRunId: result.agentRunId,
               question: result.question,
             });
-            await this.ledger.parkWorkItem(run.id, workItem.id, result.question.message);
+            await this.ledger.parkWorkItem(run.id, workItem.id);
+            await this.engine.tick(run.id, {
+              credential: executionCredential,
+              principal: run.requester,
+            }).catch(() => undefined);
             continue;
           }
           await this.ledger.completeAgentExecution(this.domainId, request.id, {
@@ -106,9 +110,102 @@ export class AgentTaskWorker {
           }).catch(() => undefined);
         }
       }
+      await this.reconcileWaiting();
     } finally {
       this.draining = false;
     }
+  }
+
+  /**
+   * A Workflow Agent question belongs to its conversation, not to any one
+   * product screen. Observe answered waiting executions so a reply sent from
+   * the ordinary Agent chat also advances the Workflow.
+   */
+  private async reconcileWaiting(): Promise<void> {
+    for (const request of await this.ledger.waitingAgentExecutions(this.domainId)) {
+      if (this.stopped) return;
+      const run = await this.ledger.getRun(request.runId);
+      if (!run) {
+        await this.ledger.failWaitingAgentExecution(
+          this.domainId,
+          request.id,
+          "Workflow Run not found",
+        );
+        continue;
+      }
+      const node = run.model?.nodes.find((candidate) => candidate.id === request.nodeId);
+      const workItem = run.workItems.find((candidate) => candidate.id === request.workItemId);
+      if (!node?.agent || !workItem || !request.sessionId) {
+        await this.ledger.failWaitingAgentExecution(
+          this.domainId,
+          request.id,
+          "Waiting Agent execution is missing its task, WorkItem or Session",
+        );
+        continue;
+      }
+      const question = request.question !== null && typeof request.question === "object"
+        ? request.question as Record<string, unknown>
+        : {};
+      const executeAs = agentExecutionSubject(run, node, workItem.actor);
+      let executionCredential;
+      try {
+        executionCredential = await this.provider.runCredential(executeAs ?? run.requester);
+      } catch {
+        // Credential lookup is an external dependency; leave the durable wait intact for the next pass.
+        continue;
+      }
+      try {
+        const inspection = await this.provider.inspectAgentTask({
+          sessionId: request.sessionId,
+          agentRunId: request.agentRunId,
+          questionRequestId:
+            typeof question.requestId === "string" ? question.requestId : undefined,
+          outputMode: node.agent.outputMode ?? "text",
+        }, executionCredential);
+        if (inspection.status === "pending") continue;
+        if (inspection.status === "waiting_input") {
+          await this.ledger.refreshWaitingAgentExecution(this.domainId, request.id, {
+            sessionId: inspection.sessionId,
+            agentRunId: inspection.agentRunId ?? request.agentRunId,
+            question: inspection.question,
+          });
+          continue;
+        }
+        if (inspection.status === "failed") {
+          const failed = await this.ledger.failWaitingAgentExecution(
+            this.domainId,
+            request.id,
+            inspection.error,
+          );
+          if (failed) await this.tick(failed.runId);
+          continue;
+        }
+        const completed = await this.ledger.completeWaitingAgentExecution(
+          this.domainId,
+          request.id,
+          {
+            sessionId: inspection.sessionId,
+            agentRunId: inspection.agentRunId,
+            output: inspection.output,
+          },
+        );
+        if (completed) {
+          await this.tick(completed.runId, undefined);
+        }
+      } catch {
+        // Reading the conversation can fail transiently. The request remains
+        // waiting_input and the next drain retries without failing the WorkItem.
+      }
+    }
+  }
+
+  private async tick(runId: string, credential?: Awaited<ReturnType<OntomatoProvider["runCredential"]>>): Promise<void> {
+    const run = await this.ledger.getRun(runId);
+    if (!run) return;
+    await this.engine.tick(runId, {
+      credential: credential ?? await this.provider.runCredential(run.requester),
+      principal: run.requester,
+    }).catch(() => undefined);
   }
 
   async answer(
@@ -159,7 +256,13 @@ export class AgentTaskWorker {
           agentRunId: result.agentRunId,
           question: result.question,
         });
-        await this.ledger.parkWorkItem(run.id, workItem.id, result.question.message);
+        await this.ledger.parkWorkItem(run.id, workItem.id);
+        const waitingRun = await this.ledger.getRun(run.id);
+        const tickPrincipal = waitingRun?.requester ?? run.requester;
+        await this.engine.tick(run.id, {
+          credential: await this.provider.runCredential(tickPrincipal),
+          principal: tickPrincipal,
+        }).catch(() => undefined);
       } else {
         await this.ledger.completeAgentExecution(this.domainId, request.id, {
           sessionId: result.sessionId,

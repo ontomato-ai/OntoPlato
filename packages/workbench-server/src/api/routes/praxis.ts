@@ -15,6 +15,7 @@ const ALLOWED: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^runs\/[^/]+\/tick$/ },
   { method: "POST", path: /^runs\/[^/]+\/acts-on$/ },
   { method: "POST", path: /^runs\/[^/]+\/case\/(?:submit|fill|close)$/ },
+  { method: "POST", path: /^runs\/[^/]+\/work-items\/[^/]+\/(?:decide|assign|answer)$/ },
   { method: "POST", path: /^steps\/[^/]+\/(?:decide|assign)$/ },
 ];
 

@@ -9,7 +9,8 @@
     "completed": "Terminée",
     "workflowStarted": "Workflow démarré",
     "failed": "Échouée",
-    "skipped": "Ignorée"
+    "skipped": "Ignorée",
+    "cancelled": "Annulée"
   },
   "runError": {
     "credential_invalid": "Les identifiants d’arrière-plan ne sont plus valides",

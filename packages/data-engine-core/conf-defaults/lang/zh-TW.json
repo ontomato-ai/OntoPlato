@@ -2688,6 +2688,26 @@
     "value": "排程"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "HTTP 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Kafka 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "RabbitMQ 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "ActiveMQ 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "平台事件"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "未知觸發"
   },

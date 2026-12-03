@@ -3,7 +3,12 @@ import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context"
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://owner.test" } } }));
-vi.mock("../../../config/environment", () => ({ environment: { agentRuntime: () => ({ callbackUrl: "http://workbench.test" }) } }));
+vi.mock("../../../config/environment", () => ({
+  environment: {
+    workbenchInternalUrl: () => "http://workbench.internal",
+    agentRuntime: () => ({ callbackUrl: "http://runtime-callback.invalid" }),
+  },
+}));
 
 const { credentialsFromRequest } = await import("../../../utils/request-identity");
 const { operationHost } = await import("../operation-host");
@@ -44,4 +49,17 @@ it("turns a preview caller's header into a marker carried by every Java request 
 
 it("leaves a live caller's requests unmarked", async () => {
   expect(Object.values(await marks({})).every(value => value === null)).toBe(true);
+});
+
+it("calls the Workbench's own API through its internal address, not the Runtime callback alias", async () => {
+  const sent = vi.fn(async (_url: string, _init: NonNullable<Parameters<typeof fetch>[1]>) => Response.json({}));
+  vi.stubGlobal("fetch", sent);
+  const host = operationHost({ owner: { domainId: "d", userId: "U" }, credentials: credentialsFromRequest(caller({})) });
+
+  await host.requestWorkbench("/assistant/sessions/s-1/runs", { method: "POST", body: "{}" });
+
+  expect(sent).toHaveBeenCalledWith(
+    "http://workbench.internal/api/assistant/sessions/s-1/runs",
+    expect.objectContaining({ method: "POST" }),
+  );
 });

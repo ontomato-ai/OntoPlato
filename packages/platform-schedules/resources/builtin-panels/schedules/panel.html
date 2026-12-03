@@ -297,14 +297,7 @@
 </style>
 
 <div id="app" v-cloak class="schedules-shell">
-  <page-header :title="pageTitle" :description="inline ? undefined : t('intro')">
-    <template #actions>
-      <span v-if="!inline" class="schedules-readonly">
-        <sdk-icon name="lock" :size="14"></sdk-icon>
-        {{ t("readonly.label") }}
-      </span>
-    </template>
-  </page-header>
+  <page-header :title="pageTitle" :description="inline ? undefined : t('intro')"></page-header>
 
   <section
     v-if="!inline || !formDialogOpen"

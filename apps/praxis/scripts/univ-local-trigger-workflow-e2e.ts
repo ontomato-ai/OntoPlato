@@ -328,9 +328,19 @@ async function sendEvent(key: string, ids: Map<string, string>, payload: Record<
   const triggerId = ids.get(trigger.title);
   if (!triggerId) throw new Error(`Seeded trigger ${trigger.title} is missing`);
   const eventId = crypto.randomUUID();
+  const type = key === "domain-event"
+    ? "domain.event"
+    : key === "agent-signal" ? "agent.signal" : "employee.review.requested";
   const run = await javaPost<TriggerRun>(
     `/platform/triggers/${triggerId}/events`,
-    { payload: { eventId, ...payload } },
+    {
+      specversion: "1.0",
+      id: eventId,
+      source: `local-trigger-${key}`,
+      type,
+      datacontenttype: "application/json",
+      data: { eventId, ...payload },
+    },
     "univadmin",
     { "Idempotency-Key": eventId },
   );
@@ -341,20 +351,21 @@ async function verifyEventWorkflow(
   triggerId: string,
   eventId: string,
   triggerRunId: string,
-  source: string,
+  expectedTrigger: string,
+  expectedDataSource: string,
 ): Promise<WorkflowRun> {
   const trigger = await waitForTriggerRun(
     triggerId,
     triggerRunId,
     (run) => Boolean(run.executionDetails?.workflowRunId ?? run.handle?.workflowRunId),
   );
-  assert.equal(trigger.trigger, source);
+  assert.equal(trigger.trigger, expectedTrigger);
   const configured = await workflowIdOf(triggerId, triggerRunId);
   const run = await workflowRun(configured);
   assert.equal(run.requester, "staff01");
   assert.equal(run.executor, "univadmin");
   assert.equal(run.runtimeInputs.variables?.event?.id, eventId);
-  assert.equal(run.runtimeInputs.variables?.event?.payload?.source, source);
+  assert.equal(run.runtimeInputs.variables?.event?.data?.source, expectedDataSource);
   return run;
 }
 
@@ -452,9 +463,9 @@ await Promise.all([
   completeTriggerWorkflow(httpSecond.triggerId, httpSecond.run.id),
 ]);
 
-for (const [key, source] of [
-  ["domain-event", "domainEvent"],
-  ["agent-signal", "agentSignal"],
+for (const [key, source, triggerLabel] of [
+  ["domain-event", "domainEvent", "platform"],
+  ["agent-signal", "agentSignal", "platform"],
 ] as const) {
   const event = await sendEvent(key, ids, {
     source,
@@ -464,6 +475,7 @@ for (const [key, source] of [
     event.triggerId,
     event.eventId,
     event.run.id,
+    triggerLabel,
     source,
   );
   assert.equal((await completeTriggerWorkflow(event.triggerId, event.run.id)).status, "completed");

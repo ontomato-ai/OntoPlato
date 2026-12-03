@@ -139,27 +139,38 @@ const entryInputs = computed(() => {
 </script>
 
 <template>
-  <PanelHost
-    v-if="placement"
-    :key="placement.use.panelId"
-    :entry-inputs="entryInputs"
-    ref="host"
-    class="native-conversation-panel"
-    :port="placement.port"
-    :address="placement.use.path"
-    :labels="labels"
-    :language="language"
-    @context="emit('state', $event.state ?? {})"
-    @withdrawn="placement = null"
-  />
-  <p v-else role="alert">{{ t("assistant.loadFailed") }}</p>
+  <div class="native-conversation-shell">
+    <PanelHost
+      v-if="placement"
+      :key="placement.use.panelId"
+      :entry-inputs="entryInputs"
+      ref="host"
+      class="native-conversation-panel"
+      :port="placement.port"
+      :address="placement.use.path"
+      :labels="labels"
+      :language="language"
+      @context="emit('state', $event.state ?? {})"
+      @withdrawn="placement = null"
+    />
+    <p v-else role="alert">{{ t("assistant.loadFailed") }}</p>
+  </div>
 </template>
 
 <style scoped>
+.native-conversation-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 .native-conversation-panel {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
+
 </style>

@@ -78,7 +78,7 @@ export interface ScheduledTaskPanelText {
     delete: string; deleteImpact: string; deleted: string; renewCredential: string;
   };
   panelRunStarted: string;
-  runStatus: { running: string; completed: string; workflowStarted: string; failed: string; skipped: string };
+  runStatus: { running: string; completed: string; workflowStarted: string; failed: string; skipped: string; cancelled: string };
 }
 
 /** Exposes the same owner messages in the Node locale pack's flat format. */
@@ -304,6 +304,7 @@ export function scheduledTaskFrequencyText(
     case "weekly": return translate("platformSchedules.frequency.weekly", { weekday: weekdayName(value.weekday, locale), time: value.time });
     case "monthly": return translate("platformSchedules.frequency.monthly", { day: value.day, time: value.time });
     case "cron": return translate("platformSchedules.frequency.cron", { expression: value.expression });
+    case "event": return locale.toLowerCase().startsWith("zh") ? "事件触发" : "Event-driven";
   }
 }
 

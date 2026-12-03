@@ -157,13 +157,14 @@ public class PlatformTaskController {
   @PostMapping("/{id}/events")
   public ResponseEntity<JsonNode> event(
       @PathVariable String id,
-      @RequestHeader("Idempotency-Key") UUID key,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID key,
       @RequestBody(required = false) JsonNode input,
       Locale locale,
       jakarta.servlet.http.HttpServletRequest request) {
+    var event = CloudEvent.parse(input, key);
     return ResponseEntity.accepted().body(
-        service.event(id, key, input == null ? ScheduleJson.object() : input,
-            locale.toLanguageTag(), PreviewExecution.isPreview(request)));
+        service.event(id, event.id(), event, locale.toLanguageTag(),
+            PreviewExecution.isPreview(request)));
   }
 
   @PostMapping("/{id}/runs/{runId}/cancel")

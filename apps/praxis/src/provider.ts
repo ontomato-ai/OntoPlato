@@ -45,6 +45,20 @@ export interface AgentTaskResumeInput {
   executeAs?: string;
 }
 
+export interface AgentTaskInspectionInput {
+  sessionId: string;
+  agentRunId?: string | null;
+  questionRequestId?: string;
+  outputMode: "text" | "json";
+}
+
+export interface AgentTaskQuestion {
+  requestId?: string;
+  message: string;
+  defaultAssumption?: string;
+  options?: unknown[];
+}
+
 export type AgentTaskRunResult =
   | {
       status: "completed";
@@ -57,12 +71,33 @@ export type AgentTaskRunResult =
       status: "waiting_input";
       sessionId: string;
       agentRunId: string;
-      question: {
-        requestId?: string;
-        message: string;
-        defaultAssumption?: string;
-        options?: unknown[];
-      };
+      question: AgentTaskQuestion;
+    };
+
+export type AgentTaskInspection =
+  | {
+      status: "waiting_input";
+      sessionId: string;
+      agentRunId: string | null;
+      question: AgentTaskQuestion;
+    }
+  | {
+      status: "pending";
+      sessionId: string;
+      agentRunId: string | null;
+    }
+  | {
+      status: "completed";
+      sessionId: string;
+      agentRunId: string;
+      text: string;
+      output: unknown;
+    }
+  | {
+      status: "failed";
+      sessionId: string;
+      agentRunId: string | null;
+      error: string;
     };
 
 /** Upstream platform HTTP error whose status (e.g. 401/403/404) should be preserved by Praxis. */
@@ -688,29 +723,17 @@ export class OntomatoProvider {
         messages?: Array<{ message?: { role?: string; content?: unknown } }>;
         pendingQuestions?: unknown[];
       }>(snapshotResponse, "read Agent task run");
-      if (snapshot.run?.status !== "stopped") continue;
-      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
-      if ((snapshot.pendingQuestions ?? []).length > 0) {
-        const raw = snapshot.pendingQuestions![0];
-        const question = raw !== null && typeof raw === "object"
-          ? raw as Record<string, unknown>
-          : {};
+      const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+      if (pendingQuestion) {
         return {
           status: "waiting_input",
           sessionId,
           agentRunId,
-          question: {
-            ...(typeof question.requestId === "string"
-              ? { requestId: question.requestId }
-              : {}),
-            message: String(question.message ?? "Agent requested human input"),
-            ...(typeof question.defaultAssumption === "string"
-              ? { defaultAssumption: question.defaultAssumption }
-              : {}),
-            ...(Array.isArray(question.options) ? { options: question.options } : {}),
-          },
+          question: pendingQuestion,
         };
       }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
       const assistant = [...(snapshot.messages ?? [])]
         .reverse()
         .find((message) => message.message?.role === "assistant");
@@ -768,29 +791,17 @@ export class OntomatoProvider {
         messages?: Array<{ message?: { role?: string; content?: unknown } }>;
         pendingQuestions?: unknown[];
       }>(snapshotResponse, "read resumed Agent task run");
-      if (snapshot.run?.status !== "stopped") continue;
-      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
-      if ((snapshot.pendingQuestions ?? []).length > 0) {
-        const raw = snapshot.pendingQuestions![0];
-        const question = raw !== null && typeof raw === "object"
-          ? raw as Record<string, unknown>
-          : {};
+      const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+      if (pendingQuestion) {
         return {
           status: "waiting_input",
           sessionId: input.sessionId,
           agentRunId,
-          question: {
-            ...(typeof question.requestId === "string"
-              ? { requestId: question.requestId }
-              : {}),
-            message: String(question.message ?? "Agent requested human input"),
-            ...(typeof question.defaultAssumption === "string"
-              ? { defaultAssumption: question.defaultAssumption }
-              : {}),
-            ...(Array.isArray(question.options) ? { options: question.options } : {}),
-          },
+          question: pendingQuestion,
         };
       }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
       const assistant = [...(snapshot.messages ?? [])]
         .reverse()
         .find((message) => message.message?.role === "assistant");
@@ -805,6 +816,101 @@ export class OntomatoProvider {
       };
     }
     throw new Error("Resumed Agent task timed out");
+  }
+
+  /**
+   * Observe a parked Agent task after the human may have answered it through
+   * any conversation surface. The answer notification is the authority: a
+   * stopped run without an agent-answer for the recorded question is not a
+   * completed WorkItem.
+   */
+  async inspectAgentTask(
+    input: AgentTaskInspectionInput,
+    credential?: PlatformCredential,
+  ): Promise<AgentTaskInspection> {
+    if (!credential) throw new Error("A platform credential is required for Agent execution");
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}`,
+      {
+        headers: {
+          ...credentialHeaders(credential),
+          "accept-language": this.requestLanguage,
+        },
+      },
+    );
+    const snapshot = await this.jsonResponse<AgentTaskSessionSnapshot>(
+      response,
+      "inspect Agent task session",
+    );
+    const latestRun = snapshot.latestRun?.run ?? null;
+    const agentRunId = latestRun?.id ?? input.agentRunId ?? null;
+    const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+    if (pendingQuestion) {
+      return {
+        status: "waiting_input",
+        sessionId: input.sessionId,
+        agentRunId,
+        question: pendingQuestion,
+      };
+    }
+    if (!input.questionRequestId) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const answer = [...(snapshot.messages ?? [])]
+      .reverse()
+      .find((record) => isAgentAnswer(record, input.questionRequestId!));
+    if (!answer) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    if (!latestRun || !agentRunId || latestRun.status !== "stopped") {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    if (latestRun.errorMessage) {
+      return {
+        status: "failed",
+        sessionId: input.sessionId,
+        agentRunId,
+        error: latestRun.errorMessage,
+      };
+    }
+    const assistant = [...(snapshot.latestRun?.messages ?? [])]
+      .reverse()
+      .find((record) => record.message?.role === "assistant"
+        && messageContent(record.message.content).trim());
+    if (!assistant) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const answerTimestamp = messageTimestamp(answer);
+    const assistantTimestamp = messageTimestamp(assistant);
+    const sameStoredRun = input.agentRunId !== null
+      && input.agentRunId !== undefined
+      && agentRunId === input.agentRunId;
+    if (sameStoredRun
+      && (answerTimestamp === null || assistantTimestamp === null
+        || assistantTimestamp < answerTimestamp)) {
+      // The resumed run is not projected yet; the last answer belongs to the
+      // run that asked the question, not to the completed WorkItem.
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const text = messageContent(assistant.message?.content).trim();
+    let output: unknown;
+    try {
+      output = input.outputMode === "json" ? parseAgentJson(text) : text;
+    } catch (error) {
+      return {
+        status: "failed",
+        sessionId: input.sessionId,
+        agentRunId,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    return {
+      status: "completed",
+      sessionId: input.sessionId,
+      agentRunId,
+      text,
+      output,
+    };
   }
 
   async resolveAgentActor(
@@ -887,11 +993,11 @@ export class OntomatoProvider {
         messages?: Array<{ message?: { role?: string; content?: unknown } }>;
         pendingQuestions?: unknown[];
       }>(snapshotResponse, "read assignment Agent run");
-      if (snapshot.run?.status !== "stopped") continue;
-      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
-      if ((snapshot.pendingQuestions ?? []).length > 0) {
+      if (agentPendingQuestion(snapshot.pendingQuestions)) {
         throw new Error("Assignment Agent requested human input");
       }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
       const assistant = [...(snapshot.messages ?? [])]
         .reverse()
         .find((message) => message.message?.role === "assistant");
@@ -1099,6 +1205,56 @@ export class OntomatoProvider {
     }
     return result ?? null;
   }
+}
+
+function agentPendingQuestion(pendingQuestions: unknown[] | undefined): AgentTaskQuestion | null {
+  if (!pendingQuestions?.length) return null;
+  const question = pendingQuestions[0] !== null && typeof pendingQuestions[0] === "object"
+    ? pendingQuestions[0] as Record<string, unknown>
+    : {};
+  return {
+    ...(typeof question.requestId === "string" ? { requestId: question.requestId } : {}),
+    message: typeof question.message === "string" && question.message.trim()
+      ? question.message
+      : "Agent requested human input",
+    ...(typeof question.defaultAssumption === "string"
+      ? { defaultAssumption: question.defaultAssumption }
+      : {}),
+    ...(Array.isArray(question.options) ? { options: question.options } : {}),
+  };
+}
+
+type AgentTaskSessionSnapshot = {
+  messages?: AgentTaskMessageRecord[];
+  pendingQuestions?: unknown[];
+  latestRun?: {
+    run?: {
+      id?: string;
+      status?: string;
+      errorMessage?: string | null;
+    };
+    messages?: AgentTaskMessageRecord[];
+  } | null;
+};
+
+type AgentTaskMessageRecord = {
+  message?: {
+    role?: string;
+    kind?: string;
+    replyTo?: string;
+    content?: unknown;
+    timestamp?: number;
+  };
+};
+
+function isAgentAnswer(record: AgentTaskMessageRecord, questionRequestId: string): boolean {
+  return record.message?.role === "notification"
+    && record.message.kind === "agent-answer"
+    && record.message.replyTo === questionRequestId;
+}
+
+function messageTimestamp(record: AgentTaskMessageRecord): number | null {
+  return typeof record.message?.timestamp === "number" ? record.message.timestamp : null;
 }
 
 function messageContent(content: unknown): string {

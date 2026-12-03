@@ -9,7 +9,8 @@
     "completed": "完成",
     "workflowStarted": "已啟動流程",
     "failed": "失敗",
-    "skipped": "已略過"
+    "skipped": "已略過",
+    "cancelled": "已取消"
   },
   "runError": {
     "credential_invalid": "背景憑證已失效",

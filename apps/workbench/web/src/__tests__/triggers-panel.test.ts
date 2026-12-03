@@ -138,6 +138,7 @@ function triggerRow(
     reviewedBy?: string;
     coauthorIds?: string;
     lastRun?: string;
+    triggerLogic?: string;
   },
 ) {
   const statusLabels = {
@@ -153,6 +154,7 @@ function triggerRow(
       executorName: "Executor",
       reviewedBy: "Reviewed by",
       coauthorIds: "Coauthors",
+      triggerLogic: "Trigger logic",
     },
     fields: {
       application: opts.targetKind === "application" ? "agents" : "",
@@ -168,6 +170,7 @@ function triggerRow(
       reviewedBy: opts.reviewedBy ?? "",
       coauthorIds: opts.coauthorIds ?? "",
       settings: `${opts.targetKind}: ${opts.targetName}`,
+      triggerLogic: opts.triggerLogic ?? "",
       frequency: "Daily 09:00",
       timeZone: "UTC",
       state: opts.enabled ? "on" : "off",
@@ -328,7 +331,7 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     });
   });
 
-  it("renders multi-target triggers and governance metadata without write actions", async () => {
+  it("renders multi-target triggers and governance metadata with only the enable switch", async () => {
     const rows = [
       triggerRow("tr-1", "Approval dispatch", {
         targetKind: "workflow",
@@ -370,20 +373,109 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
 
     expect(host.textContent).toContain("Task triggers");
     const cards = [...host.querySelectorAll<HTMLElement>(".sdk-sts-card")];
-    // Published workflow card: shows version, reviewer, executor, coauthors, switch, and "Workflow started" instead of "Completed".
+    // Published workflow card: shows version, reviewer, executor, coauthors, the sole write control, and workflow wording.
     expect(cards[0]!.textContent).toContain("Approval workflow");
     expect(cards[0]!.textContent).toContain("Published · v3");
     expect(cards[0]!.textContent).toContain("Executor: alice");
     expect(cards[0]!.textContent).toContain("Reviewed by: admin");
     expect(cards[0]!.textContent).toContain("Coauthors: bob");
     expect(cards[0]!.textContent).toContain("Workflow started");
-    expect(cards[0]!.querySelector(".el-switch")).toBeNull();
+    expect(cards[0]!.querySelector(".el-switch")).not.toBeNull();
 
-    // Pending review is still visible as a state, but the read-only page offers no publish write.
+    // Pending review is visible but cannot be enabled before publication.
     expect(cards[1]!.textContent).toContain("Pending review · v1");
     expect(cards[1]!.querySelector(".el-switch")).toBeNull();
     expect(cards[1]!.querySelector('[data-operation="publish"]')).toBeNull();
     expect(host.querySelector('[data-action="new-task"]')).toBeNull();
+    expect(host.querySelector('[data-local-action="edit"]')).toBeNull();
+    expect(host.querySelector('[data-local-action="delete"]')).toBeNull();
+  });
+
+  it("shows canonical trigger logic in the selected trigger records", async () => {
+    const row = triggerRow("tr-queue", "Queue review", {
+      targetKind: "workflow",
+      targetName: "Employee review",
+      status: "PUBLISHED",
+      enabled: true,
+      version: 2,
+      revision: 3,
+      executorId: "hr",
+      triggerLogic: [
+        "Source: queue · queueName=review-inbox · orderingKey=employeeId · maxConcurrency=1",
+        "Activation: workflow · employee-review",
+        'Parameters: {"inputs":{"department":"HR"}}',
+      ].join("\n"),
+    });
+    const route = mountTriggersRoute({
+      onRead(body) {
+        const member = body.memberPath[0]?.member;
+        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
+        if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
+        if (member === "tasks") return Response.json({ status: "ready", value: [row] });
+        if (member === "history") return Response.json({ status: "ready", value: { rows: [] } });
+        if (member === "detailSummary" || member === "detailHeader") return Response.json({ status: "ready", value: row });
+        return Response.json({ status: "ready", value: row });
+      },
+    });
+
+    const host = await route.open();
+    const card = await vi.waitFor(() => {
+      const item = host.querySelector<HTMLElement>(".sdk-sts-card");
+      expect(item).not.toBeNull();
+      return item!;
+    });
+    card.click();
+    await vi.waitFor(() => {
+      expect([...document.body.querySelectorAll(".sdk-object-summary")].map(element => element.textContent))
+        .toContainEqual(expect.stringContaining("Trigger logic"));
+    });
+    expect(document.body.textContent).toContain("Source: queue · queueName=review-inbox · orderingKey=employeeId · maxConcurrency=1");
+    expect(document.body.textContent).toContain("Activation: workflow · employee-review");
+  });
+
+  it("uses the card switch as the only visible trigger maintenance write", async () => {
+    const row = triggerRow("tr-toggle", "Scheduled review", {
+      targetKind: "workflow",
+      targetName: "Employee review",
+      status: "PUBLISHED",
+      enabled: true,
+      version: 1,
+      revision: 7,
+      executorId: "hr",
+    });
+    const route = mountTriggersRoute({
+      onRead(body) {
+        const member = body.memberPath[0]?.member;
+        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
+        if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
+        if (member === "tasks") return Response.json({ status: "ready", value: [row] });
+        if (member === "history") return Response.json({ status: "ready", value: { rows: [] } });
+        return Response.json({ status: "ready", value: row });
+      },
+    });
+
+    const host = await route.open();
+    const toggle = await vi.waitFor(() => {
+      const element = host.querySelector<HTMLElement>(".sdk-sts-card .el-switch");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    const control = toggle.querySelector<HTMLInputElement>('[role="switch"]');
+    expect(control).not.toBeNull();
+    await vi.waitFor(() => expect(control!.disabled).toBe(false));
+    control!.click();
+    const intent = await vi.waitFor(() => {
+      const request = route.sent.find(item => item.path === "/api/panel-operations/intents");
+      expect(request).toBeDefined();
+      return request!;
+    });
+    expect(intent.body).toMatchObject({
+      operationId: "tasks.setEnabled",
+      call: {
+        target: { kind: "object", objectType: TRIGGER, primaryKey: "tr-toggle" },
+        input: { enabled: false, revision: 7 },
+      },
+    });
   });
 
   it("loads all triggers by default and restores them when the status filter is cleared", async () => {

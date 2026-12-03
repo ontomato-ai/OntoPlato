@@ -322,10 +322,23 @@ export interface WorkItemRecord {
   decision: { verdict: "approve" | "reject"; decider: string; comment: string | null } | null;
   output: unknown;
   error: string | null;
+  interaction: AgentQuestionInteraction | null;
   attempt: number;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+}
+
+export interface AgentQuestionInteraction {
+  kind: "agentQuestion";
+  sessionId: string | null;
+  agentRunId: string | null;
+  question: {
+    requestId: string | null;
+    message: string;
+    defaultAssumption: string | null;
+    options: unknown[];
+  };
 }
 
 export interface AgentExecutionRequest {

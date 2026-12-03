@@ -61,10 +61,27 @@ class TriggerExecutionTest {
     assertTrue(body.has("variables"));
   }
 
+  @Test void manualSourceKeepsTheOriginalManualInvocationPath() {
+    var input = object("title", "Manual review", "notifyEmail", null, "content", object(
+        "source", object("kind", "manual"),
+        "activation", object("kind", "workflow", "id", "review-case",
+            "inputs", object("step", object("key", 1)))),
+        "frequency", object("kind", "daily", "time", "09:00"));
+    var def = TaskDefinition.input(input, "UTC", false);
+    assertFalse(def.scheduled());
+    assertFalse(def.eventDriven());
+    assertEquals("manual", def.mode());
+
+    var actor = actor("a-clicker", "clicker-login");
+    var request = capabilities.praxisRunRequest(execution(def, actor, "manual", null), actor);
+    assertEquals("clicker-login", parse(requestBody(request)).path("requester").asText());
+  }
+
   @Test void eventTriggerAcceptsAnEventPayloadAndUsesEventFrequency() {
     var input = object("title", "Queue review", "notifyEmail", null, "content", object(
-        "source", object("kind", "queue", "queueName", "review-inbox",
-            "orderingKey", "employeeId", "maxConcurrency", 3),
+        "source", object("kind", "event",
+            "ingress", object("kind", "http", "eventTypes", List.of("employee.review.requested")),
+            "orderingKey", "/employeeId", "maxConcurrency", 3),
         "activation", object("kind", "workflow", "id", "agent-review",
             "inputs", object(), "variables", object("tenant", "north"))),
         "frequency", object("kind", "event"));
@@ -73,19 +90,23 @@ class TriggerExecutionTest {
     assertFalse(def.scheduled());
     assertEquals("workflow", def.activation().kind());
     assertEquals("agent-review", def.activation().id());
-    assertEquals("queue", def.source().kind());
-    assertEquals("review-inbox", def.source().queueName());
-    assertEquals("employeeId", def.source().orderingKey());
+    assertEquals("event", def.source().kind());
+    assertEquals("http", def.source().ingressKind());
+    assertEquals("/employeeId", def.source().orderingKey());
     assertEquals(3, def.source().maxConcurrency());
     var eventId = UUID.randomUUID();
-    var withEvent = def.withEvent(eventId, object("orderId", "o-1", "employeeId", "staff-1"));
-    assertEquals("staff-1", def.orderingKey(object("employeeId", "staff-1")));
+    var cloudEvent = CloudEvent.parse(object(
+        "specversion", "1.0", "id", eventId, "source", "hr-system",
+        "type", "employee.review.requested", "data",
+        object("orderId", "o-1", "employeeId", "staff-1")), null);
+    var withEvent = def.withEvent(cloudEvent);
+    assertEquals("staff-1", def.orderingKey(cloudEvent.data()));
     var actor = actor("actual-executor", "executor-login");
-    var request = capabilities.praxisRunRequest(execution(withEvent, actor, "queue", null), actor);
+    var request = capabilities.praxisRunRequest(execution(withEvent, actor, "http", null), actor);
     var body = parse(requestBody(request));
     assertEquals("north", body.at("/variables/tenant").asText());
     assertEquals(eventId.toString(), body.at("/variables/event/id").asText());
-    assertEquals("o-1", body.at("/variables/event/payload/orderId").asText());
+    assertEquals("o-1", body.at("/variables/event/data/orderId").asText());
   }
 
   @Test void agentMailboxActivationBuildsAnIdempotentPullTask() {
@@ -126,9 +147,9 @@ class TriggerExecutionTest {
     assertEquals("PERMISSION_DENIED", denied.code);
   }
 
-  @Test void eventTriggersRejectAnUnimplementedCoalescingWindow() {
+  @Test void eventTriggersRejectUnknownSourceFields() {
     var input = object("title", "Queue review", "notifyEmail", null, "content", object(
-        "source", object("kind", "queue", "queueName", "review-inbox", "windowSeconds", 10),
+        "source", object("kind", "event", "ingress", object("kind", "http"), "windowSeconds", 10),
         "activation", object("kind", "workflow", "id", "review", "inputs", object())),
         "frequency", object("kind", "event"));
 

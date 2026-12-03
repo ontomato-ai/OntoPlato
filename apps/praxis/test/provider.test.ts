@@ -333,6 +333,211 @@ describe("Agent WorkItem execution", () => {
     );
     fetch.mockRestore();
   });
+
+  it("returns waiting_input while the Agent Run is still active", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ session: { id: "session-question" } }))
+      .mockResolvedValueOnce(Response.json({ delivery: { runId: "agent-run-question" } }))
+      .mockResolvedValueOnce(Response.json({
+        run: { status: "running", errorMessage: null },
+        pendingQuestions: [{
+          requestId: "question-1",
+          message: "Provide the current address",
+          defaultAssumption: "Use the registered address",
+          options: [{ label: "Registered address", isDefault: true }],
+        }],
+        messages: [],
+      }));
+
+    await expect(ontology.runAgentTask({
+      requestId: "request-question",
+      agentId: "agent-1",
+      instruction: "Complete the employee review",
+      outputMode: "json",
+      timeoutMs: 2000,
+      runId: "run-1",
+      workflowId: "workflow-1",
+      nodeId: "agent-proxy",
+      workItemId: "item-1",
+      workItemKey: "agent-proxy:staff01",
+      requester: "hr01",
+      triggerRef: null,
+      input: {},
+      executeAs: "staff01",
+      onBehalfOf: "staff01",
+    }, { kind: "token", value: "agent-token" })).resolves.toEqual({
+      status: "waiting_input",
+      sessionId: "session-question",
+      agentRunId: "agent-run-question",
+      question: {
+        requestId: "question-1",
+        message: "Provide the current address",
+        defaultAssumption: "Use the registered address",
+        options: [{ label: "Registered address", isDefault: true }],
+      },
+    });
+    fetch.mockRestore();
+  });
+
+  it("answers the active Agent Run through the same session", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ delivery: { runId: "agent-run-question" } }))
+      .mockResolvedValueOnce(Response.json({
+        run: { status: "running", errorMessage: null },
+        pendingQuestions: [],
+        messages: [],
+      }))
+      .mockResolvedValueOnce(Response.json({
+        run: { status: "stopped", errorMessage: null },
+        pendingQuestions: [],
+        messages: [{
+          message: {
+            role: "assistant",
+            content: "{\"address\":\"Local test address\",\"checked\":true}",
+          },
+        }],
+      }));
+
+    await expect(ontology.resumeAgentTask({
+      requestId: "request-question",
+      sessionId: "session-question",
+      questionRequestId: "question-1",
+      message: "Local test address",
+      outputMode: "json",
+      timeoutMs: 2000,
+      executeAs: "staff01",
+    }, { kind: "token", value: "agent-token" })).resolves.toMatchObject({
+      status: "completed",
+      output: { address: "Local test address", checked: true },
+    });
+    const post = fetch.mock.calls[0];
+    expect(post?.[0]).toBe(
+      "http://127.0.0.1:8080/api/assistant/sessions/session-question/runs",
+    );
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toMatchObject({
+      message: "Local test address",
+      replyTo: "question-1",
+    });
+    fetch.mockRestore();
+  });
+
+  it("does not treat a stopped question turn as completed before the answer arrives", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({
+      pendingQuestions: [],
+      messages: [{
+        message: {
+          role: "assistant",
+          content: "Waiting for the employee's address.",
+          timestamp: 100,
+        },
+      }],
+      latestRun: {
+        run: { id: "agent-run-question", status: "stopped", errorMessage: null },
+        messages: [{
+          message: {
+            role: "assistant",
+            content: "Waiting for the employee's address.",
+            timestamp: 100,
+          },
+        }],
+      },
+    }));
+
+    await expect(ontology.inspectAgentTask({
+      sessionId: "session-question",
+      agentRunId: "agent-run-question",
+      questionRequestId: "question-1",
+      outputMode: "json",
+    }, { kind: "token", value: "agent-token" })).resolves.toEqual({
+      status: "pending",
+      sessionId: "session-question",
+      agentRunId: "agent-run-question",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:8080/api/assistant/sessions/session-question",
+      expect.objectContaining({
+        headers: expect.objectContaining({ tk: "agent-token" }),
+      }),
+    );
+    fetch.mockRestore();
+  });
+
+  it("completes a parked Agent task after its exact question was answered in the conversation", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({
+      pendingQuestions: [],
+      messages: [{
+        message: {
+          role: "notification",
+          kind: "agent-answer",
+          replyTo: "question-1",
+          content: "Local test address",
+          timestamp: 200,
+        },
+      }],
+      latestRun: {
+        run: { id: "agent-run-answered", status: "stopped", errorMessage: null },
+        messages: [{
+          message: {
+            role: "assistant",
+            content: "{\"address\":\"Local test address\",\"checked\":true}",
+            timestamp: 300,
+          },
+        }],
+      },
+    }));
+
+    await expect(ontology.inspectAgentTask({
+      sessionId: "session-question",
+      agentRunId: "agent-run-question",
+      questionRequestId: "question-1",
+      outputMode: "json",
+    }, { kind: "token", value: "agent-token" })).resolves.toMatchObject({
+      status: "completed",
+      sessionId: "session-question",
+      agentRunId: "agent-run-answered",
+      output: { address: "Local test address", checked: true },
+    });
+    fetch.mockRestore();
+  });
+
+  it("projects a follow-up question raised after the previous answer", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({
+      pendingQuestions: [{
+        requestId: "question-2",
+        message: "Confirm the department",
+      }],
+      messages: [{
+        message: {
+          role: "notification",
+          kind: "agent-answer",
+          replyTo: "question-1",
+          content: "Local test address",
+          timestamp: 200,
+        },
+      }],
+      latestRun: {
+        run: { id: "agent-run-follow-up", status: "running", errorMessage: null },
+        messages: [],
+      },
+    }));
+
+    await expect(ontology.inspectAgentTask({
+      sessionId: "session-question",
+      agentRunId: "agent-run-question",
+      questionRequestId: "question-1",
+      outputMode: "json",
+    }, { kind: "token", value: "agent-token" })).resolves.toMatchObject({
+      status: "waiting_input",
+      agentRunId: "agent-run-follow-up",
+      question: { requestId: "question-2", message: "Confirm the department" },
+    });
+    fetch.mockRestore();
+  });
 });
 
 describe("execution credential kind", () => {

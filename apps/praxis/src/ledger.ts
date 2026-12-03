@@ -20,6 +20,7 @@ import type {
   WorkItemStatus,
   AgentExecutionRequest,
   AgentMailboxItem,
+  AgentQuestionInteraction,
 } from "./types.js";
 import type { WorkflowModel, TaskNode } from "./workflow-model.js";
 
@@ -524,6 +525,19 @@ export class Ledger {
         ORDER BY created_at, work_key`,
       [runId],
     );
+    const agentInteractions = await this.db.query(
+      `SELECT work_item_id, session_id, agent_run_id, question
+         FROM ${this.t(schema, "_agent_execution_request")}
+        WHERE run_id = $1 AND status = 'waiting_input'`,
+      [runId],
+    );
+    const interactionByWorkItem = new Map<string, AgentQuestionInteraction>();
+    for (const row of agentInteractions.rows) {
+      interactionByWorkItem.set(
+        String(row.work_item_id),
+        agentQuestionInteraction(row.question, row.session_id, row.agent_run_id),
+      );
+    }
     const transitions = await this.db.query(
       `SELECT * FROM ${this.t(schema, "_node_transition")}
         WHERE run_id = $1
@@ -593,6 +607,7 @@ export class Ledger {
         decision: row.decision ?? null,
         output: row.output,
         error: row.error ?? null,
+        interaction: interactionByWorkItem.get(String(row.id)) ?? null,
         attempt: Number(row.attempt),
         createdAt: iso(row.created_at)!,
         updatedAt: iso(row.updated_at)!,
@@ -941,15 +956,29 @@ export class Ledger {
     return result.rowCount === 1;
   }
 
-  async parkWorkItem(runId: string, workItemId: string, error?: string | null): Promise<void> {
+  async parkWorkItem(runId: string, workItemId: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
-    await this.db.query(
-      `UPDATE ${this.t(schema, "_work_item")}
-          SET status = 'waiting_input', error = $3, updated_at = now()
-        WHERE id = $1 AND run_id = $2
-          AND status NOT IN ('completed','rejected','failed','cancelled')`,
-      [workItemId, runId, error ?? null],
-    );
+    await this.tx(async (client) => {
+      const item = await client.query(
+        `UPDATE ${this.t(schema, "_work_item")}
+            SET status = 'waiting_input', error = NULL, updated_at = now()
+          WHERE id = $1 AND run_id = $2
+            AND status NOT IN ('completed','rejected','failed','cancelled')
+          RETURNING node_instance_id`,
+        [workItemId, runId],
+      );
+      const nodeInstanceId = item.rows[0]?.node_instance_id;
+      if (!nodeInstanceId) return;
+      await client.query(
+        `UPDATE ${this.t(schema, "_node_instance")}
+            SET status = 'waiting', updated_at = now()
+          WHERE id = $1 AND status = 'routing'`,
+        [nodeInstanceId],
+      );
+      await this.appendEvent(client, schema, runId, nodeInstanceId, "work_item.waiting_input", {
+        workItemId,
+      });
+    });
   }
 
   async finishWorkItem(
@@ -958,48 +987,57 @@ export class Ledger {
     output: unknown,
   ): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
-    await this.tx(async (client) => {
-      const selected = await client.query(
-        `SELECT node_instance_id, work_key, decision
-           FROM ${this.t(schema, "_work_item")}
-          WHERE id = $1 AND run_id = $2
-          FOR UPDATE`,
-        [workItemId, runId],
-      );
-      if (!selected.rowCount) throw new Error("Work item not found");
-      const row = selected.rows[0];
-      const rejected = row.decision?.verdict === "reject";
-      await client.query(
-        `UPDATE ${this.t(schema, "_work_item")}
-            SET status = $2, output = $3::jsonb, error = CASE WHEN $2 = 'rejected' THEN $4 ELSE NULL END,
-                updated_at = now(), completed_at = now()
-          WHERE id = $1`,
-        [
-          workItemId,
-          rejected ? "rejected" : "completed",
-          JSON.stringify(output ?? null),
-          rejected ? "Rejected by work item decision" : null,
-        ],
-      );
-      await client.query(
-        `INSERT INTO ${this.t(schema, "_artifact")}
-           (id, run_id, node_instance_id, work_item_id, artifact_key, payload)
-         VALUES ($1,$2,$3,$4,$5,$6::jsonb)
-         ON CONFLICT (work_item_id) DO UPDATE SET payload = EXCLUDED.payload`,
-        [
-          crypto.randomUUID(),
-          runId,
-          row.node_instance_id,
-          workItemId,
-          row.work_key,
-          JSON.stringify(output ?? null),
-        ],
-      );
-      await this.appendEvent(client, schema, runId, row.node_instance_id, "work-item.completed", {
+    await this.tx(async (client) =>
+      this.finishWorkItemInTransaction(client, schema, runId, workItemId, output));
+  }
+
+  private async finishWorkItemInTransaction(
+    client: import("pg").PoolClient,
+    schema: string,
+    runId: string,
+    workItemId: string,
+    output: unknown,
+  ): Promise<void> {
+    const selected = await client.query(
+      `SELECT node_instance_id, work_key, decision
+         FROM ${this.t(schema, "_work_item")}
+        WHERE id = $1 AND run_id = $2
+        FOR UPDATE`,
+      [workItemId, runId],
+    );
+    if (!selected.rowCount) throw new Error("Work item not found");
+    const row = selected.rows[0];
+    const rejected = row.decision?.verdict === "reject";
+    await client.query(
+      `UPDATE ${this.t(schema, "_work_item")}
+          SET status = $2, output = $3::jsonb, error = CASE WHEN $2 = 'rejected' THEN $4 ELSE NULL END,
+              updated_at = now(), completed_at = now()
+        WHERE id = $1`,
+      [
         workItemId,
-        rejected,
-        output,
-      });
+        rejected ? "rejected" : "completed",
+        JSON.stringify(output ?? null),
+        rejected ? "Rejected by work item decision" : null,
+      ],
+    );
+    await client.query(
+      `INSERT INTO ${this.t(schema, "_artifact")}
+         (id, run_id, node_instance_id, work_item_id, artifact_key, payload)
+       VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+       ON CONFLICT (work_item_id) DO UPDATE SET payload = EXCLUDED.payload`,
+      [
+        crypto.randomUUID(),
+        runId,
+        row.node_instance_id,
+        workItemId,
+        row.work_key,
+        JSON.stringify(output ?? null),
+      ],
+    );
+    await this.appendEvent(client, schema, runId, row.node_instance_id, "work-item.completed", {
+      workItemId,
+      rejected,
+      output,
     });
   }
 
@@ -1226,6 +1264,146 @@ export class Ledger {
         result: row.result ?? null,
         error: row.error ?? null,
       };
+    });
+  }
+
+  async waitingAgentExecutions(
+    domainId: string,
+    limit = 100,
+  ): Promise<AgentExecutionRequest[]> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    const result = await this.db.query(
+      `SELECT a.*, n.node_id
+         FROM ${this.t(schema, "_agent_execution_request")} a
+         JOIN ${this.t(schema, "_node_instance")} n ON n.id = a.node_instance_id
+        WHERE a.status = 'waiting_input'
+        ORDER BY a.updated_at, a.created_at
+        LIMIT $1`,
+      [Math.max(1, Math.min(limit, 500))],
+    );
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      runId: String(row.run_id),
+      nodeInstanceId: String(row.node_instance_id),
+      nodeId: String(row.node_id),
+      workItemId: String(row.work_item_id),
+      agentId: String(row.agent_id),
+      status: String(row.status) as AgentExecutionRequest["status"],
+      attempt: Number(row.attempt),
+      sessionId: row.session_id ?? null,
+      agentRunId: row.agent_run_id ?? null,
+      question: row.question ?? null,
+      result: row.result ?? null,
+      error: row.error ?? null,
+    }));
+  }
+
+  async refreshWaitingAgentExecution(
+    domainId: string,
+    requestId: string,
+    waiting: {
+      sessionId: string;
+      agentRunId: string | null;
+      question: unknown;
+    },
+  ): Promise<boolean> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    const result = await this.db.query(
+      `UPDATE ${this.t(schema, "_agent_execution_request")}
+          SET session_id = $2, agent_run_id = $3, question = $4::jsonb,
+              updated_at = now()
+        WHERE id = $1 AND status = 'waiting_input'
+          AND (
+            session_id IS DISTINCT FROM $2
+            OR agent_run_id IS DISTINCT FROM $3
+            OR question IS DISTINCT FROM $4::jsonb
+          )`,
+      [requestId, waiting.sessionId, waiting.agentRunId, JSON.stringify(waiting.question ?? null)],
+    );
+    return result.rowCount === 1;
+  }
+
+  async completeWaitingAgentExecution(
+    domainId: string,
+    requestId: string,
+    result: {
+      sessionId: string;
+      agentRunId: string;
+      output: unknown;
+    },
+  ): Promise<{ runId: string; workItemId: string } | null> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    return this.tx(async (client) => {
+      const completed = await client.query(
+        `UPDATE ${this.t(schema, "_agent_execution_request")} a
+            SET status = 'completed', session_id = $2, agent_run_id = $3,
+                result = $4::jsonb, question = NULL, error = NULL,
+                lease_until = NULL, updated_at = now()
+          WHERE a.id = $1 AND a.status = 'waiting_input'
+            AND EXISTS (
+              SELECT 1 FROM ${this.t(schema, "_work_item")} w
+               WHERE w.id = a.work_item_id AND w.run_id = a.run_id
+                 AND w.status = 'waiting_input'
+            )
+          RETURNING a.run_id, a.work_item_id`,
+        [
+          requestId,
+          result.sessionId,
+          result.agentRunId,
+          JSON.stringify(result.output ?? null),
+        ],
+      );
+      if (!completed.rowCount) return null;
+      const runId = String(completed.rows[0].run_id);
+      const workItemId = String(completed.rows[0].work_item_id);
+      await this.finishWorkItemInTransaction(
+        client,
+        schema,
+        runId,
+        workItemId,
+        result.output,
+      );
+      return { runId, workItemId };
+    });
+  }
+
+  async failWaitingAgentExecution(
+    domainId: string,
+    requestId: string,
+    error: string,
+  ): Promise<{ runId: string; workItemId: string } | null> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    return this.tx(async (client) => {
+      const failed = await client.query(
+        `UPDATE ${this.t(schema, "_agent_execution_request")}
+            SET status = 'failed', error = $2, question = NULL,
+                lease_until = NULL, updated_at = now()
+          WHERE id = $1 AND status = 'waiting_input'
+          RETURNING run_id, work_item_id`,
+        [requestId, error],
+      );
+      if (!failed.rowCount) return null;
+      const runId = String(failed.rows[0].run_id);
+      const workItemId = String(failed.rows[0].work_item_id);
+      const item = await client.query(
+        `UPDATE ${this.t(schema, "_work_item")}
+            SET status = 'failed', error = $2, updated_at = now(), completed_at = now()
+          WHERE id = $1 AND run_id = $3
+            AND status NOT IN ('completed','rejected','failed','cancelled')
+          RETURNING node_instance_id`,
+        [workItemId, error, runId],
+      );
+      if (item.rowCount) {
+        await this.appendEvent(
+          client,
+          schema,
+          runId,
+          item.rows[0].node_instance_id,
+          "work-item.failed",
+          { workItemId, error },
+        );
+      }
+      return { runId, workItemId };
     });
   }
 
@@ -2003,6 +2181,31 @@ function validateCaseValue(key: string, value: unknown, definition: Record<strin
     if (typeof definition.maximum === "number" && value > definition.maximum)
       throw new Error(`Case payload field ${key} is above ${definition.maximum}`);
   }
+}
+
+function agentQuestionInteraction(
+  question: unknown,
+  sessionId: unknown,
+  agentRunId: unknown,
+): AgentQuestionInteraction {
+  const value = question !== null && typeof question === "object"
+    ? question as Record<string, unknown>
+    : {};
+  return {
+    kind: "agentQuestion",
+    sessionId: typeof sessionId === "string" ? sessionId : null,
+    agentRunId: typeof agentRunId === "string" ? agentRunId : null,
+    question: {
+      requestId: typeof value.requestId === "string" ? value.requestId : null,
+      message: typeof value.message === "string" && value.message.trim()
+        ? value.message
+        : "Agent requested human input",
+      defaultAssumption: typeof value.defaultAssumption === "string"
+        ? value.defaultAssumption
+        : null,
+      options: Array.isArray(value.options) ? value.options : [],
+    },
+  };
 }
 
 function mapAgentMailboxItem(row: Record<string, any>): AgentMailboxItem {

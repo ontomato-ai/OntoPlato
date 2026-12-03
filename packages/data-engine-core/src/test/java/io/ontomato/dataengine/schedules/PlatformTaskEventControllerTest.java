@@ -18,10 +18,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class PlatformTaskEventControllerTest {
   @Test
-  void queueAndHttpServiceEventsUseTheIdempotencyKeyAsTheirEventId() throws Exception {
+  void httpEventsUseTheCloudEventIdAsTheirIdempotencyKey() throws Exception {
     var service = mock(PlatformTasks.class);
     UUID eventId = UUID.randomUUID();
-    when(service.event(eq("queue-trigger"), eq(eventId), any(), eq("en"), eq(false)))
+    when(service.event(eq("queue-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false)))
         .thenReturn(object("id", "scheduled-run"));
     var http = MockMvcBuilders.standaloneSetup(
         new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
@@ -29,12 +29,35 @@ class PlatformTaskEventControllerTest {
     http.perform(post("/platform/triggers/{id}/events", "queue-trigger")
             .header("Idempotency-Key", eventId)
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"payload\":{\"orderId\":\"o-1\"}}"))
+        .content("""
+            {"specversion":"1.0","id":"%s","source":"test","type":"order.created",
+             "data":{"orderId":"o-1"}}
+            """.formatted(eventId)))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.id").value("scheduled-run"));
 
     verify(service).event(eq("queue-trigger"), eq(eventId),
-        argThat(value -> "o-1".equals(value.at("/payload/orderId").asText())), eq("en"), eq(false));
+        argThat(value -> "o-1".equals(value.data().path("orderId").asText())), eq("en"), eq(false));
+  }
+
+  @Test
+  void httpIngressDoesNotRequireAnExtraIdempotencyHeader() throws Exception {
+    var service = mock(PlatformTasks.class);
+    UUID eventId = UUID.randomUUID();
+    when(service.event(eq("http-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false)))
+        .thenReturn(object("id", "scheduled-run"));
+    var http = MockMvcBuilders.standaloneSetup(
+        new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
+
+    http.perform(post("/platform/triggers/{id}/events", "http-trigger")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"specversion":"1.0","id":"%s","source":"test","type":"order.created",
+                 "data":{"orderId":"o-1"}}
+                """.formatted(eventId)))
+        .andExpect(status().isAccepted());
+
+    verify(service).event(eq("http-trigger"), eq(eventId), any(CloudEvent.class), eq("en"), eq(false));
   }
 
   @Test

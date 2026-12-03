@@ -146,6 +146,10 @@ class TriggerPanelReadsTest {
     assertEquals("paused", rows.at("/0/task/id").asText());
     assertEquals(object("isRunning", true, "needsIntervention", true, "attentionGroup", "issues"), rows.at("/0/attention"));
     assertEquals("Administrator", rows.at("/0/task/executorName").asText());
+    assertEquals("schedule", rows.at("/0/task/triggerSource/kind").asText());
+    assertEquals("workflow", rows.at("/0/task/triggerActivation/kind").asText());
+    assertEquals("wf", rows.at("/0/task/triggerActivation/id").asText());
+    assertEquals(object(), rows.at("/0/task/content/inputs"));
     assertEquals("member-no-name", rows.at("/1/task/executorName").asText());
     assertEquals("results", rows.at("/1/attention/attentionGroup").asText());
     when(store.runViews(List.of("recent"), "admin"))

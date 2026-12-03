@@ -280,6 +280,7 @@ function statusText(task: ScheduledTaskSummaryItem): string {
   }
   if (task.lastRunStatus === "failed") return translate("ontology.productHomeTaskFailed", isZh.value ? "执行失败" : "Failed");
   if (task.lastRunStatus === "skipped") return translate("ontology.productHomeTaskSkipped", isZh.value ? "已跳过" : "Skipped");
+  if (task.lastRunStatus === "cancelled") return t("platformSchedules.runStatus.cancelled");
   return translate("ontology.productHomeTaskPending", isZh.value ? "待运行" : "Pending");
 }
 
@@ -348,6 +349,7 @@ function applicationIcon(task: ScheduledTaskSummaryItem) {
   if (task.applicationIcon && hasAppIcon(task.applicationIcon)) return appIcon(task.applicationIcon);
   if (task.targetKind === "workflow") return appIcon("workflow");
   if (task.targetKind === "action") return appIcon("play");
+  if (task.targetKind === "agentMailbox") return appIcon("bot");
   const kind = task.applicationType === "agent" ? "bot" : task.applicationType;
   if (kind && hasAppIcon(kind)) return appIcon(kind);
   return appIcon(task.applicationId && hasAppIcon(task.applicationId) ? task.applicationId : "app-window");
@@ -369,6 +371,7 @@ function runStatus(task: ScheduledTaskSummaryItem): string {
     case "completed":
     case "failed":
     case "skipped":
+    case "cancelled":
       return t(`platformSchedules.runStatus.${status}`);
     default:
       return status || t("platformSchedules.card.neverRun");

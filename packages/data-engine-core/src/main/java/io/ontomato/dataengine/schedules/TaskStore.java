@@ -197,6 +197,16 @@ public class TaskStore {
         """, TaskStore::task, timestamp(now));
   }
 
+  public List<Trigger> messageIngressTriggers() {
+    return db.query("""
+        SELECT * FROM trigger_def
+         WHERE status='PUBLISHED' AND enabled AND pause_code IS NULL
+           AND content->'source'->>'kind'='event'
+           AND content->'source'->'ingress'->>'kind' IN ('kafka','rabbitmq','activemq')
+         ORDER BY domain_id,id
+         """, TaskStore::task);
+  }
+
   public void advance(Trigger trigger, Instant next, Instant lastFiredAt) {
     db.update("UPDATE trigger_def SET next_run_at=?,last_fired_at=? WHERE id=?",
         timestamp(next), timestamp(lastFiredAt), trigger.id());

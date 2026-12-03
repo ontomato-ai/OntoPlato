@@ -1248,6 +1248,37 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 30. **一个域一个 schema，schema 名由域 id 派生**：`ledger_` + 非字母数字替换为 `_`；  
     域 id 变了就是另一个 schema，不会自动迁移数据。
 
+31. **Agent 提问不停止 Runtime Run，Praxis 主动投影 `waiting_input`**：
+    Agent Runtime 的 `needsInput` 按设计不会停止活动 Run。Praxis Provider 现在只要轮询快照中出现
+    `pendingQuestions` 就立即返回 `waiting_input`，保存 Session/Run，并暂停 WorkItem；不再等待 Runtime
+    进入 `stopped` 才识别问题。
+
+    正式产品入口是“智能体平台”中对应的 Agent 会话：用户从“最近对话”进入原会话，在通用问题面板回答。
+    回答只经过 Agent Runtime，不要求产品层知道 Workflow；Praxis 的 waiting reconciler 检测同一 Session
+    中对应问题的 `agent-answer`，等待恢复后的 Run 结束，再完成 WorkItem。
+
+    waiting reconciler 只在同时满足以下条件时完成 WorkItem：
+    - Session 中没有新的 pending question。
+    - 存在 `replyTo` 精确匹配已记录问题的 `agent-answer`。
+    - 恢复后的 Agent Run 已 `stopped` 且没有错误。
+    - 最新 assistant 输出晚于该回答，避免把提问轮自身的结束文本误当成最终产出。
+
+    专用 answer 和后台 reconciler 都使用 `waiting_input` 条件更新；两者并发时只有一方能完成请求。
+    `GET /runs/:id` 的 WorkItem 暴露结构化 `interaction.kind=agentQuestion`、问题内容和原 Agent Session
+    引用；`GET /inbox` 将此类 WorkItem 作为 `agentQuestion` 事项返回。
+
+    `POST /runs/:runId/work-items/:workItemId/answer` 保留为 API 级恢复能力，供自动化和故障处理使用；
+    产品界面不提供独立的追问列表。Workflow 页面不显示 Agent 追问入口，产品层没有 Workflow 专用路由、
+    Session 来源枚举或问题级映射。
+
+    Workbench 的通用面板操作会调用自身 HTTP API。该自调用使用 `WORKBENCH_INTERNAL_URL`，默认
+    `http://127.0.0.1:${PORT}`；不能复用面向 Docker Runtime 的 `AGENT_RUNTIME_CALLBACK_URL`，后者在本地
+    开发时通常是 `host.docker.internal`，Workbench 自身无法解析。
+
+    2026-12-03 本地验证：Agent 选人、Agent 直接承办、Agent 代办追问、普通 Agent 会话问题面板回答后自动
+    收敛、Trigger.executor 首节点、Agent 输出驱动条件路由六个场景均端到端完成；浏览器也通过 Agent
+    会话问题面板完成提问展示、回答提交和 Workflow 完成验证。
+
 ---
 
 ## 16. 调试与验收命令

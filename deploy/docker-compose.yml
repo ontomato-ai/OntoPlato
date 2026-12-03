@@ -138,6 +138,7 @@ services:
       AGENT_RUNTIME_SERVICE_TOKEN: ${AGENT_RUNTIME_SERVICE_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}
       AGENT_RUNTIME_CALLBACK_URL: http://workbench:3000
+      WORKBENCH_INTERNAL_URL: http://127.0.0.1:3000
       ONTOMATO_SKILLS_DIR: /app/skills
       PRAXIS_UPSTREAM: http://praxis:18600
       # Always listen on port 3000 inside the container; PORT in .env controls the published gateway port.

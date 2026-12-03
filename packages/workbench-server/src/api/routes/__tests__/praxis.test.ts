@@ -113,12 +113,15 @@ describe("product Praxis route", () => {
     });
 
     await send("runs", "POST", previewExecutionContextHeader);
+    await send("runs/r-1/work-items/w-1/answer", "POST", previewExecutionContextHeader);
     await send("steps/s-1/decide", "POST", previewExecutionContextHeader);
     await send("runs", "POST", '{"kind":"live"}');
     await send("runs", "GET", previewExecutionContextHeader);
     await send("runs/r-1/case", "GET", previewExecutionContextHeader);
     expect(seen).toEqual([
-      `POST /runs ${previewExecutionContextHeader}`, `POST /steps/s-1/decide ${previewExecutionContextHeader}`,
+      `POST /runs ${previewExecutionContextHeader}`,
+      `POST /runs/r-1/work-items/w-1/answer ${previewExecutionContextHeader}`,
+      `POST /steps/s-1/decide ${previewExecutionContextHeader}`,
       "POST /runs -", `GET /runs ${previewExecutionContextHeader}`, `GET /runs/r-1/case ${previewExecutionContextHeader}`,
     ]);
   });

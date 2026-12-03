@@ -921,7 +921,7 @@ export function createApp(
             .map((node) => [node.id, node]),
         );
         for (const workItem of full?.workItems ?? []) {
-          if (!["available", "assigned", "ready"].includes(workItem.status)) continue;
+          if (!["available", "assigned", "ready", "waiting_input"].includes(workItem.status)) continue;
           if (!full || !waitingNodes.has(workItem.nodeInstanceId)) continue;
           const node = full.model?.nodes.find((candidate) => candidate.id === workItem.nodeId);
           if (!node) continue;
@@ -936,6 +936,7 @@ export function createApp(
             if (!eligibility.ok) continue;
           }
           items.push({
+            kind: workItem.status === "waiting_input" ? "agentQuestion" : "workItem",
             runId: run.id,
             workItemId: workItem.id,
             nodeInstanceId: workItem.nodeInstanceId,
@@ -946,6 +947,7 @@ export function createApp(
             itemKey: workItem.itemKey,
             outcomeKey: workItem.outcomeKey,
             input: workItem.input,
+            interaction: workItem.interaction,
             waitingSince: workItem.updatedAt,
           });
         }

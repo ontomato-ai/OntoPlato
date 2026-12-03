@@ -9,7 +9,8 @@
     "completed": "Abgeschlossen",
     "workflowStarted": "Workflow gestartet",
     "failed": "Fehlgeschlagen",
-    "skipped": "Übersprungen"
+    "skipped": "Übersprungen",
+    "cancelled": "Abgebrochen"
   },
   "runError": {
     "credential_invalid": "Die Hintergrund-Anmeldedaten sind nicht mehr gültig",

@@ -17,10 +17,10 @@ describe("local trigger and workflow combinations", () => {
     expect(fixtures.SCENARIO_TRIGGERS.map((trigger) => trigger.source.kind)).toEqual([
       "schedule",
       "schedule",
-      "queue",
-      "httpService",
-      "domainEvent",
-      "agentSignal",
+      "event",
+      "event",
+      "event",
+      "event",
     ]);
     const scheduled = fixtures.SCENARIO_TRIGGERS.filter(
       (trigger) => trigger.source.kind === "schedule",
@@ -39,15 +39,16 @@ describe("local trigger and workflow combinations", () => {
     );
   });
 
-  it("declares queue ordering and bounded concurrency without adding it to HTTP events", () => {
+  it("declares MQ ordering and bounded concurrency without adding it to HTTP events", () => {
     const queue = fixtures.SCENARIO_TRIGGERS.find((trigger) => trigger.key === "queue");
     const http = fixtures.SCENARIO_TRIGGERS.find((trigger) => trigger.key === "http");
     expect(queue?.source).toMatchObject({
-      queueName: "praxis-trigger-demo-queue",
-      orderingKey: "employeeId",
+      kind: "event",
+      ingress: { kind: "rabbitmq", queue: "praxis-trigger-demo-queue" },
+      orderingKey: "/employeeId",
       maxConcurrency: 1,
     });
-    expect(http?.source).toEqual({ kind: "httpService", maxConcurrency: 2 });
+    expect(http?.source).toMatchObject({ kind: "event", ingress: { kind: "http" }, maxConcurrency: 2 });
   });
 
   it("publishes valid workflow models for every trigger target", () => {
@@ -64,5 +65,13 @@ describe("local trigger and workflow combinations", () => {
     for (const trigger of fixtures.SCENARIO_TRIGGERS) {
       expect(targetIds.has(trigger.workflowId)).toBe(true);
     }
+  });
+
+  it("covers Action and AgentMailbox activation targets outside Workflow", () => {
+    expect(fixtures.TARGET_TRIGGERS.map((trigger) => trigger.targetKind)).toEqual([
+      "action",
+      "agentMailbox",
+    ]);
+    expect(fixtures.TARGET_TRIGGERS.every((trigger) => trigger.source.kind === "manual")).toBe(true);
   });
 });

@@ -24,13 +24,13 @@ public record TaskDefinition(
     String targetId) {
   public record SourceBinding(
       String kind,
-      String queueName,
+      String ingressKind,
       String orderingKey,
       Integer maxConcurrency,
-      Integer windowSeconds) {}
+      JsonNode ingress) {}
   public record ActivationBinding(String kind, String id) {}
   private static final List<String> SOURCE_KINDS =
-      List.of("schedule", "queue", "httpService", "domainEvent", "agentSignal", "manual");
+      List.of("schedule", "event", "manual");
   private static final List<String> ACTIVATION_KINDS =
       List.of("workflow", "action", "application", "agentMailbox");
   private static final int FREQUENCY_MIN = 1;
@@ -122,19 +122,21 @@ public record TaskDefinition(
     if (!source.isObject())
       throw new IllegalStateException(
           "Trigger definition has no canonical source; run the Trigger v2 migration");
-    return new SourceBinding(mode(), ScheduleJson.optionalText(source, "queueName"),
+    JsonNode ingress = source.path("ingress");
+    return new SourceBinding(mode(),
+        eventDriven() ? ScheduleJson.text(ingress, "kind") : null,
         ScheduleJson.optionalText(source, "orderingKey"),
         source.has("maxConcurrency") ? source.get("maxConcurrency").intValue() : null,
-        source.has("windowSeconds") ? source.get("windowSeconds").intValue() : null);
+        ingress.isObject() ? ingress : object());
   }
-  public boolean eventDriven() { return !"schedule".equals(mode()) && !"manual".equals(mode()); }
+  public boolean eventDriven() { return "event".equals(mode()); }
   public boolean scheduled() { return "schedule".equals(mode()); }
-  public String orderingKey(JsonNode payload) {
+  public String orderingKey(JsonNode data) {
     String path = source().orderingKey();
     if (path == null || path.isBlank()) return null;
-    JsonNode value = payload;
+    JsonNode value;
     String pointer = path.startsWith("/") ? path : "/" + path.replace('.', '/');
-    value = payload.at(pointer);
+    value = data.at(pointer);
     if (value.isMissingNode() || value.isNull() || value.isContainerNode())
       throw new ScheduleException(422, "EVENT_ORDERING_KEY_MISSING",
           "Event payload has no scalar ordering key at " + path);
@@ -182,7 +184,7 @@ public record TaskDefinition(
     String mode = value.path("content").path("source").path("kind").asText(
         value.path("content").path("mode").asText("schedule"));
     JsonNode frequency = value.get("frequency");
-    if (("queue".equals(mode) || "httpService".equals(mode)) && frequency == null) {
+    if ("event".equals(mode) && frequency == null) {
       frequency = object("kind", "event");
     }
     var result =
@@ -215,24 +217,24 @@ public record TaskDefinition(
         targetId);
   }
 
-  TaskDefinition withEvent(UUID eventId, JsonNode payload) {
+  TaskDefinition withEvent(CloudEvent event) {
     ObjectNode nextContent = (ObjectNode) content.deepCopy();
     if (!nextContent.path("activation").isObject())
       throw new IllegalStateException(
           "Trigger definition is not canonical; run the Trigger v2 migration");
     ObjectNode target = (ObjectNode) nextContent.get("activation").deepCopy();
-    ObjectNode event = object("id", eventId.toString(), "payload", payload);
+    ObjectNode eventValue = event.wire();
     if ("agentMailbox".equals(activation().kind())) {
       ObjectNode input = target.has("input") && target.get("input").isObject()
           ? (ObjectNode) target.get("input").deepCopy()
           : target.objectNode();
-      input.set("event", event);
+      input.set("event", eventValue);
       target.set("input", input);
     } else {
       ObjectNode variables = target.has("variables") && target.get("variables").isObject()
           ? (ObjectNode) target.get("variables").deepCopy()
           : target.objectNode();
-      variables.set("event", event);
+      variables.set("event", eventValue);
       target.set("variables", variables);
     }
     nextContent.set("activation", target);
@@ -318,23 +320,54 @@ public record TaskDefinition(
     JsonNode source = content.path("source");
     if (!source.isObject())
       throw bad("A canonical Trigger source is required; run the Trigger v2 migration");
-    ScheduleJson.keys(source, "kind", "queueName", "orderingKey", "maxConcurrency", "windowSeconds");
-    if (!SOURCE_KINDS.contains(mode())) throw bad("Invalid event source kind");
-    for (String number : List.of("maxConcurrency", "windowSeconds")) {
-      JsonNode field = source.get(number);
-      if (field != null && (!field.isIntegralNumber() || field.asInt() < 1))
-        throw bad(number + " must be a positive integer");
+    if (!SOURCE_KINDS.contains(mode())) throw bad("Invalid trigger source kind");
+    if (eventDriven()) {
+      ScheduleJson.keys(source, "kind", "ingress", "orderingKey", "maxConcurrency");
+      JsonNode ingress = source.path("ingress");
+      if (!ingress.isObject()) throw bad("Event triggers require ingress configuration");
+      switch (ScheduleJson.text(ingress, "kind")) {
+        case "http", "platform" -> ScheduleJson.keys(ingress, "kind", "eventTypes");
+        case "kafka" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "bootstrapServers", "securityProtocol",
+              "saslMechanism", "username", "password", "topic", "consumerGroup");
+          for (String field : List.of("bootstrapServers", "topic", "consumerGroup"))
+            if (ScheduleJson.text(ingress, field).isBlank()) throw bad("Kafka " + field + " is required");
+        }
+        case "rabbitmq" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "uri", "host", "port", "vhost",
+              "username", "password", "queue", "declareQueue");
+          if (ScheduleJson.optionalText(ingress, "uri") == null
+              && ScheduleJson.optionalText(ingress, "host") == null)
+            throw bad("RabbitMQ host or URI is required");
+          if (ScheduleJson.text(ingress, "queue").isBlank()) throw bad("RabbitMQ queue is required");
+        }
+        case "activemq" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "brokerUrl", "username", "password", "queue");
+          if (ScheduleJson.text(ingress, "brokerUrl").isBlank())
+            throw bad("ActiveMQ brokerUrl is required");
+          if (ScheduleJson.text(ingress, "queue").isBlank()) throw bad("ActiveMQ queue is required");
+        }
+        default -> throw bad("Invalid event ingress kind");
+      }
+      JsonNode eventTypes = ingress.get("eventTypes");
+      if (eventTypes != null) {
+        if (!eventTypes.isArray()) throw bad("eventTypes must be an array");
+        var unique = new java.util.HashSet<String>();
+        for (var value : eventTypes)
+          if (!value.isTextual() || value.asText().isBlank() || !unique.add(value.asText()))
+            throw bad("eventTypes must contain unique non-empty strings");
+      }
+      JsonNode maxConcurrency = source.get("maxConcurrency");
+      if (maxConcurrency != null
+          && (!maxConcurrency.isIntegralNumber() || maxConcurrency.asInt() < 1))
+        throw bad("maxConcurrency must be a positive integer");
+      if (!"event".equals(frequency.path("kind").asText()))
+        throw bad("Event triggers must use frequency.kind=event");
+    } else {
+      ScheduleJson.keys(source, "kind");
+      if (!"schedule".equals(mode()) && !"manual".equals(mode()))
+        throw bad("Invalid trigger mode");
     }
-    if (source.has("windowSeconds"))
-      throw bad("windowSeconds is reserved; this runtime does not batch events yet");
-    if ("queue".equals(mode()) && source().queueName() == null)
-      throw bad("Queue triggers require queueName");
-    if ("httpService".equals(mode()) && source().queueName() != null)
-      throw bad("HTTP-service triggers do not use queueName");
-    if (eventDriven() && !"event".equals(frequency.path("kind").asText()))
-      throw bad("Event triggers must use frequency.kind=event");
-    if (!eventDriven() && !"schedule".equals(mode()))
-      throw bad("Invalid trigger mode");
   }
 
   private int number(String field, int max) {

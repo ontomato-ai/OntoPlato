@@ -2688,6 +2688,26 @@
     "value": "スケジュール"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "HTTP イベント"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Kafka イベント"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "RabbitMQ イベント"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "ActiveMQ イベント"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "プラットフォームイベント"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "不明なトリガー"
   },

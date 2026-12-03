@@ -75,9 +75,19 @@ export const SCENARIO_TRIGGERS = [
     title: "03 Queue 事件：按员工保序后人工确认",
     description: "Queue 事件按 employeeId 保序、maxConcurrency=1；事件载荷注入 variables.event，全部完成前下一事件不得启动。",
     source: {
-      kind: "queue",
-      queueName: "praxis-trigger-demo-queue",
-      orderingKey: "employeeId",
+      kind: "event",
+      ingress: {
+        kind: "rabbitmq",
+        host: "127.0.0.1",
+        port: 5672,
+        vhost: "/",
+        username: "ontomato",
+        password: "ontomato",
+        queue: "praxis-trigger-demo-queue",
+        declareQueue: true,
+        eventTypes: ["employee.review.requested"],
+      },
+      orderingKey: "/employeeId",
       maxConcurrency: 1,
     },
     frequency: { kind: "event" },
@@ -91,7 +101,11 @@ export const SCENARIO_TRIGGERS = [
     key: "http",
     title: "04 HTTP 事件：并发启动后人工确认",
     description: "HTTP Service 事件没有队列顺序约束，可并发为每个事件创建独立 Workflow Run。",
-    source: { kind: "httpService", maxConcurrency: 2 },
+    source: {
+      kind: "event",
+      ingress: { kind: "http", eventTypes: ["employee.review.requested"] },
+      maxConcurrency: 2,
+    },
     frequency: { kind: "event" },
     workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
     requester: "staff01",
@@ -103,7 +117,10 @@ export const SCENARIO_TRIGGERS = [
     key: "domain-event",
     title: "05 领域事件：启动流程后人工确认",
     description: "业务对象领域事件通过统一事件入口启动工作流，事件 id 同时作为触发幂等键。",
-    source: { kind: "domainEvent" },
+    source: {
+      kind: "event",
+      ingress: { kind: "platform", eventTypes: ["domain.event"] },
+    },
     frequency: { kind: "event" },
     workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
     requester: "staff01",
@@ -115,7 +132,10 @@ export const SCENARIO_TRIGGERS = [
     key: "agent-signal",
     title: "06 Agent 信号：启动流程后人工确认",
     description: "Agent 的完成或待办信号通过统一事件入口启动工作流，人工节点负责最终确认。",
-    source: { kind: "agentSignal" },
+    source: {
+      kind: "event",
+      ingress: { kind: "platform", eventTypes: ["agent.signal"] },
+    },
     frequency: { kind: "event" },
     workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
     requester: "staff01",
@@ -124,6 +144,29 @@ export const SCENARIO_TRIGGERS = [
     variables: { scenario: "agent-signal" },
   },
 ] as const;
+
+/** Non-workflow activation targets kept in the local Trigger maintenance page. */
+export const TARGET_TRIGGERS = [
+  {
+    key: "action-target",
+    title: "07 手动启动：执行 Action",
+    description: "启动目标为 Action；手动运行 Trigger 时直接执行自动动作，不创建 Workflow Run。",
+    source: { kind: "manual" },
+    frequency: { kind: "daily", time: "10:00" },
+    targetKind: "action",
+    executorLoginCode: "univadmin",
+  },
+  {
+    key: "agent-mailbox-target",
+    title: "08 手动启动：投递 AgentMailbox",
+    description: "启动目标为 AgentMailbox；手动运行 Trigger 时把明确指令投递给指定 Agent。",
+    source: { kind: "manual" },
+    frequency: { kind: "daily", time: "10:30" },
+    targetKind: "agentMailbox",
+    executorLoginCode: "staff01",
+  },
+] as const;
+
 type TestCredential = { loginCode: string; password: string };
 const testCredentials = JSON.parse(
   process.env.ONTOMATO_PRINCIPAL_CREDENTIALS
@@ -215,8 +258,8 @@ async function javaPostRaw<T>(
     body: JSON.stringify(body),
   });
   const parsed = await response.json() as T & { error?: { message?: string } };
-  if (!response.ok) {
-    throw new Error(`${path}: ${parsed.error?.message ?? response.status}`);
+  if (!response.ok || (parsed as { success?: boolean }).success === false) {
+    throw new Error(`${path}: ${parsed.error?.message ?? (parsed as { message?: string }).message ?? response.status}`);
   }
   return parsed;
 }
@@ -324,6 +367,73 @@ async function resolveUserIds(loginCodes: string[]): Promise<Map<string, string>
   }
 }
 
+async function ensureLocalAgentUse(agentId: string): Promise<void> {
+  const client = new pg.Client({ connectionString: workflowDatabaseUrl });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO sys_post
+         (id,post_name,post_type,full_data,post_desc,sort,parent_id,create_time,modify_time,domain_id)
+       VALUES ('praxis_local_agent_scenario_policy','Praxis 本地 Agent 场景策略',3,0,
+               '允许本地流程场景中的业务角色调用所选 Agent',0,NULL,now(),now(),$1)
+       ON CONFLICT (id) DO UPDATE SET
+         post_name=excluded.post_name,post_type=3,post_desc=excluded.post_desc,
+         modify_time=now(),domain_id=excluded.domain_id`,
+      [domainId],
+    );
+    await client.query(
+      `INSERT INTO sys_role_post_rlt
+         (id,role_id,post_id,post_type,create_time,modify_time)
+       SELECT 'praxis_local_agent_scenario:' || r.id,r.id,
+              'praxis_local_agent_scenario_policy',3,now(),now()
+         FROM sys_role r
+        WHERE r.domain_id=$1
+          AND r.role_name IN ('admin','STAFF','HR_SPECIALIST','DEPT_LEADER')
+       ON CONFLICT (id) DO NOTHING`,
+      [domainId],
+    );
+    await client.query(
+      `INSERT INTO object_policy_grant
+         (domain_id,policy_id,target_kind,target_key,verb,scope)
+       VALUES ($1,'praxis_local_agent_scenario_policy','AGENT',$2,'USE','null'::jsonb)
+       ON CONFLICT DO NOTHING`,
+      [domainId, agentId],
+    );
+    await client.query(
+      `DELETE FROM object_policy_grant
+        WHERE domain_id=$1
+          AND policy_id='praxis_local_agent_scenario_policy'
+          AND target_kind='ACTION' AND target_key=$2 AND verb='EXECUTE'
+          AND scope='null'::jsonb`,
+      [domainId, ACTIONS.service],
+    );
+    await client.query(
+      `INSERT INTO object_policy_grant
+         (domain_id,policy_id,target_kind,target_key,verb,scope)
+       VALUES ($1,'praxis_local_agent_scenario_policy','ACTION',$2,'EXECUTE','{"kind":"all"}'::jsonb)
+       ON CONFLICT DO NOTHING`,
+      [domainId, ACTIONS.service],
+    );
+    await client.query(
+      `INSERT INTO management_policy_operation(domain_id,policy_id,operation_id)
+       SELECT DISTINCT $1,rp.post_id,'members.read'
+         FROM sys_role r
+         JOIN sys_role_post_rlt rp ON rp.role_id=r.id AND rp.post_type=1
+        WHERE r.domain_id=$1
+          AND r.role_name IN ('admin','STAFF','HR_SPECIALIST','DEPT_LEADER')
+       ON CONFLICT DO NOTHING`,
+      [domainId],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
 async function resetSeededWorkflows(ids: string[], token: string): Promise<void> {
   const productClient = new pg.Client({ connectionString: workflowDatabaseUrl });
   const ledgerClient = new pg.Client({ connectionString: productDatabaseUrl });
@@ -382,17 +492,27 @@ async function resetScenarioTriggers(): Promise<void> {
   }
 }
 
-async function seedScenarioTriggers(token: string): Promise<Array<{
+async function seedScenarioTriggers(token: string, agentId: string): Promise<Array<{
   key: string;
   id: string;
   title: string;
+  targetKind: "workflow" | "action" | "agentMailbox";
 }>> {
   const executorIds = await resolveUserIds(
-    [...new Set(SCENARIO_TRIGGERS.map((trigger) => trigger.executorLoginCode))],
+    [...new Set([
+      ...SCENARIO_TRIGGERS.map((trigger) => trigger.executorLoginCode),
+      ...TARGET_TRIGGERS.map((trigger) => trigger.executorLoginCode),
+    ])],
   );
-  const seeded: Array<{ key: string; id: string; title: string }> = [];
+  const seeded: Array<{
+    key: string;
+    id: string;
+    title: string;
+    targetKind: "workflow" | "action" | "agentMailbox";
+  }> = [];
   for (const trigger of SCENARIO_TRIGGERS) {
     const title = `${TRIGGER_PREFIX}${trigger.title}`;
+    const triggerId = crypto.randomUUID();
     const created = await javaPostRaw<{ id: string }>("/platform/triggers", {
       title,
       description: trigger.description,
@@ -410,8 +530,47 @@ async function seedScenarioTriggers(token: string): Promise<Array<{
       timeZone: "Asia/Shanghai",
       notifyEmail: null,
       executorId: executorIds.get(trigger.executorLoginCode),
-    }, token, { "Idempotency-Key": crypto.randomUUID() });
-    seeded.push({ key: trigger.key, id: created.id, title });
+    }, token, { "Idempotency-Key": triggerId });
+    seeded.push({ key: trigger.key, id: created.id ?? triggerId, title, targetKind: "workflow" });
+  }
+  for (const trigger of TARGET_TRIGGERS) {
+    const title = `${TRIGGER_PREFIX}${trigger.title}`;
+    const triggerId = crypto.randomUUID();
+    const activation = trigger.targetKind === "action"
+      ? {
+          kind: "action",
+          id: ACTIONS.service,
+          parameters: {},
+        }
+      : {
+          kind: "agentMailbox",
+          id: agentId,
+          instruction:
+            "读取当前员工的本地测试待办，检查是否存在需要处理的信息，并返回简要处理结论。",
+          outputMode: "text",
+          timeoutMs: 90_000,
+          input: { purpose: "local-trigger-target-agent-mailbox" },
+          executeAs: "staff01",
+          onBehalfOf: "staff01",
+        };
+    const created = await javaPostRaw<{ id: string }>("/platform/triggers", {
+      title,
+      description: trigger.description,
+      content: {
+        source: trigger.source,
+        activation,
+      },
+      frequency: trigger.frequency,
+      timeZone: "Asia/Shanghai",
+      notifyEmail: null,
+      executorId: executorIds.get(trigger.executorLoginCode),
+    }, token, { "Idempotency-Key": triggerId });
+    seeded.push({
+      key: trigger.key,
+      id: created.id ?? triggerId,
+      title,
+      targetKind: trigger.targetKind,
+    });
   }
   return seeded;
 }
@@ -447,6 +606,7 @@ function task(
     roleCode?: string;
     input?: Record<string, unknown>;
     agentInstruction?: string;
+    agentOutputMode?: "text" | "json";
     joinPolicy?: "all" | "any";
     waitSeconds?: number;
   } = {},
@@ -465,7 +625,7 @@ function task(
           agent: {
             id: agentId,
             instruction: options.agentInstruction ?? "按节点输入完成工作项并返回 JSON。",
-            outputMode: "json",
+            outputMode: options.agentOutputMode ?? "json",
             timeoutMs: 120_000,
           },
         }
@@ -824,7 +984,9 @@ export function scenarios(agentId: string): ScenarioWorkflow[] {
           executionIdentity: "requester",
           completionPolicy: "singleImmediate",
           roleCode: "admin",
-          agentInstruction: "根据输入起草材料，返回 JSON：{draft, risks}。",
+          agentInstruction:
+            "根据输入起草材料。必须只返回一个 JSON 对象，格式为 " +
+            "{\"draft\":\"材料正文\",\"risks\":[]}，不要输出 JSON 之外的文字。",
         }, agentId),
         task("agent-publish", "HR 审核并发布", {
           actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
@@ -849,7 +1011,10 @@ export function scenarios(agentId: string): ScenarioWorkflow[] {
           executionIdentity: "actor",
           completionPolicy: "singleImmediate",
           roleCode: "STAFF",
-          agentInstruction: "代表员工完成信息核对；缺失信息时向员工提问。",
+          agentInstruction:
+            "你正在代表员工核对信息，输入中没有当前住址。必须先通过 channel 工具向 parent " +
+            "发送 needsInput 问题“请提供当前住址”，不要自行假设。收到员工回答后完成核对，" +
+            "并只返回 JSON：{\"address\":\"员工回答的地址\",\"checked\":true}。",
         }, agentId),
       ],
       [],
@@ -865,7 +1030,9 @@ export function scenarios(agentId: string): ScenarioWorkflow[] {
           completionPolicy: "singleImmediate",
           roleCode: "HR_SPECIALIST",
           input: { scan: "assigned-work-items" },
-          agentInstruction: "读取当前执行人的待办，逐项处理并返回 JSON 汇总。",
+          agentInstruction:
+            "这是本地 Trigger.executor 身份验证场景。不要调用任何工具，只回复文本 scheduled-agent-ok。",
+          agentOutputMode: "text",
         }, agentId),
       ],
       [],
@@ -1012,6 +1179,82 @@ export function scenarios(agentId: string): ScenarioWorkflow[] {
       ],
       [completed("timer-wait", "timer-confirm")],
     ),
+    flow(
+      "praxis_scenario_agent_selector",
+      "15 Agent 决定承办人",
+      "selector=agent：Agent 只从 DEPT_LEADER 候选范围选择一位承办人，实际工作项仍由被选中的人办理。",
+      [
+        task("agent-pick", "Agent 从候选负责人中选择", {
+          actor: actor({ kind: "none" }, leader, {
+            dispatch: "assign",
+            selector: {
+              kind: "agent",
+              agentId,
+              instruction:
+                "从 variables.candidates 中选择一位最合适的部门负责人，只返回 assignedTo、reason 和 evidence。",
+            },
+          }),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+          input: { selectionPurpose: "local-agent-selector-demo" },
+        }, agentId),
+      ],
+      [],
+    ),
+    flow(
+      "praxis_scenario_agent_output_route",
+      "16 Agent 输出驱动条件路由",
+      "Agent 输出结构化 JSON，Workflow 的声明式 guard 根据 agent 产出选择高风险人工复核或低风险自动通过。",
+      [
+        task("agent-risk", "Agent 输出风险评估", {
+          performer: "agent",
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+          input: {
+            task: "评估本地示例风险",
+            risk: "high",
+            requiredOutput: { risk: "high | low", reason: "string" },
+          },
+          agentInstruction:
+            "不要调用任何工具。读取 variables.input.risk，并只返回 JSON：" +
+            "{\"risk\":变量中的 risk 值,\"reason\":\"local-fixture\"}。",
+        }, agentId),
+        task("high-review", "高风险人工复核", {
+          actor: actor(
+            { kind: "none" },
+            { kind: "principal", id: "dean01" },
+            { dispatch: "preset", timing: "onRunCreate" },
+          ),
+          completionPolicy: "singleImmediate",
+          roleCode: "DEPT_LEADER",
+        }, agentId),
+        task("low-pass", "低风险自动通过", {
+          performer: "service",
+          executionIdentity: "requester",
+          completionPolicy: "singleImmediate",
+          roleCode: "HR_SPECIALIST",
+        }, agentId),
+      ],
+      [
+        {
+          from: "agent-risk",
+          to: "high-review",
+          outcome: "approved",
+          priority: 10,
+          isDefault: false,
+          guard: { path: "/output/0/risk", operator: "eq", value: "high" },
+        },
+        {
+          from: "agent-risk",
+          to: "low-pass",
+          outcome: "approved",
+          priority: 5,
+          isDefault: false,
+          guard: { path: "/output/0/risk", operator: "eq", value: "low" },
+        },
+      ],
+    ),
   ];
 }
 
@@ -1019,6 +1262,7 @@ async function main(): Promise<void> {
   const token = await login();
   const agentId = await resolveAgentId();
   await ensureNoopActions();
+  await ensureLocalAgentUse(agentId);
   // These two are owned by seed-local-business-workflows.ts with real Actions and fact data.
   const hostedByBusinessSeed = new Set(["praxis_business_task_order", "praxis_scenario_guard"]);
   const workflows = scenarios(agentId).filter(({ id }) => !hostedByBusinessSeed.has(id));
@@ -1041,7 +1285,7 @@ async function main(): Promise<void> {
       token,
     );
   }
-  const triggers = await seedScenarioTriggers(token);
+  const triggers = await seedScenarioTriggers(token, agentId);
   console.log(JSON.stringify({
     domainId,
     agentId,

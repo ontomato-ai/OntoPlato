@@ -2688,6 +2688,26 @@
     "value": "Pianificato"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "Evento HTTP"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Evento Kafka"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "Evento RabbitMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "Evento ActiveMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "Evento della piattaforma"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "Trigger sconosciuto"
   },

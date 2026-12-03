@@ -1,7 +1,7 @@
 // E2E helper: logs into the OntoPlato stack via /api/auth/doLogin as a test client
 // (Praxis itself never stores user passwords or calls /api/auth/doLogin) and exposes a POST helper.
 import crypto from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 function toPublicKeyPem(key) {
   const trimmed = String(key || "").trim();
@@ -10,8 +10,11 @@ function toPublicKeyPem(key) {
     : `-----BEGIN PUBLIC KEY-----\n${trimmed}\n-----END PUBLIC KEY-----`;
 }
 
+const envFile = [new URL("../.env", import.meta.url), new URL("../../../packages/praxis/.env", import.meta.url)]
+  .find((path) => existsSync(path));
+if (!envFile) throw new Error("No local Praxis .env found for the E2E client");
 const env = Object.fromEntries(
-  readFileSync(new URL("../.env", import.meta.url), "utf8")
+  readFileSync(envFile, "utf8")
     .split("\n")
     .filter((line) => line && !line.startsWith("#") && line.includes("="))
     .map((line) => {

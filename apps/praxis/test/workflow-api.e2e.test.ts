@@ -6,6 +6,7 @@ import { AgentMailboxWorker } from "../src/agent-mailbox-worker.js";
 import { WaitWorker } from "../src/wait-worker.js";
 import { Engine } from "../src/engine.js";
 import { createApp } from "../src/server.js";
+import type { AgentTaskInspection } from "../src/provider.js";
 import type {
   CapabilityDescription,
   DomainSubject,
@@ -363,8 +364,19 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(run.workItems[0]).toMatchObject({ actor: "staff01", performer: "agent" });
     await harness.drainAgent();
     run = await harness.get(run.id);
-    expect(run.status).toBe("routing");
+    expect(run.status).toBe("waiting");
     expect(run.workItems[0]?.status).toBe("waiting_input");
+    expect(run.workItems[0]?.interaction).toEqual({
+      kind: "agentQuestion",
+      sessionId: "agent-session",
+      agentRunId: "agent-run",
+      question: {
+        requestId: "question-1",
+        message: "Which address should be used?",
+        defaultAssumption: null,
+        options: [],
+      },
+    });
     expect(harness.agentExecuted[0]).toMatchObject({
       agentId: "agent-ask",
       executeAs: "staff01",
@@ -378,6 +390,66 @@ describe("v2 workflow API end-to-end combinations", () => {
       message: "Use the current address",
       selectedOption: undefined,
     }]);
+  });
+
+  it("completes a waiting Agent WorkItem answered through the ordinary conversation", async () => {
+    const harness = await runtimeHarness({
+      "wf-agent-conversation-answer": workflow([
+        {
+          ...task("agent-proxy", "agent", "action:unused"),
+          actor: actor({
+            expansion: { kind: "none" },
+            multiplicity: "single",
+            eligible: { kind: "principal", id: "staff01" },
+            dispatch: "preset",
+            timing: "onRunCreate",
+          }),
+          agent: {
+            id: "agent-ask",
+            instruction: "Complete the employee's self-service task.",
+            outputMode: "json",
+          },
+          executionIdentity: "actor",
+        },
+      ]),
+    });
+
+    let run = await harness.start("wf-agent-conversation-answer", { requester: "hr01" });
+    await harness.drainAgent();
+    run = await harness.get(run.id);
+    expect(run.workItems[0]?.status).toBe("waiting_input");
+
+    harness.setAgentInspection({
+      status: "pending",
+      sessionId: "agent-session",
+      agentRunId: "agent-run",
+    });
+    await harness.drainAgent();
+    run = await harness.get(run.id);
+    expect(run.status).toBe("waiting");
+    expect(run.workItems[0]?.status).toBe("waiting_input");
+
+    harness.setAgentInspection({
+      status: "completed",
+      sessionId: "agent-session",
+      agentRunId: "agent-run-2",
+      text: "{\"resumed\":true}",
+      output: { resumed: true },
+    });
+    await harness.drainAgent();
+    run = await harness.get(run.id);
+    expect(run.status).toBe("completed");
+    expect(run.workItems[0]).toMatchObject({
+      status: "completed",
+      output: { resumed: true },
+    });
+    expect(harness.agentResumed).toEqual([]);
+    expect(harness.agentInspected).toContainEqual({
+      sessionId: "agent-session",
+      agentRunId: "agent-run",
+      questionRequestId: "question-1",
+      outputMode: "json",
+    });
   });
 
   it("completes a director quorum early and cancels remaining work items", async () => {
@@ -739,6 +811,17 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   const executed: Executed[] = [];
   const agentExecuted: AgentExecuted[] = [];
   const agentResumed: AgentResumed[] = [];
+  const agentInspected: Array<{
+    sessionId: string;
+    agentRunId?: string | null;
+    questionRequestId?: string;
+    outputMode: "text" | "json";
+  }> = [];
+  let agentInspection: AgentTaskInspection = {
+    status: "pending",
+    sessionId: "agent-session",
+    agentRunId: "agent-run",
+  };
   const provider = {
     async workflow(id: string) {
       const found = workflows[id];
@@ -836,6 +919,15 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
         text: "{\"resumed\":true}",
         output: { resumed: true },
       };
+    },
+    async inspectAgentTask(input: {
+      sessionId: string;
+      agentRunId?: string | null;
+      questionRequestId?: string;
+      outputMode: "text" | "json";
+    }) {
+      agentInspected.push(input);
+      return agentInspection;
     },
     async canAssign() {
       return { allowed: true, reason: null };
@@ -941,6 +1033,10 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     executed,
     agentExecuted,
     agentResumed,
+    agentInspected,
+    setAgentInspection(inspection: AgentTaskInspection) {
+      agentInspection = inspection;
+    },
     async start(workflowId: string, input: StartInput = {}) {
       const { credential, ...rest } = input;
       return request("/runs", {
