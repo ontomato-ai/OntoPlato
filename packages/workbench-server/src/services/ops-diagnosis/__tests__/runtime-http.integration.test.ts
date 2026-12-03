@@ -36,7 +36,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
   let model: Server, host: ChildProcess, root: string, hostUrl = "", runtimeUrl = "", modelUrl = "";
   let diagnosisAgentA = "", regularAgentA = "";
   const schema = `ops_${randomUUID().replaceAll("-", "")}`, children: ChildProcess[] = [];
-  const callers = new Map<string, { userId: string; domainId: string; expiresAt: number }>();
+  const callers = new Map<string, { userId: string; domainId: string }>();
   const approvedManagement = new Set<string>();
   const pool = new pg.Pool({ connectionString: database });
   let logs = "", modelCalls = 0;
@@ -140,9 +140,9 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
         const token = req.headers.tk;
         if (typeof token !== "string" || !/^(alice|bob|denied):[ab]$/.test(token))
           return json(401, { error: { code: "UNAUTHENTICATED", message: "A current domain member is required" } });
-        const { id, deadlineAt } = agentCallerAdmissionSchema.parse(JSON.parse(raw));
+        const { id } = agentCallerAdmissionSchema.parse(JSON.parse(raw));
         const [userId, domainId] = token.split(":");
-        callers.set(id, { userId, domainId, expiresAt: Date.parse(deadlineAt) });
+        callers.set(id, { userId, domainId });
         return json(200, { id, domainId });
       }
       if (req.method === "POST" && req.url === "/platform/agent-channel/restore") {
@@ -152,7 +152,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
         const caller = callers.get(actor.id);
         if (!caller || caller.domainId !== actor.domainId || caller.domainId !== req.headers["x-domain-id"])
           return json(404, { error: { code: "NOT_FOUND", message: "Caller not found" } });
-        if (!readOnly && (req.headers.tk !== `${caller.userId}:${caller.domainId}` || caller.expiresAt <= Date.now()))
+        if (!readOnly && req.headers.tk !== `${caller.userId}:${caller.domainId}`)
           return json(401, { error: { code: "CALLER_CREDENTIAL_INVALID", message: "Initiating credential is missing or expired" } });
         if (readOnly && blockNextReadOnlyRestore) {
           const onBlocked = blockNextReadOnlyRestore;

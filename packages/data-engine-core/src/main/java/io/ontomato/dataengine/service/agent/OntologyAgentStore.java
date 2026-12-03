@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS ontology_agent_sessions (
 CREATE INDEX IF NOT EXISTS ontology_agent_sessions_owner ON ontology_agent_sessions(domain_id,user_id,updated_at DESC,id DESC);
 CREATE TABLE IF NOT EXISTS ontology_retrieval_callers (
   id uuid PRIMARY KEY, user_id text NOT NULL, domain_id text NOT NULL, input_hash text NOT NULL,
-  input jsonb NOT NULL, closed boolean NOT NULL, deadline timestamptz NOT NULL);
+  input jsonb NOT NULL, closed boolean NOT NULL, deadline timestamptz);
+ALTER TABLE ontology_retrieval_callers ALTER COLUMN deadline DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS ontology_agent_runs (
   id uuid PRIMARY KEY, session_id uuid NOT NULL REFERENCES ontology_agent_sessions(id),
   input_hash text NOT NULL, request jsonb NOT NULL, open boolean NOT NULL, deadline timestamptz NOT NULL,
@@ -202,7 +203,9 @@ CREATE INDEX IF NOT EXISTS ontology_knowledge_submissions_knowledge ON ontology_
         "SELECT * FROM ontology_retrieval_callers WHERE id=? AND domain_id=?", uuid(id), domain);
   }
 
-  public JSONObject openCaller(String id, Owner owner, JSONObject input) {
+  public JSONObject openCaller(String id, Owner owner, JSONObject input, Long credentialExpiry) {
+    if (credentialExpiry != null && credentialExpiry <= System.currentTimeMillis())
+      throw new AgentHttpException(403, "CALLER_EXPIRED", "The initiating credential has expired; please start again");
     return transaction(
         () -> {
           for (String continuation : input.getList("continuationIds", String.class))
@@ -215,13 +218,12 @@ CREATE INDEX IF NOT EXISTS ontology_knowledge_submissions_knowledge ON ontology_
               owner.domainId(),
               AgentJson.hash(input),
               AgentJson.json(input),
-              input.getString("deadlineAt"));
+              credentialExpiry == null ? null : Instant.ofEpochMilli(credentialExpiry).toString());
           var row = caller(id, owner, true);
           if (row.getBooleanValue("closed")) throw closed();
           if (!row.getString("input_hash").equals(AgentJson.hash(input)))
             throw conflict("Caller input changed");
-          return JSONObject.of(
-              "id", id, "expiresAt", Instant.parse(row.getString("deadline")).toString());
+          return JSONObject.of("id", id);
         });
   }
 
@@ -334,8 +336,10 @@ CREATE INDEX IF NOT EXISTS ontology_knowledge_submissions_knowledge ON ontology_
           if (credentialExpiry != null) deadline = Math.min(deadline, credentialExpiry);
           if (scope != null) {
             if (scope.getBooleanValue("closed")) throw closed();
-            deadline =
-                Math.min(deadline, Instant.parse(scope.getString("deadline")).toEpochMilli());
+            String scopeDeadline = scope.getString("deadline");
+            if (scopeDeadline != null) {
+              deadline = Math.min(deadline, Instant.parse(scopeDeadline).toEpochMilli());
+            }
             if (continuation
                 && rows(
                         "SELECT 1 AS ok FROM ontology_agent_runs WHERE session_id=? AND"

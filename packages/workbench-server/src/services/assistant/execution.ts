@@ -1,4 +1,5 @@
 import type { AgentExecutionActorRef } from "@ontomato/contracts/agent-channel";
+import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
@@ -18,9 +19,9 @@ export function executionActor(executionUserId: string | null, domainId: string)
 }
 
 /** Callback ownership is checked before reading the fixed, non-secret runtime fact. */
-export async function credentialsForRun(owner: AssistantOwner, runId: string, initiatorCredentials: AssistantCredentials, sessionId?: string) {
-  const { turn, run } = await ownedRun(owner, runId);
-  if (!run.channel || run.status !== "running") throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
+export async function credentialsForRun(owner: AssistantOwner, runId: string, initiatorCredentials: AssistantCredentials, sessionId?: string, activeRun?: RuntimeRun) {
+  const { turn, run } = await ownedRun(owner, runId, activeRun);
+  if (!run.channel) throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
   if(sessionId!==undefined && run.sessionId!==sessionId)throw new HttpError(403,"Callback session does not match the run","PROFILE_CONTEXT_REQUIRED");
   const executionUserId = run.executionUserId ?? null;
   const credentials = await agentExecutionCredentials(run.channel.agent.agentId, executionUserId, owner, initiatorCredentials);
@@ -38,12 +39,12 @@ export function executionCallerCredentials(credentials:AssistantCredentials,call
     {...credentials.headers,"X-Ontomato-Retrieval-Caller-Id":callerId})};
 }
 
-export async function ownedRun(owner: AssistantOwner, runId: string) {
+export async function ownedRun(owner: AssistantOwner, runId: string, activeRun?: RuntimeRun) {
   const turn = await assistantStore.turn(runId, owner);
-  const { run } = await new RuntimeClient(owner.domainId, undefined, owner.userId).run(runId);
+  const run = activeRun ?? (await new RuntimeClient(owner.domainId, undefined, owner.userId).run(runId)).run;
   return { turn, run };
 }
 
-export async function runForOwner(owner:AssistantOwner,runId:string) {
-  return (await ownedRun(owner, runId)).run;
+export async function runForOwner(owner:AssistantOwner,runId:string,activeRun?:RuntimeRun) {
+  return (await ownedRun(owner, runId, activeRun)).run;
 }

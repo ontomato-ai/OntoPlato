@@ -18,7 +18,7 @@ const runId = "959c449b-afd0-4af9-9f2d-663fecfce14a";
 const executionId = "12a207b7-e868-45e5-a52d-e15f85447447";
 const host = {
   hostId: "workbench", sessionId, runId, ownerId: "initiator", executionUserId: "delegate",
-  domainId: "domain", classNames: ["/Employee"], expiresAt: 1_900_000_000_000,
+  domainId: "domain", classNames: ["/Employee"],
 };
 
 test("authoring operation input cannot carry Workbench authority", () => {
@@ -90,7 +90,7 @@ test("test rereads and adoption preserve the same evidence", () => {
 
 test("historical evidence requests carry only the original host facts and their declared input", () => {
   const definition = { name: "Adjust employee", function: { files: [{ path: "main.py", content: "# ontomato-python:2\nprint(1)" }] } };
-  const run = { ...host, expiresAt: 1 };
+  const run = { ...host };
   const readTest = platformAuthoringEvidenceOperations["read-test"];
   const adopt = platformAuthoringEvidenceOperations.adopt;
   assert.deepEqual(readTest.body.parse({ run, input: { executionId } }), { run, input: { executionId } });

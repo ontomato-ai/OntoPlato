@@ -103,7 +103,8 @@ public class GenerationOperations {
   Window external(String run, Owner owner, String kind, QueryAccessService.Access requestAccess) {
     var deadline = executionAccess(run, owner).expiresAt();
     if (requestAccess.expiresAt() != null) deadline = Math.min(deadline, requestAccess.expiresAt());
-    if (requestAccess.target().testing()) deadline = Math.min(deadline, requestAccess.target().expiresAt());
+    if (requestAccess.target().testing() && requestAccess.target().expiresAt() != null)
+      deadline = Math.min(deadline, requestAccess.target().expiresAt());
     var access = new QueryAccessService.Access(requestAccess.user(), requestAccess.permission(), null, null,
         deadline, QueryAccessService.classScope(requestAccess.permission(), requestAccess.classNames()),
         requestAccess.target());
@@ -151,8 +152,21 @@ public class GenerationOperations {
     }).distinct().sorted().toList();
   }
 
+  static final long TEST_TIMEOUT_MS = 600_000L;
+
+  private static long testDeadline(Long accessExpiresAt) {
+    long deadline = System.currentTimeMillis() + TEST_TIMEOUT_MS;
+    if (accessExpiresAt != null) deadline = Math.min(deadline, accessExpiresAt);
+    if (deadline <= System.currentTimeMillis()) throw closed();
+    return deadline;
+  }
+
   String openSandbox(String run, Owner owner, long expiresAt, List<String> classes) {
     return sandboxService.open(owner.domainId(), owner.userId(), run, expiresAt, classes);
+  }
+
+  boolean extendSandbox(String sandbox, String domain, long expiresAt) {
+    return sandboxService.extend(sandbox, domain, expiresAt);
   }
 
   private static void requireSampleAccess(String name, List<String> allowed) {
@@ -223,7 +237,9 @@ public class GenerationOperations {
       classes.addAll(data.getList("classNames", String.class));
       String sandboxId = row.getString("sandbox_id");
       if (sandboxId == null) {
-        sandboxId = openSandbox(window.run(), window.owner(), window.access().expiresAt(), List.copyOf(classes));
+        long sandboxExpiresAt = window.access().expiresAt() != null
+            ? window.access().expiresAt() : testDeadline(null);
+        sandboxId = openSandbox(window.run(), window.owner(), sandboxExpiresAt, List.copyOf(classes));
         store.update("UPDATE ontology_generations SET sandbox_id=? WHERE run_id=?", sandboxId, uuid(window.run()));
       }
       sandboxService.replaceClasses(sandboxId, List.copyOf(classes), data, domain);
@@ -364,8 +380,9 @@ public class GenerationOperations {
       var authority = PythonAuthority.write(access.user().getId(), domain, sandboxId)
           .withAuthorSandbox(sandboxId).withClasses(access.classNames()).withTarget(access.target())
           .withExecution(access.executionUserId(), window.owner().userId()).forExecution(execution);
-      String token = startTest(window, execution, digest, authority);
-      var executionAuthority = authority.withParent(new PythonAuthority.ParentGrant(token, window.run(), access.expiresAt()));
+      long testExpiresAt = testDeadline(access.expiresAt());
+      String token = startTest(window, execution, digest, authority, testExpiresAt);
+      var executionAuthority = authority.withParent(new PythonAuthority.ParentGrant(token, window.run(), testExpiresAt));
       var result = python.executeFiles(window.run(), files, 10, "en", executionAuthority, parameters);
       result.setResult(result.getError() != null && !result.getError().isBlank() ? null : "{\"completed\":true}");
       return finishTest(window, execution, digest, result);
@@ -378,9 +395,10 @@ public class GenerationOperations {
       var run = FunctionPackageExecution.executeOneShot(
           window.run(), files, parameters, body.getJSONObject("columnLabels"), testAccess, "en", 10,
           ontology, python, executedQueries, explanations, execution, authority -> {
-            String token = startTest(window, execution, digest, authority);
+            long testExpiresAt = testDeadline(access.expiresAt());
+            String token = startTest(window, execution, digest, authority, testExpiresAt);
             started.set(true);
-            return new PythonAuthority.ParentGrant(token, window.run(), access.expiresAt());
+            return new PythonAuthority.ParentGrant(token, window.run(), testExpiresAt);
           });
       result = run.execution();
       result.setResult(AgentJson.json(JSONObject.of("answer", run.rows())));
@@ -429,13 +447,13 @@ public class GenerationOperations {
     return parameters;
   }
 
-  private String startTest(Window window, String execution, String digest, PythonAuthority authority) throws Exception {
+  private String startTest(Window window, String execution, String digest, PythonAuthority authority, long testExpiresAt) throws Exception {
     window.recheck().run();
     return store.transaction(() -> {
       window.gate().get();
       var access = window.access();
       var target = access.target();
-      String grant = grants.issueAuthoringParent(authority, window.run(), access.expiresAt());
+      String grant = grants.issueAuthoringParent(authority, window.run(), testExpiresAt);
       store.update("INSERT INTO ontology_generation_tests(run_id,digest,execution_id,result,kind,evidence_scope,target_context)"
               + " VALUES(?,?,?,NULL,?,?,?)", uuid(window.run()), digest, uuid(execution), window.kind(),
           window.evidenceScope(), target.contextId());

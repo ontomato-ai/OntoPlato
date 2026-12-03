@@ -29,7 +29,7 @@ import { installDiagnosisEvidenceReader } from "../platform/diagnosis/observe/wo
 import { resolveDiagnosisEvidence } from "../services/ops-diagnosis/evidence";
 import { credentialsFromRequest, type AuthenticatedRequest } from "../utils/request-identity";
 import { assistantExecutionMountPath, assistantExecutionRouter, assistantOwnerCallbackPath } from "../api/routes/assistant-execution";
-import { unwrapCallbackCredential } from "../services/agent-runtime/callback-credential";
+import { requireActiveRuntimeCallback, unwrapCallbackCredential } from "../services/agent-runtime/callback-credential";
 import express, {
   Express,
   Request,
@@ -220,6 +220,7 @@ export function createWorkbenchApp(): Express {
       next,
     );
   });
+  app.use("/api", requireActiveRuntimeCallback);
   app.use("/api/praxis", createPraxisRouter());
   app.use(`/api${browserEventsPath}`, browserEventsRouter);
 

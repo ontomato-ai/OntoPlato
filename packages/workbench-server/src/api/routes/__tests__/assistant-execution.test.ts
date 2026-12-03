@@ -2,18 +2,19 @@ import express from 'express';
 import type {Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
-const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn()}));
+const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn(),runtimeRun:vi.fn()}));
 vi.mock('../../../services/assistant/store',()=>({
  assistantStore:{session:mocks.session,agent:mocks.agent},
 }));
 vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAppBuilderDefinition:mocks.adopt}));
 vi.mock('../../../core/skills/registry/manager',()=>({skillRegistryManager:{}}));
 vi.mock('../../../services/assistant/execution',()=>({credentialsForRun:mocks.restore,runForOwner:mocks.run,ownedRun:mocks.ownedRun}));
+vi.mock('../../../infrastructure/agent-runtime/client',()=>({RuntimeClient:class {run=mocks.runtimeRun;}}));
 vi.mock('../../../config/environment',()=>({environment:{agentRuntime:()=>({token:'test-callback-secret',callbackUrl:'http://workbench.test',queryServiceToken:'host-service'}),queryBase:()=>'http://ontology.test',queryTimeout:()=>30000,queryKey:()=>''}}));
 vi.mock('../../../config/application',()=>({config:{dataQuery:{baseUrl:'http://ontology.test'}}}));
 vi.mock('../../../utils/request-identity',async original=>({...await original<typeof import('../../../utils/request-identity')>(),requireDomainId:(req:{domainId:string})=>req.domainId}));
 import {assistantExecutionMountPath, assistantExecutionRouter, assistantOwnerCallbackPath} from '../assistant-execution';
-import {callbackCredential,unwrapCallbackCredential,executionCallbackPurpose} from '../../../services/agent-runtime/callback-credential';
+import {callbackCredential,requireActiveRuntimeCallback,unwrapCallbackCredential,executionCallbackPurpose} from '../../../services/agent-runtime/callback-credential';
 import {checkBackendResponse} from '../../../utils/backend-client';
 const run='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const nativeFetch=globalThis.fetch;
@@ -24,14 +25,15 @@ beforeAll(async()=>{
  app.use(express.json());
  app.use(unwrapCallbackCredential);
  app.use((req,_res,next)=>{Object.assign(req,{userId:'U',userName:'Alice',domainId:'domain',token:req.header('tk'),locale:'en'});next();});
+ app.use(requireActiveRuntimeCallback);
  app.use('/api/assistant/executions',assistantExecutionRouter);
- app.use((error:Error&{status?:number},_req:express.Request,res:express.Response,_next:express.NextFunction)=>{res.status(error.status??500).json({error:error.message});});
+ app.use((error:Error&{status?:number;code?:string},_req:express.Request,res:express.Response,_next:express.NextFunction)=>{res.status(error.status??500).json({error:error.message,code:error.code});});
  server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(async()=>{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));});
 afterEach(()=>{vi.unstubAllGlobals();});
-beforeEach(()=>{vi.clearAllMocks();mocks.run.mockResolvedValue({status:"running",channel:{}});mocks.ownedRun.mockResolvedValue({turn:{id:run,retrieval_scope_id:run},run:{status:"running",channel:{agent:{agentId:"agent"}}}});mocks.restore.mockResolvedValue({run:{},executionUserId:'V',retrievalScopeId:run,credentials:{apiKey:'selected-user-key',locale:'en',headers:{'X-Ontomato-Retrieval-Caller-Id':run}}});});
-function credential(path: string) {return callbackCredential({scope:{purpose:"execution",capability:executionCallbackPurpose.parse(path.split("/")[0])},runId:run,expiresAt:Date.now()+60000,token:'initiator-token',apiKey:''}).value;}
+beforeEach(()=>{vi.clearAllMocks();const activeRun={id:run,status:"running",channel:{agent:{agentId:"agent"}}};mocks.runtimeRun.mockResolvedValue({run:activeRun});mocks.run.mockResolvedValue(activeRun);mocks.ownedRun.mockResolvedValue({turn:{id:run,retrieval_scope_id:run},run:activeRun});mocks.restore.mockResolvedValue({run:activeRun,executionUserId:'V',retrievalScopeId:run,credentials:{apiKey:'selected-user-key',locale:'en',headers:{'X-Ontomato-Retrieval-Caller-Id':run}}});});
+function credential(path: string) {return callbackCredential({scope:{purpose:"execution",capability:executionCallbackPurpose.parse(path.split("/")[0])},runId:run,token:'initiator-token',apiKey:''}).value;}
 async function call(path:string,extra:Record<string,string>={},method='POST',token=credential(path)) {
  return nativeFetch(base+`/api/assistant/executions/${run}/`+path,{method,headers:{'content-type':'application/json','X-Ontomato-Callback-Credential':token,'X-Ontomato-Run-Id':run,...extra},...(method==='GET'||method==='HEAD'?{}:{body:'{}'})});
 }
@@ -148,7 +150,7 @@ it('restores the initiator before resolving the executor and forwards only ordin
  const upstream=vi.fn(async()=>Response.json({rows:[{count:3}]}));vi.stubGlobal('fetch',upstream);
  const response=await call('ontology/ontology/query/execute-dsl',{'X-Ontomato-Query-Service-Token':'model-forged-service-token'});
  expect(response.status).toBe(200);const body=await response.text();expect(body).not.toContain('selected-user-key');
- expect(mocks.restore).toHaveBeenCalledWith({userId:'U',domainId:'domain'},run,expect.objectContaining({token:'initiator-token'}));
+ expect(mocks.restore).toHaveBeenCalledWith({userId:'U',domainId:'domain'},run,expect.objectContaining({token:'initiator-token'}),undefined,expect.objectContaining({id:run,status:"running"}));
  const [url,request]=upstream.mock.calls[0] as unknown as [string,NonNullable<Parameters<typeof fetch>[1]>];
  expect(url).toBe('http://ontology.test/ontology/query/execute-dsl');
  expect(request.headers).toMatchObject({'X-API-Key':'selected-user-key','X-Ontomato-Run-Id':run,'X-Ontomato-Retrieval-Caller-Id':run});
@@ -172,7 +174,7 @@ it('keeps an existing query Grant separate from callback authentication',async()
  expect((await call('ontology/ontology/ai/knowledge-governance/record/runs/'+run+'/actions/read_work_record',{tk:'oq.existing.grant'})).status).toBe(200);
  expect((upstream.mock.calls[0] as unknown as [string,NonNullable<Parameters<typeof fetch>[1]>])[1].headers).toMatchObject({tk:'oq.existing.grant'});
 });
-it('keeps path, run, expiry and HTTP method checks at the callback boundary',async()=>{
+it('keeps path, run, active-run lifecycle and HTTP method checks at the callback boundary',async()=>{
  const upstream=vi.fn(async()=>Response.json({ok:true}));vi.stubGlobal('fetch',upstream);
  expect((await call('workbench/api/assistant/agents',{},'PUT')).status).toBe(200);
  expect((await call('workbench/api/assistant/agents',{},'DELETE')).status).toBe(200);
@@ -181,8 +183,10 @@ it('keeps path, run, expiry and HTTP method checks at the callback boundary',asy
  expect((await call('workbench/api/assistant/agents',{},'GET',credential('ontology'))).status).toBe(401);
  expect((await call('workbench/api/assistant/agents',{},'GET')).status).toBe(200);
  expect((await call('ontology/ontology/query/overview',{'X-Ontomato-Run-Id':other})).status).toBe(401);
- const expired=callbackCredential({scope:{purpose:"execution",capability:"ontology"},runId:run,expiresAt:Date.now()-1,token:'initiator-token',apiKey:''}).value;
- expect((await call('ontology/ontology/query/overview',{},'GET',expired)).status).toBe(401);
+ mocks.runtimeRun.mockResolvedValueOnce({run:{id:run,status:"stopped"}});
+ const stopped=await call('ontology/ontology/query/overview',{},'GET');
+ expect(stopped.status).toBe(409);
+ expect(await stopped.json()).toMatchObject({code:"RUN_CLOSED"});
 });
 
 it('does not restore V when reading governance records as U',async()=>{
@@ -211,7 +215,7 @@ it.each([
  expect((await call(path, { tk: "oq.business.grant" }, method)).status).toBe(200);
  expect(upstream.mock.calls[0]?.[1].headers).toMatchObject({ tk: "initiator-token" });
  expect(upstream.mock.calls[0]?.[1].headers).not.toHaveProperty("X-API-Key");
- expect(mocks.run).toHaveBeenCalledWith({ userId: "U", domainId: "domain" }, run);
+ expect(mocks.run).toHaveBeenCalledWith({ userId: "U", domainId: "domain" }, run, expect.objectContaining({ id: run, status: "running" }));
  expect(mocks.restore).not.toHaveBeenCalled();
 });
 
@@ -225,7 +229,7 @@ it.each([
 ])("keeps the active-run requirement on %s %s", async (method, path) => {
  const upstream = vi.fn();
  vi.stubGlobal("fetch", upstream);
- mocks.run.mockResolvedValue({ status: "stopped", channel: {} });
+ mocks.runtimeRun.mockResolvedValueOnce({ run: { id: run, status: "stopped", channel: {} } });
  expect((await call(path, {}, method)).status).toBe(409);
  expect(upstream).not.toHaveBeenCalled();
  expect(mocks.restore).not.toHaveBeenCalled();
@@ -234,9 +238,8 @@ it.each([
 it("keeps the active-run requirement on governance business grant callbacks", async () => {
  const upstream = vi.fn();
  vi.stubGlobal("fetch", upstream);
- mocks.ownedRun.mockResolvedValue({
-   turn: { id: run, retrieval_scope_id: run },
-   run: { status: "stopped", channel: { agent: { agentId: "agent" } } },
+ mocks.runtimeRun.mockResolvedValueOnce({
+   run: { id: run, status: "stopped", channel: { agent: { agentId: "agent" } } },
  });
  expect((await call("ontology/ontology/ai/knowledge-governance/record/runs/" + run + "/actions/read_knowledge", { tk: "oq.business.grant" })).status).toBe(409);
  expect(upstream).not.toHaveBeenCalled();
@@ -297,7 +300,7 @@ it.each([
  expect(upstream.mock.calls[0]?.[0]).toBe("http://workbench.test" + path);
  expect(upstream.mock.calls[0]?.[1]).toMatchObject({ method, body: body === undefined ? undefined : Buffer.from(JSON.stringify(body)), headers: { tk: "initiator-token" } });
  expect(upstream.mock.calls[0]?.[1].headers).not.toHaveProperty("X-API-Key");
- expect(mocks.run).toHaveBeenCalledWith({ userId: "U", domainId: "domain" }, run);
+ expect(mocks.run).toHaveBeenCalledWith({ userId: "U", domainId: "domain" }, run, expect.objectContaining({ id: run, status: "running" }));
  expect(mocks.restore).not.toHaveBeenCalled();
 });
 
@@ -326,7 +329,7 @@ it.each([
   const response = await call("ontology" + path, { tk: "oq.existing.grant" }, method);
   expect(response.status).toBe(200);
   expect(mocks.restore).toHaveBeenCalledWith({ userId: "U", domainId: "domain" }, run,
-    expect.objectContaining({ token: "initiator-token" }));
+    expect.objectContaining({ token: "initiator-token" }), undefined, expect.objectContaining({ id: run, status: "running" }));
   const [url, request] = upstream.mock.calls[0]!;
   expect(url).toBe("http://ontology.test" + path);
   expect(request).toMatchObject({ method, headers: { "X-API-Key": "selected-user-key" } });
@@ -443,8 +446,12 @@ it("accepts author parameters only through the registered method and the run's c
  mocks.authoring.mockResolvedValue(context);
  expect((await call("authoring/metric-view/context",{},"GET")).status).toBe(200);
  expect(mocks.authoring).toHaveBeenCalledWith({userId:"U",domainId:"domain"},expect.objectContaining({token:"initiator-token"}),
-   run,"metric-view","context",{});
+   run,"metric-view","context",{},undefined,expect.objectContaining({id:run,status:"running"}));
  mocks.authoring.mockClear();
+ // Authoring read-test through a callback credential is also rejected once the run stops.
+ mocks.runtimeRun.mockResolvedValueOnce({run:{id:run,status:"stopped"}});
+ expect((await call(`authoring/metric-view/tests/${other}`,{},"GET")).status).toBe(409);
+ expect(mocks.authoring).not.toHaveBeenCalled();
  expect((await call("authoring/metric-view/context",{},"POST")).status).toBeGreaterThanOrEqual(400);
  expect((await call("authoring/action/context",{},"GET","")).status).toBe(403);
  expect(mocks.authoring).not.toHaveBeenCalled();
@@ -468,7 +475,7 @@ it("lets only the current callback submit the App Builder definition for adoptio
  const response=await nativeFetch(url,{method:"POST",headers,body:JSON.stringify({definition})});
  expect(response.status).toBe(200);
  expect(await response.json()).toEqual(adopted);
- expect(mocks.adopt).toHaveBeenCalledWith({userId:"U",domainId:"domain"},expect.objectContaining({token:"initiator-token"}),run,"action",definition);
+ expect(mocks.adopt).toHaveBeenCalledWith({userId:"U",domainId:"domain"},expect.objectContaining({token:"initiator-token"}),run,"action",definition,expect.objectContaining({id:run,status:"running"}));
  mocks.adopt.mockClear();
  for (const [auth,body,expected] of [
    [{"content-type":"application/json"},{definition},403],

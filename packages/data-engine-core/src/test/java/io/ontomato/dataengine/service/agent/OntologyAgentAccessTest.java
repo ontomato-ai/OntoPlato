@@ -92,4 +92,46 @@ class OntologyAgentAccessTest {
     assertEquals("U",restored.owner().userId());assertEquals("V",restored.access().user().getId());
     assertEquals(java.util.List.of("Parent"),restored.access().classNames());
   }
+
+  @Test void openCallerScopeWithNullDeadlineKeepsInitiatorAndServiceTokenBoundaries() {
+    var queries=mock(QueryAccessService.class);var store=mock(OntologyAgentStore.class);
+    var permission=new UserDataPermission();permission.setFullData(true);
+    String caller="6f1f4c43-3c33-4f5d-9a79-3f8d3f6d1a11";
+    var openNoDeadline = JSONObject.of("user_id","U","domain_id","domain","closed",false,
+        "input",JSONObject.of("executionUserId","V","classNames",java.util.List.of("Orders")));
+    openNoDeadline.put("deadline", null);
+    when(store.serviceCaller(caller,"domain")).thenReturn(openNoDeadline);
+    var grants=new QueryGrantService(mock(org.springframework.jdbc.core.JdbcTemplate.class),"signing",
+        new io.ontomato.dataengine.service.WorkbenchServiceAuthentication("host-service"));
+    var access=new OntologyAgentAccess(queries,mock(SaTokenIdentityService.class),grants,store);
+
+    // 1. Initiator U with their own credential cannot retrieve/execute as execution user V.
+    var initiatorRequest=new org.springframework.mock.web.MockHttpServletRequest();
+    initiatorRequest.addHeader("X-Ontomato-Retrieval-Caller-Id",caller);
+    var initiatorAccess=new QueryAccessService.Access(new QueryAccessService.GrantUser("U","domain"),
+        permission,null,null,null,java.util.List.of("Orders"));
+    when(queries.access(initiatorRequest)).thenReturn(initiatorAccess);
+    var initiatorDenied=assertThrows(AgentHttpException.class,()->access.executionContext(initiatorRequest));
+    assertEquals(403,initiatorDenied.status());
+
+    // 2. Execution user V without workbench service token is rejected.
+    var executorRequest=new org.springframework.mock.web.MockHttpServletRequest();
+    executorRequest.addHeader("X-Ontomato-Retrieval-Caller-Id",caller);
+    var executorAccess=new QueryAccessService.Access(new QueryAccessService.GrantUser("V","domain"),
+        permission,null,null,null,java.util.List.of("Orders"));
+    when(queries.access(executorRequest)).thenReturn(executorAccess);
+    var missingServiceToken=assertThrows(ResponseStatusException.class,()->access.executionContext(executorRequest));
+    assertEquals(HttpStatus.FORBIDDEN,missingServiceToken.getStatusCode());
+
+    // 3. With service token and null deadline, execution succeeds and AgentExecutionScope handles null expiresAt without NPE.
+    executorRequest.addHeader("X-Ontomato-Query-Service-Token","host-service");
+    var restored=access.executionContext(executorRequest);
+    assertEquals("U",restored.owner().userId());
+    assertEquals("V",restored.access().user().getId());
+    assertEquals(null,restored.expiresAt());
+    var scope=new AgentExecutionScope(access);
+    var target=scope.callerTarget(scope.captureCallerScope(caller,executorAccess.user()),executorAccess.user(),permission);
+    assertEquals(null,target.expiresAt());
+    assertEquals(java.util.List.of("Orders"),target.classNames());
+  }
 }

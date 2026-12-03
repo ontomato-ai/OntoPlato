@@ -24,15 +24,15 @@ vi.mock("../context",()=>({assistantOntologyContext:mocks.overview}));
 vi.mock("../ontology-retrieval",()=>({OntologyRetrievalClient:class {open=mocks.open;links=mocks.links;closeScope=mocks.scopeClose;}}));
 vi.mock("../prompts",()=>({effectiveSystemPrompt:()=>"Instructions"}));
 vi.mock("../../skills/operations",()=>({withDomainSkills:async(_domain:string,fn:()=>Promise<unknown>)=>fn()}));
-vi.mock("../../agent-runtime/callback-credential",()=>({callbackCredential:mocks.callback}));
-vi.mock("../../agent-host/caller",()=>({openAgentCaller:async()=>({id:runId,domainId:owner.domainId}),restoreAgentCaller:async(_actor:unknown,_domain:string,_allowExpired:boolean,credentials:unknown)=>({owner:{domainId:"domain",userId:"user"},credentials:credentials??{},expiresAt:Date.now()+900_000})}));
+vi.mock("../../agent-runtime/callback-credential",()=>({callbackCredential:mocks.callback,presentationHostPaths:{workbench:"/api/assistant"}}));
+vi.mock("../../agent-host/caller",()=>({openAgentCaller:async()=>({id:runId,domainId:owner.domainId}),restoreAgentCaller:async(_actor:unknown,_domain:string,_allowExpired:boolean,credentials:unknown)=>({owner:{domainId:"domain",userId:"user"},credentials:credentials??{}})}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://ontology"}}}));
-vi.mock("../../../config/query-settings",()=>({getQueryTimeoutMs:()=>900_000}));
 vi.mock("../../../config/environment",()=>({environment:{agentRuntime:()=>({callbackUrl:"http://workbench"})}}));
 vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:mocks.query}),qualifiedTable:(name:string)=>name}));
 vi.mock("../../../infrastructure/postgres-transaction",()=>({transaction:(work:(client:{query:typeof mocks.query})=>unknown)=>work({query:mocks.query})}));
 vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class {request=(path:string,...rest:unknown[])=>mocks.request(path,...rest);run=mocks.run;status=mocks.status;createSession=mocks.createSession;finalReply=async()=>null;session=async()=>({messages:[{id:"22222222-2222-4222-8222-222222222222",runId:null,messageSeq:1,message:{role:"user",content:"Review knowledge",timestamp:1}}]});}}));
 vi.mock("../../../platform/agent-runtime/runtime",()=>({messageText:(message:{content:string})=>message.content,answerText:()=>"",runDefinition:(systemPrompt:string,{modelId}:{modelId:string},skills:unknown[])=>({systemPrompt,modelId,skills,sandbox:{limits:{wallTimeMs:900_000}}})}));
+import { hasActivePresentationForRun, openPresentationView, presentationCallback } from "../../agent-host/presentation";
 import { assistantService } from "../service";
 import { assistantScheduleApplication } from "../scheduling";
 import { scheduledSessionId } from "../../scheduling/application";
@@ -67,10 +67,12 @@ it("governance-only preparation registers caller bounds without query preparatio
     ontology:{owner: "workbench", credentialHeader: "X-Ontomato-Callback-Credential", pathPrefix: new URL(`http://workbench/api/assistant/executions/${runId}/ontology`).pathname, baseUrl:`http://workbench/api/assistant/executions/${runId}/ontology`,credential:"wbc2.callback"},
     governance:{owner: "workbench", credentialHeader: "X-Ontomato-Callback-Credential", pathPrefix: new URL(`http://workbench/api/assistant/sessions/${sessionId}/governance-window`).pathname, baseUrl:`http://workbench/api/assistant/sessions/${sessionId}/governance-window`,credential:"wbc2.callback"},
   });
-  expect(mocks.callback).toHaveBeenCalledWith(expect.objectContaining({
+  expect(mocks.callback).toHaveBeenCalledWith({
     scope: { purpose: "governance", sessionId },
-    expiresAt: new Date((await mocks.turn()).created_at).getTime()+900_000,
-  }));
+    runId,
+    token: "user",
+    apiKey: "",
+  });
   expect(mocks.overview).not.toHaveBeenCalled();expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({continuationIds:[],recentUserMessages:[],executionUserId:null}),{token:"user"});expect(mocks.recordWindow).not.toHaveBeenCalled();
 });
 it("carries the displayed page placement into human preparation and prompts with the checked placement", async () => {
@@ -229,4 +231,35 @@ it("refuses a revoked agent on both session creation and continuation before wri
   expect(mocks.grant).toHaveBeenCalledWith(expect.objectContaining({ id: agentId }), "USE", credentials);
   expect(mocks.create).not.toHaveBeenCalled();
   expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("reconcileTurn closes authoring, governance and presentation binding through settleTurn when a stop notice was missed", async () => {
+  const view = new AbortController();
+  const viewId = "44444444-4444-4444-8444-444444444444";
+  try {
+    openPresentationView("workbench", owner, viewId, () => {}, view.signal);
+    const basePrepare = preparation();
+    const bound = presentationCallback("workbench", {
+      ...basePrepare,
+      userRecipient: { session: basePrepare.root.session, actor: basePrepare.actor },
+      presentationBinding: { viewId },
+    }, owner, { token: "user" });
+    expect(bound).toBeDefined();
+    expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(true);
+
+    mocks.status.mockResolvedValueOnce({ id: runId, sessionId, status: "stopped", stopReason: "stop" });
+    await assistantService.reconcileTurn({
+      id: runId, session_id: sessionId, domainId: owner.domainId, userId: owner.userId,
+      admitted: true, settled: false, quality_pending: false,
+      created_at: new Date(Date.now() - 15 * 60_000), request_seq: 1, input_hash: "h",
+      class_names: [], retrieval_scope_id: null, governance_record_id: null,
+    }, Date.now());
+
+    expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(false);
+    expect(mocks.closeAuthoring).toHaveBeenCalledWith(runId, sessionId, owner, "terminal");
+    expect(mocks.close).toHaveBeenCalledWith(runId, owner);
+    expect(mocks.settled).toHaveBeenCalledWith(runId);
+  } finally {
+    view.abort();
+  }
 });
