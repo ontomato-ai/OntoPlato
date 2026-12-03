@@ -476,6 +476,62 @@
     "value": "Campionate"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "Istanze"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "Stato lettura"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "Motivo errore"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "Leggibile"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "Lettura non riuscita"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "Permesso negato"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "Non disponibile"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "La tabella o vista corrispondente a questo tipo di oggetto non esiste nell'origine dati."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "Una colonna richiesta per questo tipo di oggetto manca nell'origine dati."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "L'origine dati per questo tipo di oggetto è temporaneamente non disponibile."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "Questo tipo di oggetto non è instradato verso alcuna origine dati."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "L'origine dati corrente non supporta la lettura di questo tipo di oggetto."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "Non disponi dell'autorizzazione per leggere questo tipo di oggetto."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "Impossibile leggere questo tipo di oggetto dall'origine dati."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "Questo tipo di oggetto non esiste più."
   },

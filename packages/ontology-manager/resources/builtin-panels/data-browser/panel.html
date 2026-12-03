@@ -595,7 +595,13 @@
                 {{ t("db.graphEdgesTruncated") }}
               </div>
               <div v-if="graphIsIncomplete" class="db-graph-info-warn" data-graph-incomplete-notice>
-                <p>{{ t("db.graphIncomplete") }}</p>
+                <p>
+                  {{
+                    graphFailedClassCount > 0
+                      ? t("db.graphIncompleteClasses", { count: graphFailedClassCount })
+                      : t("db.graphIncomplete")
+                  }}
+                </p>
                 <ul v-if="graphFailureList.length > 0" class="db-graph-info-failures">
                   <li v-for="(item, idx) in graphFailureList" :key="idx">{{ item }}</li>
                 </ul>

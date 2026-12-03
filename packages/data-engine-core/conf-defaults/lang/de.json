@@ -476,6 +476,62 @@
     "value": "Stichprobe"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "Instanzen"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "Lesestatus"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "Fehlerursache"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "Lesbar"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "Lesen fehlgeschlagen"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "Keine Berechtigung"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "Nicht verfügbar"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "Die zugehörige Tabelle oder Sicht für diesen Objekttyp existiert in der Datenquelle nicht."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "Eine erforderliche Spalte für diesen Objekttyp fehlt in der Datenquelle."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "Die Datenquelle für diesen Objekttyp ist vorübergehend nicht verfügbar."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "Dieser Objekttyp ist keiner Datenquelle zugeordnet."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "Die aktuelle Datenquelle unterstützt das Lesen dieses Objekttyps nicht."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "Sie haben keine Berechtigung, diesen Objekttyp zu lesen."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "Dieser Objekttyp konnte nicht aus der Datenquelle gelesen werden."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "Dieser Objekttyp existiert nicht mehr."
   },
