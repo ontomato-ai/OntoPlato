@@ -84,15 +84,21 @@ class ActionWriteScopeFreezeTest {
     ReflectionTestUtils.setField(writeController, "queryGrantService", grants);
 
     // Code explanation ONLY lists Order (omits Task), while parameter AND returnDef list Task.
-    Function fn = explainedWriteFunction(List.of("Order"));
+    // Trial runs on the draft explanation; live runs on the publish-time frozen snapshot.
+    Function trialFn = explainedWriteFunction(List.of("Order"));
     Parameter p = new Parameter();
     p.setName("taskId");
     p.setType(Parameter.TYPE_STRING);
     p.setClassNames(List.of("Task"));
-    fn.setParameters(List.of(p));
+    trialFn.setParameters(List.of(p));
     ReturnDef legacyReturn = new ReturnDef();
     legacyReturn.setClassNames(List.of("Order", "Task"));
-    fn.setReturnDef(legacyReturn);
+    trialFn.setReturnDef(legacyReturn);
+
+    Function liveFn = explainedWriteFunction(List.of("Order"));
+    liveFn.setParameters(List.of(p));
+    liveFn.setReturnDef(legacyReturn);
+    liveFn.setFrozenWriteClasses(List.of("Order"));
 
     long deadline = System.currentTimeMillis() + 60_000L;
     ExecutionTarget trialTarget = ExecutionTarget.actionTrial("sb-1", List.of("Order", "Task"), deadline);
@@ -100,8 +106,8 @@ class ActionWriteScopeFreezeTest {
 
     UUID liveRun = UUID.randomUUID();
     UUID trialRun = UUID.randomUUID();
-    String liveToken = issueActionToken(grants, fn, ExecutionTarget.LIVE, liveRun, deadline);
-    String trialToken = issueActionToken(grants, fn, trialTarget, trialRun, deadline);
+    String liveToken = issueActionToken(grants, liveFn, ExecutionTarget.LIVE, liveRun, deadline);
+    String trialToken = issueActionToken(grants, trialFn, trialTarget, trialRun, deadline);
 
     // Order is listed in explanation -> allowed in both trial and live.
     assertTrue(attemptInsert(grants, writeController, liveToken, liveRun, "Order").getBooleanValue("success"));
@@ -237,6 +243,34 @@ class ActionWriteScopeFreezeTest {
         new ObjectMapper().convertValue(displayed.get("frozenWriteClasses"), List.class));
     assertEquals(List.of("Order", "Task"),
         new ObjectMapper().convertValue(displayed.get("explainedWriteClasses"), List.class));
+  }
+
+  @Test
+  void publishedActionWithoutFrozenWriteClassesIsRefusedOnLiveExecutionInsteadOfFallingBack() throws Exception {
+    ActionServiceImpl service = spy(new ActionServiceImpl());
+    ActionAuthorization authorization = mock(ActionAuthorization.class);
+    when(authorization.requireExecution(any(), any(), any(), any()))
+        .thenReturn(io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission.ALL);
+    ABCProgramService programs = mock(ABCProgramService.class);
+    ReflectionTestUtils.setField(service, "authorization", authorization);
+    ReflectionTestUtils.setField(service, "abcProgramService", programs);
+    ReflectionTestUtils.setField(service, "langService", mock(LangService.class));
+
+    Function unfrozen = explainedWriteFunction(List.of("Order"));
+    unfrozen.setId("fn-unfrozen");
+    Action published = new Action();
+    published.setId("act-unfrozen");
+    published.setDomainId(DOMAIN);
+    published.setStatus(Action.STATUS_PUBLISHED);
+    published.setFunction(unfrozen);
+    doReturn(published).when(service).queryById("act-unfrozen");
+
+    OwnerRefusal refused = assertThrows(OwnerRefusal.class, () -> service.execute(
+        "act-unfrozen", new JSONObject(), "en",
+        new QueryAccessService.GrantUser(USER, DOMAIN), new UserDataPermission(), 1));
+    assertEquals("ACTION_NOT_EXECUTABLE", refused.code());
+    assertTrue(refused.getMessage().contains("not frozen"), refused.getMessage());
+    verifyNoInteractions(programs);
   }
 
   private static String issueActionToken(

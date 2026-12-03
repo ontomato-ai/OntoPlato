@@ -674,8 +674,10 @@ public class ActionController {
 		var outputs = actionTrialOutputs(action);
 		var fields = record.putObject("fields");
 		JsonNode effectiveWriteClasses = action.path("effectiveWriteClasses");
-		boolean writeScopeKnown = !action.path("frozenWriteClasses").isMissingNode() && !action.path("frozenWriteClasses").isNull()
-				|| "ready".equals(outputs.path("explanationStatus").asText());
+		boolean published = Action.STATUS_PUBLISHED.equals(outputs.path("actionStatus").asText());
+		boolean writeScopeKnown = published
+				? !action.path("frozenWriteClasses").isMissingNode() && !action.path("frozenWriteClasses").isNull()
+				: "ready".equals(outputs.path("explanationStatus").asText());
 		if (effectiveWriteClasses.isArray() && !effectiveWriteClasses.isEmpty()) {
 			record.putObject("tags").set("writeScope", effectiveWriteClasses);
 		} else if (writeScopeKnown) {
@@ -1195,7 +1197,7 @@ public class ActionController {
 		List<String> explainedWriteClasses = FunctionPackage.isExplanationReady(fn)
 				? ActionDefinitionProjector.writeClasses(fn.getCodeSegments())
 				: null;
-		List<String> effectiveWriteClasses = ABCProgramServiceImpl.writeClassScope(fn);
+		List<String> effectiveWriteClasses = ABCProgramServiceImpl.writeClassScope(action);
 		boolean writeScopeDrift = frozenWriteClasses != null && explainedWriteClasses != null
 				&& !java.util.Set.copyOf(frozenWriteClasses).equals(java.util.Set.copyOf(explainedWriteClasses));
 		item.set("frozenWriteClasses", objectMapper.valueToTree(frozenWriteClasses));
@@ -1211,8 +1213,13 @@ public class ActionController {
 
 	private static Object executionAffects(Action action) {
 		Function function = action.getFunction();
-		if (function != null && (function.getFrozenWriteClasses() != null || FunctionPackage.isExplanationReady(function))) {
-			return ABCProgramServiceImpl.writeClassScope(function);
+		if (function != null) {
+			if (Action.STATUS_PUBLISHED.equals(action.getStatus())) {
+				return ABCProgramServiceImpl.writeClassScope(action);
+			}
+			if (FunctionPackage.isExplanationReady(function)) {
+				return ABCProgramServiceImpl.writeClassScope(action);
+			}
 		}
 		return action.getDefinition() == null ? List.of() : action.getDefinition().get("affects");
 	}
@@ -1220,9 +1227,10 @@ public class ActionController {
 	private String writeScopeSummaryLabel(Action action, String lang) {
 		Function fn = action.getFunction();
 		if (fn == null) return null;
-		boolean known = fn.getFrozenWriteClasses() != null || FunctionPackage.isExplanationReady(fn);
+		boolean published = Action.STATUS_PUBLISHED.equals(action.getStatus());
+		boolean known = published ? fn.getFrozenWriteClasses() != null : FunctionPackage.isExplanationReady(fn);
 		if (!known) return null;
-		List<String> scope = ABCProgramServiceImpl.writeClassScope(fn);
+		List<String> scope = ABCProgramServiceImpl.writeClassScope(action);
 		if (scope.isEmpty()) {
 			return langService.get(lang, "Action.writeScopeNone");
 		}

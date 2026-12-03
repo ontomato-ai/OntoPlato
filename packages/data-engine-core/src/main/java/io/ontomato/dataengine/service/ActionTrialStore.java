@@ -77,7 +77,7 @@ public class ActionTrialStore {
     if (action == null || action.getFunction() == null) return null;
     Function function = action.getFunction();
     return digest(action.getDomainId(), function.getFiles(), action.getTarget(), function.getParameters(),
-        ABCProgramServiceImpl.writeClassScope(function), classes(action.getDomainId()));
+        ABCProgramServiceImpl.writeClassScope(action), classes(action.getDomainId()));
   }
 
   public String digest(String domainId, List<FunctionFile> files, ActionTarget target, List<Parameter> parameters) {
@@ -116,7 +116,7 @@ public class ActionTrialStore {
     if (action == null || action.getFunction() == null) return null;
     Function function = action.getFunction();
     String digest = digest(action.getDomainId(), function.getFiles(), action.getTarget(), function.getParameters(),
-        ABCProgramServiceImpl.writeClassScope(function), classes(action.getDomainId()));
+        ABCProgramServiceImpl.writeClassScope(action), classes(action.getDomainId()));
     var rows = jdbc.query("""
         SELECT id, status, result_json, error_message, spend_time_ms, created_at
         FROM action_trials WHERE domain_id=? AND digest=? AND action_id=?
@@ -131,7 +131,7 @@ public class ActionTrialStore {
     var classes = classes(domainId);
     var candidates = executable.stream().map(action -> JSONObject.of("action_id", action.getId(), "digest",
         digest(domainId, action.getFunction().getFiles(), action.getTarget(), action.getFunction().getParameters(),
-            ABCProgramServiceImpl.writeClassScope(action.getFunction()), classes)))
+            ABCProgramServiceImpl.writeClassScope(action), classes)))
         .toList();
     var latest = new HashMap<String, TrialSummary>();
     jdbc.query("""

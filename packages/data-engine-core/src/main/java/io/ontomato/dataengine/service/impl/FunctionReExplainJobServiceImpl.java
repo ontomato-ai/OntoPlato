@@ -3,11 +3,14 @@ package io.ontomato.dataengine.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.AuditLog;
+import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +55,8 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
   private final CapabilityDefinitions capabilities;
   private static final String BACKFILL = "system-backfill";
   private final AuditLogDao audit;
+  private final ActionDao actions;
+  private final JSONRuleDao schemas;
   @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
   private record Job(UUID id, String domain, String actorId, String actorName, User domainEditor,
@@ -64,15 +70,24 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
   private final ConcurrentHashMap<UUID, Future<?>> activeFutures = new ConcurrentHashMap<>();
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
+  @Autowired
   public FunctionReExplainJobServiceImpl(OntologyAgentStore store, SessionRegistryService sessions,
       FunctionDao functions, FunctionCodeExplanationService explanations, CapabilityDefinitions capabilities,
-      AuditLogDao audit) {
+      AuditLogDao audit, ActionDao actions, JSONRuleDao schemas) {
     this.store = store;
     this.sessions = sessions;
     this.functions = functions;
     this.explanations = explanations;
     this.capabilities = capabilities;
     this.audit = audit;
+    this.actions = actions;
+    this.schemas = schemas;
+  }
+
+  public FunctionReExplainJobServiceImpl(OntologyAgentStore store, SessionRegistryService sessions,
+      FunctionDao functions, FunctionCodeExplanationService explanations, CapabilityDefinitions capabilities,
+      AuditLogDao audit) {
+    this(store, sessions, functions, explanations, capabilities, audit, null, null);
   }
 
   @PostConstruct
@@ -164,6 +179,8 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
     if (job.backfill()) {
       initial.put("mode", BACKFILL);
       initial.put("queuedAt", now);
+      initial.put("frozenActions", new JSONArray());
+      initial.put("unpublishedActions", new JSONArray());
     }
     var running = AgentJson.copy(initial);
     activeJobs.add(id);
@@ -214,6 +231,7 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
         state.put("reason", "MODEL_NOT_CONFIGURED");
         state.put("skipped", selected.size());
         state.put("processed", selected.size());
+        settlePublishedWriteActions(job, state, false);
         finish(job, state, "skipped");
         return;
       }
@@ -223,6 +241,9 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
       else if (modelUnavailable) status = "model_unavailable";
       else if (job.backfill() && state.getIntValue("failed") > 0) status = "completed_with_failures";
       else status = "completed";
+      if (job.backfill() && !"interrupted".equals(status)) {
+        settlePublishedWriteActions(job, state, !modelUnavailable);
+      }
       finish(job, state, status);
     } catch (Exception error) {
       LOG.error("Function re-explanation job {} failed", job.id(), error);
@@ -443,6 +464,109 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
 
   private static OwnerRefusal functionMissing() {
     return new OwnerRefusal("FUNCTION_NOT_FOUND", "Executable function no longer exists in the current domain");
+  }
+
+  /**
+   * Freeze write scopes on published write Actions after backfill explanation, or revert to
+   * PENDING_REVIEW when explanation is missing, invalid, or references classes absent from the
+   * domain schema. Never overwrites an already-frozen write scope.
+   */
+  @SuppressWarnings("unchecked")
+  private void settlePublishedWriteActions(Job job, JSONObject state, boolean completedDomain) {
+    if (actions == null) return;
+    String domain = job.domain();
+    List<Object[]> publishedRows = actions.queryList(Action.STATUS_PUBLISHED, null, null, domain);
+    if (publishedRows == null || publishedRows.isEmpty()) return;
+    Map<String, Object> rule = schemas == null ? null : schemas.query(domain);
+    List<Map<String, Object>> classDefs = rule != null && rule.get("classDef") instanceof List<?> list
+        ? (List<Map<String, Object>>) list
+        : List.of();
+    JSONArray frozenActions = state.getJSONArray("frozenActions");
+    if (frozenActions == null) {
+      frozenActions = new JSONArray();
+      state.put("frozenActions", frozenActions);
+    }
+    JSONArray unpublishedActions = state.getJSONArray("unpublishedActions");
+    if (unpublishedActions == null) {
+      unpublishedActions = new JSONArray();
+      state.put("unpublishedActions", unpublishedActions);
+    }
+    JSONArray unfrozenPending = new JSONArray();
+
+    for (Object[] row : publishedRows) {
+      if (row == null || row.length == 0 || !(row[0] instanceof Action listed)) continue;
+      String actionId = listed.getId();
+      if (actionId == null || actionId.isBlank()) continue;
+      JSONArray frozenRef = frozenActions;
+      JSONArray unpublishedRef = unpublishedActions;
+      store.transaction(() -> {
+        actions.lock(actionId, domain);
+        Object[] loaded = actions.queryById(actionId);
+        if (loaded == null || loaded.length < 2 || !(loaded[0] instanceof Action current)) return null;
+        if (!domain.equals(current.getDomainId()) || !Action.STATUS_PUBLISHED.equals(current.getStatus())) return null;
+        String functionId = loaded[1] instanceof String id && !id.isBlank() ? id : null;
+        Function fn = null;
+        if (functionId != null) {
+          functions.lock(functionId);
+          fn = functions.queryById(functionId);
+          if (fn != null && !domain.equals(fn.getDomainId())) fn = null;
+        }
+        if (fn != null && fn.getFrozenWriteClasses() != null) return null;
+
+        if (fn == null) {
+          unpublishBackfillAction(job, current, functionId, "ACTION_FUNCTION_MISSING",
+              "Published action references a missing function", unpublishedRef);
+          return null;
+        }
+        if (!fn.isPublished()) {
+          unpublishBackfillAction(job, current, functionId, "ACTION_FUNCTION_PLACEHOLDER",
+              "Published action references an unpublished placeholder function", unpublishedRef);
+          return null;
+        }
+        if (!Function.OPERATION_WRITE.equals(fn.getOperation())) {
+          unpublishBackfillAction(job, current, functionId, "ACTION_FUNCTION_NOT_WRITE",
+              "Published action references a non-write function", unpublishedRef);
+          return null;
+        }
+        if (FunctionPackage.isExplanationReady(fn)) {
+          try {
+            List<String> writeClasses = FunctionCodeExplanationValidator.validateWriteScope(
+                fn.getCodeSegments(), classDefs);
+            functions.freezeWriteClasses(functionId, domain, writeClasses);
+            frozenRef.add(JSONObject.of("actionId", current.getId(), "actionName", current.getName(),
+                "functionId", functionId, "writeClasses", writeClasses));
+            audit(job, "action_frozen", JSONObject.of("actionId", current.getId(),
+                "functionId", functionId, "writeClasses", writeClasses));
+          } catch (OwnerRefusal invalidScope) {
+            unpublishBackfillAction(job, current, functionId, invalidScope.code(),
+                invalidScope.getMessage(), unpublishedRef);
+          }
+          return null;
+        }
+        if (completedDomain) {
+          String error = fn.getExplanationError();
+          unpublishBackfillAction(job, current, functionId, "ACTION_EXPLANATION_NOT_READY",
+              error != null && !error.isBlank() ? error : "Code explanation could not be generated", unpublishedRef);
+        } else {
+          unfrozenPending.add(JSONObject.of("actionId", current.getId(), "actionName", current.getName(),
+              "functionId", functionId, "reason", state.getString("reason")));
+        }
+        return null;
+      });
+    }
+    if (!unfrozenPending.isEmpty()) {
+      state.put("unfrozenPublishedActions", unfrozenPending);
+    }
+  }
+
+  private void unpublishBackfillAction(Job job, Action action, String functionId, String code, String message,
+      JSONArray unpublishedActions) {
+    action.setStatus(Action.STATUS_PENDING_REVIEW);
+    actions.updateStatus(action);
+    unpublishedActions.add(JSONObject.of("actionId", action.getId(), "actionName", action.getName(),
+        "functionId", functionId, "code", code, "message", message));
+    audit(job, "action_unpublished", JSONObject.of("actionId", action.getId(),
+        "functionId", functionId, "code", code, "message", message));
   }
 
   private void finish(Job job, JSONObject state, String status) {

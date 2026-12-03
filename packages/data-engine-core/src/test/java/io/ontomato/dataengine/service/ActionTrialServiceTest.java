@@ -483,8 +483,23 @@ class ActionTrialServiceTest {
         "title", "Run action", "codeRange", JSONObject.of("start", 1, "end", 2))));
     function.setCodeHash(FunctionPackage.hash(files));
     function.setExplanationVersion(Function.EXPLANATION_VERSION);
+    if (Action.STATUS_PUBLISHED.equals(status)) {
+      function.setFrozenWriteClasses(List.of());
+    }
     action.setFunction(function);
     return action;
+  }
+
+  @Test
+  void publishedActionWithoutFrozenWriteScopeIsRefusedInTrial() {
+    Action unfrozen = action(Action.STATUS_PUBLISHED);
+    unfrozen.getFunction().setFrozenWriteClasses(null);
+    when(actions.queryById(ACTION)).thenReturn(unfrozen);
+
+    OwnerRefusal refused = assertThrows(OwnerRefusal.class, () -> trial(null, null));
+    assertEquals("ACTION_NOT_EXECUTABLE", refused.code());
+    assertTrue(refused.getMessage().contains("not frozen"), refused.getMessage());
+    verifyNoInteractions(sandboxes, programs);
   }
 
   private static Parameter parameter(String name, String type, List<String> classes, Object value) {
