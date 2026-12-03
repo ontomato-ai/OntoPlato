@@ -1,7 +1,7 @@
 import type { ProductDefinitionRevision } from "@ontomato/contracts/product-subscriptions";
 import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { effectScope, nextTick, ref, shallowRef } from "vue";
+import { defineComponent, effectScope, h, nextTick, ref, shallowRef, watch } from "vue";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
@@ -1347,6 +1347,232 @@ describe("the panel host", () => {
     } finally {
       scope.stop();
       visSpy.mockRestore();
+    }
+  });
+
+  it("stops a runaway address synchronization loop inside the failing panel while keeping sibling shell navigation responsive", async () => {
+    const manifest = definePanel({
+      state: {
+        agentId: { type: { kind: "scalar", type: "string" }, deepLink: true },
+        agent: { type: { kind: "object", objectType: "platform:AgentDefinition" } },
+      },
+      members: {},
+    });
+    const baseAddress = "/app-preview/data-agent/working/main";
+    let mountCalls = 0;
+    let addressPushCalls = 0;
+    const disposeSpy = vi.fn();
+    let triggerAgentSelect: (() => void) | null = null;
+
+    const port: PanelHostPort = {
+      async source() {
+        return {
+          kind: "app-candidate",
+          app: { id: "data-agent", ref: "working", entryId: "main" },
+          panel: { manifest, content: { html: '<div id="app">Looping panel</div>' } },
+          previewContext: { kind: "preview" },
+        };
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called");
+      },
+      async coded(_source, run) {
+        mountCalls += 1;
+        const panelScope = effectScope(true);
+        const state = ref<Record<string, unknown>>({ agentId: null, agent: null });
+        const currentUrl = ref(run.url());
+        panelScope.run(() => {
+          watch(
+            state,
+            (next) => {
+              run.state(
+                next.agentId ? { agentId: String(next.agentId) } : {},
+                currentUrl.value,
+              );
+            },
+            { deep: true, immediate: true },
+          );
+          watch(
+            () => [state.value.agentId, (state.value.agent as { primaryKey?: string } | null)?.primaryKey],
+            ([id, pk]) => {
+              if (!id && pk) {
+                state.value = { ...state.value, agentId: pk };
+              }
+            },
+          );
+        });
+        triggerAgentSelect = () => {
+          state.value = {
+            ...state.value,
+            agent: { className: "platform:AgentDefinition", primaryKey: "agent-1" },
+          };
+        };
+        return {
+          address(next) {
+            addressPushCalls += 1;
+            currentUrl.value = next;
+            const parsed = panelAddressState(next, manifest);
+            state.value = { ...state.value, agentId: parsed.agentId ?? null };
+          },
+          publicState: () => state.value as Record<string, never>,
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose() {
+            disposeSpy();
+            panelScope.stop();
+          },
+        };
+      },
+      mode: { kind: "view" },
+    };
+
+    // Simulate a buggy host wrapper echoing `@display-address` back into `:address` while leaving `:initial` stale,
+    // sitting beside a sibling platform shell view sharing the same Vue runtime scheduler.
+    const activeShellPage = ref("app-builder");
+    const hostAddress = ref(baseAddress);
+    const hostInitial = ref<Record<string, unknown>>({});
+    const loads: Array<{ status: string; message?: string }> = [];
+
+    const ShellHarness = defineComponent({
+      setup() {
+        return () =>
+          h("div", { class: "shell-root" }, [
+            h("nav", { "data-testid": "shell-page" }, activeShellPage.value),
+            h(PanelHost, {
+              port,
+              address: hostAddress.value,
+              initial: hostInitial.value,
+              label: "Preview",
+              labels,
+              language: { locale: "en", fallback: "en" },
+              historyBack: false,
+              "onDisplay-address"(input: { address: string }) {
+                hostAddress.value = input.address;
+              },
+              "onDisplay-loaded"(load: { status: string; error?: { message: string } }) {
+                loads.push({ status: load.status, ...(load.error ? { message: load.error.message } : {}) });
+              },
+            }),
+          ]);
+      },
+    });
+
+    const wrapper = mount(ShellHarness);
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(mountCalls).toBe(1);
+      expect(triggerAgentSelect).not.toBeNull();
+
+      // Trigger the ping-pong loop: panel sets agent -> agentId -> display-address -> stale initial strips agentId -> loop.
+      triggerAgentSelect!();
+      await flushPromises();
+      await nextTick();
+
+      // The circuit-breaker must terminate quickly, dispose only the broken panel, and emit an inline error.
+      expect(addressPushCalls).toBeGreaterThan(0);
+      expect(addressPushCalls).toBeLessThanOrEqual(32);
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+      expect(loads.at(-1)?.status).toBe("error");
+      expect(wrapper.find('[role="alert"]').text()).toContain("address synchronization entered a loop");
+
+      // Wait past the macrotask reset window: stale addresses from the tripped loop must not trigger auto-remount.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushPromises();
+      expect(mountCalls).toBe(1);
+
+      // The outer shell sharing Vue's scheduler must remain completely responsive and switch pages normally.
+      activeShellPage.value = "home";
+      await nextTick();
+      expect(wrapper.find('[data-testid="shell-page"]').text()).toBe("home");
+
+      // Navigating to a genuinely distinct external address later can still recover the panel host.
+      hostInitial.value = { agentId: "agent-recovered" };
+      hostAddress.value = `${baseAddress}?agentId=agent-recovered`;
+      await flushPromises();
+      await nextTick();
+      expect(mountCalls).toBe(2);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("stops a runaway non-deep-link state reporting loop in one panel without deadlocking Vue reactivity", async () => {
+    const manifest = definePanel({
+      state: {
+        counter: { type: { kind: "scalar", type: "number" } },
+      },
+      members: {},
+    });
+    const disposeSpy = vi.fn();
+    let triggerLoop: (() => void) | null = null;
+    const port: PanelHostPort = {
+      async source() {
+        return {
+          kind: "app-candidate",
+          app: { id: "loop-app", ref: "working", entryId: "main" },
+          panel: { manifest, content: { html: '<div id="app">State loop</div>' } },
+          previewContext: { kind: "preview" },
+        };
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called");
+      },
+      async coded(_source, run) {
+        const currentUrl = run.url();
+        run.state({}, currentUrl);
+        triggerLoop = () => {
+          for (let i = 0; i < 250; i += 1) {
+            run.state({ counter: i }, currentUrl);
+          }
+        };
+        return {
+          address() {},
+          publicState: () => ({}),
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose: disposeSpy,
+        };
+      },
+      mode: { kind: "view" },
+    };
+
+    const scope = effectScope();
+    try {
+      const view = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "State Loop",
+          address: () => "/app-preview/loop-app/working/main",
+          initial: () => ({}),
+        }),
+      )!;
+      await view.ready;
+      expect(view.displayLoad.value).toEqual({ status: "ready" });
+
+      triggerLoop!();
+      await nextTick();
+
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+      expect(view.direct.value).toBeNull();
+      expect(view.displayLoad.value.status).toBe("error");
+      expect(view.error.value).toContain("state synchronization entered a loop");
+    } finally {
+      scope.stop();
     }
   });
 });

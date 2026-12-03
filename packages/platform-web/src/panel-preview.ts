@@ -228,7 +228,7 @@ function mountPanelTarget(
   const { global } = i18n;
   const language = workbenchLanguage();
   let disposed = false;
-  const currentAddress = Vue.ref(target.address);
+  let latestAddress = target.address;
   let latestSelection: readonly AppPreviewSelectionItem[] = [];
 
   const labels = Vue.computed<PanelHostLabels>(() => ({
@@ -256,7 +256,10 @@ function mountPanelTarget(
       return () =>
         Vue.h(PanelHost, {
           port: target.port,
-          address: currentAddress.value,
+          // Keep PanelHost's external address and initial deep-link state fixed at mount:
+          // preview mounts have no enclosing router, and echoing `@display-address` back into
+          // `address` without updating `initial` makes `syncAddress()` wipe every deep-link change.
+          address: target.address,
           initial,
           label,
           labels: labels.value,
@@ -265,7 +268,7 @@ function mountPanelTarget(
           onContext(context: PageContext) {
             if (disposed) return;
             latestSelection = context.selection.map(toPreviewSelectionItem);
-            const page = context.url || currentAddress.value || null;
+            const page = context.url || latestAddress || null;
             request.onContextChange({
               page,
               selection: latestSelection,
@@ -274,7 +277,7 @@ function mountPanelTarget(
           "onDisplay-address"(input: DisplayPageAddressInput) {
             if (disposed) return;
             if (input.address) {
-              currentAddress.value = input.address;
+              latestAddress = input.address;
               request.onContextChange({
                 page: input.address,
                 selection: latestSelection,

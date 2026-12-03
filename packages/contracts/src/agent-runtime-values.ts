@@ -10,16 +10,18 @@ export type RuntimeJsonValue =
   | {
       [key: string]: RuntimeJsonValue;
     };
-export const runtimeJsonValueSchema: z.ZodType<RuntimeJsonValue> = z.lazy(() =>
-  z.union([
+let cachedRuntimeJsonValueSchema: z.ZodType<RuntimeJsonValue> | undefined;
+export const runtimeJsonValueSchema: z.ZodType<RuntimeJsonValue> = z.lazy(() => {
+  cachedRuntimeJsonValueSchema ??= z.union([
     z.null(),
     z.boolean(),
     z.number().finite(),
     z.string(),
     z.array(runtimeJsonValueSchema),
     z.record(runtimeJsonValueSchema),
-  ]),
-);
+  ]);
+  return cachedRuntimeJsonValueSchema;
+});
 export const runtimeJsonObjectSchema = z.record(runtimeJsonValueSchema);
 export type RuntimeJsonObject = Record<string, RuntimeJsonValue>;
 export const runtimeIdSchema = z.string().uuid();
