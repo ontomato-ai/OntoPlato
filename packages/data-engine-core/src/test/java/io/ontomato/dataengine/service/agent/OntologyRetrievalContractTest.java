@@ -1177,14 +1177,31 @@ class OntologyRetrievalContractTest {
         "continuationIds", List.of(), "recentUserMessages", List.of()), null);
     assertNull(store.caller(caller, owner, false).get("deadline"));
 
-    String retrievalId = id();
+    String retrievalId = id(), run = id();
+    var input = JSONObject.of("role", "user", "content", "Sales?", "timestamp", 1);
+    inputs.computeIfAbsent(retrievalId, ignored -> new JSONArray()).add(JSONObject.of("id", run, "message", input));
+    var unboundedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, null, List.of()),
+        "fixture-user", null, "en", null, caller);
     long before = System.currentTimeMillis();
-    var admitted = postJson("/ontology/retrievals", retrievalId,
-        Map.of("question", "Sales?", "timeoutSeconds", 600), caller);
-    String run = admitted.getString("runtimeRunId");
+    retrieval.prepareRun(retrievalId, run, input, run, JSONObject.of("timeoutSeconds", 600), caller, unboundedContext, "live");
     long runDeadline = Instant.parse(store.run(retrievalId, run, owner).getString("deadline")).toEpochMilli();
     assertTrue(runDeadline >= before + 590_000L && runDeadline <= System.currentTimeMillis() + 605_000L,
-        "Retriever admitted under a null-deadline caller scope must keep its full 600s budget");
+        "Retriever admitted under a null-deadline caller scope must keep its full 600s budget, got delta=" + (runDeadline - before));
+
+    // When the caller's own credential has a shorter expiry, it still bounds the retriever deadline.
+    String cappedRetrieval = id(), cappedRun = id();
+    inputs.computeIfAbsent(cappedRetrieval, ignored -> new JSONArray()).add(JSONObject.of("id", cappedRun, "message", input));
+    long credentialExpiry = System.currentTimeMillis() + 60_000L;
+    var cappedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, credentialExpiry, List.of()),
+        "fixture-user", null, "en", credentialExpiry, caller);
+    retrieval.prepareRun(cappedRetrieval, cappedRun, input, cappedRun, JSONObject.of("timeoutSeconds", 600), caller, cappedContext, "live");
+    long cappedDeadline = Instant.parse(store.run(cappedRetrieval, cappedRun, owner).getString("deadline")).toEpochMilli();
+    assertTrue(cappedDeadline <= credentialExpiry + 1_000L,
+        "Short credential expiry must still cap retriever deadline");
   }
 
   @AfterEach
