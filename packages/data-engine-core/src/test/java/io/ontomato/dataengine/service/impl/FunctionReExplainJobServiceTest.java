@@ -507,7 +507,7 @@ class FunctionReExplainJobServiceTest {
       assertEquals(2, state.getJSONObject("modelFailure").getIntValue("attempts"));
       verify(dao, never()).queryById("untouched");
       verify(explanations, never()).explainFunction(eq(untouched), anyString());
-      verify(audit).save(argThat(event -> "model_unavailable".equals(
+      verify(audit, timeout(5_000)).save(argThat(event -> "model_unavailable".equals(
           JSONObject.parseObject(event.getParamter()).getString("outcome"))), eq("domain"));
     } finally {
       jobs.stop();
