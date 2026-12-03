@@ -48,6 +48,7 @@ _INLINE_KV = re.compile(
     r"""(^|[\s,{(\[;&])([A-Za-z0-9_.-]+)(=)((?:(?:Bearer|Basic|Digest|Token)[ \t]+)?[^\s,;\r\n"'\[\])}]+)"""
 )
 _STANDALONE_BEARER = re.compile(r"\b(Bearer)([ \t]+)([A-Za-z0-9._~+/=-]{8,})")
+_STANDALONE_JWT = re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])")
 
 
 def _normalize_key(name: str) -> str:
@@ -154,6 +155,7 @@ def redact_sensitive_text(value: str) -> str:
         text,
     )
     text = _STANDALONE_BEARER.sub(lambda m: f"{m.group(1)}{m.group(2)}{REDACTION_REPLACEMENT}", text)
+    text = _STANDALONE_JWT.sub(REDACTION_REPLACEMENT, text)
     return text
 
 

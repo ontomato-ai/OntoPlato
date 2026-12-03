@@ -172,6 +172,11 @@
       "name": "non-sensitive-prose-preserved",
       "input": "Authorization failed for user-1; Token expired; Password policy updated; primaryKey=pk-1; Idempotency-Key: idem-1; X-Ontomato-Agent-Execution: 1; max_output_tokens=1024",
       "expected": "Authorization failed for user-1; Token expired; Password policy updated; primaryKey=pk-1; Idempotency-Key: idem-1; X-Ontomato-Agent-Execution: 1; max_output_tokens=1024"
+    },
+    {
+      "name": "sa-token-config-and-session-jwt",
+      "input": "SaTokenConfig [tokenName=tk, isLog=true, jwtSecretKey=jwt-signing-secret-123, httpBasic=, httpDigest=user:pass] SaSession [tk:login:token-session:eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbklkIjoiMTAwMDEiLCJkb21haW5JZCI6ImQifQ.sig_value-12345678] login ok token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbklkIjoiMTAwMDEiLCJkb21haW5JZCI6ImQifQ.sig_value-12345678",
+      "expected": "SaTokenConfig [tokenName=tk, isLog=true, jwtSecretKey=[REDACTED], httpBasic=, httpDigest=[REDACTED]] SaSession [tk:login:token-session:[REDACTED]] login ok token=[REDACTED]"
     }
   ]
 }
