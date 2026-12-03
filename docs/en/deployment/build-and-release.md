@@ -26,4 +26,10 @@ OntoPlato's pre-built multi-architecture (`amd64`, `arm64`) container images are
 
 To build a single image or the whole set from source locally, run the corresponding image build target from the `Makefile` in the OntoPlato root directory (for example `make build ARCH=amd64`, or a single-service target such as `workbench`, `data-engine`, `agent-runtime`, `gateway`, or `praxis`).
 
-<!-- Draft: add the workflow file links and release tag conventions once the public GitHub Actions build and release workflows land. -->
+## Release branches and image tags
+
+Public CI workflows live in [`.github/workflows/pr-checks.yml`](../../../.github/workflows/pr-checks.yml) and [`.github/workflows/images.yml`](../../../.github/workflows/images.yml) (with image build, smoke-test, and publish steps in [`scripts/registry.sh`](../../../scripts/registry.sh)):
+
+- **Formal releases (`main` + `v<major>.<minor>.<patch>` tags)**: `main` fast-forwards from `develop` only for formal releases. Pushing a stable semver tag (such as `v5.0.0`) publishes both `<version>` (`5.0.0`) and `latest`.
+- **Prereleases (`v*` tags with a suffix)**: pushing a prerelease tag (such as `v5.1.0-rc.1`) publishes `<version>` (and an unnumbered alias such as `5.1.0-rc` for numbered prereleases) without advancing `main` or updating `latest`.
+- **Daily development (`develop`)**: pushes to `develop` publish the moving `edge` tag once checks and full-stack smoke tests pass.

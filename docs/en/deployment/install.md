@@ -23,7 +23,7 @@ cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
+ONTOMATO_VERSION=5.0.0
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
@@ -50,7 +50,7 @@ Required entries and command notes (for more configuration, see [Configuration](
 | Variable | Description |
 | --- | --- |
 | `ARCH` | Server CPU architecture, `amd64` (`x86_64`) or `arm64` (`aarch64`), automatically detected in Step 1 |
-| `ONTOMATO_VERSION` | Image tag to pull (such as `5.0.0-preview`, `latest`, or a specific version number) |
+| `ONTOMATO_VERSION` | Image tag to pull (pin an explicit release version such as `5.0.0`, or use `latest` to follow formal releases) |
 | `POSTGRES_PASSWORD` | Random PostgreSQL password; use only the characters `A-Za-z0-9._-` (`openssl rand -hex 16` in Step 1 already satisfies this) |
 | `ONTOMATO_MODEL_RUNTIME_TOKEN` | Encryption key for model API keys; generate a separate random value for each deployment (such as `openssl rand -hex 24`) |
 | `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | Plaintext initial password set for `superAdmin` on the first start of an empty database (takes effect only for the first initialization of an empty database) |

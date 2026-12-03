@@ -1,7 +1,8 @@
 name: Images
 
-# develop pushes publish the edge images; v* tags publish <version> and latest
-# (a numbered prerelease such as v5.0.0-preview.1 also moves 5.0.0-preview).
+# develop pushes publish the edge images; stable v<major>.<minor>.<patch> tags publish
+# <version> and latest; prerelease v* tags publish <version> (plus an unnumbered alias
+# such as 5.1.0-rc for v5.1.0-rc.1) without updating latest.
 # ci/** branch pushes build, smoke-test and rehearse the publish: they push the per-build
 # tags (which contain "-", so mirrors skipping "*-*" ignore them) and assemble the
 # multi-architecture <build> tag, but never move edge, latest or a version.
@@ -42,8 +43,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Check the doc links
         run: |
-          if grep -rnE 'github\.com/ontomato-ai/Ontomato/(blob|tree)/develop/' docs; then
-            echo "docs still link to Ontomato develop" >&2
+          if grep -rnE 'github\.com/ontomato-ai/(Ontomato|OntoPlato)/(blob|tree)/develop/' docs; then
+            echo "docs still link to develop" >&2
             exit 1
           fi
 

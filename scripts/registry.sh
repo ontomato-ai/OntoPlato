@@ -9,7 +9,9 @@
 #   scripts/registry.sh index <file>    combine both architectures into <version> and <build> tags
 #                                       (<file> holds the image=build lines printed by push)
 #
-# Versions: v<version> tag -> <version> plus latest; develop -> edge.
+# Versions: stable v<major>.<minor>.<patch> tag -> <version> plus latest;
+# prerelease v* tag -> <version> (plus unnumbered alias if numbered, never latest);
+# develop -> edge.
 # Runs from the repository root: the public quick-start files are in deploy/.
 set -euo pipefail
 
@@ -158,8 +160,9 @@ push() {
 index() {
   # Two passes so a partial publish never leaves a mixed set: first every image gets its
   # immutable <build> multi-arch tag (contains "-", so registry mirrors that skip "*-*"
-  # ignore it); only then the moving tags (edge, or <version> and latest) move for all
-  # five images within seconds.
+  # ignore it); only then the moving tags (edge, <version> plus latest for stable releases,
+  # or <version> plus its unnumbered alias for numbered prereleases) move for all five
+  # images within seconds.
   local builds=${1:?needs the image=build lines from push} version image build arch tag sources moving
   version=$(publish_version)
   while IFS='=' read -r image build; do
@@ -173,10 +176,15 @@ index() {
   moving=()
   [ -z "$version" ] || moving+=("$version")
   if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
-    moving+=(latest)
-    # A numbered prerelease (v5.0.0-preview.1) also moves its unnumbered alias (5.0.0-preview):
-    # git tags in this public repo never move, the image alias does.
-    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+-[A-Za-z]+)\.[0-9]+$ ]]; then moving+=("${BASH_REMATCH[1]}"); fi
+    # Only formal stable semver tags (v<major>.<minor>.<patch>) move latest.
+    # Prerelease tags (e.g. -preview.1, -rc.1, -alpha.1, -beta.1) never update latest;
+    # numbered prereleases still move their unnumbered alias (e.g. 5.1.0-rc) because
+    # git tags in this public repo never move while the image alias does.
+    if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      moving+=(latest)
+    elif [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+-[A-Za-z]+)\.[0-9]+$ ]]; then
+      moving+=("${BASH_REMATCH[1]}")
+    fi
   fi
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue

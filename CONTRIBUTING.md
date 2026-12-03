@@ -28,7 +28,7 @@ Thank you for helping improve OntoPlato. Bug reports with clear reproduction ste
 5. Write commit messages (subjects and bodies) and new or changed source-code comments in English. Use `type: description` for commit subjects, for example `fix: keep relationship order when saving ontomap`.
 6. Open a pull request against `develop` explaining what changed, why, and how you verified it.
 
-`develop` is the daily development line; `main` is the release line. Releases merge reviewed and tested `develop` commits into `main`, preserving ancestry, and tag the resulting commit as `v<version>`.
+`develop` is the daily development line; `main` is the formal release line. Formal releases fast-forward `main` to a reviewed and tested `develop` commit and tag it as `v<major>.<minor>.<patch>` (which publishes `<version>` and updates `latest`); prerelease `v*` tags do not advance `main` or `latest`.
 
 Do not commit real configuration, credentials, or private business data.
 

@@ -16,7 +16,7 @@ cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
+ONTOMATO_VERSION=5.0.0
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
@@ -39,7 +39,7 @@ docker compose up -d --wait
 ```
 
 - `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步命令已自动识别）。
-- `5.0.0-preview` 为预览标签，其镜像内容会随问题修复持续更新。
+- 常规部署建议固定具体正式版本号（如 `5.0.0`）；`latest` 与 `main` 仅跟随正式版更新。
 - PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用 Docker Hub 上游官方镜像（应用镜像默认来自 `ghcr.io/ontomato-ai`）；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
 - `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开浏览器（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
 - 浏览器访问 `http://<PUBLIC_HOST>:3000`，使用账号 `superAdmin` 及第 2 步设置的初始超管密码登录。
