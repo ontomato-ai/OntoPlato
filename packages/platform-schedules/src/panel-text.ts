@@ -6,7 +6,7 @@ import runTextAr from "../resources/schedule-run-lang/ar.json";
 import runTextFr from "../resources/schedule-run-lang/fr.json";
 import runTextDe from "../resources/schedule-run-lang/de.json";
 import runTextIt from "../resources/schedule-run-lang/it.json";
-import type { PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
+import type { PlatformSchedulePauseReason, PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
 import { weekdayName } from "./frequency";
 
 /** The owner supplies the same field labels to the direct panel and to the frame. */
@@ -63,6 +63,7 @@ export interface ScheduledTaskPanelText {
     | "legacy_failure",
     string
   >;
+  pauseGuidance: Record<PlatformSchedulePauseReason, string>;
   frequency: { every: Record<"minute" | "hour" | "day", string>; daily: string; weekly: string; monthly: string; cron: string };
   panelErrors: { revisionConflict: string; invalidDraftField: string; invalidDraftParameter: string };
   panelSettings: {
@@ -102,6 +103,7 @@ export function scheduledTaskPanelMessages(text: ScheduledTaskPanelText): Record
     ...Object.fromEntries(Object.entries(text.panelManagement).map(([key, value]) => [`platformSchedules.panelManagement.${key}`, value])),
     ...Object.fromEntries(Object.entries(text.panelFields).map(([key, value]) => [`platformSchedules.panelFields.${key}`, value])),
     ...Object.fromEntries(Object.entries(text.runError).map(([key, value]) => [`platformSchedules.runError.${key}`, value])),
+    ...Object.fromEntries(Object.entries(text.pauseGuidance).map(([key, value]) => [`platformSchedules.pauseGuidance.${key}`, value])),
     ...Object.fromEntries(Object.entries(text.runStatus).map(([key, value]) => [`platformSchedules.runStatus.${key}`, value])),
   };
 }
@@ -148,6 +150,13 @@ export const scheduledTaskPanelTextEn = {
     executorId: "Executor", coauthorIds: "Co-authors", reviewedBy: "Last published by",
   },
   runError: runTextEn.runError,
+  pauseGuidance: {
+    creator_unavailable: "Resumes automatically when the executor is an active domain member again, or edit the trigger to choose another executor.",
+    application_unavailable: "Resumes automatically when the application becomes available in this domain again; stays paused while uninstalled.",
+    permission_denied: "Restore the executor's required permissions, or edit the trigger to change the executor and save to resume.",
+    target_unavailable: "Ensure the target is published and available, or edit the trigger to choose a valid target and save to resume.",
+    definition_changed: "Click “Check and save” to review the updated fields or executor and resume.",
+  },
   frequency: {
     every: {
       minute: "Every minute | Every {n} minutes",
@@ -239,6 +248,13 @@ export const scheduledTaskPanelTextZhCn = {
     executorId: "执行主体", coauthorIds: "协作者", reviewedBy: "最近发布人",
   },
   runError: runTextZhCn.runError,
+  pauseGuidance: {
+    creator_unavailable: "执行人恢复有效成员身份后将自动恢复；也可编辑任务更换执行人。",
+    application_unavailable: "应用在本域重新可用后将自动恢复；如应用已卸载，任务将保持暂停。",
+    permission_denied: "请恢复执行人所需权限，或编辑任务更换执行人并保存后恢复。",
+    target_unavailable: "请确认目标已发布且可用，或编辑任务重新选择目标并保存后恢复。",
+    definition_changed: "请点击“核对并保存”，确认最新表单内容或执行人后恢复。",
+  },
   frequency: {
     every: {
       minute: "每分钟 | 每 {n} 分钟",
@@ -348,6 +364,13 @@ export const scheduledTaskPanelText = {
       executorId: "執行主體", coauthorIds: "協作者", reviewedBy: "最近發布者",
     },
     runError: runTextZhTw.runError,
+    pauseGuidance: {
+      creator_unavailable: "執行人恢復有效成員身分後將自動恢復；也可編輯任務更換執行人。",
+      application_unavailable: "應用在本域重新可用後將自動恢復；若應用已解除安裝，任務將保持暫停。",
+      permission_denied: "請恢復執行人所需權限，或編輯任務更換執行人並儲存後恢復。",
+      target_unavailable: "請確認目標已發布且可用，或編輯任務重新選擇目標並儲存後恢復。",
+      definition_changed: "請點擊「核對並儲存」，確認最新表單內容或執行人後恢復。",
+    },
     frequency: {
       every: {
         minute: "每分鐘 | 每 {n} 分鐘",
@@ -438,6 +461,13 @@ export const scheduledTaskPanelText = {
       executorId: "実行主体", coauthorIds: "共同作成者", reviewedBy: "最終公開者",
     },
     runError: runTextJa.runError,
+    pauseGuidance: {
+      creator_unavailable: "実行主体が再び有効なメンバーになると自動再開します。タスクを編集して実行主体を変更することもできます。",
+      application_unavailable: "アプリがこのドメインで再び利用可能になると自動再開します。アンインストール済みの間は一時停止のままです。",
+      permission_denied: "実行主体に必要な権限を回復するか、タスクを編集して実行主体を変更し保存すると再開します。",
+      target_unavailable: "実行対象が公開・利用可能か確認するか、タスクを編集して有効な対象を選び直し保存すると再開します。",
+      definition_changed: "「確認して保存」をクリックし、変更された項目や実行主体を確認して再開してください。",
+    },
     frequency: {
       every: {
         minute: "毎分 | {n} 分ごと",
@@ -528,6 +558,13 @@ export const scheduledTaskPanelText = {
       executorId: "المنفّذ", coauthorIds: "المشاركون في التأليف", reviewedBy: "آخر من نشره",
     },
     runError: runTextAr.runError,
+    pauseGuidance: {
+      creator_unavailable: "تُستأنف تلقائيًا عندما يصبح المنفّذ عضوًا نشطًا في النطاق مجددًا، أو عدّل المهمة لاختيار منفّذ آخر.",
+      application_unavailable: "تُستأنف تلقائيًا عندما يصبح التطبيق متاحًا في هذا النطاق مجددًا؛ وتبقى متوقفة مؤقتًا ما دام غير مثبّت.",
+      permission_denied: "أعِد الصلاحيات المطلوبة للمنفّذ، أو عدّل المهمة لتغيير المنفّذ ثم احفظ للاستئناف.",
+      target_unavailable: "تحقّق من أن الهدف منشور ومتاح، أو عدّل المهمة لاختيار هدف صالح ثم احفظ للاستئناف.",
+      definition_changed: "انقر على «مراجعة وحفظ» للتحقّق من الحقول أو المنفّذ واستئناف التشغيل.",
+    },
     frequency: {
       every: {
         minute: "كل دقيقة | كل {n} دقائق",
@@ -618,6 +655,13 @@ export const scheduledTaskPanelText = {
       executorId: "Exécuteur", coauthorIds: "Coauteurs", reviewedBy: "Dernière publication par",
     },
     runError: runTextFr.runError,
+    pauseGuidance: {
+      creator_unavailable: "Reprend automatiquement dès que l’exécuteur redevient un membre actif du domaine, ou modifiez la tâche pour changer d’exécuteur.",
+      application_unavailable: "Reprend automatiquement dès que l’application est de nouveau disponible dans ce domaine ; reste en pause tant qu’elle est désinstallée.",
+      permission_denied: "Rétablissez les droits requis pour l’exécuteur, ou modifiez la tâche pour changer d’exécuteur et enregistrez afin de reprendre.",
+      target_unavailable: "Vérifiez que la cible est publiée et disponible, ou modifiez la tâche pour choisir une cible valide et enregistrez afin de reprendre.",
+      definition_changed: "Cliquez sur « Vérifier et enregistrer » pour valider les champs ou l’exécuteur mis à jour et reprendre.",
+    },
     frequency: {
       every: {
         minute: "Chaque minute | Toutes les {n} minutes",
@@ -708,6 +752,13 @@ export const scheduledTaskPanelText = {
       executorId: "Ausführender", coauthorIds: "Mitautoren", reviewedBy: "Zuletzt veröffentlicht von",
     },
     runError: runTextDe.runError,
+    pauseGuidance: {
+      creator_unavailable: "Wird automatisch fortgesetzt, sobald der Ausführende wieder ein aktives Domänenmitglied ist, oder bearbeiten Sie die Aufgabe, um einen anderen Ausführenden zu wählen.",
+      application_unavailable: "Wird automatisch fortgesetzt, sobald die Anwendung in dieser Domäne wieder verfügbar ist; bleibt pausiert, solange sie deinstalliert ist.",
+      permission_denied: "Stellen Sie die erforderlichen Rechte des Ausführenden wieder her oder bearbeiten Sie die Aufgabe, ändern Sie den Ausführenden und speichern Sie zum Fortsetzen.",
+      target_unavailable: "Stellen Sie sicher, dass das Ziel veröffentlicht und verfügbar ist, oder bearbeiten Sie die Aufgabe, wählen Sie ein gültiges Ziel und speichern Sie zum Fortsetzen.",
+      definition_changed: "Klicken Sie auf „Prüfen und speichern“, um die aktualisierten Felder oder den Ausführenden zu bestätigen und fortzusetzen.",
+    },
     frequency: {
       every: {
         minute: "Jede Minute | Alle {n} Minuten",
@@ -798,6 +849,13 @@ export const scheduledTaskPanelText = {
       executorId: "Esecutore", coauthorIds: "Coautori", reviewedBy: "Ultima pubblicazione di",
     },
     runError: runTextIt.runError,
+    pauseGuidance: {
+      creator_unavailable: "Riprende automaticamente quando l’esecutore torna a essere un membro attivo del dominio, oppure modifica l’attività per scegliere un altro esecutore.",
+      application_unavailable: "Riprende automaticamente quando l’applicazione torna disponibile in questo dominio; resta in pausa finché è disinstallata.",
+      permission_denied: "Ripristina i permessi richiesti per l’esecutore oppure modifica l’attività per cambiare esecutore e salva per riprendere.",
+      target_unavailable: "Verifica che la destinazione sia pubblicata e disponibile oppure modifica l’attività per sceglierne una valida e salva per riprendere.",
+      definition_changed: "Fai clic su «Verifica e salva» per confermare i campi o l’esecutore aggiornati e riprendere.",
+    },
     frequency: {
       every: {
         minute: "Ogni minuto | Ogni {n} minuti",

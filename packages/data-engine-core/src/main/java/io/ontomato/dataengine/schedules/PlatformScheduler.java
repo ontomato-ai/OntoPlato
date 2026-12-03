@@ -21,7 +21,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 public class PlatformScheduler {
-  private static final long EXECUTOR_RECOVERY_INTERVAL_SECONDS = 60;
+  // Pause reasons that the platform can authoritatively judge as recovered in-process without
+  // side effects or false-loop risk. Other pause reasons (permission_denied, target_unavailable,
+  // definition_changed) require human review/action and are never auto-resumed here.
+  static final Set<String> AUTO_RECOVERABLE_PAUSE_CODES =
+      Set.of("creator_unavailable", "application_unavailable");
+  private static final long PAUSE_RECOVERY_INTERVAL_SECONDS = 60;
   private final TaskStore store;
   private final TransactionTemplate transactions;
   private final ScheduleApplications applications;
@@ -36,7 +41,7 @@ public class PlatformScheduler {
   private final java.util.concurrent.atomic.AtomicBoolean settling =
       new java.util.concurrent.atomic.AtomicBoolean();
   private Instant nextSettlement = Instant.MIN;
-  private Instant nextExecutorRecovery = Instant.MIN;
+  private Instant nextPauseRecovery = Instant.MIN;
 
   public PlatformScheduler(
       TaskStore store,
@@ -64,9 +69,9 @@ public class PlatformScheduler {
   @Scheduled(fixedDelay = 1000)
   public void tick() {
     Instant now = Instant.now();
-    if (!now.isBefore(nextExecutorRecovery)) {
-      nextExecutorRecovery = now.plusSeconds(EXECUTOR_RECOVERY_INTERVAL_SECONDS);
-      resumeRecoveredExecutors(now);
+    if (!now.isBefore(nextPauseRecovery)) {
+      nextPauseRecovery = now.plusSeconds(PAUSE_RECOVERY_INTERVAL_SECONDS);
+      resumeRecoveredPausedTriggers(now);
     }
     transactions.executeWithoutResult(
         tx -> {
@@ -111,29 +116,57 @@ public class PlatformScheduler {
     }
   }
 
-  void resumeRecoveredExecutors(Instant now) {
-    var paused = store.pausedForUnavailableExecutor();
+  void resumeRecoveredPausedTriggers(Instant now) {
+    var paused = store.pausedWithCodes(AUTO_RECOVERABLE_PAUSE_CODES);
     if (paused.isEmpty()) return;
     var activeExecutors = new java.util.HashMap<String, Boolean>();
+    var availableApplications = new java.util.HashMap<String, Boolean>();
     for (var task : paused) {
-      String key = task.domain() + "\0" + task.executor();
-      boolean activeMember;
+      var pause = task.pause();
+      if (pause == null) continue;
+      boolean recovered;
       try {
-        activeMember = activeExecutors.computeIfAbsent(key, ignored -> {
-          var member = identity.creator(task.domain(), task.executor());
-          return member != null && member.isEnable();
-        });
+        recovered = switch (pause.code()) {
+          case "creator_unavailable" -> isExecutorActive(activeExecutors, task.domain(), task.executor());
+          case "application_unavailable" -> isApplicationAvailable(availableApplications, task);
+          default -> false;
+        };
       } catch (Exception error) {
-        log.warn("Executor availability check failed for trigger {}", task.id(), error);
+        log.warn("Pause recovery check failed for trigger {} ({})", task.id(), pause.code(), error);
         continue;
       }
-      if (!activeMember) continue;
+      if (!recovered) continue;
       try {
-        store.resumeUnavailableExecutor(task, task.definition().next(now, now));
+        store.resumePaused(task, pause.code(), task.definition().next(now, now));
       } catch (Exception error) {
-        log.warn("Failed to resume trigger {} after executor recovery", task.id(), error);
+        log.warn("Failed to resume trigger {} after {} recovery", task.id(), pause.code(), error);
       }
     }
+  }
+
+  private boolean isExecutorActive(
+      java.util.Map<String, Boolean> cache, String domain, String executor) {
+    String key = domain + "\0" + executor;
+    return cache.computeIfAbsent(key, ignored -> {
+      var member = identity.creator(domain, executor);
+      return member != null && member.isEnable();
+    });
+  }
+
+  private boolean isApplicationAvailable(
+      java.util.Map<String, Boolean> cache, io.ontomato.dataengine.bean.trigger.Trigger task) {
+    var definition = task.definition();
+    if (!definition.application() || definition.appId() == null) return false;
+    String key = task.domain() + "\0" + definition.appId();
+    return cache.computeIfAbsent(key, ignored -> {
+      try {
+        applications.require(definition.appId(), task.domain());
+        return true;
+      } catch (ScheduleException error) {
+        if ("APPLICATION_NOT_FOUND".equals(error.code)) return false;
+        throw error;
+      }
+    });
   }
 
   void dispatch(UUID id) {
