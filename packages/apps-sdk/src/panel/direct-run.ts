@@ -1,5 +1,6 @@
 import { createApp, h, provide, type App } from "vue";
 import { ID_INJECTION_KEY } from "element-plus/es/hooks/use-id/index.mjs";
+import { isPanelMountCancelledError, PanelMountCancelledError } from "@ontomato/platform-shell";
 import * as panelEntry from "../entries/panel";
 import SecretDeliveryDialog from "../base/SecretDeliveryDialog.vue";
 import { baseComponents } from "../base-components";
@@ -55,11 +56,22 @@ export function panelModuleFor(port: DirectPanelComponentPort): DirectPanelModul
   };
 }
 
+export { isPanelMountCancelledError, PanelMountCancelledError };
+
 // Keep panel IDs apart from Element Plus defaults and the Manager's IDs.
 let nextPopperPrefix = 100000;
 
+function assertMountHostsConnected(overlayRoot: HTMLElement | undefined, popperRoot: HTMLElement | undefined): void {
+  if ((overlayRoot && !overlayRoot.isConnected) || (popperRoot && !popperRoot.isConnected)) {
+    throw new PanelMountCancelledError();
+  }
+}
+
 /** Mounts a panel's component into the host's element, as the run of a directly rendered panel. */
 async function mountDirectPanelComponent(component: PanelComponent, port: DirectPanelComponentPort): Promise<PanelMount> {
+  const overlayRoot = port.run.overlayRoot;
+  const popperRoot = port.run.windowOverlayRoot ?? port.run.overlayRoot;
+  assertMountHostsConnected(overlayRoot, popperRoot);
   // Vue takes the panel's HTML for its root, as a frame takes its document's `#app`.
   const root = typeof component !== "function" && !component.render && !component.template
     ? { ...component, template: port.template }
@@ -76,10 +88,7 @@ async function mountDirectPanelComponent(component: PanelComponent, port: Direct
     })),
     port.preloadComponentIds?.length ? preloadCatalogueComponents(port.preloadComponentIds) : Promise.resolve(),
   ]);
-  const overlayRoot = port.run.overlayRoot;
-  const popperRoot = port.run.windowOverlayRoot ?? port.run.overlayRoot;
-  if (overlayRoot && !overlayRoot.isConnected) throw new Error("The panel was removed before its component mounted");
-  if (popperRoot && !popperRoot.isConnected) throw new Error("The panel was removed before its component mounted");
+  assertMountHostsConnected(overlayRoot, popperRoot);
   const mount = mountDirectPanel(port);
   const context = directPanelContext(mount.instance);
   const app = createApp({

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, inject, nextTick, ref, type Ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -35,6 +35,8 @@ const mountedInstances: {
 let framePanelId: string | undefined;
 let resolutionPageSkill: Record<string, unknown> | null = null;
 let frameResponses: Array<{ panel: { id: string; manifest: { state: Record<string, unknown>; members: Record<string, unknown> } } } | null> = [];
+let resolveMode: "ok" | "offline" | "forbidden" | "deleted" = "ok";
+let resolveCalls = 0;
 
 import { useApplicationCatalog } from "../catalog";
 
@@ -55,6 +57,10 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => {
 vi.mock("../panel-host", () => ({
   // Single opening response, answered from the test's use relations with bundled frame/content fields.
   resolveApplicationEntry: async ({ path }: { path: string }) => {
+    resolveCalls += 1;
+    if (resolveMode === "offline") throw new TypeError("Failed to fetch");
+    if (resolveMode === "forbidden") throw new ApiRequestError("Forbidden", 403);
+    if (resolveMode === "deleted") throw new ApiRequestError(`No entry at ${path}`, 404);
     const use = uses.find((candidate) => candidate.path.replace(/^#/, "") === path || candidate.path === path);
     if (!use) throw new ApiRequestError(`No entry at ${path}`, 404);
     const frame = frameResponses.length ? frameResponses.shift()! : null;
@@ -108,6 +114,14 @@ beforeEach(() => {
   framePanelId = undefined;
   resolutionPageSkill = null;
   frameResponses = [];
+  resolveMode = "ok";
+  resolveCalls = 0;
+});
+
+const mountedWrappers: Array<ReturnType<typeof mount>> = [];
+
+afterEach(() => {
+  while (mountedWrappers.length) mountedWrappers.pop()!.unmount();
 });
 
 async function mountAt(path: string, props: Record<string, unknown> = {}) {
@@ -125,6 +139,7 @@ async function mountAt(path: string, props: Record<string, unknown> = {}) {
   await router.push(path);
   await router.isReady();
   const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router, workbenchI18n()] } });
+  mountedWrappers.push(wrapper);
   await flushPromises();
   return { router, wrapper };
 }
@@ -300,5 +315,69 @@ describe("a panel application's page", () => {
     await flushPromises();
     expect(mountedInstances[0]!.overlayContainer?.value).toBe(standaloneSide.element);
     standaloneSide.unmount();
+  });
+
+  it("preserves an admitted entry on transient offline foreground recheck, recovers on online, and revokes on explicit 403/404", async () => {
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
+    const setVisible = (visible: boolean) => {
+      visibilityState = visible ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    try {
+      const { wrapper } = await mountAt("/applications/app-a/tasks");
+      const initialHostNode = wrapper.get('[data-use="use-tasks"]').element;
+      const callsAfterAdmit = resolveCalls;
+
+      // 1. Offline foreground recheck keeps mounted DOM and shows a non-blocking status notice.
+      setVisible(false);
+      resolveMode = "offline";
+      setVisible(true);
+      await flushPromises();
+      expect(resolveCalls).toBe(callsAfterAdmit + 1);
+      expect(wrapper.get('[data-use="use-tasks"]').element).toBe(initialHostNode);
+      expect(wrapper.find('[data-testid="entry-recheck-notice"]').text()).toContain("Failed to fetch");
+      expect(wrapper.findComponent({ name: "EntryResolutionFailure" }).exists()).toBe(false);
+
+      // 2. Network returns -> automatic online recheck succeeds, keeps same DOM node, and clears the notice.
+      resolveMode = "ok";
+      window.dispatchEvent(new Event("online"));
+      await flushPromises();
+      expect(resolveCalls).toBe(callsAfterAdmit + 2);
+      expect(wrapper.get('[data-use="use-tasks"]').element).toBe(initialHostNode);
+      expect(wrapper.find('[data-testid="entry-recheck-notice"]').exists()).toBe(false);
+
+      // 3. Explicit 403 refusal immediately revokes the entry and unmounts the panel host.
+      setVisible(false);
+      resolveMode = "forbidden";
+      setVisible(true);
+      await flushPromises();
+      expect(wrapper.find('[data-use="use-tasks"]').exists()).toBe(false);
+      expect(initialHostNode.isConnected).toBe(false);
+      expect(wrapper.findComponent({ name: "EntryResolutionFailure" }).exists()).toBe(true);
+      wrapper.unmount();
+
+      // 4. Explicit 404 withdrawal immediately revokes the entry and unmounts the panel host.
+      resolveMode = "ok";
+      const deletedCase = await mountAt("/applications/app-a/tasks");
+      const deletedHostNode = deletedCase.wrapper.get('[data-use="use-tasks"]').element;
+      setVisible(false);
+      resolveMode = "deleted";
+      setVisible(true);
+      await flushPromises();
+      expect(deletedCase.wrapper.find('[data-use="use-tasks"]').exists()).toBe(false);
+      expect(deletedHostNode.isConnected).toBe(false);
+      deletedCase.wrapper.unmount();
+
+      // 5. Initial offline load before ever being admitted still shows blocking EntryResolutionFailure.
+      resolveMode = "offline";
+      const coldOffline = await mountAt("/applications/app-a/tasks");
+      expect(coldOffline.wrapper.find('[data-use="use-tasks"]').exists()).toBe(false);
+      expect(coldOffline.wrapper.findComponent({ name: "EntryResolutionFailure" }).exists()).toBe(true);
+      coldOffline.wrapper.unmount();
+    } finally {
+      visSpy.mockRestore();
+    }
   });
 });
