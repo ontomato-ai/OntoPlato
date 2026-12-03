@@ -126,5 +126,52 @@
       "omittedBytes": 0,
       "encodedValue": "\"你好🙂\\n\""
     }
+  ],
+  "redaction": [
+    {
+      "name": "tomcat-debug-request-headers",
+      "input": "Received [POST /ontology/authoring/draft HTTP/1.1\r\nhost: ontology:18087\r\ncontent-type: application/json\r\nx-ontomato-query-service-token: svc-secret-999\r\nauthorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig\r\nproxy-authorization: Basic dXNlcjpwYXNz\r\ncookie: JSESSIONID=abc; ontomato_app_entry=xyz\r\ntk: user-token-123\r\nx-api-key: op_live_secret\r\nx-ontopraxis-admin-token: praxis-secret\r\nx-ontomato-callback-credential: cb-secret\r\nx-app-credential: app-secret\r\nx-ontomato-case-signature: sig-secret\r\nx-correlation-id: corr-42\r\nx-domain-id: univ_demo\r\n\r\n]",
+      "expected": "Received [POST /ontology/authoring/draft HTTP/1.1\r\nhost: ontology:18087\r\ncontent-type: application/json\r\nx-ontomato-query-service-token: [REDACTED]\r\nauthorization: [REDACTED]\r\nproxy-authorization: [REDACTED]\r\ncookie: [REDACTED]\r\ntk: [REDACTED]\r\nx-api-key: [REDACTED]\r\nx-ontopraxis-admin-token: [REDACTED]\r\nx-ontomato-callback-credential: [REDACTED]\r\nx-app-credential: [REDACTED]\r\nx-ontomato-case-signature: [REDACTED]\r\nx-correlation-id: corr-42\r\nx-domain-id: univ_demo\r\n\r\n]"
+    },
+    {
+      "name": "apache-httpclient-headers-and-wire",
+      "input": "http-outgoing-0 >> Host: workbench:3000\nhttp-outgoing-0 >> X-Ontomato-Query-Service-Token: svc-secret-999\nhttp-outgoing-0 >> \"Authorization: Bearer secret-jwt-12345[\\r][\\n]\"\nhttp-outgoing-0 << Set-Cookie: sid=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT; HttpOnly",
+      "expected": "http-outgoing-0 >> Host: workbench:3000\nhttp-outgoing-0 >> X-Ontomato-Query-Service-Token: [REDACTED]\nhttp-outgoing-0 >> \"Authorization: [REDACTED][\\r][\\n]\"\nhttp-outgoing-0 << Set-Cookie: [REDACTED]"
+    },
+    {
+      "name": "spring-http-headers",
+      "input": "[Host:\"localhost:18087\", X-Ontomato-Query-Service-Token:\"svc-secret\", Authorization:\"Bearer jwt-tok\", Cookie:\"a=1\", \"b=2\", Content-Type:\"application/json\", Idempotency-Key:\"idem-1\"]",
+      "expected": "[Host:\"localhost:18087\", X-Ontomato-Query-Service-Token:\"[REDACTED]\", Authorization:\"[REDACTED]\", Cookie:\"[REDACTED]\", Content-Type:\"application/json\", Idempotency-Key:\"idem-1\"]"
+    },
+    {
+      "name": "spring-multivalue-map",
+      "input": "headers={host=[localhost:18087], x-ontomato-query-service-token=[svc-secret], authorization=[Bearer jwt-tok], x-api-key=[op_key], x-correlation-id=[corr-7]}",
+      "expected": "headers={host=[localhost:18087], x-ontomato-query-service-token=[[REDACTED]], authorization=[[REDACTED]], x-api-key=[[REDACTED]], x-correlation-id=[corr-7]}"
+    },
+    {
+      "name": "json-headers-and-config",
+      "input": "{\"X-Ontomato-Query-Service-Token\":\"svc-secret\",\"Authorization\":\"Bearer jwt-tok\",\"apiKey\":\"sk-secret\",\"password\":\"db-password\",\"max_tokens\":4096,\"Host\":\"ontology:18087\",\"X-Domain-Id\":\"univ_demo\"}",
+      "expected": "{\"X-Ontomato-Query-Service-Token\":\"[REDACTED]\",\"Authorization\":\"[REDACTED]\",\"apiKey\":\"[REDACTED]\",\"password\":\"[REDACTED]\",\"max_tokens\":4096,\"Host\":\"ontology:18087\",\"X-Domain-Id\":\"univ_demo\"}"
+    },
+    {
+      "name": "python-httpx-and-httpcore",
+      "input": "send_request_headers.started headers=[(b'host', b'api.example.com'), (b'authorization', b'Bearer sk-secret'), (b'x-api-key', b'sk-key'), (b'x-ontomato-gateway-egress-ticket', b'ticket-123'), (b'content-type', b'application/json')]",
+      "expected": "send_request_headers.started headers=[(b'host', b'api.example.com'), (b'authorization', b'[REDACTED]'), (b'x-api-key', b'[REDACTED]'), (b'x-ontomato-gateway-egress-ticket', b'[REDACTED]'), (b'content-type', b'application/json')]"
+    },
+    {
+      "name": "config-and-url-credentials",
+      "input": "Connecting to postgres://ontomato:db-pass@127.0.0.1:5432/ontoplato with ONTOMATO_QUERY_SERVICE_TOKEN=svc-secret production-env-pwd=prod-pass and GET /api/events?tk=user-tok&domainId=univ_demo&apiKey=sk-key",
+      "expected": "Connecting to postgres://ontomato:[REDACTED]@127.0.0.1:5432/ontoplato with ONTOMATO_QUERY_SERVICE_TOKEN=[REDACTED] production-env-pwd=[REDACTED] and GET /api/events?tk=[REDACTED]&domainId=univ_demo&apiKey=[REDACTED]"
+    },
+    {
+      "name": "inline-headers-and-bearer",
+      "input": "Upstream rejected X-Custom-Service-Token: custom-secret and Authorization: Bearer eyJhbGciOiJIUzI1NiJ9; retrying with X-Request-Id: req-9 and standalone Bearer secret_token_value",
+      "expected": "Upstream rejected X-Custom-Service-Token: [REDACTED] and Authorization: [REDACTED]; retrying with X-Request-Id: req-9 and standalone Bearer [REDACTED]"
+    },
+    {
+      "name": "non-sensitive-prose-preserved",
+      "input": "Authorization failed for user-1; Token expired; Password policy updated; primaryKey=pk-1; Idempotency-Key: idem-1; X-Ontomato-Agent-Execution: 1; max_output_tokens=1024",
+      "expected": "Authorization failed for user-1; Token expired; Password policy updated; primaryKey=pk-1; Idempotency-Key: idem-1; X-Ontomato-Agent-Execution: 1; max_output_tokens=1024"
+    }
   ]
 }

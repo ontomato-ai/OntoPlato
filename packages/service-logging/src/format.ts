@@ -2,6 +2,85 @@ import { serviceLogFormat as format, type ServiceLogEvent } from "@ontomato/cont
 
 const wellFormed = (value: string) => value.replace(/[\uD800-\uDFFF]/gu, "\uFFFD");
 
+const REDACTION_REPLACEMENT = format.redaction.replacement;
+const REDACTED_FIELDS = new Set<string>(format.redaction.fields);
+const CREDENTIAL_EXACT_KEYS = new Set<string>([
+  ...format.redaction.credentialHeaders.map((item) => item.toLowerCase()),
+  ...format.redaction.credentialKeys.map((item) => item.toLowerCase()),
+]);
+const CREDENTIAL_KEY_SUFFIXES = format.redaction.credentialKeySuffixes.map((item) => item.toLowerCase());
+const CREDENTIAL_QUERY_PARAMS = new Set<string>(format.redaction.credentialQueryParams.map((item) => item.toLowerCase()));
+
+function normalizeKey(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .replace(/[_.]/g, "-")
+    .toLowerCase();
+}
+
+export function isSensitiveLogKey(name: string): boolean {
+  if (!name) return false;
+  const normalized = normalizeKey(name);
+  if (CREDENTIAL_EXACT_KEYS.has(normalized)) return true;
+  return CREDENTIAL_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+}
+
+function isSensitiveQueryParam(name: string): boolean {
+  return Boolean(name) && (CREDENTIAL_QUERY_PARAMS.has(name.toLowerCase()) || isSensitiveLogKey(name));
+}
+
+/** Redact credential headers, credential config keys, URL passwords, query tokens and standalone bearer tokens. */
+export function redactSensitiveText(value: string): string {
+  if (!value) return value;
+  let text = value;
+  text = text.replace(/(\(\s*b?')([A-Za-z0-9_.-]+)('\s*,\s*b?')(?:\\.|[^'\\\r\n])*('\s*\))/g,
+    (match, g1, g2, g3, g4) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}${REDACTION_REPLACEMENT}${g4}` : match));
+  text = text.replace(/(\(\s*b?")([A-Za-z0-9_.-]+)("\s*,\s*b?")(?:\\.|[^"\\\r\n])*("\s*\))/g,
+    (match, g1, g2, g3, g4) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}${REDACTION_REPLACEMENT}${g4}` : match));
+  text = text.replace(/(["'])([A-Za-z0-9_.-]+)\1([ \t]*:[ \t]*)"(?:\\.|[^"\\\r\n])*"/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g1}${g3}"${REDACTION_REPLACEMENT}"` : match));
+  text = text.replace(/(["'])([A-Za-z0-9_.-]+)\1([ \t]*:[ \t]*)'(?:\\.|[^'\\\r\n])*'/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g1}${g3}'${REDACTION_REPLACEMENT}'` : match));
+  text = text.replace(/(^|[\s,{[(\r\n])([A-Za-z0-9_.-]+)([ \t]*[:=][ \t]*)"(?:\\.|[^"\\\r\n])*"(?:[ \t]*,[ \t]*"(?:\\.|[^"\\\r\n])*")*/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}"${REDACTION_REPLACEMENT}"` : match));
+  text = text.replace(/(^|[\s,{[(\r\n])([A-Za-z0-9_.-]+)([ \t]*[:=][ \t]*)'(?:\\.|[^'\\\r\n])*'(?:[ \t]*,[ \t]*'(?:\\.|[^'\\\r\n])*')*/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}'${REDACTION_REPLACEMENT}'` : match));
+  text = text.replace(/(^|[\s,{[(\r\n])(["']?)([A-Za-z0-9_.-]+)\2([ \t]*[:=][ \t]*)\[([^\]\r\n]*)\]/g,
+    (match, g1, g2, g3, g4, g5) => {
+      if (!isSensitiveLogKey(g3)) return match;
+      const inner = String(g5).trim();
+      const wrapped = inner.startsWith('"') ? `"${REDACTION_REPLACEMENT}"`
+        : inner.startsWith("'") ? `'${REDACTION_REPLACEMENT}'` : REDACTION_REPLACEMENT;
+      return `${g1}${g2}${g3}${g2}${g4}[${wrapped}]`;
+    });
+  text = text.replace(/((?:https?|wss?|postgres(?:ql)?|jdbc:[a-z0-9]+|mysql|mariadb|mongodb(?:\+srv)?|redis|amqp|bolt|clickhouse):\/\/[^/\s:@]+:)([^/\s@]+)(@)/gi,
+    `$1${REDACTION_REPLACEMENT}$3`);
+  text = text.replace(/([?&])([A-Za-z0-9_.-]+)=([^&\s"'\]})#]+)/g,
+    (match, g1, g2) => (isSensitiveQueryParam(g2) ? `${g1}${g2}=${REDACTION_REPLACEMENT}` : match));
+  text = text.replace(/(^[ \t]*|(?:>>|<<)[ \t]*"?)([A-Za-z0-9_.-]+)(:[ \t]*)([^\r\n]+)/gm,
+    (match, g1: string, g2: string, g3: string, g4: string) => {
+      if (!isSensitiveLogKey(g2)) return match;
+      const trimmed = g4.trim();
+      if (!trimmed || trimmed.startsWith('"') || trimmed.startsWith("'") || trimmed.startsWith("[")) return match;
+      let suffix = "";
+      if (g1.endsWith('"')) {
+        if (g4.endsWith('[\\r][\\n]"')) suffix = '[\\r][\\n]"';
+        else if (g4.endsWith('"')) suffix = '"';
+      } else {
+        const next = /,[ \t]*[A-Za-z0-9_.-]+[ \t]*[:=]/.exec(g4);
+        if (next) suffix = g4.slice(next.index);
+      }
+      return `${g1}${g2}${g3}${REDACTION_REPLACEMENT}${suffix}`;
+    });
+  text = text.replace(/([\s,{([;])([A-Za-z0-9_.-]+)(:[ \t]+)((?:(?:Bearer|Basic|Digest|Token)[ \t]+)?[^\s,;\r\n"'[\])}]+(?:;[ \t]*[A-Za-z0-9_.-]+=[^\s,;\r\n"'[\])}]+)*)/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}${REDACTION_REPLACEMENT}` : match));
+  text = text.replace(/(^|[\s,{([;&])([A-Za-z0-9_.-]+)(=)((?:(?:Bearer|Basic|Digest|Token)[ \t]+)?[^\s,;\r\n"'[\])}]+)/g,
+    (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}${REDACTION_REPLACEMENT}` : match));
+  text = text.replace(/\b(Bearer)([ \t]+)([A-Za-z0-9._~+/=-]{8,})/g, `$1$2${REDACTION_REPLACEMENT}`);
+  return text;
+}
+
 export function exceptionStack(error: Error): string {
   const pending: Array<{ error: Error; label: string }> = [{ error, label: "" }];
   const seen = new Set<Error>(), parts: string[] = [];
@@ -68,8 +147,9 @@ export function normalizeEvent(input: ServiceLogEvent): ServiceLogEvent {
         values[key] = null; invalid.push(key);
       } else values[key] = wellFormed(value);
     } else {
+      const redacted = REDACTED_FIELDS.has(key) ? redactSensitiveText(value) : value;
       const limits: Record<string, number> = format.limits.encodedFieldBytes;
-      values[key] = boundText(value, limits[key] ?? format.limits.encodedTextBytes);
+      values[key] = boundText(redacted, limits[key] ?? format.limits.encodedTextBytes);
     }
   }
   if (invalid.length) event.message = boundText(`${event.message}; invalid log context: ${invalid.join(",")}`, format.limits.encodedFieldBytes.message);
