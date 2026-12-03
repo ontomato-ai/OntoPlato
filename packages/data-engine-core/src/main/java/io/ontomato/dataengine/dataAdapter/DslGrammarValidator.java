@@ -464,6 +464,8 @@ public final class DslGrammarValidator {
 	}
 
 	private static final Set<String> CONDITION_KEYS = Set.of("properties", "timeseries", "text", "vector");
+	private static final Set<String> TEXT_CONDITION_KEYS = Set.of("fields", "query", "operator", "boost");
+	private static final Set<String> TEXT_OPERATORS = Set.of("match", "phrase", "fuzzy");
 	private static final List<String> PROPERTY_LOGIC_KEYS = List.of("and", "or", "not");
 	private static final List<String> VECTOR_LOGIC_KEYS = List.of("and", "or");
 
@@ -583,7 +585,7 @@ public final class DslGrammarValidator {
 		}
 	}
 
-	/** Validate {@code conditions.text} is an object with a non-empty {@code query}. */
+	/** Validate {@code conditions.text} shape, allowed keys, and field/option types. */
 	private static void checkTextCondition(Object rawText, String path) {
 		if (rawText == null) {
 			return;
@@ -598,8 +600,39 @@ public final class DslGrammarValidator {
 			return;
 		}
 		JSONObject text = asJsonObject(textMap);
+		for (String key : text.keySet()) {
+			if (!TEXT_CONDITION_KEYS.contains(key)) {
+				throw invalid(path + "." + key,
+						"`conditions.text` only takes `fields`, `query`, `operator` or `boost`");
+			}
+		}
 		if (!(text.get("query") instanceof String query) || query.isBlank()) {
 			throw invalid(path + ".query", "`conditions.text` requires a non-empty string `query`");
+		}
+		Object rawFields = text.get("fields");
+		if (rawFields != null) {
+			if (!(rawFields instanceof List<?> fields)) {
+				throw invalid(path + ".fields", "`conditions.text.fields` must be an array of field names");
+			}
+			for (int i = 0; i < fields.size(); i++) {
+				if (!(fields.get(i) instanceof String field) || field.isBlank()) {
+					throw invalid(path + ".fields[" + i + "]",
+							"`conditions.text.fields` entries must be non-empty strings");
+				}
+			}
+		}
+		Object rawOperator = text.get("operator");
+		if (rawOperator != null) {
+			if (!(rawOperator instanceof String op) || !TEXT_OPERATORS.contains(op)) {
+				throw invalid(path + ".operator",
+						"`conditions.text.operator` must be one of `match`, `phrase` or `fuzzy`");
+			}
+		}
+		Object rawBoost = text.get("boost");
+		if (rawBoost != null) {
+			if (!(rawBoost instanceof Number num) || !Double.isFinite(num.doubleValue())) {
+				throw invalid(path + ".boost", "`conditions.text.boost` must be a finite number");
+			}
 		}
 	}
 

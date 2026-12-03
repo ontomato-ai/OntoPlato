@@ -441,6 +441,58 @@ class EsAdapterHttpTest {
 		return JSONArray.parseArray(result).getJSONObject(0);
 	}
 
+	@Test
+	void textConditionSearchesOnlyResolvedFieldsAndRejectsUnsupportedOptions() throws Exception {
+		Map<String, Object> personDef = Map.of("className", "/Person", "attrs", List.of(
+				Map.of("name", "id", "type", "varchar", "primaryKey", true, "enable", true),
+				Map.of("name", "name", "type", "varchar", "enable", true),
+				Map.of("name", "bio", "type", "text", "enable", true)));
+		EsAdapter adapter = adapter(EsDialect.ELASTICSEARCH, personDef);
+		assertTrue(adapter.handlesTextCondition());
+		assertFalse(adapter.supportsTimeseriesCondition());
+
+		List<String> searchBodies = new ArrayList<>();
+		setPitHandler(EsDialect.ELASTICSEARCH, EsNaming.sanitize("/Person"), "{\"count\":1}",
+				caps(Map.of("id", "keyword", "name", "keyword", "bio", "text")),
+				req -> {
+					searchBodies.add(req.body());
+					return ok("{\"hits\":{\"hits\":[{\"_source\":{\"id\":\"p1\"},\"sort\":[1]}]}}");
+				});
+
+		JSONObject dsl = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(JSONObject.of(
+				"graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of("objects", JSONArray.of(JSONObject.of(
+						"idx", 0, "variable", "p", "class", "/Person",
+						"conditions", JSONObject.of("text", JSONObject.of(
+								"fields", JSONArray.of("bio"), "query", "Alice", "operator", "match", "boost", 1.0))))))),
+				"output", JSONObject.of("to_user", true, "fields", JSONArray.of(
+						JSONObject.of("variable", "p", "field", "id", "as", "id")))))));
+		DslAdapterExecution.execute(adapter, JSONArray.of(dsl).toJSONString(), "s", DslExecutionMode.RAW, new ArrayList<>());
+
+		assertFalse(searchBodies.isEmpty());
+		String sent = searchBodies.get(0);
+		assertTrue(sent.contains("\"bio\""), sent);
+		assertFalse(sent.contains("\"name\""), "excluded field must not be searched: " + sent);
+
+		for (JSONObject badText : List.of(
+				JSONObject.of("fields", JSONArray.of("bio"), "query", "Alice", "operator", "phrase"),
+				JSONObject.of("fields", JSONArray.of("bio"), "query", "Alice", "operator", "fuzzy"),
+				JSONObject.of("fields", JSONArray.of("bio"), "query", "Alice", "boost", 2.0),
+				JSONObject.of("fields", JSONArray.of("bio"), "query", "Alice", "slop", 1),
+				JSONObject.of("fields", new JSONArray(), "query", "Alice"))) {
+			JSONObject badDsl = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(JSONObject.of(
+					"graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of("objects", JSONArray.of(JSONObject.of(
+							"idx", 0, "variable", "p", "class", "/Person",
+							"conditions", JSONObject.of("text", badText)))))),
+					"output", JSONObject.of("to_user", true, "fields", JSONArray.of(
+							JSONObject.of("variable", "p", "field", "id", "as", "id")))))));
+			DslContractViolationException err = assertThrows(DslContractViolationException.class,
+					() -> DslAdapterExecution.execute(adapter, JSONArray.of(badDsl).toJSONString(),
+							"s", DslExecutionMode.RAW, new ArrayList<>()));
+			assertEquals(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					err.getViolations().getFirst().getCode());
+		}
+	}
+
 	/**
 	 * The shared PIT protocol fixture: count, create PIT, _field_caps and close answer on the documented
 	 * dialect endpoints; the _search response is delegated so each scenario controls its own page.

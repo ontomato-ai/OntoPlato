@@ -25,10 +25,12 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void t
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void updateObjects(java.lang.String, java.util.Map<java.lang.String, java.lang.Object>, com.alibaba.fastjson2.JSONObject, com.alibaba.fastjson2.JSONObject) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validateClassNameFormat(java.lang.String) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validatePrimaryKeyName(java.lang.String) throws java.lang.Exception
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean handlesTextCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean requiresSandboxEdgeResource(io.ontomato.dataengine.dataAdapter.OntologyRelation)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox(java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandboxRelationship(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsTimeseriesCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsWriteActions()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean timeConditionsAsEpochMillis()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public com.alibaba.fastjson2.JSONObject createRecordedClass(java.lang.String, java.util.Map<java.lang.String, java.lang.Object>)

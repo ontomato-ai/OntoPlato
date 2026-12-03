@@ -9,6 +9,7 @@ import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
+import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
@@ -125,7 +126,7 @@ public class HttpRequestUtil {
     	Set<String> nodeIds = new HashSet<String>();
     	String nodeDslStr = DslUtil.fromQuestionDslToNodeDsl("[" + JSON.toJSONString(rowPermissionDsl, Feature.WriteMapNullValue) + "]");
         try {
-			String nodeResp = adapter.executeDsl(nodeDslStr, null, DslExecutionMode.OPTIMIZED, new ArrayList<String>());
+			String nodeResp = DslAdapterExecution.execute(adapter, nodeDslStr, null, DslExecutionMode.OPTIMIZED, new ArrayList<String>());
         	for (Map map : JSON.parseArray(nodeResp, Map.class)) {
         		List answer = (List)map.get("answer");
         		for (Object obj : answer) {
@@ -171,7 +172,7 @@ public class HttpRequestUtil {
 		List<String> generatedMqls = new ArrayList<String>();
     	
 		try {
-			String JsonData = adapter.executeDsl("[" + JSON.toJSONString(dsl, Feature.WriteMapNullValue) + "]", sessionId, mode, generatedMqls);
+			String JsonData = DslAdapterExecution.execute(adapter, "[" + JSON.toJSONString(dsl, Feature.WriteMapNullValue) + "]", sessionId, mode, generatedMqls);
 			if (JsonData != null) {
             log.info("Data source query completed: {} bytes", JsonData.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
 

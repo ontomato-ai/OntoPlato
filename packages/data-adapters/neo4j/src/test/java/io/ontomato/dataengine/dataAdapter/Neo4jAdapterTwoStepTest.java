@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.dataAdapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -78,6 +80,38 @@ class Neo4jAdapterTwoStepTest {
 		assertEquals(JSONArray.of(JSONObject.of("value", "pump")), direct.rows());
 		assertEquals(direct.rows(), twoStep.rows());
 		assertTrue(twoStep.statement().contains("distinct detail_category"), twoStep.statement());
+	}
+
+	@Test
+	void textConditionSearchesOnlyResolvedFieldsAndRejectsUnsupportedOptions() throws Exception {
+		var adapter = new Neo4jAdapter(new DataAdapterConnection(), Map.of("classDef", CLASSES));
+		assertTrue(adapter.handlesTextCondition());
+		assertFalse(adapter.supportsTimeseriesCondition());
+
+		JSONObject source = JSONObject.of("class", "/Item", "variable", "i", "idx", 0, "conditions",
+				JSONObject.of("text", JSONObject.of(
+						"fields", JSONArray.of("category"), "query", "pump", "operator", "match", "boost", 1.0)));
+		JSONObject query = step(source, JSONObject.of("variable", "i", "field", "id", "as", "id"));
+		Captured captured = execute(dsl(query), "id", statement -> List.of("i1"));
+		assertTrue(captured.statement().contains("i.category contains"), captured.statement());
+		assertFalse(captured.statement().contains("i.scope contains"),
+				"excluded field must not be searched: " + captured.statement());
+
+		for (JSONObject badText : List.of(
+				JSONObject.of("fields", JSONArray.of("category"), "query", "pump", "operator", "phrase"),
+				JSONObject.of("fields", JSONArray.of("category"), "query", "pump", "operator", "fuzzy"),
+				JSONObject.of("fields", JSONArray.of("category"), "query", "pump", "boost", 2.0),
+				JSONObject.of("fields", JSONArray.of("category"), "query", "pump", "slop", 1),
+				JSONObject.of("fields", new JSONArray(), "query", "pump"))) {
+			JSONObject badSource = JSONObject.of("class", "/Item", "variable", "i", "idx", 0, "conditions",
+					JSONObject.of("text", badText));
+			JSONArray badDsl = dsl(step(badSource, JSONObject.of("variable", "i", "field", "id", "as", "id")));
+			DslContractViolationException err = assertThrows(DslContractViolationException.class,
+					() -> DslAdapterExecution.execute(adapter, badDsl.toJSONString(),
+							"test", DslExecutionMode.RAW, new ArrayList<>()));
+			assertEquals(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					err.getViolations().getFirst().getCode(), badText.toJSONString());
+		}
 	}
 
 	private static JSONArray restrict(JSONArray dsl, UserDataPermission permission) {

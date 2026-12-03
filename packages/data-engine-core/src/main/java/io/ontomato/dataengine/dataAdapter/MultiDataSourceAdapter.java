@@ -295,7 +295,8 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 		for (int i = 0; i < elements.size(); i++) {
 			JSONObject element = elements.getJSONObject(i);
 			String sourceId = singleSourceOf(element, "[" + i + "]");
-			String result = delegate(sourceId).executeDsl(JSONArray.of(withPhysicalEdgeNames(element)).toJSONString(),
+			String result = DslAdapterExecution.execute(delegate(sourceId),
+					JSONArray.of(withPhysicalEdgeNames(element)).toJSONString(Feature.WriteMapNullValue),
 					sessionId, mode, generatedMqls);
 			if (result != null && !result.isBlank()) {
 				merged.addAll(JSON.parseArray(result));

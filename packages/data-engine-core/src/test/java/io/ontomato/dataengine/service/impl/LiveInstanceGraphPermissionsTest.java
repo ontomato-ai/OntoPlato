@@ -331,7 +331,7 @@ class LiveInstanceGraphPermissionsTest {
                 case "=" -> Objects.equals(value, expected);
                 case "!=" -> !Objects.equals(value, expected);
                 case "in" -> ((List<?>) expected).contains(value);
-                case "like" -> value != null && value.toString().contains(expected.toString());
+                case "like" -> value != null && value.toString().contains(expected.toString().replace("%", ""));
                 default -> throw new AssertionError("Unsupported fixture condition: " + condition);
             };
         }

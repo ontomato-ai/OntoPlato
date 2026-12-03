@@ -27,6 +27,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
+import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 
 /**
@@ -1234,7 +1235,7 @@ public abstract class AbstractDataAdapterTest {
 		fields.add(readField("s", primaryKey(), "source_id"));
 		DataAdapter adapter = newAdapter(prefixedJunctionRule());
 		java.util.List<String> mqls = new java.util.ArrayList<>();
-		String result = adapter.executeDsl(singleStepDsl(objects, relationships, fields, null, null, null),
+		String result = DslAdapterExecution.execute(adapter, singleStepDsl(objects, relationships, fields, null, null, null),
 				"test-session", null, mqls);
 		JSONArray answer = JSON.parseArray(result).getJSONObject(0).getJSONArray("answer");
 		// An adapter may answer an empty relation with null; the engine (HttpRequestUtil) reads that
@@ -1246,6 +1247,28 @@ public abstract class AbstractDataAdapterTest {
 	// Read-path DSL builders
 	// ----------------------------------------------------------------------------------
 
+	/** The class name as the read path expects it (prefixed with namespace by default). */
+	protected String readClassName(String plainClassName) {
+		return namespace() + plainClassName;
+	}
+
+	/** A jsonRule holding only {@link #classDef()} under its read-path class name. */
+	protected JSONObject prefixedSingleClassRule() {
+		JSONObject raw = classDef();
+		JSONObject copy = new JSONObject();
+		for (String key : raw.keySet()) {
+			if ("className".equals(key)) {
+				copy.put(key, readClassName(raw.getString(key)));
+			} else {
+				copy.put(key, raw.get(key));
+			}
+		}
+		JSONObject rule = new JSONObject();
+		rule.put("classDef", JSONArray.of(copy));
+		rule.put("relationship_rule", new JSONObject());
+		return rule;
+	}
+
 	protected JSONArray readQuery(String dslJson) throws Exception {
 		return readAnswer(dslJson).getJSONArray("answer");
 	}
@@ -1254,8 +1277,27 @@ public abstract class AbstractDataAdapterTest {
 	protected JSONObject readAnswer(String dslJson) throws Exception {
 		DataAdapter adapter = newAdapter(prefixedGraphRule());
 		java.util.List<String> mqls = new java.util.ArrayList<>();
-		String result = adapter.executeDsl(dslJson, "test-session", null, mqls);
+		String result = DslAdapterExecution.execute(adapter, dslJson, "test-session", null, mqls);
 		return JSON.parseArray(result).getJSONObject(0);
+	}
+
+	/** Query {@link #classDef()} with raw conditions, optional sort and optional limit. */
+	protected JSONArray querySingleClass(JSONObject conditions, JSONObject sort, JSONObject limit) throws Exception {
+		JSONObject obj = new JSONObject();
+		obj.put("class", readClassName(classNameOf(classDef())));
+		obj.put("variable", "p");
+		obj.put("idx", 0);
+		if (conditions != null) {
+			obj.put("conditions", conditions);
+		}
+		JSONArray fields = JSONArray.of(
+				readField("p", primaryKey(), "id"),
+				readField("p", "name", "person_name"));
+		DataAdapter adapter = newAdapter(prefixedSingleClassRule());
+		String dslJson = singleStepDsl(JSONArray.of(obj), null, fields, null, sort, limit);
+		String result = DslAdapterExecution.execute(adapter, dslJson, "test-session", null, new ArrayList<>());
+		JSONArray answer = JSON.parseArray(result).getJSONObject(0).getJSONArray("answer");
+		return answer == null ? new JSONArray() : answer;
 	}
 
 	/** Whether the read path joins the source-class {@code sourceId} object to the target-class {@code targetId}. */
@@ -1431,6 +1473,81 @@ public abstract class AbstractDataAdapterTest {
 				v -> v.getCode() == DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT), e.getMessage());
 		assertTrue(e.getViolations().get(0).getDslPath() != null
 				&& !e.getViolations().get(0).getDslPath().isBlank(), e.getMessage());
+	}
+
+	@Test
+	void readLikeOnTextColumnMatches() throws Exception {
+		assume(DataAdapterCapability.READ_QUERY);
+		assume(DataAdapterCapability.OBJECT_CRUD);
+		DataAdapter writer = newAdapter();
+		writer.createClass(namespace(), classDef());
+		writer.insertObjects(namespace(), classDef(), testObjects());
+		try {
+			JSONObject conditions = JSONObject.of("properties", readCond("bio", "like", "%engineer%"));
+			assertEquals(Set.of("Alice"), personNames(querySingleClass(conditions, null, null)));
+
+			JSONObject managerConditions = JSONObject.of("properties", readCond("bio", "like", "%manager%"));
+			assertEquals(Set.of("Eve"), personNames(querySingleClass(managerConditions, null, null)));
+		} finally {
+			writer.dropNamespace(namespace());
+		}
+	}
+
+	@Test
+	void textConditionSearchesOnlyResolvedFieldsAndMatchesAcrossPages() throws Exception {
+		assume(DataAdapterCapability.READ_QUERY);
+		assume(DataAdapterCapability.OBJECT_CRUD);
+		DataAdapter writer = newAdapter();
+		writer.createClass(namespace(), classDef());
+		writer.insertObjects(namespace(), classDef(), testObjects());
+		try {
+			// Excluding "name" from fields must not match a value that only appears in "name".
+			JSONObject bioOnlyNameQuery = JSONObject.of("text", JSONObject.of(
+					"fields", JSONArray.of("bio"), "query", "Alice", "operator", "match", "boost", 1.0));
+			assertEquals(Set.of(), personNames(querySingleClass(bioOnlyNameQuery, null, null)));
+
+			// Searching only the text column matches the row whose bio contains the term.
+			JSONObject bioMatch = JSONObject.of("text", JSONObject.of(
+					"fields", JSONArray.of("bio"), "query", "engineer", "operator", "match", "boost", 1.0));
+			assertEquals(Set.of("Alice"), personNames(querySingleClass(bioMatch, null, null)));
+
+			// Searching both varchar and text columns finds records beyond page 1 when paginated.
+			JSONObject pagedMatch = JSONObject.of("text", JSONObject.of(
+					"fields", JSONArray.of("name", "bio"), "query", "manager", "operator", "match", "boost", 1.0));
+			JSONObject sort = JSONObject.of("fields", JSONArray.of(
+					JSONObject.of("variable", "p", "field", primaryKey(), "order", "asc")));
+			JSONObject limit = JSONObject.of("offset", 0, "count", 2);
+			assertEquals(Set.of("Eve"), personNames(querySingleClass(pagedMatch, sort, limit)));
+
+			// Text condition combines with existing property filters via AND.
+			JSONObject combined = JSONObject.of(
+					"properties", readCond("age", ">", 30),
+					"text", JSONObject.of("fields", JSONArray.of("name", "bio"), "query", "engineer"));
+			assertEquals(Set.of(), personNames(querySingleClass(combined, null, null)));
+		} finally {
+			writer.dropNamespace(namespace());
+		}
+	}
+
+	/** Guardrail: no option in {@code conditions.text} may ever be silently ignored by any adapter. */
+	@Test
+	void textConditionUnsupportedOptionsAreRejectedNotSilentlyIgnored() {
+		assume(DataAdapterCapability.READ_QUERY);
+		List<JSONObject> unsupportedTexts = List.of(
+				JSONObject.of("fields", JSONArray.of("name"), "query", "Alice", "operator", "phrase"),
+				JSONObject.of("fields", JSONArray.of("name"), "query", "Alice", "operator", "fuzzy"),
+				JSONObject.of("fields", JSONArray.of("name"), "query", "Alice", "operator", "match", "boost", 2.0),
+				JSONObject.of("fields", JSONArray.of("name"), "query", "Alice", "slop", 1),
+				JSONObject.of("fields", new JSONArray(), "query", "Alice"));
+		for (JSONObject text : unsupportedTexts) {
+			JSONObject conditions = JSONObject.of("text", text);
+			DslContractViolationException e = assertThrows(DslContractViolationException.class,
+					() -> queryPersonWithConditions(conditions), "Expected rejection for: " + text.toJSONString());
+			assertTrue(e.getViolations().stream().anyMatch(
+					v -> v.getCode() == DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT), e.getMessage());
+			assertTrue(e.getViolations().get(0).getDslPath() != null
+					&& !e.getViolations().get(0).getDslPath().isBlank(), e.getMessage());
+		}
 	}
 
 	@Test
