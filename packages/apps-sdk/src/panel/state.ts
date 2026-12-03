@@ -102,7 +102,10 @@ export interface PanelStateStore {
 export function checkPanelValue(manifest: PanelManifest, name: string, value: unknown): PanelFieldValue {
   const field = manifest.state[name];
   if (!field) throw new Error(`Panel state has no field '${name}'`);
-  const parsed = panelStateValueSchema.parse(value);
+  const parsed =
+    value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+      ? value
+      : panelStateValueSchema.parse(value);
   if (!matchesDirectPanelValue(field.type, parsed))
     throw new TypeError(`Panel state '${name}' holds no ${JSON.stringify(field.type)} value: ${JSON.stringify(parsed)}`);
   return parsed as PanelFieldValue;

@@ -501,6 +501,14 @@ export function panelUnavailable(failure: unknown): DisplayLoad {
 const loading: DisplayLoad = { status: "loading" };
 
 /**
+ * Upper bounds on state/address synchronization within one macrotask turn before the event loop yields.
+ * Vue production builds omit `flushJobs` recursion limits, so a cyclic address/state loop would otherwise hang the
+ * main thread and — if interrupted externally — leave Vue's global scheduler deadlocked for the entire shell.
+ */
+const MAX_ADDRESS_SYNC_BURST = 32;
+const MAX_STATE_REPORT_BURST = 200;
+
+/**
  * Loads one panel instance from its source and keeps it current. The instance is this composable's alone: two
  * callers of the same panel hold two states, and neither sees the other's selection.
  */
@@ -548,6 +556,49 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   let applying = Promise.resolve();
   let settle: () => void = () => {};
   const ready = new Promise<void>((resolve) => (settle = resolve));
+  let addressSyncBurstCount = 0;
+  let stateReportBurstCount = 0;
+  let burstResetTimer: ReturnType<typeof setTimeout> | null = null;
+  let burstAddresses = new Set<string>();
+  let syncLoopBroken = false;
+  let loopTrippedAddresses: ReadonlySet<string> | null = null;
+
+  function scheduleBurstReset() {
+    if (burstResetTimer !== null) return;
+    burstResetTimer = setTimeout(() => {
+      burstResetTimer = null;
+      addressSyncBurstCount = 0;
+      stateReportBurstCount = 0;
+      burstAddresses = new Set();
+      syncLoopBroken = false;
+    }, 0);
+  }
+
+  function clearBurstReset() {
+    if (burstResetTimer !== null) {
+      clearTimeout(burstResetTimer);
+      burstResetTimer = null;
+    }
+    addressSyncBurstCount = 0;
+    stateReportBurstCount = 0;
+    burstAddresses = new Set();
+  }
+
+  function tripSyncLoop(reason: string, currentAddress?: string) {
+    if (syncLoopBroken) return;
+    if (currentAddress !== undefined) burstAddresses.add(currentAddress);
+    if (address.value) burstAddresses.add(address.value);
+    syncLoopBroken = true;
+    loopTrippedAddresses = new Set(burstAddresses);
+    scheduleBurstReset();
+    endDirect();
+    instanceReady = false;
+    pendingDirectAddress = null;
+    reportFrameFailure({
+      code: PANEL_LOAD_ERROR_CODES.scriptThrew,
+      message: reason,
+    });
+  }
 
   function retryPersonalState() {
     personalStateFailure.value = null;
@@ -602,6 +653,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
 
   /** Shows a source: its component, run in this document, whether or not its definition carries a module. */
   async function adopt(next: HostedPanelSource) {
+    syncLoopBroken = false;
+    loopTrippedAddresses = null;
     personalStateFailure.value = null;
     error.value = "";
     const requested = requestedState(next.panel) as PanelHostState;
@@ -823,7 +876,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
    * instance runs — what waited for that (a definition change, a refresh, an address the page moved to) happens now.
    */
   function stateReported(next: PanelHostState, fromAddress: string) {
-    if (fromAddress !== instanceAddress) return;
+    if (syncLoopBroken || fromAddress !== instanceAddress) return;
+    stateReportBurstCount += 1;
+    scheduleBurstReset();
+    if (stateReportBurstCount > MAX_STATE_REPORT_BURST) {
+      tripSyncLoop("Panel state synchronization entered a loop and was stopped", fromAddress);
+      return;
+    }
     if (!instanceReady) {
       instanceReady = true;
       displayLoad.value = { status: "ready" };
@@ -834,6 +893,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       }
       if (source.value && panelAddress(options.address(), requestedState(source.value.panel), source.value.panel.manifest) !== adoptedExternalAddress && syncAddress()) return;
     }
+    if (syncLoopBroken) return;
     const deepLinkOnly = source.value
       ? Object.fromEntries(Object.entries(next).filter(([name]) => source.value!.panel.manifest.state[name]?.deepLink))
       : next;
@@ -842,8 +902,18 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
 
   /** The instance's deep-linkable state changed: the address carries it. */
   function reportState(next: PanelHostState) {
+    const nextAddress = panelAddress(options.address(), next, source.value?.panel.manifest);
+    if (nextAddress !== address.value) {
+      burstAddresses.add(nextAddress);
+      addressSyncBurstCount += 1;
+      scheduleBurstReset();
+      if (addressSyncBurstCount > MAX_ADDRESS_SYNC_BURST) {
+        tripSyncLoop("Panel address synchronization entered a loop and was stopped", nextAddress);
+        return;
+      }
+    }
     state.value = next;
-    address.value = panelAddress(options.address(), next, source.value?.panel.manifest);
+    address.value = nextAddress;
   }
 
   function normalizedAssets(manifest: ApplicationAssetManifest | undefined): ApplicationAssetManifest | undefined {
@@ -1164,6 +1234,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   void load();
   onScopeDispose(() => {
     active = false;
+    clearBurstReset();
     stopVisibility();
     if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
     author?.close();
@@ -1210,11 +1281,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   }
 
   function syncAddress(): boolean {
+    if (syncLoopBroken) return false;
     const shown = source.value;
     if (!shown) return false;
     const requested = panelAddress(options.address(), requestedState(shown.panel), shown.panel.manifest);
     if (error.value !== "" || displayLoad.value.status === "error") {
-      if (requested === address.value) return false;
+      if (requested === address.value || loopTrippedAddresses?.has(requested)) return false;
       if (!direct.value) {
         void adopt(shown).catch(failure => {
           if (active) reportPanelUnavailable(failure);
@@ -1224,13 +1296,11 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       error.value = "";
       displayLoad.value = { status: "ready" };
       instanceReady = true;
-      tellAddress(requested);
-      return true;
+      return tellAddress(requested);
     }
     if (!instanceReady) return false;
     if (requested === address.value) return false;
-    tellAddress(requested);
-    return true;
+    return tellAddress(requested);
   }
   // Compare `initial` by value like `entryInputs`: a parent re-render returning a fresh object with identical
   // contents (for example `panelAddressState(page.reported)` before `@display-address` propagates) must not
@@ -1242,11 +1312,20 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   watch(() => JSON.stringify(options.entryInputs?.()), syncExternalEntryState);
 
   /** The instance's address changed outside it: the direct instance hears it as a call. */
-  function tellAddress(next: string) {
+  function tellAddress(next: string): boolean {
+    if (syncLoopBroken) return false;
+    burstAddresses.add(next);
+    addressSyncBurstCount += 1;
+    scheduleBurstReset();
+    if (addressSyncBurstCount > MAX_ADDRESS_SYNC_BURST) {
+      tripSyncLoop("Panel address synchronization entered a loop and was stopped", next);
+      return false;
+    }
     instanceAddress = next;
     address.value = next;
     if (direct.value) direct.value.mount.address(next);
     else pendingDirectAddress = next;
+    return true;
   }
 
   function presentationBaseState(
