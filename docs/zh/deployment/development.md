@@ -19,7 +19,7 @@
 
 构建宿主机需要 Node.js 24+、Git、Make 以及支持 Buildx 的 Docker。`ARCH` 默认取宿主机架构，`PROMPT_LANG`（`zh` 或 `en`）选择 Java 提示词语言。基础镜像摘要与 pnpm 版本写在各自的 Dockerfile 中。宿主机级构建参数保留 `DEBIAN_MIRROR`、`DEBIAN_SECURITY_MIRROR` 和 `PIP_INDEX_URL`：配置 Debian 镜像源时先从该源安装包再恢复基础镜像原源，安装失败则自动回退原源重试一次；留空则直接使用官方源。`GITHUB_DOWNLOAD_PROXIES` 可选填写空格分隔的 URL 前缀，供 `agent-runtime` 镜像在从 GitHub 下载固定版本的 Codex、nsjail 前依次尝试；每次下载都会校验锁定 SHA256。
 
-CI 负责发布正式镜像：推送 `develop` 发布 `edge` 标签，正式 `v*` 标签发布去掉前缀的版本号及 `latest`（带编号预发布如 `v5.0.0-preview.1` 同时更新 `5.0.0-preview`）。指向 `develop` 或 `main` 的 PR 只运行检查，不发布镜像（见 `.github/workflows/pr-checks.yml`）。GitHub Runner 通过 `BUILD_CACHE_REF` 在独立缓存包（`ghcr.io/ontomato-ai/ontoplato-build-cache`）中维护 BuildKit 缓存：每张镜像与每种架构各用一个 `<image>-<arch>` 引用，主干与发版标签使用 `mode=max` 读写，彩排分支只读（`BUILD_CACHE_READ_ONLY=true`），使中间层可在全新 Runner 上复用。`make build` 不会推送镜像。
+CI 负责发布最终镜像：推送 `develop` 发布流动标签 `dev`；在 `release/*` 分支上打 `v<主>.<次>.<补>-rc.<N>` 标签发布固定 `<版本>` 与流动标签 `rc`（不动 `main` 与 `latest`）；在 `main`（从 `release/<主>.<次>` 快进）上打正式 `v<主>.<次>.<补>` 标签发布固定 `<版本>` 与流动标签 `latest`。其他形状的 `v*` 标签不再发布镜像。指向 `develop`、`release/*` 或 `main` 的 PR 只运行检查，不发布镜像（见 `.github/workflows/pr-checks.yml`）。GitHub Runner 通过 `BUILD_CACHE_REF` 在独立缓存包（`ghcr.io/ontomato-ai/ontoplato-build-cache`）中维护 BuildKit 缓存：每张镜像与每种架构各用一个 `<image>-<arch>` 引用，主干与发版标签使用 `mode=max` 读写，彩排分支只读（`BUILD_CACHE_READ_ONLY=true`），使中间层可在全新 Runner 上复用。`make build` 不会推送镜像。
 
 ## 本地开发（Node 与统一前端）
 

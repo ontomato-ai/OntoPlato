@@ -54,9 +54,9 @@ docker compose up -d --wait
 
 ### 可选自动更新（仅建议开发与测试环境）
 
-需要让开发或测试实例自动跟随某个流动镜像标签（如 `edge` 或 `latest`）时，可叠加仓库内的[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)：
+需要让开发或测试实例自动跟随某个流动镜像标签（如 `dev`、`rc` 或 `latest`）时，可叠加仓库内的[自动更新编排](../../../deploy/docker-compose.autoupdate.yml)：
 
-1. 在部署目录 `.env` 中将 `ONTOMATO_VERSION` 设为 `edge`（开发版）或 `latest`（最新正式版），并确保未把单项 `*_IMAGE` 固定在旧版本号上。
+1. 在部署目录 `.env` 中将 `ONTOMATO_VERSION` 设为 `dev`（`develop` 日常开发版）、`rc`（发布候选版）或 `latest`（最新正式版），并确保未把单项 `*_IMAGE` 固定在旧版本号上。
 2. 在 `.env` 中设置 `COMPOSE_FILE` 追加 `docker-compose.autoupdate.yml`（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`），然后执行 `docker compose up -d`。
 
 注意事项：

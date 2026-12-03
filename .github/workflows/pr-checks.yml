@@ -5,7 +5,7 @@ name: Checks
 # this workflow before publishing.
 on:
   pull_request:
-    branches: ["develop", "main"]
+    branches: ["develop", "release/*", "main"]
   workflow_call:
   workflow_dispatch:
     inputs:
@@ -50,7 +50,7 @@ jobs:
           cp .env.example .env
           {
             echo "ARCH=amd64"
-            echo "ONTOMATO_VERSION=edge"
+            echo "ONTOMATO_VERSION=dev"
             echo "POSTGRES_PASSWORD=ci-check-password"
             echo "ONTOMATO_MODEL_RUNTIME_TOKEN=ci-check-runtime-token"
             echo "PUBLIC_HOST=127.0.0.1"

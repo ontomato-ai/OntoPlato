@@ -54,9 +54,9 @@ If you are upgrading an existing deployment from legacy schedules (`platform_tas
 
 ### Optional automatic updates (recommended for development and test environments only)
 
-To have a development or test instance automatically follow a moving image tag (such as `edge` or `latest`), overlay the repository's [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml):
+To have a development or test instance automatically follow a moving image tag (such as `dev`, `rc`, or `latest`), overlay the repository's [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml):
 
-1. In the deployment directory's `.env`, set `ONTOMATO_VERSION` to `edge` (development build) or `latest` (latest stable release), and make sure no individual `*_IMAGE` variable is pinned to an old version number.
+1. In the deployment directory's `.env`, set `ONTOMATO_VERSION` to `dev` (daily `develop` build), `rc` (release-candidate build), or `latest` (latest formal release), and make sure no individual `*_IMAGE` variable is pinned to an old version number.
 2. In `.env`, set `COMPOSE_FILE` to append `docker-compose.autoupdate.yml` (for example `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`), then run `docker compose up -d`.
 
 Notes:

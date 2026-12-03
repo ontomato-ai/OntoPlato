@@ -55,7 +55,7 @@ export function dockerHostUrl(value) {
 
 export function startDockerRuntime(root, publicRoot, env, stdio) {
   const policy = join(publicRoot, "apps/agent-runtime/sandbox-policy");
-  const image = env.AGENT_RUNTIME_DEV_IMAGE || "ghcr.io/ontomato-ai/ontomato-agent-runtime:edge";
+  const image = env.AGENT_RUNTIME_DEV_IMAGE || "ghcr.io/ontomato-ai/ontoplato-agent-runtime:dev";
   const port = env.AGENT_RUNTIME_PORT;
   const containerEnv = {
     AGENT_RUNTIME_DATABASE: env.AGENT_RUNTIME_DATABASE,
