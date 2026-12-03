@@ -121,15 +121,9 @@ it("marks every callback request of a preview run", async () => {
  expect(await marked("workbench/api/praxis/runs")).toBe('preview');
  expect(await marked("workbench/api/assistant/sessions")).toBe('preview');
  expect(await marked("workbench/api/assistant/sessions/8f5df4a4-e30b-48cb-831a-33b759144f76/runs")).toBe('preview');
- // The legacy diagnosis conversations and their runs, which then run as the preview.
- for (const entry of [
-   "workbench/api/observe/agent/sessions", "workbench/api/observe/agent/sessions/8f5df4a4-e30b-48cb-831a-33b759144f76/runs",
-   "workbench/api/observe/diagnoses",
- ]) expect(await marked(entry), entry).toBe('preview');
  // Platform work carries the same identity; its owners do not treat it as a business-write refusal.
  for (const entry of [
    "workbench/api/assistant/sessions/8f5df4a4-e30b-48cb-831a-33b759144f76/runs/8f5df4a4-e30b-48cb-831a-33b759144f76/cancel",
-   "workbench/api/observe/agent/sessions/8f5df4a4-e30b-48cb-831a-33b759144f76/runs/8f5df4a4-e30b-48cb-831a-33b759144f76/cancel",
    "ontology/ontology/ai/sessions/8f5df4a4-e30b-48cb-831a-33b759144f76/runs/8f5df4a4-e30b-48cb-831a-33b759144f76/cancel",
    "workbench/api/observe/autotest/runs", "workbench/api/observe/autotest/runs/run-1/stop", "workbench/api/observe/autotest/case-sets",
  ]) expect(await marked(entry), entry).toBe('preview');

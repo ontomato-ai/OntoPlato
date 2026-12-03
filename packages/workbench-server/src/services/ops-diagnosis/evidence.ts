@@ -14,7 +14,6 @@ import { HttpError } from "../../utils/errors";
 import { loadRunMeta, loadCaseResults } from "../../platform/diagnosis/autotest/results/store";
 import type { AgentHostOwner } from "../agent-host/types";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { diagnosisSession, diagnosisService } from "./service";
 import { tForLocale } from "../../i18n";
 
 export interface EvidenceCaller extends AgentHostOwner, AssistantCredentials {}
@@ -89,9 +88,7 @@ export async function readEvidenceSession(provider: "workbench" | "ontology", id
     const snapshot = agentHostSessionSnapshotSchema.parse(await ontologyRead(`/ontology/ai/sessions/${id}`, caller));
     return { ...snapshot, messages: publicMessages(snapshot.messages), latestRun: snapshot.latestRun ? publicSnapshot(snapshot.latestRun) : null };
   }
-  let row;
-  try { row = await assistantStore.domainSession(id, caller.domainId); }
-  catch (e) { if (!(e instanceof HttpError && e.status === 404)) throw e; await diagnosisSession(id, caller); return diagnosisService.snapshot(id, caller); }
+  const row = await assistantStore.domainSession(id, caller.domainId);
   const snapshot = await new RuntimeClient(caller.domainId).session(id);
   return agentHostSessionSnapshotSchema.parse(assistantSessionSnapshot(row, snapshot));
 }

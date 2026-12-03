@@ -16,7 +16,7 @@ const scopeSchema = z.discriminatedUnion("purpose", [
   z.object({ purpose: z.literal("governance"), sessionId: z.string().uuid() }).strict(),
   z.object({
     purpose: z.literal("presentation"),
-    host: z.enum(["workbench", "observe"]),
+    host: z.enum(["workbench"]),
     sessionId: z.string().uuid(),
     viewId: z.string().uuid(),
   }).strict(),
@@ -62,7 +62,6 @@ export interface RuntimeCallback { runId: string; businessGrant?: string }
 
 export const presentationHostPaths = {
   workbench: "/api/assistant",
-  observe: "/api/observe/agent",
 } as const;
 
 function permits(scope: CallbackScope, runId: string, path: string): boolean {

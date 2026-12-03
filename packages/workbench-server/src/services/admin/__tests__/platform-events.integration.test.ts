@@ -157,14 +157,6 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   await state.pool.query(
     `INSERT INTO ${t("turn_runs")} (thread_id,request_seq) VALUES ('t-v',1),('t-s',1)`,
   );
-  await state.pool.query(
-    `INSERT INTO ${t("ops_sessions")} (id,domain_id,owner_id) VALUES ($1,$2,'u1'),($3,$4,'u1')`,
-    [victimSession, victim, survivorSession, survivor],
-  );
-  await state.pool.query(
-    `INSERT INTO ${t("ops_run_intents")} (id,session_id,fingerprint,definition,language) VALUES ($1,$2,'fp','{}'::jsonb,'en'),($3,$4,'fp','{}'::jsonb,'en')`,
-    [randomUUID(), victimSession, randomUUID(), survivorSession],
-  );
 
   const victimSkillFile = path.join(state.skillsRoot, victim, "custom", "SKILL.md");
   const survivorSkillFile = path.join(state.skillsRoot, survivor, "custom", "SKILL.md");
@@ -219,7 +211,6 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_turns")} WHERE session_id=$1`, [victimSession])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-v'`)).rows[0]!.c).toBe(0);
-  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("ops_sessions")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect(fs.existsSync(path.join(state.skillsRoot, victim))).toBe(false);
 
   // Surviving domain & built-in global empty-domain rows & survivor skills remain intact.

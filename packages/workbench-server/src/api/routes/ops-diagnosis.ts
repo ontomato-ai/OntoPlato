@@ -1,17 +1,12 @@
 import { Router } from "express";
-import { sessionHistoryQuerySchema } from "@ontomato/contracts/session-history";
-import { publicFrame } from "../../platform/agent-runtime/projection";
-import { publishBrowserEvents } from "./browser-events";
 import { z } from "zod";
 import { diagnosisTargetSchema, diagnosisQueryInputSchema, diagnosisQueryPreviewSchema } from "@ontomato/contracts/ops-diagnosis";
 import { diagnosticConfigResponseSchema } from "@ontomato/contracts/diagnostic-config";
 import { serviceLogQuerySchema, serviceLogServiceSchema } from "@ontomato/contracts/service-logging";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { LogQueryError } from "@ontomato/service-logging";
-import { createAgentHostRouter } from "./agent-host";
 import { context, id, wrap } from "../utils/agent-host";
 import { buildAttachmentContentDisposition } from "../utils/http";
-import { createDiagnosis, diagnosisService } from "../../services/ops-diagnosis/service";
 import { resolveDiagnosisEvidence, ontologyRead, readEvidenceSession, readEvidenceRun, readEvidenceArtifact } from "../../services/ops-diagnosis/evidence";
 import { queryWorkbenchServiceLogs, queryRuntimeServiceLogs, queryOntologyServiceLogs } from "../../platform/diagnosis/observe/service-logs";
 import { readKnowledgeMarkdown, listKnowledgeTree } from "../../platform/diagnosis/observe/agent/knowledge-store";
@@ -21,44 +16,8 @@ import { getApiConfig } from "../../config/data-query-api";
 import { combineResultTruncation, parseQueryAnswerPayloads } from "../../utils/query-answer-protocol";
 import { HttpError } from "../../utils/errors";
 import { requireManagement } from "../../identity/management";
-import { refuseAgentExecution } from "../../utils/request-identity";
 
 const router: ReturnType<typeof Router> = Router();
-// Legacy `/api/observe/agent/*` and `/api/observe/diagnoses` compatibility layer for MCP and historical `ops_sessions`
-// pending old data cleanup; active interactive diagnosis chat runs through `/api/assistant/*` (`assistant_sessions`).
-router.get("/agent/agents", wrap(async (req, res) => {
-  const c = context(req);
-  res.json(await diagnosisService.agents(c.owner, c.credentials));
-}));
-router.use("/agent", createAgentHostRouter(diagnosisService));
-router.get("/agent/sessions/:sessionId/history", wrap(async (req, res) => {
-  res.json(await diagnosisService.history(id(req, "sessionId"), context(req).owner, sessionHistoryQuerySchema.parse(req.query)));
-}));
-router.post(
-  "/agent/sessions/:sessionId/runs/:runId/events",
-  wrap(async (req, res) => {
-    const { owner } = context(req), runId = id(req, "runId");
-    const cursor = {
-      runId,
-      seq: z.coerce.number().int().nonnegative().parse(req.query.afterSeq),
-      streamId: z.string().uuid().parse(req.query.streamId),
-    };
-    await publishBrowserEvents(req, res, async ({ signal, open, send }) => {
-      await diagnosisService.ownRun(id(req, "sessionId"), runId, owner);
-      open();
-      await new RuntimeClient(owner.domainId).stream(cursor, async raw => {
-        const frame = publicFrame(raw);
-        if (frame) send(frame);
-      }, signal);
-    });
-  }),
-);
-router.post("/diagnoses", requireManagement(workbenchManagement.opsDiagnosisCreate), wrap(async (req, res) => {
-  refuseAgentExecution(req);
-  const { owner, credentials } = context(req), { target } = z.object({ target: diagnosisTargetSchema }).strict().parse(req.body);
-  await resolveDiagnosisEvidence(target, { ...owner, ...credentials });
-  res.status(201).json(await createDiagnosis(z.string().uuid().parse(req.header("Idempotency-Key")), owner, credentials, target));
-}));
 const evidence: ReturnType<typeof Router> = Router();
 const provider = (value: unknown) => z.enum(["workbench", "ontology"]).parse(value);
 const readEvidence = requireManagement(workbenchManagement.opsEvidenceRead);

@@ -4,7 +4,6 @@ import type { PlatformScheduleExecutionState, PlatformScheduleExecutionRequest, 
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { assistantService } from "../assistant/service";
 import { assistantStore } from "../assistant/store";
-import { diagnosisService } from "./service";
 import { withScheduledUserActivity } from "../assistant/scheduled-activity";
 import { checkedForm, completeForm, emptyExecution, instruction, option, scheduledSessionId, select, summarizeFields, type ScheduleApplication, type ScheduleContext, type ScheduleTargetLabelAccess } from "../scheduling/application";
 import { scheduledConversationStatus } from "../scheduling/conversation";
@@ -193,12 +192,6 @@ export const operationsScheduleApplication: ScheduleApplication = {
     }
     const sessionId = typeof input.handle?.sessionId === "string" ? input.handle.sessionId : scheduledSessionId(input.runId);
     const diagnosisPath = `/ops/diagnosis?frame.sessionId=${sessionId}`;
-    try {
-      return await scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
-    } catch (error) {
-      // Read-only fallback for historical scheduled inspections persisted in legacy `ops_sessions`.
-      if (!(error instanceof HttpError && error.status === 404)) throw error;
-      return scheduledConversationStatus(diagnosisService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
-    }
+    return scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
   },
 };

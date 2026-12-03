@@ -6,8 +6,8 @@ import type { RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 
 export interface AgentHostOwner { domainId: string; userId: string }
-export type AgentPresentationHost = "workbench" | "observe";
-/** The common proxy has two workbench consumers; business actions stay outside it. */
+export type AgentPresentationHost = "workbench";
+/** Common workbench conversation host proxy; business actions stay outside it. */
 export interface AgentHostService<CreateArgs extends unknown[] = []> {
   readonly presentationHost?: AgentPresentationHost;
   create(id: string, owner: AgentHostOwner, input: AgentHostCreateSession, ...args: CreateArgs): Promise<AgentHostCreateSessionResponse>;

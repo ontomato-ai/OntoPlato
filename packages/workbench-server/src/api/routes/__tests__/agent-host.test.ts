@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { runtimeSessionRunFrameSchema } from "@ontomato/contracts/agent-runtime-events";
-import { agentHostSessionHistorySchema, agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
+import { agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
 import { presentationFrameSchema, type PresentationResult } from "@ontomato/contracts/agent-presentation";
 import type {
   AgentHostService,
@@ -305,47 +305,19 @@ afterEach(() => {
   for (const connection of browserConnections.splice(0)) connection.close();
 });
 
-it("registers paged history and per-run events only at the released observe endpoint", async () => {
-  const { diagnosisService } = await import("../../../services/ops-diagnosis/service");
-  const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
-  const data = agentHostSessionHistorySchema.parse({
-    session: { ...view, applicationId: null }, messages: [], pendingQuestions: [], runs: [], latestRun: null,
-    page: { olderCursor: null, nextCursor: null, throughCursor: sessionId + ":0", messageSeq: 0 },
-  });
-  const history = vi.spyOn(diagnosisService, "history").mockResolvedValue(data);
-  const ownRun = vi.spyOn(diagnosisService, "ownRun").mockImplementation(fake.service.ownRun);
-  const frame = { type: "snapshot_required", runId, reason: "buffer_lost" } as const;
-  const stream = vi.spyOn(RuntimeClient.prototype, "stream").mockImplementation(async (_cursor, publish) => { await publish(frame); });
-  try {
-    const assistant = base + "/api/assistant-tasks-fixture";
-    const observe = base + "/api/observe/agent";
-    const historyPath = `/sessions/${sessionId}/history?before=previous-page`;
-    const streamId = randomUUID();
-    const eventPath = `/sessions/${sessionId}/runs/${runId}/events?afterSeq=7&streamId=${streamId}`;
-    const connection = await openConnection();
-    expect((await fetch(assistant + historyPath, { headers: auth })).status).toBe(404);
-    expect((await connection.subscribe(assistant + eventPath)).registration.status).toBe(404);
-    expect(history).not.toHaveBeenCalled();
-    expect(stream).not.toHaveBeenCalled();
-
-    const response = await fetch(observe + historyPath, { headers: auth });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(data);
-    expect(history).toHaveBeenCalledWith(sessionId, owner, { before: "previous-page" });
-    const outsider = { ...auth, "fixture-auth": "bob" };
-    const denied = await (await openConnection(outsider)).subscribe(observe + eventPath);
-    expect(denied.registration.status).toBe(404);
-    expect(stream).not.toHaveBeenCalled();
-    const subscription = await connection.subscribe(observe + eventPath);
-    expect(subscription.registration.status).toBe(204);
-    expect(await subscription.reader.read()).toEqual({ done: false, value: frame });
-    expect(ownRun).toHaveBeenLastCalledWith(sessionId, runId, owner);
-    expect(stream).toHaveBeenCalledWith({ runId, streamId, seq: 7 }, expect.any(Function), expect.any(AbortSignal));
-  } finally {
-    history.mockRestore();
-    ownRun.mockRestore();
-    stream.mockRestore();
-  }
+it("keeps retired paged history, per-run event streams, and legacy /api/observe/agent endpoints absent", async () => {
+  const assistant = base + "/api/assistant-tasks-fixture";
+  const observe = base + "/api/observe/agent";
+  const historyPath = `/sessions/${sessionId}/history?before=previous-page`;
+  const streamId = randomUUID();
+  const eventPath = `/sessions/${sessionId}/runs/${runId}/events?afterSeq=7&streamId=${streamId}`;
+  const connection = await openConnection();
+  expect((await fetch(assistant + historyPath, { headers: auth })).status).toBe(404);
+  expect((await connection.subscribe(assistant + eventPath)).registration.status).toBe(404);
+  expect((await fetch(observe + "/agents", { headers: auth })).status).toBe(404);
+  expect((await fetch(observe + historyPath, { headers: auth })).status).toBe(404);
+  expect((await connection.subscribe(observe + eventPath)).registration.status).toBe(404);
+  expect((await fetch(base + "/api/observe/diagnoses", { method: "POST", headers: auth, body: "{}" })).status).toBe(404);
 });
 
 it("preserves the Runtime stored-task error through Workbench GET only for the session owner", async () => {

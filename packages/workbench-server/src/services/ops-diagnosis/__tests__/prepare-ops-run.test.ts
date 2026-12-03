@@ -1,6 +1,12 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import express from "express";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
 import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
+import { workbenchServerResourceRoot } from "../../../content/resources";
 import type { AgentRow, SessionRow, TurnRow } from "../../assistant/store";
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +32,16 @@ vi.mock("../../../i18n", () => ({
 }));
 
 import { prepareOpsDiagnosisRun } from "../prepare";
+import { unwrapCallbackCredential } from "../../agent-runtime/callback-credential";
+
+const opsScript = path.resolve(workbenchServerResourceRoot, "../../skills/en/ontoplato-ops-diagnosis/scripts/ops.mjs");
+const servers: Server[] = [];
+
+afterAll(async () => {
+  for (const server of servers.splice(0)) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 const agentId = "33333333-3333-4333-8333-333333333333";
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -145,5 +161,97 @@ it("validates and narrates the current placement when invoked from an operations
   expect(prepared.businessCallbacks?.panelOperations).toMatchObject({
     baseUrl: `http://workbench.test/api/assistant/executions/${runId}/panels`,
     credential: expect.stringMatching(/^wbc2\./),
+  });
+});
+
+it("seals callback credentials from executionCredentials (initiator on live runs, bound actor on preview runs)", async () => {
+  const app = express();
+  app.use(unwrapCallbackCredential);
+  app.all("*", (req, res) => { res.json({ tk: req.headers.tk ?? null, apiKey: req.headers["x-api-key"] ?? null }); });
+  const server = app.listen(0, "127.0.0.1");
+  servers.push(server);
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const evidence = async (credential: string) => (await fetch(`${base}/api/observe/evidence/logs/workbench`, {
+    headers: { "X-Ontomato-Callback-Credential": credential, "X-Ontomato-Run-Id": runId },
+  })).json();
+
+  const livePrepared = runtimeStartRunRequestSchema.parse(await prepareOpsDiagnosisRun({
+    a: agent, session, turn, message: "Check live",
+    input: { role: "user", content: "Check live", timestamp: 1 },
+    inputId: "44444444-4444-4444-8444-444444444444",
+    ontologyContext: null,
+    owner: { domainId: "domain-1", userId: "user-1" },
+    credentials: { apiKey: "caller-api-key", locale: "en" },
+    executionUserId: null,
+    executionCredentials: { apiKey: "caller-api-key", locale: "en" },
+  }));
+  expect(await evidence(livePrepared.businessCallbacks!.workbench!.credential))
+    .toEqual({ tk: null, apiKey: "caller-api-key" });
+
+  const previewPrepared = runtimeStartRunRequestSchema.parse(await prepareOpsDiagnosisRun({
+    a: agent, session, turn, message: "Check preview",
+    input: { role: "user", content: "Check preview", timestamp: 1 },
+    inputId: "44444444-4444-4444-8444-444444444445",
+    ontologyContext: null,
+    owner: { domainId: "domain-1", userId: "user-1" },
+    credentials: { token: "initiator-token", locale: "en" },
+    executionUserId: "preview-executor",
+    executionCredentials: { apiKey: "preview-executor-key", locale: "en" },
+  }));
+  expect(await evidence(previewPrepared.businessCallbacks!.workbench!.credential))
+    .toEqual({ tk: null, apiKey: "preview-executor-key" });
+});
+
+it("ops.mjs uses forwarded path and callback credential in platform mode, and /api/observe/evidence + tk outside", async () => {
+  const seen: { url: string; headers: IncomingMessage["headers"] }[] = [];
+  const server = createServer((req, res) => {
+    seen.push({ url: req.url ?? "", headers: req.headers });
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ ok: true }));
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  async function runCli(env: Record<string, string>) {
+    return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [opsScript, "health", "{}"], { env: { PATH: process.env.PATH ?? "", ...env } });
+      let stdout = "", stderr = "";
+      child.stdout.on("data", (d) => { stdout += d; });
+      child.stderr.on("data", (d) => { stderr += d; });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    });
+  }
+
+  const platformResult = await runCli({
+    ONTOMATO_SKILL_SCENARIO: "platform",
+    ONTOMATO_WORKBENCH_URL: `${base}/workbench`,
+    ONTOMATO_EXECUTION_CALLBACK: "session-callback-placeholder",
+    ONTOMATO_TK: "session-callback-placeholder",
+    ONTOMATO_SESSION_ID: sessionId,
+    ONTOMATO_LANGUAGE: "zh-CN",
+  });
+  expect(platformResult.code, platformResult.stderr).toBe(0);
+  expect(seen[0]).toMatchObject({
+    url: "/workbench/health?",
+    headers: {
+      "x-ontomato-callback-credential": "session-callback-placeholder",
+      "x-ontomato-session-id": sessionId,
+      "accept-language": "zh-CN",
+    },
+  });
+  expect(seen[0].headers.tk).toBeUndefined();
+  expect(seen[0].headers["x-ontomato-run-id"]).toBeUndefined();
+
+  const externalResult = await runCli({
+    ONTOMATO_WORKBENCH_URL: base,
+    ONTOMATO_TK: "external-user-tk",
+  });
+  expect(externalResult.code, externalResult.stderr).toBe(0);
+  expect(seen[1]).toMatchObject({
+    url: "/api/observe/evidence/health?",
+    headers: { tk: "external-user-tk" },
   });
 });

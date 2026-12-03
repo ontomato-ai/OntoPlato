@@ -68,7 +68,6 @@ import autotestRouter from "../platform/diagnosis/autotest/routes";
 import observeRouter from "../platform/diagnosis/observe/routes";
 import artifactRetentionRouter from "../platform/diagnosis/artifact-retention-routes";
 import opsDiagnosisRouter from "../api/routes/ops-diagnosis";
-import opsKnowledgeRouter from "../platform/diagnosis/observe/agent/knowledge-routes";
 import { syncRuntimeDefaultResources } from "../platform/runtime-defaults";
 import workbenchAppearanceRouter from "../api/routes/workbench-appearance";
 import { syncDefaultPrompts } from "../core/prompts/loader";
@@ -254,7 +253,6 @@ export function createWorkbenchApp(): Express {
   app.use("/api/skills", skillsRouter);
   app.use("/api/mcp", mcpRouter);
   app.use("/api/query-history", queryHistoryRouter);
-  app.use("/api/observe/agent/knowledge", opsKnowledgeRouter);
   app.use("/api/observe/retention", artifactRetentionRouter);
   app.use("/api/observe/autotest", autotestRouter);
   app.use("/api/observe", opsDiagnosisRouter);
