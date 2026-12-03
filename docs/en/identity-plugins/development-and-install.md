@@ -1,6 +1,6 @@
 # Identity plugin development and installation
 
-Read this page to integrate OntoPlato with external username/password authentication (such as LDAP), redirect-based single sign-on (such as CAS, OIDC, or OAuth2), or organization and roster directory synchronization, or to develop and package custom identity plugins.
+Read this page to integrate OntoPlato with external username/password authentication (such as LDAP), redirect-based single sign-on (such as CAS, OIDC, OAuth2, or WeCom), or organization and roster directory synchronization, or to develop and package custom identity plugins.
 
 ## What an identity plugin is
 
@@ -12,7 +12,7 @@ OntoPlato ships with built-in local account sign-in. When you need to connect to
 
 Identity plugins are installed as **Java JARs** in the deployment directory and loaded by the data engine (`data-engine`) at startup via standard Java SPI, sharing the same directory scanning, API version verification, and isolated classloader mechanism as data adapter plugins.
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) maintains the official standard LDAP identity plugin (`standard-ldap`), which also serves as a reference example for building custom plugins.
+The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) maintains two official identity plugins—standard LDAP (`standard-ldap`) and general WeCom self-built app (`wecom`, supporting web login, WeCom in-app WebView seamless login, and full department/member synchronization)—which also serve as reference examples for building custom plugins.
 
 ---
 
@@ -43,7 +43,7 @@ backend_data/
 
 ### 2. Configure the registry file and `.env`
 
-1. Copy [`deploy/identity-plugins.example.yaml`](../../../deploy/identity-plugins.example.yaml) to `backend_data/identity-plugins.yaml` in your deployment directory and adjust the plugin entries for your site.
+1. Copy template `deploy/identity-plugins.example.yaml` to `backend_data/identity-plugins.yaml` in your deployment directory and adjust the plugin entries for your site.
 2. Enable the registry path in `.env` and add any credential variables referenced via `${ENV_VAR}`:
 
 ```dotenv
@@ -160,7 +160,11 @@ Hard configuration validation rules:
 
 ### Default timeouts (`timeoutsMs`)
 
-Every field must be a positive integer in milliseconds. The platform enforces the timer itself; when a call exceeds its limit, the platform stops waiting immediately, interrupts the plugin worker thread, and returns a timeout error (`504 PLUGIN_TIMEOUT`).
+Every field must be a positive integer in milliseconds. The platform enforces the timer itself; when a call exceeds its limit, the platform stops waiting immediately and interrupts the plugin worker thread. Timeout responses differ by entry point as follows:
+
+- **Directory management endpoints**: return HTTP `504` with string `code` `PLUGIN_TIMEOUT` in the response body.
+- **Endpoints returned through the generic exception handler (such as password sign-in)**: return HTTP `504` with numeric error code `504`.
+- **Browser redirect callback (`/callback`)**: plugin exceptions triggered during callback (including timeouts) are converted into a `302` redirect to the sign-in completion page with the corresponding `errorCode`.
 
 | Field | Default (ms) | Scope |
 | --- | --- | --- |
@@ -168,9 +172,9 @@ Every field must be a positive integer in milliseconds. The platform enforces th
 | `password` | `5000` | Single `verifyPassword` call |
 | `beginLogin` | `5000` | Single `beginLogin` call |
 | `completeLogin` | `10000` | Single `completeLogin` call |
-| `directory` | `60000` | Single `readDirectory` snapshot call |
+| `directory` | `60000` | Single `readDirectory` call |
 
-### Sign-in policy (`authPolicy`)
+### Sign-in and provisioning policy (`authPolicy`)
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -214,9 +218,9 @@ Redirect authentication uses the site's public origin, with `PUBLIC_BASE_PATH` a
 
 1. The browser visits `/login`. The platform validates the optional `redirect` path, generates a browser-bound token and a public `flowId`, and calls `beginLogin`.
 2. The platform stores the in-memory initiation context (plugin ID, browser token, `flowId`, `flowParameter`, return path, and the plugin's `protocolState`; valid for 10 minutes, single-use, cleared on restart), sets cookie `ontomato_identity_flow` (`Path` scoped strictly to that plugin's full `/callback` path, `HttpOnly`, `SameSite=Lax`, plus `Secure` over HTTPS), and redirects (`302`) to `authorizationUri`.
-3. After authenticating the user, the external IdP redirects back to `/callback`. The platform checks the cookie, plugin ID, and the `flowId` query parameter; any mismatch, expiration, or replay is rejected immediately with `403` without invoking the plugin.
+3. After authenticating the user, the external IdP redirects back to `/callback`. The platform checks the cookie, the plugin ID in the path, and the `flowId` query parameter; any mismatch, expiration, or replay immediately returns a `302` redirect to the sign-in completion page (`P/#/auth/callback?errorCode=INVALID_LOGIN_FLOW`) without invoking the plugin.
 4. Once matched, the platform atomically consumes the flow context and passes the callback query parameters and `protocolState` to `completeLogin`.
-5. When the plugin verifies the protocol response and returns an identity, the platform intersects the account's active domain memberships with `allowedDomains`, issues a one-time login or domain-selection ticket (300-second lifetime, single-use, cleared on restart), clears the flow cookie, and redirects to `P/#/auth/callback` (or redirects with `errorCode` on failure).
+5. When the plugin verifies the protocol response and returns an identity, the platform intersects the account's active domain memberships with `allowedDomains`, issues a one-time login or domain-selection ticket (300-second lifetime, single-use, cleared on restart), clears the flow cookie, and returns a `302` redirect to `P/#/auth/callback` to finish sign-in; if authentication is rejected or the plugin throws `IdentityPluginException` (including timeout), the platform likewise returns a `302` redirect with `errorCode` to display the error on the completion page.
 
 ### Domain verification files (`WW_verify_*.txt`)
 
@@ -259,15 +263,9 @@ unzip -p <plugin>.jar META-INF/MANIFEST.MF | grep -E 'OntoPlato-Identity-Api-Ver
 docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-version" }}' <data-engine-image>
 ```
 
-If both integers match, the plugin is compatible. `IdentityPluginApi.VERSION` is incremented only on breaking changes to the public SPI.
+### 2. Classloader isolation boundary
 
-### 2. Class visibility and dependency isolation
-
-- Each plugin subdirectory loads in its own `URLClassLoader`, and the thread context classloader (TCCL) of plugin worker threads is also set to that restricted classloader.
-- The application parent classloader exposes **only the exact package `io.ontomato.dataengine.identity.spi`** to identity plugins; standard JDK classes come from Java's bootstrap and platform classloaders.
-- Product internal packages and product-bundled libraries (Spring, `service.*`, `controller.*`, `dao.*`, `fastjson2`, `slf4j`/`log4j2`, etc.) are invisible. A plugin referencing product internal classes fails at load time with `NoClassDefFoundError` (`FAILED` status, reporting the missing class name and plugin ID).
-- Ship any third-party dependencies (LDAP clients, HTTP clients, JDBC drivers, etc.) as separate JARs in the plugin's own subdirectory.
-- For logging, use the JDK's built-in `System.Logger` or bundle your own logging library rather than relying on the product's logging facade.
+For each plugin subdirectory that passes the API version check, the data engine creates an isolated classloader that **exposes only the JDK standard library, `io.ontomato.dataengine.identity.spi.*`, and `org.slf4j.*`**. Data engine internal services, DAOs, Spring beans, and bundled third-party libraries are all invisible (referencing them fails immediately on load and marks the plugin `FAILED`). Place all of the plugin's own third-party dependencies (such as LDAP clients, HTTP clients, or JSON libraries) as regular JARs inside the same plugin subdirectory.
 
 ### 3. Public SPI and the three handlers
 
@@ -344,14 +342,14 @@ interface DirectoryHandler {
 }
 ```
 
-- `readDirectory` is **always read-only**. Both preview (`preview`) and execution (`sync`) call the same method; the platform's `DirectorySyncEngine` validates and applies the snapshot.
+- `readDirectory` is **always read-only**. Both preview (`preview`) and execution (`sync`) call the same method; the platform's `DirectorySyncEngine` validates and applies the snapshot. Keep a single snapshot within 10,000 members / 20 MB.
 - Returns `DirectorySnapshot(snapshotId, generatedAt, domains, globalDepartures, skipped)`:
   - `domains` (`List<DomainDirectorySnapshot>`): each entry contains `domainId`, `managedScope`, `organizations`, `members`, and `skipped`.
     - `domainId` must belong to `targetDomainIds` and must not repeat.
     - `managedScope` (`ManagedScope(rootOrgPaths, managedAttributeKeys, absencePolicy)`):
       - `rootOrgPaths` is required and non-empty: `List.of(List.of())` manages the entire domain organization tree; concrete paths such as `List.of(List.of("Engineering"), List.of("Product"))` manage only those subtrees.
       - `managedAttributeKeys` declares the row-permission attribute keys owned by this source.
-      - `absencePolicy` is `AbsencePolicy.IGNORE` (default) or `AbsencePolicy.REVOKE_DOMAIN` (effective only when `allowDomainMembershipRevoke: true` is also enabled on the platform).
+      - `absencePolicy` is `AbsencePolicy.IGNORE` (default) or `AbsencePolicy.REVOKE_DOMAIN` (effective only when `allowDomainMembershipRevoke: true` is also enabled on the platform, and skips locally disabled accounts).
     - `organizations` (`List<SnapshotOrganization(path)>`): organization paths (empty organizations supported); every path must fall under `rootOrgPaths` with no blank segments.
     - `members` (`List<SnapshotMember(loginCode, profile, orgPaths, attributes)>`):
       - `loginCode` is required and unique within the domain;
@@ -359,7 +357,7 @@ interface DirectoryHandler {
       - every key in `attributes` must be listed in `managedAttributeKeys`.
   - `globalDepartures` (`List<GlobalDeparture(matchBy, loginCode, userName)>`): explicit departures with `DepartureMatchBy.LOGIN_CODE` (default) or `USER_NAME` (effective only when `allowGlobalAccountDelete: true` is enabled; `USER_NAME` deletes only when it uniquely matches one non-built-in account in the target domains and records ambiguous names in `skipped`).
   - `skipped` (`List<PluginSkipped(who, reason)>`): plugin-side skipped records and reasons (such as non-unique identifiers).
-- **Platform reconciliation invariants**: manually locked memberships (`locked=1`) are preserved while their organization exists; manual memberships and organizations outside `managedScope.rootOrgPaths` are untouched; existing scope anchors (including the domain root) are preserved, while managed organizations below them that disappear from the snapshot are cascade-deleted bottom-up together with their memberships (including locked ones), positions and assignments, organization grants, and external shared-scope references (reported in `organizationsDeleted`); domains missing a root organization (including after a manual deletion of the domain root, which cascades the entire organization tree) fail and roll back per domain until the domain root is recreated; for surviving domain members, direct domain roles are neither granted nor cleared (revoking a member's domain membership under `REVOKE_DOMAIN` removes all domain-scoped relations including direct domain roles); any upstream read or validation failure aborts the run with zero local writes.
+- **Platform reconciliation invariants**: directory sync never re-enables locally disabled accounts and never replays initial grants; manually locked memberships (`locked=1`) are preserved while their organization exists; manual memberships and organizations outside `managedScope.rootOrgPaths` are untouched; existing scope anchors (including the domain root) are preserved, while managed organizations below them that disappear from the snapshot are cascade-deleted bottom-up together with their memberships (including locked ones), positions and assignments, organization grants, and external shared-scope references (reported in `organizationsDeleted`); domains missing a root organization (including after a manual deletion of the domain root, which cascades the entire organization tree) fail and roll back per domain until the domain root is recreated; for surviving domain members, direct domain roles are neither granted nor cleared (revoking a member's domain membership under `REVOKE_DOMAIN` removes all domain-scoped relations including direct domain roles); any upstream read or validation failure aborts the run with zero local writes.
 
 ### 4. Concurrency, timeouts, and `close()`
 
@@ -374,29 +372,31 @@ interface DirectoryHandler {
 
 ## How to build an identity plugin
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) hosts the official standard LDAP identity plugin (`standard-ldap`) and uses the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory. Use it as a template when writing custom plugins.
+The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) hosts the official standard LDAP (`standard-ldap`) and WeCom self-built app (`wecom`) identity plugins and uses the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory. Use them as a template when writing custom plugins.
 
-### 1. Install the public SPI from the target OntoPlato version
+### 1. Build and install the public SPI from the target tag
 
-Prerequisites: Java 21+, Git, and Maven (or OntoPlato's bundled `./mvnw`).
+Prerequisites: Java 21+, Git, and OntoPlato's bundled `./mvnw` (no pre-installed global Maven required).
 
-Check out the target OntoPlato tag, branch, or commit and install `io.ontomato:data-engine-core` into your local Maven repository:
+Check out OntoPlato at the target release tag (for example `v5.0.0`; before formal release, replace with the actual pre-release tag such as `v5.0.0-rc.2`) and install `io.ontomato:data-engine-core` into your local Maven repository (to build against a specific commit instead, clone the repository normally and run `git checkout <commit>`):
 
 ```bash
-git clone --depth 1 --branch <tag-or-branch> https://github.com/ontomato-ai/OntoPlato.git
+git clone --depth 1 --branch v5.0.0 https://github.com/ontomato-ai/OntoPlato.git
 cd OntoPlato
 ./mvnw -B -ntp -pl packages/data-engine-core -am -DskipTests install
 ```
+
+Note the actual `<revision>` version in that tag's root `pom.xml` (for example `5.0.0` for `v5.0.0`, or `5.1.0-dev` on `develop`) for the next step's plugin `pom.xml`.
 
 ### 2. Configure the plugin Maven project
 
 In your plugin's `pom.xml`:
 
-- Depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (matching `<revision>` in the target OntoPlato root `pom.xml`).
+- Depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (`<ontomato.core.version>` **must match the exact OntoPlato `<revision>` installed to your local Maven repository in Step 1**, or compilation will fail to resolve the dependency).
 - Write `OntoPlato-Identity-Api-Version: 1` in `maven-jar-plugin`.
 - Copy `runtime`-scoped third-party dependencies with `maven-dependency-plugin` (`provided` `data-engine-core` is excluded automatically).
 
-Example snippet:
+Example snippet (filled for `v5.0.0`; if Step 1 installed another tag or branch, change `<ontomato.core.version>` to the matching `<revision>`):
 
 ```xml
 <properties>
@@ -460,17 +460,26 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
 
 ### 3. Test, assemble the directory, and verify
 
-1. Run unit tests and package the JAR:
+1. Run unit tests and package the JAR: if the plugin repository ships its own Maven Wrapper, run inside the plugin directory:
 
    ```bash
-   mvn -B -ntp clean test package
+   ./mvnw -B -ntp clean test package
    ```
 
-2. Assemble the main plugin JAR and `target/plugin-libs/*.jar` into one subdirectory named `<plugin-id>/` (for example `standard-ldap/`). Pure Java bytecode is architecture-independent (`amd64` and `arm64`). When creating a `.tar.gz` archive on macOS, pass `COPYFILE_DISABLE=1` so `._*.jar` AppleDouble metadata files are not included:
+   If your custom plugin project does not include a Wrapper, invoke the `mvnw` from the OntoPlato checkout in Step 1 directly (the product Wrapper reads its configuration from its own directory, for example when both repositories sit side by side):
+
+   ```bash
+   ../OntoPlato/mvnw -B -ntp clean test package
+   ```
+
+2. Assemble the main plugin JAR (and `target/plugin-libs/*.jar` when present) into one subdirectory named `<plugin-id>/` (for example `standard-ldap/`). Pure Java bytecode is architecture-independent (`amd64` and `arm64`). When creating a `.tar.gz` archive on macOS, pass `COPYFILE_DISABLE=1` so `._*.jar` AppleDouble metadata files are not included:
 
    ```bash
    mkdir -p dist/standard-ldap
-   cp target/<plugin>.jar target/plugin-libs/*.jar dist/standard-ldap/
+   cp target/<plugin>.jar dist/standard-ldap/
+   if [ -d target/plugin-libs ]; then
+     find target/plugin-libs -maxdepth 1 -name '*.jar' -exec cp {} dist/standard-ldap/ \;
+   fi
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 

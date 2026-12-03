@@ -5,7 +5,7 @@
 ## 替换应用前的准备工作
 
 - 准备好配套的目标版本镜像，并记录旧镜像摘要。完整备份 `.env`、Compose 文件及部署数据（包括数据引擎库 `DATA_ENGINE_DB` 与平台主库 `POSTGRES_DB` 的数据库备份以及运行时文件）。保留现有运行时密钥：转换工具不会解密或重封成员的后台凭据。
-- 检查更早期存储格式。含 T4 `platform_task.target` 的数据源须先完成应用形态转换；`scheduled_tasks` / `scheduled_task_runs`、`write_task` / `write_task_result` 及 `analysis_schedule_rules` 属于更早版本格式，须在本次切换前按源版本批准流程单独导入或退役。转换工具会报告未解决的源数据行，不会将不支持的数据当作全新站点处理；4.x 的 `analysis_schedule_rules` 转换是发版迁移的前置步骤，不属于本工具职责。
+- 检查更早期存储格式。含 T4 `platform_task.target` 列的数据源以及数据引擎库中缺少 `creator_id` 列的 `platform_task_credential` 表，须先完成应用形态转换；工作台库中的 `scheduled_tasks` 与 `scheduled_task_credentials` 只要表仍存在（即使为空表）就会阻断预检，必须先行退役；工作台库中的 `scheduled_task_runs`、`analysis_schedule_rules` 以及数据引擎库中的 `write_task`、`write_task_result` 在存在存量记录时会阻断预检，须在本次切换前按源版本批准流程完成导入或清理。转换工具会在 `check` 阶段硬拒绝上述未解决的源表或源数据行，不会将其当作全新站点处理；4.x 的 `analysis_schedule_rules` 转换是发版迁移的前置步骤，不属于本工具职责。
 - 在维护窗口内暂停自动更新并阻止新请求进入，等待已派发运行（含 Java 写入）全部结束。保持 PostgreSQL 运行，停止所有旧数据引擎与工作台进程（如启用了 `watchtower` 先停掉）。若仍有记录处于运行中，切勿直接用 SQL 改写终态：应按原配置拉起旧服务等待其自然收敛后再停止并重新检查。
 
 ## 预检与应用
@@ -14,8 +14,10 @@
 
 ```sh
 docker compose run --rm --no-deps --entrypoint java data-engine \
-  -cp '/app/lib/*:/opt/datarag/lib/*' io.ontomato.dataengine.schedules.TriggerUpgrade check enterprise
+  -cp '/app/lib/*:/opt/datarag/lib/*' io.ontomato.dataengine.schedules.TriggerUpgrade check
 ```
+
+> 兼容提示：历史脚本中的 `check enterprise` / `apply enterprise` 写法仍受支持，与 `check` / `apply` 行为一致。
 
 `check` 不写库，按域输出预期的定义数、运行记录数以及 `{domainId,oldTaskId,triggerId}` 映射。在执行 `apply` 之前必须处理完所有报告项：特别是未标记的调用函数的本体任务，同域内必须有且仅有一个已发布的包装 Action；迁移标记必须解析到同域已有的 Trigger；无关 ID 冲突属于错误，不能覆盖现有定义。
 
