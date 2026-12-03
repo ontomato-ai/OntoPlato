@@ -32,6 +32,7 @@ from starlette.routing import Route
 
 from egress import Call, PreviewCaptured, install
 from leases import LeaseStore, Model
+from redaction import RedactingFormatter
 from litellm.responses.main import _will_bridge_to_chat_completions
 from litellm.types.utils import is_litellm_owned_kwarg
 
@@ -438,8 +439,15 @@ async def serve(routes: list, store: LeaseStore, handle: socket.socket) -> uvico
     return server
 
 
+def configure_logging(stream=None, level: int = logging.INFO) -> logging.Handler:
+    handler = logging.StreamHandler(stream or sys.stderr)
+    handler.setFormatter(RedactingFormatter("gateway %(levelname)s %(message)s"))
+    logging.basicConfig(level=level, handlers=[handler], force=True)
+    return handler
+
+
 async def main() -> None:
-    logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="gateway %(levelname)s %(message)s")
+    configure_logging()
     store = LeaseStore()
     control, data = listening(), listening()
     servers = [

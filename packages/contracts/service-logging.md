@@ -54,6 +54,15 @@ references and outcomes instead. In particular, a large data query records a
 summary, not even the head/tail of its dataset. Head/tail truncation applies to
 necessary diagnostic text such as an exception; it is not permission to log data.
 
+As a defense-in-depth boundary owned by the shared format definition
+(`redaction` in `service-logging-format.json`), Java (`ServiceLogFormat`), Node
+(`@ontomato/service-logging`) and the Python model gateway redact credential
+headers (such as `X-Ontomato-Query-Service-Token`, `Authorization`, `Cookie`,
+`Set-Cookie`, `tk`, `X-API-Key`, service/callback/admin tokens and signatures),
+credential config keys, URL passwords and credential query parameters to
+`[REDACTED]` before truncation and before fan-out to stdout, file or PG.
+Non-sensitive headers and diagnostic context remain readable.
+
 Limits count UTF-8 bytes of the **encoded JSON literal**, including quotes.
 For an oversized text field with limit L, reserve the JSON quotes and the
 configured marker reserve R; take the longest whole-scalar prefix fitting
