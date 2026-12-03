@@ -41,6 +41,7 @@ public final class OfflineDataEngineMigration {
       throw new IllegalArgumentException(
           "Usage: OfflineDataEngineMigration <application-class> "
               + "(<migration-id>=<bean-name>... | connections <check|apply> <report.json>"
+              + " | vector-tables <check|apply> <report.json>"
               + " | functions <input.jsonl> <report.jsonl>"
               + " | ontology-agent-models <input.json> <report.json>)");
     }
@@ -48,6 +49,8 @@ public final class OfflineDataEngineMigration {
       context.refresh();
       if (args[1].equals("connections")) {
         runConnections(context, args);
+      } else if (args[1].equals("vector-tables")) {
+        runVectorTables(context, args);
       } else if (args[1].equals("functions")) {
         if (args.length != 4) {
           throw new IllegalArgumentException("Expected functions <input.jsonl> <report.jsonl>");
@@ -110,6 +113,22 @@ public final class OfflineDataEngineMigration {
       if (result.blocked()) {
         throw new ConnectionsBlocked();
       }
+    }
+  }
+
+  private static void runVectorTables(AnnotationConfigApplicationContext context, String[] args)
+      throws IOException {
+    if (args.length != 4 || !(args[2].equals("check") || args[2].equals("apply"))) {
+      throw new IllegalArgumentException("Expected vector-tables <check|apply> <report.json>");
+    }
+    var migration = new OfflineVectorTableMigration(
+        context.getBean(JdbcTemplate.class),
+        context.getBean(TransactionTemplate.class));
+    var result = args[2].equals("apply") ? migration.apply() : migration.check();
+    try (var report = Files.newBufferedWriter(Path.of(args[3]), StandardOpenOption.CREATE_NEW,
+        StandardOpenOption.WRITE)) {
+      report.write(JSON.toJSONString(result));
+      report.newLine();
     }
   }
 

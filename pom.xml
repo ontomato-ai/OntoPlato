@@ -256,8 +256,10 @@
                                 <include>**/TriggerServiceCredentialTest.java</include>
                                 <include>**/AgentExecutionSettingsTest.java</include>
                                 <include>**/ParameterFormsTest.java</include>
+                                <include>**/VectorResourceNamingTest.java</include>
                                 <include>**/VectorResourcePostgresBoundaryTest.java</include>
                                 <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
+                                <include>**/OfflineVectorTableMigrationPostgresTest.java</include>
                                 <include>**/MetricRecallPostgresBoundaryTest.java</include>
                                 <include>**/MetricViewDeleteFunctionPostgresTest.java</include>
                                 <include>**/ActionDeleteFunctionPostgresTest.java</include>

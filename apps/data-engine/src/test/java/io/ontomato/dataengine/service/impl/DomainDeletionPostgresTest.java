@@ -13,6 +13,7 @@ import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.KnowledgeDao;
 import io.ontomato.dataengine.dao.VectorRebuildStateDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.dao.VectorResourceNaming;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.SysPostDaoJdbcImpl;
@@ -178,8 +179,16 @@ class DomainDeletionPostgresTest {
 
         seedDomain(victim);
         seedDomain(survivor);
+        String victimLongTable = VectorResourceNaming.physicalTable("/VeryLongEnterpriseClassNameExceedingSixtyThreeBytesLimit", "attachments", victim);
+        String survivorLongTable = VectorResourceNaming.physicalTable("/VeryLongEnterpriseClassNameExceedingSixtyThreeBytesLimit", "attachments", survivor);
+        String victimHShortTable = VectorResourceNaming.physicalTable("h_case", "docs", victim);
+        String survivorHShortTable = VectorResourceNaming.physicalTable("h_case", "docs", survivor);
         jdbc.execute("CREATE TABLE \"vector-cls-attr-" + victim + "\" (id text PRIMARY KEY)");
         jdbc.execute("CREATE TABLE \"vector-cls-attr-" + survivor + "\" (id text PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE \"" + victimLongTable + "\" (id text PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE \"" + survivorLongTable + "\" (id text PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE \"" + victimHShortTable + "\" (id text PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE \"" + survivorHShortTable + "\" (id text PRIMARY KEY)");
 
         var cleaner = new JdbcDomainDataCleaner(jdbc, transactions, platformEvents, recovery, null);
 
@@ -224,9 +233,13 @@ class DomainDeletionPostgresTest {
         assertEquals(0, count("SELECT count(*) FROM object_policy_grant WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM pending_policy_grant WHERE domain_id = ?", victim));
 
-        // Dynamic vector table dropped for victim, kept for survivor.
+        // Dynamic vector tables (short, h_-prefixed, and hashed long) dropped for victim, kept for survivor.
         assertEquals(0, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", "vector-cls-attr-" + victim));
+        assertEquals(0, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", victimLongTable));
+        assertEquals(0, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", victimHShortTable));
         assertEquals(1, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", "vector-cls-attr-" + survivor));
+        assertEquals(1, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", survivorLongTable));
+        assertEquals(1, count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?", survivorHShortTable));
 
         // Platform event stream recorded domain.deleted with actor and timestamp; pending cleanup recorded.
         var page = platformEvents.read(0, 10);
