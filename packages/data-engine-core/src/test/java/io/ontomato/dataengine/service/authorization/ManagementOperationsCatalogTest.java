@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.authorization;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,8 @@ class ManagementOperationsCatalogTest {
             scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
             scanner.scan("io.ontomato.dataengine");
             context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+            context.registerBean(ManagementRequestAccess.class, () -> mock(ManagementRequestAccess.class));
+            context.registerBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
             context.register(ManagementOperations.class);
             context.refresh();
 

@@ -107,10 +107,14 @@ class BussinessKnowledgeFormTest {
 		assertTrue(tagsControl.getBooleanValue("allowCreate"));
 		assertFalse(tagsControl.getString("placeholder").isBlank());
 		assertNotEquals("Admin.knowledge.form.tagsPlaceholder", tagsControl.getString("placeholder"));
-		assertEquals(List.of("General", "Business", "Tech"),
+		assertEquals(List.of(this.tags.value("general"), this.tags.value("business"), this.tags.value("tech")),
 				List.of(tagsControl.getJSONArray("options").getJSONObject(0).getString("value"),
 						tagsControl.getJSONArray("options").getJSONObject(1).getString("value"),
 						tagsControl.getJSONArray("options").getJSONObject(2).getString("value")));
+		assertEquals(List.of("General", "Business", "Tech"),
+				List.of(tagsControl.getJSONArray("options").getJSONObject(0).getString("label"),
+						tagsControl.getJSONArray("options").getJSONObject(1).getString("label"),
+						tagsControl.getJSONArray("options").getJSONObject(2).getString("label")));
 		assertEquals("array", tags.getJSONObject("valueSchema").getString("type"));
 
 		JSONObject status = field(form, "/status");
