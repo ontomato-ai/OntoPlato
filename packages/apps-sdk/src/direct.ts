@@ -9,7 +9,13 @@ export {
   type MemberDataState, type MemberReadyData, type PanelOperationAffected,
   type PanelMemberReadRequest, PanelMemberUnavailable, type MemberPlacing, type NestedPanelMount,
 } from "./panel/direct";
-export { panelModuleFor, type DirectPanelComponentPort, type DirectPanelModuleExports } from "./panel/direct-run";
+export {
+  isPanelMountCancelledError,
+  PanelMountCancelledError,
+  panelModuleFor,
+  type DirectPanelComponentPort,
+  type DirectPanelModuleExports,
+} from "./panel/direct-run";
 export { preloadCatalogueComponents } from "./catalogue-components";
 export { memberComponentId } from "./panel/projection-element";
 export { panelHumanOperations, type ConfirmPanelOperation, type PanelHumanOperations } from "./panel/human-operations";

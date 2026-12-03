@@ -452,8 +452,39 @@ export class PanelPersonalStateReadError extends Error {
   }
 }
 
+/**
+ * Raised when a panel's host or overlay root is detached while its component is still preparing to mount.
+ * This is a normal lifecycle cancellation (tab switch, dialog close, route change), never a runtime or asset failure.
+ */
+export class PanelMountCancelledError extends Error {
+  readonly cancelled = true;
+  constructor(message = "The panel was removed before its component mounted") {
+    super(message);
+    this.name = "PanelMountCancelledError";
+  }
+}
+
+export function isPanelMountCancelledError(failure: unknown): failure is PanelMountCancelledError {
+  return failure instanceof PanelMountCancelledError
+    || (failure instanceof Error && failure.name === "PanelMountCancelledError");
+}
+
 function httpStatusOf(failure: unknown) {
   if (failure instanceof Error && "status" in failure && typeof failure.status === "number") return failure.status;
+}
+
+/**
+ * Distinguishes transient connectivity/gateway interruptions from explicit access refusals (401/403/404) or contract
+ * errors so an already-admitted panel keeps its visible DOM and unsaved draft during brief offline windows.
+ */
+export function isTransientTransportFailure(failure: unknown): boolean {
+  if (failure instanceof TypeError) return true;
+  if (typeof DOMException !== "undefined" && failure instanceof DOMException
+    && (failure.name === "AbortError" || failure.name === "NetworkError")) {
+    return true;
+  }
+  const status = httpStatusOf(failure);
+  return status === 0 || status === 408 || status === 502 || status === 503 || status === 504;
 }
 
 /** What a display receipt says when the panel's page could not read what it shows: the failure, with its HTTP status. */
@@ -501,6 +532,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   /** Whether the instance's reads may run: not while its page is out of view. */
   let bridgeOpen = true;
   let active = true;
+  /** True when a background/foreground recheck of an admitted panel hit a transient transport failure while offline. */
+  let recheckInterrupted = false;
   let author: ReturnType<Extract<PanelDefinitionMode, { kind: "author" }>["definitions"]["observe"]> | undefined;
   const pending = new Map<string, ProductDefinitionRevision>();
   /** Fixed projections reported `forbidden` by the latest snapshot: forced re-read so revoked grants show immediately. */
@@ -530,6 +563,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     displayLoad.value = panelUnavailable(personal ? failure.cause : failure);
   }
 
+  function shouldKeepAdmittedOnRecheckFailure(failure: unknown): boolean {
+    if (!isTransientTransportFailure(failure)) return false;
+    if (!direct.value || displayLoad.value.status !== "ready") return false;
+    recheckInterrupted = true;
+    return true;
+  }
+
   /**
    * Reads what this instance needs: its source and the SDK version its definition names. Whatever fails is reported
    * where the panel would have been — a page that cannot say why it is empty is worse than one that says what it could
@@ -544,8 +584,14 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       if (port.mode.kind === "author") follow(read);
       // A viewer's panel is reconciled with a short read; the instance does not wait for it.
       else if (read.kind === "registered" && !port.sourceReconciled?.())
-        void port.snapshot(read.panel.id).then(snapshot => { if (active) return reconcileSnapshot(snapshot); })
-          .catch(failure => { if (active) reportPanelUnavailable(failure); });
+        void port.snapshot(read.panel.id).then(snapshot => {
+          if (!active) return;
+          recheckInterrupted = false;
+          return reconcileSnapshot(snapshot);
+        }).catch(failure => {
+          if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+          reportPanelUnavailable(failure);
+        });
     } catch (failure) {
       if (active) reportPanelUnavailable(failure);
     } finally {
@@ -650,7 +696,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       dropStyle?.();
       dropStyle = undefined;
       disposePreparedAssets();
-      if (!active || source.value !== next) return;
+      if (!active || source.value !== next || isPanelMountCancelledError(failure)) return;
       throw failure;
     }
     if (!active || source.value !== next) {
@@ -924,7 +970,10 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       const projections = [...directProjections.values()];
       if (!projections.length) return;
       direct.value?.mount.projectionsChanged(projections);
-    }).catch(failure => { if (active) reportPanelUnavailable(failure); });
+    }).catch(failure => {
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
+    });
     return applying;
   }
 
@@ -937,10 +986,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         checkAssets ? port.applicationAssets!() : Promise.resolve(undefined),
       ]);
       if (!active) return;
+      recheckInterrupted = false;
       if (checkAssets) queueChangedAssets(shown, nextAssets);
       await reconcileSnapshot(snapshot);
     } catch (failure) {
-      if (active) reportPanelUnavailable(failure);
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
     }
   }
 
@@ -1009,6 +1060,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         checkAssets ? port.applicationAssets!() : Promise.resolve(undefined),
       ]);
       if (!active || !shownToReader()) return;
+      recheckInterrupted = false;
       if (!current) {
         options.withdrawn?.();
         return;
@@ -1028,7 +1080,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       if (snapshot) await reconcileSnapshot(snapshot);
       else if (assetsChanged) await applyPending();
     } catch (failure) {
-      if (active) reportPanelUnavailable(failure);
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
     }
   }
 
@@ -1050,10 +1103,21 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     const shown = source.value;
     if (visible && shown && shownToReader()) resume(shown);
   });
+  const handleOnline = () => {
+    const shown = source.value;
+    if (!active || !shown || !shownToReader() || !recheckInterrupted) return;
+    if (!bridgeOpen) {
+      void reopen(shown);
+      return;
+    }
+    resume(shown);
+  };
+  if (typeof window !== "undefined") window.addEventListener("online", handleOnline);
   void load();
   onScopeDispose(() => {
     active = false;
     stopVisibility();
+    if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
     author?.close();
   });
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ElNotification } from "element-plus";
-import { reloadOnStaleBuild } from "../stale-build";
+import { PanelMountCancelledError } from "@ontomato/platform-shell";
+import { isStaleBuildPreloadError, reloadOnStaleBuild } from "../stale-build";
 
 vi.mock("@ontomato/workbench-ui/i18n", () => ({ t: (key: string) => key }));
 
@@ -19,21 +20,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function failLazyImport() {
-  const event = new Event("vite:preloadError", { cancelable: true });
+function failLazyImport(payload?: unknown) {
+  const event = new Event("vite:preloadError", { cancelable: true }) as Event & { payload?: unknown };
+  if (arguments.length > 0) event.payload = payload;
   window.dispatchEvent(event);
   return event;
 }
 
-it("preserves the mounted conversation and allows a manual reload after a lazy import fails", () => {
+it("preserves the mounted conversation and allows a manual reload after a real asset preload fails", () => {
   const root = document.getElementById("app")!;
   root.setAttribute("data-v-app", "");
   root.innerHTML = '<textarea></textarea>';
   const draft = root.querySelector("textarea")!;
   draft.value = "Follow-up question";
 
-  expect(failLazyImport().defaultPrevented).toBe(false);
-  failLazyImport();
+  const chunkError = new TypeError("Failed to fetch dynamically imported module: https://example.com/assets/chunk.js");
+  expect(failLazyImport(chunkError).defaultPrevented).toBe(false);
+  failLazyImport(new Error("Unable to preload CSS for assets/chunk.css"));
   expect(window.location.reload).not.toHaveBeenCalled();
   expect(root.querySelector("textarea")).toBe(draft);
   expect(draft.value).toBe("Follow-up question");
@@ -43,8 +46,50 @@ it("preserves the mounted conversation and allows a manual reload after a lazy i
   expect(window.location.reload).toHaveBeenCalledOnce();
 });
 
-it("recovers automatically once when the entry has not mounted", () => {
-  expect(failLazyImport().defaultPrevented).toBe(true);
-  expect(failLazyImport().defaultPrevented).toBe(false);
+it("recovers automatically once when the entry has not mounted on a real preload failure", () => {
+  const chunkError = new TypeError("Failed to fetch dynamically imported module: https://example.com/assets/entry.js");
+  expect(failLazyImport(chunkError).defaultPrevented).toBe(true);
+  expect(failLazyImport(chunkError).defaultPrevented).toBe(false);
   expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
+it("ignores panel mount cancellations and non-asset runtime errors on vite:preloadError", () => {
+  const root = document.getElementById("app")!;
+  root.setAttribute("data-v-app", "");
+
+  for (const nonAssetError of [
+    new PanelMountCancelledError(),
+    new Error("The panel was removed before its component mounted"),
+    new TypeError("Cannot read properties of undefined (reading 'value')"),
+    new ReferenceError("x is not defined"),
+  ]) {
+    expect(isStaleBuildPreloadError(nonAssetError)).toBe(false);
+    expect(failLazyImport(nonAssetError).defaultPrevented).toBe(false);
+  }
+  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+  expect(window.location.reload).not.toHaveBeenCalled();
+
+  // Even before `#app` mounts, a mount cancellation must not reload the page or consume the one-shot reload key.
+  root.removeAttribute("data-v-app");
+  expect(failLazyImport(new PanelMountCancelledError()).defaultPrevented).toBe(false);
+  expect(window.location.reload).not.toHaveBeenCalled();
+  expect(failLazyImport(new TypeError("Importing a module script failed.")).defaultPrevented).toBe(true);
+  expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
+it("recognizes stale-build preload failures across Chromium, Firefox, Safari, and Vite CSS preloaders", () => {
+  for (const error of [
+    new TypeError("Failed to fetch dynamically imported module: https://example.com/assets/a.js"),
+    new TypeError("error loading dynamically imported module: https://example.com/assets/a.js"),
+    new TypeError("Importing a module script failed."),
+    new TypeError("Failed to fetch"),
+    new TypeError("Load failed"),
+    new TypeError("NetworkError when attempting to fetch resource."),
+    new Error("Unable to preload CSS for assets/a.css"),
+    new Error("Failed to load module script: Expected a JavaScript module script"),
+  ]) {
+    expect(isStaleBuildPreloadError(error)).toBe(true);
+  }
+  // A non-TypeError with generic message is not mistaken for a fetch transport error.
+  expect(isStaleBuildPreloadError(new Error("Failed to fetch"))).toBe(false);
 });

@@ -28,6 +28,7 @@ import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { expandDeclaredComposer, servePageComposer } from "../app-host";
+import { panelHostPaths } from "../panel-host";
 
 const disposals = new Set<() => void>();
 const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
@@ -103,6 +104,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   emptyChatCandidates?: () => boolean;
   pageCandidates?: (entryKey: string) => AssistantAgentList | Promise<AssistantAgentList>;
   activeRun?: boolean;
+  snapshotState?: { offline: boolean; refusal: string | null };
 } = {}) {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   document.dispatchEvent(new Event("visibilitychange"));
@@ -147,6 +149,16 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   } : null;
   const directory = options.pageCandidates ? [...agents, outsidePageAgent] : agents;
   const sent = installPlatform(async request => {
+    if (options.snapshotState && (request.path === panelHostPaths.snapshot(content.panel.id) || request.path === panelHostPaths.snapshot(pickerId))) {
+      if (options.snapshotState.offline) throw new TypeError("Failed to fetch");
+      if (options.snapshotState.refusal && request.path === panelHostPaths.snapshot(content.panel.id)) {
+        return Response.json({ error: { code: "FORBIDDEN", message: options.snapshotState.refusal } }, { status: 403 });
+      }
+      const target = request.path === panelHostPaths.snapshot(pickerId) ? picker : content;
+      const projections = Object.values(target.projections ?? {})
+        .flatMap(item => item.status === "ready" ? [{ id: item.projection.id, revision: item.projection.revision }] : []);
+      return Response.json({ panel: { id: target.panel.id, revision: target.panel.revision }, projections });
+    }
     if (request.path === "/api/workbench-appearance") return Response.json({ brand: { name: "Agents" } });
     if (request.path === "/api/assistant/agents") {
       const entryKey = new URLSearchParams(request.search).get("entryKey");
@@ -320,7 +332,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
     await router.push({ path: use.path, query: { ...query, page: "/dashboards" } });
     await vi.waitFor(() => expect(app.get(".page-pane.full .pane-body").text()).toContain("Mounted sales report"));
   }
-  return { app, router, sent, page, historyRead, dispatches, reads, list, center, input, type, submit,
+  return { app, router, sent, page, history, historyRead, dispatches, reads, list, center, input, type, submit,
     fullPage, questions, questionId, pageIntent, inspect, cancel, actions: () => [...prepared.values()],
     running,
     display: () => app.getComponent(NativeConversationPanel).props("display"),
@@ -1107,4 +1119,62 @@ it.each([
   expect(suite.reads("history")).toHaveLength(1);
   expect(suite.reads("taskSnapshot")).toEqual([]);
   expect(suite.dispatches("chat.send")).toEqual([]);
+});
+
+it("keeps native conversation content and unsent draft across offline foreground check, recovers on online, and clears on explicit 403", async () => {
+  const snapshotState = { offline: false, refusal: null as string | null };
+  const suite = await mountConsumer({}, undefined, { snapshotState });
+  const initialMessage = "Existing answer before brief disconnect";
+  suite.history.set(known, [{
+    id: randomUUID(),
+    runId: null,
+    messageSeq: 1,
+    contextSeq: 1,
+    message: { role: "user", content: initialMessage, timestamp: 1 },
+  }]);
+  await vi.waitFor(() => expect(suite.list().map(item => item.text())).toEqual([earlier.title]));
+  await suite.app.get(".session-open").trigger("click");
+  await vi.waitFor(() => expect(suite.center().text()).toContain(initialMessage));
+
+  const draft = "Keep this unsent draft through offline foreground recheck";
+  await suite.type(draft);
+  const initialChatEl = suite.center().get(".sdk-agent-chat").element;
+  const initialTextarea = suite.input().element;
+  const snapshotCount = () => suite.sent.filter(request => request.path === panelHostPaths.snapshot(registeredContent().panel.id)).length;
+  const beforeSnapshots = snapshotCount();
+
+  // Offline foreground recheck preserves the mounted chat, DOM nodes, history, and unsent draft.
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  snapshotState.offline = true;
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.waitFor(() => expect(snapshotCount()).toBe(beforeSnapshots + 1));
+  await flushPromises();
+
+  expect(suite.center().find(".panel-host-error").exists()).toBe(false);
+  expect(suite.center().get(".sdk-agent-chat").element).toBe(initialChatEl);
+  expect(suite.input().element).toBe(initialTextarea);
+  expect(suite.input().element.value).toBe(draft);
+  expect(suite.center().text()).toContain(initialMessage);
+
+  // Coming back online automatically re-verifies the snapshot while preserving the same mounted chat and draft.
+  snapshotState.offline = false;
+  window.dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(snapshotCount()).toBe(beforeSnapshots + 2));
+  await flushPromises();
+
+  expect(suite.center().find(".panel-host-error").exists()).toBe(false);
+  expect(suite.center().get(".sdk-agent-chat").element).toBe(initialChatEl);
+  expect(suite.input().element).toBe(initialTextarea);
+  expect(suite.input().element.value).toBe(draft);
+
+  // Explicit 403 refusal on foreground recheck immediately removes the chat and shows the refusal.
+  snapshotState.refusal = "Reader may no longer open this panel";
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.waitFor(() => expect(suite.center().find(".panel-host-error").text()).toBe("Reader may no longer open this panel"));
+  expect(suite.center().find(".sdk-agent-chat").exists()).toBe(false);
 });
