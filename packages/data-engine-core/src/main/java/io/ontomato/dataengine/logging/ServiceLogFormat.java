@@ -41,6 +41,7 @@ public final class ServiceLogFormat {
   private static final Pattern INLINE_HEADER = Pattern.compile("([\\s,{(\\[;])([A-Za-z0-9_.-]+)(:[ \\t]+)((?:(?:Bearer|Basic|Digest|Token)[ \\t]+)?[^\\s,;\\r\\n\"'\\[\\])}]+(?:;[ \\t]*[A-Za-z0-9_.-]+=[^\\s,;\\r\\n\"'\\[\\])}]+)*)");
   private static final Pattern INLINE_KV = Pattern.compile("(^|[\\s,{(\\[;&])([A-Za-z0-9_.-]+)(=)((?:(?:Bearer|Basic|Digest|Token)[ \\t]+)?[^\\s,;\\r\\n\"'\\[\\])}]+)");
   private static final Pattern STANDALONE_BEARER = Pattern.compile("\\b(Bearer)([ \\t]+)([A-Za-z0-9._~+/=-]{8,})");
+  private static final Pattern STANDALONE_JWT = Pattern.compile("(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])");
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
   private static final Pattern LINE_PREFIX = Pattern.compile("^(\\S+) (\\S+) ");
   private ServiceLogFormat() {}
@@ -112,6 +113,7 @@ public final class ServiceLogFormat {
     text = replaceAll(text, INLINE_HEADER, m -> isSensitiveKey(m.group(2)) ? m.group(1) + m.group(2) + m.group(3) + REDACTION_REPLACEMENT : m.group(0));
     text = replaceAll(text, INLINE_KV, m -> isSensitiveKey(m.group(2)) ? m.group(1) + m.group(2) + m.group(3) + REDACTION_REPLACEMENT : m.group(0));
     text = replaceAll(text, STANDALONE_BEARER, m -> m.group(1) + m.group(2) + REDACTION_REPLACEMENT);
+    text = replaceAll(text, STANDALONE_JWT, m -> REDACTION_REPLACEMENT);
     return text;
   }
   private static JSONObject load() {

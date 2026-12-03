@@ -64,11 +64,14 @@
       "api-key",
       "credential",
       "private-key",
-      "auth-salt"
+      "auth-salt",
+      "http-basic",
+      "http-digest"
     ],
     "credentialKeySuffixes": [
       "-token",
       "-secret",
+      "-secret-key",
       "-api-key",
       "-apikey",
       "-credential",

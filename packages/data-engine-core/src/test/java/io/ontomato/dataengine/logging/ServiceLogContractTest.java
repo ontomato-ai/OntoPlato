@@ -70,6 +70,41 @@ class ServiceLogContractTest {
     assertTrue(console.contains("X-Ontopraxis-Admin-Token: [REDACTED]"));
     assertTrue(console.contains("postgres://ontomato:[REDACTED]@127.0.0.1:5432/ontoplato"));
   }
+  @Test void saTokenLogRoutesThroughServiceLogPolicyAndRedactsJwtSecretAndTokens(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    String xml = java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/log4j2.xml"))
+      .replace("${env:ONTOLOGY_LOG_DIR:-./logs}", directory.toString().replace("&", "&amp;").replace("<", "&lt;"));
+    var bytes = new java.io.ByteArrayOutputStream();
+    var originalOut = System.out;
+    var previousLog = cn.dev33.satoken.SaManager.getLog();
+    var previousConfig = cn.dev33.satoken.SaManager.getConfig();
+    var context = new org.apache.logging.log4j.core.LoggerContext("service-log-satoken");
+    try {
+      System.setOut(new java.io.PrintStream(bytes, true, StandardCharsets.UTF_8));
+      var source = new org.apache.logging.log4j.core.config.ConfigurationSource(new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+      context.start(new org.apache.logging.log4j.core.config.xml.XmlConfiguration(context, source));
+      var saLog = new ServiceLogSaLog(context.getLogger("cn.dev33.satoken"));
+      cn.dev33.satoken.SaManager.setLog(saLog);
+      cn.dev33.satoken.SaManager.setConfig(new cn.dev33.satoken.config.SaTokenConfig()
+        .setIsPrint(false).setIsLog(true).setJwtSecretKey("sa-jwt-signing-secret-999"));
+      String sampleJwt = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbklkIjoiMTAwMDEifQ.sig_secret_value_123";
+      saLog.info("SaSession [tk:login:token-session:{}] created", sampleJwt);
+      saLog.info("Account {} signed in, token={}", "10001", sampleJwt);
+    } finally {
+      context.stop();
+      System.setOut(originalOut);
+      cn.dev33.satoken.SaManager.setLog(previousLog);
+      if (previousConfig != null) cn.dev33.satoken.SaManager.setConfig(previousConfig);
+    }
+    String console = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(java.nio.file.Files.readString(directory.resolve("ontology.log")), console);
+    assertFalse(console.contains("sa-jwt-signing-secret-999"));
+    assertFalse(console.contains("sig_secret_value_123"));
+    assertFalse(console.contains("SA [INFO]"));
+    assertTrue(console.contains("module=\"cn.dev33.satoken\""));
+    assertTrue(console.contains("jwtSecretKey=[REDACTED]"));
+    assertTrue(console.contains("SaSession [tk:login:token-session:[REDACTED]] created"));
+    assertTrue(console.contains("Account 10001 signed in, token=[REDACTED]"));
+  }
   @Test void configuredConsoleAndFileContainTheSameSingleLine(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
     String xml = java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/log4j2.xml"))
       .replace("${env:ONTOLOGY_LOG_DIR:-./logs}", directory.toString().replace("&", "&amp;").replace("<", "&lt;"));

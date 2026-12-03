@@ -78,6 +78,7 @@ export function redactSensitiveText(value: string): string {
   text = text.replace(/(^|[\s,{([;&])([A-Za-z0-9_.-]+)(=)((?:(?:Bearer|Basic|Digest|Token)[ \t]+)?[^\s,;\r\n"'[\])}]+)/g,
     (match, g1, g2, g3) => (isSensitiveLogKey(g2) ? `${g1}${g2}${g3}${REDACTION_REPLACEMENT}` : match));
   text = text.replace(/\b(Bearer)([ \t]+)([A-Za-z0-9._~+/=-]{8,})/g, `$1$2${REDACTION_REPLACEMENT}`);
+  text = text.replace(/(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g, REDACTION_REPLACEMENT);
   return text;
 }
 
