@@ -12,6 +12,7 @@ import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -1288,16 +1289,25 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
         assertTrue(fieldByPath(zhForm.getJSONArray("fields"), "/agentGrants").getString("help").contains("查看"));
 
-        // Edit-only matrices become read-only with only "none" and a clear restriction reason.
+        // Edit-only matrices become read-only with only "none" and field help, while leaving
+        // readOnlyReason empty so ObjectForm does not hoist a second narrower banner above the card.
         for (String path : List.of("/applicationGrants", "/actionEditGrants", "/workflowGrants", "/writeFunctionGrants")) {
             JSONObject field = fieldByPath(zhForm.getJSONArray("fields"), path);
             assertTrue(field.getBooleanValue("readOnly"), path);
             List<String> optionValues = field.getJSONObject("control").getJSONArray("options").stream()
                     .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList();
             assertEquals(List.of("none"), optionValues, path);
-            assertEquals(field.getString("help"), field.getString("readOnlyReason"), path);
-            assertTrue(field.getString("readOnlyReason").contains("编辑"), path);
+            assertNull(field.getString("readOnlyReason"), path);
+            assertNotNull(field.getString("help"), path);
+            assertTrue(field.getString("help").contains("编辑"), path);
         }
+        Map<String, Long> readOnlyReasonCounts = zhForm.getJSONArray("fields").stream()
+                .map(JSONObject.class::cast)
+                .filter(f -> f.getBooleanValue("readOnly") && f.getString("readOnlyReason") != null)
+                .collect(java.util.stream.Collectors.groupingBy(
+                        f -> f.getString("readOnlyReason"), java.util.stream.Collectors.counting()));
+        assertTrue(readOnlyReasonCounts.values().stream().noneMatch(count -> count > 1),
+                "Restricted object-grant fields must not trigger a duplicate ObjectForm sharedReadOnlyReasons banner");
 
         // English locale carries localized restriction copy too.
         JSONObject enForm = owner.form(actor, POST, null, workbenchCatalog, GovernancePanelCopy.of("en"));
