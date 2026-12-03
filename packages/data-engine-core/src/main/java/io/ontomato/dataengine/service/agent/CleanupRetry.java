@@ -5,8 +5,9 @@ import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
- * In-memory retry pacing for generation cleanup. Each run backs off independently after a
- * failure, and a confirmed cleanup drops its state so a later run failure starts fresh.
+ * In-memory retry pacing and missing-resource helpers shared by cleanup and cancellation
+ * reconciliation. Each run backs off independently after a failure, and a confirmed cleanup drops
+ * its state so a later run failure starts fresh.
  */
 final class CleanupRetry {
   static final long BASE_DELAY_MS = 1_000;
@@ -14,12 +15,44 @@ final class CleanupRetry {
   private final LongSupplier clock;
   private final Map<String, Attempt> attempts = new HashMap<>();
 
+  @FunctionalInterface
+  interface Step {
+    void run() throws Exception;
+  }
+
   CleanupRetry() {
     this(System::currentTimeMillis);
   }
 
   CleanupRetry(LongSupplier clock) {
     this.clock = clock;
+  }
+
+  /** A missing remote resource already has the end state cleanup wants, so it is not a failure. */
+  static void tolerateMissing(Step step) throws Exception {
+    try {
+      step.run();
+    } catch (Exception error) {
+      if (!notFound(error)) throw error;
+    }
+  }
+
+  static boolean notFound(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof AgentHttpException http && http.status() == 404) return true;
+      if (cause.getCause() == cause) break;
+    }
+    return false;
+  }
+
+  /** A stable key for the failure, so an unchanged cause does not warn again on every retry. */
+  static String failureReason(Throwable error) {
+    Throwable cause = error;
+    while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+    if (cause instanceof AgentHttpException http)
+      return "HTTP " + http.status() + " " + http.code() + ": " + http.getMessage();
+    String message = cause.getMessage();
+    return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message);
   }
 
   /** Whether the run may be attempted now; an unknown run is always due. */

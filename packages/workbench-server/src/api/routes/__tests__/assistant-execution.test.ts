@@ -30,7 +30,7 @@ beforeAll(async()=>{
 });
 afterAll(async()=>{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));});
 afterEach(()=>{vi.unstubAllGlobals();});
-beforeEach(()=>{vi.clearAllMocks();mocks.run.mockResolvedValue({status:"running"});mocks.ownedRun.mockResolvedValue({turn:{id:run,retrieval_scope_id:run},run:{status:"running",channel:{agent:{agentId:"agent"}}}});mocks.restore.mockResolvedValue({run:{},executionUserId:'V',retrievalScopeId:run,credentials:{apiKey:'selected-user-key',locale:'en',headers:{'X-Ontomato-Retrieval-Caller-Id':run}}});});
+beforeEach(()=>{vi.clearAllMocks();mocks.run.mockResolvedValue({status:"running",channel:{}});mocks.ownedRun.mockResolvedValue({turn:{id:run,retrieval_scope_id:run},run:{status:"running",channel:{agent:{agentId:"agent"}}}});mocks.restore.mockResolvedValue({run:{},executionUserId:'V',retrievalScopeId:run,credentials:{apiKey:'selected-user-key',locale:'en',headers:{'X-Ontomato-Retrieval-Caller-Id':run}}});});
 function credential(path: string) {return callbackCredential({scope:{purpose:"execution",capability:executionCallbackPurpose.parse(path.split("/")[0])},runId:run,expiresAt:Date.now()+60000,token:'initiator-token',apiKey:''}).value;}
 async function call(path:string,extra:Record<string,string>={},method='POST',token=credential(path)) {
  return nativeFetch(base+`/api/assistant/executions/${run}/`+path,{method,headers:{'content-type':'application/json','X-Ontomato-Callback-Credential':token,'X-Ontomato-Run-Id':run,...extra},...(method==='GET'||method==='HEAD'?{}:{body:'{}'})});
@@ -222,13 +222,29 @@ it.each([
 });
 
 it.each([
-  "workbench/api/assistant/agent-skills?agentTarget=draft",
-  "workbench/api/platform-ontology/counts",
-])("keeps the active-run requirement on %s", async path => {
+  ["GET", "workbench/api/assistant/agent-skills?agentTarget=draft"],
+  ["GET", "workbench/api/platform-ontology/counts"],
+  ["GET", "workbench/api/assistant/agents"],
+  ["POST", "workbench/api/memories"],
+  ["POST", "workbench/api/feedback"],
+  ["POST", "workbench/api/panel-operation-intents"],
+])("keeps the active-run requirement on %s %s", async (method, path) => {
  const upstream = vi.fn();
  vi.stubGlobal("fetch", upstream);
  mocks.run.mockResolvedValue({ status: "stopped", channel: {} });
- expect((await call(path, {}, "GET")).status).toBe(409);
+ expect((await call(path, {}, method)).status).toBe(409);
+ expect(upstream).not.toHaveBeenCalled();
+ expect(mocks.restore).not.toHaveBeenCalled();
+});
+
+it("keeps the active-run requirement on governance business grant callbacks", async () => {
+ const upstream = vi.fn();
+ vi.stubGlobal("fetch", upstream);
+ mocks.ownedRun.mockResolvedValue({
+   turn: { id: run, retrieval_scope_id: run },
+   run: { status: "stopped", channel: { agent: { agentId: "agent" } } },
+ });
+ expect((await call("ontology/ontology/ai/knowledge-governance/record/runs/" + run + "/actions/read_knowledge", { tk: "oq.business.grant" })).status).toBe(409);
  expect(upstream).not.toHaveBeenCalled();
  expect(mocks.restore).not.toHaveBeenCalled();
 });

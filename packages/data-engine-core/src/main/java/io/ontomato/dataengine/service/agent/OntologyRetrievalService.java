@@ -33,6 +33,7 @@ public class OntologyRetrievalService {
   private final Set<String> launching = ConcurrentHashMap.newKeySet();
 
   private final Set<String> observing = ConcurrentHashMap.newKeySet();
+  private final CleanupRetry cleanupRetries = new CleanupRetry();
   private final ExecutorService workers = Executors.newCachedThreadPool();
   private static final org.slf4j.Logger LOG =
       org.slf4j.LoggerFactory.getLogger(OntologyRetrievalService.class);
@@ -544,6 +545,7 @@ public class OntologyRetrievalService {
           reconcile(id, runId, owner, existing);
           store.update(
               "UPDATE ontology_agent_runs SET cancel_confirmed=true WHERE id=?", uuid(runId));
+          cleanupRetries.succeeded(runId);
           return;
         }
       } catch (Exception unavailable) {
@@ -553,18 +555,20 @@ public class OntologyRetrievalService {
     var failures = new ArrayList<Exception>();
     if (!row.getBooleanValue("external"))
       try {
-        runtime.json(
-            owner.domainId(),
-            runId,
-            "/v1/sessions/" + id + "/run-intents/" + runId + "/cancel",
-            "POST",
-            Map.of(),
-            null);
+        CleanupRetry.tolerateMissing(
+            () ->
+                runtime.json(
+                    owner.domainId(),
+                    runId,
+                    "/v1/sessions/" + id + "/run-intents/" + runId + "/cancel",
+                    "POST",
+                    Map.of(),
+                    null));
       } catch (Exception error) {
         failures.add(error);
       }
     try {
-      grants.revoke(owner.domainId(), runId);
+      CleanupRetry.tolerateMissing(() -> grants.revoke(owner.domainId(), runId));
     } catch (Exception error) {
       failures.add(error);
     }
@@ -572,13 +576,13 @@ public class OntologyRetrievalService {
     for (var output :
         store.rows("SELECT id FROM ontology_retrieval_outputs WHERE run_id=?", uuid(runId)))
       try {
-        jobs.cancel(output.getString("id"), user, "output");
+        CleanupRetry.tolerateMissing(() -> jobs.cancel(output.getString("id"), user, "output"));
       } catch (Exception error) {
         failures.add(error);
       }
     if (row.getString("qc_id") != null)
       try {
-        jobs.cancel(row.getString("qc_id"), user, "quality");
+        CleanupRetry.tolerateMissing(() -> jobs.cancel(row.getString("qc_id"), user, "quality"));
       } catch (Exception error) {
         failures.add(error);
       }
@@ -588,6 +592,7 @@ public class OntologyRetrievalService {
       throw first;
     }
     store.update("UPDATE ontology_agent_runs SET cancel_confirmed=true WHERE id=?", uuid(runId));
+    cleanupRetries.succeeded(runId);
     if(!row.getBooleanValue("external") && !store.run(id,runId,owner).getBooleanValue("runtime_admitted"))
       results.publish(id,runId,owner,JSONObject.of("answer","","run",null,"error","Retriever cancelled before admission","datasets",new JSONArray()));
   }
@@ -889,9 +894,10 @@ public class OntologyRetrievalService {
                 + " (r.external=false AND r.observed_state->>'status'='stopped' AND NOT EXISTS"
                 + " (SELECT 1 FROM ontology_retrieval_deliveries d WHERE d.run_id=r.id)))")) {
       String id = row.getString("id");
-      if (launching.contains(id) || !observing.add(id)) continue;
+      if (launching.contains(id) || !cleanupRetries.due(id) || !observing.add(id)) continue;
       workers.submit(
           () -> {
+            boolean cancelling = false;
             try (var ignored = io.ontomato.dataengine.logging.ServiceLogContext.open(java.util.Map.of(
                 "userId", row.getString("user_id"), "domainId", row.getString("domain_id"),
                 "runId", id, "sessionId", row.getString("session_id"),
@@ -903,17 +909,26 @@ public class OntologyRetrievalService {
                 if (row.getBooleanValue("cancel_requested")
                     || Instant.parse(row.getString("deadline")).toEpochMilli()
                         < System.currentTimeMillis()) {
+                  cancelling = true;
                   store.closeRun(session, id, owner);
                   cancelWork(session, id, owner);
                 }
                 return;
               }
-              if (row.getBooleanValue("cancel_requested") && !row.getBooleanValue("cancel_confirmed")) cancelWork(session, id, owner);
+              if (row.getBooleanValue("cancel_requested") && !row.getBooleanValue("cancel_confirmed")) {
+                cancelling = true;
+                cancelWork(session, id, owner);
+                cancelling = false;
+                if (!store.run(session, id, owner).getBooleanValue("runtime_admitted")) return;
+              }
               if (row.getJSONObject("request").getBooleanValue("agentChannel") && !row.getBooleanValue("runtime_admitted")) {
                 // Runtime publishes the running intent and run in one transaction. Read the intent first
                 // so a pre-admission 404 cannot be paired with an already-admitted intent.
                 var intent = runtime.json(owner.domainId(), id, "/v1/channel/sessions/" + session + "/intents/" + id, "GET", null, null);
-                if ("starting".equals(intent.getString("status"))) return;
+                if ("starting".equals(intent.getString("status"))) {
+                  cleanupRetries.succeeded(id);
+                  return;
+                }
               }
               // Only the lifecycle view is read each pass; the full snapshot once the run has stopped.
               var view = runtime.status(owner.domainId(), id);
@@ -933,14 +948,18 @@ public class OntologyRetrievalService {
               }
               if ("running".equals(view.getString("status"))) {
                 if (Instant.parse(row.getString("deadline")).toEpochMilli() <= System.currentTimeMillis()) {
+                  cancelling = true;
                   store.closeRun(session, id, owner);
                   cancelWork(session, id, owner);
+                } else {
+                  cleanupRetries.succeeded(id);
                 }
                 return;
               }
               var snapshot = runtime.run(owner.domainId(), id);
               io.ontomato.dataengine.logging.ServiceLogContext.put("correlationId", snapshot.getJSONObject("run").getString("correlationId"));
               reconcile(session, id, owner, snapshot);
+              cleanupRetries.succeeded(id);
             } catch (AgentHttpException error) {
               if (error.status() == 404) {
                 try {
@@ -951,16 +970,25 @@ public class OntologyRetrievalService {
                   store.closeRun(row.getString("session_id"), id, owner(row));
                   cancelWork(row.getString("session_id"), id, owner(row));
                 } catch (Exception failure) {
-                  LOG.warn("Retrieval cancellation awaits reconciliation: {}", id, failure);
+                  recordRecoveryFailure(id, "Retrieval cancellation", failure);
                 }
-              } else LOG.warn("Retrieval observation awaits reconciliation: {}", id, error);
+              } else {
+                recordRecoveryFailure(id, cancelling ? "Retrieval cancellation" : "Retrieval observation", error);
+              }
             } catch (Exception error) {
-              LOG.warn("Retrieval observation awaits reconciliation: {}", id, error);
+              recordRecoveryFailure(id, cancelling ? "Retrieval cancellation" : "Retrieval observation", error);
             } finally {
               observing.remove(id);
             }
           });
     }
+  }
+
+  private void recordRecoveryFailure(String runId, String action, Exception error) {
+    String reason = CleanupRetry.failureReason(error);
+    if (cleanupRetries.failed(runId, reason))
+      LOG.warn("{} awaits reconciliation: {} ({})", action, runId, reason, error);
+    else LOG.debug("{} retry suppressed: {} ({})", action, runId, reason);
   }
 
   public void delete(String id, Owner owner) throws Exception {

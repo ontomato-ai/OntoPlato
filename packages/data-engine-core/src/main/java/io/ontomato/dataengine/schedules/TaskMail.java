@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -25,14 +26,29 @@ class TaskMail {
   private static final Parser MARKDOWN = Parser.builder().extensions(EXTENSIONS).build();
   private static final HtmlRenderer HTML =
       HtmlRenderer.builder().extensions(EXTENSIONS).escapeHtml(true).sanitizeUrls(true).build();
-  private final JavaMailSenderImpl sender = new JavaMailSenderImpl();
+  static final int MAX_SEND_ATTEMPTS = 3;
+  static final long INITIAL_RETRY_DELAY_MS = 1_000L;
+  private final JavaMailSenderImpl sender;
+  private final Sleeper sleeper;
   private final String from;
   private final String publicOrigin;
   private final String publicBasePath;
   private final LangService language;
 
+  @FunctionalInterface
+  interface Sleeper {
+    void sleep(long millis) throws InterruptedException;
+  }
+
+  @Autowired
   TaskMail(Environment env, LangService language) {
+    this(env, language, new JavaMailSenderImpl(), Thread::sleep);
+  }
+
+  TaskMail(Environment env, LangService language, JavaMailSenderImpl sender, Sleeper sleeper) {
     this.language = language;
+    this.sender = sender;
+    this.sleeper = sleeper;
     publicOrigin = env.getProperty("SMTP_PUBLIC_ORIGIN", "");
     publicBasePath = env.getProperty("PUBLIC_BASE_PATH", "");
     sender.setHost(env.getProperty("SMTP_HOST", ""));
@@ -58,14 +74,41 @@ class TaskMail {
       log.warn("Mail skipped for {}: SMTP_HOST is unset", run.taskId());
       return;
     }
+    MimeMessage message;
     try {
-      sender.send(compose(run, result, failure));
+      message = compose(run, result, failure);
     } catch (StatusMailConfigurationException e) {
       log.warn("Status-only mail skipped for {}: {}. Set SMTP_PUBLIC_ORIGIN to the external workbench"
               + " HTTP(S) origin (scheme, host and optional port)",
           run.taskId(), e.getMessage());
+      return;
     } catch (RuntimeException | MessagingException e) {
       log.warn("Mail delivery failed for {}: {}", run.taskId(), e.getClass().getSimpleName());
+      return;
+    }
+    // Result mail is best effort; retry briefly in-process to absorb transient SMTP glitches.
+    for (int attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
+      try {
+        sender.send(message);
+        return;
+      } catch (RuntimeException e) {
+        if (attempt == MAX_SEND_ATTEMPTS) {
+          log.warn("Mail delivery failed for {} after {} attempts: {}",
+              run.taskId(), attempt, e.getClass().getSimpleName());
+          return;
+        }
+        long delayMs = INITIAL_RETRY_DELAY_MS << (attempt - 1);
+        log.debug("Mail delivery attempt {} failed for {} ({}); retrying in {} ms",
+            attempt, run.taskId(), e.getClass().getSimpleName(), delayMs);
+        try {
+          sleeper.sleep(delayMs);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          log.warn("Mail delivery interrupted for {} after {} attempts: {}",
+              run.taskId(), attempt, e.getClass().getSimpleName());
+          return;
+        }
+      }
     }
   }
 
