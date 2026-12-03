@@ -336,6 +336,28 @@ describe("Agent WorkItem execution", () => {
 });
 
 describe("execution credential kind", () => {
+  it("requests an offline execution key for a persisted principal", async () => {
+    const ontology = provider();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ apiKey: "offline-key" }),
+    );
+
+    await expect(ontology.runCredential("univadmin")).resolves.toEqual({
+      kind: "apiKey",
+      value: "offline-key",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "http://data-engine:18087/internal/praxis/run-credential",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "x-ontopraxis-admin-token": "praxis-secret",
+        }),
+        body: JSON.stringify({ domainId: "domain-1", principal: "univadmin" }),
+      }),
+    );
+    fetch.mockRestore();
+  });
+
   it("sends an API key as x-api-key instead of tk", async () => {
     const ontology = provider();
     vi.spyOn(

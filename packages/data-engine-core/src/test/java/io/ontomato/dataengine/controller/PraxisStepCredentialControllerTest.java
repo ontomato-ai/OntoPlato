@@ -139,6 +139,31 @@ class PraxisStepCredentialControllerTest {
     verifyNoInteractions(credentials);
   }
 
+  @Test
+  void issuesRunCredentialForEnabledMemberThroughServiceToken() throws Exception {
+    User alice = new User() {
+      @Override public String getId() { return "u-alice"; }
+      @Override public String getLoginCode() { return "alice-login"; }
+      @Override public String getUserName() { return "Alice"; }
+      @Override public boolean isEnable() { return true; }
+      @Override public String getDomainId() { return "d1"; }
+    };
+    when(subjects.subjectsInDomain("d1"))
+        .thenReturn(List.of(new MemberSubjectDirectory.Subject("u-alice", "alice-login", "Alice", Set.of())));
+    when(executionIdentity.requireTarget("d1", "u-alice")).thenReturn(alice);
+    when(credentials.forOwner("d1", "u-alice")).thenReturn("internal-key-alice");
+
+    mvc.perform(post(PraxisStepCredentialController.RUN_PATH)
+            .header(PraxisServiceAuthentication.HEADER, "praxis-secret")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"domainId":"d1","principal":"alice-login"}"""))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.executionUserId").value("u-alice"))
+        .andExpect(jsonPath("$.loginCode").value("alice-login"))
+        .andExpect(jsonPath("$.apiKey").value("internal-key-alice"));
+  }
+
   private static Workflow activeWorkflow(int version, String mode, String principalId) {
     var policy = new StepActorPolicy();
     policy.setMode(mode);

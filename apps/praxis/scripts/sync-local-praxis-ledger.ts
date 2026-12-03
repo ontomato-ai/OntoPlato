@@ -361,6 +361,16 @@ const praxisRelationships: Record<string, Record<string, string>> = {
 };
 
 async function login(): Promise<string> {
+  type TestCredential = { loginCode: string; password: string };
+  const credentials = JSON.parse(
+    process.env.ONTOMATO_PRINCIPAL_CREDENTIALS
+      ?? process.env.E2E_PRINCIPAL_CREDENTIALS
+      ?? "{}",
+  ) as Record<string, TestCredential>;
+  const loginCode = process.env.ONTOMATO_LOGIN_CODE ?? "univadmin";
+  const credential = credentials[loginCode]
+    ?? Object.values(credentials).find((item) => item.loginCode === loginCode);
+  if (!credential?.password) throw new Error(`No local test credential for ${loginCode}`);
   const keyResponse = await fetch(`${javaBase}/api/auth/publicKey`);
   const keyBody = await keyResponse.json() as { success?: boolean; data?: { publicKey?: string } };
   const rawKey = keyBody.data?.publicKey?.trim();
@@ -376,8 +386,8 @@ async function login(): Promise<string> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      loginCode: encrypt(process.env.ONTOMATO_LOGIN_CODE ?? "univadmin"),
-      password: encrypt(process.env.ONTOMATO_PASSWORD ?? "admin"),
+      loginCode: encrypt(credential.loginCode),
+      password: encrypt(credential.password),
       domainId,
     }),
   });
@@ -399,7 +409,7 @@ async function request<T>(
       tk: token,
       "x-ontomato-domain-id": domainId!,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
-      "Accept-Language": "zh-CN",
+      "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "zh-CN",
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });

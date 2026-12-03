@@ -40,8 +40,25 @@ const ACTIONS = {
   agent: "praxis_demo_agent",
 } as const;
 const FUNCTION_ID = "fun_praxis_demo";
+type TestCredential = { loginCode: string; password: string };
+const testCredentials = JSON.parse(
+  process.env.ONTOMATO_PRINCIPAL_CREDENTIALS
+    ?? process.env.E2E_PRINCIPAL_CREDENTIALS
+    ?? "{}",
+) as Record<string, TestCredential>;
+const adminLoginCode = process.env.ONTOMATO_LOGIN_CODE ?? "univadmin";
+
+function requireAdminCredential(): TestCredential {
+  const credential = testCredentials[adminLoginCode]
+    ?? Object.values(testCredentials).find((item) => item.loginCode === adminLoginCode);
+  if (!credential?.password) {
+    throw new Error(`No local test credential for ${adminLoginCode}`);
+  }
+  return credential;
+}
 
 async function login(): Promise<string> {
+  const credential = requireAdminCredential();
   const publicKeyResponse = await fetch(`${javaBase}/api/auth/publicKey`);
   const publicKeyBody = await publicKeyResponse.json() as {
     success?: boolean;
@@ -63,8 +80,8 @@ async function login(): Promise<string> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      loginCode: encrypt(process.env.ONTOMATO_LOGIN_CODE ?? "univadmin"),
-      password: encrypt(process.env.ONTOMATO_PASSWORD ?? "admin"),
+      loginCode: encrypt(credential.loginCode),
+      password: encrypt(credential.password),
       domainId,
     }),
   });
@@ -86,7 +103,7 @@ async function javaPost<T>(path: string, body: unknown, token: string): Promise<
     headers: {
       "content-type": "application/json",
       tk: token,
-      "Accept-Language": "zh-CN",
+      "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "zh-CN",
     },
     body: JSON.stringify(body),
   });
@@ -107,11 +124,13 @@ async function ensureNoopActions(): Promise<void> {
     await client.query(
       `INSERT INTO function
          (id, name, origin, description, operation, parameters, return_def, code, logic,
-          class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by, published)
-       VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',true)
+          class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by,
+          published, files)
+       VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',
+               true,$9)
        ON CONFLICT (id) DO UPDATE SET
          name=excluded.name, description=excluded.description, code=excluded.code,
-         modify_timestamp=excluded.modify_timestamp, published=true`,
+         modify_timestamp=excluded.modify_timestamp, files=excluded.files, published=true`,
       [
         FUNCTION_ID,
         "Praxis 本地场景空动作",
@@ -121,6 +140,7 @@ async function ensureNoopActions(): Promise<void> {
         "Returns a fixed result without touching business data.",
         now,
         domainId,
+        JSON.stringify([{ path: "main.py", content: code }]),
       ],
     );
     for (const [id, name] of [
@@ -817,7 +837,9 @@ async function main(): Promise<void> {
   const token = await login();
   const agentId = await resolveAgentId();
   await ensureNoopActions();
-  const workflows = scenarios(agentId);
+  // These two are owned by seed-local-business-workflows.ts with real Actions and fact data.
+  const hostedByBusinessSeed = new Set(["praxis_business_task_order", "praxis_scenario_guard"]);
+  const workflows = scenarios(agentId).filter(({ id }) => !hostedByBusinessSeed.has(id));
   await resetSeededWorkflows(workflows.map(({ id }) => id), token);
   for (const workflow of workflows) {
     await javaPost<{ id: string }>(

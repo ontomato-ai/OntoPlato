@@ -35,9 +35,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Owned
 public class PraxisStepCredentialController {
   public static final String PATH = "/internal/praxis/step-credential";
+  public static final String RUN_PATH = "/internal/praxis/run-credential";
 
   public record StepCredentialRequest(
       String domainId, String workflowId, Integer version, Integer stepNo) {}
+
+  public record RunCredentialRequest(String domainId, String principal) {}
 
   public record StepCredentialResponse(String executionUserId, String loginCode, String apiKey) {}
 
@@ -101,6 +104,27 @@ public class PraxisStepCredentialController {
 
     String targetUserId = resolveMemberId(domainId, configured);
     User member = executionIdentity.requireTarget(domainId, targetUserId);
+    String apiKey = credentials.forOwner(domainId, member.getId());
+    return new StepCredentialResponse(member.getId(), member.getLoginCode(), apiKey);
+  }
+
+  /**
+   * Issues the internal Key for the subject a trusted Praxis worker must act as after a timer,
+   * Agent callback, or other offline transition. Praxis supplies only the domain and subject; the
+   * platform still verifies that the subject is an enabled member of that domain.
+   */
+  @PostMapping(RUN_PATH)
+  public StepCredentialResponse runCredential(
+      HttpServletRequest request, @RequestBody RunCredentialRequest body) {
+    authentication.authenticate(request);
+    if (body == null || isBlank(body.domainId()) || isBlank(body.principal())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "domainId and principal are required");
+    }
+    String domainId = body.domainId().trim();
+    String targetUserId = resolveMemberId(domainId, body.principal().trim());
+    User member = executionIdentity.requireTarget(domainId, targetUserId);
+    credentials.prepareForExecutionSetting(member);
     String apiKey = credentials.forOwner(domainId, member.getId());
     return new StepCredentialResponse(member.getId(), member.getLoginCode(), apiKey);
   }

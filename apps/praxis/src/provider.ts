@@ -99,6 +99,10 @@ export class OntomatoProvider {
     return this.config.ONTOMATO_BASE_URL.replace(/\/+$/, "");
   }
 
+  private get requestLanguage(): string {
+    return this.config.ONTOMATO_LANGUAGE;
+  }
+
   private async post(
     path: string,
     body: unknown,
@@ -109,7 +113,7 @@ export class OntomatoProvider {
       headers: {
         "content-type": "application/json",
         ...credentialHeaders(credential),
-        "Accept-Language": "zh-CN",
+        "Accept-Language": this.requestLanguage,
       },
       body: JSON.stringify(body ?? {}),
     });
@@ -333,6 +337,50 @@ export class OntomatoProvider {
       throw new PlatformHttpError(
         response.status,
         body.error?.message ?? body.message ?? `step-credential failed (${response.status})`,
+      );
+    }
+    return { kind: "apiKey", value: body.apiKey };
+  }
+
+  /**
+   * Fetch the internal Key for the subject an offline worker must act as.
+   *
+   * <p>Praxis supplies the run's persisted requester or execution subject, never an inbound
+   * caller claim. Data-engine verifies that subject is still an enabled domain member.</p>
+   */
+  async runCredential(principal: string): Promise<PlatformCredential> {
+    const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
+    const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
+    if (!internalBase || !adminToken) {
+      throw new Error(
+        "DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required to resolve an offline run credential",
+      );
+    }
+    const response = await fetch(`${internalBase}/internal/praxis/run-credential`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-ontopraxis-admin-token": adminToken,
+      },
+      body: JSON.stringify({
+        domainId: this.domain.domainId,
+        principal,
+      }),
+    });
+    const text = await response.text();
+    let body: { apiKey?: string; error?: { message?: string }; message?: string };
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new PlatformHttpError(
+        response.status,
+        `run-credential returned ${response.status}: ${text.slice(0, 300)}`,
+      );
+    }
+    if (!response.ok || !body.apiKey) {
+      throw new PlatformHttpError(
+        response.status,
+        body.error?.message ?? body.message ?? `run-credential failed (${response.status})`,
       );
     }
     return { kind: "apiKey", value: body.apiKey };
@@ -579,7 +627,7 @@ export class OntomatoProvider {
     const headers = {
       ...credentialHeaders(credential),
       "content-type": "application/json",
-      "accept-language": "zh-CN",
+      "accept-language": this.requestLanguage,
     };
     const sessionResponse = await fetch(`${this.base}/api/assistant/sessions`, {
       method: "POST",
@@ -687,7 +735,7 @@ export class OntomatoProvider {
     const headers = {
       ...credentialHeaders(credential),
       "content-type": "application/json",
-      "accept-language": "zh-CN",
+      "accept-language": this.requestLanguage,
     };
     const response = await fetch(
       `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}/runs`,
@@ -778,7 +826,7 @@ export class OntomatoProvider {
     const headers = {
       ...credentialHeaders(credential),
       "content-type": "application/json",
-      "accept-language": "zh-CN",
+      "accept-language": this.requestLanguage,
     };
     const sessionResponse = await fetch(`${this.base}/api/assistant/sessions`, {
       method: "POST",
@@ -1019,7 +1067,7 @@ export class OntomatoProvider {
       method: "POST",
       headers: {
         ...credentialHeaders(credential),
-        "Accept-Language": "zh-CN",
+        "Accept-Language": this.requestLanguage,
         ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
       },
       body: form,

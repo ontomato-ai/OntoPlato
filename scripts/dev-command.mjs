@@ -66,7 +66,7 @@ export function configuration(mode, { root }, inherited = process.env) {
   return { env, tool, args, cwd };
 }
 
-export async function waitForWorkbench(url, timeout = 120_000) {
+export async function waitForWorkbench(url, timeout = 300_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     try {

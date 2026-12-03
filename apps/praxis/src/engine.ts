@@ -31,6 +31,7 @@ export class Engine {
         Pick<
           OntomatoProvider,
           "resolveRuleActor" | "actorCandidates" | "resolveAgentActor" | "stepCredential"
+          | "runCredential"
         >
       >,
   ) {}
@@ -435,7 +436,7 @@ export class Engine {
         item.input,
         actor,
         execution,
-        credential && samePrincipal(credential.principal, actor) ? credential.credential : undefined,
+        await this.executionCredential(run, actor, credential),
       );
       await this.bindActionTarget(run, output);
       await this.ledger.finishWorkItem(run.id, item.id, output);
@@ -472,7 +473,7 @@ export class Engine {
         input,
         actor,
         execution,
-        credential && samePrincipal(credential.principal, actor) ? credential.credential : undefined,
+        await this.executionCredential(run, actor, credential),
       );
       await this.bindActionTarget(run, output);
       await this.ledger.finishWorkItem(run.id, item.id, output);
@@ -630,23 +631,37 @@ export class Engine {
         changed += 1;
         continue;
       }
+      const latestInstanceByNode = new Map<string, RunRecord["nodes"][number]>();
+      for (const candidate of run.nodes) {
+        const current = latestInstanceByNode.get(candidate.nodeId);
+        if (!current || candidate.round > current.round) {
+          latestInstanceByNode.set(candidate.nodeId, candidate);
+        }
+      }
       const incoming = run.transitions.filter(
-        (transition) => transition.toNodeId === node.id,
+        (transition) =>
+          transition.toNodeId === node.id
+          && latestInstanceByNode.get(transition.fromNodeId)?.id === transition.fromInstanceId,
       );
-      const recorded = new Set(incoming.map((transition) => `${transition.fromNodeId}:${transition.outcome}`));
-      const allRecorded = configured.every((transition) =>
-        recorded.has(`${transition.from}:${transition.outcome}`),
+      const predecessors = new Set(configured.map((transition) => transition.from));
+      const resolved = new Set(incoming.map((transition) => transition.fromNodeId));
+      const active = new Set(
+        incoming
+          .filter((transition) => transition.status === "active")
+          .map((transition) => transition.fromNodeId),
       );
-      const active = incoming.filter((transition) => transition.status === "active");
       const joinPolicy = node.joinPolicy ?? "all";
-      if (joinPolicy === "any" && active.length > 0) {
+      if (joinPolicy === "any" && active.size > 0) {
         await this.ledger.setNodeStatus(run.id, instance.id, "ready");
         changed += 1;
-      } else if (joinPolicy === "all" && allRecorded) {
+      } else if (
+        joinPolicy === "all"
+        && [...predecessors].every((predecessor) => resolved.has(predecessor))
+      ) {
         await this.ledger.setNodeStatus(
           run.id,
           instance.id,
-          active.length === configured.length ? "ready" : "skipped",
+          [...predecessors].every((predecessor) => active.has(predecessor)) ? "ready" : "skipped",
         );
         changed += 1;
       }
@@ -783,7 +798,11 @@ export class Engine {
       throw new Error(`Candidate resolution is unavailable for ${eligible.kind}`);
     }
     const expression = eligibleExpression(eligible);
-    return this.provider.actorCandidates(expression, modelStepCoordinates(run, node), credential);
+    return this.provider.actorCandidates(
+      expression,
+      modelStepCoordinates(run, node),
+      credential ?? await this.executionCredential(run, run.requester),
+    );
   }
 
   private async resolveRuleActor(
@@ -813,7 +832,7 @@ export class Engine {
             }
           : null,
       },
-      credential,
+      credential ?? await this.executionCredential(run, run.requester),
     );
     return resolved.principal;
   }
@@ -835,6 +854,7 @@ export class Engine {
       const { workflowId, version, stepNo } = modelStepCoordinates(run, node);
       credential = await this.provider.stepCredential(workflowId, version, stepNo);
     }
+    credential ??= await this.executionCredential(run, run.requester);
     if (!credential) throw new Error("A platform credential is required to resolve an Agent actor");
     const resolved = await this.provider.resolveAgentActor(policy, {
       runId: run.id,
@@ -892,6 +912,18 @@ export class Engine {
    * The identity a step runs as. "requester" is resolved from the run, never left literal:
    * executing as a made-up principal would either fail or borrow the service account.
    */
+  private async executionCredential(
+    run: RunRecord,
+    actor: string,
+    supplied?: ActorCredential,
+  ): Promise<PlatformCredential | undefined> {
+    const principal = actor || run.requester;
+    if (supplied && samePrincipal(supplied.principal, principal)) return supplied.credential;
+    return this.provider.runCredential
+      ? this.provider.runCredential(principal)
+      : undefined;
+  }
+
   executorOf(run: RunRecord, step: StepRecord): string {
     if (!step.executor || step.executor === "requester") return run.requester;
     return step.executor;
@@ -928,16 +960,12 @@ export class Engine {
       }
       const input = await this.bindCaseInput(run, step, extra);
       const execution = this.stepExecution(run, step, decision.decider);
-      const matchingCredential =
-        actorCredential && samePrincipal(actorCredential.principal, decision.decider)
-          ? actorCredential.credential
-          : undefined;
       const output = await this.provider.execute(
         step.capabilityRef,
         input,
         decision.decider,
         execution,
-        matchingCredential,
+        await this.executionCredential(run, decision.decider, actorCredential),
       );
       await this.bindActionTarget(run, output);
       if (decision.verdict === "approve") {
@@ -966,10 +994,7 @@ export class Engine {
       return true;
     }
     const actor = this.executorOf(run, step);
-    const matchingCredential =
-      actorCredential && samePrincipal(actorCredential.principal, actor)
-        ? actorCredential.credential
-        : undefined;
+    const matchingCredential = await this.executionCredential(run, actor, actorCredential);
     if (!matchingCredential) {
       if (step.status === "ready") {
         await this.ledger.waitFixedStep(step.id, actor);

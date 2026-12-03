@@ -81,8 +81,8 @@ Praxis 的环境变量见 `apps/praxis/.env.example`。关键项：
 | `PORT` | 监听端口 | `18600` |
 | `DATABASE_URL` | 账本库；与平台共用 `POSTGRES_DB`（默认 `ontoplato`） | 必填 |
 | `ONTOMATO_BASE_URL` | 平台入口，通常走 gateway | `http://127.0.0.1:8080` |
-| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/step-credential` | 声明 `executionPrincipalId` 时必填 |
-| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与步骤后台凭据申请） | 开启自动开通 / 后台派单时必填 |
+| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/*` 后台凭据接口 | 后台派单、Timer 或 Agent 执行时必填 |
+| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与后台执行主体凭据申请） | 开启自动开通 / 后台执行时必填 |
 | `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 敏感字段加密主密钥 | 表驱动模式必填 |
 | `ONTOPRAXIS_DOMAIN_REFRESH_MS` | 多实例同步域注册表的间隔 | `3000` |
 | `ONTOMATO_DOMAIN_ID` | 可选单域模式（无表驱动域时使用） | 可选 |
@@ -174,23 +174,21 @@ Run 收口：completed（全部 done）或 failed（任一 failed / 驳回）
 所有 `/api/data-query/*` 响应统一是 `{ success, data, message }`；`provider.post()` 会剥掉外壳，失败时抛出
 `<path> failed (<status>): <message>`。所有请求都带 `tk` 头（不是 Bearer，除了 Trigger 调 Praxis 时用 Bearer）。
 
-### 5.1 登录
+### 5.1 调用方与后台凭据
 
-`POST /api/auth/doLogin`
+Praxis 不保存平台用户密码，也不调用 `/api/auth/doLogin`。在线请求只接受调用方提交的
+`tk` 或 `X-API-Key`，并由平台实时校验身份与域归属。
 
-```json
-{
-  "loginCode": "<RSA_PKCS1 加密后的 base64>",
-  "password":  "<RSA_PKCS1 加密后的 base64>",
-  "domainId":  "429578005950000"
-}
-```
+无人值守的 Timer、Trigger、Agent 和自动服务节点需要继续按 Run/Step 的执行主体运行时，
+Praxis 使用共享的 `ONTOPRAXIS_ADMIN_TOKEN` 调用 data-engine 的私有接口：
 
-返回 `{ success: true, data: { tk, requiresDomainSelection? } }`。
+- `POST /internal/praxis/step-credential`：从生效流程快照读取声明的
+  `actorPolicy.executionPrincipalId`，只返回该成员的后台内部 API Key。
+- `POST /internal/praxis/run-credential`：由 Praxis 提供持久化 Run 的申请/执行主体，
+  平台重新确认其仍为该域启用成员后签发后台内部 API Key。该接口仅用于离线推进，
+  不接受公开网关转发。
 
-- 登录公钥默认向目标实例 `GET /api/auth/publicKey` 动态获取（遇重启换钥自动刷新重试一次），也可用 `ONTOMATO_AUTH_PUBLIC_KEY` 覆盖。
-- 每个 principal 的 token 在进程内缓存（`tokens` Map）；**401 时失效并重登一次**，第二次 401 视为真实拒绝。
-- 平台重启后旧 token 全部失效；这个“失效一次 + 重试”是必需的，否则一次重启会变成永久 401。
+两类 Key 均不写入 Praxis 域配置，也不在 worker 间长期缓存。
 
 ### 5.2 校验调用方身份
 
@@ -590,10 +588,11 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 
 | 步骤 | 执行 Action 的主体 | 凭据来源 |
 |---|---|---|
-| fixed | `step.executor ?? "requester"` → Run 的申请人 | 当前请求调用方自身的 `tk` 或 `X-API-Key`（调用方不是执行主体时步骤暂停在 `waiting` 并置 `assignedTo=actor`，待该主体携自身凭据调 `POST /runs/:id/tick` 继续） |
+| fixed | `step.executor ?? "requester"` → Run 的申请人或显式主体 | 在线调用且主体匹配时透传当前 `tk`/`X-API-Key`；Timer、Trigger、Agent 等离线推进时按主体调用 `POST /internal/praxis/run-credential` |
 | human | 决定人 `decision.decider` | 决定人当前请求的 `tk` 或 `X-API-Key` |
 | rule / agent 派单 | 声明了 `executionPrincipalId` 时为该域内启用成员；`rule` 未声明时为当前调用方 | 声明时按流程坐标调 `POST /internal/praxis/step-credential` 获取该成员的后台内部 API Key；未声明（仅 `rule`）透传当前调用方凭据 |
 | Trigger 创建 Run | 触发器执行主体（`executorId`） | `TriggerCapabilities` 发送该成员的后台内部 `X-API-Key` |
+| Timer / Agent worker 恢复 Run | Run 申请人或该节点声明的执行主体 | `POST /internal/praxis/run-credential` 获取内部 Key；后续自动服务节点以对应主体继续执行 |
 
 Praxis 绝不保存任何平台用户密码、绝不调用 `/api/auth/doLogin`，也不缓存平台 token 或候选人目录。
 
@@ -1114,7 +1113,9 @@ Model steps are not implemented in this round; declare a fixed or human step.
 
 ### 14.6 后台凭据
 
-工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。需要续期时，由凭据持有人交互登录后在「任务触发」面板续期。
+工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。活动流程在激活时会为
+`executionPrincipalId` 预置 Key；Timer、Trigger 和 Agent 的运行时主体由 data-engine 在每次
+内部凭据请求时重新校验成员状态，并通过 `/internal/praxis/run-credential` 签发。
 
 ### 14.7 只读接口鉴权
 

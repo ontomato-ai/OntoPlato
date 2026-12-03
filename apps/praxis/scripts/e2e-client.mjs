@@ -78,7 +78,11 @@ export async function api(path, body = {}, principal = "test") {
   const token = await login(principal);
   const response = await fetch(`${BASE}/api/data-query${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", tk: token, "Accept-Language": "zh-CN" },
+    headers: {
+      "content-type": "application/json",
+      tk: token,
+      "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "zh-CN",
+    },
     body: JSON.stringify(body ?? {}),
   });
   const text = await response.text();

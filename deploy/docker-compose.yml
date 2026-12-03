@@ -175,6 +175,7 @@ services:
       <<: *database-environment
       ONTOPRAXIS_HOST: 0.0.0.0
       ONTOMATO_BASE_URL: http://gateway${PUBLIC_BASE_PATH:-}
+      ONTOMATO_LANGUAGE: ${PRAXIS_LANGUAGE:-zh-CN}
       DATA_QUERY_BASE_URL: http://data-engine:18087
       ONTOPRAXIS_ADMIN_TOKEN: ${PRAXIS_ADMIN_TOKEN:-}
       ONTOPRAXIS_SECRET_KEY: ${PRAXIS_SECRET_KEY:-}

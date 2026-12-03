@@ -4,14 +4,19 @@ import { pathToFileURL } from "node:url";
 
 const sourceFiles = ["registration.json", "panel.json", "panel.html", "panel.mjs"];
 
-export function javaBuiltinApplications(root) {
-  const packages = join(root, "packages");
-  if (!existsSync(packages)) return [];
-  return readdirSync(packages, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
-    const resources = join(packages, entry.name, "src/main/resources/applications");
-    if (!existsSync(resources)) return [];
-    return readdirSync(resources).filter(file => file.endsWith(".json")).map(file =>
-      JSON.parse(readFileSync(join(resources, file), "utf8")));
+export function javaBuiltinApplications(sources) {
+  const roots = (Array.isArray(sources) ? sources : [{ root: sources }])
+    .map((source) => typeof source === "string" ? source : source.root)
+    .filter((root) => typeof root === "string");
+  return roots.flatMap((root) => {
+    const packages = join(root, "packages");
+    if (!existsSync(packages)) return [];
+    return readdirSync(packages, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
+      const resources = join(packages, entry.name, "src/main/resources/applications");
+      if (!existsSync(resources)) return [];
+      return readdirSync(resources).filter(file => file.endsWith(".json")).map(file =>
+        JSON.parse(readFileSync(join(resources, file), "utf8")));
+    });
   });
 }
 

@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import "dotenv/config";
 import pg from "pg";
-import { DEFAULT_PUBLIC_KEY } from "../src/provider.js";
 import type { WorkflowModel, TaskNode } from "../src/workflow-model.js";
 
 type Credential = { loginCode: string; password: string };
@@ -15,13 +14,39 @@ const credentials = JSON.parse(
   process.env.ONTOMATO_PRINCIPAL_CREDENTIALS ?? "{}",
 ) as Record<string, Credential>;
 const tokens = new Map<string, string>();
+let publicKeyPem: string | null = null;
+
+function toPublicKeyPem(key: string): string {
+  return key.includes("BEGIN PUBLIC KEY")
+    ? key
+    : `-----BEGIN PUBLIC KEY-----\n${key}\n-----END PUBLIC KEY-----`;
+}
+
+async function getPublicKey(): Promise<string> {
+  if (process.env.ONTOMATO_AUTH_PUBLIC_KEY) {
+    return toPublicKeyPem(process.env.ONTOMATO_AUTH_PUBLIC_KEY);
+  }
+  if (publicKeyPem) return publicKeyPem;
+  const response = await fetch(`${javaBase}/api/auth/publicKey`);
+  const body = await readJson<{
+    success?: boolean;
+    message?: string;
+    data?: { publicKey?: string };
+  }>(response, "public key");
+  const key = body.data?.publicKey?.trim();
+  if (!response.ok || body.success !== true || !key) {
+    throw new Error(body.message ?? "public key unavailable");
+  }
+  publicKeyPem = toPublicKeyPem(key);
+  return publicKeyPem;
+}
 
 async function login(principal: string): Promise<string> {
   const cached = tokens.get(principal);
   if (cached) return cached;
   const credential = credentials[principal];
   if (!credential) throw new Error(`No local credential for ${principal}`);
-  const publicKey = process.env.ONTOMATO_AUTH_PUBLIC_KEY ?? DEFAULT_PUBLIC_KEY;
+  const publicKey = await getPublicKey();
   const encrypt = (value: string) =>
     crypto.publicEncrypt(
       { key: publicKey, padding: crypto.constants.RSA_PKCS1_PADDING },
@@ -163,8 +188,10 @@ async function createNoopAction(name: string): Promise<string> {
     await client.query(
       `INSERT INTO function
          (id, name, origin, description, operation, parameters, return_def, code, logic,
-          class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by, published)
-       VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',true)`,
+          class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by,
+          published, files)
+       VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',
+               true,$9)`,
       [
         functionId,
         name,
@@ -174,6 +201,7 @@ async function createNoopAction(name: string): Promise<string> {
         "Returns a fixed result without touching business data.",
         now,
         domainId,
+        JSON.stringify([{ path: "main.py", content: code }]),
       ],
     );
     await client.query(
@@ -345,7 +373,14 @@ for (const item of hrRun.workItems.filter((candidate) => candidate.nodeId === "e
     comment: "信息无误",
   }, item.actor!);
 }
+hrRun = await praxisGet(`/runs/${hrRun.id}`, "hr01");
 const reviews = hrRun.workItems.filter((candidate) => candidate.nodeId === "hr-review");
+if (reviews.length < 2) {
+  throw new Error(
+    `Expected two HR review items, got ${reviews.length}; run=${hrRun.id} status=${hrRun.status} ` +
+      `items=${JSON.stringify(hrRun.workItems)}`,
+  );
+}
 hrRun = await praxis(`/runs/${hrRun.id}/work-items/${reviews[0]!.id}/decide`, {
   decider: "hr01",
   verdict: "approve",
@@ -518,7 +553,9 @@ while (Date.now() < timerDeadline) {
     }, confirm.actor);
     break;
   }
-  if (timerRun.status === "failed") throw new Error("Timer workflow failed before confirmation");
+  if (timerRun.status === "failed") {
+    throw new Error(`Timer workflow failed before confirmation: ${JSON.stringify(timerRun)}`);
+  }
   await new Promise((resolve) => setTimeout(resolve, 500));
 }
 const timerCompletionDeadline = Date.now() + 10_000;

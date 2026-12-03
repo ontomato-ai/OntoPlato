@@ -12,15 +12,15 @@
   `actionType` 派生 `fixed` / `human`，只有显式 `model` 才是 model 步；模板带内容哈希。
 - Run Ledger（`src/ledger.ts`）：`workflow_run`、`step_run`、`approval_decision`、
   `model_decision`、`context_assembly`，外加只追加的 `run_event`。
-- 执行引擎（`src/engine.ts`）：fixed 步以申请人身份执行，调用方不是执行主体时自动暂停在
-  `waiting`（`assignedTo = actor`），待执行主体携带自身凭据调用 `POST /runs/:id/tick` 继续；
+- 执行引擎（`src/engine.ts`）：fixed 步以申请人或显式执行主体身份执行；在线调用透传匹配的
+  调用方凭据，离线的 Timer、Trigger、Agent 流程通过 data-engine 内部接口获取该主体的执行 Key；
   human 步等待决定，决定后仍由引擎以决定人凭据调用 Action 回写业务对象（批准与驳回都回写），再收口 Run。
 - 指派（`src/assignment.ts`）：把「指派动作 / 候选人解析 / 指派策略」拆开。动作与候选人
   解析在这里各做一次，策略不在产品里——调用方选好人，再把名字传进来。详见下文「指派」。
 - 能力提供者（`src/provider.ts`）：只经 Ontomato 的 HTTP 接口读写，不持有业务库连接，
   不保存任何平台用户密码，也不调用 `/api/auth/doLogin`。在线请求一律透传调用方自身的
-  `tk` 或 `X-API-Key`；后台自动派单步骤（声明 `executionPrincipalId` 的 `rule`/`agent`）
-  按流程坐标向 `data-engine` 内部接口申请该成员的后台内部 API Key。
+  `tk` 或 `X-API-Key`；后台自动派单、Timer 与 Agent 步骤按流程坐标或持久化 Run 主体向
+  `data-engine` 内部接口申请后台内部 API Key。
 - HTTP（`src/server.ts`）：`/runs`、`/runs/:id`、`/runs/:id/tick`、`/runs/:id/acts-on`、
   `/steps/:id/decide`、`/steps/:id/assign`、`/steps/:id/candidates`、`/subjects`、`/inbox`、
   `/workflows/:id/template`（所有业务读/写接口均校验调用方 `tk` 或 `X-API-Key` 并核对域归属）。

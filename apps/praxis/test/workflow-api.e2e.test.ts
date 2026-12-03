@@ -565,6 +565,37 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(run.status).toBe("completed");
   });
 
+  it("joins only the latest predecessor round after a rework loop", async () => {
+    const principalActor = (id: string) => actor({
+      expansion: { kind: "none" },
+      multiplicity: "single",
+      eligible: { kind: "principal", id },
+      dispatch: "preset",
+      timing: "onEnter",
+    });
+    const model = workflow([
+      task("review", "human", "action:review", principalActor("staff01")),
+      task("final", "human", "action:final", principalActor("hr01")),
+    ], [
+      transition("review", "final", "completed"),
+      transition("final", "review", "rejected"),
+    ], "review");
+    const harness = await runtimeHarness({ "wf-join-round": model });
+
+    let run = await harness.start("wf-join-round");
+    run = await harness.decide(run.id, run.workItems.find((item) => item.nodeId === "review")!.id, "staff01", "approve");
+    run = await harness.decide(run.id, run.workItems.find((item) => item.nodeId === "final")!.id, "hr01", "reject");
+    const reopenedReview = run.workItems.find(
+      (item) => item.nodeId === "review" && item.status === "assigned",
+    )!;
+    run = await harness.decide(run.id, reopenedReview.id, "staff01", "approve");
+
+    const reopened = run.workItems.find((item) => item.nodeId === "final" && item.status === "assigned");
+    expect(reopened?.actor).toBe("hr01");
+    run = await harness.decide(run.id, reopened!.id, "hr01", "approve");
+    expect(run.status).toBe("completed");
+  });
+
   it("routes by a declarative output guard and falls back to the default branch", async () => {
     const model = workflow([
       {
@@ -815,6 +846,9 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
         candidates: roleCode ? await provider.actorCandidates(`role:${roleCode}`) : [],
       };
     },
+    async runCredential(principal: string) {
+      return { kind: "apiKey" as const, value: principal };
+    },
     async whoami([credential]: PlatformCredential[]) {
       return credential ? { id: credential.value, loginCode: credential.value, credential } : null;
     },
@@ -837,6 +871,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   const waitWorker = new WaitWorker(
     ledger as never,
     engine,
+    provider,
     "test-domain",
     { intervalMs: 60_000 },
   );
