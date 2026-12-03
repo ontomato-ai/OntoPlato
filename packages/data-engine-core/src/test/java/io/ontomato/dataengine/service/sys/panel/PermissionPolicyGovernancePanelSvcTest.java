@@ -861,7 +861,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(entryOptions.stream().anyMatch(option -> "agents/agents".equals(option.getString("value"))
                 && "智能体平台".equals(option.getString("label"))));
         assertTrue(entryOptions.stream().anyMatch(option -> "agents/settings".equals(option.getString("value"))
-                && "".equals(option.getString("label"))));
+                && "Settings".equals(option.getString("label"))));
         JSONObject values = reloaded.getJSONObject("values");
         assertTrue(values.getList("entryIds", String.class).isEmpty());
         assertEquals("use", values.getJSONObject("panelGrants").getString("panel-1"));

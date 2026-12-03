@@ -290,6 +290,8 @@ class ActionGrantGuardTest {
   void aGrantedAndPermittedRunReachesTheProgram() throws Exception {
     Action action = publishedAction();
     action.setCodeSegments(com.alibaba.fastjson2.JSONArray.of(JSONObject.of("kind", "UPDATE_OBJECT", "class", "Order")));
+    action.getFunction().setCodeHash(io.ontomato.dataengine.service.FunctionPackage.hash(action.getFunction().getFiles()));
+    action.getFunction().setExplanationVersion(Function.EXPLANATION_VERSION);
     grantAnswer(true);
     when(preconditions.evaluate(any(), any(), any(), any(), any()))
         .thenReturn(new ActionPreconditionService.Verdict(true, List.of()));

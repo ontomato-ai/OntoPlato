@@ -10,31 +10,19 @@ mkdir -p "$maven_cache"
 # App, identity, and upgrade tests share one disposable PostgreSQL database.
 app_tests=apps/data-engine/src/test/java/io/ontomato/dataengine
 core_tests=packages/data-engine-core/src/test/java/io/ontomato/dataengine
-# The merged module moves shared fixtures to the app test tree. Keep this suite's scope
-# on its existing app, identity, and upgrade checks.
+# Run the entire app test tree (all permission, identity, upgrade, and startup tests) plus the
+# core identity and domain-access tests that live in packages/data-engine-core.
 # -am compiles dependencies without running external integration tests from other modules.
 java_tests=$(find \
-  "$app_tests/dao" \
-  "$app_tests/dataAdapter" \
-  "$app_tests/service/impl" \
-  "$app_tests/upgrade" \
-  "$app_tests/service/authorization/EntryDependencyPublicationTest.java" \
-  "$app_tests/service/sys/PlatformIdentityIntegrationTest.java" \
+  "$app_tests" \
   "$core_tests/service/sys/impl/MemberDirectoryCountTest.java" \
-  "$app_tests/service/sys/impl/OrganizationTransactionTest.java" \
   "$core_tests/service/sys/impl/RoleCapabilityGrantTest.java" \
   "$core_tests/controller/DomainConfigControllerTest.java" \
   "$core_tests/service/sys/impl/DomainDataTableGuardTest.java" \
-  "$app_tests/service/sys/impl/DomainConfigImportServicePostgresTest.java" \
   "$core_tests/service/sys/impl/RoleAndPolicyStoredValidationTest.java" \
-  "$app_tests/core/utils/AuthCryptoTest.java" \
-  "$app_tests/core/utils/ProductionLoginCipherTest.java" \
-  "$app_tests/service/sys/impl/SuperAdminSeedTest.java" \
-  "$app_tests/service/sys/panel/GovernancePanelCopyAndHelperTest.java" \
-  "$app_tests/service/identityplugin" \
   "$core_tests/config/ManagementRequestAccessTest.java" -type f \
   \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) |
-  sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
+  sort | sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
 
 # Start a disposable pgvector container; the JDK container shares its loopback network.
 postgres=$(docker run --detach --rm "$@" \

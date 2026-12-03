@@ -21,6 +21,10 @@ class PraxisRuntimeHelperTest {
     }
     Files.writeString(workspace.resolve("helper_test.py"), """
         import json
+        import sys
+        import types
+
+        sys.modules["requests"] = types.ModuleType("requests")
         import query_runtime as q
 
         q.identity = {"loginCode": "xg.pangchao", "domainId": "domain-1"}

@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.AdminService;
@@ -52,6 +53,7 @@ public final class OrganizationWorld {
     public final AdminService admin = mock(AdminService.class);
 
     OrganizationWorld() throws Exception {
+        RequestContextHolder.resetRequestAttributes();
         SysUserDao userDao = users.proxy(SysUserDao.class);
         DomainMembershipSvc domainMembership = new DomainMembershipSvc(domainMembers.proxy(SysDomainMembershipDao.class),
                 new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")))

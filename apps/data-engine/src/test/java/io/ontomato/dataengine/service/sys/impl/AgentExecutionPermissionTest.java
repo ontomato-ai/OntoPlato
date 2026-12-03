@@ -9,13 +9,16 @@ import org.junit.jupiter.api.Test;
 class AgentExecutionPermissionTest {
     @Test void executorUsesItsOwnCurrentDomainRolesAndNeverTheInitiators() throws Exception {
         var f=new DomainIdentityContractTest.Fixture();
-        f.login("admin-a","A");
+        String adminToken = f.login("admin-a","A");
+        f.request(adminToken,"/api/a");
         assertEquals(Set.of("role-a"),f.permissions.getEffectiveRoleIds("alice","A"));
 
         f.roleSvc.deleteUserRoleByUserIds(Set.of("alice"),"A");
         assertTrue(f.permissions.getEffectiveRoleIds("alice","A").isEmpty());
         assertFalse(f.permissions.getDataPermission("alice","A").isFullData());
-        f.userDao.getById("alice").setEnable(0);
+        f.login("superAdmin",null);
+        f.userSvc.setGlobalUserEnabled("alice",false);
+        f.request(adminToken,"/api/a");
         assertThrows(Exception.class,()->f.permissions.getEffectiveRoleIds("alice","A"));
     }
     @Test void subjectAttributesUseTheExecutorAccountWithoutBorrowingInitiatorFacts() {
