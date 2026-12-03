@@ -32,7 +32,6 @@ import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migr
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { ensureOpsDiagnosisSchema } from "../../infrastructure/postgres-migrations/20261029-ops-diagnosis/schema";
 import { ensureAgentExecutionSchema } from "../../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { HttpError } from "../../utils/errors";
@@ -343,7 +342,6 @@ beforeAll(async () => {
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureOpsDiagnosisSchema(state.pool);
   await ensureAssistantDefaultPromptSchema(state.pool);
   await ensureAgentExecutionSchema(state.pool);
   await state.pool.query(

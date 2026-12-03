@@ -59,7 +59,7 @@ import type { PanelOperationHost } from "../../services/product-panels/server-op
 import { tForLocale } from "../../i18n";
 import { agentDefinitionOperations } from "../../services/product-panels/agent-definition-operations";
 import { ready, refusalsOf } from "../../services/product-panels/__tests__/availability-fixture";
-import { readDiagnosisModel, saveDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
+import { saveOpsDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 // A database-backed suite never skips silently: the integration command requires a disposable database.
@@ -92,7 +92,6 @@ describe("agent definitions on PostgreSQL", () => {
       system_prompt text, engine text NOT NULL DEFAULT 'pi', model_selection jsonb, skills jsonb, icon text, class_names jsonb,
       enabled_mcp_service_ids jsonb, delegation_targets jsonb, sort_order integer, execution_user_id text, model_reference_migrated boolean,
       owner_id text, application_id text NOT NULL DEFAULT 'agents')`);
-    await state.pool.query(`CREATE TABLE "${state.schema}".ops_diagnosis_settings (domain_id text PRIMARY KEY, model_selection jsonb NOT NULL, model_reference_migrated boolean)`);
     await state.pool.query(`CREATE TABLE "${state.schema}".skill_writes (agent_id uuid);
       CREATE FUNCTION "${state.schema}".record_skill_write() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN INSERT INTO "${state.schema}".skill_writes VALUES (NEW.id); RETURN NEW; END $$;
@@ -527,12 +526,21 @@ describe("agent definitions on PostgreSQL", () => {
     authorization.post.mockRejectedValueOnce(unavailable);
     await expect(filterReadableAgentDefinitions(owner, credentials, candidates)).rejects.toBe(unavailable);
   });
-  it("keeps diagnosis selection domain-owned and validates changes", async () => {
-    expect(await readDiagnosisModel("diagnosis-a")).toEqual({ modelSelection: { modelId: null } });
-    await saveDiagnosisModel("diagnosis-a", { modelId: "configured" });
-    expect(await readDiagnosisModel("diagnosis-a")).toEqual({ modelSelection: { modelId: "configured" } });
-    expect(await readDiagnosisModel("diagnosis-b")).toEqual({ modelSelection: { modelId: null } });
-    await expect(saveDiagnosisModel("diagnosis-a", { modelId: "test/missing" })).rejects.toMatchObject({ status: 400 });
+  it("keeps diagnosis model selection on assistant_agents per domain and validates changes", async () => {
+    const diagA = randomUUID(), diagB = randomUUID();
+    await state.pool!.query(
+      `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, model_selection, application_id)
+       VALUES ($1,'diagnosis-a','ops-diagnosis','Diagnosis','{"modelId":null}'::jsonb,'operations'),
+              ($2,'diagnosis-b','ops-diagnosis','Diagnosis','{"modelId":null}'::jsonb,'operations')`,
+      [diagA, diagB],
+    );
+    await saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "configured" });
+    expect((await stored(diagA)).model_selection).toEqual({ modelId: "configured" });
+    expect((await stored(diagB)).model_selection).toEqual({ modelId: null });
+    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "test/missing" }))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagB, { modelId: "configured" }))
+      .rejects.toMatchObject({ status: 404 });
   });
   it("replays the same definition and refuses the same id from another domain", async () => {
     const id = randomUUID();

@@ -11,7 +11,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { agentCallerAdmissionSchema, agentCallerResolveSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSessionRunFrameSchema, agentHostRunSnapshotSchema } from "@ontomato/contracts/agent-host";
@@ -35,6 +34,7 @@ if (!database)
   throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable PostgreSQL database");
 describe("diagnosis through real host/runtime/PG/skill processes", () => {
   let model: Server, host: ChildProcess, root: string, hostUrl = "", runtimeUrl = "", modelUrl = "";
+  let diagnosisAgentA = "", regularAgentA = "";
   const schema = `ops_${randomUUID().replaceAll("-", "")}`, children: ChildProcess[] = [];
   const callers = new Map<string, { userId: string; domainId: string; expiresAt: number }>();
   const approvedManagement = new Set<string>();
@@ -55,7 +55,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
         LLM_BASE_URL: modelUrl + "/v1", LLM_API_KEY: "fixture-key", LLM_MODEL: "deepseek-chat",
         AGENT_RUNTIME_HOSTS: JSON.stringify([{ id: "workbench", token: "ops-runtime-fixture", providers: ["platform"], publishProviders: ["platform"] }]),
         ONTOMATO_QUERY_SERVICE_TOKEN: queryServiceToken,
-        AGENT_CHANNEL_PROVIDERS: JSON.stringify([{ id: "observe", hostId: "workbench", url: hostUrl + "/internal/agent-channel", token: queryServiceToken }]),
+        AGENT_CHANNEL_PROVIDERS: JSON.stringify([{ id: "workbench", hostId: "workbench", url: hostUrl + "/internal/agent-channel", token: queryServiceToken }]),
         AGENT_RUNTIME_URL: runtimeUrl, AGENT_RUNTIME_SERVICE_TOKEN: "ops-runtime-fixture", AGENT_RUNTIME_CALLBACK_URL: hostUrl,
       }, stdio: ["ignore", "pipe", "pipe"],
     });
@@ -78,13 +78,13 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     return { status: response.status, body: value };
   }
   async function stopped(session: string, run: string) {
-    for (let i = 0; i < 150; i++) { const value = await api(`/api/observe/agent/sessions/${session}/runs/${run}`); if (value.body.run?.status === "stopped") return agentHostRunSnapshotSchema.parse(value.body); await pause(100); }
+    for (let i = 0; i < 150; i++) { const value = await api(`/api/assistant/sessions/${session}/runs/${run}`); if (value.body.run?.status === "stopped") return agentHostRunSnapshotSchema.parse(value.body); await pause(100); }
     throw new Error(logs.slice(-6000));
   }
   /** The real host stream: the first two frames arrive before any test work, later ones on demand. */
   async function lifecycleStream(token: string) {
     const connection = await openBrowserEventConnection(hostUrl, { tk: token });
-    const { registration, reader } = await connection.subscribe(hostUrl + "/api/observe/agent/sessions/run-events");
+    const { registration, reader } = await connection.subscribe(hostUrl + "/api/assistant/sessions/run-events");
     if (!registration.ok) throw new Error(`run-events ${registration.status}: ${await registration.text()}`);
     const frames: any[] = [], waiters: Array<(frame: any) => void> = [];
     const ended = (async () => {
@@ -213,6 +213,10 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     await new Promise<void>((r) => model.listen(0, "127.0.0.1", r)); modelUrl = `http://127.0.0.1:${(model.address() as { port: number }).port}`;
     runtimeUrl = `http://127.0.0.1:${await freePort()}`; hostUrl = `http://127.0.0.1:${await freePort()}`;
     await launch("runtime"); host = await launch("host");
+    const opsAgents = await api("/api/assistant/agents?applicationId=operations");
+    expect(opsAgents.status, JSON.stringify(opsAgents.body)).toBe(200);
+    diagnosisAgentA = opsAgents.body.agents.find((candidate: { kind?: string }) => candidate.kind === "ops-diagnosis").id;
+    regularAgentA = opsAgents.body.agents.find((candidate: { kind?: string }) => candidate.kind === "regular").id;
   });
   afterAll(async () => {
     for (const child of children.reverse()) await stop(child);
@@ -220,17 +224,23 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE; DROP SCHEMA IF EXISTS "${schema}_runtime" CASCADE`); await pool.end();
     if (root) await removeWorkerFiles(root);
   });
-  it("keeps sessions private, recovers matching admissions, runs the portable skill and rejects foreign IDs", async () => {
+  it("removes legacy /api/observe/agent/* and /api/observe/diagnoses endpoints", async () => {
+    expect((await api("/api/observe/agent/agents")).status).toBe(404);
+    expect((await api("/api/observe/agent/sessions")).status).toBe(404);
+    expect((await api("/api/observe/agent/knowledge")).status).toBe(404);
+    expect((await api("/api/observe/diagnoses", { target: { kind: "turn", turnId: "t-1" } }, "alice:a", randomUUID())).status).toBe(404);
+  });
+  it("keeps diagnosis sessions on the unified assistant host, recovers admissions, runs the portable skill, and enforces evidence access", async () => {
     const session = randomUUID(), run = randomUUID();
-    expect((await api("/api/observe/agent/sessions", { agentId: DIAGNOSIS_AGENT_ID }, "alice:a", session)).status).toBe(201);
-    expect((await api(`/api/observe/agent/sessions/${session}`, undefined, "bob:a")).status).toBe(404);
-    expect((await api(`/api/observe/agent/sessions/${session}`, undefined, "alice:b")).status).toBe(404);
-    expect(await api("/api/observe/agent/agents", undefined, "denied:a")).toMatchObject({
-      status: 200, body: { agents: [expect.objectContaining({ id: DIAGNOSIS_AGENT_ID })] },
+    expect((await api("/api/assistant/sessions", { agentId: diagnosisAgentA }, "alice:a", session)).status).toBe(201);
+    expect((await api(`/api/assistant/sessions/${session}`, undefined, "bob:a")).status).toBe(404);
+    expect((await api(`/api/assistant/sessions/${session}`, undefined, "alice:b")).status).toBe(404);
+    expect(await api("/api/assistant/agents?applicationId=operations", undefined, "denied:a")).toMatchObject({
+      status: 200, body: { agents: expect.arrayContaining([expect.objectContaining({ id: diagnosisAgentA, kind: "ops-diagnosis" })]) },
     });
     // Block the first read-only caller restore, inside the host's settle callback.
     const settling = new Promise<void>((resolve) => { blockNextReadOnlyRestore = resolve; });
-    const started = await api(`/api/observe/agent/sessions/${session}/runs`, { message: "inspect logs" }, "alice:a", run); expect(started.status, JSON.stringify(started.body) + logs.split("\n").filter((line) => line.includes("ERROR")).join("\n").slice(-6000)).toBe(202);
+    const started = await api(`/api/assistant/sessions/${session}/runs`, { message: "inspect logs" }, "alice:a", run); expect(started.status, JSON.stringify(started.body) + logs.split("\n").filter((line) => line.includes("ERROR")).join("\n").slice(-6000)).toBe(202);
     const final = await stopped(session, run); expect(final.run.stopReason, final.run.errorMessage ?? "").toBe("stop");
     const toolText = final.messages.filter((m) => m.message.role === "toolResult").map((m) => JSON.stringify(m.message.content)).join("\n");
     expect(toolText).toContain("workbench");
@@ -239,7 +249,7 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     expect(approvedManagement.has(`alice:a/${workbenchManagement.opsEvidenceLogsRead.id}`)).toBe(true);
     expect(final.messages.some((m) => m.message.role === "system")).toBe(false);
     expect(JSON.stringify(final)).not.toContain("ops-runtime-fixture"); expect(final.run.resolvedSkills.map((s) => s.skill.name)).toContain("ontoplato-ops-diagnosis");
-    expect((await api(`/api/observe/agent/sessions/${session}/runs`, { message: "changed" }, "alice:a", run)).status).toBe(409);
+    expect((await api(`/api/assistant/sessions/${session}/runs`, { message: "changed" }, "alice:a", run)).status).toBe(409);
     const count = modelCalls;
     await settling;
     await stop(host, "SIGKILL");
@@ -249,46 +259,34 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
       expect(rows[0]?.status).toBe("failed");
     });
     host = await launch("host");
-    const replay = await api(`/api/observe/agent/sessions/${session}/runs`, { message: "inspect logs" }, "alice:a", run);
+    const replay = await api(`/api/assistant/sessions/${session}/runs`, { message: "inspect logs" }, "alice:a", run);
     expect(replay.status, JSON.stringify(replay.body)).toBe(202);
     expect(replay.body.replayed).toBe(true);
     expect(replay.body.snapshot.run).toMatchObject({ id: run, status: "stopped", stopReason: "stop" });
     expect(modelCalls).toBe(count);
-    const other = randomUUID(); await api("/api/observe/agent/sessions", { agentId: DIAGNOSIS_AGENT_ID }, "alice:a", other);
-    expect((await api(`/api/observe/agent/sessions/${other}/runs/${run}/cancel`, {}, "alice:a")).status).toBe(404);
-    // A second surface cannot claim this diagnosis UUID even with the same domain.
-    const agents = await api("/api/assistant/agents");
-    expect(agents.status, JSON.stringify(agents.body)).toBe(200);
-    expect((await api("/api/assistant/sessions", { agentId: agents.body.agents[0].id }, "bob:a", session)).status).toBe(409);
-    expect((await api(`/api/observe/evidence/runtime/workbench/sessions/${session}`, undefined, "bob:a")).status).toBe(404);
+    const other = randomUUID(); await api("/api/assistant/sessions", { agentId: diagnosisAgentA }, "alice:a", other);
+    expect((await api(`/api/assistant/sessions/${other}/runs/${run}/cancel`, {}, "alice:a")).status).toBe(404);
+    expect((await api("/api/assistant/sessions", { agentId: regularAgentA }, "bob:a", session)).status).toBe(409);
+    // Same-domain authorized observer can read the unified session through the evidence route; cross-domain or denied cannot.
+    const evidence = await api(`/api/observe/evidence/runtime/workbench/sessions/${session}`, undefined, "bob:a");
+    expect(evidence.status, JSON.stringify(evidence.body)).toBe(200);
+    expect(evidence.body).toMatchObject({ session: { id: session }, pendingQuestions: [] });
     expect((await api(`/api/observe/evidence/runtime/workbench/sessions/${session}`, undefined, "alice:b")).status).toBe(404);
     expect((await api(`/api/observe/evidence/runtime/workbench/sessions/${session}`, undefined, "denied:a")).status).toBe(403);
   });
-  it("reads a same-domain assistant session through the evidence route", async () => {
-    const session = randomUUID();
-    const agents = await api("/api/assistant/agents");
-    expect(agents.status, JSON.stringify(agents.body)).toBe(200);
-    const agent = agents.body.agents.find((candidate: { kind?: string }) => candidate.kind === "regular");
-    const created = await api("/api/assistant/sessions", { agentId: agent.id }, "alice:a", session);
-    expect(created.status, JSON.stringify(created.body)).toBe(201);
-
-    const evidence = await api("/api/observe/evidence/runtime/workbench/sessions/" + session, undefined, "bob:a");
-    expect(evidence.status, JSON.stringify(evidence.body)).toBe(200);
-    expect(evidence.body).toMatchObject({ session: { id: session }, pendingQuestions: [] });
-  });
   it("closes pending admissions and cancels running work without a host loop", async () => {
-    const session = randomUUID(), run = randomUUID(); await api("/api/observe/agent/sessions", { agentId: DIAGNOSIS_AGENT_ID }, "alice:a", session);
-    expect((await api(`/api/observe/agent/sessions/${session}/runs/${run}/cancel`, {})).status).toBe(200);
-    const refused = await api(`/api/observe/agent/sessions/${session}/runs`, { message: "cancelled intent" }, "alice:a", run);
+    const session = randomUUID(), run = randomUUID(); await api("/api/assistant/sessions", { agentId: diagnosisAgentA }, "alice:a", session);
+    expect((await api(`/api/assistant/sessions/${session}/runs/${run}/cancel`, {})).status).toBe(200);
+    const refused = await api(`/api/assistant/sessions/${session}/runs`, { message: "cancelled intent" }, "alice:a", run);
     expect(refused.status, JSON.stringify(refused.body) + logs.split("\n").filter((line) => line.includes("ERROR")).join("\n").slice(-6000)).toBe(410);
-    const active = randomUUID(); expect((await api(`/api/observe/agent/sessions/${session}/runs`, { message: "hold" }, "alice:a", active)).status).toBe(202);
-    expect((await api(`/api/observe/agent/sessions/${session}`, undefined, "alice:a", undefined, "DELETE")).status).toBe(409);
-    const cancelled = await api(`/api/observe/agent/sessions/${session}/runs/${active}/cancel`, {}); expect(cancelled.body.run.status).toBe("stopped"); expect(cancelled.body.run.stopReason).toBe("aborted");
+    const active = randomUUID(); expect((await api(`/api/assistant/sessions/${session}/runs`, { message: "hold" }, "alice:a", active)).status).toBe(202);
+    expect((await api(`/api/assistant/sessions/${session}`, undefined, "alice:a", undefined, "DELETE")).status).toBe(409);
+    const cancelled = await api(`/api/assistant/sessions/${session}/runs/${active}/cancel`, {}); expect(cancelled.body.run.status).toBe("stopped"); expect(cancelled.body.run.stopReason).toBe("aborted");
   });
   it("requires diagnosis USE to write and preserves history after revocation", async () => {
-    const sessions = "/api/observe/agent/sessions";
+    const sessions = "/api/assistant/sessions";
     const session = randomUUID(), run = randomUUID();
-    const input = { agentId: DIAGNOSIS_AGENT_ID };
+    const input = { agentId: diagnosisAgentA };
     // The diagnosis agent remains usable without a management grant for evidence.
     expect((await api(sessions, input, "denied:a", randomUUID())).status).toBe(201);
     expect((await api(sessions, input, "alice:a", session)).status).toBe(201);
@@ -296,11 +294,12 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
     await stopped(session, run);
     revokeDiagnosisUse = true;
     try {
-      expect(await api("/api/observe/agent/agents")).toEqual({ status: 200, body: { agents: [] } });
+      const listed = await api("/api/assistant/agents?applicationId=operations");
+      expect(listed.status).toBe(200);
+      expect(listed.body.agents.some((candidate: { id: string }) => candidate.id === diagnosisAgentA)).toBe(false);
       expect((await api(sessions, input, "alice:a", randomUUID())).status).toBe(403);
       expect((await api(`${sessions}/${session}/runs`, { message: "continue" }, "alice:a", randomUUID())).status).toBe(403);
       expect((await api(`${sessions}/${session}`)).status).toBe(200);
-      expect((await api(`${sessions}/${session}/history`)).status).toBe(200);
       expect((await api(`${sessions}/${session}/runs/${run}`)).status).toBe(200);
     } finally {
       revokeDiagnosisUse = false;
@@ -309,33 +308,50 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
 
   it("forwards lifecycle notices and light status for the caller's diagnosis sessions", async () => {
     const session = randomUUID(), run = randomUUID();
-    expect((await api("/api/observe/agent/sessions", { agentId: DIAGNOSIS_AGENT_ID }, "alice:a", session)).status).toBe(201);
+    expect((await api("/api/assistant/sessions", { agentId: diagnosisAgentA }, "alice:a", session)).status).toBe(201);
     const stream = await lifecycleStream("alice:a");
     try {
       expect(await stream.next()).toEqual({ type: "ready" });
-      expect((await api(`/api/observe/agent/sessions/${session}/runs`, { message: "hold" }, "alice:a", run)).status).toBe(202);
+      expect((await api(`/api/assistant/sessions/${session}/runs`, { message: "hold" }, "alice:a", run)).status).toBe(202);
       expect(await stream.next()).toEqual({ type: "run_started", sessionId: session, runId: run });
-      const running = await api("/api/observe/agent/sessions/status", { sessionIds: [session] }, "alice:a");
+      const running = await api("/api/assistant/sessions/status", { sessionIds: [session] }, "alice:a");
       expect(running.status).toBe(200);
       expect(running.body).toEqual({ sessions: [{ sessionId: session, latestRun: { id: run, status: "running", stopReason: null, delegatedRunning: false } }] });
-      expect((await api(`/api/observe/agent/sessions/${session}/runs/${run}/cancel`, {}, "alice:a")).body.run.stopReason).toBe("aborted");
+      expect((await api(`/api/assistant/sessions/${session}/runs/${run}/cancel`, {}, "alice:a")).body.run.stopReason).toBe("aborted");
       expect(await stream.next()).toEqual({ type: "run_stopped", sessionId: session, runId: run });
-      const stoppedStatus = await api("/api/observe/agent/sessions/status", { sessionIds: [session] }, "alice:a");
+      const stoppedStatus = await api("/api/assistant/sessions/status", { sessionIds: [session] }, "alice:a");
       expect(stoppedStatus.body.sessions[0].latestRun).toEqual({ id: run, status: "stopped", stopReason: "aborted", delegatedRunning: false });
-      const foreignStatus = await api("/api/observe/agent/sessions/status", { sessionIds: [session] }, "bob:a");
+      const foreignStatus = await api("/api/assistant/sessions/status", { sessionIds: [session] }, "bob:a");
       expect(foreignStatus.status).toBe(200);
       expect(foreignStatus.body).toEqual({ sessions: [] });
     } finally {
       stream.close();
     }
   });
-  it("keeps the MCP send/poll shapes", async () => {
+  it("stores MCP sessions in unified assistant_sessions, keeps send/poll shapes, and refuses non-diagnosis sessions", async () => {
+    const regularSession = randomUUID();
+    expect((await api("/api/assistant/sessions", { agentId: regularAgentA }, "alice:a", regularSession)).status).toBe(201);
+
     const client = new Client({ name: "ops-contract", version: "1" });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(hostUrl + "/mcp/ops-agent"), { requestInit: { headers: { tk: "alice:a" } } }));
       const reply = await client.callTool({ name: "send", arguments: { message: "inspect MCP" } });
-      const data = JSON.parse((reply.content as any[])[0].text); expect(data).toMatchObject({ status: "completed", answer: "Read service evidence; no remediation was executed." });
-      const poll = await client.callTool({ name: "send", arguments: { sessionId: data.sessionId } }); expect(JSON.parse((poll.content as any[])[0].text)).toEqual(data);
+      const data = JSON.parse((reply.content as any[])[0].text);
+      expect(data).toMatchObject({ status: "completed", answer: "Read service evidence; no remediation was executed." });
+      const poll = await client.callTool({ name: "send", arguments: { sessionId: data.sessionId } });
+      expect(JSON.parse((poll.content as any[])[0].text)).toEqual(data);
+
+      // The MCP-created session is stored in unified assistant_sessions and visible on the operations page.
+      const uiSession = await api(`/api/assistant/sessions/${data.sessionId}`, undefined, "alice:a");
+      expect(uiSession.status).toBe(200);
+      expect(uiSession.body.session).toMatchObject({ id: data.sessionId, agentId: diagnosisAgentA, applicationId: "operations" });
+      const recent = await api("/api/assistant/sessions?applicationId=operations", undefined, "alice:a");
+      expect(recent.status).toBe(200);
+      expect(recent.body.sessions.some((s: { id: string }) => s.id === data.sessionId)).toBe(true);
+
+      // Continuing a non-diagnosis agent's session through /mcp/ops-agent is rejected as SESSION_NOT_FOUND.
+      const hijacked = await client.callTool({ name: "send", arguments: { sessionId: regularSession } });
+      expect(JSON.parse((hijacked.content as any[])[0].text)).toMatchObject({ success: false, code: "SESSION_NOT_FOUND" });
     } finally { await client.close(); }
   });
 });

@@ -7,23 +7,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   diagnosisAgent: vi.fn(),
+  session: vi.fn(),
   create: vi.fn(),
   start: vi.fn(),
   snapshot: vi.fn(),
 }));
 
-// The send tool reads run facts from the diagnosis service that owns them.
-vi.mock("@ontomato/workbench-server/services/ops-diagnosis/service", async importOriginal => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-server/services/ops-diagnosis/service")>(),
-  createDiagnosis: mocks.create,
-  diagnosisService: { send: mocks.start, snapshot: mocks.snapshot },
-}));
+// The send tool reads and writes diagnosis sessions through the unified assistant service.
+vi.mock("@ontomato/workbench-server/services/assistant/service", async importOriginal => {
+  const original = await importOriginal<typeof import("@ontomato/workbench-server/services/assistant/service")>();
+  return {
+    ...original,
+    assistantService: {
+      ...original.assistantService,
+      create: mocks.create,
+      send: mocks.start,
+      snapshot: mocks.snapshot,
+    },
+  };
+});
 
 vi.mock("@ontomato/workbench-server/services/assistant/store", async importOriginal => {
   const original = await importOriginal<typeof import("@ontomato/workbench-server/services/assistant/store")>();
   return {
     ...original,
-    assistantStore: { ...original.assistantStore, opsDiagnosis: mocks.diagnosisAgent },
+    assistantStore: {
+      ...original.assistantStore,
+      opsDiagnosis: mocks.diagnosisAgent,
+      session: mocks.session,
+    },
   };
 });
 
@@ -31,7 +43,8 @@ import { HttpError } from "@ontomato/workbench-server/utils/errors";
 import opsAgentMcpRouter from "@ontomato/workbench-server/api/routes/ops-agent-mcp";
 
 const originalFetch = globalThis.fetch;
-const diagnosisAgent = { id: "diagnosis-domain-a", domain_id: "domain-a", owner_id: null };
+const diagnosisAgent = { id: "33333333-3333-4333-8333-333333333333", domain_id: "domain-a", owner_id: null };
+const otherAgentId = "44444444-4444-4444-8444-444444444444";
 const useDenied = "Diagnosis agent USE denied";
 let server: http.Server | null = null;
 let client: Client | null = null;
@@ -42,6 +55,13 @@ beforeEach(() => {
   mocks.diagnosisAgent.mockImplementation(async domainId =>
     domainId === diagnosisAgent.domain_id ? diagnosisAgent : undefined,
   );
+  mocks.session.mockImplementation(async (id: string) => ({
+    id,
+    domain_id: "domain-a",
+    owner_id: "user-a",
+    agent_id: diagnosisAgent.id,
+    application_id: "operations",
+  }));
 });
 
 afterEach(async () => {
@@ -149,13 +169,13 @@ describe("ops agent MCP access control", () => {
     expect(mocks.snapshot).not.toHaveBeenCalled();
   });
 
-  it("allows an API key caller with diagnosis USE alone", async () => {
+  it("allows an API key caller with diagnosis USE alone and runs as that caller", async () => {
     const fetchMock = mockFetch(true, { apiKey: "api-key-a" });
-    mocks.create.mockResolvedValue({ session: { id: "sess-ent" } });
-    mocks.start.mockResolvedValue({});
+    mocks.create.mockResolvedValue({ session: { id: "11111111-1111-4111-8111-111111111111" } });
+    mocks.start.mockResolvedValue({ delivery: { runId: "22222222-2222-4222-8222-222222222222", delivery: "run", status: "running" } });
     mocks.snapshot.mockResolvedValue({
       latestRun: {
-        run: { status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "answer" },
+        run: { id: "22222222-2222-4222-8222-222222222222", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "answer" },
         messages: [{ id: "answer", message: { role: "assistant", content: [{ type: "text", text: "Diagnosis complete" }] } }],
       },
     });
@@ -167,11 +187,17 @@ describe("ops agent MCP access control", () => {
 
     expect(result).toEqual({
       status: "completed",
-      sessionId: "sess-ent",
+      sessionId: "11111111-1111-4111-8111-111111111111",
       answer: "Diagnosis complete",
     });
     expect(new Set(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname))).toEqual(
       new Set(["/sso/verifyByApiKey", "/authorization/objects/decide-batch"]),
+    );
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.any(String),
+      { domainId: "domain-a", userId: "user-a", apiKey: "api-key-a" },
+      { agentId: diagnosisAgent.id },
+      { domainId: "domain-a", userId: "user-a", apiKey: "api-key-a" },
     );
     const callArgs = mocks.start.mock.calls[0] as unknown[];
     const owner = callArgs.find(
@@ -186,11 +212,11 @@ describe("ops agent MCP access control", () => {
 
   it("passes tk token when authenticated via tk", async () => {
     mockFetch(true, { token: "tk-token-123" });
-    mocks.create.mockResolvedValue({ session: { id: "sess-ent-tk" } });
+    mocks.create.mockResolvedValue({ session: { id: "11111111-1111-4111-8111-111111111112" } });
     mocks.start.mockResolvedValue({});
     mocks.snapshot.mockResolvedValue({
       latestRun: {
-        run: { status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "answer" },
+        run: { id: "22222222-2222-4222-8222-222222222223", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "answer" },
         messages: [{ id: "answer", message: { role: "assistant", content: [{ type: "text", text: "Diagnosis with tk" }] } }],
       },
     });
@@ -202,7 +228,7 @@ describe("ops agent MCP access control", () => {
 
     expect(result).toEqual({
       status: "completed",
-      sessionId: "sess-ent-tk",
+      sessionId: "11111111-1111-4111-8111-111111111112",
       answer: "Diagnosis with tk",
     });
     const callArgs = mocks.start.mock.calls[0] as unknown[];
@@ -215,20 +241,35 @@ describe("ops agent MCP access control", () => {
     );
   });
 
-  it("keeps a foreign session hidden from a caller with diagnosis USE", async () => {
+  it("keeps a foreign session or non-diagnosis agent session hidden from a caller with diagnosis USE", async () => {
+    const foreignSessionId = "55555555-5555-4555-8555-555555555555";
+    const otherAgentSessionId = "66666666-6666-4666-8666-666666666666";
     mockFetch(true, { apiKey: "api-key-a" });
-    mocks.snapshot.mockRejectedValue(new HttpError(404, "Conversation not found", "NOT_FOUND"));
+    mocks.session.mockRejectedValueOnce(new HttpError(404, "Conversation not found", "NOT_FOUND"));
     client = await startClient("api-key-a");
-    const result = readToolPayload(
-      await client.callTool({ name: "send", arguments: { sessionId: "foreign-session" } })
+    const foreignResult = readToolPayload(
+      await client.callTool({ name: "send", arguments: { sessionId: foreignSessionId } })
     );
 
-    expect(result).toMatchObject({ success: false, code: "SESSION_NOT_FOUND" });
-    expect(mocks.snapshot).toHaveBeenCalledWith("foreign-session", {
+    expect(foreignResult).toMatchObject({ success: false, code: "SESSION_NOT_FOUND" });
+    expect(mocks.session).toHaveBeenCalledWith(foreignSessionId, {
       domainId: "domain-a", userId: "user-a", apiKey: "api-key-a",
     });
+    expect(mocks.snapshot).not.toHaveBeenCalled();
+
+    mocks.session.mockResolvedValueOnce({
+      id: otherAgentSessionId,
+      domain_id: "domain-a",
+      owner_id: "user-a",
+      agent_id: otherAgentId,
+      application_id: "agents",
+    });
+    const nonDiagnosisResult = readToolPayload(
+      await client.callTool({ name: "send", arguments: { sessionId: otherAgentSessionId } })
+    );
+    expect(nonDiagnosisResult).toMatchObject({ success: false, code: "SESSION_NOT_FOUND" });
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.snapshot).not.toHaveBeenCalled();
   });
-
 });

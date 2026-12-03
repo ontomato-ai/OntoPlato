@@ -20,8 +20,6 @@ export async function ensureAssistantSchema(c: QueryableClient) {
   ALTER TABLE ${t("assistant_agents")} DROP COLUMN IF EXISTS graph_scope;
   ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS enabled_mcp_service_ids jsonb NOT NULL DEFAULT '[]';
   ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS delegation_targets jsonb;
-  CREATE TABLE IF NOT EXISTS ${t("ops_diagnosis_settings")} (
-    domain_id text PRIMARY KEY, model_selection jsonb NOT NULL);
   CREATE TABLE IF NOT EXISTS ${t("assistant_sessions")} (
     id uuid PRIMARY KEY, domain_id text NOT NULL, owner_id text NOT NULL,
     agent_id uuid NOT NULL,
@@ -66,9 +64,7 @@ export async function ensureAssistantSchema(c: QueryableClient) {
     CREATE INDEX IF NOT EXISTS assistant_turns_unsettled_order ON ${t("assistant_turns")}(created_at,id) WHERE NOT settled;
     ALTER TABLE ${t("assistant_turns")} ADD COLUMN IF NOT EXISTS quality_pending boolean NOT NULL DEFAULT false;
     CREATE INDEX IF NOT EXISTS assistant_turns_quality_pending_order ON ${t("assistant_turns")}(created_at,id) WHERE settled AND quality_pending`);
-  for (const name of ["assistant_agents", "ops_diagnosis_settings"]) {
-    await c.query(`ALTER TABLE ${t(name)} ADD COLUMN IF NOT EXISTS model_reference_migrated boolean NOT NULL DEFAULT false;
-      ALTER TABLE ${t(name)} ALTER COLUMN model_reference_migrated SET DEFAULT true`);
-  }
+  await c.query(`ALTER TABLE ${t("assistant_agents")} ADD COLUMN IF NOT EXISTS model_reference_migrated boolean NOT NULL DEFAULT false;
+    ALTER TABLE ${t("assistant_agents")} ALTER COLUMN model_reference_migrated SET DEFAULT true`);
 
 }

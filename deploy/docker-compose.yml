@@ -99,7 +99,7 @@ services:
       AGENT_RUNTIME_DATABASE: ${AGENT_RUNTIME_DATABASE:-${POSTGRES_DB:-ontoplato}}
       AGENT_RUNTIME_SCHEMA: agent_runtime
       AGENT_RUNTIME_HOSTS: '[{"id":"workbench","token":"${AGENT_RUNTIME_SERVICE_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainSkills":true},{"id":"ontology","token":"${AGENT_RUNTIME_ONTOLOGY_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainHistory":true,"channelGateway":true}]'
-      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"observe","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://data-engine:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
+      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://data-engine:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}

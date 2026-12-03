@@ -1,18 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 
 const mocks = vi.hoisted(() => ({
   findAgent: vi.fn(),
-  opsDiagnosis: vi.fn(),
   decideObjects: vi.fn(),
 }));
 
 vi.mock("../store", () => ({
   assistantStore: {
     findAgent: mocks.findAgent,
-    opsDiagnosis: mocks.opsDiagnosis,
   },
 }));
 
@@ -29,6 +26,7 @@ import { AgentDefinitionFieldError } from "../definition-form-schema";
 describe("checkedDelegationTargets", () => {
   const owner = { userId: "editor-1", domainId: "domain-a" };
   const workbenchTargetId = randomUUID();
+  const diagnosisTargetId = randomUUID();
   const privateTargetId = randomUUID();
 
   beforeEach(() => {
@@ -37,21 +35,17 @@ describe("checkedDelegationTargets", () => {
       if (id === workbenchTargetId) {
         return { id, domain_id: owner.domainId, kind: "regular", name: "Assistant", owner_id: null };
       }
+      if (id === diagnosisTargetId) {
+        return { id, domain_id: owner.domainId, kind: "ops-diagnosis", name: "Operations diagnosis", owner_id: null };
+      }
       if (id === privateTargetId) {
         return { id, domain_id: owner.domainId, kind: id, name: "Secret Private Agent", owner_id: "other-user" };
       }
       return undefined;
     });
-    mocks.opsDiagnosis.mockResolvedValue({
-      id: randomUUID(),
-      domain_id: owner.domainId,
-      kind: "ops-diagnosis",
-      name: "Operations diagnosis",
-      owner_id: null,
-    });
   });
 
-  it("allows adding workbench, ontology retriever, and observe diagnosis targets when editor holds USE", async () => {
+  it("allows adding workbench (including ops-diagnosis) and ontology retriever targets when editor holds USE", async () => {
     mocks.decideObjects.mockImplementation(async (requests: unknown[]) =>
       requests.map(() => ({ allowed: true })),
     );
@@ -59,8 +53,8 @@ describe("checkedDelegationTargets", () => {
       checkedDelegationTargets(
         [
           { providerId: "workbench", agentId: workbenchTargetId },
+          { providerId: "workbench", agentId: diagnosisTargetId },
           { providerId: "ontology", agentId: RETRIEVAL_AGENT_ID },
-          { providerId: "observe", agentId: DIAGNOSIS_AGENT_ID },
         ],
         null,
         owner,
@@ -113,13 +107,13 @@ describe("checkedDelegationTargets", () => {
     expect(error.message).not.toContain("Secret Private Agent");
   });
 
-  it("rejects unknown providers, invalid UUIDs, missing workbench agents, and non-retriever ontology IDs", async () => {
+  it("rejects unknown/retired providers, invalid UUIDs, missing workbench agents, and non-retriever ontology IDs", async () => {
     for (const target of [
       { providerId: "unknown", agentId: randomUUID() },
       { providerId: "workbench", agentId: "not-a-uuid" },
       { providerId: "workbench", agentId: randomUUID() },
       { providerId: "ontology", agentId: "action-creation" },
-      { providerId: "observe", agentId: "wrong-id" },
+      { providerId: "observe", agentId: diagnosisTargetId },
     ]) {
       await expect(
         checkedDelegationTargets([target], [], owner, { token: "editor-token", locale: "en" }),

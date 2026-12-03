@@ -87,7 +87,6 @@ beforeAll(async () => {
   workbench.use("/api", panelOperationsRouter);
   const conversations = { create: opened, send: opened } as unknown as AgentHostService<[AssistantCredentials]>;
   workbench.use("/api/assistant", createAgentHostRouter(conversations));
-  workbench.use("/api/observe/agent", createAgentHostRouter(conversations));
   state.workbench = await listen(workbench);
   const callbacks = express();
   callbacks.all(assistantExecutionMountPath + assistantOwnerCallbackPath, express.raw({ type: () => true }));
@@ -175,8 +174,7 @@ it("keeps a run from acting as its user at agent entries: they see the run's cal
     }
   }
   // The workbench's own new top-level conversations refuse it before opening anything.
-  for (const path of ["workbench/api/assistant/sessions", "workbench/api/observe/agent/sessions",
-    `workbench/api/assistant/sessions/${intent}/runs`, `workbench/api/observe/agent/sessions/${intent}/runs`]) {
+  for (const path of ["workbench/api/assistant/sessions", `workbench/api/assistant/sessions/${intent}/runs`]) {
     const response = await send(path, "POST", { "Idempotency-Key": intent });
     expect(response.status, path).toBe(403);
     expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN", message: "A run starts agents through its own agent channel" } });

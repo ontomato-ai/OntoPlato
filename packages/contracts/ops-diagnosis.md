@@ -6,31 +6,19 @@ Ontology resources use the owner facade with ordinary caller credentials; unavai
 
 ## Conversation and target entry
 
-`/api/observe/agent` implements [agent-host](agent-host.md) without new fields or
-states. The fixed diagnosis agent uses a UUID selector ID. Runtime messages,
-events, cursors and artifacts retain their existing shapes. The workbench verifies
-observe access plus user and domain session ownership on every operation, including MCP (D1).
+Interactive diagnosis conversations, scheduled inspections, and external MCP
+(`/mcp/ops-agent`) sessions all share the unified workbench assistant host
+(`/api/assistant`, persisted in `assistant_sessions` and `assistant_turns`) and
+the domain's `ops-diagnosis` preset row in `assistant_agents` (including its
+`model_selection`). Runtime messages, events, cursors and artifacts retain their
+existing shapes. Every operation verifies domain/user session ownership and
+`USE` permission on the domain's `ops-diagnosis` agent, including MCP.
 
-The observe router also owns two released endpoints for MCP clients and historical `ops_sessions`:
-
-| Method/path under `/api/observe/agent` | Input | Response |
-| --- | --- | --- |
-| GET `/sessions/:sessionId/history` | Optional history cursors and recovery run ID | `AgentHostSessionHistory` |
-| POST `/sessions/:sessionId/runs/:runId/events` | Subscription with `afterSeq` and `streamId` from the snapshot cursor | Public run frames after the owner check |
-
-A target action is separate from the common proxy:
-
-| Method/path | Request | Response |
-| --- | --- | --- |
-| POST `/api/observe/diagnoses` | UUID `Idempotency-Key`; `{target: DiagnosisTarget}` | 201 `AgentHostCreateSessionResponse` |
-
-It validates and binds the target while creating a diagnosis session. Its UUID is
-the common/runtime session ID; matching retries recover the same session and target,
-changed input returns `IDEMPOTENCY_CONFLICT`. It does not run a model. The caller
-then uses the common start-run route with a separate stable run UUID and message.
-General diagnosis uses ordinary common session creation with no target. The
-server includes the verified target reference in the definition context on each
-run; a target is not a credential or a claim of execution failure.
+The legacy 4.x `/api/observe/agent/*` and `POST /api/observe/diagnoses`
+compatibility endpoints and their separate `ops_sessions` / `ops_run_intents` /
+`ops_diagnosis_settings` tables have been removed. Target resolution for turn
+and autotest-case evidence uses `/api/observe/evidence/resolve` with the schemas
+below:
 
 ```ts
 type DiagnosisTarget =

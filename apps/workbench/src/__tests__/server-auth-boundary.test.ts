@@ -200,9 +200,14 @@ describe("server authentication boundary", () => {
       });
     }
 
-    for (const endpoint of ["/logs", "/runtime-logs", "/turns", "/autotest/runs", "/agent/knowledge"]) {
+    for (const endpoint of ["/logs", "/runtime-logs", "/turns", "/autotest/runs"]) {
       expect((await observe(endpoint)).status).toBe(403);
     }
+
+    // Legacy 4.x `/api/observe/agent/*` and `POST /api/observe/diagnoses` endpoints are removed.
+    expect((await observe("/agent/agents")).status).toBe(404);
+    expect((await observe("/agent/knowledge")).status).toBe(404);
+    expect((await observe("/diagnoses", "POST", {})).status).toBe(404);
 
     expect((await observe("/evidence/health")).status).toBe(403);
     expect(requested.at(-1)).toBe(workbenchManagement.opsEvidenceRead.id);
@@ -263,7 +268,6 @@ describe("server authentication boundary", () => {
     expect((await observe("/log-source-config", "PUT", {})).status).toBe(403);
 
     const writes = [
-      ["/diagnoses", "POST", {}, workbenchManagement.opsDiagnosisCreate],
       ["/evidence/query", "POST", {}, workbenchManagement.opsDslExecute],
       ["/turns", "POST", { force: true }, workbenchManagement.opsTurnEvidenceRefresh],
       ["/autotest/case-sets", "POST", { name: "empty" }, workbenchManagement.opsCaseSetsCreate],

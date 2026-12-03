@@ -44,13 +44,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "assistant_agents", deleteSql: (t) => `DELETE FROM ${t("assistant_agents")} WHERE domain_id=$1` },
   { table: "user_memories", deleteSql: (t) => `DELETE FROM ${t("user_memories")} WHERE domain_id=$1` },
-  {
-    table: "ops_run_intents",
-    deleteSql: (t) =>
-      `DELETE FROM ${t("ops_run_intents")} WHERE session_id IN (SELECT id FROM ${t("ops_sessions")} WHERE domain_id=$1)`,
-  },
-  { table: "ops_sessions", deleteSql: (t) => `DELETE FROM ${t("ops_sessions")} WHERE domain_id=$1` },
-  { table: "ops_diagnosis_settings", deleteSql: (t) => `DELETE FROM ${t("ops_diagnosis_settings")} WHERE domain_id=$1` },
   { table: "dashboards", deleteSql: (t) => `DELETE FROM ${t("dashboards")} WHERE domain_id=$1` },
   {
     table: "platform_home_preferences",

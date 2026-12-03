@@ -48,7 +48,7 @@ it("issues a callback for any run in the same user's bound conversation while th
     role: "notification", kind: "agent-answer", source: { kind: "user" },
     replyTo: "55555555-5555-4555-8555-555555555555", selectedOption: 1, content: "Confirm", timestamp: 3,
   } as const;
-  const issue = (body: AgentPrepareRequest, host: "workbench" | "observe" = "workbench") =>
+  const issue = (body: AgentPrepareRequest, host: "workbench" = "workbench") =>
     presentationCallback(host, body, owner, { token: "fixture" }, Date.now() + 60_000);
 
   try {
@@ -80,11 +80,11 @@ it("issues a callback for any run in the same user's bound conversation while th
     expect(issue({ ...bound, userRecipient: null })).toBeUndefined();
     expect(issue({ ...bound, userRecipient: { session, actor: { id: "99999999-9999-4999-8999-999999999999", domainId: owner.domainId } } })).toBeUndefined();
     expect(issue({ ...bound, mode: "steer" })).toBeUndefined();
-    const observe = { ...session, providerId: "observe" };
+    const ontology = { ...session, providerId: "ontology" };
     expect(issue({
-      ...bound, agent: { ...bound.agent, providerId: "observe" },
-      root: { session: observe, runId }, userRecipient: { session: observe, actor },
-    }, "observe")).toBeUndefined();
+      ...bound, agent: { ...bound.agent, providerId: "ontology" },
+      root: { session: ontology, runId }, userRecipient: { session: ontology, actor },
+    }, "workbench")).toBeUndefined();
 
     // Closing the view invalidates immediately; reconnecting the same viewId restores availability.
     view.abort();
