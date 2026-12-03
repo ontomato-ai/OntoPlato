@@ -137,13 +137,14 @@ export const platformScheduleApplicationsSchema = z.object({
 });
 
 export const platformSchedulePauseReasonSchema = z.enum([
-  "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable",
+  "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable",
 ]);
 export const platformSchedulePauseSchema = z.object({
   code: platformSchedulePauseReasonSchema,
   message: nonempty,
 }).strict();
 export const platformScheduleRunErrorCodeSchema = z.enum([
+  "credential_invalid",
   ...platformSchedulePauseReasonSchema.options,
   "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure",
 ]);
@@ -227,7 +228,6 @@ export const platformTaskListQuerySchema = z.object({
   targetKind: targetKind.optional(),
   status: platformTaskStatusSchema.optional(),
   countOnly: z.enum(["true", "false"]).optional(),
-  includeCredentialStatus: z.enum(["true", "false"]).optional(),
 }).strict();
 export const platformTaskCreateQuerySchema = z.object({ enabled: z.boolean().default(true) }).strict();
 export const platformTaskRunPageQuerySchema = z.object({
@@ -334,7 +334,6 @@ export const platformTaskSchema = triggerDefinition({
 export const platformTaskListSchema = z.object({
   tasks: z.array(platformTaskSchema),
   timeZone: platformScheduleTimeZoneSchema,
-  credentialStatus: z.enum(["no-remote-tasks", "valid", "renewal-required"]).optional(),
 }).strict();
 export const platformTaskRunPageSchema = z.object({ runs: z.array(platformTaskRunSchema), nextCursor: nonempty.nullable() }).strict();
 

@@ -75,7 +75,7 @@ export interface ScheduledTaskPanelText {
   };
   panelManagement: {
     save: string; create: string; setEnabled: string; setStatus: string; enabled: string; disabled: string;
-    delete: string; deleteImpact: string; deleted: string; renewCredential: string;
+    delete: string; deleteImpact: string; deleted: string;
   };
   panelRunStarted: string;
   runStatus: { running: string; completed: string; workflowStarted: string; failed: string; skipped: string };
@@ -191,7 +191,6 @@ export const scheduledTaskPanelTextEn = {
     save: "Save task", create: "Create task", setEnabled: "Change task status", setStatus: "Change status",
     enabled: "The task was switched on.", disabled: "The task was switched off.",
     delete: "Delete task",
-    renewCredential: "Renew background credential",
     deleteImpact: "This deletes the task and its execution history.",
     deleted: "Task “{name}” deleted",
   },
@@ -283,7 +282,6 @@ export const scheduledTaskPanelTextZhCn = {
     save: "保存任务", create: "新建任务", setEnabled: "更改任务状态", setStatus: "修改状态",
     enabled: "已启用任务。", disabled: "已停用任务。",
     delete: "删除任务",
-    renewCredential: "续期后台凭证",
     deleteImpact: "将删除任务和它的执行记录。",
     deleted: "任务「{name}」已删除",
   },
@@ -393,7 +391,6 @@ export const scheduledTaskPanelText = {
       save: "儲存任務", create: "新增任務", setEnabled: "變更任務狀態", setStatus: "變更狀態",
       enabled: "已啟用任務。", disabled: "已停用任務。",
       delete: "刪除任務",
-      renewCredential: "續期背景憑證",
       deleteImpact: "將刪除任務及其執行記錄。",
       deleted: "任務「{name}」已刪除",
     },
@@ -484,7 +481,6 @@ export const scheduledTaskPanelText = {
       save: "タスクを保存", create: "タスクを作成", setEnabled: "タスクの状態を変更", setStatus: "ステータスを変更",
       enabled: "タスクを有効にしました。", disabled: "タスクを停止しました。",
       delete: "タスクを削除",
-      renewCredential: "バックグラウンドの認証情報を更新",
       deleteImpact: "タスクと実行履歴を削除します。",
       deleted: "タスク「{name}」を削除しました",
     },
@@ -575,7 +571,6 @@ export const scheduledTaskPanelText = {
       save: "حفظ المهمة", create: "إنشاء مهمة", setEnabled: "تغيير حالة المهمة", setStatus: "تغيير الحالة",
       enabled: "تم تفعيل المهمة.", disabled: "تم إيقاف المهمة.",
       delete: "حذف المهمة",
-      renewCredential: "تجديد بيانات اعتماد التشغيل في الخلفية",
       deleteImpact: "سيُحذفُ كلٌّ من المهمة وسجل تنفيذها.",
       deleted: "تم حذف المهمة «{name}»",
     },
@@ -666,7 +661,6 @@ export const scheduledTaskPanelText = {
       save: "Enregistrer la tâche", create: "Créer une tâche", setEnabled: "Modifier l’état de la tâche", setStatus: "Modifier le statut",
       enabled: "La tâche a été activée.", disabled: "La tâche a été désactivée.",
       delete: "Supprimer la tâche",
-      renewCredential: "Renouveler les identifiants d’arrière-plan",
       deleteImpact: "La tâche et son historique d’exécution seront supprimés.",
       deleted: "Tâche « {name} » supprimée",
     },
@@ -757,7 +751,6 @@ export const scheduledTaskPanelText = {
       save: "Aufgabe speichern", create: "Aufgabe erstellen", setEnabled: "Aufgabenstatus ändern", setStatus: "Status ändern",
       enabled: "Die Aufgabe wurde aktiviert.", disabled: "Die Aufgabe wurde deaktiviert.",
       delete: "Aufgabe löschen",
-      renewCredential: "Hintergrund-Anmeldedaten erneuern",
       deleteImpact: "Die Aufgabe und ihr Ausführungsverlauf werden gelöscht.",
       deleted: "Aufgabe „{name}“ gelöscht",
     },
@@ -848,7 +841,6 @@ export const scheduledTaskPanelText = {
       save: "Salva attività", create: "Crea attività", setEnabled: "Modifica lo stato dell’attività", setStatus: "Cambia stato",
       enabled: "L’attività è stata attivata.", disabled: "L’attività è stata disattivata.",
       delete: "Elimina attività",
-      renewCredential: "Rinnovare le credenziali in background",
       deleteImpact: "L’attività e la sua cronologia di esecuzione verranno eliminate.",
       deleted: "Attività «{name}» eliminata",
     },

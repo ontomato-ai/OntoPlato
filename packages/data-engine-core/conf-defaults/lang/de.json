@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "Die Anmeldedaten für die Hintergrundausführung sind ungültig. Öffnen Sie angemeldet „Aufgabenauslöser“, um sie zu erneuern."
+    "value": "Die Anmeldedaten für die Hintergrundausführung wurden abgelehnt oder konnten nicht ausgestellt werden."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

@@ -103,12 +103,6 @@ export function createSchedulesApi(host: Pick<PlatformSchedulesHost, "request">)
   }
 
   return {
-    /**
-     * Renews the caller's background credential so tasks paused on an expired key can resume when their creator visits.
-     */
-    async renewCredential(): Promise<void> {
-      await send(`${base}/credential/renew`, { method: "POST" });
-    },
     /** The caller's tasks in the service's order, optionally of one application. */
     list: (appId?: string | null) =>
       read(platformTaskListSchema, appId ? `${base}?${new URLSearchParams({ appId })}` : base),

@@ -959,7 +959,6 @@ export default {
     "toggle": "Esegui secondo la pianificazione",
     "resume": "Riprendi",
     "paused": {
-      "credential_invalid": "In pausa: credenziale scaduta",
       "agent_unavailable": "In pausa: agente non disponibile"
     },
     "nextRun": "Prossima esecuzione {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "Manuale"
     },
     "error": {
-      "credential_invalid": "La credenziale di esecuzione in background non è più valida. Apri Trigger delle attività dopo l’accesso per rinnovarla.",
       "agent_unavailable": "L’agente è disattivato o eliminato.",
       "dependency_unavailable": "Un servizio necessario non era disponibile.",
       "start_failed": "Non è stato possibile avviare la conversazione.",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "Questa pagina non ha un nome per l'applicazione {ids} dichiarata dal servizio, quindi la creazione di attività è disattivata. Chiedi a un amministratore di controllare l'installazione.",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "Caricamento in corso; riprova tra un momento.",
-      credentialRefused: "Le tue credenziali in background non sono state rinnovate ({reason}), quindi le attività sospese per questo motivo restano sospese. Riapri questa pagina dopo aver effettuato l'accesso con il tuo account.",
     },
     detail: "{head}: {detail}",
     summaryItem: "{label}: {value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "Avvio sconosciuto",
     },
     runError: {
-      credential_invalid: "Le credenziali in background non funzionano più",
+      credential_invalid: "Le credenziali in background sono state rifiutate o non possono essere emesse",
       creator_unavailable: "Il creatore è disattivato o non appartiene più a questo dominio",
       permission_denied: "Al creatore manca un permesso necessario",
       target_unavailable: "Ciò che esegue non è più disponibile",

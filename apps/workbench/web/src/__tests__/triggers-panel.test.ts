@@ -6,7 +6,7 @@ import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
-import { applicationPanelUseSchema, type ProductProjection } from "@ontomato/contracts/product-panels";
+import { type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
   CREATE_TRIGGER,
   DELETE_TRIGGER,
@@ -42,15 +42,12 @@ import {
 
 const appId = "ontology";
 const ontologyTriggerUse = ontologyApp.declaration.panelUses.find((item) => item.id === "ontology-triggers")!;
-const use = {
-  ...panelUse(
-    ontologyTriggerUse.id,
-    ontologyTriggerUse.pageKey,
-    ontologyTriggerUse.panelId,
-    ontologyTriggerUse.path,
-  ),
-  inputs: applicationPanelUseSchema.shape.inputs.parse(ontologyTriggerUse.inputs),
-};
+const use = panelUse(
+  ontologyTriggerUse.id,
+  ontologyTriggerUse.pageKey,
+  ontologyTriggerUse.panelId,
+  ontologyTriggerUse.path,
+);
 
 const objectTypes = Object.fromEntries(
   Object.entries(platformObjectTypes).map(([type, entry]) => [
@@ -412,7 +409,6 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     const route = mountTriggersRoute({
       onRead(body) {
         const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
         if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 2 }, { key: "workflow", label: "Workflow", count: 1 }, { key: "action", label: "Action", count: 1 }] });
         if (member === "tasks") return Response.json({ status: "ready", value: rows });
         return Response.json({ status: "ready", value: rows[0] });
@@ -522,7 +518,6 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     const route = mountTriggersRoute({
       onRead(body) {
         const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
         if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
         if (member === "tasks") return Response.json({ status: "ready", value: rows });
         if (member === "executorPicker" || member === "coauthorsPicker") {

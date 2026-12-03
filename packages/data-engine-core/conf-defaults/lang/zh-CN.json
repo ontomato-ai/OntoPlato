@@ -601,7 +601,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "后台运行凭据已失效。请登录后打开“任务触发”以自动恢复。"
+    "value": "后台运行凭据被拒绝或无法签发。"
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

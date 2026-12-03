@@ -959,7 +959,6 @@ export default {
     "toggle": "Nach Zeitplan ausführen",
     "resume": "Fortsetzen",
     "paused": {
-      "credential_invalid": "Pausiert: Anmeldedaten abgelaufen",
       "agent_unavailable": "Pausiert: Agent nicht verfügbar"
     },
     "nextRun": "Nächster Lauf {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "Manuell"
     },
     "error": {
-      "credential_invalid": "Die Anmeldedaten für die Hintergrundausführung sind ungültig. Öffnen Sie angemeldet „Aufgabenauslöser“, um sie zu erneuern.",
       "agent_unavailable": "Der Agent ist deaktiviert oder gelöscht.",
       "dependency_unavailable": "Ein benötigter Dienst war nicht verfügbar.",
       "start_failed": "Die Unterhaltung konnte nicht gestartet werden.",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "Diese Seite kennt keinen Namen für die vom Dienst angegebene Anwendung {ids}, daher sind neue Aufgaben ausgeschaltet. Bitten Sie einen Administrator, die Installation zu prüfen.",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "Wird noch geladen; versuchen Sie es gleich noch einmal.",
-      credentialRefused: "Ihre Hintergrund-Anmeldedaten wurden nicht erneuert ({reason}), daher bleiben die deswegen pausierten Aufgaben pausiert. Öffnen Sie diese Seite erneut, nachdem Sie sich mit Ihrem Konto angemeldet haben.",
     },
     detail: "{head}: {detail}",
     summaryItem: "{label}: {value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "Unbekannter Auslöser",
     },
     runError: {
-      credential_invalid: "Die Hintergrund-Anmeldedaten funktionieren nicht mehr",
+      credential_invalid: "Die Hintergrund-Anmeldedaten wurden abgelehnt oder konnten nicht ausgestellt werden",
       creator_unavailable: "Der Ersteller ist deaktiviert oder nicht mehr in dieser Domäne",
       permission_denied: "Dem Ersteller fehlt eine benötigte Berechtigung",
       target_unavailable: "Was sie ausführt, ist nicht mehr verfügbar",

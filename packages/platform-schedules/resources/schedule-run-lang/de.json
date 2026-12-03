@@ -12,7 +12,7 @@
     "skipped": "Übersprungen"
   },
   "runError": {
-    "credential_invalid": "Die Hintergrund-Anmeldedaten sind nicht mehr gültig",
+    "credential_invalid": "Die Hintergrund-Anmeldedaten wurden abgelehnt oder konnten nicht ausgestellt werden",
     "creator_unavailable": "Der Ersteller ist deaktiviert oder nicht mehr in dieser Domäne",
     "permission_denied": "Dem Ersteller fehlt eine erforderliche Berechtigung",
     "target_unavailable": "Das Ausführungsziel ist nicht mehr verfügbar",

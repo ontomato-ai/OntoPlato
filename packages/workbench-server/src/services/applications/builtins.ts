@@ -272,7 +272,6 @@ export const workbenchApplications: BuiltinApplication[] = [
         "panelId": "builtin-product-scheduled-tasks",
         "path": "/schedules",
         "icon": "schedule",
-        "inputs": { "schedulesApplication": { "literal": { "className": "platform:Application", "primaryKey": "schedules" } } },
         "names": taskTriggerNames,
         "descriptions": {
           "en": "Schedule application tasks and review their execution history",

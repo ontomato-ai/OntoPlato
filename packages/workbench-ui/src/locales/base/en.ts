@@ -1316,7 +1316,6 @@ export default {
     "toggle": "Run on schedule",
     "resume": "Resume",
     "paused": {
-      "credential_invalid": "Paused: credential expired",
       "agent_unavailable": "Paused: agent unavailable"
     },
     "nextRun": "Next run {time}",
@@ -1337,7 +1336,6 @@ export default {
       "manual": "Run manually"
     },
     "error": {
-      "credential_invalid": "The background credential no longer works. Open Task triggers while signed in to renew it.",
       "agent_unavailable": "The agent is disabled or deleted.",
       "dependency_unavailable": "A required service was unavailable.",
       "start_failed": "The conversation could not start.",

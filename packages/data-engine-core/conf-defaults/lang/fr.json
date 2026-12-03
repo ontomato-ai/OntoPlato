@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "L’identifiant d’exécution en arrière-plan n’est plus valide. Ouvrez Déclencheurs de tâches en étant connecté pour le renouveler."
+    "value": "L’identifiant d’exécution en arrière-plan a été refusé ou n’a pas pu être émis."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

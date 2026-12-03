@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "@ontomato/sdk/panel";
 
 const TASK = "platform:Trigger";
@@ -14,11 +14,6 @@ await mountPanel({
     const runId = computed(() => values.value.runId ?? null);
 
     // Read-only outputs from official projections.
-    const noticeCanCreate = usePanelOutput("pageNotice", "canCreate");
-    const noticeBlockedReason = usePanelOutput("pageNotice", "createBlockedReason");
-    const noticeCredentialPaused = usePanelOutput("pageNotice", "hasCredentialPaused");
-    const noticeCredentialStatus = usePanelOutput("pageNotice", "credentialStatus");
-
     const tasksStatus = usePanelOutput("tasks", "status");
     const detailStatus = usePanelOutput("detailHeader", "status");
     const detailLabel = usePanelOutput("detailHeader", "label");
@@ -32,18 +27,9 @@ await mountPanel({
     const focusStatus = computed(() => (typeof values.value.focusLoadStatus === "string" ? values.value.focusLoadStatus : ""));
     const focusRunning = computed(() => values.value.focusRunning === true);
 
-    const opRenew = usePanelOperation("renew", "renewCredential", { entry: false });
-    const renewalProblem = ref("");
     const schedulePage = ref(null);
     const createButton = ref(null);
     const historyRecords = ref(null);
-
-    const canCreate = computed(() => noticeCanCreate.value !== false);
-    const createBlockedReason = computed(() =>
-      typeof noticeBlockedReason.value === "string" ? noticeBlockedReason.value : "",
-    );
-    const hasCredentialPaused = computed(() => noticeCredentialPaused.value === true);
-    const showCredentialBanner = computed(() => Boolean(renewalProblem.value && hasCredentialPaused.value));
 
     // Assistants use page state (`compose: "new"` or `compose: "edit"`) to open the owner's form before calling `fill_form`.
     const mode = computed(() => {
@@ -257,33 +243,6 @@ await mountPanel({
       notify({ kind: "error", text: t("message.refused", { reason: refusalText(outcome) }) });
     }
 
-    // ---------- credential renewal on mount (SC-07) ----------
-    async function renewCredential() {
-      try {
-        const receipt = await opRenew.run({});
-        const outcome = outcomeOf(receipt);
-        if (outcome.kind === "success") {
-          renewalProblem.value = "";
-          // The receipt refreshes the affected scheduled task reads.
-        } else if (outcome.kind === "refusal") {
-          renewalProblem.value = refusalText(outcome);
-        }
-      } catch (error) {
-        renewalProblem.value = error?.message ?? String(error);
-      }
-    }
-    onMounted(() => {
-      const decision = computed(() => {
-        const status = noticeCredentialStatus.value;
-        if (status === "renewal-required") return opRenew.operation.value ? true : null;
-        return status === null ? null : false;
-      });
-      if (decision.value === true) void renewCredential();
-      else if (decision.value === null) watch(decision, (required) => {
-        if (required) void renewCredential();
-      }, { once: true });
-    });
-
     // ---------- card row operation outcomes (SC-14) ----------
     function notifyRunNowOutcome(outcome, taskId) {
       const run = outcome.data;
@@ -489,7 +448,6 @@ await mountPanel({
 
     // ---------- create / edit dialog & conflict recovery (SC-08, SC-09, SC-10) ----------
     function startCreate() {
-      if (!canCreate.value) return;
       rememberFocus();
       runsDrawerOpen.value = false;
       setMode("create");
@@ -567,10 +525,6 @@ await mountPanel({
       historyRecords,
       inline,
       recordsOpen,
-      canCreate,
-      createBlockedReason,
-      renewalProblem,
-      showCredentialBanner,
       selected,
       runId,
       mode,

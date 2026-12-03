@@ -12,7 +12,7 @@
     "skipped": "スキップ"
   },
   "runError": {
-    "credential_invalid": "バックグラウンド認証情報が無効になりました",
+    "credential_invalid": "バックグラウンド認証情報が拒否されたか、発行できませんでした",
     "creator_unavailable": "作成者が無効化されているか、このドメインに存在しません",
     "permission_denied": "作成者に必要な権限がありません",
     "target_unavailable": "実行対象が利用できなくなりました",

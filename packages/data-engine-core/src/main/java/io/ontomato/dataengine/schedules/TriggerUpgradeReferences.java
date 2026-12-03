@@ -31,8 +31,7 @@ final class TriggerUpgradeReferences {
       OLD_TYPE + ".create", "triggers.create",
       OLD_TYPE + ".setEnabled", "triggers.setEnabled",
       OLD_TYPE + ".delete", "triggers.delete",
-      "schedules.runNow", "triggers.runNow",
-      "schedules.renewCredential", "triggers.renewCredential");
+      "schedules.runNow", "triggers.runNow");
   private static final Pattern LINK = Pattern.compile("^(/schedules\\?taskId=)([0-9a-fA-F-]{36})(&.*)?$");
   private final DataSource workbench;
   private final JdbcTemplate node;

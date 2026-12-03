@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "La credenziale di esecuzione in background non è più valida. Apri Trigger delle attività dopo l’accesso per rinnovarla."
+    "value": "La credenziale di esecuzione in background è stata rifiutata o non può essere emessa."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

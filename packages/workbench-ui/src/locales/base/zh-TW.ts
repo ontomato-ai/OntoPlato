@@ -959,7 +959,6 @@ export default {
     "toggle": "依計畫執行",
     "resume": "恢復",
     "paused": {
-      "credential_invalid": "已暫停：憑證失效",
       "agent_unavailable": "已暫停：智慧體無法使用"
     },
     "nextRun": "下次執行 {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "手動執行"
     },
     "error": {
-      "credential_invalid": "背景執行憑證已失效。請登入後開啟「任務觸發」以自動恢復。",
       "agent_unavailable": "智慧體已停用或已刪除。",
       "dependency_unavailable": "相依的服務暫時無法使用。",
       "start_failed": "會話未能啟動。",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "服務宣告了應用 {ids}，但這個頁面沒有它的名稱，新增任務已關閉。請聯絡管理員檢查安裝。",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "仍在載入，請稍候再試。",
-      credentialRefused: "背景憑證沒有續簽（{reason}），因它暫停的任務會繼續暫停。用你的帳號登入後再開啟這個頁面即可。",
     },
     detail: "{head}：{detail}",
     summaryItem: "{label}：{value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "未知方式",
     },
     runError: {
-      credential_invalid: "背景憑證失效",
+      credential_invalid: "背景憑證被拒絕或無法簽發",
       creator_unavailable: "建立者已停用或不在這個域裡",
       permission_denied: "建立者缺少需要的權限",
       target_unavailable: "要執行的目標已無法使用",

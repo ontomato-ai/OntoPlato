@@ -593,7 +593,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "The background credential no longer works. Open Task triggers while signed in to renew it."
+    "value": "The background credential was rejected or could not be issued."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

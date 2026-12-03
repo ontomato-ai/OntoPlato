@@ -77,8 +77,7 @@ public class UserCredentials {
             "SELECT pg_advisory_xact_lock(hashtextextended(?,0))", r -> {}, domain + "/" + owner);
   }
 
-  @Transactional
-  public void prepare(User user, boolean onlyRenew) {
+  private void ensureInteractiveKey(User user) {
     lockOwner(user.getDomainId(), user.getId());
     var states =
         db
@@ -87,15 +86,15 @@ public class UserCredentials {
                 Boolean.class,
                 user.getDomainId(),
                 user.getId());
-    if (states.contains(true) || (onlyRenew && (states.isEmpty() || !identity.interactiveLogin())))
-      return;
+    if (states.contains(true)) return;
     if (!identity.interactiveLogin())
       throw new io.ontomato.dataengine.service.agent.AgentHttpException(403, "INTERACTIVE_LOGIN_REQUIRED", "A login session is required");
     issueAndStore(user);
   }
 
-  private void issueAndStore(User user) {
-    var sealed = seal(identity.issueKey(user), secret);
+  private String issueAndStore(User user) {
+    String raw = identity.issueKey(user);
+    var sealed = seal(raw, secret);
     db
         .update(
             """
@@ -104,6 +103,7 @@ ON CONFLICT(domain_id,creator_id) DO UPDATE SET valid=true,sealed_key=EXCLUDED.s
             user.getDomainId(),
             user.getId(),
             sealed);
+    return raw;
   }
 
   /** An explicit administrator save may prepare a missing or rejected key; reads never renew one. */
@@ -122,15 +122,45 @@ ON CONFLICT(domain_id,creator_id) DO UPDATE SET valid=true,sealed_key=EXCLUDED.s
     public Invalid() { super(409, "EXECUTION_CREDENTIAL_INVALID", "The user background credential is missing or invalid"); }
   }
 
+  public static class MemberUnavailable extends io.ontomato.dataengine.service.agent.AgentHttpException {
+    public MemberUnavailable() {
+      super(409, "CREATOR_UNAVAILABLE", "Trigger executor is no longer an active domain member");
+    }
+  }
+
+  /**
+   * Reuses a currently accepted background credential or issues a fresh one for an active domain
+   * member. Never issues a credential for disabled or removed members.
+   */
+  @Transactional(noRollbackFor = Invalid.class)
+  public String reissueForActiveMember(String domain, String owner, String rejectedKey) {
+    lockOwner(domain, owner);
+    var member = identity.creator(domain, owner);
+    if (member == null || !member.isEnable()) throw new MemberUnavailable();
+    var rows = validSealedKeys(domain, owner);
+    if (!rows.isEmpty()) {
+      String sealed = rows.getFirst();
+      try {
+        String existing = acceptedKey(domain, owner, sealed);
+        if (!java.util.Objects.equals(existing, rejectedKey)) return existing;
+      } catch (Invalid invalid) {
+        markInvalid(domain, owner, sealed);
+      }
+    }
+    String issued = issueAndStore(member);
+    if (!identity.accepts(issued, domain, owner)) throw new Invalid();
+    return issued;
+  }
+
   @Transactional
   public void prepareForSetup(User user) {
-    prepare(user, false);
+    ensureInteractiveKey(user);
     try {
       forOwner(user.getDomainId(), user.getId());
     } catch (Invalid invalid) {
       // A key can have been rotated since the last run; a fresh interactive login can replace it
       // now.
-      prepare(user, false);
+      ensureInteractiveKey(user);
       forOwner(user.getDomainId(), user.getId());
     }
   }

@@ -296,8 +296,7 @@
         v-if="!inline"
         ref="createButton"
         type="primary"
-        :disabled="!canCreate || mode === 'create'"
-        :title="createBlockedReason || undefined"
+        :disabled="mode === 'create'"
         data-action="new-task"
         @click="startCreate"
       >
@@ -311,16 +310,6 @@
   </page-header>
 
   <section v-if="!inline || !formDialogOpen" ref="schedulePage" class="schedules">
-    <projection slot="pageNotice"></projection>
-
-    <sdk-alert
-      v-if="showCredentialBanner"
-      :title="t('notice.credentialRefused', { reason: renewalProblem })"
-      type="warning"
-      :closable="false"
-      show-icon
-    ></sdk-alert>
-
     <div class="schedules-list-col">
       <div v-if="!inline" class="schedules-toolbar">
         <projection slot="appFilter"></projection>
@@ -360,8 +349,6 @@
           v-else
           type="primary"
           size="small"
-          :disabled="!canCreate"
-          :title="createBlockedReason || undefined"
           @click="startCreate"
         >{{ t("newTask") }}</sdk-button>
       </div>

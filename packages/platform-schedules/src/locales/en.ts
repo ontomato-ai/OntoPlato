@@ -33,8 +33,6 @@ export default {
         "This page has no name for the application {ids} the service declares, so new tasks are switched off. Ask an administrator to check the installation.",
       noApplication: "No target is available to schedule for you right now.",
       loading: "Still loading; try again in a moment.",
-      credentialRefused:
-        "Your background credential was not renewed ({reason}), so tasks paused on it stay paused. Open this page again after signing in with your account.",
     },
     detail: "{head}: {detail}",
     summaryItem: "{label}: {value}",
@@ -158,7 +156,7 @@ export default {
       unknown: "Unknown trigger",
     },
     runError: {
-      credential_invalid: "The background credential no longer works",
+      credential_invalid: "The background credential was rejected or could not be issued",
       creator_unavailable: "The creator is disabled or no longer in this domain",
       permission_denied: "The creator lacks a permission it needs",
       target_unavailable: "What it runs is no longer available",

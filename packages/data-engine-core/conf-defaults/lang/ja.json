@@ -597,7 +597,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "バックグラウンド実行の認証情報が無効になりました。ログインして「タスクトリガー」を開くと自動的に復旧します。"
+    "value": "バックグラウンド実行の認証情報が拒否されたか、発行できませんでした。"
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

@@ -65,7 +65,6 @@ export const platformOntologyLayers = ["fact", "capability", "governance", "prod
 export const RUN_NOW = "triggers.runNow";
 export const CREATE_TRIGGER = "triggers.create";
 export const SET_TRIGGER_ENABLED = "triggers.setEnabled";
-export const RENEW_TRIGGER_CREDENTIAL = "triggers.renewCredential";
 export const DELETE_AGENT = "agents.delete";
 export const CREATE_AGENT_SESSION = "agents.createSession";
 export const ADD_FAVORITE = "favorites.add";

@@ -4,7 +4,6 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
@@ -103,7 +102,7 @@ class TriggerPanelReads {
   @Bean
   WorkbenchPanelRead triggerPanelCount() {
     return new WorkbenchPanelRead(TYPE, "count", (subject, parameters) -> {
-      var count = tasks.list(subject.asJavaUser(), null, null, null, false, true);
+      var count = tasks.list(subject.asJavaUser(), null, null, null, true);
       return object("rows", array(), "total", count.get("total"));
     });
   }
@@ -112,7 +111,7 @@ class TriggerPanelReads {
   WorkbenchPanelRead triggerInstanceDirectory() {
     return new WorkbenchPanelRead(TYPE, "instanceDirectory", (subject, parameters) -> {
       var directory = array();
-      tasks.list(subject.asJavaUser(), null, null, null, false, false).get("tasks").forEach(task ->
+      tasks.list(subject.asJavaUser(), null, null, null, false).get("tasks").forEach(task ->
           directory.add(object("id", task.get("id"), "title", task.get("title"), "targetKind", task.get("targetKind"),
               "enabled", task.get("enabled"), "status", task.get("status"), "version", task.get("version"))));
       return directory;
@@ -162,12 +161,6 @@ class TriggerPanelReads {
   private static Function<String, String> labels(LangService lang) {
     var locale = LocaleContextHolder.getLocale().toLanguageTag();
     return key -> lang.get(locale, key);
-  }
-
-  @Bean
-  WorkbenchPanelRead triggerPanelStatus(ApplicationCatalog applications) {
-    return new WorkbenchPanelRead(TYPE, "status", (subject, parameters) ->
-        tasks.panelStatus(subject.asJavaUser(), applications.builtinName("schedules", LocaleContextHolder.getLocale())));
   }
 
   @Bean

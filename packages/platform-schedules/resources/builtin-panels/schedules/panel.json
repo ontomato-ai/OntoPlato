@@ -75,14 +75,6 @@
           "objectType": "platform:Trigger"
         }
       },
-      "schedulesApplication": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:Application"
-        },
-        "deepLink": true,
-        "external": true
-      },
       "search": {
         "type": {
           "kind": "scalar",
@@ -106,19 +98,6 @@
       }
     },
     "members": {
-      "pageNotice": {
-        "component": "InfoBanner",
-        "type": "platform:Trigger",
-        "data": {
-          "record": "status"
-        },
-        "config": {
-          "tone": "warning",
-          "field": "applicationsProblem",
-          "hideWhenEmpty": true
-        },
-        "id": "builtin-product-9f2c8b14-6d71-4e3a-8c52-1a4b9e6d0f31"
-      },
       "appFilter": {
         "component": "SegmentedControl",
         "type": "platform:Trigger",
@@ -563,12 +542,6 @@
           "type": "danger"
         },
         "id": "builtin-product-9bcce198-a37c-45b8-8fe4-08084beaeeb6"
-      },
-      "renew": {
-        "component": "PanelData",
-        "target": "schedulesApplication",
-        "operation": "triggers.renewCredential",
-        "id": "builtin-product-c533fb06-5286-495f-95f1-304b5752a802"
       }
     }
   },
@@ -619,7 +592,7 @@
         "form.targetPlaceholder": "请选择目标",
         "form.notifyEmail": "通知邮箱",
         "form.notifyPlaceholder": "选填。跑完发一封信，成功、失败都发",
-        "form.identity": "到点按所选执行人身份运行（留空则按创建人）；手动运行按点击者身份。若执行人缺少权限或凭证失效，触发会暂停并在卡片上说明原因。",
+        "form.identity": "到点按所选执行人身份运行（留空则按创建人）；手动运行按点击者身份。若执行人停用、离开本域或缺少权限，触发会暂停并在卡片上说明原因。",
         "form.cancel": "取消",
         "form.save": "保存",
         "form.create": "保存",
@@ -660,7 +633,7 @@
         "runStatus.workflowStarted": "已启动流程",
         "runStatus.failed": "失败",
         "runStatus.skipped": "已跳过",
-        "runError.credential_invalid": "后台凭证已失效",
+        "runError.credential_invalid": "后台凭证被拒绝或无法签发",
         "runError.creator_unavailable": "执行人已停用或不在本域",
         "runError.permission_denied": "执行人缺少所需权限",
         "runError.target_unavailable": "要运行的对象已不可用",
@@ -673,8 +646,7 @@
         "runError.interrupted": "运行被中断，请核对后再运行",
         "runError.autotest_busy": "上一批自动测试仍在运行",
         "runError.prior_run_active": "上一次运行仍在进行",
-        "runError.legacy_failure": "升级前失败",
-        "notice.credentialRefused": "后台凭证没有续期（{reason}），因凭证暂停的任务触发会继续暂停。请重新登录后打开此页。"
+        "runError.legacy_failure": "升级前失败"
       },
       "en": {
         "panel.name": "Task triggers",
@@ -721,7 +693,7 @@
         "form.targetPlaceholder": "Choose a target",
         "form.notifyEmail": "Email",
         "form.notifyPlaceholder": "Optional. One message after each run, success or failure.",
-        "form.identity": "Scheduled runs use the selected executor (or the creator if left blank); manual runs use the person clicking. Missing permissions or expired credentials pause the trigger.",
+        "form.identity": "Scheduled runs use the selected executor (or the creator if left blank); manual runs use the person clicking. Missing permissions or an unavailable executor pause the trigger.",
         "form.cancel": "Cancel",
         "form.save": "Save",
         "form.create": "Save",
@@ -762,7 +734,7 @@
         "runStatus.workflowStarted": "Workflow started",
         "runStatus.failed": "Failed",
         "runStatus.skipped": "Skipped",
-        "runError.credential_invalid": "The background credential no longer works",
+        "runError.credential_invalid": "The background credential was rejected or could not be issued",
         "runError.creator_unavailable": "The executor is disabled or no longer in this domain",
         "runError.permission_denied": "The executor lacks a permission it needs",
         "runError.target_unavailable": "What it runs is no longer available",
@@ -775,8 +747,7 @@
         "runError.interrupted": "It was interrupted; check what it did before running it again",
         "runError.autotest_busy": "The previous test batch was still running",
         "runError.prior_run_active": "The previous run of this trigger was still going",
-        "runError.legacy_failure": "It failed before the upgrade",
-        "notice.credentialRefused": "Your background credential was not renewed ({reason}), so triggers paused on it stay paused. Open this page again after signing in with your account."
+        "runError.legacy_failure": "It failed before the upgrade"
       },
       "zh-TW": {
         "panel.name": "任務觸發",
