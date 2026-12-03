@@ -14,6 +14,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.DslConsanguinity;
 import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
@@ -45,10 +46,25 @@ public class DslPermissionUtil {
                     if (temporary.contains(name)) continue;
                     JSONObject rule = permission.getRowPermissionMQLByClassName(name);
                     if (rule == null) continue;
+                    Object rawConditions = object.get("conditions");
+                    if (rawConditions != null && !(rawConditions instanceof Map<?, ?>)) {
+                        throw new DslContractViolationException(
+                                DslContractViolationException.Code.INVALID_GRAMMAR,
+                                "conditions",
+                                "`conditions` must be an object with keys `properties`, `timeseries`, `text` or `vector`");
+                    }
                     JSONObject conditions = object.getJSONObject("conditions");
                     if (conditions == null) { conditions = new JSONObject(); object.put("conditions", conditions); }
+                    Object rawProperties = conditions.get("properties");
+                    if (rawProperties != null && !(rawProperties instanceof Map<?, ?>)) {
+                        throw new DslContractViolationException(
+                                DslContractViolationException.Code.INVALID_GRAMMAR,
+                                "conditions.properties",
+                                "`conditions.properties` must be a condition object, not an array; combine multiple conditions with `{\"operator\":\"logic\",\"and\":[...]}`");
+                    }
                     JSONObject original = conditions.getJSONObject("properties");
-                    conditions.put("properties", original == null ? rule : JSONObject.of("operator", "logic", "and", JSONArray.of(original, rule)));
+                    conditions.put("properties", original == null || original.isEmpty()
+                            ? rule : JSONObject.of("operator", "logic", "and", JSONArray.of(original, rule)));
                     changed = true;
                 }
             }

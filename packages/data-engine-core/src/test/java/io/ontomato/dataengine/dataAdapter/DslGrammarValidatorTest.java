@@ -199,4 +199,115 @@ class DslGrammarValidatorTest {
 		assertEquals(violation.getDslPath(), twoStepFailure.getViolations().getFirst().getDslPath());
 	}
 
+	@Test
+	void arrayConditionsPropertiesIsRejectedInsteadOfSilentlyIgnored() {
+		// conditions.properties written as an array used to be returned as null by fastjson
+		// getJSONObject("properties") and silently dropped as an unconditional query.
+		JSONObject dsl = JSON.parseObject("""
+				{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"p","class":"/Sensor",
+				  "conditions":{"properties":[
+				    {"field":"status","operator":"=","value":"active"},
+				    {"field":"age","operator":"is not"}
+				  ]}}]}]},
+				  "output":{"to_user":true,"fields":[{"as":"n","variable":"p","field":"id","function":"count"}]}}]}}
+				""");
+		DslContractViolationException failure = assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(dsl, CLASS_DEFS));
+		var violation = failure.getViolations().getFirst();
+		assertEquals(DslContractViolationException.Code.INVALID_GRAMMAR, violation.getCode());
+		assertEquals("steps[0].patterns[0].objects[0].conditions.properties", violation.getDslPath());
+		assertTrue(failure.getMessage().contains("not an array"), failure.getMessage());
+		assertTrue(failure.getMessage().contains("\"operator\":\"logic\""), failure.getMessage());
+	}
+
+	@Test
+	void nonObjectConditionsAndPropertiesShapesAreRejected() throws Exception {
+		List<String> invalidSnippets = List.of(
+				"\"conditions\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"}]",
+				"\"conditions\":\"name = a\"",
+				"\"conditions\":{\"properties\":[]}",
+				"\"conditions\":{\"properties\":\"status=active\"}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\"}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[]}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"}}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"}],\"or\":[{\"field\":\"id\",\"operator\":\"=\",\"value\":\"1\"}]}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"}],\"field\":\"extra\"}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[[]]}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{}]}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"not\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"},{\"field\":\"id\",\"operator\":\"=\",\"value\":\"1\"}]}}",
+				"\"conditions\":{\"properties\":{\"name\":\"a\"}}",
+				"\"conditions\":{\"properties\":{\"field\":\"name\"}}",
+				"\"conditions\":{\"vector\":[{\"field\":\"v\",\"query\":\"q\"}]}",
+				"\"conditions\":{\"vector\":{\"field\":\"v\",\"query\":\"q\"}}",
+				"\"conditions\":{\"vector\":{\"properties\":[{\"field\":\"v\",\"query\":\"q\"}]}}",
+				"\"conditions\":{\"vector\":{\"properties\":{\"field\":\"v\",\"query\":\"q\"}}}",
+				"\"conditions\":{\"vector\":{\"properties\":{\"not\":[{\"field\":\"v\",\"query\":\"q\"}]}}}",
+				"\"conditions\":{\"timeseries\":[{\"field\":\"reading\"}]}",
+				"\"conditions\":{\"timeseries\":{\"properties\":[{\"field\":\"reading\"}]}}",
+				"\"conditions\":{\"text\":[\"hello\"]}",
+				"\"conditions\":{\"text\":{\"fields\":[\"name\"]}}");
+		for (String snippet : invalidSnippets) {
+			JSONObject dsl = JSON.parseObject("""
+					{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",%s}]}]},
+					  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}""".formatted(snippet));
+			DslContractViolationException failure = assertThrows(DslContractViolationException.class,
+					() -> DslGrammarValidator.validate(dsl, CLASS_DEFS), "Expected rejection for: " + snippet);
+			assertEquals(DslContractViolationException.Code.INVALID_GRAMMAR,
+					failure.getViolations().getFirst().getCode(), snippet);
+		}
+
+		// Also verify Jackson-bound Map/List input (non-fastjson containers) is rejected.
+		JSONObject jacksonBound = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+				{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",
+				  "conditions":{"properties":[{"field":"name","operator":"=","value":"a"}]}}]}]},
+				  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}""", JSONObject.class);
+		assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(jacksonBound, CLASS_DEFS));
+	}
+
+	@Test
+	void validObjectConditionShapesPassTheGate() {
+		List<String> validSnippets = List.of(
+				"\"conditions\":{}",
+				"\"conditions\":{\"properties\":{}}",
+				"\"conditions\":{\"properties\":{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"}}",
+				"\"conditions\":{\"properties\":{\"field\":\"name\",\"operator\":\"is not\"}}",
+				"\"conditions\":{\"properties\":{\"field\":\"name\",\"operator\":\"like\",\"value\":\"%a%\",\"escape\":\"!\"}}",
+				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"},{\"operator\":\"logic\",\"or\":[{\"field\":\"id\",\"operator\":\"=\",\"value\":\"1\"},{\"operator\":\"logic\",\"not\":[{\"field\":\"id\",\"operator\":\"=\",\"value\":\"2\"}]}]}]}}",
+				"\"conditions\":{\"vector\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"vec\",\"query\":\"hello\",\"topK\":5}]}}}",
+				"\"conditions\":{\"text\":{\"fields\":[\"name\"],\"query\":\"hello\",\"operator\":\"match\",\"boost\":1.0}}");
+		for (String snippet : validSnippets) {
+			JSONObject dsl = JSON.parseObject("""
+					{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",%s}]}]},
+					  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}""".formatted(snippet));
+			assertDoesNotThrow(() -> DslGrammarValidator.validate(dsl, CLASS_DEFS), "Expected valid: " + snippet);
+		}
+	}
+
+	@Test
+	void misplacedOrNonArrayHavingIsRejectedWhileValidGroupByHavingPasses() {
+		JSONObject outputLevelHaving = JSON.parseObject("""
+				{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor"}]}]},
+				  "output":{"fields":[{"variable":"s","field":"name","as":"name"},{"variable":"s","field":"id","function":"count","as":"c"}],
+				    "group_by":{"fields":[{"variable":"s","field":"name"}]},
+				    "having":[{"variable":"s","field":"id","function":"count","operator":">","value":1}]}}]}}""");
+		assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(outputLevelHaving, CLASS_DEFS));
+
+		JSONObject objectHaving = JSON.parseObject("""
+				{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor"}]}]},
+				  "output":{"fields":[{"variable":"s","field":"name","as":"name"},{"variable":"s","field":"id","function":"count","as":"c"}],
+				    "group_by":{"fields":[{"variable":"s","field":"name"}],
+				      "having":{"variable":"s","field":"id","function":"count","operator":">","value":1}}}}]}}""");
+		assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(objectHaving, CLASS_DEFS));
+
+		JSONObject validHaving = JSON.parseObject("""
+				{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor"}]}]},
+				  "output":{"fields":[{"variable":"s","field":"name","as":"name"},{"variable":"s","field":"id","function":"count","as":"c"}],
+				    "group_by":{"fields":[{"variable":"s","field":"name"}],
+				      "having":[{"variable":"s","field":"id","function":"count","operator":">","value":1}]}}}]}}""");
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(validHaving, CLASS_DEFS));
+	}
+
 }

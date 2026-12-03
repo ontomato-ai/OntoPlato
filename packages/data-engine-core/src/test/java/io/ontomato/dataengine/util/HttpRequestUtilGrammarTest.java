@@ -141,6 +141,28 @@ class HttpRequestUtilGrammarTest {
 		verify(adapter).executeDsl(anyString(), anyString(), any(), any());
 	}
 
+	@Test
+	void arrayConditionsPropertiesIsRejectedBeforeTheAdapterRunsInExecuteDslAndGetNodeIds() throws Exception {
+		DataAdapter adapter = mock(DataAdapter.class);
+		String dsl = """
+				[{"problem":"","answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",
+				  "conditions":{"properties":[{"field":"name","operator":"=","value":"alpha"}]}}]}]},
+				  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}]""";
+
+		DslExecutionResult result = run(adapter, dsl)[1];
+		assertTrue(result.failed());
+		var error = assertInstanceOf(DslContractViolationException.class, result.failure().cause());
+		assertEquals("steps[0].patterns[0].objects[0].conditions.properties", error.getViolations().getFirst().getDslPath());
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
+
+		DslContractViolationException nodeError = org.junit.jupiter.api.Assertions.assertThrows(
+				DslContractViolationException.class,
+				() -> HttpRequestUtil.getNodeIds(adapter, dsl, Map.of("classDef", List.of(SENSOR)),
+						mock(VectorResourceDao.class), mock(UserDataPermission.class), "d1"));
+		assertEquals("steps[0].patterns[0].objects[0].conditions.properties", nodeError.getViolations().getFirst().getDslPath());
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
+	}
+
 	private static String threeObjectPattern(String relationships) {
 		return """
 				[{"answer":{"steps":[{"graph":{"patterns":[{"objects":[
