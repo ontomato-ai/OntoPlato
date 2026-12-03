@@ -476,6 +476,62 @@
     "value": "已采样"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "实例数"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "读取状态"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "失败原因"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "可读"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "读取失败"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "无权限"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "不可用"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "数据源中不存在该对象类型对应的表或视图。"
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "数据源中缺少该对象类型对应的字段。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "该对象类型所属数据源暂时不可用。"
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "该对象类型未配置对应的数据源路由。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "当前数据源不支持读取该对象类型。"
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "当前账号没有查看该对象类型的权限。"
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "从数据源读取该对象类型失败。"
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "该对象类型已不存在。"
   },

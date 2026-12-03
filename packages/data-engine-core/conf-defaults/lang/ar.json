@@ -476,6 +476,62 @@
     "value": "العينة"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "المثيلات"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "حالة القراءة"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "سبب الفشل"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "قابل للقراءة"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "فشلت القراءة"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "لا يوجد إذن"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "غير متاح"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "الجدول أو العرض المقابل لنوع الكائن هذا غير موجود في مصدر البيانات."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "يفتقد مصدر البيانات إلى عمود مطلوب لنوع الكائن هذا."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "مصدر البيانات الخاص بنوع الكائن هذا غير متاح مؤقتًا."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "لم يتم توجيه نوع الكائن هذا إلى أي مصدر بيانات."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "لا يدعم مصدر البيانات الحالي قراءة نوع الكائن هذا."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "ليس لديك إذن لقراءة نوع الكائن هذا."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "تعذرت قراءة نوع الكائن هذا من مصدر البيانات."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "نوع الكائن هذا لم يعد موجودًا."
   },

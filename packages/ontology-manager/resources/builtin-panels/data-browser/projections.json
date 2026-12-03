@@ -143,7 +143,7 @@
         "placeholderKey": "db.allClasses",
         "clearable": true,
         "size": "default",
-        "metaField": "instanceCount"
+        "metaField": "countDisplay"
       },
       "name": "Business instance graph search class filter",
       "description": "Optional business object type filter narrowing instance graph search results.",

@@ -476,6 +476,62 @@
     "value": "Échantillonnées"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "Instances"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "État de lecture"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "Motif de l'échec"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "Lisible"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "Échec de la lecture"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "Accès refusé"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "Indisponible"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "La table ou la vue associée à ce type d'objet n'existe pas dans la source de données."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "Une colonne requise pour ce type d'objet est absente de la source de données."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "La source de données de ce type d'objet est temporairement indisponible."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "Ce type d'objet n'est routé vers aucune source de données."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "La source de données actuelle ne prend pas en charge la lecture de ce type d'objet."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "Vous n'avez pas l'autorisation de lire ce type d'objet."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "Échec de la lecture de ce type d'objet depuis la source de données."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "Ce type d'objet n'existe plus."
   },

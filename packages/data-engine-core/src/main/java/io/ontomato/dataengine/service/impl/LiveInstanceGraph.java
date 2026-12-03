@@ -1,8 +1,14 @@
 package io.ontomato.dataengine.service.impl;
 
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +42,7 @@ import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.QuerySourceAnalysis;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -135,6 +142,16 @@ public class LiveInstanceGraph {
         });
     }
 
+    public record ClassFailure(String status, String reasonCode) {}
+    private record ClassCountOutcome(ObjectType type, Long count, ClassFailure failure) {}
+    private record ClassSampleOutcome(List<JSONObject> rows, ClassFailure failure) {}
+    private static final class ClassReadException extends RuntimeException {
+        final ClassFailure failure;
+        ClassReadException(ClassFailure failure, Throwable cause) {
+            super(cause.getMessage(), cause);
+            this.failure = failure;
+        }
+    }
     private record ObjectType(String name, String showName, String pk, String label, List<String> searchFields, boolean hasBusinessName) {}
     private record Relation(
             String type,
@@ -224,6 +241,10 @@ public class LiveInstanceGraph {
     }
 
     private static JSONObject errorReply(Throwable cause) {
+        if (cause instanceof ClassReadException classError) {
+            String message = cause.getMessage() == null ? "Failed to read object type." : cause.getMessage();
+            return JSONObject.of("success", false, "code", classError.failure.reasonCode(), "message", message);
+        }
         String code = "INSTANCE_GRAPH_READ_FAILED";
         String message = cause.getMessage() == null ? "Instance graph query failed." : cause.getMessage();
         if (cause instanceof IllegalStateException && message.startsWith("Graph sample expired")) {
@@ -232,6 +253,116 @@ public class LiveInstanceGraph {
             code = "INSTANCE_GRAPH_INVALID_REQUEST";
         }
         return JSONObject.of("success", false, "code", code, "message", message);
+    }
+
+    /**
+     * Classifies a per-class read failure by exception type and SQL state (never exposing raw credentials
+     * or arbitrary stack text) so every object-browser entry reports one consistent status and reason code.
+     */
+    public static ClassFailure classifyClassFailure(Throwable error) {
+        Throwable root = unwrap(error);
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable current = root; current != null && seen.add(current); current = current.getCause()) {
+            if (current instanceof ResponseStatusException statusError && statusError.getStatusCode().value() == 403) {
+                return new ClassFailure("refused", "CLASS_FORBIDDEN");
+            }
+            if (current instanceof DslContractViolationException violationError) {
+                for (var violation : violationError.getViolations()) {
+                    String detail = violation.getDetail() == null ? "" : violation.getDetail();
+                    if (detail.contains("not routed to any data source")) {
+                        return new ClassFailure("unavailable", "CLASS_UNROUTED");
+                    }
+                }
+                return new ClassFailure("unavailable", "CLASS_SOURCE_UNSUPPORTED");
+            }
+            if (current instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                int vendor = sql.getErrorCode();
+                if ("42P01".equals(state) || "42S02".equals(state)
+                        || vendor == 942 || vendor == 1146 || vendor == 208) {
+                    return new ClassFailure("failed", "CLASS_TABLE_NOT_FOUND");
+                }
+                if ("42703".equals(state) || "42S22".equals(state)
+                        || vendor == 904 || vendor == 1054 || vendor == 207) {
+                    return new ClassFailure("failed", "CLASS_COLUMN_NOT_FOUND");
+                }
+                if (state != null && (state.startsWith("08") || state.startsWith("53") || state.startsWith("57"))) {
+                    return new ClassFailure("unavailable", "CLASS_SOURCE_UNAVAILABLE");
+                }
+                return new ClassFailure("failed", "CLASS_READ_FAILED");
+            }
+            if (current instanceof ConnectException || current instanceof SocketTimeoutException
+                    || current instanceof UnknownHostException) {
+                return new ClassFailure("unavailable", "CLASS_SOURCE_UNAVAILABLE");
+            }
+        }
+        return new ClassFailure("failed", "CLASS_READ_FAILED");
+    }
+
+    private static final Map<String, String> CLASS_REASON_KEYS = Map.of(
+            "CLASS_TABLE_NOT_FOUND", "classTableNotFound",
+            "CLASS_COLUMN_NOT_FOUND", "classColumnNotFound",
+            "CLASS_SOURCE_UNAVAILABLE", "classSourceUnavailable",
+            "CLASS_UNROUTED", "classUnrouted",
+            "CLASS_SOURCE_UNSUPPORTED", "classSourceUnsupported",
+            "CLASS_FORBIDDEN", "classForbidden",
+            "CLASS_READ_FAILED", "classReadFailed");
+
+    public static boolean isClassFailureCode(String reasonCode) {
+        return reasonCode != null && CLASS_REASON_KEYS.containsKey(reasonCode);
+    }
+
+    public static String classStatusForReasonCode(String reasonCode) {
+        if ("CLASS_FORBIDDEN".equals(reasonCode)) return "refused";
+        if ("CLASS_SOURCE_UNAVAILABLE".equals(reasonCode)
+                || "CLASS_UNROUTED".equals(reasonCode)
+                || "CLASS_SOURCE_UNSUPPORTED".equals(reasonCode)) return "unavailable";
+        return "failed";
+    }
+
+    public static String classStatusLabel(LangService messages, String language, String status) {
+        String normalized = switch (status == null ? "failed" : status) {
+            case "ok", "refused", "unavailable", "failed" -> status;
+            default -> "failed";
+        };
+        String value = messages == null ? null : messages.get(language, "panels.objectDetail.classStatus." + normalized);
+        return value != null && !value.isBlank() ? value : normalized;
+    }
+
+    public static String classFailureReason(LangService messages, String language, String status, String reasonCode) {
+        String key = reasonCode == null ? null : CLASS_REASON_KEYS.get(reasonCode);
+        if (key == null) {
+            key = switch (status == null ? "failed" : status) {
+                case "refused" -> "classForbidden";
+                case "unavailable" -> "classSourceUnavailable";
+                default -> "classReadFailed";
+            };
+        }
+        String value = messages == null ? null : messages.get(language, "panels.objectDetail." + key);
+        return value != null && !value.isBlank() ? value : (reasonCode != null ? reasonCode : key);
+    }
+
+    public static String formatClassFailure(
+            LangService messages,
+            String language,
+            String className,
+            String classLabel,
+            String status,
+            String reasonCode) {
+        String display = (classLabel != null && !classLabel.isBlank() && !classLabel.equals(className))
+                ? classLabel + " (" + className + ")"
+                : (classLabel != null && !classLabel.isBlank() ? classLabel : className);
+        String statusLabel = classStatusLabel(messages, language, status);
+        String reason = classFailureReason(messages, language, status, reasonCode);
+        return display + ": " + statusLabel + " — " + reason;
+    }
+
+    private static JSONObject classFailureSummary(ObjectType type, ClassFailure failure) {
+        return JSONObject.of(
+                "class", type.name,
+                "classLabel", type.showName,
+                "status", failure.status(),
+                "reasonCode", failure.reasonCode());
     }
 
     private static Throwable unwrap(Throwable error) {
@@ -425,52 +556,101 @@ public class LiveInstanceGraph {
         JSONObject statistics = cachedStatistics(adapter, pool, types, cacheKey);
         long counted = System.nanoTime();
         Map<String, Long> counts = new LinkedHashMap<>();
+        Map<String, ClassFailure> failures = new LinkedHashMap<>();
         for (Object raw : statistics.getJSONArray("classes")) {
             JSONObject item = (JSONObject) raw;
-            counts.put(item.getString("class"), item.getLongValue("instanceCount"));
+            String name = item.getString("class");
+            String status = item.getString("status");
+            if (status == null || "ok".equals(status)) {
+                counts.put(name, item.getLongValue("instanceCount"));
+            } else {
+                String reasonCode = item.getString("reasonCode");
+                failures.put(name, new ClassFailure(status, reasonCode == null ? "CLASS_READ_FAILED" : reasonCode));
+            }
         }
         Map<String, Long> sampleCounts = new LinkedHashMap<>();
         types.forEach((name, type) -> {
-            // A node ID embeds its primary key, so aggregate-only access cannot expose a node.
-            if (QueryPermissions.allowed(adapter.permission, name, type.pk, QueryPermissions.Use.DETAIL))
-                sampleCounts.put(name, counts.get(name));
+            // Only readable classes enter sampling; a node ID embeds its primary key so detail access is required.
+            Long count = counts.get(name);
+            if (count != null && QueryPermissions.allowed(adapter.permission, name, type.pk, QueryPermissions.Use.DETAIL))
+                sampleCounts.put(name, count);
         });
         Map<String, Integer> quotas = InstanceGraphSampling.quotas(sampleCounts);
         Map<String, List<JSONObject>> sampled = new LinkedHashMap<>();
         List<ObjectType> sampledTypes = types.values().stream()
                 .filter(type -> quotas.getOrDefault(type.name, 0) > 0).toList();
         if (sampledTypes.size() >= PARALLEL_THRESHOLD) {
-            List<AdapterTask<List<JSONObject>>> tasks = sampledTypes.stream()
-                    .map(type -> (AdapterTask<List<JSONObject>>) taskAdapter ->
-                            sampleRows(taskAdapter, type, quotas.get(type.name)))
+            List<AdapterTask<ClassSampleOutcome>> tasks = sampledTypes.stream()
+                    .map(type -> (AdapterTask<ClassSampleOutcome>) taskAdapter ->
+                            sampleRowsSafe(taskAdapter, type, quotas.get(type.name)))
                     .toList();
-            List<List<JSONObject>> results = parallel(tasks, pool);
-            for (int i = 0; i < sampledTypes.size(); i++) sampled.put(sampledTypes.get(i).name, results.get(i));
+            List<ClassSampleOutcome> results = parallel(tasks, pool);
+            for (int i = 0; i < sampledTypes.size(); i++) {
+                ObjectType type = sampledTypes.get(i);
+                ClassSampleOutcome outcome = results.get(i);
+                if (outcome.failure != null) {
+                    counts.remove(type.name);
+                    failures.put(type.name, outcome.failure);
+                } else {
+                    sampled.put(type.name, outcome.rows);
+                }
+            }
         } else {
-            for (ObjectType type : sampledTypes) sampled.put(type.name, sampleRows(adapter, type, quotas.get(type.name)));
+            for (ObjectType type : sampledTypes) {
+                ClassSampleOutcome outcome = sampleRowsSafe(adapter, type, quotas.get(type.name));
+                if (outcome.failure != null) {
+                    counts.remove(type.name);
+                    failures.put(type.name, outcome.failure);
+                } else {
+                    sampled.put(type.name, outcome.rows);
+                }
+            }
         }
         Map<String, List<String>> ids = new LinkedHashMap<>();
-        JSONArray nodes = new JSONArray(), edges = new JSONArray(), classes = new JSONArray();
+        JSONArray nodes = new JSONArray(), classes = new JSONArray(), failedClasses = new JSONArray();
+        long readableTotal = 0;
         for (ObjectType type : types.values()) {
+            ClassFailure failure = failures.get(type.name);
+            if (failure != null) {
+                ids.put(type.name, List.of());
+                JSONObject failedEntry = JSONObject.of(
+                        "class", type.name,
+                        "classLabel", type.showName,
+                        "status", failure.status(),
+                        "sampleCount", 0,
+                        "reasonCode", failure.reasonCode());
+                failedEntry.put("instanceCount", null);
+                classes.add(failedEntry);
+                failedClasses.add(classFailureSummary(type, failure));
+                continue;
+            }
             List<String> keys = new ArrayList<>();
             for (JSONObject row : sampled.getOrDefault(type.name, List.of())) {
                 nodes.add(node(type, row));
                 keys.add(row.getString("pk"));
             }
             ids.put(type.name, keys);
-            classes.add(JSONObject.of("class", type.name, "classLabel", type.showName, "sampleCount", keys.size(), "instanceCount", counts.get(type.name)));
+            long count = counts.getOrDefault(type.name, 0L);
+            readableTotal += count;
+            classes.add(JSONObject.of(
+                    "class", type.name,
+                    "classLabel", type.showName,
+                    "status", "ok",
+                    "sampleCount", keys.size(),
+                    "instanceCount", count));
         }
         long sampledAt = System.nanoTime();
         JSONObject connections = cacheKey.nodesOnly
                 ? JSONObject.of("overviewEdges", new JSONArray(), "overviewEdgesTruncated", false)
                 : overviewConnections(adapter, pool, relations, ids);
         LOG.info(
-                "Instance graph overview: nodes={}, statisticsMs={}, samplingMs={}, connectionsMs={}, nodesOnly={}",
-                nodes.size(), (counted - started) / 1_000_000, (sampledAt - counted) / 1_000_000,
+                "Instance graph overview: nodes={}, failedClasses={}, statisticsMs={}, samplingMs={}, connectionsMs={}, nodesOnly={}",
+                nodes.size(), failedClasses.size(), (counted - started) / 1_000_000, (sampledAt - counted) / 1_000_000,
                 (System.nanoTime() - sampledAt) / 1_000_000, cacheKey.nodesOnly);
         JSONObject payload = JSONObject.of("classes", classes, "overviewNodes", nodes, "sampleToken", UUID.randomUUID().toString(),
                 "overviewEdges", connections.get("overviewEdges"),
-                "overviewEdgesTruncated", connections.get("overviewEdgesTruncated"), "nodeCount", statistics.get("nodeCount"),
+                "overviewEdgesTruncated", connections.get("overviewEdgesTruncated"), "nodeCount", readableTotal,
+                "complete", failedClasses.isEmpty(), "failedClasses", failedClasses,
                 "edgeCount", null, "version", version, "live", true,
                 "relationTypes", new JSONArray(relations.stream().map(Relation::type).toList()));
         if (connections.containsKey("relations")) {
@@ -580,23 +760,67 @@ public class LiveInstanceGraph {
 
     private JSONObject statistics(Reader adapter, AdapterPool pool,
             Map<String, ObjectType> types) throws Exception {
-        Map<String, Long> counts = new LinkedHashMap<>();
+        List<ClassCountOutcome> outcomes;
         if (types.size() >= PARALLEL_THRESHOLD) {
             List<ObjectType> ordered = new ArrayList<>(types.values());
-            List<AdapterTask<Long>> tasks = ordered.stream()
-                    .map(type -> (AdapterTask<Long>) taskAdapter -> countRows(taskAdapter, type)).toList();
-            List<Long> results = parallel(tasks, pool);
-            for (int i = 0; i < ordered.size(); i++) counts.put(ordered.get(i).name, results.get(i));
+            List<AdapterTask<ClassCountOutcome>> tasks = ordered.stream()
+                    .map(type -> (AdapterTask<ClassCountOutcome>) taskAdapter -> countRowsSafe(taskAdapter, type)).toList();
+            outcomes = parallel(tasks, pool);
         } else {
-            for (ObjectType type : types.values()) counts.put(type.name, countRows(adapter, type));
+            outcomes = new ArrayList<>(types.size());
+            for (ObjectType type : types.values()) outcomes.add(countRowsSafe(adapter, type));
         }
         JSONArray classes = new JSONArray();
+        JSONArray failedClasses = new JSONArray();
         long total = 0;
-        for (Map.Entry<String, Long> entry : counts.entrySet()) {
-            total += entry.getValue();
-            classes.add(JSONObject.of("class", entry.getKey(), "instanceCount", entry.getValue()));
+        for (ClassCountOutcome outcome : outcomes) {
+            if (outcome.failure != null) {
+                JSONObject failedEntry = JSONObject.of(
+                        "class", outcome.type.name,
+                        "classLabel", outcome.type.showName,
+                        "status", outcome.failure.status(),
+                        "reasonCode", outcome.failure.reasonCode());
+                failedEntry.put("instanceCount", null);
+                classes.add(failedEntry);
+                failedClasses.add(classFailureSummary(outcome.type, outcome.failure));
+            } else {
+                total += outcome.count;
+                classes.add(JSONObject.of(
+                        "class", outcome.type.name,
+                        "classLabel", outcome.type.showName,
+                        "status", "ok",
+                        "instanceCount", outcome.count));
+            }
         }
-        return JSONObject.of("nodeCount", total, "classes", classes);
+        return JSONObject.of(
+                "nodeCount", total,
+                "complete", failedClasses.isEmpty(),
+                "failedClasses", failedClasses,
+                "classes", classes);
+    }
+
+    private ClassCountOutcome countRowsSafe(Reader adapter, ObjectType type) {
+        try {
+            return new ClassCountOutcome(type, countRows(adapter, type), null);
+        } catch (Exception error) {
+            Throwable cause = unwrap(error);
+            ClassFailure failure = classifyClassFailure(cause);
+            LOG.warn("Failed to count instances of object type '{}' ({}): {}",
+                    type.name, failure.reasonCode(), cause.getMessage());
+            return new ClassCountOutcome(type, null, failure);
+        }
+    }
+
+    private ClassSampleOutcome sampleRowsSafe(Reader adapter, ObjectType type, int quota) {
+        try {
+            return new ClassSampleOutcome(sampleRows(adapter, type, quota), null);
+        } catch (Exception error) {
+            Throwable cause = unwrap(error);
+            ClassFailure failure = classifyClassFailure(cause);
+            LOG.warn("Failed to sample instances of object type '{}' ({}): {}",
+                    type.name, failure.reasonCode(), cause.getMessage());
+            return new ClassSampleOutcome(List.of(), failure);
+        }
     }
 
     private long countRows(Reader adapter, ObjectType type) throws Exception {
@@ -659,8 +883,9 @@ public class LiveInstanceGraph {
         long total = 0;
         String term = request.getString("term");
         term = term == null ? "" : term.trim();
+        String requestedClass = request.getString("class");
         for (ObjectType type : types.values()) {
-            if (request.getString("class") != null && !type.name.equals(request.getString("class"))) continue;
+            if (requestedClass != null && !type.name.equals(requestedClass)) continue;
             String effectiveTerm = type.name.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)) ? "" : term;
             JSONObject conditions = null;
             if (!effectiveTerm.isEmpty()) {
@@ -675,17 +900,27 @@ public class LiveInstanceGraph {
                 or.put("or", ors);
                 conditions = conditions(or);
             }
-            int remaining = 50 - nodes.size();
-            if (remaining == 0) {
-                total += countRows(adapter, type, conditions);
-                continue;
+            try {
+                int remaining = 50 - nodes.size();
+                if (remaining == 0) {
+                    total += countRows(adapter, type, conditions);
+                    continue;
+                }
+                JSONObject dsl = dsl(objects(object(0, "n", type.name, conditions)), null,
+                        fields(field("n", type.pk, "pk"), field("n", type.label, "name")),
+                        sort(sortField("pk")), limit(remaining + 1, 0));
+                List<JSONObject> rows = runDsl(adapter, dsl);
+                rows.stream().limit(remaining).map(row -> node(type, row)).forEach(nodes::add);
+                total += rows.size() > remaining ? countRows(adapter, type, conditions) : rows.size();
+            } catch (Exception error) {
+                Throwable cause = unwrap(error);
+                ClassFailure failure = classifyClassFailure(cause);
+                if (requestedClass != null) {
+                    throw new ClassReadException(failure, cause);
+                }
+                LOG.warn("Skipping unreadable object type '{}' during instance graph search ({}): {}",
+                        type.name, failure.reasonCode(), cause.getMessage());
             }
-            JSONObject dsl = dsl(objects(object(0, "n", type.name, conditions)), null,
-                    fields(field("n", type.pk, "pk"), field("n", type.label, "name")),
-                    sort(sortField("pk")), limit(remaining + 1, 0));
-            List<JSONObject> rows = runDsl(adapter, dsl);
-            rows.stream().limit(remaining).map(row -> node(type, row)).forEach(nodes::add);
-            total += rows.size() > remaining ? countRows(adapter, type, conditions) : rows.size();
         }
         return JSONObject.of("nodes", nodes, "total", total, "hasMore", total > nodes.size(), "version", version);
     }
