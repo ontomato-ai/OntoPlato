@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1072 728" width="1072" height="728" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#546150"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3f7a1f"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1072" height="728" rx="16" fill="#faf9f5"/>
+
+  <!-- Header -->
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1f2a1c">OntoPlato Runtime Services &amp; Call Architecture</text>
+  <text x="24" y="54" font-size="12" fill="#546150">Core service boundaries · Call directions · Storage &amp; external dependencies (see text for conceptual ontology layers)</text>
+
+  <!-- ==================== BAND 1: Entry Points ==================== -->
+  <rect x="20" y="68" width="940" height="96" rx="12" fill="#f1f3ee" stroke="#dde3d7"/>
+  <text x="34" y="102" font-size="13" font-weight="700" fill="#356b19">Entry Points</text>
+  <text x="34" y="122" font-size="11" fill="#546150">Users, coding</text>
+  <text x="34" y="138" font-size="11" fill="#546150">Agents &amp; APIs</text>
+
+  <rect x="136" y="80" width="342" height="72" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="150" y="104" font-size="13.5" font-weight="700" fill="#1f2a1c">Unified Frontend (Browser Entry)</text>
+  <text x="150" y="124" font-size="10" fill="#546150">Workspace · Agents · Ontology · Dashboards · Apps</text>
+  <text x="150" y="141" font-size="10" fill="#3f7a1f">Shared chat shell, components &amp; Panel SDK</text>
+
+  <rect x="494" y="80" width="218" height="72" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="508" y="104" font-size="13.5" font-weight="700" fill="#1f2a1c">External Coding Agents</text>
+  <text x="508" y="124" font-size="11" fill="#546150">Standard Agent Skills</text>
+  <text x="508" y="141" font-size="10" fill="#546150">Remote modeling &amp; app building</text>
+
+  <rect x="728" y="80" width="216" height="72" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="742" y="104" font-size="12.5" font-weight="700" fill="#1f2a1c">External Systems &amp; Clients</text>
+  <text x="742" y="124" font-size="11" fill="#546150">REST API calls</text>
+  <text x="742" y="141" font-size="10" fill="#546150">Published MCP (Analysis / Ops)</text>
+
+  <!-- ==================== GATEWAY BAR ==================== -->
+  <rect x="136" y="186" width="808" height="36" rx="8" fill="#e6eee0" stroke="#639c2d" stroke-width="1.2"/>
+  <text x="540" y="209" text-anchor="middle" font-size="11" font-weight="600" fill="#1f2a1c">Unified Gateway (Nginx · Single External HTTP Entry) — Path routing · Admission check · SSE · Block internal routes</text>
+
+  <!-- ==================== BAND 2: Core Platform Services ==================== -->
+  <rect x="20" y="246" width="940" height="150" rx="12" fill="#eaf2e1" stroke="#639c2d" stroke-width="1.4"/>
+  <text x="34" y="280" font-size="13" font-weight="700" fill="#356b19">Core Services</text>
+  <text x="34" y="300" font-size="11" fill="#546150">Service roles &amp;</text>
+  <text x="34" y="316" font-size="11" fill="#546150">two-way calls</text>
+
+  <!-- Workbench Server -->
+  <rect x="136" y="260" width="342" height="122" rx="8" fill="#ffffff" stroke="#a6c686" stroke-width="1.2"/>
+  <text x="150" y="284" font-size="14" font-weight="700" fill="#1f2a1c">Workbench Service (Node.js)</text>
+  <text x="150" y="305" font-size="10" fill="#546150">· Frontend assets, chat shell &amp; panel runtime</text>
+  <text x="150" y="325" font-size="10" fill="#546150">· Agents, sessions, feedback, dashboards &amp; UI packs</text>
+  <text x="150" y="345" font-size="10" fill="#546150">· Skill catalog, published MCP, ops &amp; API proxy</text>
+  <text x="150" y="366" font-size="9.5" fill="#3f7a1f">App UX &amp; agent orchestration; delegates authz to Ontology</text>
+
+  <!-- Data Engine -->
+  <rect x="564" y="260" width="380" height="122" rx="8" fill="#ffffff" stroke="#a6c686" stroke-width="1.2"/>
+  <text x="578" y="284" font-size="14" font-weight="700" fill="#1f2a1c">Ontology Service / Data Engine (Java)</text>
+  <text x="578" y="305" font-size="10" fill="#546150">· Ontology, metrics/functions/actions, workflows &amp; triggers</text>
+  <text x="578" y="325" font-size="10" fill="#546150">· AuthN &amp; sole authz authority (admin · object · row/col)</text>
+  <text x="578" y="345" font-size="10" fill="#546150">· Multi-source DSL &amp; rerun · Data retrieval &amp; QC · SPI plugins</text>
+  <text x="578" y="366" font-size="9.5" fill="#3f7a1f">Semantic &amp; authz authority; triggers Workbench scheduled apps</text>
+
+  <!-- ==================== BAND 3: Independent Execution Layer ==================== -->
+  <rect x="20" y="464" width="940" height="104" rx="12" fill="#f1f3ee" stroke="#dde3d7"/>
+  <text x="34" y="498" font-size="13" font-weight="700" fill="#356b19">Execution Layer</text>
+  <text x="34" y="518" font-size="10" fill="#546150">Sandboxed runs &amp;</text>
+  <text x="34" y="534" font-size="10" fill="#546150">optional engine</text>
+
+  <!-- Agent Runtime -->
+  <rect x="136" y="478" width="500" height="76" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="150" y="502" font-size="13.5" font-weight="700" fill="#1f2a1c">Agent Runtime (Node.js + Python Sandbox)</text>
+  <text x="150" y="522" font-size="10" fill="#546150">Model–tool loop · Native delegation · Isolated model gateway (LiteLLM)</text>
+  <text x="150" y="540" font-size="10" fill="#546150">Code sandbox (nsjail / non-root UID / seccomp) · Sessions &amp; artifacts</text>
+
+  <!-- Praxis -->
+  <rect x="656" y="478" width="288" height="76" rx="8" fill="#ffffff" stroke="#a6b5a0" stroke-dasharray="5,3"/>
+  <text x="670" y="502" font-size="13.5" font-weight="700" fill="#1f2a1c">Workflow Plane: Praxis (Optional)</text>
+  <text x="670" y="522" font-size="10" fill="#546150">Workflow runs · Approval &amp; inbox APIs</text>
+  <text x="670" y="540" font-size="10" fill="#546150">Append-only ledger · Writes via gateway</text>
+
+  <!-- ==================== BAND 4: Storage & External Dependencies ==================== -->
+  <rect x="20" y="606" width="940" height="100" rx="12" fill="#f1f3ee" stroke="#dde3d7"/>
+  <text x="34" y="640" font-size="12" font-weight="700" fill="#356b19">Storage &amp; Ext.</text>
+  <text x="34" y="660" font-size="10" fill="#546150">Platform DB, data,</text>
+  <text x="34" y="676" font-size="10" fill="#546150">IdP &amp; models</text>
+
+  <rect x="136" y="619" width="194" height="74" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="148" y="641" font-size="12" font-weight="700" fill="#1f2a1c">Platform DB (Required)</text>
+  <text x="148" y="660" font-size="11" fill="#546150">PostgreSQL 18 + pgvector</text>
+  <text x="148" y="677" font-size="9.5" fill="#546150">Single instance, DB/schema split</text>
+
+  <rect x="344" y="619" width="194" height="74" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="356" y="641" font-size="12" font-weight="700" fill="#1f2a1c">Data Sources (Optional)</text>
+  <text x="356" y="660" font-size="11" fill="#546150">12 built-in adapters</text>
+  <text x="356" y="677" font-size="9.5" fill="#546150">Plugins (DM / DB2 / Oracle)</text>
+
+  <rect x="552" y="619" width="186" height="74" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="564" y="641" font-size="12" font-weight="700" fill="#1f2a1c">External IdP (Optional)</text>
+  <text x="564" y="660" font-size="9.5" fill="#546150">Password · SSO · Directory</text>
+  <text x="564" y="677" font-size="9.5" fill="#546150">LDAP &amp; identity plugins</text>
+
+  <rect x="752" y="619" width="192" height="74" rx="8" fill="#ffffff" stroke="#cfd6c8"/>
+  <text x="764" y="641" font-size="12" font-weight="700" fill="#1f2a1c">LLMs &amp; MCP (Optional)</text>
+  <text x="764" y="660" font-size="11" fill="#546150">OpenAI / Anthropic / Gemini</text>
+  <text x="764" y="677" font-size="9.5" fill="#546150">Embeddings · 3rd-party · SMTP</text>
+
+  <!-- ==================== CONNECTORS (TOP LAYER) ==================== -->
+  <g id="connectors" fill="none">
+    <!-- Band 1 -> Gateway -->
+    <line x1="307" y1="152" x2="307" y2="184" stroke="#546150" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="603" y1="152" x2="603" y2="184" stroke="#546150" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="836" y1="152" x2="836" y2="184" stroke="#546150" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+    <!-- Gateway -> Band 2 -->
+    <line x1="307" y1="222" x2="307" y2="258" stroke="#3f7a1f" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+    <line x1="754" y1="222" x2="754" y2="258" stroke="#3f7a1f" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+
+    <!-- Workbench <-> Data Engine -->
+    <line x1="478" y1="308" x2="562" y2="308" stroke="#3f7a1f" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+    <text x="521" y="301" text-anchor="middle" font-size="10" fill="#356b19">Auth &amp; Query</text>
+
+    <line x1="564" y1="336" x2="480" y2="336" stroke="#546150" stroke-width="1.4" stroke-dasharray="4,2" marker-end="url(#arrow)"/>
+    <text x="521" y="352" text-anchor="middle" font-size="10" fill="#546150">Trigger hook</text>
+
+    <!-- Band 2 <-> Band 3 -->
+    <!-- Workbench <-> Agent Runtime -->
+    <line x1="218" y1="384" x2="218" y2="476" stroke="#3f7a1f" stroke-width="1.5" marker-start="url(#arrow-green)" marker-end="url(#arrow-green)"/>
+    <text x="228" y="420" font-size="10" fill="#356b19">Sessions ⇄ Credential callbacks</text>
+
+    <!-- Data Engine <-> Agent Runtime -->
+    <line x1="598" y1="384" x2="598" y2="476" stroke="#3f7a1f" stroke-width="1.5" marker-start="url(#arrow-green)" marker-end="url(#arrow-green)"/>
+    <text x="588" y="420" text-anchor="end" font-size="9.5" fill="#356b19">Data retrieval / QC ⇄ Callbacks</text>
+
+    <!-- Workbench -> Praxis (API proxy, bridges cleanly over x=598) -->
+    <path d="M 446 382 L 446 446 L 591 446 A 7 7 0 0 1 605 446 L 696 446 L 696 476" stroke="#546150" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="456" y="439" font-size="10.5" fill="#546150">API proxy</text>
+
+    <!-- Data Engine -> Praxis (trigger start) -->
+    <line x1="774" y1="382" x2="774" y2="476" stroke="#546150" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="766" y="428" text-anchor="end" font-size="9.5" fill="#546150">Trigger start</text>
+
+    <!-- Praxis -> Data Engine (internal step credential direct) -->
+    <line x1="852" y1="478" x2="852" y2="384" stroke="#546150" stroke-width="1.4" stroke-dasharray="4,2" marker-end="url(#arrow)"/>
+    <text x="860" y="428" font-size="9.5" fill="#546150">Step creds</text>
+
+    <!-- Praxis -> Gateway (action write-back & caller auth routed via gateway to Data Engine) -->
+    <path d="M 944 516 L 994 516 L 994 204 L 946 204" stroke="#3f7a1f" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+    <text x="1002" y="336" font-size="9.5" font-weight="600" fill="#356b19">Via gateway</text>
+    <text x="1002" y="353" font-size="9.5" fill="#356b19">Action write</text>
+    <text x="1002" y="369" font-size="9.5" fill="#356b19">&amp; auth</text>
+
+    <!-- Band 3 -> Band 4 -->
+    <line x1="233" y1="568" x2="233" y2="604" stroke="#546150" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <text x="247" y="591" font-size="10" fill="#546150">Each service accesses its own DB/schema and external dependencies (no cross-table reads between services)</text>
+  </g>
+</svg>
