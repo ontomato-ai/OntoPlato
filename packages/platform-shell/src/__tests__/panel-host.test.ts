@@ -7,6 +7,7 @@ import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host"
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import PanelHost from "../PanelHost.vue";
 import {
+  PanelMountCancelledError,
   usePanelInstance,
   type DirectPanelRun,
   type PanelHostLabels,
@@ -1090,5 +1091,125 @@ describe("the panel host", () => {
 
     scope.stop();
     expect(disposedDigests).toEqual([digestV2, digestV1, undefined]);
+  });
+
+  it("treats PanelMountCancelledError as a quiet cancellation rather than a load failure", async () => {
+    const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
+    const stand = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    stand.codedFailure = new PanelMountCancelledError();
+    const scope = effectScope();
+    const a = scope.run(() =>
+      usePanelInstance(stand.port("use-a"), {
+        labels,
+        label: () => "Scheduled tasks",
+        address: () => "/applications/app-a/a/schedules",
+        initial: () => ({}),
+      }),
+    )!;
+    await a.ready;
+    expect(a.error.value).toBe("");
+    expect(a.displayLoad.value.status).not.toBe("error");
+    expect(a.direct.value).toBeNull();
+    scope.stop();
+  });
+
+  it("preserves an admitted panel on transient offline foreground/reopen rechecks, recovers on online, and clears on explicit 403", async () => {
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
+    const setVisible = (visible: boolean) => {
+      visibilityState = visible ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    const panel = record("panel-p", "Scheduled tasks", panelP);
+    const panels = new Map([["panel-p", panel]]);
+    const stand = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    const basePort = stand.port("use-a");
+    let mode: "ok" | "offline" | "forbidden" = "ok";
+    let snapshotCalls = 0;
+    const shown = ref(true);
+    const reopened = vi.fn();
+
+    const port: PanelHostPort = {
+      ...basePort,
+      mode: { kind: "view" },
+      sourceReconciled: () => true,
+      async current() {
+        if (mode === "offline") throw new TypeError("Failed to fetch");
+        return true;
+      },
+      async snapshot(panelId) {
+        snapshotCalls += 1;
+        if (mode === "offline") throw new TypeError("Failed to fetch");
+        if (mode === "forbidden") {
+          const refused = Object.assign(new Error("Access revoked"), { status: 403 });
+          throw refused;
+        }
+        return basePort.snapshot(panelId);
+      },
+    };
+
+    const scope = effectScope();
+    try {
+      const instance = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "Scheduled tasks",
+          address: () => "/applications/app-a/a/schedules",
+          initial: () => ({}),
+          shown: () => shown.value,
+          reopened,
+        }),
+      )!;
+      await instance.ready;
+      const initialDirect = instance.direct.value;
+      expect(initialDirect).not.toBeNull();
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+
+      // 1. Foreground resume while offline keeps mounted panel intact.
+      setVisible(false);
+      mode = "offline";
+      setVisible(true);
+      await vi.waitFor(() => expect(snapshotCalls).toBe(1));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+
+      // 2. Network returns -> automatic snapshot recheck runs and keeps the same mount.
+      mode = "ok";
+      window.dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(snapshotCalls).toBe(2));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+
+      // 3. Kept page reopened while offline stays intact until online recovery completes reopen.
+      shown.value = false;
+      await nextTick();
+      mode = "offline";
+      shown.value = true;
+      await vi.waitFor(() => expect(snapshotCalls).toBe(3));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+      expect(reopened).not.toHaveBeenCalled();
+
+      mode = "ok";
+      window.dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(reopened).toHaveBeenCalledTimes(1));
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+
+      // 4. Explicit 403 refusal on foreground check immediately clears content and reports unavailable.
+      setVisible(false);
+      mode = "forbidden";
+      setVisible(true);
+      await vi.waitFor(() => expect(instance.error.value).toBe("Access revoked"));
+      expect(instance.displayLoad.value.status).toBe("error");
+    } finally {
+      scope.stop();
+      visSpy.mockRestore();
+    }
   });
 });

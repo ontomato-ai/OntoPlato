@@ -207,20 +207,18 @@ assistantExecutionRouter.all(assistantOwnerCallbackPath, wrap(async (req, res) =
   let retrievalScopeId: string | null = null;
   let authority: { executionKind: string } | undefined;
   if (initiatorResourceRead || ownership || businessGrant) {
+    let run;
     if (target === "ontology") {
-      const { turn, run } = await ownedRun(owner, runId);
-      if (initiatorResourceRead && (!run.channel || run.status !== "running")) {
-        throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
-      }
-      retrievalScopeId = turn?.retrieval_scope_id ?? null;
-      authority = run.channel?.authority;
+      const owned = await ownedRun(owner, runId);
+      run = owned.run;
+      retrievalScopeId = owned.turn?.retrieval_scope_id ?? null;
     } else {
-      const run = await runForOwner(owner, runId);
-      if (initiatorResourceRead && (!run.channel || run.status !== "running")) {
-        throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
-      }
-      authority = run.channel?.authority;
+      run = await runForOwner(owner, runId);
     }
+    if (!run.channel || run.status !== "running") {
+      throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
+    }
+    authority = run.channel.authority;
   } else {
     const resolved = await credentialsForRun(owner, runId, initiatorCredentials);
     credentials = resolved.credentials;

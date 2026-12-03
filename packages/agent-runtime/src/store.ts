@@ -1032,12 +1032,18 @@ export class RuntimeStore {
           ],
         );
       }
+      let runChanged = false;
       if (event.type === "message_end" && event.message.role === "assistant") {
-        run.stopReason =
+        const stopReason =
           event.message.stopReason === "pending"
             ? null
             : event.message.stopReason;
-        run.errorMessage = event.message.errorMessage ?? null;
+        const errorMessage = event.message.errorMessage ?? null;
+        if (run.stopReason !== stopReason || run.errorMessage !== errorMessage) {
+          run.stopReason = stopReason;
+          run.errorMessage = errorMessage;
+          runChanged = true;
+        }
       }
       const envelope: RuntimeEventEnvelope = {
         sessionId: run.sessionId,
@@ -1056,16 +1062,24 @@ export class RuntimeStore {
         run.errorMessage = event.errorMessage;
         run.answerMessageId = event.answerMessageId;
         run.workspaceCommit = event.workspaceCommit;
+        runChanged = true;
         await c.query(
           `UPDATE ${this.table("sessions")} SET active_run_id=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND active_run_id=$4`,
           [...values(scope), run.sessionId, runId],
         );
         await c.query(`UPDATE ${this.table("workspaces")} SET active_run_id=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND active_run_id=$3`, [...values(scope), runId]);
       }
-      await c.query(
-        `UPDATE ${this.table("runs")} SET seq=$4,run=$5 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-        [...values(scope), runId, seq, run],
-      );
+      if (runChanged) {
+        await c.query(
+          `UPDATE ${this.table("runs")} SET seq=$4,run=$5 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+          [...values(scope), runId, seq, run],
+        );
+      } else {
+        await c.query(
+          `UPDATE ${this.table("runs")} SET seq=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+          [...values(scope), runId, seq],
+        );
+      }
       return envelope;
     });
   }

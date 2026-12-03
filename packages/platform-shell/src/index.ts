@@ -43,8 +43,11 @@ export {
 export {
   codedPanelTarget,
   createPanelOverlayRoot,
+  isPanelMountCancelledError,
+  isTransientTransportFailure,
   newPanelInstanceName,
   panelHostKey,
+  PanelMountCancelledError,
   panelUnavailable,
   PanelPersonalStateReadError,
   panelOverlayContainerKey,

@@ -870,6 +870,12 @@ class WorkbenchPanelReadsTest {
         source.setAsGroupBy(false);
         var returns = new ReturnDef();
         returns.setOutKeyRefs(List.of(source));
+        returns.setSourceAnalysis(io.ontomato.dataengine.service.FunctionPackage.toSourceAnalysis(
+            com.alibaba.fastjson2.JSONArray.of(JSONObject.of("key", "value", "transform", "Project object ID",
+                "sources", com.alibaba.fastjson2.JSONArray.of(
+                    JSONObject.of("className", className, "attrName", "id", "use", "detail")))),
+            null, List.of(JSONObject.of("className", className,
+                "attrs", List.of(JSONObject.of("name", "id"))))));
         var threshold = new Parameter();
         threshold.setName("threshold");
         threshold.setType(Parameter.TYPE_NUMBER);

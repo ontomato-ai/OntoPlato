@@ -861,7 +861,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(entryOptions.stream().anyMatch(option -> "agents/agents".equals(option.getString("value"))
                 && "智能体平台".equals(option.getString("label"))));
         assertTrue(entryOptions.stream().anyMatch(option -> "agents/settings".equals(option.getString("value"))
-                && "".equals(option.getString("label"))));
+                && "Settings".equals(option.getString("label"))));
         JSONObject values = reloaded.getJSONObject("values");
         assertTrue(values.getList("entryIds", String.class).isEmpty());
         assertEquals("use", values.getJSONObject("panelGrants").getString("panel-1"));
@@ -1222,19 +1222,162 @@ class PermissionPolicyGovernancePanelSvcTest {
         return envelope.getJSONArray("errors").getJSONObject(0).getString("field");
     }
 
+    @Test
+    void restrictsDefaultMemberPolicyFormOptionsCandidatesAndValidationToGrantableVerbs() {
+        post.setPostType(PolicyTypes.OBJECT);
+        store.setObjectGrantRestrictions(POST, Map.of(
+                Verb.VIEW, "The default domain policy cannot grant VIEW or EDIT.",
+                Verb.EDIT, "The default domain policy cannot grant VIEW or EDIT."));
+        when(applications.entriesInDomain(DOMAIN)).thenReturn(List.of());
+        when(applications.all()).thenReturn(List.of(JSONObject.of("id", "app-1", "domainId", DOMAIN, "names", JSONObject.of("zh-CN", "应用一"))));
+        Action action = new Action();
+        action.setId("act-1");
+        action.setDomainId(DOMAIN);
+        action.setName("动作一");
+        action.setStatus(Action.STATUS_PUBLISHED);
+        when(actionDao.queryList(null, null, null, DOMAIN)).thenReturn(List.<Object[]>of(new Object[] { action }));
+        when(actionDao.queryById("act-1")).thenReturn(new Object[] { action });
+        Workflow workflow = new Workflow();
+        workflow.setId("wf-1");
+        workflow.setDomainId(DOMAIN);
+        workflow.setName("流程一");
+        when(workflowDao.queryList(null, DOMAIN)).thenReturn(List.of(workflow));
+        Function writeFn = new Function();
+        writeFn.setId("wfn-1");
+        writeFn.setDomainId(DOMAIN);
+        writeFn.setName("写函数一");
+        when(functionDao.queryList(Function.OPERATION_WRITE, null, DOMAIN)).thenReturn(List.of(writeFn));
+
+        JSONObject workbenchCatalog = JSONObject.of(
+                "panels", JSONArray.of(JSONObject.of("id", "panel-1", "label", "面板一")),
+                "projections", JSONArray.of(JSONObject.of("id", "proj-1", "label", "投影一")),
+                "components", JSONArray.of(JSONObject.of("id", "comp-1", "label", "组件一")),
+                "agents", JSONArray.of(JSONObject.of("id", "agent-1", "label", "智能体一")));
+
+        JSONObject zhForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
+        assertControlsMatchFormContract(zhForm.getJSONArray("fields"));
+        String zhNotice = zhForm.getJSONObject("values").getString("grantRestrictionNotice");
+        assertEquals("当前策略不可授予查看、编辑权限，仅提供允许授予的权限档位。", zhNotice);
+
+        // Vocabulary strips restricted VIEW and EDIT verbs while preserving USE, EXECUTE, ENTER, CREATE.
+        Map<String, JSONObject> vocabByKind = new LinkedHashMap<>();
+        for (Object tab : zhForm.getJSONObject("values").getJSONArray("grantVocabulary")) {
+            for (Object kindObj : ((JSONObject) tab).getJSONArray("kinds")) {
+                JSONObject kind = (JSONObject) kindObj;
+                vocabByKind.put(kind.getString("kind"), kind);
+            }
+        }
+        assertEquals(List.of("CREATE", "USE"), vocabByKind.get("PANEL").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "USE"), vocabByKind.get("AGENT").getList("verbs", String.class));
+        assertEquals(List.of("CREATE"), vocabByKind.get("APPLICATION").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "EXECUTE"), vocabByKind.get("ACTION").getList("verbs", String.class));
+        assertEquals(List.of("CREATE"), vocabByKind.get("WORKFLOW").getList("verbs", String.class));
+        assertEquals(List.of("CREATE"), vocabByKind.get("WRITE_FUNCTION").getList("verbs", String.class));
+        assertEquals(List.of("CREATE", "USE"), vocabByKind.get("TRIGGER").getList("verbs", String.class));
+
+        // Product & capability matrices offering USE drop EDIT / VIEW tiers and explain the restriction.
+        for (String path : List.of("/panelGrants", "/projectionGrants", "/componentGrants",
+                "/metricGrants", "/readFunctionGrants", "/triggerGrants", "/agentGrants")) {
+            JSONObject field = fieldByPath(zhForm.getJSONArray("fields"), path);
+            assertFalse(field.getBooleanValue("readOnly"), path);
+            List<String> optionValues = field.getJSONObject("control").getJSONArray("options").stream()
+                    .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList();
+            assertEquals(List.of("none", "use"), optionValues, path);
+            assertNotNull(field.getString("help"), path);
+            assertTrue(field.getString("help").contains("编辑"), path);
+        }
+        assertTrue(fieldByPath(zhForm.getJSONArray("fields"), "/agentGrants").getString("help").contains("查看"));
+
+        // Edit-only matrices become read-only with only "none" and a clear restriction reason.
+        for (String path : List.of("/applicationGrants", "/actionEditGrants", "/workflowGrants", "/writeFunctionGrants")) {
+            JSONObject field = fieldByPath(zhForm.getJSONArray("fields"), path);
+            assertTrue(field.getBooleanValue("readOnly"), path);
+            List<String> optionValues = field.getJSONObject("control").getJSONArray("options").stream()
+                    .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList();
+            assertEquals(List.of("none"), optionValues, path);
+            assertEquals(field.getString("help"), field.getString("readOnlyReason"), path);
+            assertTrue(field.getString("readOnlyReason").contains("编辑"), path);
+        }
+
+        // English locale carries localized restriction copy too.
+        JSONObject enForm = owner.form(actor, POST, null, workbenchCatalog, GovernancePanelCopy.of("en"));
+        assertEquals("This policy cannot grant View, Edit; only supported permission tiers are shown.",
+                enForm.getJSONObject("values").getString("grantRestrictionNotice"));
+
+        // Candidates omit edit-only fields while keeping grantable fields and creation kinds.
+        assertEquals(0, owner.objectGrantCandidates(actor, POST, "applicationGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertEquals(0, owner.objectGrantCandidates(actor, POST, "actionEditGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertEquals(0, owner.objectGrantCandidates(actor, POST, "workflowGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertEquals(0, owner.objectGrantCandidates(actor, POST, "writeFunctionGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertEquals(1, owner.objectGrantCandidates(actor, POST, "panelGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertEquals(1, owner.objectGrantCandidates(actor, POST, "actionGrants", null, null, workbenchCatalog, COPY).getIntValue("total"));
+        assertTrue(owner.objectGrantCandidates(actor, POST, "createKinds", null, null, workbenchCatalog, COPY).getIntValue("total") > 0);
+
+        // Submitting a restricted tier is refused at form validation with a localized field error.
+        assertEquals("/panelGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
+                "id", POST, "panelGrants", JSONObject.of("panel-1", "use_edit"),
+                "submittedFields", List.of("/panelGrants")), COPY))));
+        assertEquals("/agentGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
+                "id", POST, "agentGrants", JSONObject.of("agent-1", "use_view"),
+                "submittedFields", List.of("/agentGrants")), COPY))));
+        assertEquals("/triggerGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
+                "id", POST, "triggerGrants", JSONObject.of("trig-1", "view"),
+                "submittedFields", List.of("/triggerGrants")), COPY))));
+        assertEquals("/applicationGrants", field(assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor, JSONObject.of(
+                "id", POST, "applicationGrants", JSONObject.of("app-1", "edit"),
+                "submittedFields", List.of("/applicationGrants")), COPY))));
+
+        // Allowed grants save cleanly on the default member policy.
+        owner.save(actor, JSONObject.of(
+                "id", POST,
+                "panelGrants", JSONObject.of("panel-1", "use"),
+                "agentGrants", JSONObject.of("agent-1", "use"),
+                "createKinds", List.of("PANEL"),
+                "submittedFields", List.of("/panelGrants", "/agentGrants", "/createKinds")), COPY);
+        assertEquals(Set.of(
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null),
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.AGENT, "agent-1"), Verb.USE, null),
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, ""), Verb.CREATE, null)),
+                store.objectGrants.get(POST));
+
+        // Regular object policy (no restrictions) still offers all tiers and no restriction notice.
+        store.setObjectGrantRestrictions(POST, Map.of());
+        JSONObject regularForm = owner.form(actor, POST, null, workbenchCatalog, COPY);
+        assertEquals("", regularForm.getJSONObject("values").getString("grantRestrictionNotice"));
+        assertEquals(List.of("none", "use", "use_edit"),
+                fieldByPath(regularForm.getJSONArray("fields"), "/panelGrants")
+                        .getJSONObject("control").getJSONArray("options").stream()
+                        .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
+        assertEquals(List.of("none", "use", "use_view", "use_view_edit"),
+                fieldByPath(regularForm.getJSONArray("fields"), "/agentGrants")
+                        .getJSONObject("control").getJSONArray("options").stream()
+                        .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
+        assertEquals(List.of("none", "view", "use", "edit", "use_edit"),
+                fieldByPath(regularForm.getJSONArray("fields"), "/triggerGrants")
+                        .getJSONObject("control").getJSONArray("options").stream()
+                        .map(JSONObject.class::cast).map(opt -> opt.getString("value")).toList());
+        assertFalse(fieldByPath(regularForm.getJSONArray("fields"), "/applicationGrants").getBooleanValue("readOnly"));
+    }
+
     private static final class InMemoryAuthorizationStore extends JdbcAuthorizationStore {
         private final Map<String, List<PolicyRef>> rolePolicies = new LinkedHashMap<>();
         private final Map<String, Set<String>> managementOps = new LinkedHashMap<>();
         private final Map<String, Set<ObjectGrant>> objectGrants = new LinkedHashMap<>();
+        private final Map<String, Map<Verb, String>> restrictionsByPolicy = new LinkedHashMap<>();
         private Map<String, Long> pendingCounts = Map.of();
 
         InMemoryAuthorizationStore() {
             super(mock(JdbcTemplate.class), mock(io.ontomato.dataengine.service.authorization.DomainMemberPolicy.class));
         }
 
+        void setObjectGrantRestrictions(String policyId, Map<Verb, String> restrictions) {
+            if (restrictions == null || restrictions.isEmpty()) restrictionsByPolicy.remove(policyId);
+            else restrictionsByPolicy.put(policyId, Map.copyOf(restrictions));
+        }
+
         @Override
         public Map<Verb, String> objectGrantRestrictions(String domainId, String policyId) {
-            return Map.of();
+            return restrictionsByPolicy.getOrDefault(policyId, Map.of());
         }
 
         void setPendingCounts(Map<String, Long> counts) {

@@ -29,16 +29,16 @@ class OntologyModelSearchFactsTest {
                 "fromclass", "Order", "toclass", "Item", "privateMetadata", "hidden"))));
         var handler = new OntologyModelPanelReads(null, authorization, null).ontologyModelInstanceDirectory(admin).handler();
 
-        assertEquals(Map.of("classDef", List.of(Map.of("className", "Order", "classDesc", "Orders"))),
+        assertEquals(Map.of("classDef", List.of(Map.of("className", "Order", "displayLabel", "Order", "classDesc", "Orders"))),
             handler.read(subject, Map.of("type", "platform:ObjectType")));
-        assertEquals(Map.of("classDef", List.of(Map.of("className", "Order",
+        assertEquals(Map.of("classDef", List.of(Map.of("className", "Order", "displayLabel", "Order",
             "attrs", List.of(Map.of("name", "amount", "showName", "Amount", "primaryKey", "[\"Order\",\"amount\"]"))))),
             handler.read(subject, Map.of("type", "platform:Attribute")));
         assertEquals(Map.of("relationDef", List.of(
             Map.of("relationship", "contains", "showName", "Contains", "fromclass", "Order", "toclass", "Item"))),
             handler.read(subject, Map.of("type", "platform:Relationship")));
         var full = (OntologyModelPanelReads.ModelScopeFacts) handler.read(subject, Map.of());
-        assertEquals(List.of(JSONObject.of("className", "Order", "classDesc", "Orders", "attrs", List.of(
+        assertEquals(List.of(JSONObject.of("className", "Order", "displayLabel", "Order", "classDesc", "Orders", "attrs", List.of(
             Map.of("name", "amount", "showName", "Amount", "primaryKey", "[\"Order\",\"amount\"]")))), full.classDef());
         assertEquals(List.of(JSONObject.of("relationship", "contains", "showName", "Contains",
             "fromclass", "Order", "toclass", "Item")), full.relationDef());

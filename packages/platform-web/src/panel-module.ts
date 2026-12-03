@@ -144,7 +144,10 @@ export async function evaluatePanelModule(source: string, modules: PanelModules)
       last = entry.end;
     }
     rewritten += source.slice(last);
-    return await import(/* @vite-ignore */ `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`);
+    // Pass the inline data URL through a local binding so Vite's build import analysis does not wrap it in
+    // `__vitePreload` and turn panel mount cancellations or script errors into `vite:preloadError` notices.
+    const moduleUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`;
+    return await import(/* @vite-ignore */ moduleUrl);
   } finally {
     for (const specifier of specifiers) evaluating.delete(`${run}:${specifier}`);
   }
@@ -177,7 +180,8 @@ export async function evaluateComponentModule(
       last = entry.end;
     }
     rewritten += source.slice(last);
-    return await import(/* @vite-ignore */ `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`);
+    const moduleUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}#${run}`;
+    return await import(/* @vite-ignore */ moduleUrl);
   } finally {
     for (const key of keys) evaluating.delete(key);
   }
