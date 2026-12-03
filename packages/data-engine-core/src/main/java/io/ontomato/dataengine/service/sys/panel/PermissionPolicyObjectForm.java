@@ -739,9 +739,12 @@ public class PermissionPolicyObjectForm {
                 "choiceHeader", copy.get("policy.matrix.accessHeader"),
                 "options", options,
                 "rows", rows);
+        // Leave readOnlyReason null on object-grant fields: the policy-wide restriction is
+        // surfaced once via values.grantRestrictionNotice so ObjectForm does not hoist a second,
+        // per-field banner above the custom grants card.
         fields.add(field(
                 "/" + fieldName, label, control, TIER_MAP_SCHEMA,
-                false, readOnly, readOnly ? notice : null, notice, null, new JSONObject(), tab.key(), false));
+                false, readOnly, null, notice, null, new JSONObject(), tab.key(), false));
         values.put(fieldName, draft != null && draft.containsKey(fieldName) ? draft.get(fieldName) : savedValue);
     }
 
@@ -855,9 +858,11 @@ public class PermissionPolicyObjectForm {
                 "choiceHeader", copy.get("policy.matrix.accessHeader"),
                 "options", options,
                 "rows", rows);
+        // Leave readOnlyReason null so ObjectForm does not hoist a second edit-only banner
+        // alongside the policy-wide values.grantRestrictionNotice alert.
         fields.add(field(
                 "/" + fieldName, label, control, TIER_MAP_SCHEMA,
-                false, readOnly, readOnly ? notice : null, notice, null, new JSONObject(), tab.key(), false));
+                false, readOnly, null, notice, null, new JSONObject(), tab.key(), false));
         values.put(fieldName, draft != null && draft.containsKey(fieldName) ? draft.get(fieldName) : savedValue);
     }
 
@@ -941,7 +946,7 @@ public class PermissionPolicyObjectForm {
                 "rows", rows);
         fields.add(field(
                 "/" + AGENTS_FIELD, copy.get("policy.field.agentGrants"), control, TIER_MAP_SCHEMA,
-                false, readOnly, readOnly ? notice : null, help, null, new JSONObject(),
+                false, readOnly, null, help, null, new JSONObject(),
                 PermissionPolicyGrantVocabulary.Tab.PRODUCT.key(), false));
         values.put(AGENTS_FIELD, draft != null && draft.containsKey(AGENTS_FIELD) ? draft.get(AGENTS_FIELD) : savedValue);
     }
@@ -1020,7 +1025,7 @@ public class PermissionPolicyObjectForm {
                 label,
                 control,
                 STRING_ARRAY_SCHEMA,
-                false, readOnly, notice,
+                false, readOnly, null,
                 readOnly ? notice : copy.get("policy.createKinds.help"),
                 null, List.of(), tab.key(), false));
         List<String> sortedSaved = savedCreateKinds.stream().sorted().toList();
@@ -1082,7 +1087,7 @@ public class PermissionPolicyObjectForm {
                 copy.get("policy.field.workflowCreate"),
                 control,
                 STRING_ARRAY_SCHEMA,
-                false, readOnly, notice,
+                false, readOnly, null,
                 readOnly ? notice : copy.get("policy.workflowCreate.help"),
                 null, List.of(),
                 PermissionPolicyGrantVocabulary.Tab.CAPABILITY.key(), false));
@@ -1195,7 +1200,7 @@ public class PermissionPolicyObjectForm {
                 copy.get("policy.field.actionGrants"),
                 arrayControl,
                 PanelFormFields.arraySchema(itemSchema),
-                false, readOnly, notice,
+                false, readOnly, null,
                 readOnly ? notice : copy.get("policy.action.help"),
                 null, List.of(),
                 PermissionPolicyGrantVocabulary.Tab.CAPABILITY.key(), false));
