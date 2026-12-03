@@ -26,7 +26,7 @@ cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
+ONTOMATO_VERSION=5.0.0
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF

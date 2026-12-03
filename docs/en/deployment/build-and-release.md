@@ -26,4 +26,14 @@ OntoPlato's pre-built multi-architecture (`amd64`, `arm64`) container images are
 
 To build a single image or the whole set from source locally, run the corresponding image build target from the `Makefile` in the OntoPlato root directory (for example `make build ARCH=amd64`, or a single-service target such as `workbench`, `data-engine`, `agent-runtime`, `gateway`, or `praxis`).
 
-<!-- Draft: add the workflow file links and release tag conventions once the public GitHub Actions build and release workflows land. -->
+## Release branches and image channels
+
+Public CI workflows live in [`.github/workflows/pr-checks.yml`](../../../.github/workflows/pr-checks.yml) and [`.github/workflows/images.yml`](../../../.github/workflows/images.yml), with image build, smoke-test, tag-guard, and multi-architecture publish steps in [`scripts/registry.sh`](../../../scripts/registry.sh).
+
+| Branch / Trigger | Published image tags | Rules |
+| --- | --- | --- |
+| `develop` push | `dev` (moving) | Daily development line; pull requests target `develop`. |
+| `v<major>.<minor>.<patch>-rc.<N>` tag | `<version>` (fixed), `rc` (moving) | Tagged commit must be on a `release/<major>.<minor>` branch; never updates `latest` or `main`. Fixes merged into `release/*` are merged back into `develop` via merge commits (never squashed). |
+| `v<major>.<minor>.<patch>` tag | `<version>` (fixed), `latest` (moving) | `main` holds formal releases only and fast-forwards from `release/<major>.<minor>`; tagged commit must be on `main`. |
+
+Other `v*` tag shapes do not build or publish images, and no `<major>.<minor>` moving tag is published. Pull requests targeting `develop`, `release/*`, or `main` run [`pr-checks.yml`](../../../.github/workflows/pr-checks.yml) without publishing images.

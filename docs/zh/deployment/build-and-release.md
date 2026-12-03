@@ -26,4 +26,14 @@ OntoPlato 预构建的多架构（`amd64`、`arm64`）容器镜像统一发布�
 
 本地需要从源码自行构建单张或整套镜像时，在 OntoPlato 根目录执行 `Makefile` 中对应的镜像构建目标（例如 `make build ARCH=amd64` 或单服务目标 `workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）。
 
-<!-- 草稿：后续 GitHub Actions 公开构建与发版工作流落地后，补充工作流文件链接与发版标签约定。 -->
+## 分支模型与镜像通道
+
+公开 CI 工作流位于 [`.github/workflows/pr-checks.yml`](../../../.github/workflows/pr-checks.yml) 与 [`.github/workflows/images.yml`](../../../.github/workflows/images.yml)，镜像构建、冒烟、标签守卫与多架构发布步骤位于 [`scripts/registry.sh`](../../../scripts/registry.sh)。
+
+| 分支 / 触发条件 | 发布的镜像标签 | 规则说明 |
+| --- | --- | --- |
+| 推送到 `develop` | `dev`（流动） | 日常开发主干，常规 PR 合入 `develop`。 |
+| 推送 `v<主>.<次>.<补>-rc.<N>` 标签 | `<版本>`（固定）、`rc`（流动） | 标签所在提交必须位于某个 `release/<主>.<次>` 分支上，否则流水线失败；不动 `latest` 与 `main`。合入 `release/*` 的修复须以合并提交（不压单提交）回合 `develop`。 |
+| 推送 `v<主>.<次>.<补>` 标签 | `<版本>`（固定）、`latest`（流动） | `main` 仅承载正式版，只从 `release/<主>.<次>` 快进；标签所在提交必须位于 `main` 上，否则流水线失败。 |
+
+其他形状的 `v*` 标签不再构建或发布镜像，也不推送 `<主>.<次>` 次版本流动标签。指向 `develop`、`release/*` 或 `main` 的 PR 均触发 [`pr-checks.yml`](../../../.github/workflows/pr-checks.yml) 运行检查且不发布镜像。

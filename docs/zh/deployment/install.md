@@ -23,7 +23,7 @@ cd OntoPlato/deploy
 cp .env.example .env
 cat >> .env <<EOF
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
+ONTOMATO_VERSION=5.0.0
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
@@ -50,7 +50,7 @@ docker compose up -d --wait
 | 变量 | 说明 |
 | --- | --- |
 | `ARCH` | 服务器 CPU 架构，`amd64`（`x86_64`）或 `arm64`（`aarch64`），第 1 步命令已自动识别 |
-| `ONTOMATO_VERSION` | 要拉取的镜像标签（如 `5.0.0-preview`、`latest` 或具体版本号） |
+| `ONTOMATO_VERSION` | 要拉取的镜像标签（建议固定具体版本号如 `5.0.0`、`5.0.0-rc.1`，或使用流动通道 `dev`、`rc`、`latest`） |
 | `POSTGRES_PASSWORD` | PostgreSQL 随机密码，仅使用 `A-Za-z0-9._-` 字符（第 1 步中的 `openssl rand -hex 16` 已满足要求） |
 | `ONTOMATO_MODEL_RUNTIME_TOKEN` | 模型 API Key 加密密钥，每套部署独立随机生成（如 `openssl rand -hex 24`） |
 | `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | 空库首次启动时为 `superAdmin` 设置的明文初始密码（仅空库首次初始化生效） |
