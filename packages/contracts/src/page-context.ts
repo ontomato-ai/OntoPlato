@@ -26,12 +26,15 @@ import { platformHasChildCollection } from "./platform-object-types";
  * `fileLinePath`; `carriedTargetIn` reads a reopened conversation's history for whichever of them it told last, or that
  * it said the target was closed. Every way the line is written and read back is here.
  */
+/** Maximum length of one selection label carried in `PageContext` (a single concise line for the agent). */
+export const PAGE_SELECTION_LABEL_MAX = 500;
+
 const pageSelection = z
   .object({
     /** What kind of thing was selected (an ontology object, a file, a row) and what the message names it by. */
     kind: z.string().min(1).max(200),
     id: z.string().min(1).max(1000),
-    label: z.string().min(1).max(500),
+    label: z.string().min(1).max(PAGE_SELECTION_LABEL_MAX),
     url: z.string().max(2000).optional(),
     /** The child panel whose public state supplied this selection. */
     memberPath: z.lazy(() => panelMemberPathSchema.nonempty()).optional(),

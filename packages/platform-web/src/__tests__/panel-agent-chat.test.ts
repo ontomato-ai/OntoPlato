@@ -20,7 +20,8 @@ import {
 import { createPanelChatHost, previewPanelChatHost } from "../panel-host";
 import { observePlatformPanelLiveRead } from "../panel-live-reads";
 import * as workbenchHost from "@ontomato/workbench-ui";
-import type { AgentArtifactTarget } from "@ontomato/contracts/agent-host";
+import { agentHostSendRequestSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
+import { PAGE_SELECTION_LABEL_MAX, type PageContext } from "@ontomato/contracts/page-context";
 import type { SessionStreamShell } from "../../../agent-shell-ui/src/session-run-notices";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
@@ -224,6 +225,7 @@ async function mountRegisteredChat(options: {
   explicitFeedback?: ShellFeedbackPort;
   feedback?: ShellFeedbackPort;
   artifactActions?: PanelChatHost["artifactActions"];
+  onContext?: (context: PageContext) => void;
 } = {}) {
   const projection = registeredProjection(options.target ?? { kind: "id", id: DEPT_AGENT.id });
   const reads: PanelMemberReadRequest[] = [];
@@ -263,7 +265,7 @@ async function mountRegisteredChat(options: {
       initial: { agent: options.agentId === null ? null : options.agentId ? objectRef(AGENT_DEFINITION, options.agentId) : selectedAgent,
         session: options.sessionId ? target(options.sessionId) : null,
         ...(options.peer && { peer: target(registeredPeer) }) },
-      state: () => {}, context: () => {}, operations: () => {}, dirty: () => {}, failed: (error) => { throw error; } },
+      state: () => {}, context: (ctx) => { options.onContext?.(ctx); }, operations: () => {}, dirty: () => {}, failed: (error) => { throw error; } },
     install(app) {
       app.use(i18n);
       const host = { claimComposer, artifacts: artifactPort, feedback: options.feedback, defaultAgent: options.defaultAgent, display: options.display,
@@ -721,6 +723,77 @@ describe("AgentChat registered member", () => {
     const result = await shell.present({ type: "presentation", sessionId: registeredSession, runId: liveRun, toolCallId: "call-1",
       target: { kind: "page", address: "/elsewhere" } });
     expect(result).toMatchObject({ status: "not_opened", reason: "outside_embedded_host", current: { target: { url: "/current" } } });
+  });
+
+  it("keeps embedded initialPage selection labels within contract for new and existing long-title conversations", async () => {
+    const longTitle = "Build a multi-page operations workspace with live telemetry, drilldowns, and exportable reports.\n\n"
+      + "Detailed requirements covering filtering, role access, and notifications. ".repeat(12);
+    expect(longTitle.length).toBeGreaterThan(800);
+
+    const makeDisplay = () => {
+      const display = useConversationDisplay({
+        features: () => [],
+        embedded: true,
+        initial: { page: { featureId: "panel", instance: "/registered-chat", address: "/registered-chat" }, view: "full" },
+        admit: async () => ({ ok: true }),
+        context: (page, reported) => ({ label: page.address, selection: [], ...reported, url: page.address }),
+        leave: { leaves: () => false, confirm: async () => true },
+      });
+      display.registerPageController("/registered-chat", { applyState: vi.fn() });
+      return display;
+    };
+
+    // 1. New conversation starting with a >800-char first message, followed by a short follow-up after title load.
+    const freshDisplay = makeDisplay();
+    const freshAttach = vi.fn(() => vi.fn());
+    const freshChat = await mountRegisteredChat({
+      display: () => freshDisplay,
+      onContext: (ctx) => freshDisplay.context(ctx),
+      provided: { [pageSessionStream as symbol]: { binding: { viewId: chatId(91) }, attach: freshAttach } },
+      history: (sid) => tail(sid, { session: { ...tail(sid).session, title: longTitle } }),
+      invoke: (name) => name === "createSession"
+        ? { kind: "success", data: { sessionId: registeredSession, replayed: false } }
+        : sent("receipt"),
+    });
+    await vi.waitFor(() => expect(freshAttach).toHaveBeenCalled());
+    await freshChat.send(longTitle);
+    await vi.waitFor(() => expect(freshChat.directMount.instance.state.values.value.session).toEqual(objectRef(AGENT_SESSION, registeredSession)));
+    // Simulate the sibling session list naming the newly created session with its full raw title.
+    freshChat.directMount.instance.nameObjects(AGENT_SESSION, [{ primaryKey: registeredSession, label: longTitle }]);
+    await flushPromises();
+    await freshChat.send("Make the header blue");
+    const freshFollowUp = freshChat.calls.filter(({ name }) => name === "send").at(-1);
+    expect(freshFollowUp).toBeDefined();
+    const parsedFresh = agentHostSendRequestSchema.parse(freshFollowUp!.call.input);
+    const freshSelection = parsedFresh.presentationBinding?.initialPage?.selection.find(
+      (item) => item.kind === AGENT_SESSION && item.id === registeredSession,
+    );
+    expect(freshSelection?.label.length).toBeLessThanOrEqual(PAGE_SELECTION_LABEL_MAX);
+    expect(freshSelection?.label).toContain(`(${AGENT_SESSION} ${registeredSession})`);
+
+    // 2. Pre-existing long-title conversation opened directly and continued with a follow-up message.
+    const existingDisplay = makeDisplay();
+    const existingAttach = vi.fn(() => vi.fn());
+    const existingChat = await mountRegisteredChat({
+      sessionId: registeredSession,
+      display: () => existingDisplay,
+      onContext: (ctx) => existingDisplay.context(ctx),
+      provided: { [pageSessionStream as symbol]: { binding: { viewId: chatId(92) }, attach: existingAttach } },
+      history: (sid) => tail(sid, { session: { ...tail(sid).session, title: longTitle } }),
+      invoke: () => sent("receipt"),
+    });
+    await vi.waitFor(() => expect(existingAttach).toHaveBeenCalled());
+    existingChat.directMount.instance.nameObjects(AGENT_SESSION, [{ primaryKey: registeredSession, label: longTitle }]);
+    await flushPromises();
+    await existingChat.send("Continue on existing long-title session");
+    const existingFollowUp = existingChat.calls.find(({ name }) => name === "send");
+    expect(existingFollowUp).toBeDefined();
+    const parsedExisting = agentHostSendRequestSchema.parse(existingFollowUp!.call.input);
+    const existingSelection = parsedExisting.presentationBinding?.initialPage?.selection.find(
+      (item) => item.kind === AGENT_SESSION && item.id === registeredSession,
+    );
+    expect(existingSelection?.label.length).toBeLessThanOrEqual(PAGE_SELECTION_LABEL_MAX);
+    expect(existingSelection?.label).toContain(`(${AGENT_SESSION} ${registeredSession})`);
   });
 
   it.each(["nonempty", "empty", "refused"] as const)("only reads artifacts for the newly completed run, with a %s result", async kind => {
