@@ -31,10 +31,10 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 
 | Dependency | Reference Version / Alignment | Scope | Purpose |
 | --- | --- | --- | --- |
-| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0-dev`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
+| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
 | `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
 | `org.slf4j:slf4j-api` | Aligned with Spring Boot `3.5.0` (`2.0.17`) | `provided` | Logging API |
-| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0-dev`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
 
 Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
