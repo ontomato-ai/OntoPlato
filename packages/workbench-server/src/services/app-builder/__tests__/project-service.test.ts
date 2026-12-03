@@ -640,3 +640,67 @@ it("registers every builder write on the application type so the action director
     });
   }
 });
+
+it("bundles workspace projections in app preview descriptors for both unpublished drafts and modified published apps", async () => {
+  // 1. Unpublished draft with its own local projection (never published to formal DB).
+  const draft = await createDraftProject(owner, credentials, { name: "Draft With Local Projection" });
+  const draftWs = workspaces.get(draft.workspaceId)!;
+  const localProjectionId = "draft-local-projection";
+  const localPanelId = "draft-local-panel";
+  const draftLocalProjection: ProductProjectionInput = {
+    ...projection,
+    name: "Draft Local Summary",
+    description: "Unpublished workspace projection",
+  };
+  const draftLocalPanel: ProductPanelInput = {
+    ...originalPanel,
+    name: "Draft Panel",
+    manifest: { components: {}, state: {}, members: { summary: { target: { projectionId: localProjectionId } } } },
+  };
+  const draftApp = application(draft.appId);
+  draftApp.panelUses = [{
+    ...draftApp.panelUses[0]!,
+    panelId: localPanelId,
+    path: `/applications/${draft.appId}/main`,
+  }];
+  draftApp.delivery = { panels: [localPanelId], projections: [localProjectionId], agents: [], skills: [], packages: [] };
+  draftWs.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: draftApp,
+    panels: [{ id: localPanelId, revision: 1, input: draftLocalPanel }],
+    projections: [{ id: localProjectionId, revision: 1, input: draftLocalProjection }],
+    assets: [],
+  });
+
+  vi.mocked(findCurrentProduct).mockClear();
+  const draftPreview = await readApplicationPreviewDescriptor(owner, credentials, draft.appId, { ref: "working" });
+  expect(draftPreview.kind).toBe("panel");
+  if (draftPreview.kind === "panel") {
+    expect(draftPreview.candidate.projections?.[localProjectionId]).toEqual({
+      projection: draftLocalProjection,
+    });
+  }
+  expect(vi.mocked(findCurrentProduct)).not.toHaveBeenCalledWith(owner.domainId, "projection", localProjectionId, undefined);
+
+  // 2. Published app where the workspace modifies an owned projection: preview carries the modified workspace version.
+  published("app-proj-edit");
+  const materialized = await ensureMaterializedWorkspace(owner, credentials, "app-proj-edit");
+  const ws = workspaces.get(materialized.workspaceId)!;
+  const modifiedProjection: ProductProjectionInput = {
+    ...projection,
+    name: "Workspace Edited Summary",
+    description: "Edited in workspace only",
+  };
+  ws.working = ws.working.map(file => file.path === `projections/${projectionId}.json`
+    ? { ...file, encoding: "utf8" as const, content: JSON.stringify(modifiedProjection, null, 2) }
+    : file);
+
+  const editedPreview = await readApplicationPreviewDescriptor(owner, credentials, "app-proj-edit", { ref: "working" });
+  expect(editedPreview.kind).toBe("panel");
+  if (editedPreview.kind === "panel") {
+    expect(editedPreview.candidate.projections?.[projectionId]).toEqual({
+      projection: modifiedProjection,
+    });
+  }
+});

@@ -8,6 +8,7 @@ import {
   type FrameConversationEntry,
   type ApplicationEntryResolutionQuery, type ApplicationOpenResponse, type ApplicationPanelUse,
   type BundledPanelProjection, type ProductPanel, type ProductPanelResponse,
+  type ProductProjection, type ProductProjectionRenderResponse,
 } from "@ontomato/contracts/product-panels";
 import {
   panelDefinitionSnapshotSchema, productDefinitionStreamFrameSchema,
@@ -845,6 +846,28 @@ export function candidatePanelHost(candidate: CandidatePanelSource["workspace"] 
   };
 }
 
+/** Resolves a projection supplied directly by an application candidate without querying formal definitions. */
+function candidateProjectionRenderResponse(
+  source: AppCandidatePanelSource,
+  id: string,
+): ProductProjectionRenderResponse | undefined {
+  const entry = source.projections?.[id];
+  if (!entry) return undefined;
+  return {
+    projection: {
+      ...entry.projection,
+      id,
+      domainId: "preview",
+      ownerId: "preview",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: true,
+    } as ProductProjection,
+    ...(entry.domainComponent ? { domainComponent: entry.domainComponent } : {}),
+  };
+}
+
 /**
  * Application-scoped candidate preview host: runs a panel from an application's source (or unmaterialized live definition)
  * in author mode under preview context, reading nested members through `source.kind === "app-candidate"`.
@@ -882,11 +905,13 @@ export function appCandidatePanelHost(
     coded: (source, run, target) => {
       const { global } = workbenchI18n();
       const locator = { kind: "app-candidate" as const, app: source.app };
+      const readCandidateProjection = async (id: string) =>
+        candidateProjectionRenderResponse(source, id) ?? readPlatformProjection(id);
       return mountCoded(withNested({
         manifest: source.panel.manifest,
         run,
         requests: previewRequests,
-        readProjection: readPlatformProjection,
+        readProjection: readCandidateProjection,
         ...(source.domainComponents ? { panelDomainComponents: source.domainComponents } : {}),
         use: null,
         operationSource: locator,
@@ -1077,7 +1102,7 @@ async function mountNested(
       : undefined);
     overlay = createPanelOverlayRoot(instance, shown, nestedContainer);
     const nestedReadProjection = source.kind === "candidate" || source.kind === "app-candidate"
-      ? (id: string) => readPlatformProjection(id)
+      ? outer.readProjection ?? ((id: string) => readPlatformProjection(id))
       : (id: string) => readCachedProjection(id, () => readPlatformProjection(id), { mountBundle, verifyAccess: true });
     const last = memberPath.at(-1);
     const mount = await withPersonalState(source, placedAt, panel.manifest, run, (opened) => mountCoded(
@@ -1378,12 +1403,12 @@ function createAuthorDefinitions(): PanelAuthorDefinitions {
         if (revision.kind === "panel") invalidateCachedPanelById(revision.id, revision.revision);
         else invalidateCachedProjection(revision.id, revision.revision);
       }
-      for (const observer of observers.keys()) {
+      for (const observer of [...observers.keys()]) {
         const relevant = changed.filter(revision => observer.targets.has(targetKey(revision)));
         if (relevant.length) observer.onRevisions(relevant);
       }
     }, error => {
-      for (const observer of observers.keys()) observer.onError(error);
+      for (const observer of [...observers.keys()]) observer.onError(error);
     });
   }
 
