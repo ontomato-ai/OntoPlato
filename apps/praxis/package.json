@@ -19,6 +19,7 @@
     "sync:local-praxis-ledger": "tsx scripts/sync-local-praxis-ledger.ts",
     "e2e:univ-local": "tsx scripts/univ-local-workflow-e2e.ts",
     "e2e:local-business-workflows": "tsx scripts/univ-local-business-workflow-e2e.ts",
+    "e2e:local-trigger-workflows": "tsx scripts/univ-local-trigger-workflow-e2e.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
     "test:integration": "vitest run test/engine.integration.test.ts"

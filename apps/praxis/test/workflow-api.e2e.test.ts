@@ -211,13 +211,17 @@ describe("v2 workflow API end-to-end combinations", () => {
     });
 
     let run = await harness.start("wf-trigger", {
+      requester: "staff01",
+      credential: "univadmin",
       triggerRef: "trigger:nightly",
       triggerKey: "trigger:nightly:2026-11-30",
     });
     expect(harness.executed[0]).toMatchObject({
       ref: "action:scheduled-sync",
-      actor: "requester",
+      actor: "univadmin",
     });
+    expect(run.requester).toBe("staff01");
+    expect(run.executor).toBe("univadmin");
     expect(run.status).toBe("waiting");
     const human = run.workItems.find((item) => item.nodeId === "hr-confirm")!;
     run = await harness.decide(run.id, human.id, "hr01", "approve");
@@ -697,6 +701,7 @@ describe("v2 workflow API end-to-end combinations", () => {
 
 type StartInput = {
   requester?: string;
+  credential?: string;
   variables?: Record<string, unknown>;
   items?: Array<{ id: string; owner?: string; [key: string]: unknown }>;
   triggerRef?: string;
@@ -901,13 +906,18 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   if (!address || typeof address === "string") throw new Error("Test server did not listen");
   const base = `http://127.0.0.1:${address.port}`;
 
-  async function request(path: string, body: Record<string, unknown>) {
+  async function request(
+    path: string,
+    body: Record<string, unknown>,
+    credential?: string,
+  ) {
     const principal = body.requester ?? body.decider ?? body.assignedBy ?? body.actor;
+    const token = credential ?? principal;
     const response = await fetch(`${base}${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(typeof principal === "string" ? { tk: principal } : {}),
+        ...(typeof token === "string" ? { tk: token } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -932,12 +942,13 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     agentExecuted,
     agentResumed,
     async start(workflowId: string, input: StartInput = {}) {
+      const { credential, ...rest } = input;
       return request("/runs", {
         workflowId,
         requester: input.requester ?? "requester",
-        ...input,
+        ...rest,
         auto: true,
-      });
+      }, credential);
     },
     async get(runId: string) {
       const response = await fetch(`${base}/runs/${runId}`, {

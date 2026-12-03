@@ -416,7 +416,12 @@ export function createApp(
       const input = createRunSchema.parse(request.body);
       const runtime = await runtimeOf(request);
       const caller = await requireCaller(request, runtime.provider);
-      input.requester = claimedSubject(caller, input.requester, "requester");
+      const triggered = Boolean(input.triggerRef || input.triggerKey);
+      // A Trigger starts as its executor while preserving the configured business requester.
+      // Ordinary calls still require the credential to match the claimed requester.
+      input.requester = triggered && caller
+        ? input.requester
+        : claimedSubject(caller, input.requester, "requester");
       const workflow = await runtime.provider.workflow(
         input.workflowId,
         caller?.credential as PlatformCredential,
@@ -440,7 +445,7 @@ export function createApp(
           requester: input.requester,
           executor:
             input.triggerRef || input.triggerKey
-              ? input.requester
+              ? caller?.loginCode ?? input.requester
               : null,
           goalText: input.goalText ?? null,
           triggerRef: input.triggerRef ?? null,

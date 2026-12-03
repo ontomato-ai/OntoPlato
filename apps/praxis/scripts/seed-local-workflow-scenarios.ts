@@ -40,6 +40,90 @@ const ACTIONS = {
   agent: "praxis_demo_agent",
 } as const;
 const FUNCTION_ID = "fun_praxis_demo";
+export const TRIGGER_PREFIX = "Praxis Trigger 示例 · ";
+export const TRIGGER_WORKFLOWS = {
+  autoThenHuman: "praxis_scenario_trigger_fixed",
+  humanFirst: "praxis_scenario_one",
+} as const;
+export const SCENARIO_TRIGGERS = [
+  {
+    key: "schedule-auto",
+    title: "01 定时启动：自动同步后人工确认",
+    description: "Schedule 启动工作流，服务节点以 Trigger.executor 身份执行，随后进入 HR 人工确认。",
+    source: { kind: "schedule" },
+    frequency: { kind: "daily", time: "09:00" },
+    workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "trigger-sync": { source: "schedule-auto" } },
+    variables: { scenario: "schedule-auto" },
+  },
+  {
+    key: "schedule-human",
+    title: "02 定时启动：直接进入人工待办",
+    description: "Schedule 只负责创建 Run，工作流首节点是人工办理，不要求 Trigger 先执行自动服务节点。",
+    source: { kind: "schedule" },
+    frequency: { kind: "daily", time: "09:30" },
+    workflowId: TRIGGER_WORKFLOWS.humanFirst,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "single-check": { check: "schedule-human-first" } },
+    variables: { scenario: "schedule-human-first" },
+  },
+  {
+    key: "queue",
+    title: "03 Queue 事件：按员工保序后人工确认",
+    description: "Queue 事件按 employeeId 保序、maxConcurrency=1；事件载荷注入 variables.event，全部完成前下一事件不得启动。",
+    source: {
+      kind: "queue",
+      queueName: "praxis-trigger-demo-queue",
+      orderingKey: "employeeId",
+      maxConcurrency: 1,
+    },
+    frequency: { kind: "event" },
+    workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "trigger-sync": { source: "queue-event" } },
+    variables: { scenario: "queue-event" },
+  },
+  {
+    key: "http",
+    title: "04 HTTP 事件：并发启动后人工确认",
+    description: "HTTP Service 事件没有队列顺序约束，可并发为每个事件创建独立 Workflow Run。",
+    source: { kind: "httpService", maxConcurrency: 2 },
+    frequency: { kind: "event" },
+    workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "trigger-sync": { source: "http-event" } },
+    variables: { scenario: "http-event" },
+  },
+  {
+    key: "domain-event",
+    title: "05 领域事件：启动流程后人工确认",
+    description: "业务对象领域事件通过统一事件入口启动工作流，事件 id 同时作为触发幂等键。",
+    source: { kind: "domainEvent" },
+    frequency: { kind: "event" },
+    workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "trigger-sync": { source: "domain-event" } },
+    variables: { scenario: "domain-event" },
+  },
+  {
+    key: "agent-signal",
+    title: "06 Agent 信号：启动流程后人工确认",
+    description: "Agent 的完成或待办信号通过统一事件入口启动工作流，人工节点负责最终确认。",
+    source: { kind: "agentSignal" },
+    frequency: { kind: "event" },
+    workflowId: TRIGGER_WORKFLOWS.autoThenHuman,
+    requester: "staff01",
+    executorLoginCode: "univadmin",
+    inputs: { "trigger-sync": { source: "agent-signal" } },
+    variables: { scenario: "agent-signal" },
+  },
+] as const;
 type TestCredential = { loginCode: string; password: string };
 const testCredentials = JSON.parse(
   process.env.ONTOMATO_PRINCIPAL_CREDENTIALS
@@ -112,6 +196,29 @@ async function javaPost<T>(path: string, body: unknown, token: string): Promise<
     throw new Error(`${path}: ${parsed.message ?? response.status}`);
   }
   return parsed.data as T;
+}
+
+async function javaPostRaw<T>(
+  path: string,
+  body: unknown,
+  token: string,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const response = await fetch(`${javaBase}/api/data-query${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      tk: token,
+      "Accept-Language": process.env.ONTOMATO_LANGUAGE ?? "zh-CN",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  const parsed = await response.json() as T & { error?: { message?: string } };
+  if (!response.ok) {
+    throw new Error(`${path}: ${parsed.error?.message ?? response.status}`);
+  }
+  return parsed;
 }
 
 async function ensureNoopActions(): Promise<void> {
@@ -199,6 +306,24 @@ async function resolveAgentId(): Promise<string> {
   }
 }
 
+async function resolveUserIds(loginCodes: string[]): Promise<Map<string, string>> {
+  const client = new pg.Client({ connectionString: workflowDatabaseUrl });
+  await client.connect();
+  try {
+    const rows = await client.query<{ id: string; login_code: string }>(
+      "SELECT id,login_code FROM public.sys_user WHERE login_code = ANY($1::text[]) AND active=1",
+      [loginCodes],
+    );
+    const resolved = new Map(rows.rows.map((row) => [row.login_code, row.id]));
+    for (const loginCode of loginCodes) {
+      if (!resolved.has(loginCode)) throw new Error(`No active local user ${loginCode}`);
+    }
+    return resolved;
+  } finally {
+    await client.end();
+  }
+}
+
 async function resetSeededWorkflows(ids: string[], token: string): Promise<void> {
   const productClient = new pg.Client({ connectionString: workflowDatabaseUrl });
   const ledgerClient = new pg.Client({ connectionString: productDatabaseUrl });
@@ -232,6 +357,63 @@ async function resetSeededWorkflows(ids: string[], token: string): Promise<void>
     await productClient.end();
     await ledgerClient.end();
   }
+}
+
+async function resetScenarioTriggers(): Promise<void> {
+  const client = new pg.Client({ connectionString: workflowDatabaseUrl });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query<{ id: string }>(
+      "SELECT id FROM trigger_def WHERE domain_id=$1 AND title LIKE $2",
+      [domainId, `${TRIGGER_PREFIX}%`],
+    );
+    const ids = existing.rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await client.query("DELETE FROM trigger_run WHERE task_id = ANY($1::text[])", [ids]);
+      await client.query("DELETE FROM trigger_def WHERE id = ANY($1::text[])", [ids]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+async function seedScenarioTriggers(token: string): Promise<Array<{
+  key: string;
+  id: string;
+  title: string;
+}>> {
+  const executorIds = await resolveUserIds(
+    [...new Set(SCENARIO_TRIGGERS.map((trigger) => trigger.executorLoginCode))],
+  );
+  const seeded: Array<{ key: string; id: string; title: string }> = [];
+  for (const trigger of SCENARIO_TRIGGERS) {
+    const title = `${TRIGGER_PREFIX}${trigger.title}`;
+    const created = await javaPostRaw<{ id: string }>("/platform/triggers", {
+      title,
+      description: trigger.description,
+      content: {
+        source: trigger.source,
+        activation: {
+          kind: "workflow",
+          id: trigger.workflowId,
+          requester: trigger.requester,
+          inputs: trigger.inputs,
+          variables: trigger.variables,
+        },
+      },
+      frequency: trigger.frequency,
+      timeZone: "Asia/Shanghai",
+      notifyEmail: null,
+      executorId: executorIds.get(trigger.executorLoginCode),
+    }, token, { "Idempotency-Key": crypto.randomUUID() });
+    seeded.push({ key: trigger.key, id: created.id, title });
+  }
+  return seeded;
 }
 
 function actor(
@@ -334,7 +516,7 @@ function completed(from: string, to: string, extra: Record<string, unknown> = {}
   return { from, to, outcome: "completed", priority: 0, isDefault: true, ...extra };
 }
 
-function scenarios(agentId: string): ScenarioWorkflow[] {
+export function scenarios(agentId: string): ScenarioWorkflow[] {
   const principal = { kind: "principal", id: "univadmin" };
   const staff = { kind: "role", roleCode: "STAFF" };
   const hr = { kind: "role", roleCode: "HR_SPECIALIST" };
@@ -621,7 +803,7 @@ function scenarios(agentId: string): ScenarioWorkflow[] {
           performer: "service",
           executionIdentity: "triggerExecutor",
           completionPolicy: "singleImmediate",
-          roleCode: "HR_SPECIALIST",
+          roleCode: "admin",
         }, agentId),
         task("trigger-confirm", "HR 确认同步结果", {
           actor: actor({ kind: "none" }, hr, { dispatch: "assign" }),
@@ -840,6 +1022,7 @@ async function main(): Promise<void> {
   // These two are owned by seed-local-business-workflows.ts with real Actions and fact data.
   const hostedByBusinessSeed = new Set(["praxis_business_task_order", "praxis_scenario_guard"]);
   const workflows = scenarios(agentId).filter(({ id }) => !hostedByBusinessSeed.has(id));
+  await resetScenarioTriggers();
   await resetSeededWorkflows(workflows.map(({ id }) => id), token);
   for (const workflow of workflows) {
     await javaPost<{ id: string }>(
@@ -858,11 +1041,15 @@ async function main(): Promise<void> {
       token,
     );
   }
+  const triggers = await seedScenarioTriggers(token);
   console.log(JSON.stringify({
     domainId,
     agentId,
     seeded: workflows.map(({ id, name }) => ({ id, name })),
+    triggers,
   }, null, 2));
 }
 
-await main();
+if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+  await main();
+}

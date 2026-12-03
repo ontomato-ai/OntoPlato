@@ -867,6 +867,37 @@ assigned_to_self
 
 启动成功后，任务触发的运行记录显示「已启动流程」并保存流程运行编号。人工审批、步骤进度和最终结果均从该编号对应的 Praxis 账本读取。启动失败时，失败原因进入任务触发的运行记录。
 
+Task Trigger 与 Workflow 的组合按以下维度覆盖：
+
+| 维度 | 组合 | 语义 |
+|---|---|---|
+| 调用方式 | 手动 Run Now | 当前操作人成为 Run 的 `requester` 和 `executor`，仍复用 Trigger 定义中的工作流、输入和变量 |
+| 调用方式 | Schedule | 到点运行；`requester` 是业务申请人，`executor` 是 Trigger 配置的实际执行人 |
+| 事件来源 | Queue | 事件 id 是幂等键；可用 `orderingKey` 保序，用 `maxConcurrency` 限制并发 |
+| 事件来源 | HTTP Service | 无队列顺序约束，每个事件创建独立 Run，可并发执行 |
+| 事件来源 | Domain Event | 业务对象事件经统一事件入口投递，载荷写入 `variables.event.payload` |
+| 事件来源 | Agent Signal | Agent 信号经同一入口投递，用于把 Agent 完成结果接到人工确认或后续流程 |
+| 流程入口 | 自动前置 | 首节点可以是 `performer=service` 且 `executionIdentity=triggerExecutor`，再进入人工节点 |
+| 流程入口 | 人工前置 | Trigger 只创建 Run；首节点直接是人工待办，不要求先执行服务节点 |
+| 执行身份 | `triggerExecutor` | 使用 Trigger 实际执行人的凭据，不复用业务申请人 |
+| 业务身份 | `requester` / actor | 申请人、人工承办人和 Trigger 执行人可以分别是不同主体 |
+
+事件载荷由 Trigger 注入为：
+
+```json
+{
+  "variables": {
+    "event": {
+      "id": "<event UUID>",
+      "payload": {}
+    }
+  }
+}
+```
+
+`domainEvent` 与 `agentSignal` 当前使用同一个内部事件投递面，区别在事件生产者和业务语义；不需要额外部署
+Kafka、RabbitMQ、Redis 或 SQS 适配器。
+
 ---
 
 ## 12. 存储：与平台共用一个数据库
