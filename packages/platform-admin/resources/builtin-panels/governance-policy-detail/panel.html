@@ -923,6 +923,15 @@
                   </div>
                 </header>
 
+                <sdk-alert
+                  v-if="grantRestrictionNotice"
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  :title="grantRestrictionNotice"
+                  data-grant-restriction-notice
+                ></sdk-alert>
+
                 <div class="policy-tablist" role="tablist" :aria-label="t('detail.grantsTitle')">
                   <button
                     v-for="item in tabOptions"
@@ -1135,6 +1144,9 @@
             <sdk-option v-for="opt in pickerTierOptions" :key="opt.value" :label="opt.label" :value="opt.value"></sdk-option>
           </sdk-select>
         </div>
+        <p v-if="grantRestrictionNotice" class="policy-card-hint" data-picker-restriction-notice>
+          {{ grantRestrictionNotice }}
+        </p>
       </template>
     </projection>
 

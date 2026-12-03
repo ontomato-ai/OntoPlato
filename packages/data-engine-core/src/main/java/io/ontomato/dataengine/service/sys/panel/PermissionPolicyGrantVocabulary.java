@@ -5,9 +5,11 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.Ve
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -111,19 +113,31 @@ final class PermissionPolicyGrantVocabulary {
 
     /** The tabs and the kinds each one carries, handed to the page so it stops hand-writing its object tabs. */
     static JSONArray describe(GovernancePanelCopy copy) {
+        return describe(copy, Map.of());
+    }
+
+    static JSONArray describe(GovernancePanelCopy copy, Map<Verb, String> restrictions) {
+        Map<Verb, String> activeRestrictions = restrictions == null ? Map.of() : restrictions;
         JSONArray tabs = new JSONArray();
         for (Tab tab : Tab.values()) {
             JSONArray kinds = new JSONArray();
             for (KindGrant grant : inTab(tab)) {
+                List<String> allowedVerbs = grant.verbs().stream()
+                        .filter(verb -> !activeRestrictions.containsKey(verb))
+                        .map(Enum::name)
+                        .sorted(Comparator.naturalOrder())
+                        .toList();
                 JSONObject item = JSONObject.of(
                         "kind", grant.kind().name(),
                         "label", kindLabel(grant.kind(), copy),
                         "field", "/" + grant.field(),
-                        "verbs", grant.verbs().stream().map(Enum::name).sorted().toList());
-                if (grant.kind() == Kind.WORKFLOW) {
-                    item.put("creationField", "/" + PermissionPolicyObjectForm.WORKFLOW_CREATE_FIELD);
-                } else if (carriesCreationInKinds(grant)) {
-                    item.put("creationField", "/" + creationField(grant.tab()));
+                        "verbs", allowedVerbs);
+                if (!activeRestrictions.containsKey(Verb.CREATE)) {
+                    if (grant.kind() == Kind.WORKFLOW) {
+                        item.put("creationField", "/" + PermissionPolicyObjectForm.WORKFLOW_CREATE_FIELD);
+                    } else if (carriesCreationInKinds(grant)) {
+                        item.put("creationField", "/" + creationField(grant.tab()));
+                    }
                 }
                 kinds.add(item);
             }

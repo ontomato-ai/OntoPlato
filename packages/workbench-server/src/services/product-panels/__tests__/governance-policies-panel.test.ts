@@ -33,16 +33,36 @@ type PickerKindOption = {
   creationField?: string;
 };
 
-function pickerKindOptionsFor(tab: { key: string; kinds: unknown[] }) {
+type MockFormField = {
+  path: string;
+  readOnly?: boolean;
+  control?: { options?: Array<{ value: string; label?: string }>; rows?: unknown[] };
+};
+
+function pickerKindOptionsFor(
+  tab: { key: string; kinds: unknown[] },
+  fields?: MockFormField[],
+) {
   const detailMod = readFileSync(resolve(detailPanelDir, "panel.mjs"), "utf8");
   const fieldNameOfSource = detailMod.match(/function fieldNameOf\(pointer\) \{[\s\S]*?\n\}/u)?.[0];
+  const kindSupportsPickerSource = detailMod.match(/function kindSupportsPicker\(kind\) \{[\s\S]*?\n {4}\}/u)?.[0];
   const pickerArrowSource = detailMod.match(
     /const pickerKindOptions = computed\((\(\) => \{[\s\S]*?\n {4}\})\);/u,
   )?.[1];
   expect(fieldNameOfSource).toBeDefined();
+  expect(kindSupportsPickerSource).toBeDefined();
   expect(pickerArrowSource).toBeDefined();
-  const buildOptions = runInNewContext(`${fieldNameOfSource}\n(${pickerArrowSource})`, {
+  const fieldsByPath = new Map((fields ?? []).map((f) => [f.path, f]));
+  const buildOptions = runInNewContext(`${fieldNameOfSource}\n${kindSupportsPickerSource}\n(${pickerArrowSource})`, {
     activeTabDef: { value: tab },
+    findField: (path: string) => fieldsByPath.get(path) ?? { path, readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
+    matrixMeta: (kind: { field: string }) => {
+      const f = fieldsByPath.get(kind.field);
+      return {
+        rows: f?.control?.rows ?? [],
+        options: f?.control?.options ?? [{ value: "none" }, { value: "use" }],
+      };
+    },
     t: (key: string) => key,
   }) as () => PickerKindOption[];
   return buildOptions();
@@ -212,6 +232,8 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).toContain('data-grant-pane');
     expect(detailHtml).not.toContain('data-grant-block');
     expect(detailHtml).toContain('data-action="open-grant-picker"');
+    expect(detailHtml).toContain('data-grant-restriction-notice');
+    expect(detailHtml).toContain('data-picker-restriction-notice');
     expect(detailHtml).toContain('detail.entryUsageHint');
     expect(detailHtml).not.toContain('data-section="basic"');
     expect(detailHtml).toContain('detail.usageSummary');
@@ -235,6 +257,8 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).not.toContain("detail.rowUnconfigured");
     expect(detailHtml).toContain(':parent="activeClassParent"');
     expect(detailMod).toContain("grantVocabulary");
+    expect(detailMod).toContain("grantRestrictionNotice");
+    expect(detailMod).toContain("kindSupportsPicker");
     expect(detailMod).not.toContain("activeTabBlocks");
     expect(detailMod).toContain("inspectPolicy");
     expect(detailMod).toContain("usePanelFormDraft");
@@ -431,6 +455,50 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     ).toEqual([
       ["createCapabilityKinds", "createCapabilityKinds"],
       ["workflowCreate", "workflowCreate"],
+    ]);
+
+    // On a restricted policy (e.g. default member policy where EDIT is disallowed), edit-only kinds
+    // offer only "none" and are omitted from the picker while grantable kinds and creation kinds remain.
+    const restrictedProductOptions = pickerKindOptionsFor(
+      {
+        key: "product",
+        kinds: [
+          { kind: "PANEL", label: "Panel", field: "/panelGrants", fieldName: "panelGrants", verbs: ["USE", "CREATE"], creationField: "/createKinds" },
+          { kind: "APPLICATION", label: "Application", field: "/applicationGrants", fieldName: "applicationGrants", verbs: ["CREATE"], creationField: "/createKinds" },
+        ],
+      },
+      [
+        { path: "/panelGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
+        { path: "/applicationGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
+        { path: "/createKinds", readOnly: false, control: { options: [{ value: "PANEL" }, { value: "APPLICATION" }] } },
+      ],
+    );
+    expect(restrictedProductOptions.map((option) => option.value)).toEqual(["panelGrants", "createKinds"]);
+
+    const restrictedCapabilityOptions = pickerKindOptionsFor(
+      {
+        key: "capability",
+        kinds: [
+          { kind: "ACTION", label: "Action", field: "/actionGrants", fieldName: "actionGrants", verbs: ["EXECUTE", "CREATE"], creationField: "/createCapabilityKinds" },
+          { kind: "WORKFLOW", label: "Workflow", field: "/workflowGrants", fieldName: "workflowGrants", verbs: ["CREATE"], creationField: "/workflowCreate" },
+          { kind: "WRITE_FUNCTION", label: "Write Function", field: "/writeFunctionGrants", fieldName: "writeFunctionGrants", verbs: ["CREATE"], creationField: "/createCapabilityKinds" },
+          { kind: "TRIGGER", label: "Trigger", field: "/triggerGrants", fieldName: "triggerGrants", verbs: ["USE", "CREATE"], creationField: "/createCapabilityKinds" },
+        ],
+      },
+      [
+        { path: "/actionGrants", readOnly: false },
+        { path: "/workflowGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
+        { path: "/writeFunctionGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
+        { path: "/triggerGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
+        { path: "/createCapabilityKinds", readOnly: false },
+        { path: "/workflowCreate", readOnly: false },
+      ],
+    );
+    expect(restrictedCapabilityOptions.map((option) => option.value)).toEqual([
+      "actionGrants",
+      "triggerGrants",
+      "createCapabilityKinds",
+      "workflowCreate",
     ]);
   });
 });
