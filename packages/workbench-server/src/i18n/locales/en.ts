@@ -1437,6 +1437,7 @@ export const en = {
   "panels.dashboard.errors.chartSourceInUse": "Cannot remove a chart card still referenced by {count} published chart projection(s).",
   "panels.dashboard.errors.invalidParameters": "Some parameter values are invalid.",
   "panels.dashboard.errors.metricSpecChanged": "The metric definition has changed; reload parameters and try again.",
+  "panels.appBuilder.commitNotPublishable": "This commit has no publishable application files.",
 } satisfies import("../index").TranslationMessages;
 
 export const enLocaleMeta = {

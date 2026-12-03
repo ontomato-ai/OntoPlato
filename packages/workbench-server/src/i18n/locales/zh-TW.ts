@@ -1678,6 +1678,7 @@ export const zhTW = {
   "panels.knowledge.alreadyApproved": "這筆業務知識已審核通過。",
   "panels.knowledge.notFound": "業務知識不存在或已刪除。",
   "panels.skill.generatedExportUnavailable": "自動產生的技能沒有可匯出的套件檔案",
+  "panels.appBuilder.commitNotPublishable": "此提交沒有可發布的應用檔案。",
   "viz.noDataChartMessage": "查詢未傳回符合所選條件的資料。",
   "viz.noDataChartTitle": "未產生圖表",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;

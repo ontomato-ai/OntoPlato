@@ -1681,6 +1681,7 @@ export const zhCN = {
   "panels.dashboard.errors.metricSpecChanged": "指标定义已变更，请重新加载参数后再试。",
   "panels.knowledge.alreadyApproved": "这条业务知识已审核通过。",
   "panels.knowledge.notFound": "业务知识不存在或已删除。",
+  "panels.appBuilder.commitNotPublishable": "此提交没有可发布的应用文件。",
   "viz.noDataChartMessage": "查询没有返回符合所选条件的数据。",
   "viz.noDataChartTitle": "未生成图表",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;

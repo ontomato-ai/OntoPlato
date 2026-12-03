@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
+import { supportedLocales } from "../../../i18n";
 import { HttpError } from "../../../utils/errors";
 import type { BuilderProjectDetail } from "../project-service";
 
@@ -181,6 +182,32 @@ describe("app-builder publish create form", () => {
       code: "APPLICATION_SOURCE_DRIFT",
       message: "线上应用定义已在应用构建之外发生变动，请先从当前定义同步进源后再发布或回滚。",
     });
+
+    const englishCommitMsg = "This commit has no publishable application files.";
+    for (const locale of supportedLocales()) {
+      mocks.publishApplicationBuilderSource.mockRejectedValueOnce(
+        new HttpError(400, "This commit has no publishable application files", "COMMIT_NOT_PUBLISHABLE"),
+      );
+      const localeHost = {
+        ...host,
+        initiator: { owner, credentials: { ...credentials, locale } },
+        executor: { owner, credentials: { ...credentials, locale } },
+        locale,
+      };
+      const emptyCommitOutcome = await publishOperation().execute(localeHost as never, { kind: "draft" }, {
+        values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
+        submittedFields: [],
+      });
+      expect(emptyCommitOutcome.kind).toBe("refusal");
+      if (emptyCommitOutcome.kind === "refusal") {
+        expect(emptyCommitOutcome.code).toBe("COMMIT_NOT_PUBLISHABLE");
+        expect(emptyCommitOutcome.message.trim()).toBeTruthy();
+        expect(emptyCommitOutcome.message).not.toBe("panels.appBuilder.commitNotPublishable");
+        if (locale === "en") expect(emptyCommitOutcome.message).toBe(englishCommitMsg);
+        else if (locale === "zh-CN") expect(emptyCommitOutcome.message).toBe("此提交没有可发布的应用文件。");
+        else expect(emptyCommitOutcome.message).not.toBe(englishCommitMsg);
+      }
+    }
 
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     const refreshed = adapter.presentBuilderPublishForm(

@@ -1706,6 +1706,7 @@ export const it = {
   "panels.knowledge.notFound": "La voce di conoscenza aziendale non esiste o è stata eliminata.",
   "panels.skill.generatedExportUnavailable": "Le competenze generate non contengono file di pacchetto esportabili",
   "query.retrieval.cancelled": "Il recupero dei dati è stato annullato.",
+  "panels.appBuilder.commitNotPublishable": "Questo commit non contiene file dell'applicazione pubblicabili.",
   "query.retrieval.failed": "Impossibile completare il recupero dei dati. Riprova.",
   "query.retrieval.interrupted": "Il recupero dei dati è stato interrotto. Riprova.",
   "query.retrieval.startFailed": "Impossibile avviare il recupero dei dati. Riprova.",
