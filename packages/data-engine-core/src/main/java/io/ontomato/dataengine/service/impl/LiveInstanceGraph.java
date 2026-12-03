@@ -37,6 +37,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.service.AdminService;
@@ -1073,11 +1074,12 @@ public class LiveInstanceGraph {
     private List<JSONObject> runDsl(Reader reader, JSONObject dsl) throws Exception {
         var definitions = (List<Map<String, Object>>) reader.schema.get("classDef");
         QueryPermissions.restrictRelations(dsl, reader.schema, reader.permission);
+        QueryPermissions.resolveTextConditions(dsl, definitions, reader.permission);
         JSONObject analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, QuerySourceAnalysis.relationships(reader.schema));
         QueryPermissions.authorizeInputs(analysis, reader.permission, definitions);
         JSONObject restricted = (JSONObject) DslPermissionUtil.addRowPermission(
                 JSONArray.of(dsl).toJSONString(), definitions, reader.permission)[0];
-        String result = reader.adapter.executeDsl(JSONArray.of(restricted).toJSONString(),
+        String result = DslAdapterExecution.execute(reader.adapter, JSONArray.of(restricted).toJSONString(),
                 UUID.randomUUID().toString(), DslExecutionMode.RAW, new ArrayList<>());
         JSONArray answer = JSON.parseArray(result).getJSONObject(0).getJSONArray("answer");
         List<JSONObject> rows = new ArrayList<>();

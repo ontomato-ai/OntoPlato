@@ -9,6 +9,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -84,8 +85,10 @@ class DataServiceImplClassPageTest {
 
         var conditions = conditions(queries.getFirst());
         assertEquals(conditions, conditions(queries.getLast()));
-        assertEquals("pump", conditions.getJSONObject("text").getString("query"));
-        var filters = conditions.getJSONObject("properties").getJSONArray("and");
+        assertFalse(conditions.containsKey("text"));
+        var topAnd = conditions.getJSONObject("properties").getJSONArray("and");
+        assertEquals(2, topAnd.size());
+        var filters = topAnd.getJSONObject(0).getJSONArray("and");
         assertEquals(List.of("=", "!=", "like", ">", "<", ">=", "<=", "is", "is not"),
                 filters.stream().map(JSONObject::from).map(filter -> filter.getString("operator")).toList());
         assertEquals("%!%!_!!%", filters.getJSONObject(2).getString("value"));
@@ -93,6 +96,11 @@ class DataServiceImplClassPageTest {
         assertInstanceOf(Number.class, filters.getJSONObject(5).get("value"));
         assertNull(filters.getJSONObject(7).get("value"));
         assertNull(filters.getJSONObject(8).get("value"));
+        var textOr = topAnd.getJSONObject(1).getJSONArray("or");
+        assertEquals(List.of("id", "title"),
+                textOr.stream().map(JSONObject::from).map(clause -> clause.getString("field")).toList());
+        assertTrue(textOr.stream().map(JSONObject::from)
+                .allMatch(clause -> "like".equals(clause.getString("operator")) && "%pump%".equals(clause.getString("value"))));
 
         var output = queries.getFirst().getJSONObject("output");
         var sort = output.getJSONObject("sort").getJSONArray("fields");
@@ -119,6 +127,51 @@ class DataServiceImplClassPageTest {
                     () -> service.getWholeClassDataByPage(sort, "en", permission, "domain")).getStatusCode().value());
         }
         verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void searchPassesResolvedDetailTextFieldsWhenAdapterHandlesText() throws Exception {
+        when(adapter.handlesTextCondition()).thenReturn(true);
+        var request = JSONObject.of("classname", "Device", "pagenum", 1, "pagecount", 10, "search", "pump");
+
+        service.getWholeClassDataByPage(request, "en", permission, "domain");
+
+        var conditions = conditions(queries.getFirst());
+        assertEquals(conditions, conditions(queries.getLast()));
+        assertEquals("pump", conditions.getJSONObject("text").getString("query"));
+        assertEquals(List.of("id", "title"), conditions.getJSONObject("text").getList("fields", String.class));
+    }
+
+    @Test
+    void searchOnClassWithNoAuthorizedTextFieldsReturns422InsteadOf500() {
+        var intOnlyPermission = new UserDataPermission();
+        var fields = new FieldPermission("Device");
+        fields.getVisibleFields().add("size");
+        fields.getGroupableColumns().add("secret");
+        intOnlyPermission.addFieldPermission(fields);
+        intOnlyPermission.getFullRowPermissions().add("Device");
+
+        var request = JSONObject.of("classname", "Device", "pagenum", 1, "pagecount", 10, "search", "pump");
+        var refusal = assertThrows(ResponseStatusException.class,
+                () -> service.getWholeClassDataByPage(request, "en", intOnlyPermission, "domain"));
+        assertEquals(422, refusal.getStatusCode().value());
+        assertTrue(refusal.getReason().contains("varchar or text attribute"), refusal.getReason());
+        verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void adapterContractViolationSurfacesAs422RefusalInsteadOf500() throws Exception {
+        doThrow(new DslContractViolationException(
+                DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+                "conditions.properties",
+                "M3 cannot match a literal % in a like pattern"))
+                .when(adapter).executeDsl(anyString(), anyString(), any(), anyList());
+
+        var request = JSONObject.of("classname", "Device", "pagenum", 1, "pagecount", 10, "search", "pump");
+        var refusal = assertThrows(ResponseStatusException.class,
+                () -> service.getWholeClassDataByPage(request, "en", permission, "domain"));
+        assertEquals(422, refusal.getStatusCode().value());
+        assertTrue(refusal.getReason().contains("M3 cannot match a literal %"), refusal.getReason());
     }
 
     private static JSONObject conditions(JSONObject step) {

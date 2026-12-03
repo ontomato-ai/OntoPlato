@@ -50,6 +50,28 @@ public interface DataAdapter {
 		return null;
 	}
 
+	/**
+	 * Whether this adapter evaluates {@code conditions.text} itself using the resolved {@code fields}.
+	 *
+	 * <p>Default {@code false}: the engine validates {@code conditions.text} options and rewrites it into
+	 * an {@code or} of {@code like} property conditions over the resolved fields before invoking
+	 * {@link #executeDsl}.</p>
+	 */
+	default boolean handlesTextCondition() {
+		return false;
+	}
+
+	/**
+	 * Whether this adapter evaluates {@code conditions.timeseries} conditions.
+	 *
+	 * <p>Default {@code false}: the engine rejects {@code conditions.timeseries} with
+	 * {@link DslContractViolationException.Code#UNSUPPORTED_CONSTRUCT} before invoking
+	 * {@link #executeDsl}.</p>
+	 */
+	default boolean supportsTimeseriesCondition() {
+		return false;
+	}
+
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception;
 	
 	public String getSampleDataFileName(String sampleDataDirName, String className);

@@ -100,6 +100,12 @@ public class M3Adapter extends SandboxDataAdapter {
 		return true;
 	}
 
+	/** M3 natively evaluates {@code conditions.timeseries} conditions. */
+	@Override
+	public boolean supportsTimeseriesCondition() {
+		return true;
+	}
+
 	@Override
 	public TimeZone timeConditionZone() {
 		return timeConditionZone;

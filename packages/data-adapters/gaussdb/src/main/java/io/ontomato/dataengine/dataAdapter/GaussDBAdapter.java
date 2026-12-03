@@ -108,12 +108,6 @@ public class GaussDBAdapter implements DataAdapter {
 				String objWhere = "";
 				if (object.getJSONObject("conditions") != null) {
 					JSONObject conditions = object.getJSONObject("conditions");
-						if (conditions.getJSONObject("timeseries") != null) {
-							throw new DslContractViolationException(
-									DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-									"conditions.timeseries",
-									"the timeseries condition is not implemented by " + getClass().getSimpleName());
-						}
 					if (conditions.getJSONObject("properties") != null) {
 						JSONObject properties = conditions.getJSONObject("properties");
 						List<Object[]> queue = new ArrayList<>();
@@ -176,13 +170,13 @@ public class GaussDBAdapter implements DataAdapter {
 												+ " " + timeLiteral(cond.get("value"));
 									}
 								} else if ("like".equals(cond.getString("operator")) && LikePattern.escaped(cond)) {
-									if ("varchar".equals(type)) {
+									if ("varchar".equals(type) || "text".equals(type)) {
 										String pattern = LikePattern.of(cond, true).sql("").replace("'", "''");
 										sqlCond = "\"" + alias + "\".\"" + attr + "\"" + " like '" + pattern + "' escape '!'";
 									}
 								} else if ("like".equals(cond.getString("operator"))
 										|| "not like".equals(cond.getString("operator"))) {
-									if ("varchar".equals(type)) {
+									if ("varchar".equals(type) || "text".equals(type)) {
 										String value = cond.getString("value").replace("'", "''").trim();
 										if (!value.startsWith("%") && !value.endsWith("%")) {
 											value = "%" + value + "%";

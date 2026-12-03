@@ -94,6 +94,11 @@ public class EsAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public boolean handlesTextCondition() {
+		return true;
+	}
+
+	@Override
 	public JSONObject testConnection() throws Exception {
 		return new DataAdapterConnectionTester().test(() -> {
 			long startNanos = System.nanoTime();
@@ -2075,12 +2080,6 @@ public class EsAdapter extends SandboxDataAdapter {
 		JSONObject conditions = object.getJSONObject("conditions");
 		List<JSONObject> clauses = new ArrayList<>();
 		if (conditions != null) {
-			if (conditions.getJSONObject("timeseries") != null) {
-				throw new DslContractViolationException(
-						DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-						"conditions.timeseries",
-						"the timeseries condition is not implemented by " + getClass().getSimpleName());
-			}
 			JSONObject properties = conditions.getJSONObject("properties");
 			if (properties != null) {
 				JSONObject clause = propertyQuery(properties, attrTypes, true, index);
@@ -2088,11 +2087,19 @@ public class EsAdapter extends SandboxDataAdapter {
 					clauses.add(clause);
 				}
 			}
-			JSONObject text = conditions.getJSONObject("text");
-			if (text != null && text.getString("query") != null && !text.getString("query").trim().isEmpty()) {
+			Object rawText = conditions.get("text");
+			if (rawText != null && !(rawText instanceof Map<?, ?> textMap && textMap.isEmpty())) {
+				List<String> fields = DslAdapterExecution.requireSupportedTextFields(
+						rawText, "conditions.text", getClass().getSimpleName());
+				String query = ((Map<?, ?>) rawText).get("query").toString().trim();
 				JSONArray should = new JSONArray();
-				String query = text.getString("query").trim();
-				for (String attr : enabled) {
+				for (String attr : fields) {
+					if (!enabled.contains(attr)) {
+						throw new DslContractViolationException(
+								DslContractViolationException.Code.INVALID_GRAMMAR,
+								"conditions.text.fields",
+								"unknown or disabled text condition field '" + attr + "'");
+					}
 					String type = attrTypes.get(attr);
 					if ("text".equals(type)) {
 						JSONObject match = new JSONObject();
@@ -2105,14 +2112,18 @@ public class EsAdapter extends SandboxDataAdapter {
 						inner.put("case_insensitive", true);
 						wildcard.put(exactField(index, attr), inner);
 						should.add(new JSONObject(Map.of("wildcard", wildcard)));
+					} else {
+						throw new DslContractViolationException(
+								DslContractViolationException.Code.INVALID_GRAMMAR,
+								"conditions.text.fields",
+								"text condition field '" + attr + "' has type '" + type
+										+ "', expected varchar or text");
 					}
 				}
-				if (!should.isEmpty()) {
-					JSONObject bool = new JSONObject();
-					bool.put("should", should);
-					bool.put("minimum_should_match", 1);
-					clauses.add(new JSONObject(Map.of("bool", bool)));
-				}
+				JSONObject bool = new JSONObject();
+				bool.put("should", should);
+				bool.put("minimum_should_match", 1);
+				clauses.add(new JSONObject(Map.of("bool", bool)));
 			}
 		}
 		if (clauses.isEmpty()) {

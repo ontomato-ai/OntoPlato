@@ -100,6 +100,11 @@ public class MongoAdapter extends SandboxDataAdapter {
 		throw new UnsupportedOperationException("MongoDB is not a JDBC data source");
 	}
 
+	@Override
+	public boolean handlesTextCondition() {
+		return true;
+	}
+
 	/** Probes the deployment with the Mongo driver and reports the database's collections as tables. */
 	@Override
 	public JSONObject testConnection() throws Exception {
@@ -1105,10 +1110,6 @@ public class MongoAdapter extends SandboxDataAdapter {
 		if (conditions == null || conditions.isEmpty()) {
 			return null;
 		}
-		if (conditions.getJSONObject("timeseries") != null) {
-			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					path + ".timeseries", "the timeseries condition is not implemented by MongoAdapter");
-		}
 		if (conditions.getJSONObject("vector") != null) {
 			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
 					path + ".vector",
@@ -1123,23 +1124,27 @@ public class MongoAdapter extends SandboxDataAdapter {
 				clauses.add(clause);
 			}
 		}
-		JSONObject text = conditions.getJSONObject("text");
-		String query = text == null ? null : text.getString("query");
-		if (query != null && !query.trim().isEmpty()) {
+		Object rawText = conditions.get("text");
+		if (rawText != null && !(rawText instanceof Map<?, ?> textMap && textMap.isEmpty())) {
+			List<String> fields = DslAdapterExecution.requireSupportedTextFields(
+					rawText, path + ".text", getClass().getSimpleName());
+			String query = ((Map<?, ?>) rawText).get("query").toString().trim();
 			List<Document> alternatives = new ArrayList<>();
-			for (String attr : enabled) {
-				String type = attrTypes.get(attr);
-				if ("text".equals(type) || "varchar".equals(type)) {
-					alternatives.add(new Document(prefix + attr,
-							Pattern.compile(".*" + Pattern.quote(query.trim()) + ".*", Pattern.CASE_INSENSITIVE)));
+			for (String attr : fields) {
+				if (!enabled.contains(attr)) {
+					throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+							path + ".text.fields", "unknown or disabled text condition field '" + attr + "'");
 				}
+				String type = attrTypes.get(attr);
+				if (!"text".equals(type) && !"varchar".equals(type)) {
+					throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+							path + ".text.fields",
+							"text condition field '" + attr + "' has type '" + type + "', expected varchar or text");
+				}
+				alternatives.add(new Document(prefix + attr,
+						Pattern.compile(".*" + Pattern.quote(query) + ".*", Pattern.CASE_INSENSITIVE)));
 			}
-			if (alternatives.isEmpty()) {
-				throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-						path + ".text.query",
-						"the text query needs an enabled text or varchar attribute, and this class has none");
-			}
-			clauses.add(new Document("$or", alternatives));
+			clauses.add(alternatives.size() == 1 ? alternatives.get(0) : new Document("$or", alternatives));
 		}
 		if (clauses.isEmpty()) {
 			return null;

@@ -245,7 +245,12 @@ class DslGrammarValidatorTest {
 				"\"conditions\":{\"timeseries\":[{\"field\":\"reading\"}]}",
 				"\"conditions\":{\"timeseries\":{\"properties\":[{\"field\":\"reading\"}]}}",
 				"\"conditions\":{\"text\":[\"hello\"]}",
-				"\"conditions\":{\"text\":{\"fields\":[\"name\"]}}");
+				"\"conditions\":{\"text\":{\"fields\":[\"name\"]}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"slop\":1}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"fields\":\"name\"}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"fields\":[\"\"]}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"operator\":\"regex\"}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"boost\":\"high\"}}");
 		for (String snippet : invalidSnippets) {
 			JSONObject dsl = JSON.parseObject("""
 					{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",%s}]}]},
@@ -275,7 +280,9 @@ class DslGrammarValidatorTest {
 				"\"conditions\":{\"properties\":{\"field\":\"name\",\"operator\":\"like\",\"value\":\"%a%\",\"escape\":\"!\"}}",
 				"\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"name\",\"operator\":\"=\",\"value\":\"a\"},{\"operator\":\"logic\",\"or\":[{\"field\":\"id\",\"operator\":\"=\",\"value\":\"1\"},{\"operator\":\"logic\",\"not\":[{\"field\":\"id\",\"operator\":\"=\",\"value\":\"2\"}]}]}]}}",
 				"\"conditions\":{\"vector\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"vec\",\"query\":\"hello\",\"topK\":5}]}}}",
-				"\"conditions\":{\"text\":{\"fields\":[\"name\"],\"query\":\"hello\",\"operator\":\"match\",\"boost\":1.0}}");
+				"\"conditions\":{\"text\":{\"fields\":[\"name\"],\"query\":\"hello\",\"operator\":\"match\",\"boost\":1.0}}",
+				"\"conditions\":{\"text\":{\"fields\":[],\"query\":\"hello\",\"operator\":\"phrase\",\"boost\":2.0}}",
+				"\"conditions\":{\"text\":{\"query\":\"hello\",\"operator\":\"fuzzy\"}}");
 		for (String snippet : validSnippets) {
 			JSONObject dsl = JSON.parseObject("""
 					{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",%s}]}]},

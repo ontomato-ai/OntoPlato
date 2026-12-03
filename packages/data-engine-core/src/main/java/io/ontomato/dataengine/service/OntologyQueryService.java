@@ -238,6 +238,9 @@ public class OntologyQueryService {
     if (access.target().mode() == ExecutionTarget.Mode.SANDBOX) {
       var rule = rule(access);
       var definitions = classes(access);
+      @SuppressWarnings("unchecked")
+      var fullDefinitions = (List<Map<String, Object>>) admin.getJSONRule(access.user().getDomainId()).get("classDef");
+      QueryPermissions.resolveTextConditions(query, fullDefinitions, access.permission());
       var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
       QueryPermissions.authorizeInputs(analysis, access.permission(), definitions);
       if (predicate != null) query.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")

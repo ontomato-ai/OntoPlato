@@ -288,6 +288,32 @@ class DslNodeIdsBoundaryTest {
 				.andExpect(jsonPath("$[0]").value("permitted-id"));
 		assertTrue(executedDsl.getValue().contains("\"related\""), executedDsl.getValue());
 		assertTrue(!executedDsl.getValue().contains("\"hidden_link\""), executedDsl.getValue());
+
+		var forbiddenText = JSONObject.parseObject(INPUT);
+		forbiddenText.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+				.getJSONArray("objects").getJSONObject(0)
+				.put("conditions", JSONObject.of("text", JSONObject.of("fields", JSONArray.of("secret"), "query", "x")));
+		getNodeIds(adapter, forbiddenText, ontology, restrictedRows())
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.message").value("Field is outside the authorized scope"));
+
+		PostgreAdapter textAdapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
+		var textDsl = ArgumentCaptor.forClass(String.class);
+		doReturn("[{\"answer\":[{\"i_id\":\"permitted-id\"}]}]")
+				.when(textAdapter).executeDsl(textDsl.capture(), any(), any(), any());
+		var openText = JSONObject.parseObject(INPUT);
+		openText.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+				.getJSONArray("objects").getJSONObject(0)
+				.put("conditions", JSONObject.of("text", JSONObject.of("fields", new JSONArray(), "query", "needle")));
+		getNodeIds(textAdapter, openText, ontology, restrictedRows())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0]").value("permitted-id"));
+		assertTrue(textDsl.getValue().contains("\"name\""), textDsl.getValue());
+		assertTrue(!textDsl.getValue().contains("\"secret\""), textDsl.getValue());
+		assertTrue(!textDsl.getValue().contains("\"text\""), textDsl.getValue());
 	}
 
 	private static UserDataPermission restrictedRows() {

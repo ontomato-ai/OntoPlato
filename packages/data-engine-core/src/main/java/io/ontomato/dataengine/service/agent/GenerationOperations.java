@@ -273,6 +273,7 @@ public class GenerationOperations {
                 com.alibaba.fastjson2.JSON.toJSONString(rawDsl, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
             io.ontomato.dataengine.dataAdapter.DslGrammarValidator.validate(query, definitions);
             QueryPermissions.restrictRelations(query, rule, permission);
+            QueryPermissions.resolveTextConditions(query, definitions, permission);
             var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
             QueryPermissions.authorizeInputs(analysis, permission, definitions);
             var restricted = (JSONObject) DslPermissionUtil.addRowPermission("[" + query.toJSONString() + "]", definitions, permission)[0];
