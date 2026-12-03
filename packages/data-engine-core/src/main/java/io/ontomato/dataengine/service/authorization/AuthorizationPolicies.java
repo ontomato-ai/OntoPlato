@@ -419,6 +419,11 @@ public class AuthorizationPolicies {
         return store.policyObjectGrants(ctx.identity().domainId(), policyId);
     }
 
+    public Map<Verb, String> objectGrantRestrictions(SubjectContext ctx, String policyId) {
+        requireManagement(ctx, READ);
+        return store.objectGrantRestrictions(ctx.identity().domainId(), policyId);
+    }
+
     @Transactional
     public void replaceObjectGrants(SubjectContext ctx, String policyId, List<ObjectGrant> desiredGrants) {
         requireManagement(ctx, CHANGE);
