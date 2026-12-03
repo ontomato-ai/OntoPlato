@@ -453,12 +453,12 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     verify(identity, never()).issueKey(any());
 
     // Periodic check while still disabled keeps it paused.
-    scheduler.resumeRecoveredExecutors(Instant.now());
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
     assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
 
     // Removed from domain also keeps it paused and never issues a key.
     when(identity.creator("sales", "alice")).thenReturn(null);
-    scheduler.resumeRecoveredExecutors(Instant.now());
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
     assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
     assertThrows(UserCredentials.MemberUnavailable.class, () -> credentials.reissueForActiveMember("sales", "alice", null));
     verify(identity, never()).issueKey(any());
@@ -468,7 +468,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(identity.issueKey(alice)).thenReturn("alice-key-recovered");
     when(identity.accepts("alice-key-recovered", "sales", "alice")).thenReturn(true);
     Instant beforeResume = Instant.now();
-    scheduler.resumeRecoveredExecutors(beforeResume);
+    scheduler.resumeRecoveredPausedTriggers(beforeResume);
     var resumed = store.get(id.toString(), false);
     assertNull(resumed.pause());
     assertNotNull(resumed.nextRunAt());
@@ -483,6 +483,111 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     assertEquals("completed", store.run(runRecovered).status());
     verify(identity, times(1)).issueKey(alice);
     verify(provider).start(any(), argThat(actor -> "alice-key-recovered".equals(actor.apiKey())));
+  }
+
+  @Test
+  void unregisteredApplicationPausesOnceThenAutoRecoversWhenRegisteredWithoutCatchUp() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+    reset(identity, applications);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-boot");
+    when(identity.accepts("alice-key-boot", "sales", "alice")).thenReturn(true);
+    when(applications.canEnter("agents", alice)).thenReturn(true);
+
+    // Simulate first boot before workbench registers the agents application.
+    var missing = new ScheduleException(404, "APPLICATION_NOT_FOUND",
+        "The scheduled application is not installed in this domain");
+    when(applications.require("agents", "sales")).thenThrow(missing);
+    var missedSlot = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
+    var firstRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", firstRun, "schedule", missedSlot));
+    scheduler.dispatch(firstRun);
+    assertEquals("failed", store.run(firstRun).status());
+    assertEquals("application_unavailable", store.run(firstRun).error().code());
+    var paused = store.get(id.toString(), false);
+    assertEquals("application_unavailable", paused.pause().code());
+    assertNull(paused.nextRunAt());
+    verify(identity, never()).issueKey(any());
+
+    // Recovery check while application is still missing keeps the trigger paused.
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+    assertEquals("application_unavailable", store.get(id.toString(), false).pause().code());
+    assertEquals(1, tasks.history(id.toString(), null, 20).path("runs").size());
+
+    // Workbench registers the application -> unified recovery clears pause and schedules next future slot (no catch-up).
+    when(applications.require("agents", "sales")).thenReturn(provider);
+    Instant beforeResume = Instant.now();
+    scheduler.resumeRecoveredPausedTriggers(beforeResume);
+    var resumed = store.get(id.toString(), false);
+    assertNull(resumed.pause());
+    assertNotNull(resumed.nextRunAt());
+    assertTrue(resumed.nextRunAt().isAfter(beforeResume));
+    assertEquals(1, tasks.history(id.toString(), null, 20).path("runs").size());
+    verify(identity, never()).issueKey(any());
+
+    // Next due run succeeds and auto-reissues the credential on demand.
+    var recoveredRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", recoveredRun, "schedule", resumed.nextRunAt()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "app recovered"));
+    scheduler.dispatch(recoveredRun);
+    assertEquals("completed", store.run(recoveredRun).status());
+    verify(identity, times(1)).issueKey(alice);
+  }
+
+  @Test
+  void uninstalledApplicationAndManualPauseReasonsStayPausedAcrossRecovery() {
+    var uninstalledId = UUID.randomUUID();
+    var permissionId = UUID.randomUUID();
+    var targetId = UUID.randomUUID();
+    var changedId = UUID.randomUUID();
+    tasks.create(uninstalledId, appInput().put("title", "Uninstalled app"), "en", true);
+    tasks.create(permissionId, appInput().put("title", "Permission denied"), "en", true);
+    tasks.create(targetId, actionInput().put("title", "Target unavailable"), "en", true);
+    tasks.create(changedId, appInput().put("title", "Definition changed"), "en", true);
+
+    jdbc.update("UPDATE trigger_def SET pause_code='application_unavailable',pause_message='App uninstalled',next_run_at=NULL WHERE id=?",
+        uninstalledId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='permission_denied',pause_message='Entry denied',next_run_at=NULL WHERE id=?",
+        permissionId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='target_unavailable',pause_message='Target removed',next_run_at=NULL WHERE id=?",
+        targetId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='definition_changed',pause_message='Form changed',next_run_at=NULL WHERE id=?",
+        changedId.toString());
+
+    // Uninstalled app stays unavailable; everything else (member, action, permissions) is healthy.
+    when(applications.require("agents", "sales")).thenThrow(
+        new ScheduleException(404, "APPLICATION_NOT_FOUND", "The scheduled application is not installed in this domain"));
+
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+
+    for (var entry : Map.of(
+        uninstalledId.toString(), "application_unavailable",
+        permissionId.toString(), "permission_denied",
+        targetId.toString(), "target_unavailable",
+        changedId.toString(), "definition_changed").entrySet()) {
+      var trigger = store.get(entry.getKey(), false);
+      assertNotNull(trigger.pause(), entry.getValue());
+      assertEquals(entry.getValue(), trigger.pause().code());
+      assertNull(trigger.nextRunAt(), entry.getValue());
+      assertEquals(1, trigger.revision(), entry.getValue());
+    }
+  }
+
+  @Test
+  void transientDependencyFailureDoesNotPauseTrigger() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runId, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenThrow(new ScheduleException(503, "DEPENDENCY_UNAVAILABLE", "Workbench restarting"));
+    scheduler.dispatch(runId);
+    assertEquals("failed", store.run(runId).status());
+    assertEquals("dependency_unavailable", store.run(runId).error().code());
+    var trigger = store.get(id.toString(), false);
+    assertNull(trigger.pause());
+    assertNotNull(trigger.nextRunAt());
   }
 
   @Test

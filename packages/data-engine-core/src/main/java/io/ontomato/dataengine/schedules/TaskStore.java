@@ -182,18 +182,19 @@ public class TaskStore {
         Long.class, domain, creator, app);
   }
 
-  public List<Trigger> pausedForUnavailableExecutor() {
-    return db.query("""
-        SELECT * FROM trigger_def WHERE status='PUBLISHED' AND enabled AND pause_code='creator_unavailable'
+  public List<Trigger> pausedWithCodes(Set<String> pauseCodes) {
+    if (pauseCodes == null || pauseCodes.isEmpty()) return List.of();
+    return new NamedParameterJdbcTemplate(db).query("""
+        SELECT * FROM trigger_def WHERE status='PUBLISHED' AND enabled AND pause_code IN (:codes)
         ORDER BY updated_at,id
-        """, TaskStore::task);
+        """, Map.of("codes", pauseCodes), TaskStore::task);
   }
 
-  public boolean resumeUnavailableExecutor(Trigger trigger, Instant next) {
+  public boolean resumePaused(Trigger trigger, String expectedPauseCode, Instant next) {
     return db.update("""
         UPDATE trigger_def SET pause_code=NULL,pause_message=NULL,next_run_at=?,revision=revision+1,updated_at=now()
-        WHERE id=? AND revision=? AND status='PUBLISHED' AND enabled AND pause_code='creator_unavailable'
-        """, timestamp(next), trigger.id(), trigger.revision()) == 1;
+        WHERE id=? AND revision=? AND status='PUBLISHED' AND enabled AND pause_code=?
+        """, timestamp(next), trigger.id(), trigger.revision(), expectedPauseCode) == 1;
   }
 
   public List<Trigger> due(Instant now) {

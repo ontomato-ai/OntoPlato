@@ -637,6 +637,14 @@
             size="small"
             @click="openEdit"
           >{{ t("card.review") }}</sdk-button>
+          <sdk-button
+            v-else-if="detailPauseCode === 'permission_denied' || detailPauseCode === 'target_unavailable'"
+            class="pause-edit"
+            link
+            type="primary"
+            size="small"
+            @click="openEdit"
+          >{{ t("action.edit") }}</sdk-button>
         </template>
       </projection>
 
