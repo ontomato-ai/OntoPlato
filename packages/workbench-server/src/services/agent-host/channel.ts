@@ -13,7 +13,7 @@ import { allowedAgents } from "../assistant/authorization";
 import { restoreAgentCaller } from "./caller";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
-import { presentationCallback, releasePresentationRun } from "./presentation";
+import { presentationCallback } from "./presentation";
 
 export const agentChannelService = {
   async list(raw: unknown, domain: string, supplied: AssistantCredentials = {}) {
@@ -73,8 +73,7 @@ export const agentChannelService = {
       return { accepted: true };
     }
     const prepared = await assistantService.prepare(body, owner, credentials);
-    const callback = presentationCallback(provider, body, owner, credentials,
-      Math.min(restored.expiresAt, Date.now() + prepared.definition.sandbox.limits.wallTimeMs));
+    const callback = presentationCallback(provider, body, owner, credentials);
     return callback ? { ...prepared, presentationCallback: callback } : prepared;
   },
   async execution(raw: unknown, domain: string) {
@@ -85,13 +84,11 @@ export const agentChannelService = {
   },
   async settle(raw: unknown, domain: string, _supplied: AssistantCredentials = {}) {
     const { body, owner } = await this.execution(raw, domain);
-    releasePresentationRun("workbench", owner, body.execution.runId);
     await assistantService.settleTurn(body.execution.runId, owner, body.execution.session.sessionId);
     return { accepted: true };
   },
   async cancel(raw: unknown, domain: string, _supplied: AssistantCredentials = {}) {
     const { body, owner, credentials } = await this.execution(raw, domain);
-    releasePresentationRun("workbench", owner, body.execution.runId);
     await assistantService.cancelScope(body.execution.runId, owner, credentials);
     return { accepted: true };
   },

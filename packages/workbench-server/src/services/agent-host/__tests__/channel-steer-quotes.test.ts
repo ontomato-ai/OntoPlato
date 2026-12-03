@@ -38,7 +38,6 @@ it("excludes queued unclaimed unattended messages when updating retrieval user q
   vi.mocked(restoreAgentCaller).mockResolvedValue({
     owner,
     credentials: { token: "tok" },
-    expiresAt: Date.now() + 60_000,
   });
   vi.mocked(assistantService.ownRun).mockResolvedValue(undefined as never);
   vi.mocked(assistantStore.session).mockResolvedValue({ agent_id: "analyst" } as Awaited<ReturnType<typeof assistantStore.session>>);

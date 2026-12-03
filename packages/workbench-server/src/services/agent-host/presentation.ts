@@ -43,7 +43,6 @@ interface Connection {
 
 interface AuthorizedRunView {
   viewId: string;
-  expiresAt: number;
 }
 
 type TrackedPageSnapshot = ObservedPageTarget | CompactObservedPageTarget;
@@ -94,12 +93,8 @@ export function hasActivePresentationForRun(
 ): boolean {
   const key = runViewKey(host, owner, runId);
   const authorized = runViews.get(key);
-  if (authorized) {
-    if (authorized.expiresAt <= Date.now()) {
-      runViews.delete(key);
-    } else if (views.has(viewKey(host, owner, authorized.viewId))) {
-      return true;
-    }
+  if (authorized && views.has(viewKey(host, owner, authorized.viewId))) {
+    return true;
   }
   for (const pending of pendingCalls.values()) {
     if (
@@ -348,14 +343,14 @@ export function visibilityReader(body: AgentPrepareRequest): AgentVisibilityRead
 
 export function presentationCallback(
   host: AgentPresentationHost, body: AgentPrepareRequest, owner: AgentHostOwner,
-  credentials: AssistantCredentials, expiresAt: number,
+  credentials: AssistantCredentials,
 ): RuntimePresentationCallback | undefined {
   const binding = body.presentationBinding;
   if (!binding || body.mode !== "run" ||
       !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body }) ||
       !views.has(viewKey(host, owner, binding.viewId))) return;
   const { viewId, initialPage } = binding;
-  runViews.set(runViewKey(host, owner, body.runId), { viewId, expiresAt });
+  runViews.set(runViewKey(host, owner, body.runId), { viewId });
   const snapshotKey = runSnapshotKey(host, owner, body.runId);
   if (initialPage) storePageSnapshot(snapshotKey, initialPage);
   else lastPageSnapshots.delete(snapshotKey);
@@ -363,7 +358,7 @@ export function presentationCallback(
   return {
     url: environment.agentRuntime().callbackUrl.replace(/\/$/, "") + path,
     credential: callbackCredential({
-      scope: { purpose: "presentation", host, sessionId: body.sessionId, viewId }, runId: body.runId, expiresAt, token: credentials.token ?? "", apiKey: credentials.apiKey ?? "",
+      scope: { purpose: "presentation", host, sessionId: body.sessionId, viewId }, runId: body.runId, token: credentials.token ?? "", apiKey: credentials.apiKey ?? "",
     }).value,
   };
 }

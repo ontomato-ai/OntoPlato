@@ -325,8 +325,8 @@ class OntologyRetrievalContractTest {
   private String classScopeCaller(List<String> classes, boolean fixedExecutor) {
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", classes, "continuationIds", List.of(),
-        "recentUserMessages", List.of("Original user words"), "deadlineAt", Instant.now().plusSeconds(60).toString(),
-        "executionUserId", fixedExecutor ? executor.getId() : null));
+        "recentUserMessages", List.of("Original user words"),
+        "executionUserId", fixedExecutor ? executor.getId() : null), null);
     return caller;
   }
 
@@ -526,9 +526,7 @@ class OntologyRetrievalContractTest {
             "classNames",
             List.of("/sales"),
             "continuationIds",
-            List.of(),
-            "deadlineAt",
-            Instant.now().plusSeconds(60).toString());
+            List.of());
     http.perform(
             post("/ontology/retrieval-callers")
                 .header("tk", "fixture-user")
@@ -641,7 +639,7 @@ class OntologyRetrievalContractTest {
   void explicitCancellationIsObservedStoppedAndEndsTheBusinessProjection() throws Exception {
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", List.of(), "continuationIds", List.of(),
-        "deadlineAt", Instant.now().plusSeconds(60).toString(), "recentUserMessages", List.of()));
+        "recentUserMessages", List.of()), null);
     String retrievalId = id();
     String run = postJson("/ontology/retrievals", retrievalId, Map.of("question", "Sales?"), caller).getString("runtimeRunId");
     // Explicit host cancellation is distinct from the parent finishing naturally.
@@ -672,9 +670,8 @@ class OntologyRetrievalContractTest {
                     "classNames",
                     List.of(),
                     "continuationIds",
-                    List.of(),
-                    "deadlineAt",
-                    Instant.now().plusSeconds(60).toString())));
+                    List.of()),
+                null));
     String retrievalId = id();
     var first = postJson("/ontology/retrievals", retrievalId, Map.of("question", "Sales?"), null);
     String run = first.getString("runtimeRunId");
@@ -873,7 +870,7 @@ class OntologyRetrievalContractTest {
     permission.addFieldPermission(payroll);
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", List.of("/sales"),
-        "continuationIds", List.of(), "deadlineAt", Instant.now().plusSeconds(60).toString()));
+        "continuationIds", List.of()), null);
     var run = postJson("/ontology/retrievals/skill-runs", id(), Map.of("question", "Sales?"), caller);
     var definitions = List.<Map<String, Object>>of(
         JSONObject.of("className", "/sales", "attrs", JSONArray.of(JSONObject.of("name", "value", "enable", true))),
@@ -975,7 +972,7 @@ class OntologyRetrievalContractTest {
     String caller = id(), session = id(), run = id(), output = id();
     long deadline = Instant.now().plusSeconds(300).toEpochMilli();
     store.openCaller(caller, owner, JSONObject.of("executionUserId", executor.getId(), "classNames", List.of("/sales"),
-        "continuationIds", List.of(), "recentUserMessages", JSONArray.of("U original words"), "deadlineAt", Instant.ofEpochMilli(deadline).toString()));
+        "continuationIds", List.of(), "recentUserMessages", JSONArray.of("U original words")), deadline);
     var selected = new QueryAccessService.Access(executor, executorPermission, null, null, deadline, List.of("/sales"),
         ExecutionTarget.LIVE, executor.getId(), owner.userId());
     var context = new OntologyAgentAccess.Context(owner, selected, null, null, "en", deadline, caller, executor.getId());
@@ -1169,6 +1166,42 @@ class OntologyRetrievalContractTest {
     assertNull(store.run(retrievalId, run, owner).getString("pending_change_kind"));
     verify(runtimeMock).json(eq(owner.domainId()), eq(run), eq("/v1/channel/runs/" + run + "/changed"),
         eq("POST"), eq(JSONObject.of("kind", "delivery")), isNull());
+  }
+
+  @Test
+  void nullCallerDeadlineUpgradesExistingNotNullColumnAndGrantsRetrieverItsFullBudget() throws Exception {
+    store.update("ALTER TABLE ontology_retrieval_callers ALTER COLUMN deadline SET NOT NULL");
+    store.initialize();
+    String caller = id();
+    store.openCaller(caller, owner, JSONObject.of("classNames", List.of("/sales"),
+        "continuationIds", List.of(), "recentUserMessages", List.of()), null);
+    assertNull(store.caller(caller, owner, false).get("deadline"));
+
+    String retrievalId = id(), run = id();
+    var input = JSONObject.of("role", "user", "content", "Sales?", "timestamp", 1);
+    inputs.computeIfAbsent(retrievalId, ignored -> new JSONArray()).add(JSONObject.of("id", run, "message", input));
+    var unboundedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, null, List.of()),
+        "fixture-user", null, "en", null, caller);
+    long before = System.currentTimeMillis();
+    retrieval.prepareRun(retrievalId, run, input, run, JSONObject.of("timeoutSeconds", 600), caller, unboundedContext, "live");
+    long runDeadline = Instant.parse(store.run(retrievalId, run, owner).getString("deadline")).toEpochMilli();
+    assertTrue(runDeadline >= before + 590_000L && runDeadline <= System.currentTimeMillis() + 605_000L,
+        "Retriever admitted under a null-deadline caller scope must keep its full 600s budget, got delta=" + (runDeadline - before));
+
+    // When the caller's own credential has a shorter expiry, it still bounds the retriever deadline.
+    String cappedRetrieval = id(), cappedRun = id();
+    inputs.computeIfAbsent(cappedRetrieval, ignored -> new JSONArray()).add(JSONObject.of("id", cappedRun, "message", input));
+    long credentialExpiry = System.currentTimeMillis() + 60_000L;
+    var cappedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, credentialExpiry, List.of()),
+        "fixture-user", null, "en", credentialExpiry, caller);
+    retrieval.prepareRun(cappedRetrieval, cappedRun, input, cappedRun, JSONObject.of("timeoutSeconds", 600), caller, cappedContext, "live");
+    long cappedDeadline = Instant.parse(store.run(cappedRetrieval, cappedRun, owner).getString("deadline")).toEpochMilli();
+    assertTrue(cappedDeadline <= credentialExpiry + 1_000L,
+        "Short credential expiry must still cap retriever deadline");
   }
 
   @AfterEach

@@ -53,7 +53,6 @@ export async function prepareOpsDiagnosisRun({
   definition.delegationTargets = a.delegation_targets ?? [...OPS_DIAGNOSIS.delegationTargets];
 
   const callbackRoot = environment.agentRuntime().callbackUrl.replace(/\/$/, "");
-  const expiresAt = Date.now() + definition.sandbox.limits.wallTimeMs;
   // Live diagnosis runs (interactive UI, scheduled inspections, and external MCP) always execute as the
   // initiating caller (`executionCredentials === credentials`). Using `executionCredentials` preserves that
   // identity while honoring an explicit preview execution actor when invoked from a preview run.
@@ -70,7 +69,6 @@ export async function prepareOpsDiagnosisRun({
               credential: callbackCredential({
                 scope: { purpose: "diagnosis-evidence" },
                 runId: turn.id,
-                expiresAt,
                 token: executionCredentials.token ?? "",
                 apiKey: executionCredentials.apiKey ?? "",
               }).value,
@@ -91,7 +89,6 @@ export async function prepareOpsDiagnosisRun({
               credential: callbackCredential({
                 scope: { purpose: "execution", capability: "panels" },
                 runId: turn.id,
-                expiresAt,
                 token: executionCredentials.token ?? "",
                 apiKey: executionCredentials.apiKey ?? "",
               }).value,

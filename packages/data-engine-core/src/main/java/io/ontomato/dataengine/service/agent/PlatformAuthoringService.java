@@ -20,11 +20,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 
 @Service
 public class PlatformAuthoringService {
+  private static final Logger LOG = LoggerFactory.getLogger(PlatformAuthoringService.class);
+  static final long SANDBOX_LEASE_MS = 600_000L;
+  static final long UNKNOWN_STATUS_GRACE_MS = 180_000L;
   private final OntologyAgentStore store;
   private final GovernanceRuntimeClient runtime;
   private final RuntimeCodeClient code;
@@ -63,12 +70,12 @@ public class PlatformAuthoringService {
   }
 
   public record Run(String id, String session, Owner owner, String executor, List<String> classes,
-      long expiresAt, JSONObject target) {
+      JSONObject target) {
     public static Run parse(JSONObject body) {
       return new Run(AgentJson.id(body.getString("runId")), AgentJson.id(body.getString("sessionId")),
           new Owner(body.getString("ownerId"), body.getString("domainId")),
           body.getString("executionUserId"), body.getList("classNames", String.class),
-          body.getLongValue("expiresAt"), body.getJSONObject("target"));
+          body.getJSONObject("target"));
     }
 
     String evidenceScope() {
@@ -103,7 +110,7 @@ public class PlatformAuthoringService {
         requireAction(kind);
         var samples = operations.authorSamples(run.owner().domainId(), input, access.classNames());
         register(run);
-        createSandbox(run);
+        createSandbox(run, access.expiresAt());
         yield operations.storeSamples(window(run, kind, access), samples);
       }
       case "explain-draft" -> {
@@ -221,7 +228,6 @@ public class PlatformAuthoringService {
     var status = status(run);
     boolean running = "running".equals(status.getString("status"));
     if (!running && !"stop".equals(status.getString("stopReason"))) throw closed();
-    if (running && run.expiresAt() <= System.currentTimeMillis()) throw closed();
 
     return adoptDefinition(run.id(), run.owner(), kind, definition, language, run.evidenceScope(), () -> {
       insert(run.id(), run.session(), run.owner(), null);
@@ -308,12 +314,10 @@ public class PlatformAuthoringService {
     var target = executionTarget(run);
     var permission = permissions.getDataPermission(run.executor(), run.owner().domainId());
     var classes = run.classes();
-    long expiresAt = run.expiresAt();
-    var credentialExpiresAt = identity.getCurrentCredentialExpiresAt();
-    if (credentialExpiresAt != null) expiresAt = Math.min(expiresAt, credentialExpiresAt);
-    if (expiresAt <= System.currentTimeMillis()) throw closed();
+    Long credentialExpiresAt = identity.getCurrentCredentialExpiresAt();
+    if (credentialExpiresAt != null && credentialExpiresAt <= System.currentTimeMillis()) throw closed();
     return new QueryAccessService.Access(new QueryAccessService.GrantUser(run.executor(), run.owner().domainId()),
-        permission, null, null, expiresAt, QueryAccessService.classScope(permission, classes), target,
+        permission, null, null, credentialExpiresAt, QueryAccessService.classScope(permission, classes), target,
         run.executor().equals(run.owner().userId()) ? null : run.executor(), run.owner().userId());
   }
 
@@ -340,20 +344,49 @@ public class PlatformAuthoringService {
       row.put("kind", kind);
       return row;
     }, access, () -> {
-          if (access.expiresAt() <= System.currentTimeMillis()) throw closed();
+          if (access.expiresAt() != null && access.expiresAt() <= System.currentTimeMillis()) throw closed();
           requireActive(run);
         }, run.evidenceScope());
   }
 
-  private void createSandbox(Run run) {
+  private void createSandbox(Run run, Long credentialExpiresAt) {
     store.transaction(() -> {
       var row = open(run);
       if (row.getString("sandbox_id") != null) return null;
-      String sandbox = operations.openSandbox(run.id(), run.owner(), run.expiresAt(), List.of());
+      long expiresAt = System.currentTimeMillis() + SANDBOX_LEASE_MS;
+      if (credentialExpiresAt != null) expiresAt = Math.min(expiresAt, credentialExpiresAt);
+      if (expiresAt <= System.currentTimeMillis()) throw closed();
+      String sandbox = operations.openSandbox(run.id(), run.owner(), expiresAt, List.of());
       store.update("UPDATE ontology_platform_authoring_runs SET sandbox_id=? WHERE run_id=?",
           sandbox, uuid(run.id()));
       return null;
     });
+  }
+
+  @Scheduled(fixedDelay = 60_000)
+  public void renewActiveSandboxes() {
+    for (var row : store.rows(
+        "SELECT run_id,session_id,domain_id,sandbox_id FROM ontology_platform_authoring_runs"
+            + " WHERE closed IS NULL AND sandbox_id IS NOT NULL")) {
+      String domain = row.getString("domain_id");
+      String session = row.getString("session_id");
+      String runId = row.getString("run_id");
+      String sandbox = row.getString("sandbox_id");
+      try {
+        var state = runtime.status(domain, session, runId);
+        if (state != null && "running".equals(state.getString("status"))) {
+          operations.extendSandbox(sandbox, domain, System.currentTimeMillis() + SANDBOX_LEASE_MS);
+        }
+      } catch (HttpClientErrorException error) {
+        if (error.getStatusCode().value() != 404) {
+          LOG.warn("Authoring sandbox renewal got status {} for run {}", error.getStatusCode().value(), runId, error);
+          operations.extendSandbox(sandbox, domain, System.currentTimeMillis() + UNKNOWN_STATUS_GRACE_MS);
+        }
+      } catch (RuntimeException failure) {
+        LOG.warn("Authoring sandbox renewal could not reach runtime for run {}", runId, failure);
+        operations.extendSandbox(sandbox, domain, System.currentTimeMillis() + UNKNOWN_STATUS_GRACE_MS);
+      }
+    }
   }
 
   private void register(Run run) {
@@ -374,13 +407,22 @@ public class PlatformAuthoringService {
   }
 
   private void requireActive(Run run) {
-    if (run.expiresAt() <= System.currentTimeMillis() || !"running".equals(status(run).getString("status")))
+    if (!"running".equals(status(run).getString("status")))
       throw closed();
   }
 
   private JSONObject open(Run run) {
     var found = row(run.id(), run.session(), run.owner(), true);
-    if (run.expiresAt() <= System.currentTimeMillis() || found.getString("closed") != null) throw closed();
+    if (found.getString("closed") != null) throw closed();
+    String sandbox = found.getString("sandbox_id");
+    if (sandbox != null) {
+      long lease = System.currentTimeMillis() + SANDBOX_LEASE_MS;
+      Long credentialExpiresAt = identity.getCurrentCredentialExpiresAt();
+      if (credentialExpiresAt != null) lease = Math.min(lease, credentialExpiresAt);
+      if (lease > System.currentTimeMillis()) {
+        operations.extendSandbox(sandbox, run.owner().domainId(), lease);
+      }
+    }
     return found;
   }
 

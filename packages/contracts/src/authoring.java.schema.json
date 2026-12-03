@@ -42,11 +42,6 @@
             "minLength": 1
           }
         },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
-        },
         "target": {
           "type": "object",
           "properties": {
@@ -69,7 +64,6 @@
         "executionUserId",
         "domainId",
         "classNames",
-        "expiresAt",
         "target"
       ],
       "additionalProperties": false
@@ -107,11 +101,6 @@
             "type": "string",
             "minLength": 1
           }
-        },
-        "expiresAt": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -121,8 +110,7 @@
         "ownerId",
         "executionUserId",
         "domainId",
-        "classNames",
-        "expiresAt"
+        "classNames"
       ],
       "additionalProperties": false
     },
@@ -1032,11 +1020,6 @@
                 "type": "string",
                 "minLength": 1
               }
-            },
-            "expiresAt": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -1046,8 +1029,7 @@
             "ownerId",
             "executionUserId",
             "domainId",
-            "classNames",
-            "expiresAt"
+            "classNames"
           ],
           "additionalProperties": false
         },
@@ -2033,11 +2015,6 @@
                 "type": "string",
                 "minLength": 1
               }
-            },
-            "expiresAt": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -2047,8 +2024,7 @@
             "ownerId",
             "executionUserId",
             "domainId",
-            "classNames",
-            "expiresAt"
+            "classNames"
           ],
           "additionalProperties": false
         },

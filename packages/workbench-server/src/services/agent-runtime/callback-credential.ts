@@ -6,9 +6,12 @@ import {
 } from "node:crypto";
 import { z } from "zod";
 import type { RequestHandler } from "express";
+import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { environment } from "../../config/environment";
+import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { isQueryRuntimeGrant } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
+import type { AuthenticatedRequest } from "../../utils/request-identity";
 
 export const executionCallbackPurpose = z.enum(["workbench", "ontology", "authoring", "panels", "retrieval", "knowledge-submit"]);
 const scopeSchema = z.discriminatedUnion("purpose", [
@@ -28,7 +31,6 @@ const claimsSchema = z
   .object({
     scope: scopeSchema,
     runId: z.string().uuid(),
-    expiresAt: z.number(),
     token: z.string(),
     apiKey: z.string(),
   })
@@ -40,7 +42,7 @@ function key() {
     .update("workbench-callback-v2\0" + value)
     .digest();
 }
-/** Sealed user delegation: a worker receives only a short-lived callback capability. */
+/** Sealed user delegation: a worker receives only a run-scoped callback capability. */
 export function callbackCredential(input: z.infer<typeof claimsSchema>) {
   const claims = claimsSchema.parse(input),
     nonce = randomBytes(12),
@@ -58,7 +60,7 @@ export function callbackCredential(input: z.infer<typeof claimsSchema>) {
       ),
   };
 }
-export interface RuntimeCallback { runId: string; businessGrant?: string }
+export interface RuntimeCallback { runId: string; businessGrant?: string; run?: RuntimeRun }
 
 export const presentationHostPaths = {
   workbench: "/api/assistant",
@@ -98,7 +100,6 @@ export const unwrapCallbackCredential: RequestHandler = (req, res, next) => {
     );
     if (
       !permits(claims.scope, claims.runId, req.path) ||
-      claims.expiresAt <= Date.now() ||
       req.header("X-Ontomato-Run-Id") !== claims.runId
     )
       throw new Error("Wrong callback scope");
@@ -113,5 +114,32 @@ export const unwrapCallbackCredential: RequestHandler = (req, res, next) => {
     next();
   } catch {
     next(new HttpError(401, "Invalid or expired runtime callback credential"));
+  }
+};
+
+/**
+ * Single active-run gate for every sealed runtime callback (execution, governance, presentation, diagnosis evidence).
+ * Runs after authentication so domainId is verified, and checks only whether the run itself is still running;
+ * route-specific ownership rules remain with each route.
+ */
+export const requireActiveRuntimeCallback: RequestHandler = async (req, res, next) => {
+  const callback = res.locals.runtimeCallback as RuntimeCallback | undefined;
+  if (!callback) return next();
+  const authReq = req as AuthenticatedRequest;
+  if (!authReq.domainId) {
+    return next(new HttpError(409, "Execution is closed", "RUN_CLOSED"));
+  }
+  try {
+    const { run } = await new RuntimeClient(authReq.domainId, undefined, authReq.userId).run(callback.runId);
+    if (run.status !== "running") {
+      return next(new HttpError(409, "Execution is closed", "RUN_CLOSED"));
+    }
+    callback.run = run;
+    next();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) {
+      return next(new HttpError(409, "Execution is closed", "RUN_CLOSED"));
+    }
+    next(error);
   }
 };

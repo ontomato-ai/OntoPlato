@@ -20,8 +20,6 @@ export const authoringHostRunSchema = authoringRunRefSchema.extend({
   executionUserId: runtimeKeySchema,
   domainId: runtimeKeySchema,
   classNames: z.array(runtimeKeySchema),
-  /** Unix epoch milliseconds, at the earlier of the run and credential deadlines. */
-  expiresAt: runtimeSequenceSchema,
   target: authoringTargetSchema,
 });
 export type AuthoringHostRun = z.infer<typeof authoringHostRunSchema>;

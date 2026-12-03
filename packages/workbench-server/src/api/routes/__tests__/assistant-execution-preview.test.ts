@@ -106,7 +106,7 @@ async function send(path: string, method = "POST", headers: Record<string, strin
   reached.length = 0;
   const token = callbackCredential({
     scope: { purpose: "execution", capability: executionCallbackPurpose.parse(path.split("/")[0]) },
-    runId: run, expiresAt: Date.now() + 60000, token: "initiator-token", apiKey: "",
+    runId: run, token: "initiator-token", apiKey: "",
   }).value;
   return fetch(`${proxy}/api/assistant/executions/${run}/${path}`, {
     method, headers: { "content-type": "application/json", "X-Ontomato-Callback-Credential": token, "X-Ontomato-Run-Id": run, ...headers },

@@ -1,4 +1,4 @@
-import { getQueryTimeoutMs } from "../../config/query-settings";
+import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { config } from "../../config/application";
 import { environment } from "../../config/environment";
 import { backendPost, buildBackendHeaders } from "../../utils/backend-client";
@@ -44,8 +44,9 @@ async function authoringRun(
   kind: AuthoringKind,
   sessionId?: string,
   appBuilderOnly = false,
+  activeRun?: RuntimeRun,
 ) {
-  const { run, turn } = await ownedRun(owner, runId);
+  const { run, turn } = await ownedRun(owner, runId, activeRun);
   const channel = run.channel;
   if (!channel || channel.agent.providerId !== "workbench" || run.sessionId !== turn.session_id ||
       (sessionId && run.sessionId !== sessionId) || !turn.admitted) {
@@ -69,13 +70,12 @@ async function authoringRun(
       executionUserId: run.executionUserId ?? owner.userId,
       domainId: owner.domainId,
       classNames: turn.class_names,
-      expiresAt: new Date(turn.created_at).getTime() + getQueryTimeoutMs(),
     },
   };
 }
 
-function requireActiveAuthoring({ run, turn, binding }: Awaited<ReturnType<typeof authoringRun>>) {
-  if (run.status !== "running" || turn.settled || binding.expiresAt <= Date.now()) {
+function requireActiveAuthoring({ run, turn }: Awaited<ReturnType<typeof authoringRun>>, activeRun?: RuntimeRun) {
+  if ((!activeRun && run.status !== "running") || turn.settled) {
     throw new HttpError(409, "Authoring run is closed", "RUN_CLOSED");
   }
 }
@@ -88,19 +88,19 @@ export async function executeAuthoring(
   operation: AuthoringOperation,
   input: unknown,
   sessionId?: string,
+  activeRun?: RuntimeRun,
 ) {
-  const authoring = await authoringRun(owner, credentials, runId, kind, sessionId);
+  const authoring = await authoringRun(owner, credentials, runId, kind, sessionId, false, activeRun);
   const { run, binding, actor, agentId } = authoring;
   if (operation === "read-test") {
     const result = await java(`/${kind}/read-test`, owner.domainId, { run: binding, input }, { locale: credentials.locale });
     return JSON.parse(result.text);
   }
-  requireActiveAuthoring(authoring);
-  const caller = await restoreAgentCaller(actor, owner.domainId, false, credentials);
-  const expiresAt = Math.min(binding.expiresAt, caller.expiresAt);
+  requireActiveAuthoring(authoring, activeRun);
+  await restoreAgentCaller(actor, owner.domainId, false, credentials);
   const executor = await agentExecutionCredentials(agentId, run.executionUserId ?? null, owner, credentials);
   const target: AuthoringHostRun["target"] = { kind: "live" };
-  const result = await java(`/${kind}/${operation}`, owner.domainId, { run: { ...binding, expiresAt, target }, input }, executor);
+  const result = await java(`/${kind}/${operation}`, owner.domainId, { run: { ...binding, target }, input }, executor);
   return JSON.parse(result.text);
 }
 
@@ -124,9 +124,10 @@ export async function adoptAppBuilderDefinition(
   runId: string,
   kind: AuthoringKind,
   definition: Record<string, unknown>,
+  activeRun?: RuntimeRun,
 ) {
-  const authoring = await authoringRun(owner, credentials, runId, kind, undefined, true);
-  requireActiveAuthoring(authoring);
+  const authoring = await authoringRun(owner, credentials, runId, kind, undefined, true, activeRun);
+  requireActiveAuthoring(authoring, activeRun);
   return adoptDefinition(authoring.binding, kind, definition, credentials.locale);
 }
 

@@ -168,7 +168,7 @@ runtime; delegation uses the existing generic agent channel.
 
 | Ontology operation | Shape / meaning |
 | --- | --- |
-| POST `/ontology/retrieval-callers` | Existing service authorization plus verified end-user identity; UUID key; `{classNames,continuationIds,deadlineAt,recentUserMessages}`; return `{id,expiresAt}`. `recentUserMessages` is the host-supplied conversation context: the last ten user messages in chronological order, including the message that starts this turn, never model-written. Persist before returning; identical retries replay, changed input conflicts. |
+| POST `/ontology/retrieval-callers` | Existing service authorization plus verified end-user identity; UUID key; `{classNames,continuationIds,recentUserMessages}`; return `{id}`. `recentUserMessages` is the host-supplied conversation context: the last ten user messages in chronological order, including the message that starts this turn, never model-written. Persist before returning; identical retries replay, changed input conflicts. |
 | GET `/ontology/retrieval-callers/:id` | Owned scope and accepted `{retrievalId,runId}` references for reconciliation; no duplicate transcript |
 | POST `/ontology/retrieval-callers/:id/close` | Close admission/continuation atomically, then cancel still-active rounds bound to this scope; idempotent |
 
