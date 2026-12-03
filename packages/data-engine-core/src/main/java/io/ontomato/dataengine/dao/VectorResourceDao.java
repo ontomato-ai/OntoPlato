@@ -8,8 +8,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -19,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.DigestUtils;
 
 import com.pgvector.PGvector;
 import io.ontomato.dataengine.bean.VectorResource;
@@ -52,10 +49,7 @@ public class VectorResourceDao extends BaseDao {
 	private String dirName = "vectorResource";
 
 	/** pgvector builds HNSW indexes on {@code halfvec} of at most this many dimensions. */
-	static final int HNSW_MAX_DIMENSIONS = 4000;
-
-	/** pgvector's maximum stored vector width. */
-	private static final int VECTOR_MAX_DIMENSIONS = 16000;
+	static final int HNSW_MAX_DIMENSIONS = VectorResourceNaming.HNSW_MAX_DIMENSIONS;
 
 	/** Minimum number of binary-index neighbors before exact full-vector reranking. */
 	private static final int MIN_BINARY_CANDIDATES = 200;
@@ -69,30 +63,30 @@ public class VectorResourceDao extends BaseDao {
 	/** Vector tables this process has confirmed carry the {@code file_name} column; cleared when dropped. */
 	private final Set<String> ensuredFileNameColumns = ConcurrentHashMap.newKeySet();
 
-	private String generateIndexNamePrefix(String tmpNamespace) {
-		return "vector-" + tmpNamespace.replace("/", "_");
+	private String logicalName(String className, String attrName, String domainId) {
+		return VectorResourceNaming.logicalName(className, attrName, domainId);
 	}
 
-	private String generateIndexName(String className, String attrName, String domainId) {
-		return "vector-" + className.replace("/", "_") + "-" + attrName + "-" + domainId;
+	private String physicalTable(String logicalName) {
+		return VectorResourceNaming.physicalTable(logicalName);
 	}
 
 	/**
 	 * Compose the stored relative path of a vector resource from its file id (the last path segment,
 	 * {@code id.suffix}). The {@code className} passed in must already carry the sandbox prefix when
 	 * inside a sandbox (see {@link io.ontomato.dataengine.dataAdapter.DataAdapter#sandboxClassName});
-	 * this method only mirrors how {@link #generateIndexName} and {@link #insert} form the path.
+	 * this method mirrors how {@link VectorResourceNaming#logicalName} and {@link #insert} form the path.
 	 */
 	public String generatePath(String className, String attrName, String domainId, String fileId) {
 		return generatePath(className, attrName, domainId, fileId, null);
 	}
 
 	public String generatePath(String className, String attrName, String domainId, String fileId, String sandboxTable) {
-		return (sandboxTable == null ? generateIndexName(className, attrName, domainId) : sandboxTable) + "/" + fileId;
+		return (sandboxTable == null ? logicalName(className, attrName, domainId) : sandboxTable) + "/" + fileId;
 	}
 
-	private String quotedTable(String indexName) {
-		return "\"" + indexName.replace("\"", "\"\"") + "\"";
+	private static String quotedTable(String tableName) {
+		return VectorResourceNaming.quotedTable(tableName);
 	}
 
 	/** The text a resource is embedded with: the stored brief and every batch embedding go through it. */
@@ -103,72 +97,54 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	/**
-	 * The HNSW index of one vector table for vectors of one dimension count. It is partial
-	 * ({@code vector_dims(brief_vector) = n}), so rows of another generation's dimensions, which a
-	 * table holds while a rebuild of its domain is pending, neither break the cast nor enter it.
-	 */
-	private static String vectorIndexName(String indexName, int dimensions) {
-		return "vidx_" + DigestUtils.md5DigestAsHex(indexName.getBytes(StandardCharsets.UTF_8)).substring(0, 24)
-				+ "_" + dimensions;
-	}
-
-	/**
 	 * Make sure the table has the HNSW index searches of this dimension count use. Every path that
 	 * stores a vector calls it with that vector's length, so a new table, a new generation after a
 	 * rebuild and a table from before the index all get it on their next write.
 	 */
-	public void ensureVectorIndex(String indexName, int dimensions) {
-		String key = indexName + "#" + dimensions;
+	public void ensureVectorIndex(String tableName, int dimensions) {
+		String key = tableName + "#" + dimensions;
 		if (ensuredIndexes.contains(key)) {
 			return;
 		}
-		requireSupportedDimensions(dimensions);
-		String name = vectorIndexName(indexName, dimensions);
+		VectorResourceNaming.requireSupportedDimensions(dimensions);
+		String name = VectorResourceNaming.vectorIndexName(tableName, dimensions);
 		Integer existing = jdbcTemplate.queryForObject(
 				"SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?", Integer.class, name);
 		if (existing == null || existing == 0) {
-			log.info("Creating vector index {} on {} for {} dimensions", name, indexName, dimensions);
-			boolean binary = dimensions > HNSW_MAX_DIMENSIONS;
-			String expression = binary
-					? "binary_quantize(brief_vector)::bit(" + dimensions + ")"
-					: "brief_vector::halfvec(" + dimensions + ")";
-			jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS \"" + name + "\" ON " + quotedTable(indexName)
-					+ " USING hnsw ((" + expression + ") " + (binary ? "bit_hamming_ops" : "halfvec_l2_ops") + ")"
-					+ " WHERE vector_dims(brief_vector) = " + dimensions);
+			log.info("Creating vector index {} on {} for {} dimensions", name, tableName, dimensions);
+			jdbcTemplate.execute(VectorResourceNaming.createVectorIndexSql(tableName, dimensions));
 		}
 		ensuredIndexes.add(key);
 	}
 
 	/** Forget the confirmed indexes of a table that was dropped or whose vector indexes were dropped. */
-	private void forgetVectorIndexes(String indexName) {
-		ensuredIndexes.removeIf(key -> key.startsWith(indexName + "#"));
+	private void forgetVectorIndexes(String tableName) {
+		ensuredIndexes.removeIf(key -> key.startsWith(tableName + "#"));
 	}
 
 	/** Forget all cached schema state for a table that was dropped. */
-	private void forgetTable(String indexName) {
-		forgetVectorIndexes(indexName);
-		ensuredFileNameColumns.remove(indexName);
+	private void forgetTable(String tableName) {
+		forgetVectorIndexes(tableName);
+		ensuredFileNameColumns.remove(tableName);
 	}
 
 	/** Make sure an existing vector table has the nullable original filename column (idempotent). */
-	public void ensureFileNameColumn(String indexName) {
-		if (ensuredFileNameColumns.contains(indexName)) {
+	public void ensureFileNameColumn(String tableName) {
+		if (ensuredFileNameColumns.contains(tableName)) {
 			return;
 		}
-		jdbcTemplate.execute("ALTER TABLE " + quotedTable(indexName) + " ADD COLUMN IF NOT EXISTS file_name TEXT");
-		ensuredFileNameColumns.add(indexName);
+		jdbcTemplate.execute("ALTER TABLE " + quotedTable(tableName) + " ADD COLUMN IF NOT EXISTS file_name TEXT");
+		ensuredFileNameColumns.add(tableName);
 	}
 
 	/** Every vector resource table of the current schema, across domains. */
 	public List<String> listAllTables() {
-		return jdbcTemplate.queryForList(
-				"SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name LIKE 'vector-%'",
-				String.class);
+		return VectorResourceNaming.listAllTables(jdbcTemplate);
 	}
 
 	/** The dimension counts of the vectors a table currently stores. */
-	public List<Integer> storedDimensions(String indexName) {
-		return jdbcTemplate.queryForList("SELECT DISTINCT vector_dims(brief_vector) FROM " + quotedTable(indexName)
+	public List<Integer> storedDimensions(String tableName) {
+		return jdbcTemplate.queryForList("SELECT DISTINCT vector_dims(brief_vector) FROM " + quotedTable(tableName)
 				+ " WHERE brief_vector IS NOT NULL", Integer.class);
 	}
 
@@ -178,9 +154,9 @@ public class VectorResourceDao extends BaseDao {
 		return embededVector;
 	}
 
-	private void ensureTable(String indexName) {
+	private void ensureTable(String tableName) {
 		jdbcTemplate.execute(
-				"CREATE TABLE IF NOT EXISTS " + quotedTable(indexName) + " ("
+				"CREATE TABLE IF NOT EXISTS " + quotedTable(tableName) + " ("
 						+ "id VARCHAR(64) PRIMARY KEY, "
 						+ "brief TEXT, "
 						+ "path VARCHAR(512), "
@@ -190,7 +166,7 @@ public class VectorResourceDao extends BaseDao {
 						+ "file_name TEXT, "
 						+ "brief_vector vector"
 						+ ")");
-		ensureFileNameColumn(indexName);
+		ensureFileNameColumn(tableName);
 	}
 
 	private Path resourceRoot() {
@@ -212,7 +188,8 @@ public class VectorResourceDao extends BaseDao {
     }
 
     public void createSandboxVector(JSONObject resource) {
-        ensureVectorTable(resource.getString("name"));
+        String table = resource.getString("name");
+        ensureVectorTable(table, table);
     }
 
     public void dropRecordedVector(JSONObject resource) {
@@ -239,20 +216,17 @@ public class VectorResourceDao extends BaseDao {
 
 	/**
 	 * Ensure the vector table and its file directory exist (idempotent).
-	 *
-	 * <p>Used by the sandbox {@code createClass} to materialize the vector table and directory as an
-	 * explicit step, symmetric with {@link #dropNamespace}. Also the single place that backs the lazy
-	 * creation inside {@link #insert}, so the two callers share one idempotent rule.</p>
 	 */
 	public void ensureVectorTable(String className, String attrName, String domainId) {
-		ensureVectorTable(generateIndexName(className, attrName, domainId));
+		String logical = logicalName(className, attrName, domainId);
+		ensureVectorTable(logical, physicalTable(logical));
 	}
 
-	private void ensureVectorTable(String indexName) {
-        Path indexDir = resolveIndexDir(indexName);
+	private void ensureVectorTable(String directoryName, String tableName) {
+        Path indexDir = resolveIndexDir(directoryName);
         try { java.nio.file.Files.createDirectories(indexDir); }
-        catch(java.io.IOException failure) { throw new ResourceDirectoryException("Cannot create vector resource directory: " + indexName, failure); }
-		ensureTable(indexName);
+        catch(java.io.IOException failure) { throw new ResourceDirectoryException("Cannot create vector resource directory: " + directoryName, failure); }
+		ensureTable(tableName);
 	}
 
 	/** The suffix rule for an uploaded resource file; shared by {@link #insert} and the test-data import preflight. */
@@ -286,7 +260,10 @@ public class VectorResourceDao extends BaseDao {
 			suffix = "txt";
 		}
 
-		String indexName = sandboxTable == null ? generateIndexName(vectorResource.getClassName(), vectorResource.getAttrName(), domainId) : sandboxTable;
+		String indexName = sandboxTable == null
+				? logicalName(vectorResource.getClassName(), vectorResource.getAttrName(), domainId)
+				: sandboxTable;
+		String tableName = sandboxTable == null ? physicalTable(indexName) : sandboxTable;
 		Path indexDir = resolveIndexDir(indexName);
 		String id = UUID.randomUUID().toString();
 		Path filePath = indexDir.resolve(id + "." + suffix).normalize();
@@ -311,16 +288,16 @@ public class VectorResourceDao extends BaseDao {
 			vectorResource.setName(VectorResource.normalizeName(vectorResource.getName()));
 
 			// Vector store storage
-			ensureTable(indexName);
+			ensureTable(tableName);
 
 			String brief = vectorResource.getContent();
 			String replaceBrief = this.replace(brief);
 			vectorResource.setContent(replaceBrief);
 			retrievalGate.write(domainId, () -> {
 				float[] stored = vector != null ? vector : this.briefToVector(replaceBrief, domainId);
-				ensureVectorIndex(indexName, stored.length);
+				ensureVectorIndex(tableName, stored.length);
 				return jdbcTemplate.update(
-					"INSERT INTO " + quotedTable(indexName) + " (id, brief, path, class_name, attr_name, object_id, file_name, brief_vector) "
+					"INSERT INTO " + quotedTable(tableName) + " (id, brief, path, class_name, attr_name, object_id, file_name, brief_vector) "
 						+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?::vector) "
 						+ "ON CONFLICT (id) DO UPDATE SET brief = EXCLUDED.brief, path = EXCLUDED.path, "
 						+ "class_name = EXCLUDED.class_name, attr_name = EXCLUDED.attr_name, "
@@ -356,29 +333,26 @@ public class VectorResourceDao extends BaseDao {
 		if (topK <= 0) {
 			throw new IllegalArgumentException("topK must be positive: " + topK);
 		}
-		return retrievalGate.read(domainId, () -> search(question, topK, sandboxTable == null ? generateIndexName(className, attrName, domainId) : sandboxTable, domainId));
-	}
-
-	/** Reject widths pgvector cannot store before a write or search reaches SQL. */
-	private static void requireSupportedDimensions(int dimensions) {
-		if (dimensions <= 0 || dimensions > VECTOR_MAX_DIMENSIONS) {
-			throw new IllegalArgumentException("Unsupported vector dimensions: " + dimensions);
-		}
+		String tableName = sandboxTable == null
+				? VectorResourceNaming.physicalTable(className, attrName, domainId)
+				: sandboxTable;
+		return retrievalGate.read(domainId, () -> search(question, topK, tableName, domainId));
 	}
 
 	/** The nearest-first search of one table; its filter and ordering match the index of {@link #ensureVectorIndex}. */
-	static String searchSql(String indexName, int dimensions) {
-		requireSupportedDimensions(dimensions);
+	static String searchSql(String tableName, int dimensions) {
+		VectorResourceNaming.requireSupportedDimensions(dimensions);
+		String quoted = quotedTable(tableName);
 		if (dimensions > HNSW_MAX_DIMENSIONS) {
 			return "WITH candidates AS MATERIALIZED ("
-					+ " SELECT id, brief, path, class_name, attr_name, object_id, file_name, brief_vector FROM \"" + indexName + "\""
+					+ " SELECT id, brief, path, class_name, attr_name, object_id, file_name, brief_vector FROM " + quoted
 					+ " WHERE vector_dims(brief_vector) = " + dimensions
 					+ " ORDER BY binary_quantize(brief_vector)::bit(" + dimensions + ")"
 					+ " <~> binary_quantize(?::vector)::bit(" + dimensions + ") LIMIT ?)"
 					+ " SELECT id, brief, path, class_name, attr_name, object_id, file_name FROM candidates"
 					+ " ORDER BY brief_vector <-> ?::vector LIMIT ?";
 		}
-		return "SELECT id, brief, path, class_name, attr_name, object_id, file_name FROM " + "\"" + indexName + "\""
+		return "SELECT id, brief, path, class_name, attr_name, object_id, file_name FROM " + quoted
 				+ " WHERE vector_dims(brief_vector) = " + dimensions
 				+ " ORDER BY brief_vector::halfvec(" + dimensions + ") <-> (?::vector)::halfvec(" + dimensions + ")"
 				+ " LIMIT ?";
@@ -396,18 +370,18 @@ public class VectorResourceDao extends BaseDao {
 	 * HNSW index; {@code hnsw.ef_search} is raised to at least {@code topK}, otherwise the index scan
 	 * would return fewer rows than asked.
 	 */
-	private List<VectorResource> search(String question, int topK, String indexName, String domainId) {
+	private List<VectorResource> search(String question, int topK, String tableName, String domainId) {
 		float[] findVector = null;
 		String queryString = "";
 		try {
-			ensureTable(indexName);
+			ensureTable(tableName);
 
 			String replaceQuestion = this.replace(question);
 			float[] embeddingResponse = embeddingService.embedding(replaceQuestion, domainId);
 			findVector = embeddingResponse;
 			int dimensions = findVector.length;
 
-			queryString = searchSql(indexName, dimensions);
+			queryString = searchSql(tableName, dimensions);
 			String sql = queryString;
 			PGvector pgVector = new PGvector(findVector);
 			int candidates = candidateLimit(topK, dimensions);
@@ -428,7 +402,7 @@ public class VectorResourceDao extends BaseDao {
 					return vectorResource;
 				}, args);
 			});
-			log.info("Vector search of {} returned {} of top {}", indexName, rows.size(), topK);
+			log.info("Vector search of {} returned {} of top {}", tableName, rows.size(), topK);
 			return rows;
 		} catch (Exception e) {
 			log.error("Exception:{},question:{},findVector length={},queryString:\n{}", e.getMessage(), question,
@@ -441,16 +415,17 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public File getFile(String indexName, String fileName) {
-		if (!indexName.matches("vector-[^/\\\\]+") || !fileName.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) return null;
+		if (!VectorResourceNaming.isValidResourceDownload(indexName, fileName)) return null;
 		return new File("conf/" + dirName + "/" + indexName + "/" + fileName);
 	}
 
 	/** Original filename recorded for a resource file, or {@code null} when absent/unreadable. */
 	public String storedFileName(String indexName, String fileName) {
-		if (!indexName.matches("vector-[^/\\\\]+") || !fileName.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) return null;
+		if (!VectorResourceNaming.isValidResourceDownload(indexName, fileName)) return null;
 		String id = fileName.substring(0, fileName.lastIndexOf('.'));
 		try {
-			List<String> names = jdbcTemplate.query("SELECT file_name FROM " + quotedTable(indexName) + " WHERE id = ?",
+			String tableName = physicalTable(indexName);
+			List<String> names = jdbcTemplate.query("SELECT file_name FROM " + quotedTable(tableName) + " WHERE id = ?",
 					(rs, rowNum) -> VectorResource.normalizeName(rs.getString("file_name")), id);
 			return names.stream().filter(name -> name != null).findFirst().orElse(null);
 		} catch (Exception unreadable) {
@@ -472,14 +447,15 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void delete(String className, String attrName, String objectId, String path, String domainId, String sandboxTable) {
-		String indexName = sandboxTable == null ? generateIndexName(className, attrName, domainId) : sandboxTable;
+		String indexName = sandboxTable == null ? logicalName(className, attrName, domainId) : sandboxTable;
+		String tableName = sandboxTable == null ? physicalTable(indexName) : sandboxTable;
 		Path root = resourceRoot();
 		Path indexDir = root.resolve(indexName).normalize();
 		Path file = root.resolve(path).normalize();
 		if (!root.equals(indexDir.getParent()) || !indexDir.equals(file.getParent())) {
 			throw new IllegalArgumentException("Vector resource path does not belong to " + indexName + ": " + path);
 		}
-		int deleted = jdbcTemplate.update("DELETE FROM " + quotedTable(indexName) + " WHERE object_id = ? AND path = ?", objectId, path);
+		int deleted = jdbcTemplate.update("DELETE FROM " + quotedTable(tableName) + " WHERE object_id = ? AND path = ?", objectId, path);
 		if (deleted == 0) {
 			throw new IllegalArgumentException("Vector resource not found for object " + objectId + ": " + path);
 		}
@@ -498,18 +474,19 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void deleteByObjectId(String className, String attrName, String objectId, String domainId, String sandboxTable) {
-		String indexName = sandboxTable == null ? generateIndexName(className, attrName, domainId) : sandboxTable;
-		String tableName = quotedTable(indexName);
+		String indexName = sandboxTable == null ? logicalName(className, attrName, domainId) : sandboxTable;
+		String tableName = sandboxTable == null ? physicalTable(indexName) : sandboxTable;
+		String quoted = quotedTable(tableName);
 		Integer cnt = jdbcTemplate.queryForObject(
 				"SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?",
-				Integer.class, indexName);
+				Integer.class, tableName);
 		if (cnt == null || cnt == 0) {
 			return;
 		}
 		Path root = resourceRoot();
 		Path indexDir = root.resolve(indexName).normalize();
-		List<String> paths = jdbcTemplate.queryForList("SELECT path FROM " + tableName + " WHERE object_id = ?", String.class, objectId);
-		jdbcTemplate.update("DELETE FROM " + tableName + " WHERE object_id = ?", objectId);
+		List<String> paths = jdbcTemplate.queryForList("SELECT path FROM " + quoted + " WHERE object_id = ?", String.class, objectId);
+		jdbcTemplate.update("DELETE FROM " + quoted + " WHERE object_id = ?", objectId);
 		for (String path : paths) {
 			Path file = root.resolve(path).normalize();
 			if (!root.equals(indexDir.getParent()) || !indexDir.equals(file.getParent())) {
@@ -532,7 +509,8 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void update(String className, String attrName, String objectId, String fileId, String content, InputStream is, String domainId, String sandboxTable) {
-		String indexName = sandboxTable == null ? generateIndexName(className, attrName, domainId) : sandboxTable;
+		String indexName = sandboxTable == null ? logicalName(className, attrName, domainId) : sandboxTable;
+		String tableName = sandboxTable == null ? physicalTable(indexName) : sandboxTable;
 		String path = indexName + "/" + fileId;
 		Path root = resourceRoot();
 		Path indexDir = root.resolve(indexName).normalize();
@@ -559,9 +537,9 @@ public class VectorResourceDao extends BaseDao {
 		String replaceBrief = this.replace(content);
 		int updated = retrievalGate.write(domainId, () -> {
 			float[] vector = this.briefToVector(replaceBrief, domainId);
-			ensureVectorIndex(indexName, vector.length);
+			ensureVectorIndex(tableName, vector.length);
 			return jdbcTemplate.update(
-				"UPDATE " + quotedTable(indexName) + " SET brief = ?, brief_vector = ?::vector WHERE object_id = ? AND path = ?",
+				"UPDATE " + quotedTable(tableName) + " SET brief = ?, brief_vector = ?::vector WHERE object_id = ? AND path = ?",
 				replaceBrief, new PGvector(vector), objectId, path);
 		});
 		if (updated == 0) {
@@ -570,15 +548,16 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void rebuildIndex(String className, String attrName, String domainId) {
-		String indexName = this.generateIndexName(className, attrName, domainId);
+		String indexName = logicalName(className, attrName, domainId);
+		String tableName = physicalTable(indexName);
 		Path indexDir = resolveIndexDir(indexName);
-		String tableName = quotedTable(indexName);
+		String quoted = quotedTable(tableName);
 
-		log.info(">>>rebuild " + indexName);
+		log.info(">>>rebuild {} (table {})", indexName, tableName);
 
-		jdbcTemplate.execute("DROP TABLE IF EXISTS " + tableName);
-		forgetTable(indexName);
-		jdbcTemplate.execute("CREATE TABLE " + tableName + " ("
+		jdbcTemplate.execute("DROP TABLE IF EXISTS " + quoted);
+		forgetTable(tableName);
+		jdbcTemplate.execute("CREATE TABLE " + quoted + " ("
 				+ "id VARCHAR(64) PRIMARY KEY, "
 				+ "brief TEXT, "
 				+ "path VARCHAR(512), "
@@ -588,23 +567,15 @@ public class VectorResourceDao extends BaseDao {
 				+ "file_name TEXT, "
 				+ "brief_vector vector"
 				+ ")");
-		ensuredFileNameColumns.add(indexName);
+		ensuredFileNameColumns.add(tableName);
 		deleteFilesInDirectory(indexDir.toFile());
 		indexDir.toFile().mkdirs();
-		log.info("<<<rebuild " + indexName);
+		log.info("<<<rebuild {} (table {})", indexName, tableName);
 	}
-	
-	/** Every vector table of this domain in the current schema: the rebuild scope for resource vectors. */
+
+	/** Every vector table of this domain in the current schema: the rebuild and domain-delete scope. */
 	public List<String> listDomainTables(String domainId) {
-		String sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'";
-		List<String> all = jdbcTemplate.queryForList(sql, String.class);
-		List<String> matched = new ArrayList<>();
-		for (String tableName : all) {
-			if (tableName.startsWith("vector-") && tableName.endsWith("-" + domainId)) {
-				matched.add(tableName);
-			}
-		}
-		return matched;
+		return VectorResourceNaming.listDomainTables(jdbcTemplate, domainId);
 	}
 
 	public int countTableRows(String indexName) {
@@ -647,59 +618,12 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void clearDomainVectors(String domainId) {
-		for (String indexName : listDomainTables(domainId)) {
-			clearTableVectors(indexName);
+		for (String tableName : listDomainTables(domainId)) {
+			clearTableVectors(tableName);
 		}
 	}
 
-	/**
-	 * Clear the data of every vector table belonging to this sandbox (prefix-matched by namespace and domain),
-	 * keeping the tables and their file directories in place.
-	 */
-	public void truncateNamespace(String tmpNamespace, String domainId) {
-		String prefix = generateIndexNamePrefix(tmpNamespace);
-		for (String tableName : listVectorTables(prefix, domainId)) {
-			jdbcTemplate.execute("DELETE FROM " + quotedTable(tableName));
-			deleteFilesInDirectory(tableName);
-		}
-	}
-
-	/**
-	 * Drop every vector table of this sandbox (prefix-matched by namespace and domain) and delete their file
-	 * directories entirely.
-	 */
-	public void dropNamespace(String tmpNamespace, String domainId) {
-		String prefix = generateIndexNamePrefix(tmpNamespace);
-		for (String tableName : listVectorTables(prefix, domainId)) {
-			deleteFilesInDirectory(tableName);
-			File dir = new File("conf/" + dirName + "/" + tableName);
-			if (dir.isDirectory() && !dir.delete()) {
-				throw new IllegalStateException("Failed to delete vector resource directory: " + dir.getAbsolutePath());
-			}
-			jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(tableName));
-			forgetTable(tableName);
-		}
-	}
-
-	/** Vector table names of the current schema matching the given prefix and ending with {@code -domainId}. */
-	private List<String> listVectorTables(String prefix, String domainId) {
-		String sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'";
-		List<String> all = jdbcTemplate.queryForList(sql, String.class);
-		List<String> matched = new ArrayList<>();
-		for (String tableName : all) {
-			if (tableName.startsWith(prefix) && tableName.endsWith("-" + domainId)) {
-				matched.add(tableName);
-			}
-		}
-		return matched;
-	}
-
-	/** Delete all files directly under a vector resource directory, keeping the directory itself. */
-	private void deleteFilesInDirectory(String indexName) {
-        deleteFilesInDirectory(resolveIndexDir(indexName).toFile());
-    }
-
-    private void deleteFilesInDirectory(File dir) {
+	private void deleteFilesInDirectory(File dir) {
 		if (!dir.isDirectory()) {
             if(dir.exists()) throw new IllegalStateException("Vector resource path is not a directory: " + dir);
 			return;
@@ -716,19 +640,14 @@ public class VectorResourceDao extends BaseDao {
 	}
 
 	public void clear(String className, String attrName, String domainId) {
-		String indexName = this.generateIndexName(className, attrName, domainId);
-		clearIndex(indexName);
+		String indexName = logicalName(className, attrName, domainId);
+		clearIndex(indexName, physicalTable(indexName));
 	}
 
 	/** Drop all dynamic vector resource tables owned by this domain (DB-only; call inside transaction). */
 	public void dropDomainTables(String domainId) {
 		if (domainId == null || domainId.isBlank()) return;
-		List<String> tables = jdbcTemplate.queryForList(
-				"SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE ?",
-				String.class,
-				"vector-%-" + domainId);
-		if (tables == null) return;
-		for (String tableName : tables) {
+		for (String tableName : listDomainTables(domainId)) {
 			jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(tableName));
 			forgetTable(tableName);
 		}
@@ -743,9 +662,8 @@ public class VectorResourceDao extends BaseDao {
 		if (dirs == null) {
 			throw new IllegalStateException("Cannot list vector resource root directory: " + rootDir.getAbsolutePath());
 		}
-		String suffix = "-" + domainId;
 		for (File dir : dirs) {
-			if (dir.isDirectory() && dir.getName().startsWith("vector-") && dir.getName().endsWith(suffix)) {
+			if (dir.isDirectory() && VectorResourceNaming.directoryBelongsToDomain(dir.getName(), domainId)) {
 				deleteIndexDirectory(resolveIndexDir(dir.getName()).toFile());
 			}
 		}
@@ -756,10 +674,10 @@ public class VectorResourceDao extends BaseDao {
 		deleteDomainDirectories(domainId);
 	}
 
-	private void clearIndex(String indexName) {
+	private void clearIndex(String indexName, String tableName) {
 		Path indexDir = resolveIndexDir(indexName);
-		jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(indexName));
-		forgetTable(indexName);
+		jdbcTemplate.execute("DROP TABLE IF EXISTS " + quotedTable(tableName));
+		forgetTable(tableName);
 		deleteIndexDirectory(indexDir.toFile());
 	}
 

@@ -1,12 +1,15 @@
 package io.ontomato.dataengine.dao;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -171,10 +174,42 @@ class VectorResourceDaoDeleteTest {
 
 	@Test
 	void clearByDomainThrowsWhenQueryTablesFails() {
-		when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq("vector-%-d1")))
+		when(jdbcTemplate.queryForList(anyString(), eq(String.class)))
 				.thenThrow(new RuntimeException("DB query failed"));
 
 		assertThrows(RuntimeException.class, () -> dao.clearByDomain("d1"));
+	}
+
+	@Test
+	void longLogicalNameUsesHashedPhysicalTableWhileKeepingLogicalDiskPathAndDownloadLookup() throws IOException {
+		String longClass = "/Long" + "Segment".repeat(8) + UUID.randomUUID().toString().replace("-", "").substring(0, 6);
+		String logical = VectorResourceNaming.logicalName(longClass, "attachments", "1001");
+		String physical = VectorResourceNaming.physicalTable(logical);
+		assertTrue(VectorResourceNaming.isHashedTable(physical));
+
+		String relativePath = logical + "/doc1.pdf";
+		Path file = resource(relativePath);
+		when(jdbcTemplate.query(contains("\"" + physical + "\""), any(org.springframework.jdbc.core.RowMapper.class), eq("doc1")))
+				.thenReturn(List.of("report.pdf"));
+		assertEquals("report.pdf", dao.storedFileName(logical, "doc1.pdf"));
+		assertEquals(file.toFile().getPath().endsWith(relativePath), dao.getFile(logical, "doc1.pdf").getPath().endsWith(relativePath));
+
+		when(jdbcTemplate.update(contains("\"" + physical + "\""), eq("OBJ1"), eq(relativePath))).thenReturn(1);
+		dao.delete(longClass, "attachments", "OBJ1", relativePath, "1001");
+		assertFalse(Files.exists(file));
+
+		Path file2 = resource(logical + "/doc2.pdf");
+		when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(physical))).thenReturn(1);
+		when(jdbcTemplate.queryForList(contains("\"" + physical + "\""), eq(String.class), eq("OBJ2")))
+				.thenReturn(List.of(logical + "/doc2.pdf"));
+		dao.deleteByObjectId(longClass, "attachments", "OBJ2", "1001");
+		assertFalse(Files.exists(file2));
+
+		Path file3 = resource(logical + "/doc3.pdf");
+		dao.clear(longClass, "attachments", "1001");
+		verify(jdbcTemplate).execute("DROP TABLE IF EXISTS \"" + physical + "\"");
+		assertFalse(Files.exists(file3));
+		assertFalse(Files.exists(file3.getParent()));
 	}
 
 	@Test
