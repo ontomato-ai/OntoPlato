@@ -48,6 +48,8 @@ public class DirectorySyncScheduler {
         try {
             var report = syncEngine.sync(pluginId, "SCHEDULED", "scheduler");
             log.info("Scheduled directory sync for plugin [{}] finished with status={}", pluginId, report.status());
+        } catch (IdentityPluginException e) {
+            log.error("Scheduled directory sync for plugin [{}] failed: {}", pluginId, e.operatorReason());
         } catch (RuntimeException e) {
             log.error("Scheduled directory sync for plugin [{}] failed: {}", pluginId, e.getMessage());
         }

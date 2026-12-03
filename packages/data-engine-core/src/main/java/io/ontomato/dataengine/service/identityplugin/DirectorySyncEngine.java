@@ -184,7 +184,7 @@ public class DirectorySyncEngine {
                 DirectorySyncReport failed = new DirectorySyncReport(
                         runId, pluginId, mode, "FAILED", null,
                         startedAt.toString(), finishedAt.toString(),
-                        List.of(), 0, List.of(), List.of(), e.errorCode(), e.getReason());
+                        List.of(), 0, List.of(), List.of(), e.errorCode(), e.operatorReason());
                 persistRun(failed, triggerSource, triggeredBy, startedAt, finishedAt);
                 throw e;
             }

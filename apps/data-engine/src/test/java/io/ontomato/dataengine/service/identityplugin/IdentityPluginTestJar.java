@@ -13,11 +13,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 
+import io.ontomato.dataengine.identity.spi.DirectorySnapshot;
 import io.ontomato.dataengine.identity.spi.IdentityPlugin;
 import io.ontomato.dataengine.identity.spi.IdentityPluginApi;
 
@@ -62,7 +64,22 @@ public final class IdentityPluginTestJar {
             if (settings.containsKey("createGate")) {
                 ((CountDownLatch) settings.get("createGate")).await();
             }
+            maybeThrow(settings, "createFailure");
             return new Handlers(settings);
+        }
+
+        @SuppressWarnings("unchecked")
+        static void maybeThrow(Map<String, Object> settings, String key) {
+            Object raw = settings.get(key);
+            if (raw instanceof Supplier<?> supplier) {
+                Object value = supplier.get();
+                if (value instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                if (value instanceof Error error) {
+                    throw error;
+                }
+            }
         }
 
         public static class Handlers implements Instance, RedirectHandler {
@@ -83,6 +100,7 @@ public final class IdentityPluginTestJar {
                         ((CountDownLatch) settings.get("entered")).countDown();
                         ((CountDownLatch) settings.get("callGate")).await();
                     }
+                    maybeThrow(settings, "passwordFailure");
                     return Optional.of(new VerifiedExternalIdentity(loginCode, null, null, null, null, null));
                 });
             }
@@ -93,7 +111,19 @@ public final class IdentityPluginTestJar {
             }
 
             @Override
+            public Optional<DirectoryHandler> directory() {
+                if (!settings.containsKey("directoryFailure") && !Boolean.TRUE.equals(settings.get("enableDirectory"))) {
+                    return Optional.empty();
+                }
+                return Optional.of(targetDomainIds -> {
+                    maybeThrow(settings, "directoryFailure");
+                    return new DirectorySnapshot("snap-test", null, List.of(), List.of(), List.of());
+                });
+            }
+
+            @Override
             public BeginResult beginLogin(BeginRequest request) {
+                maybeThrow(settings, "beginLoginFailure");
                 String state = UUID.randomUUID().toString();
                 String ua = request.userAgent() == null ? "" : request.userAgent();
                 return new BeginResult(URI.create("https://login.example.com/authorize?flow=" + request.flowId()
@@ -106,6 +136,7 @@ public final class IdentityPluginTestJar {
                 if (settings.containsKey("redirectCalls")) {
                     ((AtomicInteger) settings.get("redirectCalls")).incrementAndGet();
                 }
+                maybeThrow(settings, "completeLoginFailure");
                 if (!List.of(request.protocolState().get("state")).equals(request.parameters().get("state"))
                         || !usedProofs.add(request.parameters().get("proof").getFirst())) {
                     return Optional.empty();

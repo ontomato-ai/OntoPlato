@@ -134,9 +134,9 @@ public class IdentityPluginRegistry implements AutoCloseable {
             log.info("Loaded identity plugin [{}] from {} (API {})", id, directory.jarName(), version);
         } catch (IdentityPluginException e) {
             runtime.discard();
-            states.put(id, state(id, config, LoadStatus.FAILED, directory.jarName(), version, e.getReason()));
+            states.put(id, state(id, config, LoadStatus.FAILED, directory.jarName(), version, e.operatorReason()));
             log.error("Cannot load identity plugin [{}] from {} (API {}): {}",
-                    id, directory.jarName(), version, e.getReason());
+                    id, directory.jarName(), version, e.operatorReason());
         }
     }
 
