@@ -451,6 +451,32 @@ class QueryPermissionPolicyTest {
   }
 
   @Test
+  void rowPermissionInjectionRejectsArrayPropertiesInsteadOfOverwritingIt() {
+    var permission = mock(UserDataPermission.class);
+    var rule = JSONObject.of("field", "department", "operator", "=", "value", "my department");
+    when(permission.getRowPermissionMQLByClassName("/Employee")).thenReturn(rule);
+    var invalid = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(
+        JSONObject.of("graph", JSONObject.of("patterns", JSONArray.of(
+            JSONObject.of("objects", JSONArray.of(
+                JSONObject.of("class", "/Employee", "conditions", JSONObject.of("properties",
+                    JSONArray.of(JSONObject.of("field", "active", "operator", "=", "value", true)))))))))
+    )));
+    var error = assertThrows(io.ontomato.dataengine.dataAdapter.DslContractViolationException.class,
+        () -> DslPermissionUtil.addRowPermission("[" + invalid.toJSONString() + "]", definitions(), permission));
+    assertTrue(error.getMessage().contains("conditions.properties"), error.getMessage());
+
+    var emptyProps = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(
+        JSONObject.of("graph", JSONObject.of("patterns", JSONArray.of(
+            JSONObject.of("objects", JSONArray.of(
+                JSONObject.of("class", "/Employee", "conditions", JSONObject.of("properties", new JSONObject())))))))
+    )));
+    var merged = (JSONObject) DslPermissionUtil.addRowPermission("[" + emptyProps.toJSONString() + "]", definitions(), permission)[0];
+    assertEquals(rule, merged.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+        .getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+        .getJSONArray("objects").getJSONObject(0).getJSONObject("conditions").getJSONObject("properties"));
+  }
+
+  @Test
   void datasetHeadersComeFromTheOutputNodes() throws Exception {
     var dsl = query("COUNT", "active_staff_total");
     var actual = QuerySourceAnalysis.fromDsl(dsl, definitions());

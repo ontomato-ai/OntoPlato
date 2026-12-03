@@ -60,6 +60,36 @@ class GenerationSandboxScopeTest {
     verify(sandbox).replaceClasses(eq("sb-1"), eq(List.of("student", "workflow_run")), any(), eq(owner.domainId()));
   }
 
+  @Test
+  void generationQueryRejectsArrayConditionsPropertiesEvenWithRowPermissions() throws Exception {
+    when(rules.query(owner.domainId())).thenReturn(Map.of("classDef", List.of(
+        Map.of("className", "student", "attrs", List.of(
+            Map.of("name", "id", "type", "varchar", "primaryKey", true),
+            Map.of("name", "status", "type", "varchar"))))));
+    var writes = mock(io.ontomato.dataengine.service.WriteFunctionOperationService.class);
+    var ops = new GenerationOperations(store, rules, sandbox, writes, null, null, null, null, null);
+    when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+    var permission = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+    permission.addRowPermission("role", "student",
+        "{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"=\",\"value\":\"active\"}]}");
+    var row = JSONObject.of("kind", "action", "sandbox_id", "sb-1");
+    var access = new io.ontomato.dataengine.service.QueryAccessService.Access(
+        new io.ontomato.dataengine.service.QueryAccessService.GrantUser(owner.userId(), owner.domainId()),
+        permission, null, null, 100L, List.of("student"));
+    var window = new GenerationOperations.Window(java.util.UUID.randomUUID().toString(), owner, "action",
+        () -> row, access, () -> {}, null);
+    // Bind via Jackson to simulate Spring MVC @RequestBody.
+    var body = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+        {"dsl":{"answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"student",
+          "conditions":{"properties":[{"field":"status","operator":"=","value":"graduated"}]}}]}]},
+          "output":{"to_user":true,"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}}""", JSONObject.class);
+
+    var error = assertThrows(io.ontomato.dataengine.dataAdapter.DslContractViolationException.class,
+        () -> ops.query(window, body));
+    assertTrue(error.getMessage().contains("conditions.properties"), error.getMessage());
+    verifyNoInteractions(writes);
+  }
+
   private void stubDomainRule() {
     when(rules.query(owner.domainId())).thenReturn(Map.of("classDef", List.of(
         Map.of("className", "workflow_run"), Map.of("className", "student"), Map.of("className", "unrelated"))));

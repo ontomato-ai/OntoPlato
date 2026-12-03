@@ -262,7 +262,16 @@ public class GenerationOperations {
             var rule = schemas.query(window.owner().domainId());
             var definitions = ((List<Map<String, Object>>) rule.get("classDef")).stream()
                 .filter(definition -> access.classNames().isEmpty() || access.classNames().contains(definition.get("className"))).toList();
-            var query = body.getJSONObject("dsl");
+            var rawDsl = body.get("dsl");
+            if (!(rawDsl instanceof Map<?, ?>)) {
+              throw new io.ontomato.dataengine.dataAdapter.DslContractViolationException(
+                  io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR,
+                  "dsl",
+                  "One read DSL object with answer.steps is required");
+            }
+            var query = com.alibaba.fastjson2.JSON.parseObject(
+                com.alibaba.fastjson2.JSON.toJSONString(rawDsl, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+            io.ontomato.dataengine.dataAdapter.DslGrammarValidator.validate(query, definitions);
             QueryPermissions.restrictRelations(query, rule, permission);
             var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
             QueryPermissions.authorizeInputs(analysis, permission, definitions);
