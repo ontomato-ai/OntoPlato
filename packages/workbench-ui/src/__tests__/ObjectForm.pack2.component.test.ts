@@ -89,9 +89,12 @@ function mountObjectForm(options: {
   config?: Record<string, RuntimeJsonValue>;
   slots?: Record<string, (...args: any[]) => any>;
   description?: PanelFormDescription;
+  messages?: Record<string, string>;
+  dataKey?: "form" | "createForm";
 } = {}) {
   const formDesc = options.description ?? makeDescription();
   const type = { kind: "PlatformObjectType" as const, id: settingsType };
+  const dataKey = options.dataKey ?? "form";
   const projection: ProductProjection = {
     id: "workspace-settings-form",
     name: "Workspace settings",
@@ -108,7 +111,7 @@ function mountObjectForm(options: {
     outputs: {},
     config: options.config ?? {},
     data: {
-      form: { read: "form", source: { type }, params: {} },
+      [dataKey]: { read: dataKey, source: { type }, params: {} },
     },
     operations: {
       persist: { operation: { kind: "PlatformOperation", id: `${settingsType}.save` } },
@@ -152,7 +155,12 @@ function mountObjectForm(options: {
     | "registerActionHandler"
     | "objectName"
   >;
-  const panel = { instance, manifest, notify: vi.fn() } satisfies Pick<PanelContext, "manifest" | "notify"> & {
+  const panel = {
+    instance,
+    manifest,
+    notify: vi.fn(),
+    t: (key: string) => options.messages?.[key] ?? key,
+  } satisfies Pick<PanelContext, "manifest" | "notify" | "t"> & {
     instance: typeof instance;
   };
   const operations = shallowRef<MemberOperationsState>({
@@ -184,7 +192,7 @@ function mountObjectForm(options: {
       },
     },
   });
-  return { wrapper, form: forms.handle("form")! };
+  return { wrapper, form: forms.handle("form")!, writeOperation: instance.writeOperation };
 }
 
 describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
@@ -326,5 +334,75 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
     expect(rawPointerForm.wrapper.get('[data-field-after="/embeddingModel"] .raw-pointer-after').text()).toBe(
       "Raw=text-embedding-3-small",
     );
+  });
+
+  it("renders submitLabel via panel.t on a create form and submits prefilled values without edits", async () => {
+    const { wrapper, writeOperation } = mountObjectForm({
+      dataKey: "createForm",
+      config: { actions: "footer", submitLabel: "action.publish" },
+      messages: { "action.publish": "发布" },
+      description: {
+        values: { appId: "app-1", icon: "box", commit: "a".repeat(40) },
+        fields: [
+          { path: "/appId", label: "appId", valueSchema: { type: "string" }, required: true, readOnly: true, control: { kind: "hidden" } },
+          { path: "/icon", label: "Icon", valueSchema: { type: "string" }, required: true, readOnly: false, control: { kind: "text" } },
+          { path: "/commit", label: "Commit", valueSchema: { type: "string" }, required: true, readOnly: false, control: { kind: "text" } },
+        ],
+        errors: [],
+        save: { method: "POST", path: "/publish", bodySchema: {} },
+      },
+    });
+    writeOperation.mockResolvedValueOnce({
+      decision: "confirm",
+      named: [],
+      response: { kind: "dispatched", intentId: "intent-1", outcome: { kind: "success", data: {} } },
+    });
+    await flushPromises();
+
+    const submitButton = wrapper.get(".sdk-owner-form-actions button.el-button--primary");
+    expect(submitButton.text()).toBe("发布");
+    expect((submitButton.element as HTMLButtonElement).disabled).toBe(false);
+
+    await submitButton.trigger("click");
+    await flushPromises();
+
+    expect(writeOperation).toHaveBeenCalledTimes(1);
+    const [operationId, invocation] = writeOperation.mock.calls[0]!;
+    expect(operationId).toBe("form.persist");
+    expect(invocation).toMatchObject({
+      call: {
+        target: { kind: "draft" },
+        input: {
+          values: { appId: "app-1", icon: "box", commit: "a".repeat(40) },
+          submittedFields: [],
+        },
+      },
+    });
+  });
+
+  it("disables create submission when the owner locks every visible field with a readOnlyReason while keeping Cancel enabled", async () => {
+    const blockedReason = "Source has not been initialized yet.";
+    const { wrapper } = mountObjectForm({
+      dataKey: "createForm",
+      config: { actions: "footer", submitLabel: "action.publish" },
+      messages: { "action.publish": "Publish" },
+      description: {
+        values: { appId: "app-1", icon: "box", commit: null },
+        fields: [
+          { path: "/appId", label: "appId", valueSchema: { type: "string" }, required: true, readOnly: true, readOnlyReason: blockedReason, control: { kind: "hidden" } },
+          { path: "/icon", label: "Icon", valueSchema: { type: "string" }, required: true, readOnly: true, readOnlyReason: blockedReason, control: { kind: "text" } },
+          { path: "/commit", label: "Commit", valueSchema: { type: "string" }, required: true, readOnly: true, readOnlyReason: blockedReason, control: { kind: "text" } },
+        ],
+        errors: [],
+        save: { method: "POST", path: "/publish", bodySchema: {} },
+      },
+    });
+    await flushPromises();
+
+    const buttons = wrapper.findAll(".sdk-owner-form-actions button");
+    expect(buttons).toHaveLength(2);
+    expect((buttons[0]!.element as HTMLButtonElement).disabled).toBe(false);
+    expect(buttons[1]!.text()).toBe("Publish");
+    expect((buttons[1]!.element as HTMLButtonElement).disabled).toBe(true);
   });
 });

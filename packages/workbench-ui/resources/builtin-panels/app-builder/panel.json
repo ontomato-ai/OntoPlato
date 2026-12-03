@@ -282,15 +282,18 @@
       "publishForm": {
         "id": "builtin-product-app-builder-publish-form",
         "component": "ObjectForm",
-        "target": "app",
+        "type": "platform:Application",
         "data": {
-          "form": {
+          "createForm": {
             "read": "builderPublishForm",
-            "params": { "defaultCommit": { "state": "publishCommit" } }
+            "params": {
+              "appId": { "state": "app", "field": "primaryKey" },
+              "defaultCommit": { "state": "publishCommit" }
+            }
           }
         },
         "operation": "applications.publishBuilderSource",
-        "config": { "actions": "footer" }
+        "config": { "actions": "footer", "submitLabel": "action.publish" }
       },
       "releases": {
         "id": "builtin-product-app-builder-releases",
@@ -340,6 +343,7 @@
         "action.delete": "Delete",
         "action.viewChanges": "View changes",
         "action.restoreCommit": "Restore",
+        "action.publish": "Publish",
         "action.publishCommit": "Publish",
         "action.rollback": "Roll back",
         "action.openApp": "Open application",
@@ -411,6 +415,7 @@
         "action.delete": "删除",
         "action.viewChanges": "查看改动",
         "action.restoreCommit": "恢复到此提交",
+        "action.publish": "发布",
         "action.publishCommit": "发布此提交",
         "action.rollback": "回滚",
         "action.openApp": "打开应用",
@@ -482,6 +487,7 @@
         "action.delete": "刪除",
         "action.viewChanges": "檢視改動",
         "action.restoreCommit": "恢復到此提交",
+        "action.publish": "發布",
         "action.publishCommit": "發布此提交",
         "action.rollback": "回滾",
         "action.openApp": "開啟應用",
@@ -553,6 +559,7 @@
         "action.delete": "削除",
         "action.viewChanges": "変更を見る",
         "action.restoreCommit": "このコミットに復元",
+        "action.publish": "公開",
         "action.publishCommit": "このコミットを公開",
         "action.rollback": "ロールバック",
         "action.openApp": "アプリを開く",
@@ -624,6 +631,7 @@
         "action.delete": "Löschen",
         "action.viewChanges": "Änderungen ansehen",
         "action.restoreCommit": "Wiederherstellen",
+        "action.publish": "Veröffentlichen",
         "action.publishCommit": "Veröffentlichen",
         "action.rollback": "Zurückrollen",
         "action.openApp": "Anwendung öffnen",
@@ -695,6 +703,7 @@
         "action.delete": "Supprimer",
         "action.viewChanges": "Voir les changements",
         "action.restoreCommit": "Restaurer",
+        "action.publish": "Publier",
         "action.publishCommit": "Publier",
         "action.rollback": "Revenir",
         "action.openApp": "Ouvrir l'application",
@@ -766,6 +775,7 @@
         "action.delete": "Elimina",
         "action.viewChanges": "Vedi modifiche",
         "action.restoreCommit": "Ripristina",
+        "action.publish": "Pubblica",
         "action.publishCommit": "Pubblica",
         "action.rollback": "Ripristina versione",
         "action.openApp": "Apri applicazione",
@@ -837,6 +847,7 @@
         "action.delete": "حذف",
         "action.viewChanges": "عرض التغييرات",
         "action.restoreCommit": "استعادة",
+        "action.publish": "نشر",
         "action.publishCommit": "نشر",
         "action.rollback": "تراجع",
         "action.openApp": "فتح التطبيق",

@@ -54,6 +54,7 @@ export const builderDraftFieldsSchema = z.object({
 }).strict();
 
 export const builderPublishFieldsSchema = z.object({
+  appId: z.string().min(1).max(128),
   name: workspaceNameSchema.shape.name.optional(),
   icon: applicationDeclarationSchema.shape.icon.optional(),
   commit: paramsSchema.workspaceCommit,
@@ -405,6 +406,14 @@ export class ApplicationBuilderReadAdapter {
     const blocked = block && this.text(block);
 
     const fields: PanelFormField[] = [
+      {
+        path: "/appId",
+        label: "appId",
+        required: true,
+        readOnly: true,
+        valueSchema: jsonSchema(builderPublishFieldsSchema.shape.appId),
+        control: { kind: "hidden" },
+      },
       ...(!detail.published
         ? [{
             path: "/name",
@@ -433,13 +442,24 @@ export class ApplicationBuilderReadAdapter {
       },
     ];
 
+    const draftValues = values ? { ...values } : {};
+    delete draftValues.appId;
+    if (detail.published) delete draftValues.name;
+    if (
+      draftValues.commit == null
+      || (selected && !options.some(opt => opt.value === draftValues.commit && !opt.disabled))
+    ) {
+      delete draftValues.commit;
+    }
+
     return formDescription(
       blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
       {
+        appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
         commit: selected?.value ?? detail.headCommit ?? null,
-        ...values,
+        ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
       `/api/app-builder/projects/${encodeURIComponent(detail.appId)}/publish`,
@@ -520,8 +540,9 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
       },
     };
   }),
-  ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, selection, params }) => {
-    const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
+  ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, params }) => {
+    const appId = builderPublishFieldsSchema.shape.appId.parse(params.appId);
+    const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const values = builderFormValues(params);
     const defaultCommit = paramsSchema.workspaceCommit.optional().parse(params.defaultCommit);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);

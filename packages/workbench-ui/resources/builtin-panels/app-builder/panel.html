@@ -1473,9 +1473,11 @@
         <h3>{{ t("drawer.publishSection") }}</h3>
         <Projection
           v-if="publishDrawerOpen"
+          :key="publishFormKey"
           ref="publishFormRef"
           slot="publishForm"
           @saved="onPublished"
+          @cancel="publishDrawerOpen = false"
         />
         <p v-if="publishAccessMessage" role="status">{{ publishAccessMessage }}</p>
       </section>

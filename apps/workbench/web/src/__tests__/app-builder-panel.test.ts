@@ -65,7 +65,7 @@ const applicationTypeEntry = platformTypeTableEntrySchema.parse({
     { id: APPLICATION_RESTORE_SOURCE_COMMIT, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { commit: { type: "string" } } }, target: { source: "input", input: "target" } },
     { id: APPLICATION_CREATE_DRAFT, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "none" } },
     { id: APPLICATION_UPDATE_BUILDER_META, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
-    { id: APPLICATION_PUBLISH_BUILDER_SOURCE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
+    { id: APPLICATION_PUBLISH_BUILDER_SOURCE, kind: "form.save", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "draft" } },
     { id: APPLICATION_ROLLBACK_BUILDER_RELEASE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { releaseId: { type: "string" } } }, target: { source: "input", input: "target" } },
   ],
 });
@@ -239,6 +239,23 @@ describe("builtin-product-app-builder three-column panel", () => {
         const body = request.body as ProductPanelReadRequest;
         const member = body.memberPath[0]?.member;
         if ("operations" in body) {
+          if (member === "publishForm") {
+            return Response.json({
+              status: "ready",
+              value: {
+                publishBuilderSource: {
+                  handlerRef: APPLICATION_PUBLISH_BUILDER_SOURCE,
+                  kind: "form.save",
+                  effect: "write",
+                  batch: false,
+                  label: "Publish",
+                  target: { source: "draft", slot: "publishForm" },
+                  inputSchema: { type: "object" },
+                  resultSchema: { type: "object" },
+                },
+              },
+            });
+          }
           return Response.json({ status: "ready", value: {} });
         }
         if (member === "chat") return readBuilderChat(request) ?? nothingAt(request);
@@ -375,6 +392,22 @@ describe("builtin-product-app-builder three-column panel", () => {
               ],
               hasMore: false,
               total: 1,
+            },
+          });
+        }
+        if (member === "publishForm") {
+          expect(body.inputs?.appId).toBe("app-orders");
+          return Response.json({
+            status: "ready",
+            value: {
+              fields: [
+                { path: "/appId", label: "appId", required: true, readOnly: true, valueSchema: { type: "string" }, control: { kind: "hidden" } },
+                { path: "/name", label: "Application name", required: true, readOnly: false, valueSchema: { type: "string" }, control: { kind: "text" } },
+                { path: "/commit", label: "Commit to publish", required: true, readOnly: false, valueSchema: { type: "string" }, control: { kind: "select", options: [{ value: WORKSPACE_COMMIT, label: "aaaaaaa · Initial scaffold", description: null, disabled: false, disabledReason: null }] } },
+              ],
+              values: { appId: "app-orders", name: "Orders Portal", commit: WORKSPACE_COMMIT },
+              errors: [],
+              save: { operation: APPLICATION_PUBLISH_BUILDER_SOURCE, method: "POST", path: "/api/app-builder/projects/app-orders/publish", bodySchema: {} },
             },
           });
         }
@@ -533,7 +566,7 @@ describe("builtin-product-app-builder three-column panel", () => {
     reopenBtn.click();
     await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane re-expanded");
 
-    // Open Publish Drawer and verify live-definition drift banner appears.
+    // Open Publish Drawer and verify live-definition drift banner and enabled Publish submit button appear.
     const publishBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-pane-tools button"))
       .find((btn) => (btn.textContent ?? "").includes("Publish"));
     expect(publishBtn).toBeDefined();
@@ -541,6 +574,13 @@ describe("builtin-product-app-builder three-column panel", () => {
     await waitFor(
       () => (document.body.textContent ?? "").includes("Orders Panel"),
       "Publish drawer renders drift item",
+    );
+    await waitFor(
+      () => {
+        const submitBtn = document.body.querySelector<HTMLButtonElement>(".sdk-owner-form-actions button.el-button--primary");
+        return submitBtn !== null && (submitBtn.textContent ?? "").trim() === "Publish" && !submitBtn.disabled;
+      },
+      "Publish drawer create form renders enabled Publish button by default",
     );
 
     // Assert zero Vue undefined-property warnings occurred.
