@@ -293,9 +293,10 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         result: sdkResults.panelFormDescription,
       },
       builderPublishForm: {
-        source: "object",
+        source: "type",
         parameterMode: "fixed",
-        params: { ...definitionFormParams, defaultCommit: "workspaceCommit" },
+        params: { ...definitionFormParams, appId: "keyword", defaultCommit: "workspaceCommit" },
+        requiredParams: ["appId"],
         result: sdkResults.panelFormDescription,
       },
     },
