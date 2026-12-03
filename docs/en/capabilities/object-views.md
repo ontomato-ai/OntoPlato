@@ -1,47 +1,37 @@
 # Configurable Object Views
 
-Object Views provide a type-level layout editor and a published runtime for individual ontology objects. The Ontology Manager owns the interface, and the data engine stores view revisions.
+Read this page when you need to customize the detail layout for an individual ontology object, or combine attributes, linked objects, published MetricViews, and business actions on an object detail page.
 
-## Open the builder
+In OntoPlato 5.0, object detail rendering is unified on top of **product-layer panels**: when no custom panel is configured, the platform automatically renders a read-only default detail view (attribute summary and linked objects); when customization is needed, create a detail panel in panel management and bind it to the target object type.
 
-Select **Configure Object View** on an object type's definition page, or **Configure view** in the Object Browser. Full and panel layouts have independent versions. Select a section, add components from the palette, select a component to configure it, and drag components between sections to reorder them. Width uses a twelve-column grid. The arrow controls provide a keyboard-accessible alternative to dragging.
+## Open object details
 
-Available components are text, properties, metrics, tables, bar/line charts, linked objects, variable inputs, event buttons, and Action forms. Tabs and sections group components. Use **Preview** and **Load object** to inspect a real instance before publishing. Actions are disabled in editor previews.
+- **Entry points**: double-click a row with a detail link in **Object browser** (`/browser/data`) table view, or click a node in the instance graph and jump to full details, to open the full-page object detail view; the detail drawer in Personal workspace reuses the same object detail content panel.
+- **Runtime route**: `/browser/views?selected=<className>~<primaryKey>` (with optional `returnTo=workspace` to return to the workspace). The header provides Back, Favorite star, Refresh, and (for authorized administrators) **Configure presentation**.
+- **Legacy link compatibility**: old URLs `/views/<encoded-class-name>?key=<encoded-primary-key>` and `/browser/views/<encoded-class-name>?key=<encoded-primary-key>` automatically redirect to `/browser/views?selected=<className>~<primaryKey>`; old editor links `/ontology/objects/<encoded-class-name>/view` redirect to `/ontology/objects?selected=<className>`.
+- **Vector document attributes**: vector attributes in object details are displayed as file entries, supporting opening excerpts, opening in a new tab, or downloading under the original filename.
 
-## Bind data and interactions
+## Configure and replace object detail panels
 
-Bindings read a fixed value, a property of the current object, or a variable path. For example, `id` reads the current object's primary-key property; a variable path such as `selected.product_id` reads a field of a table's selected row. Paths traverse own properties; bindings do not evaluate JavaScript.
+Administrators with object presentation configuration permission (`object-details.mapping.change`) can bind a custom detail panel to a business object type:
 
-Metric, table, and chart components can execute a published MetricView. Add parameter bindings using the MetricView's parameter names. A result path selects a nested value from its response; leave it empty for an array response. Metrics display the first row's value field. Charts use the label and value fields. Tables can also bind directly to an array variable. Set their selection variable to drive downstream components.
+1. **Prepare a detail panel**: go to **Ontology manager → Products → Panels** (`/ontology/panels`), or use `skills/en/ontoplato-app-builder/SKILL.md` in this repository to create a detail panel that accepts the current object reference `selected` (`{ className, primaryKey }`).
+2. **Bind to the object type**: click **Configure presentation** in **Object browser** (`/browser/data`) table mode or on any detail page (`/browser/views`) of that class, select the target detail panel, and save.
+3. **Restore the default view**: click clear binding in the same dialog to restore the platform's built-in read-only default detail view (`ObjectSummary` attribute summary + `ObjectRelations` linked objects, where clicking a linked object switches the current object in place).
 
-Linked object components choose a relationship and direction and query fifty rows at a time through the permission-aware DSL endpoint. They support selection variables and opening linked instances. Table components can open an object using a configured target type and primary-key field.
+> Panels store only their current definition (with version numbers preventing concurrent overwrites). Panel edits take effect on the next open without managing separate publish snapshots; permissions and usage relationships are likewise enforced server-side.
 
-Input components write variables. Buttons refresh data, set a variable from a binding, or open another object. Conditional visibility compares a binding with a fixed value or checks whether it is present. Action components open the published Action's form from the data engine (`/action/form`), with the configured bindings as the fields' initial text; read-only parameters keep their bound values. The data engine interprets what is typed (JSON for numbers, lists, objects, and datasets; text and times as typed), and the dialog submits the parameters through the Action endpoint, then refreshes object data and query components.
+## Embed charts in object views and product pages
 
-A chart component stores a chart file and the one MetricView it draws. The file is a `.chart.json` document (`packages/contracts/chart-data.md`): it holds the presentation, its bindings, and its display settings, and its dataset declares the columns it draws with no row snapshot. The MetricView identity is the component's `resourceId`; its parameter values are the component's `ViewBinding`s, binding the current object and interaction variables.
+When displaying charts, distinguish between **product-layer panels** and **legacy object projection views**:
 
-`@ontomato/foundation-ui/chart`'s `MetricChart` draws the component. The view reads the MetricView's declared output columns once for the identity and its current rows for the object and parameters, and hands both to the component; opening the view, opening another object, or changing a parameter only reads that MetricView again. No skill runs in the page. MetricView reads go directly to the data engine.
+- **Product-layer panels (recommended)**: when registering a `MetricChart` projection in a panel, you can point `sourceCard` at a chart card on a dashboard—the projection then stores a **source card reference** and reads that dashboard card's current visualization spec at runtime (so later edits to the source dashboard card sync automatically to the panel); alternatively, omit `sourceCard` and bind data and configuration directly to the component.
+- **Legacy object projection views**: when **importing** a chart from a personal dashboard into a legacy object projection document, it saves a copy of the `.chart.json` spec at that time (with no row snapshot or embedded source) plus a single published **MetricView** reference, binding parameters via `ViewBinding` to fixed values, current object fields, primary key/class name, or page variables; later edits to the source dashboard do not alter that copy.
 
-A metric output that lacks a column the file draws, or that the file's shape rejects, shows the platform chart component's reason instead of a chart. Partial results follow the standard rule: the runtime refuses an incomplete MetricView read rather than drawing half a chart.
+In both paths, the corresponding view/panel runtime fetches metric output data under the current user's permissions and passes it to the unified platform chart component (`MetricChart` from `@ontomato/foundation-ui/chart`) without invoking skills on the page. If the metric output lacks a column required by the chart file or fails chart-file validation, the UI displays the error reason directly without drawing a chart. When results are truncated or incomplete, the two paths behave differently: legacy object projection views reject incomplete results at read time and show an error instead of drawing; paths that pass both result rows and truncation metadata to the chart component display a truncation notice alongside the chart (or an empty state when there are zero rows).
 
-## Save and publish
+## Permission and error boundaries
 
-**Save draft** creates an immutable revision without changing the published page. **Save and publish** creates a revision and updates the published pointer. Previous revisions can be loaded into the editor or republished directly. Concurrent saves use the last loaded revision as a precondition; conflicts require reloading rather than silently overwriting another editor's work. Full and panel views are keyed by domain, object type, and form factor.
-
-Object Browser titles and detail actions open the full object view. Graph inspection provides an **Open Object View** entry. Runtime routes use `/browser/views/<encoded-class-name>?key=<encoded-primary-key>`; editing uses `/ontology/objects/<encoded-class-name>/view`. Legacy `/views/...` links redirect to these routes. The runtime belongs to Object Browser access; the editor belongs to ontology-modeling access. Without a published configuration, the runtime generates a default property-list view. Preview identity changes only after the requested object finishes loading. Navigation checks for unsaved editor changes. Runtime variable state survives object-data refreshes and is reset when the actual object changes.
-
-## Component sizing
-
-New widgets use type-specific defaults: metrics and actions/buttons occupy 4 of 12 columns; inputs and charts use 6 columns; text, properties, tables, and linked records use 12. Existing saved spans and heights are preserved. Text, properties, metrics, inputs, and buttons grow with their content; the editor only exposes height for charts, tables, and linked records. Charts default to `320px` and tables/linked records to a `360px` maximum viewport. Chart loading, empty, error, and rendered states share one height owned by the visualization container. Cards in the same grid row stretch to the same outer height with top-aligned content.
-
-Runtime layouts collapse to one column below `600px`; between `601px` and `800px`, only compact metric cards retain their configured spans.
-
-## Implementation boundaries
-
-- `packages/contracts/src/object-views.ts`: typed documents, validation, and bindings.
-- `packages/ontology-manager/src/object-views`: editor, runtime, and widget execution.
-- Chart drawing belongs to `@ontomato/foundation-ui/chart`: the component fills the stored file from the MetricView output and draws it in the platform's theme; no skill is invoked for a stored chart.
-- Data engine `ObjectViewStore`: PostgreSQL tables `object_view` and `object_view_version`, created during normal service initialization.
-- `/objectView/read`: published configuration; `/objectView/edit`: revision history; `/objectView/save`: append draft; `/objectView/publish`: select published revision.
-
-Object data, relationship reads, MetricViews, and Actions all enforce server-side data permissions.
+- **Strict permission enforcement**: object attributes, linked objects, published MetricViews, and business actions all enforce server-side data permissions and entry/object `USE` grants.
+- **No silent fallback**: when an object type is bound to a custom detail panel that is unavailable or inaccessible to the current user, the detail area displays an unavailable or permission-denied message in place instead of silently falling back to a generic property list.
+- **Legacy object projection compatibility**: `packages/contracts/src/object-views.ts` and `packages/ontology-manager/src/object-views/` (`ObjectViewRuntime`) remain in place to render legacy object projection documents; for new object detail pages, use product-layer panels (`builtin-product-object-detail` / `builtin-product-object-detail-body`) and the **Configure presentation** mechanism directly.
