@@ -11,6 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -28,6 +31,17 @@ public final class OntologyQueryOpenApi {
     Files.writeString(target, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(document(args[1])) + "\n");
   }
 
+  /** Reads the same build artifact served to callers without scanning controllers at runtime. */
+  public static Set<String> dataEnginePaths() throws IOException {
+    try (var source = new ClassPathResource(RESOURCE).getInputStream()) {
+      Set<String> paths = new HashSet<>();
+      paths.add(OntologyQueryController.OPENAPI_PATH);
+      JSON.readTree(source).required("paths").fieldNames()
+          .forEachRemaining(path -> paths.add(path.substring(GATEWAY_PREFIX.length())));
+      return paths;
+    }
+  }
+
   private static ObjectNode document(String version) throws IOException {
     ObjectNode document = JSON.createObjectNode();
     document.put("openapi", "3.1.0");
@@ -35,8 +49,7 @@ public final class OntologyQueryOpenApi {
         .put("title", "OntoPlato Ontology Query API")
         .put("version", version)
         .put("description", "Send a credential for an active member of the target domain. "
-            + "Query results reflect the caller's permissions. Send X-Requested-With: XMLHttpRequest "
-            + "to receive a 401 response for missing or invalid credentials.");
+            + "Query results reflect the caller's permissions.");
     document.putArray("servers").addObject().put("url", "../../")
         .put("description", "This instance's gateway, including any deployment prefix");
     var security = document.putArray("security");
@@ -64,7 +77,6 @@ public final class OntologyQueryOpenApi {
         addContent(status, response.content()[0]);
       }
       if (!get) responseRef(responses, "400", "InvalidInput");
-      responseRef(responses, "302", "LoginRedirect");
       responseRef(responses, "401", "Unauthenticated");
       responseRef(responses, "403", "Forbidden");
       responseRef(responses, "default", "QueryFailure");
@@ -74,15 +86,23 @@ public final class OntologyQueryOpenApi {
     var schemes = components.putObject("securitySchemes");
     headerCredential(schemes, "ApiKey", "X-API-Key");
     headerCredential(schemes, "LoginToken", "tk");
-    components.set("schemas", JSON.readTree(OntologyQuerySchemas.JSON_SCHEMAS));
+    var schemas = (ObjectNode) JSON.readTree(OntologyQuerySchemas.JSON_SCHEMAS);
+    ((ObjectNode) schemas.at("/DslRequest/externalDocs")).put("url", dslDocumentationUrl(version));
+    components.set("schemas", schemas);
     var errors = components.putObject("responses");
-    errors.putObject("LoginRedirect").put("description", "Login redirect for an unauthenticated browser request")
-        .putObject("headers").putObject("Location").putObject("schema").put("type", "string");
-    error(errors, "InvalidInput", "Invalid query parameters", "QueryError");
-    error(errors, "Unauthenticated", "Missing or invalid credentials", "LoginError");
-    error(errors, "Forbidden", "The current identity lacks permission", "QueryError");
-    error(errors, "QueryFailure", "Query rejected or failed in the data engine", "QueryError");
+    error(errors, "InvalidInput", "Invalid query parameters");
+    error(errors, "Unauthenticated", "Missing or invalid credentials");
+    error(errors, "Forbidden", "The current identity lacks permission");
+    error(errors, "QueryFailure", "Query rejected or failed in the data engine");
     return document;
+  }
+
+  private static String dslDocumentationUrl(String version) {
+    String buildTag = System.getenv("ONTOMATO_QUERY_DOCS_TAG");
+    String ref = buildTag != null && !buildTag.isBlank() ? buildTag
+        : version.endsWith("-dev") ? "develop" : "v" + version;
+    return "https://github.com/ontomato-ai/OntoPlato/blob/" + ref
+        + "/skills/en/ontoplato-query/SKILL.md#ontology-dsl-specification";
   }
 
   private static String route(Method handler) {
@@ -103,9 +123,9 @@ public final class OntologyQueryOpenApi {
     responses.putObject(code).put("$ref", "#/components/responses/" + component);
   }
 
-  private static void error(ObjectNode errors, String name, String description, String schema) {
+  private static void error(ObjectNode errors, String name, String description) {
     errors.putObject(name).put("description", description)
         .putObject("content").putObject("application/json").putObject("schema")
-        .put("$ref", "#/components/schemas/" + schema);
+        .put("$ref", "#/components/schemas/QueryError");
   }
 }

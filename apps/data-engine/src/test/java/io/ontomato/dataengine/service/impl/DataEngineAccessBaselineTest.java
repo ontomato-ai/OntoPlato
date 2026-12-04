@@ -14,6 +14,7 @@ import cn.dev33.satoken.strategy.SaStrategy;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.RAGMain;
 import io.ontomato.dataengine.applications.ApplicationAccess;
 import io.ontomato.dataengine.config.AuthExceptionAdvice;
@@ -23,6 +24,8 @@ import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.controller.QueryGrantFilter;
 import io.ontomato.dataengine.core.db.jdbc.JdbcConfig;
+import io.ontomato.dataengine.core.utils.AuthCrypto;
+import io.ontomato.dataengine.openapi.OntologyQueryOpenApi;
 import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
@@ -166,14 +169,17 @@ class DataEngineAccessBaselineTest {
                 var oldDao = SaManager.getSaTokenDao();
                 var oldLogic = StpUtil.getStpLogic();
                 var oldMatcher = SaStrategy.instance.routeMatcher;
+                var oldCrypto = AuthCrypto.isInitialized() ? AuthCrypto.current() : null;
                 try {
                     context.getBean(SpringBeanUtil.class);
+                    context.getBean(AuthCrypto.class);
                     SaManager.setConfig(new SaTokenConfig().setIsPrint(false).setDataRefreshPeriod(-1));
                     SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
                     SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
                     StpUtil.setStpLogic(new StpLogic("login"));
                     context.getBean("saCustomRegister", CommandLineRunner.class).run();
                     var filter = context.getBean(SaServletFilter.class);
+                    var publicQueryPaths = OntologyQueryOpenApi.dataEnginePaths();
                     for (var entry : methods.getHandlerMethods().entrySet()) {
                         var mapping = entry.getKey();
                         var handler = entry.getValue();
@@ -183,6 +189,12 @@ class DataEngineAccessBaselineTest {
                             for (RequestMethod verb : verbs.isEmpty() ? Set.of(RequestMethod.GET) : verbs) {
                                 String probePath = path.replaceAll("\\{(?:[^{}]|\\{[^{}]*})*}", "ci-sample");
                                 String sso = ssoGate(filter, verb.name(), probePath);
+                                if (publicQueryPaths.contains(probePath)) {
+                                    assertJsonUnauthorized(filter, new MockHttpServletRequest(verb.name(), probePath));
+                                    var invalidKey = new MockHttpServletRequest(verb.name(), probePath);
+                                    invalidKey.addHeader("X-API-Key", "invalid-assembly-test-key");
+                                    assertJsonUnauthorized(filter, invalidKey);
+                                }
                                 var conditions = new StringBuilder();
                                 for (var condition : List.of(mapping.getParamsCondition(), mapping.getHeadersCondition(),
                                         mapping.getConsumesCondition(), mapping.getProducesCondition())) {
@@ -194,6 +206,9 @@ class DataEngineAccessBaselineTest {
                             }
                         }
                     }
+                    var privateRoute = new MockHttpServletRequest("POST", "/ontology/query/metrics/describe");
+                    assertEquals(302, unauthenticatedResponse(filter, privateRoute).getStatus());
+
                     var staticMapping = context.getBean("resourceHandlerMapping", HandlerMapping.class);
                     for (String path : publicFiles()) {
                         var request = new MockHttpServletRequest("GET", path);
@@ -217,6 +232,8 @@ class DataEngineAccessBaselineTest {
                     SaManager.setSaTokenDao(oldDao);
                     SaManager.setSaTokenContext(oldContext);
                     SaStrategy.instance.routeMatcher = oldMatcher;
+                    if (oldCrypto == null) AuthCrypto.clearActive();
+                    else AuthCrypto.install(oldCrypto);
                 }
                 assertFalse(routes.isEmpty());
                 String actual = "Mapping\tSSO gate\tHandler gate\n" + String.join("\n", routes) + "\n";
@@ -230,6 +247,24 @@ class DataEngineAccessBaselineTest {
                 }
             });
         }
+    }
+
+    private static void assertJsonUnauthorized(SaServletFilter filter, MockHttpServletRequest request)
+            throws IOException, jakarta.servlet.ServletException {
+        var response = unauthenticatedResponse(filter, request);
+        assertEquals(401, response.getStatus(), request.getRequestURI());
+        assertTrue(new ObjectMapper().readTree(response.getContentAsByteArray()).isObject(), request.getRequestURI());
+    }
+
+    private static MockHttpServletResponse unauthenticatedResponse(SaServletFilter filter, MockHttpServletRequest request)
+            throws IOException, jakarta.servlet.ServletException {
+        request.setServletPath(request.getRequestURI());
+        var response = new MockHttpServletResponse();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, response));
+        var chain = new MockFilterChain();
+        filter.doFilter(request, response, chain);
+        assertNull(chain.getRequest(), request.getRequestURI());
+        return response;
     }
 
     private static String ssoGate(SaServletFilter filter, String verb, String path) throws IOException, jakarta.servlet.ServletException {

@@ -78,8 +78,7 @@ final class OntologyQuerySchemas {
             "description": "One read-only DSL query. See the Ontology DSL Specification in the ontoplato-query skill shipped with your instance."
           }},
           "externalDocs": {
-            "description": "Ontology DSL specification in the query skill",
-            "url": "https://github.com/ontomato-ai/OntoPlato/blob/main/skills/en/ontoplato-query/SKILL.md#ontology-dsl-specification"
+            "description": "Ontology DSL specification in the query skill"
           }
         },
         "DslResult": {
@@ -191,22 +190,8 @@ final class OntologyQuerySchemas {
           }
         },
         "QueryError": {
-          "anyOf": [
-            {"type": "object", "required": ["error"],
-             "properties": {"error": {
-               "type": "object", "required": ["code", "message"],
-               "properties": {"code": {"type": "string"}, "message": {"type": "string"}}
-             }}},
-            {"type": "object", "required": ["code", "message"],
-             "properties": {"code": {"type": ["string", "integer"]}, "message": {"type": "string"}}}
-          ]
-        },
-        "LoginError": {
-          "anyOf": [
-            {"$ref": "#/components/schemas/QueryError"},
-            {"type": "object", "required": ["code", "msg"],
-             "properties": {"code": {"const": 401}, "msg": {"type": "string"}}}
-          ]
+          "type": "object",
+          "description": "A JSON object with human-readable error details. The response fields and structure are outside this version's compatibility contract."
         }
       }
       """;

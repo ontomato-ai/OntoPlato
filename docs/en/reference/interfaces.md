@@ -27,6 +27,8 @@ The platform publishes two fixed MCP services, both using **stateless Streamable
 
 The ontology query endpoints in this section are the stable HTTP contract for integrators. Send `GET <ONTOMATO_URL>/api/data-query/openapi.json` with a target-domain `X-API-Key` or login token (`tk`) to get the instance-specific paths, requests, and responses. Domain administrators can issue API keys for integrators. For the DSL grammar, see “Ontology DSL Specification” in `skills/en/ontoplato-query/SKILL.md` in this repository.
 
+If you download the specification from the repository or documentation site, set its base URL to your instance's gateway URL, including any deployment prefix.
+
 Other HTTP endpoints used by skill scripts may change with the platform version. For the other capabilities, use the skills or published MCP services listed under “Choose an entry point by scenario.”
 
 - Every external request must carry valid credentials for the target domain; pass them via request headers rather than URL query strings to avoid leaking secrets into browser history or proxy logs.

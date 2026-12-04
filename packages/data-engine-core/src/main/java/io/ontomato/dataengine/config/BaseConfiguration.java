@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.config;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import io.ontomato.dataengine.util.ApiKeyUtil;
 import io.ontomato.dataengine.dao.sys.SysSaTokenKVDao;
 import io.ontomato.dataengine.controller.OntologyQueryController;
 import io.ontomato.dataengine.controller.sys.SiteAppearanceController;
+import io.ontomato.dataengine.openapi.OntologyQueryOpenApi;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
@@ -86,7 +88,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
 
     @Bean
     SaServletFilter getSaServletFilter(SSOProps ssoProps, UserSvc userSvc,
-            WorkbenchServiceAuthentication workbench, PraxisServiceAuthentication praxisAuth) {
+            WorkbenchServiceAuthentication workbench, PraxisServiceAuthentication praxisAuth) throws IOException {
+        var publicQueryPaths = OntologyQueryOpenApi.dataEnginePaths();
         return new SaServletFilter()
                 // validate all
                 .addInclude("/**")
@@ -150,7 +153,7 @@ public class BaseConfiguration implements WebMvcConfigurer {
                     if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
                     if (io.ontomato.dataengine.util.SystemUtils.getCurUser() == null) {
                         // Return 401
-                        if (SaHolder.getRequest().isAjax()) {
+                        if (publicQueryPaths.contains(requestPath) || SaHolder.getRequest().isAjax()) {
                             SpringMVCUtil.getResponse().setStatus(401);
                             SaRouter.back(SaResult.error("Not logged in").setCode(401).set("data", ssoProps.getAuthUrl()));
                         } else {
