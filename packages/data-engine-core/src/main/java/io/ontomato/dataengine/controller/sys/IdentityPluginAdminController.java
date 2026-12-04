@@ -160,7 +160,7 @@ public class IdentityPluginAdminController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("success", false);
         body.put("code", e.errorCode());
-        body.put("message", e.getReason());
+        body.put("message", e.operatorReason());
         return ResponseEntity.status(e.getStatusCode())
                 .cacheControl(CacheControl.noStore())
                 .body(body);

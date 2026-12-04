@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.identityplugin;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +28,10 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class IdentityPluginRuntime {
     static final int MAX_CONCURRENT_CALLS = 32;
+    static final int MAX_FAILURE_DETAIL_LENGTH = 500;
+    static final String PUBLIC_UNAVAILABLE_MESSAGE = "External authentication service is unavailable";
+    private static final String TRUNCATION_SUFFIX = "...";
+    private static final int MAX_CAUSE_DEPTH = 8;
 
     record Handlers(Instance instance, Description description, Optional<PasswordHandler> password,
             Optional<RedirectHandler> redirect, Optional<DirectoryHandler> directory) {
@@ -72,7 +77,9 @@ final class IdentityPluginRuntime {
         try {
             future = executor.submit(action);
         } catch (RejectedExecutionException e) {
-            throw error(503, "PLUGIN_BUSY", operation + " has no available worker");
+            IdentityPluginException failure = error(503, "PLUGIN_BUSY", operation + " has no available worker");
+            log.warn("{}", failure.operatorReason());
+            throw failure;
         }
         return await(operation, timeoutMs, future);
     }
@@ -86,8 +93,8 @@ final class IdentityPluginRuntime {
             });
             threads.newThread(close).start();
             await("close", timeoutMs, close);
-        } catch (IdentityPluginException e) {
-            log.error("{}", e.getReason());
+        } catch (IdentityPluginException ignored) {
+            // Failure details were already logged by await().
         } finally {
             ExternalJarLoader.close(directory.loader());
         }
@@ -103,24 +110,116 @@ final class IdentityPluginRuntime {
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             future.cancel(true);
-            throw error(504, "PLUGIN_TIMEOUT", operation + " exceeded " + timeoutMs + " ms");
+            IdentityPluginException failure = error(504, "PLUGIN_TIMEOUT", operation + " exceeded " + timeoutMs + " ms");
+            log.error("{}", failure.operatorReason());
+            throw failure;
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
-            throw error(503, "PLUGIN_INTERRUPTED", operation + " was interrupted");
+            IdentityPluginException failure = error(503, "PLUGIN_INTERRUPTED", operation + " was interrupted");
+            log.warn("{}", failure.operatorReason());
+            throw failure;
         } catch (ExecutionException e) {
-            Throwable failure = e.getCause();
-            String reason = failure.getClass().getSimpleName();
-            // Missing binary class names are useful to operators and do not contain plugin settings.
-            if (failure instanceof NoClassDefFoundError && failure.getMessage() != null
-                    && failure.getMessage().matches("[A-Za-z0-9_$/]+")) {
-                reason += ": " + failure.getMessage().replace('/', '.');
+            Throwable failure = e.getCause() != null ? e.getCause() : e;
+            if (failure instanceof InvocationTargetException wrapped && wrapped.getCause() != null) {
+                failure = wrapped.getCause();
             }
-            throw error(502, "PLUGIN_CALL_FAILED", operation + " failed (" + reason + ")");
+            String exceptionType = failureTypeName(failure);
+            String detail = formatFailureDetail(failure);
+            String summary = detail.isEmpty()
+                    ? operation + " failed (" + exceptionType + ")"
+                    : operation + " failed (" + exceptionType + "): " + detail;
+            IdentityPluginException wrapped = error(502, "PLUGIN_CALL_FAILED", summary);
+            log.error("{}", wrapped.operatorReason());
+            throw wrapped;
         }
     }
 
-    private IdentityPluginException error(int status, String code, String message) {
-        return new IdentityPluginException(status, code, "Identity plugin [" + directory.id() + "] " + message);
+    private IdentityPluginException error(int status, String code, String operatorSummary) {
+        String operatorReason = "Identity plugin [" + directory.id() + "] " + operatorSummary;
+        return new IdentityPluginException(status, code, PUBLIC_UNAVAILABLE_MESSAGE, operatorReason);
+    }
+
+    private static String failureTypeName(Throwable failure) {
+        String simple = failure.getClass().getSimpleName();
+        return simple.isEmpty() ? failure.getClass().getName() : simple;
+    }
+
+    /**
+     * Extracts and bounds the plugin-provided failure message without guessing or redacting secrets.
+     * Plugins are responsible for keeping credentials out of exception messages.
+     */
+    static String formatFailureDetail(Throwable failure) {
+        if (failure == null) {
+            return "";
+        }
+        if (failure instanceof NoClassDefFoundError && failure.getMessage() != null
+                && failure.getMessage().matches("[A-Za-z0-9_$/]+")) {
+            return sanitizeDetail(failure.getMessage().replace('/', '.'));
+        }
+        Throwable cursor = failure;
+        for (int depth = 0; cursor != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            String sanitized = sanitizeDetail(cursor.getMessage());
+            if (!sanitized.isEmpty()) {
+                return sanitized;
+            }
+            Throwable next = cursor.getCause();
+            if (next == cursor) {
+                break;
+            }
+            cursor = next;
+        }
+        return "";
+    }
+
+    static String sanitizeDetail(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        StringBuilder normalized = new StringBuilder(Math.min(raw.length(), MAX_FAILURE_DETAIL_LENGTH + 16));
+        boolean pendingSpace = false;
+        int codePoints = 0;
+        int maxBeforeSuffix = MAX_FAILURE_DETAIL_LENGTH - TRUNCATION_SUFFIX.length();
+        int cutoffLength = -1;
+
+        int i = 0;
+        while (i < raw.length()) {
+            int cp = raw.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isWhitespace(cp) || Character.isISOControl(cp)) {
+                if (normalized.length() > 0) {
+                    pendingSpace = true;
+                }
+                continue;
+            }
+            if (pendingSpace) {
+                if (codePoints == maxBeforeSuffix && cutoffLength < 0) {
+                    cutoffLength = normalized.length();
+                }
+                if (codePoints >= MAX_FAILURE_DETAIL_LENGTH) {
+                    return truncateAt(normalized, cutoffLength);
+                }
+                normalized.append(' ');
+                codePoints++;
+                pendingSpace = false;
+            }
+            if (codePoints == maxBeforeSuffix && cutoffLength < 0) {
+                cutoffLength = normalized.length();
+            }
+            if (codePoints >= MAX_FAILURE_DETAIL_LENGTH) {
+                return truncateAt(normalized, cutoffLength);
+            }
+            normalized.appendCodePoint(cp);
+            codePoints++;
+        }
+        return normalized.toString();
+    }
+
+    private static String truncateAt(StringBuilder normalized, int cutoffLength) {
+        int end = cutoffLength >= 0 ? cutoffLength : normalized.length();
+        while (end > 0 && normalized.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return normalized.substring(0, end) + TRUNCATION_SUFFIX;
     }
 }
