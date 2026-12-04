@@ -1,9 +1,8 @@
 name: Feature Praxis Images
 
 # Publish the workflow/Praxis feature branch as an amd64-only preview channel.
-# The server at 10.100.30.128 runs a separate stack with Watchtower scoped to
-# the workflow-praxis tag; develop's dev tag and multi-architecture build remain
-# independent.
+# The preview server runs a separate stack with Watchtower scoped to the
+# workflow-praxis tag; develop's dev tag and multi-architecture build remain independent.
 on:
   workflow_dispatch:
   push:

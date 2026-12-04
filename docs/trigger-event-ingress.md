@@ -189,7 +189,7 @@ Migration must fail closed when a queue trigger has no concrete broker connectio
 Example:
 
 ```bash
-WORKFLOW_DATABASE_URL='postgresql://data_agent:data_agent@127.0.0.1:5432/datarag' \
+WORKFLOW_DATABASE_URL="${WORKFLOW_DATABASE_URL:?set the migration database URL}" \
 pnpm --filter @ontomato/praxis migrate-triggers-event check \
   --mq-kind=rabbitmq --host=127.0.0.1 --port=5672 \
   --username=ontomato --password=ontomato

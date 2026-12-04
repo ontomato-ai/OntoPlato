@@ -44,7 +44,7 @@ describe("built-in workflows panel validation", () => {
     expect(desc.manifest.members).not.toHaveProperty("grantsHeader");
     expect(desc.manifest.members).toHaveProperty("grantsInForceTitle");
     expect(desc.manifest.members.catalog.config.rowActions).toMatchObject({
-      maxVisible: 1,
+      maxVisible: 2,
       fixed: "right",
     });
     expect(Object.values(desc.manifest.members as Record<string, { component?: string }>)).not.toContainEqual(
@@ -53,8 +53,9 @@ describe("built-in workflows panel validation", () => {
     expect(desc.manifest.state.search.deepLink).toBe(true);
     expect(desc.manifest.state.viewing).not.toHaveProperty("deepLink", true);
     expect(desc.manifest.state.inspectingGrants).not.toHaveProperty("deepLink", true);
-    expect(desc.manifest.members.viewForm.operation).toBe("platform:Workflow.save");
-    expect(desc.manifest.members).toHaveProperty("graphSource");
+    expect(desc.manifest.members.publishDraft.operation).toBe("workflows.activate");
+    expect(desc.manifest.members).toHaveProperty("publishedGraphSource");
+    expect(desc.manifest.members).toHaveProperty("draftGraphSource");
     for (const tableSlot of ["catalog", "grantCaseScopedSteps", "grantInForce", "grantSuperseded", "grantDirect"] as const) {
       const columns = desc.manifest.members[tableSlot].config.columns as Array<{ key: string; labelKey?: string }>;
       for (const column of columns) {
