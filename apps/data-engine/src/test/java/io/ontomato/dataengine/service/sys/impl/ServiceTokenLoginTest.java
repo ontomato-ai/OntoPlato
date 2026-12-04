@@ -4,11 +4,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import cn.dev33.satoken.exception.BackResultException;
+import cn.dev33.satoken.fun.strategy.SaRouteMatchFunction;
+import cn.dev33.satoken.strategy.SaStrategy;
+import io.ontomato.dataengine.config.BaseConfiguration;
 import io.ontomato.dataengine.controller.PraxisStepCredentialController;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -17,6 +24,19 @@ import jakarta.servlet.http.HttpServletResponse;
 /** A public service endpoint declares itself only by checking the service token; the login filter keeps no path list. */
 class ServiceTokenLoginTest {
     private static final String PATH = "/platform/a-service-endpoint-added-later";
+    private SaRouteMatchFunction previousRouteMatcher;
+
+    @BeforeEach
+    void registerRouteMatcher() throws Exception {
+        previousRouteMatcher = SaStrategy.instance.routeMatcher;
+        CommandLineRunner register = ReflectionTestUtils.invokeMethod(new BaseConfiguration(), "saCustomRegister");
+        register.run();
+    }
+
+    @AfterEach
+    void restoreRouteMatcher() {
+        SaStrategy.instance.routeMatcher = previousRouteMatcher;
+    }
 
     @Test
     void aValidServiceTokenPassesOnAnyPathAndAnythingElseWithoutLoginIsRefused() throws Exception {
