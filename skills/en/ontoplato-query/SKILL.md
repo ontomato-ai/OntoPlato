@@ -22,8 +22,8 @@ The script automatically adapts to the runtime environment in this order, withou
 
 | Command | API and output |
 | --- | --- |
-| `dataset-desc` | `POST /ontology/query/overview`; prints the ontology dataset overview description |
-| `classes` | `POST /ontology/query/overview`; prints visible class names and descriptions |
+| `dataset-desc` | `GET /ontology/query/overview`; prints the ontology dataset overview description |
+| `classes` | `GET /ontology/query/overview`; prints visible class names and descriptions |
 | `schema <class>...` | `POST /ontology/query/schema`; prints enabled fields and direct relationships for the named classes (omitting empty fields) |
 | `relationships <class>...` | `POST /ontology/query/schema`; prints only direct relationships for the named classes |
 | `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`; prints distinct values and the completeness marker (`--limit` defaults to 100) |
