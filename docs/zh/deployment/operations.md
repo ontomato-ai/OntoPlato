@@ -41,12 +41,12 @@
 2. **核对配置与编排变更**：对照目标版本变更说明检查 `docker-compose.yml`（及叠加编排、`initdb.sh`）与 `.env.example`，若版本调整了服务名、网络名或环境变量传递，需同步更新编排文件。**不要用新版 `.env.example` 覆盖现有 `.env`**；只在原 `.env` 中将 `ONTOMATO_VERSION`（以及如手动固定过的单项 `*_IMAGE` 变量）改成目标版本，并补齐该版本要求的新配置项。如果待更新的是**已完成升级的 5.0 实例**且沿用了历史默认卷名与库名（`COMPOSE_PROJECT_NAME=data-agent-v4`、`POSTGRES_USER=data_agent`、`POSTGRES_DB=data_agent`、`DATA_ENGINE_DB=datarag`），请在更新编排时继续在 `.env` 中保持这些原名称，以确保仍挂载原数据卷与原库。
 3. **补齐密钥、拉取镜像并重启**：进入部署目录依次执行：
 
-```bash
-python3 prepare-env.py .env
-docker compose pull
-python3 prepare-env.py .env --sandbox-preflight
-docker compose up -d --wait
-```
+   ```bash
+   python3 prepare-env.py .env
+   docker compose pull
+   python3 prepare-env.py .env --sandbox-preflight
+   docker compose up -d --wait
+   ```
 
    - `prepare-env.py .env` 只会为新版本新增的运行密钥生成值，不会覆盖 `.env` 中已有密钥。
    - `agent-runtime` 每次启动都会检查宿主沙箱策略；镜像更新或宿主策略变化后，务必执行 `--sandbox-preflight` 刷新策略文件后再 `up`。
@@ -62,6 +62,7 @@ docker compose up -d --wait
 2. 在 `.env` 中设置 `COMPOSE_FILE` 追加 `docker-compose.autoupdate.yml`（例如 `COMPOSE_FILE=docker-compose.yml:docker-compose.autoupdate.yml`），然后执行 `docker compose up -d`。
 
 注意事项：
+
 - **仅替换容器镜像，不同步编排与配置**：Watchtower 只会按现有容器配置拉取并替换应用镜像，**不会**自动同步 `docker-compose.yml`（及叠加编排、`initdb.sh`）或 `.env` 配置的变化，也不会刷新宿主沙箱策略，也不会替站点新开启未启用的可选服务（如 `praxis`）。
 - **跨编排变更版本必须手工更新**：凡是发版说明（Release Notes）中写明需要更新编排文件或 `.env` 的版本，**必须手工连同编排文件和 `.env`（如按需重跑 `python3 prepare-env.py .env` 及 `--sandbox-preflight`）一起按上文手工更新步骤升级**，不要单靠自动更新直接跨过带编排或配置变更的版本，否则可能因缺少新服务、新环境变量或新运行密钥导致服务启动失败或运行异常。
 - **作用范围与切换方式**：该编排启动一个作用域限定在本 Compose 项目名（`COMPOSE_PROJECT_NAME`）的 Watchtower 容器（默认使用上游官方镜像 `nickfedor/watchtower:1.23.1`，国内网络拉不动时可配置 Docker 镜像加速或通过 `.env` 的 `WATCHTOWER_IMAGE` 覆盖），定期检查应用镜像标签是否指向新摘要；有更新时自动拉取、按原配置重建应用容器并清理旧镜像，**不触碰 `postgres`**。各个应用镜像独立重建，不保证瞬时同步切换；生产环境建议始终使用固定版本号手工更新。

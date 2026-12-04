@@ -1,0 +1,71 @@
+name: Documentation reminder
+
+# A base-branch workflow can comment on fork PRs. It only reads changed-file metadata.
+on:
+  pull_request_target:
+    branches: ["develop", "release/*", "main"]
+    types: [opened, reopened, synchronize, edited]
+    paths:
+      - ".env.example"
+      - "apps/**/.env.example"
+      - "deploy/**"
+      - "**/*compose*.yml"
+      - "**/*compose*.yaml"
+      - "docker/gateway/**"
+      - "apps/**/src/config.ts"
+      - "apps/**/src/env.ts"
+      - "apps/agent-runtime/src/application.ts"
+      - "apps/agent-runtime/src/database.ts"
+      - "**/application*.yml"
+      - "**/application*.yaml"
+      - "**/application.properties"
+      - "packages/workbench-server/src/config/**"
+      - "packages/workbench-server/src/api/**"
+      - "packages/agent-runtime/src/*http.ts"
+      - "packages/agent-runtime/gateway/server.py"
+      - "apps/praxis/src/server.ts"
+      - "**/*Controller.java"
+      - "**/openapi*"
+      - "packages/contracts/**"
+      - "packages/data-adapters/**"
+      - "**/dataAdapter/**"
+      - "**/identity/spi/**"
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: docs-reminder-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Remind the author to review public documentation
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const issue = { ...context.repo, issue_number: context.issue.number };
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo, pull_number: context.issue.number, per_page: 100,
+            });
+            const docsChanged = files.some(({ filename, previous_filename }) =>
+              filename.startsWith("docs/") || previous_filename?.startsWith("docs/"));
+            const marker = "<!-- ontoplato-documentation-reminder -->";
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...issue, per_page: 100,
+            });
+            const existing = comments.find(({ user, body }) =>
+              user?.login === "github-actions[bot]" && body?.startsWith(marker));
+            if (docsChanged && existing) {
+              await github.rest.issues.deleteComment({ ...context.repo, comment_id: existing.id });
+            } else if (!docsChanged && !existing) {
+              await github.rest.issues.createComment({
+                ...issue,
+                body: marker + "\nThis PR changes configuration, interfaces, plugins, or deployment files. " +
+                  "Please update the relevant pages in `docs/zh` and `docs/en`, " +
+                  "or explain in the PR description why no documentation update is needed.",
+              });
+            }
