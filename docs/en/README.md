@@ -27,6 +27,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | View details of an individual ontology object, or configure custom detail panels and object views | [Configurable Object Views](capabilities/object-views.md) |
 | Design or implement pages following the product UI design specification, page architecture, and agent interaction patterns | Repository `docs/design/DESIGN.md` / `docs/design/AGENT-INTERACTIONS.md` |
 | Upgrade existing schedules to unified task triggers | [Upgrade existing schedules to unified task triggers](deployment/platform-schedules-upgrade.md) |
+| Review OntoPlato 5.0 release changes, upgrade requirements, and incompatible changes | [OntoPlato 5.0 Release Notes](release-notes/5.0.md) |
 
 ## Common product terms
 

@@ -27,6 +27,7 @@
 | 查看单个本体对象详情，或为其配置自定义详情面板与对象视图 | [可配置对象视图](capabilities/object-views.md) |
 | 按产品界面设计规范、页面架构与智能体交互约定设计或实现页面 | 仓内 `docs/design/DESIGN.md` / `docs/design/AGENT-INTERACTIONS.md` |
 | 将存量定时任务升级为统一任务触发 | [将存量定时任务升级为统一任务触发](deployment/platform-schedules-upgrade.md) |
+| 查看 5.0 系列版本变化、升级要求与不兼容改动 | [OntoPlato 5.0 版本说明](release-notes/5.0.md) |
 
 ## 常用产品术语
 
