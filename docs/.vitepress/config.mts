@@ -150,7 +150,7 @@ export default defineConfig({
       /(?:^|\/)\.\.(?:\/|$)/.test(url) &&
       /(?:^|\/)(apps|applications|deploy|dev|docker|packages|scripts|skills)(?:\/|$)/.test(url)
   ],
-  srcExclude: ['README.md', 'design/**'],
+  srcExclude: ['README.md', 'AGENTS.md', 'glossary.md', 'templates/**', 'design/**'],
   rewrites: {
     'zh/README.md': 'index.md',
     'en/README.md': 'en/index.md',
