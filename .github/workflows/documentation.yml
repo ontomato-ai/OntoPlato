@@ -5,6 +5,12 @@ on:
     branches: ["develop", "release/*", "main"]
     paths:
       - "docs/**"
+      - "scripts/docs-site.mjs"
+      - "scripts/docs-site.node-test.mjs"
+      - ".github/workflows/documentation.yml"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
 
 permissions:
   contents: read
@@ -40,3 +46,11 @@ jobs:
             --offline --include-fragments --no-progress
             --root-dir "${{ github.workspace }}/docs"
             'docs/README.md' 'docs/en/**/*.md' 'docs/zh/**/*.md'
+
+      - name: Install documentation site dependencies
+        run: |
+          npm install --global pnpm@9.15.9
+          pnpm install --frozen-lockfile --filter @ontomato/docs...
+
+      - name: Build the documentation site
+        run: node scripts/docs-site.mjs build --current

@@ -25,7 +25,11 @@
     "test:sandbox": "pnpm --filter @ontomato/agent-runtime test:sandbox",
     "test:wire": "pnpm --filter @ontomato/workbench-server test:wire",
     "build:skills": "pnpm --filter @ontomato/skill-scripts build",
-    "check:skills": "pnpm --filter @ontomato/skill-scripts check"
+    "check:skills": "pnpm --filter @ontomato/skill-scripts check",
+    "docs:dev": "pnpm --filter @ontomato/docs dev",
+    "docs:build": "node scripts/docs-site.mjs build --current",
+    "docs:build:all": "node scripts/docs-site.mjs build --all",
+    "docs:preview": "node scripts/docs-site.mjs preview"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
