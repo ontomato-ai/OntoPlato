@@ -1,0 +1,85 @@
+name: Documentation site
+
+# Build the versioned public documentation into one static artifact. GitHub never
+# pushes to the documentation server; after the launch is approved, the server pulls
+# the rolling release asset produced here.
+on:
+  push:
+    branches: ["develop", "main"]
+    paths:
+      - "docs/**"
+      - "scripts/docs-site.mjs"
+      - "scripts/docs-site.node-test.mjs"
+      - ".github/workflows/docs-site.yml"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+  schedule:
+    # Release branches do not need to carry this workflow for their docs fixes to be picked up.
+    - cron: "23 3 * * *"
+
+concurrency:
+  group: docs-site
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install workspace dependencies
+        run: |
+          npm install --global pnpm@9.15.9
+          pnpm install --frozen-lockfile
+
+      - name: Build every documented branch
+        run: node scripts/docs-site.mjs build --all --out .build/docs-site
+
+      - name: Package the static site
+        run: |
+          mkdir -p .build/docs-site-package
+          tar -C .build/docs-site -czf .build/docs-site-package/ontoplato-docs-site.tar.gz .
+          cd .build/docs-site-package
+          sha256sum ontoplato-docs-site.tar.gz > ontoplato-docs-site.tar.gz.sha256
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ontoplato-docs-site
+          path: .build/docs-site-package/
+          retention-days: 30
+
+      # Disabled until the v5.0.0 documentation launch is approved. Enabling is a
+      # repository operations decision: set the DOCS_SITE_PUBLISH variable to true.
+      - name: Publish the rolling release asset
+        if: vars.DOCS_SITE_PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch --no-tags origin '+refs/tags/v5.0.0:refs/tags/v5.0.0' '+refs/heads/main:refs/remotes/origin/main' 2>/dev/null || true
+          if ! git rev-parse -q --verify refs/tags/v5.0.0 >/dev/null || \
+            ! git merge-base --is-ancestor "$(git rev-parse 'v5.0.0^{commit}')" origin/main 2>/dev/null; then
+            echo "v5.0.0 is not on main yet; the built artifact is not published."
+            exit 0
+          fi
+          if ! gh release view docs-site >/dev/null 2>&1; then
+            gh release create docs-site \
+              --prerelease \
+              --title "Documentation site builds" \
+              --notes "Rolling static documentation site artifacts. The documentation server pulls the latest asset from this release."
+          fi
+          gh release upload docs-site \
+            .build/docs-site-package/ontoplato-docs-site.tar.gz \
+            .build/docs-site-package/ontoplato-docs-site.tar.gz.sha256 \
+            --clobber
