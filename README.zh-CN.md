@@ -23,19 +23,18 @@
   <a href="#快速上手">快速上手</a> ·
   <a href="#系统架构">系统架构</a> ·
   <a href="#主要能力">主要能力</a> ·
-  <a href="docs/zh/README.md">中文文档</a> ·
-  <a href="https://github.com/ontomato-ai/OntoPlato/discussions">讨论区</a>
+  <a href="docs/zh/README.md">中文文档</a>
 </p>
 
-**OntoPlato** 是开源的企业级本体（语义层）与智能体平台，面向需要将业务数据、指标口径、业务动作、工作流与访问策略统一治理的企业团队、交付工程师和 AI Agent。你把对象类型、属性、关系类型、指标视图、动作与权限策略在本体里沉淀一次并映射到现有数据源上；人、平台内智能体、外部编码 Agent 与面板应用全部基于同一套模型协作，由平台统一做权限裁决与正式重跑取数，解决多入口口径不一、权限难兜底与业务应用反复重造的问题。
+**OntoPlato** 是开源的企业级本体（语义层）与智能体平台，面向需要将业务数据、指标口径、业务动作、工作流与访问策略统一治理的企业团队、交付工程师和 AI Agent。你把对象类型、属性、关系类型、指标视图、动作与权限策略在本体里沉淀一次并映射到现有数据源上；人、平台内智能体、外部编码 Agent 与面板应用全部基于同一套模型协作，由平台统一做权限裁决与正式重跑取数，解决多入口口径不一、权限容易漏与业务应用反复重造的问题。
 
 ## 为什么选择 OntoPlato
 
 如果每个智能体和应用都直接查底层表，每个入口都要重新猜测业务含义并重复实现权限控制。OntoPlato 把本体、沙箱化智能体与服务端统一权限裁决收拢在同一平台中：
 
 - **一套本体沉淀业务语义，不再每次靠猜。** 对象类型、属性、关系类型、业务知识、指标视图与动作在现有数据源上统一建模一次，不改动底层物理表结构，Web 界面、智能体与外部调用方共用同一套定义。
-- **全链路统一权限裁决，权限由服务端兜底。** 本体服务（`data-engine`）是管理操作、入口与对象访问以及行列数据权限的唯一裁决权威——行条件在查询前过滤，未授权列在输出边界遮罩，无论调用来自人、智能体、面板、API 还是 MCP 客户端。
-- **受权探索加正式重跑，结果可核对。** 智能体脚本与代码在隔离沙箱（`nsjail` + `seccomp`）内执行；自然语言问数优先复用已发布指标视图，或按需委派给**取数员**在权限范围内探索，最终由本体服务以调用方真实权限正式重跑 DSL 或 Python 配方并交付可核对数据集与执行回执（被采纳的结果还会触发异步程序质检）。
+- **全链路统一权限裁决，都在服务端判。** 本体服务（`data-engine`）是管理操作、入口与对象访问以及行列数据权限的唯一裁决权威——行条件在查询前过滤，未授权列在输出边界遮罩，无论调用来自人、智能体、面板、API 还是 MCP 客户端。
+- **受权探索加正式重跑，结果可核对。** 智能体脚本与代码在隔离沙箱（`nsjail` + `seccomp`）内执行；自然语言问数优先复用已发布指标视图，或按需委派给**取数员**在权限范围内探索，最终由本体服务以调用方真实权限正式重跑 DSL 或 Python 配方并交付可核对数据集与执行回执（回答引用了正式数据集以后，平台还会在后台对产生数据的程序做一次质检）。
 - **底座与应用分层，不改源码即可持续扩展。** 平台内核与上层业务资产分层，通过 Java SPI 数据适配器插件与身份插件、20 个中英双语 Agent 技能、SDK 面板与组件包以及双向 MCP，团队无需修改产品源码即可对接企业系统并持续搭建专属应用。
 
 ## 系统架构
@@ -109,7 +108,7 @@
 - **[查询与指标](docs/zh/capabilities/query-and-metrics.md)** — 查询本体结构与执行 DSL，支持带服务端正式重跑与异步质检的自然语言问数，沉淀可复用的指标视图与函数，并审核治理业务知识。
 - **[动作与工作流](docs/zh/capabilities/actions-and-workflows.md)** — 执行受权限校验的业务写入动作，结合可选流程执行面 `praxis` 编排多步工作流（当前支持经执行面接口推进的 `fixed` 与 `human` 步骤，暂不支持模型决策步与内置审批页），并通过统一任务触发按计划自动运行。
 - **[身份与访问](docs/zh/capabilities/identity-and-access.md)** — 按业务域隔离资产，由本体服务对每次用户、智能体与接口调用统一裁决管理操作、入口与对象策略、组织共享及行列数据权限。
-- **[身份插件](docs/zh/identity-plugins/development-and-install.md)** — 在本地登录之外通过 Java SPI 插件扩展外部账密认证、单点跳转登录（CAS、OIDC、OAuth2、企业微信）与目录同步（官方标准 LDAP 与企业微信插件托管在 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)）。
+- **[身份插件](docs/zh/identity-plugins/development-and-install.md)** — 在本地登录之外通过 Java SPI 插件扩展外部账密认证、单点跳转登录（如 CAS、OIDC、OAuth2、企业微信）与目录同步（官方标准 LDAP 与企业微信插件托管在 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)）。
 - **[应用与工作台](docs/zh/capabilities/apps-and-workbench.md)** — 在单一浏览器界面内整合个人工作台、应用广场、基于指标视图的仪表盘，以及通过 SDK 装配的产品层面板与应用。
 - **[可配置对象视图](docs/zh/capabilities/object-views.md)** — 为单个对象类型绑定自定义产品层详情面板，组合展示属性、关联对象、已发布指标视图与业务动作，并保持严格的服务端权限校验。
 - **[智能体与技能](docs/zh/capabilities/agents-and-skills.md)** — 配置预置与自定义智能体及可派活名单，管理 20 个官方双语技能与域自定义技能、双向 MCP 服务以及内置运维诊断（`/ops`）。
@@ -139,8 +138,7 @@ OntoPlato 将全部 **20 个官方 `ontoplato-*` 技能**统一维护在 [`skill
 
 ## 参与贡献
 
-- **问答与想法**：[GitHub Discussions](https://github.com/ontomato-ai/OntoPlato/discussions)
-- **缺陷反馈与功能建议**：[GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
+- **问答、想法、缺陷反馈与功能建议**：[GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
 - **贡献流程、测试规范与贡献者条款**：[`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **本地开发与容器镜像构建**：[本地开发与构建](docs/zh/deployment/development.md) · [构建与发布](docs/zh/deployment/build-and-release.md)
 
