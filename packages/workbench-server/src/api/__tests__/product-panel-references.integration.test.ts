@@ -43,6 +43,7 @@ vi.mock("../../infrastructure/postgres", () => ({
 vi.mock("../../config/application", () => ({ config: { dataQuery: { get baseUrl() { return state.base; } } } }));
 vi.mock("../../config/environment", () => ({ environment: {
   agentRuntime: () => ({ queryServiceToken: "fixture-service", callbackUrl: state.base }),
+  workbenchInternalUrl: () => state.base,
   publicBasePath: () => "",
 } }));
 vi.mock("../../utils/request-identity", async original => ({
