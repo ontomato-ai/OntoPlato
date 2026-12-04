@@ -36,7 +36,7 @@ Page navigation, skill documentation, and interface references all use the terms
 | English | 中文 | Page |
 | --- | --- | --- |
 | Personal workspace | 个人工作台 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
-| Application Gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
+| Application gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
 | Agent platform | 智能体平台 | [Agents and skills](capabilities/agents-and-skills.md) |
 | Dashboards | 仪表盘、看板 | [Apps and workbench](capabilities/apps-and-workbench.md) |
 | Task triggers | 任务触发 | [Actions and workflows](capabilities/actions-and-workflows.md#schedule-task-triggers) |
