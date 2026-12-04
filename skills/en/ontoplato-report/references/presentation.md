@@ -2,7 +2,7 @@
 
 Read the actual report in full before choosing slide arguments, keeping conclusions and limitations faithful to it. Carry its conclusions, charts, and tables into the deck, splitting slides when needed. Write a JSON slide plan to `work/slides.json` (a deterministic plan for the renderer, not a second report or data store). Focus each slide on one point, and use plain text only—never arbitrary Markdown or HTML. **Every `.chart.json` and `.dataset.json` embedded in the report must appear in the slide plan**, or the renderer rejects it.
 
-Open with a decision summary, organize the body around the evidence, and close with limitations and next steps. State findings in slide titles. Use the summary layout only when the report has a clear, verified lead metric. Use lines for trends, bars for category or ranking comparisons, and tables for precise lookup. Avoid repeating the same finding across charts.
+Open with a decision summary, organize the body around the evidence, and close with limitations and next steps. State findings in slide titles. Use the summary layout only when the report has a clear, verified lead metric or a small group of related figures. Use lines for trends, bars for category or ranking comparisons, and tables for precise lookup. Avoid repeating the same finding across charts.
 
 ## Slide Plan Example
 
@@ -10,7 +10,7 @@ Open with a decision summary, organize the body around the evidence, and close w
 {
   "report": "outputs/reports/sales/report.md",
   "title": "Sales review",
-  "cover": {"title":"Sales review","subtitle":"November results","style":"business"},
+  "cover": {"title":"Sales review","subtitle":"November results","eyebrow":"Sales · Monthly review","highlights":["72% of growth from one region"],"style":"business"},
   "slides": [
     {"layout":"summary","title":"Growth is concentrated in one region","metric":{"value":"72%","label":"Share of sales growth from this region"},"bullets":["Keep the comparison period and denominator from the report."]},
     {"layout":"chart","title":"Compare regional sales","takeaway":"State the report's conclusion.","chart":"outputs/sales.chart.json"},
@@ -22,12 +22,12 @@ Open with a decision summary, organize the body around the evidence, and close w
 ## Schema Rules
 
 - **Top-level fields**: `report` (a `.md` path under `outputs/` with no `..`), `title` (non-empty string), optional `cover`, and a non-empty `slides` array; unknown fields are rejected.
-- **Cover configuration (`cover`)**: Apply custom user instructions while retaining facts and limits. If the user supplies cover settings, copy them verbatim into `cover`: `false` omits the cover; otherwise set `title` (up to 120 characters), optional `subtitle` (up to 160 characters), and `style` (`business` or `minimal`, default `business`). Copy supplied `accent` (`#rrggbb` hex color) or `image` (staged PNG/JPEG path) verbatim as well—the renderer places the image beside the cover text preserving aspect ratio. Omit fields when absent. When `cover` is omitted, the renderer creates a business cover with the deck title and built-in artwork. A short subtitle can establish the scope or time range. The `business` style uses built-in artwork whenever an uploaded image is absent.
-- **Slide entries (`slides[]`)**: Every slide requires `title` and `layout`, plus optional `takeaway`:
-  - `layout: "text"`: requires non-empty `bullets` string array;
-  - `layout: "summary"`: `metric` contains only `value` (1–20 characters, including the unit) and `label` (1–72 characters, defining the metric). Add 1–3 supporting `bullets` of up to 150 characters each, retaining material limitations.
-  - `layout: "chart"`: requires `chart` (`.chart.json` path under `outputs/`);
-  - `layout: "table"`: requires `dataset` (`.dataset.json` path under `outputs/`), with optional `range` and `summary`.
+- **Cover configuration (`cover`)**: `false` omits the cover. Otherwise use `title` (up to 120 characters), optional `subtitle` (up to 160 characters), and `style` (`business` or `minimal`, default `business`). Both styles use a white background and dark text. The business cover adds a blue accent bar and rule. When supported by the report, add a short topic label in `eyebrow` (up to 48 characters), one to four verified figures as short labels in `highlights` (up to 28 characters each), or a brief evidence attribution in `source` (up to 160 characters). Omit unavailable details. Preserve user-supplied cover settings, including `accent` (`#rrggbb`) and `image` (staged PNG/JPEG), which is placed beside the text without distortion. Omit `cover` to use the deck title on a business cover.
+- **Slide entries (`slides[]`)**: Every slide requires `title` and `layout`. Use optional `section` (up to 48 characters) for a short label such as “Summary”, “Evidence”, or “Next steps”, and `takeaway` for a verified finding.
+  - `layout: "text"`: supply `bullets` as short strings or `{ "title": "...", "detail": "..." }` (80 and 260 characters respectively). Set `emphasis: "numbered"` for action steps or `"caution"` for risks and limitations, otherwise omit it. Long lists continue onto a new slide.
+  - `layout: "summary"`: supply either one `metric` or one to four `metrics`. Each has `value` (1–20 characters, including the unit) and `label` (1–72 characters). Each item in `metrics` can also have a short `note` (up to 72 characters). Use 1–3 supporting `bullets` and optional `caveat` (up to 220 characters) for a material limitation.
+  - `layout: "chart"`: requires `chart` (a `.chart.json` path under `outputs/`). Use optional `notes` with 1–3 points in the same format as `bullets` to explain the chart beside it.
+  - `layout: "table"`: requires `dataset` (a `.dataset.json` path under `outputs/`), with optional `range` and `summary`.
 - **Paths and data fidelity**: `chart` and `dataset` paths must already be referenced by the report and are relative to the workspace root, not the report directory. Apart from a verified summary metric, never transcribe chart or table values into the plan, requery data, or copy filtered browser table state. The renderer reads original ECharts options and dataset columns/rows directly, preserving units in column labels as well as `0`, `false`, and `null`; full tables paginate automatically with repeated headers and source/truncation notes. For a deliberate subset, set `range: [start, end]` (zero-based, end exclusive) and a user-language `summary` describing the scope—the renderer labels the exact range and total row count. Never silently drop rows or omit truncation warnings.
 
 ## Rendering Command
