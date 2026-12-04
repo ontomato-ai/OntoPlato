@@ -7,7 +7,7 @@
 | 调用场景 | 选用入口 | 接口契约在哪看 |
 | --- | --- | --- |
 | 在平台内运行的智能体 | 本次运行实际挂载的技能 | 对应技能包内的 `SKILL.md` 及其参考文件，里面说明了宿主上下文、输入参数和输出格式 |
-| 查本体结构、跑 DSL 查询或调已发布指标 | `ontoplato-query` | 本仓 `skills/zh/ontoplato-query/SKILL.md` 列出全部命令、底层 API 和返回结构 |
+| 查本体结构、跑 DSL 查询或调已发布指标 | `ontoplato-query` | 稳定 HTTP 契约见「直接对接本体 HTTP 接口」。CLI 用法见本仓 `skills/zh/ontoplato-query/SKILL.md` |
 | 从外部发起自然语言问数或执行已授权动作 | `ontoplato-analyst` / `ontoplato-workflow-operator` | `skills/zh/ontoplato-analyst/SKILL.md` 说明自然语言问数、派活与取回结果；`skills/zh/ontoplato-workflow-operator/SKILL.md` 说明查待办与执行已授权动作 |
 | 用外部 MCP 客户端调用平台智能体 | 平台对外 MCP 服务 | 在 **系统设置 → 连接 → 对外 MCP 服务** 查看本实例地址与工具 Schema，详见下节与 `skills/zh/ontoplato-analyst/SKILL.md` |
 
@@ -25,7 +25,11 @@
 
 ## 直接对接本体 HTTP 接口
 
-如果不通过技能脚本、需要直接发 HTTP 请求访问本体服务，打开本仓 `skills/zh/ontoplato-query/SKILL.md`，查阅具体接口路径、请求体以及网关地址（`<ONTOMATO_URL>/api/data-query`）和凭据请求头约定（`X-API-Key` 或 `tk`）。
+本节的本体查询接口是面向集成方的稳定 HTTP 契约。用目标域的 `X-API-Key` 或登录令牌 `tk` 请求 `GET <ONTOMATO_URL>/api/data-query/openapi.json`，获取该实例的接口路径、请求与响应结构。域管理员可以为集成方签发 API Key。本体 DSL 语法见本仓 `skills/zh/ontoplato-query/SKILL.md` 的「本体 DSL 规范」。
+
+从仓库或文档站下载规范时，将基础地址设为自己实例的网关地址，包含实例配置的部署前缀。
+
+技能脚本使用的其他 HTTP 接口可能随平台版本变化。调用其他能力时，请使用「按场景选入口」列出的技能或对外 MCP 服务。
 
 - 所有外部请求都必须携带目标域的有效凭据，优先通过请求头传递，避免把凭据拼在 URL 查询串中以防泄露到浏览器历史或代理日志。
 - 区分 HTTP 错误码：`401` 表示缺少或无效凭据；`502` 须结合路由、响应来源与错误码判断——对 `/api/data-query/*`（网关直转本体服务），既可能是网关连不上本体服务上游，也可能是本体服务自身返回并由网关透传的 `502`（例如外部身份插件返回无效跳转地址时，本体服务返回 HTTP `502`，响应体 `code` 为数字 `502`，消息为 `External authentication service is unavailable`）；对工作台 `/api/*` 认证中间件，则可能表示上游身份服务不可达（不要将上游或下游调用故障误判为凭据失效）。
