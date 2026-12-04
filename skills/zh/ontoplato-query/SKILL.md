@@ -22,8 +22,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 | 命令 | 接口与输出 |
 | --- | --- |
-| `dataset-desc` | `POST /ontology/query/overview`；输出本体数据集总览说明 |
-| `classes` | `POST /ontology/query/overview`；输出可见对象类名与说明 |
+| `dataset-desc` | `GET /ontology/query/overview`；输出本体数据集总览说明 |
+| `classes` | `GET /ontology/query/overview`；输出可见对象类名与说明 |
 | `schema <class>...` | `POST /ontology/query/schema`；输出指定类的已启用字段与直接关系（省略空字段） |
 | `relationships <class>...` | `POST /ontology/query/schema`；仅输出指定类的直接关系 |
 | `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`；输出字段枚举值与完整性标记（`--limit` 默认 100） |
