@@ -69,6 +69,7 @@ GET /ontology/retrievals/{id}/datasets/{artifact}/content	login-or-service-token
 GET /ontology/retrievals/{id}/runs/{run}/evidence	login-or-service-token	handler-owned
 GET /ontology/retrievals/{id}/runs/{run}/outputs/{key}	login-or-service-token	handler-owned
 GET /ontology/retrievals/{id}/runs/{run}/outputs/{key}/content	login-or-service-token	handler-owned
+GET /openapi.json	login-or-service-token	handler-owned
 GET /organization/snapshot	login-or-service-token	domain-operation:organization.read
 GET /platform/agent-channel/tasks/{task}/events	login-or-service-token	handler-owned
 GET /platform/agent-channel/tasks/{task}/files/{file}	login-or-service-token	handler-owned

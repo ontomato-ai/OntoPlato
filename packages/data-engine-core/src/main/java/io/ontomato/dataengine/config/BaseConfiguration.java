@@ -23,6 +23,7 @@ import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.ApiKeyUtil;
 import io.ontomato.dataengine.dao.sys.SysSaTokenKVDao;
+import io.ontomato.dataengine.controller.OntologyQueryController;
 import io.ontomato.dataengine.controller.sys.SiteAppearanceController;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
@@ -60,7 +61,7 @@ public class BaseConfiguration implements WebMvcConfigurer {
             "/**/*.gif", "/**/*.png", "/**/*.ico", "/**/*.swf", "/**/*.eot", //
             "/**/*.svg", "/**/*.ttf", "/**/*.woff", "/**/*.woff2", "/**/*.htm", //
             "/**/*.html", "/**/*.txt", //
-            "/**/*.xml", "/**/*.json",
+            "/**/*.xml",
             // spring default error address
             "/error"));
 
@@ -137,10 +138,13 @@ public class BaseConfiguration implements WebMvcConfigurer {
                         }
                     }
                 }).setAuth(obj -> {
+                    String requestPath = SaHolder.getRequest().getRequestPath();
+                    if (!OntologyQueryController.OPENAPI_PATH.equals(requestPath)
+                            && SaRouter.isMatch("/**/*.json", requestPath)) return;
+
                     // Platform service calls are authenticated by the platform; each endpoint decides what the service may do.
                     HttpServletRequest servletRequest = SpringMVCUtil.getRequest();
                     if (workbench.authenticated(servletRequest)) return;
-                    String requestPath = SaHolder.getRequest().getRequestPath();
                     if (requestPath != null && requestPath.startsWith(PraxisServiceAuthentication.INTERNAL_PREFIX)
                             && praxisAuth.authenticated(servletRequest)) return;
                     if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
