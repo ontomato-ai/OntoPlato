@@ -118,6 +118,7 @@ You rarely write this by hand—model visually in **Ontology manager** or have a
 
 OntoPlato publishes multi-architecture (`amd64` / `arm64`) container images (`ghcr.io/ontomato-ai/ontoplato-{workbench,data-engine,agent-runtime,gateway,praxis}`) with a single-host Docker Compose stack exposing only `gateway` (default port `3000`). Pin an explicit release tag such as `5.0.0` paired with the matching git tag for routine deployments; moving channels are `latest` (`main` formal releases), `rc` (`release/*` release candidates), and `dev` (`develop`).
 
+- **[Guided introduction](docs/en/manufacturing-demo.md)** — Start here to explore ontology modeling, traceable evidence, capability reuse and permission governance through a complete business question, from data to trusted action.
 - **[Install OntoPlato](docs/en/deployment/install.md)** — Deploy with Docker Compose, sign in as `superAdmin`, and create your first business domain.
 - **[Configure OntoPlato](docs/en/deployment/configuration.md)** — Set up access addresses, authentication secrets, model providers, data sources, and optional `praxis` or plugins.
 - **[Quickstart](docs/en/quickstart.md)** — Connect `ontoplato-query` to a configured domain and complete your first read-only ontology verification.

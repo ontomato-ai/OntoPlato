@@ -118,6 +118,7 @@
 
 OntoPlato 发布多架构（`amd64` / `arm64`）容器镜像（`ghcr.io/ontomato-ai/ontoplato-{workbench,data-engine,agent-runtime,gateway,praxis}`）与单机 Docker Compose 编排，对外仅暴露 `gateway` 端口（默认 `3000`）。常规部署请按所检出的版本标签固定具体镜像版本（如 `5.0.0`）；滚动镜像通道为 `latest`（仅 `main` 正式版）、`rc`（`release/*` 发布候选）与 `dev`（`develop` 日常开发）。
 
+- **[平台入门体验](docs/zh/manufacturing-demo.md)** — 新用户建议从这里开始：围绕一个完整业务问题，体验本体建模、证据追溯、能力复用和权限治理，从数据走向可信行动。
 - **[安装 OntoPlato](docs/zh/deployment/install.md)** — 使用 Docker Compose 部署全新实例、以 `superAdmin` 首次登录并创建第一个业务域。
 - **[配置 OntoPlato](docs/zh/deployment/configuration.md)** — 配置访问地址、认证密钥、模型服务商、数据源以及可选的 `praxis` 与外部插件。
 - **[快速入门](docs/zh/quickstart.md)** — 将 `ontoplato-query` 接到已配置好的业务域，跑通第一次只读本体查询验证。
