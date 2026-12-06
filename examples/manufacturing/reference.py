@@ -30,13 +30,13 @@ This reference artifact is bundled with the demo and uses fixed-seed fictional d
 
 ## Executive Summary
 
-January-November 2026: {len(orders):,} valid orders, CNY {amount:,.2f} net order value, CNY {profit:,.2f} gross profit, and {margin:.2f}% aggregate gross margin.
+January-November 2026: {len(orders):,} valid orders, USD {amount:,.2f} net order value, USD {profit:,.2f} gross profit, and {margin:.2f}% aggregate gross margin.
 
 The inventory snapshot contains {len(low)} plant-product combinations below safety stock and {len(work)} open maintenance work orders. Investigate inventory and open demand, supplier receipts, and maintenance records. These recommendations do not establish causation.
 
 ## Monthly Trend
 
-| Month | Net value (CNY) | Gross margin |
+| Month | Net value (USD) | Gross margin |
 | --- | ---: | ---: |
 '''
 for month, (a, p) in sorted(by_month.items()):
@@ -45,7 +45,7 @@ report += '''
 ## Definitions and Limitations
 
 - All objects and records are fictional. Snapshot: 2026-12-06. Exclude December from complete-month comparisons.
-- Net value is in CNY excluding tax and is a demo management measure, not recognized accounting revenue. Gross margin is total gross profit divided by total net value.
+- Net value is in USD excluding tax and is a demo management measure, not recognized accounting revenue. Gross margin is total gross profit divided by total net value.
 - Customer region and fulfillment plant region are distinct dimensions; do not infer causation by mixing them.
 - The inventory demand gap is a screening measure. Reservations are not allocated to specific orders, so it is not confirmed stockout quantity.
 - Alert, equipment, and work order counts are not interchangeable. Recorded downtime may overlap across work orders.
@@ -66,13 +66,13 @@ def page(title, shapes, kicker='Bundled reference artifact | Not a live result')
     deck.page(s)
 def text(x,y,w,h,t,size=1400):
     return deck.text(x,y,w,h,[o.para([o.run(t,size)],lnspc=1.2)])
-items=[('Valid orders',f'{len(orders):,}'),('Net order value',f'CNY {amount/1000000:.2f}M'),('Gross profit',f'CNY {profit/1000000:.2f}M'),('Gross margin',f'{margin:.2f}%')]
+items=[('Valid orders',f'{len(orders):,}'),('Net order value',f'USD {amount/1000000:.2f}M'),('Gross profit',f'USD {profit/1000000:.2f}M'),('Gross margin',f'{margin:.2f}%')]
 shapes=[text(.75,1.7,11.5,1,'From business questions to reusable metrics, dashboards, and applications',1800)]
 for i,(label,value) in enumerate(items):
     shapes.append(deck.shape(.75+i*3.05,3.25,2.85,1.35,fill=o.BLUE_SOFT))
     shapes += [text(.9+i*3.05,3.4,2.55,.35,label,1100),text(.9+i*3.05,3.95,2.55,.6,value,2050)]
 page('Manufacturing Operations Demo',shapes)
-page('Monthly Net Order Value (CNY 10,000)',o.bars(deck,.8,1.55,11.5,4.9,list(by_month),[float(v[0]/10000) for v in by_month.values()],''))
+page('Monthly Net Order Value (USD 10,000)',o.bars(deck,.8,1.55,11.5,4.9,list(by_month),[float(v[0]/10000) for v in by_month.values()],''))
 page('Monthly Gross Margin',o.bars(deck,.8,1.55,11.5,4.9,list(by_month),[round(float(v[1]/v[0]*100),2) for v in by_month.values()],'%'))
 page('Where to Start Investigating Operational Risks',[
     text(.8,1.7,11.3,.8,f'Below safety stock: {len(low)} plant-product combinations',2100),

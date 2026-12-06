@@ -1,6 +1,6 @@
 # From business data to trusted action: an OntoPlato introduction
 
-The sample data, ontology labels, capabilities, and generated reference files are in English. Monetary amounts remain in CNY; translating the sample does not convert currencies.
+The sample data, ontology labels, capabilities, and generated reference files are in English. Monetary amounts use USD. The fictional values are defined in dollars without an exchange-rate conversion.
 
 Use a manufacturing business question to learn how to organize data into an ontology, reach evidence-backed conclusions and preserve definitions and actions as reusable capabilities. Manufacturing is the exercise context; the same path applies to other businesses.
 
@@ -41,7 +41,7 @@ Open **Agent platform**, select the manufacturing sample assistant and ask:
 
 > How were sales and gross margin in the first 11 months of 2026?
 
-Open the formal dataset cited in the answer. Check order scope, units, rows, columns and sources, and inspect available execution records. The baseline is **2,035 valid orders**, net amount **CNY 382,568,129.80**, gross profit **CNY 122,784,267.37**, and aggregate gross margin around **32.09%**.
+Open the formal dataset cited in the answer. Check order scope, units, rows, columns and sources, and inspect available execution records. The baseline is **2,035 valid orders**, net amount **USD 382,568,129.80**, gross profit **USD 122,784,267.37**, and aggregate gross margin around **32.09%**.
 
 Continue in the same session:
 
@@ -140,7 +140,7 @@ node examples/manufacturing/install.mjs --url http://127.0.0.1:3000 \
   --state "$HOME/ontoplato-sample/state.json" --verify
 ```
 
-The installer publishes eight read-only metrics and two maintenance actions requiring human confirmation, and creates a sample assistant and three paused scheduled tasks. Reusing the same state file skips completed stages. Baseline for January–November 2026: 2,035 valid orders, net amount CNY 382,568,129.80, gross profit CNY 122,784,267.37, 29 low-stock items and 13 open work orders.
+The installer publishes eight read-only metrics and two maintenance actions requiring human confirmation, and creates a sample assistant and three paused scheduled tasks. Reusing the same state file skips completed stages. Baseline for January–November 2026: 2,035 valid orders, net amount USD 382,568,129.80, gross profit USD 122,784,267.37, 29 low-stock items and 13 open work orders.
 
 <a id="step-3-generate-and-preserve-real-deliverables"></a>
 

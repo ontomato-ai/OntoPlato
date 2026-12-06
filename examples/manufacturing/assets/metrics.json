@@ -1,7 +1,7 @@
 {
   "overview": {
     "name": "DEMO | Operating KPIs (Jan-Nov)",
-    "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in CNY; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
+    "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in USD; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
@@ -10,7 +10,7 @@
     ],
     "function": {
       "name": "DEMO | Operating KPIs (Jan-Nov)",
-      "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in CNY; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
+      "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in USD; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
@@ -22,8 +22,8 @@
       "returnDef": {
         "columnLabels": {
           "order_count": "Valid order count",
-          "order_amount": "Net order value (CNY)",
-          "gross_profit": "Gross profit (CNY)",
+          "order_amount": "Net order value (USD)",
+          "gross_profit": "Gross profit (USD)",
           "gross_margin_pct": "Gross margin (%)"
         }
       }
@@ -57,8 +57,8 @@
           "month": "Month",
           "region": "Region",
           "order_count": "Valid order count",
-          "order_amount": "Net order value (CNY)",
-          "gross_profit": "Gross profit (CNY)"
+          "order_amount": "Net order value (USD)",
+          "gross_profit": "Gross profit (USD)"
         }
       }
     },
@@ -265,8 +265,8 @@
           "region": "Region",
           "aug_margin_pct": "August gross margin (%)",
           "nov_margin_pct": "November gross margin (%)",
-          "aug_amount": "August net value (CNY)",
-          "nov_amount": "November net value (CNY)"
+          "aug_amount": "August net value (USD)",
+          "nov_amount": "November net value (USD)"
         }
       }
     },

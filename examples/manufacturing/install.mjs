@@ -163,9 +163,9 @@ try {
         ['Weekly Operations Review','Summarize sales and gross margin for January-November 2026 and identify regions requiring attention.'],
       ]) {
         state.scheduleKeys[title]??=crypto.randomUUID();save();
-        const form=await client.api('/platform/triggers/applications/agents/form',{values:{agentId:state.agentId,instruction:instruction+' Use the fictional 2026-12-06 snapshot. Do not execute write actions.'},changedField:null,taskId:null,timeZone:'Asia/Shanghai'});
+        const form=await client.api('/platform/triggers/applications/agents/form',{values:{agentId:state.agentId,instruction:instruction+' Use the fictional 2026-12-06 snapshot. Do not execute write actions.'},changedField:null,taskId:null,timeZone:'UTC'});
         if(!form.submittable)throw Error('Schedule form is not submittable');
-        const task=await client.request('/api/data-query/platform/triggers?enabled=false',{title:'DEMO | '+title,description:'Fixed fictional snapshot; run manually for the demo. Paused by default.',targetKind:'application',appId:'agents',formRevision:form.formRevision,content:form.values,frequency:{kind:'weekly',weekday:1,time:'09:00'},timeZone:'Asia/Shanghai',notifyEmail:null},'POST',{'Idempotency-Key':state.scheduleKeys[title]});
+        const task=await client.request('/api/data-query/platform/triggers?enabled=false',{title:'DEMO | '+title,description:'Fixed fictional snapshot; run manually for the demo. Paused by default.',targetKind:'application',appId:'agents',formRevision:form.formRevision,content:form.values,frequency:{kind:'weekly',weekday:1,time:'09:00'},timeZone:'UTC',notifyEmail:null},'POST',{'Idempotency-Key':state.scheduleKeys[title]});
         if(!state.schedules.includes(task.id))state.schedules.push(task.id);save();
       }
     });

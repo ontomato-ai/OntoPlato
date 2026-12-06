@@ -11,7 +11,7 @@
   {
     "id": "demo-manufacturing-rule-02",
     "title": "Valid Orders and Management Revenue Measure",
-    "text": "Valid orders have sales_order.status other than \"Canceled\". Sum sales_order.amount for net order value. Delivered order value is a management revenue measure in this demo, not recognized accounting revenue. Amounts are in CNY excluding tax.",
+    "text": "Valid orders have sales_order.status other than \"Canceled\". Sum sales_order.amount for net order value. Delivered order value is a management revenue measure in this demo, not recognized accounting revenue. Amounts are in USD excluding tax.",
     "tags": [
       "Manufacturing Demo",
       "Measurement Definitions"
