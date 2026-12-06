@@ -21,7 +21,6 @@
 
 <p align="center">
   <a href="#get-started">Get Started</a> ·
-  <a href="#how-it-works">How It Works</a> ·
   <a href="#capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="docs/en/README.md">Documentation</a>
@@ -56,19 +55,6 @@ For a different goal, go directly to the relevant path:
 - **Contribute to the source**: Set up [Local development](docs/en/deployment/development.md) and read the [contribution guide](CONTRIBUTING.md).
 - **Maintain or upgrade an installation**: Read [Operations](docs/en/deployment/operations.md) and the [release notes](docs/en/release-notes/5.0.md).
 
-<a id="example-from-ontology-to-governed-answer"></a>
-
-## How It Works
-
-A question such as “Is business growth healthy?” can become a reusable business capability through the following path:
-
-1. **Organize business facts**: Map orders, customers, products and relationships to existing sources and define terminology and metric scope. Ontology modeling does not change source table structures.
-2. **Produce a verifiable answer**: The agent reuses published metrics or delegates exploration to the Data retrieval agent. The platform formally reruns the final recipe under the caller's actual permissions and returns a dataset and execution receipt.
-3. **Preserve and reuse capabilities**: Reviewed metrics and actions serve multiple entry points. Chat, object details, dashboards and applications share their business definitions.
-4. **Act within authorization boundaries**: The platform checks targets, permissions and execution conditions, follows the applicable confirmation flow and records execution results.
-
-Formal datasets and execution receipts support verification of data retrieval. Model-written conclusions still need review. Asynchronous quality checks assess how well a recipe matches a question; they are not independent proof of business conclusions.
-
 ## Capabilities
 
 | Capability | Purpose | Guide |
@@ -80,6 +66,9 @@ Formal datasets and execution receipts support verification of data retrieval. M
 | Applications and workspace | Personal workspace, dashboards, panels and business applications | [Apps and workbench](docs/en/capabilities/apps-and-workbench.md) |
 | Object details | Combine attributes, related objects, metrics and actions around a business object | [Configurable Object Views](docs/en/capabilities/object-views.md) |
 | Agents and skills | Configure agents, delegation scope, domain skills and MCP tools | [Agents and skills](docs/en/capabilities/agents-and-skills.md) |
+
+<a id="how-it-works"></a>
+<a id="example-from-ontology-to-governed-answer"></a>
 
 ## Architecture
 
@@ -99,6 +88,8 @@ Each business domain organizes assets into facts, capabilities, governance and p
 | `data-engine` | Ontology, data access, authorization, formal reruns and task triggers |
 | `agent-runtime` | Agent execution, isolated sandbox, model calls, sessions and file artifacts |
 | `praxis` (optional) | Workflow progression and execution event records |
+
+The ontology service centrally enforces query permissions. Agents can reuse published metrics or submit a final recipe for a formal rerun that produces a dataset and execution receipt. Business writes follow target, permission and execution-condition checks and the applicable confirmation flow. Receipts support retrieval verification, while asynchronous quality checks assess recipe–question alignment; model-written business conclusions still require review.
 
 The standard deployment uses single-host Docker Compose on `amd64` or `arm64`, with PostgreSQL 18 and `pgvector`. The four core application services and database can start first; models, business data sources and extensions are configured as needed. `agent-runtime` currently uses a single-instance architecture. Workflow execution requires optional Praxis; see its guide for current capabilities and limits.
 
