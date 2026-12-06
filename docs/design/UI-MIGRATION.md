@@ -111,8 +111,12 @@ catalog scrolling, settings form endings, translated empty-table headings, and D
 No production data, credentials, permissions, or external integrations were edited during visual review.
 
 Validation: lint completed with warnings and no errors; workspace typecheck, production web and SDK builds passed.
-Existing component, panel and full workspace test results are recorded in the delivery report. Script hygiene checks
-must run against tracked sources because local deployment data and ignored environment files are not repository sources.
+The frontend suite passed all 999 tests. Workspace suites were completed in segments after restoring dependencies,
+allowing loopback listeners and fetching the full Git history required by the locale ratchet; the previously blocked
+workbench UI suite passed all 201 tests. Shipped-panel validation passed. Script checks passed apart from three
+checks that scanned ignored local deployment files; all four deployment hygiene tests passed against a tracked-source
+snapshot. Obsolete source-text assertions that required a zero-height folded composer were removed; the existing
+composer behavior tests remain in place.
 
 Remaining deeper acceptance: populated dashboard/task/application details, every error/loading/permission combination,
 all dark-theme variants and real 200% browser zoom. These are not claimed as completed by this high-priority pass.
