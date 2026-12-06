@@ -6,6 +6,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 
 | What you want to do | Start here |
 | --- | --- |
+| Explore manufacturing queries, analysis, PPT and app building from an empty domain | [Manufacturing sample](manufacturing-demo.md) |
 | Run a first read-only query on an existing instance and confirm an Agent can connect to the platform | [Quickstart](quickstart.md) |
 | Understand the platform's overall layering, service responsibilities, data flows, deployment topology, and extension points | [Architecture](architecture.md) |
 | Create a business model, connect a data source, adjust mappings, or import an ontology | [Model and data](capabilities/model-and-data.md) |

@@ -397,6 +397,11 @@
       position: static;
     }
   }
+  .pw-sample-guide { display: flex; flex-direction: column; gap: var(--spacing-md); }
+  .pw-sample-guide p { margin: 0; line-height: var(--leading-base); }
+  .pw-sample-guide ol { margin: 0; padding-inline-start: 24px; }
+  .pw-sample-guide li + li { margin-top: var(--spacing-md); }
+  .pw-sample-guide li p { color: var(--sdk-text-color-secondary); }
 </style>
 
 <div id="app" v-cloak class="pw-page">
@@ -466,7 +471,22 @@
           </projection>
         </div>
 
+        <sdk-dialog v-model="sampleGuideOpen" :title="t('sample.title')" width="min(640px, calc(100vw - 24px))" append-to-body destroy-on-close>
+          <div class="pw-sample-guide">
+            <p>{{ t('sample.intro') }}</p>
+            <ol>
+              <li v-for="step in ['query', 'analysis', 'ppt', 'dashboard', 'action', 'app']" :key="step">
+                <strong>{{ t('sample.' + step + '.title') }}</strong>
+                <p>{{ t('sample.' + step + '.prompt') }}</p>
+              </li>
+            </ol>
+            <p>{{ t('sample.boundary') }}</p>
+            <a href="https://github.com/ontomato-ai/OntoPlato/blob/develop/docs/zh/manufacturing-demo.md" target="_blank" rel="noopener noreferrer">{{ t('sample.docs') }}</a>
+            <sdk-button type="primary" @click="sampleGuideOpen = false; openPath('/agents/chat')">{{ t('sample.open') }}</sdk-button>
+          </div>
+        </sdk-dialog>
         <nav class="pw-quick-links" :aria-label="t('hero.quickLinksLabel')">
+          <button type="button" class="pw-quick-link" @click="sampleGuideOpen = true">{{ t('sample.title') }}</button>
           <button
             type="button"
             class="pw-quick-link"

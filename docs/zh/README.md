@@ -6,6 +6,7 @@
 
 | 你要做什么 | 先看这里 |
 | --- | --- |
+| 从空白域体验制造经营问数、分析、PPT和应用构建 | [制造经营示例](manufacturing-demo.md) |
 | 在已有实例上跑通第一次只读查询，确认 Agent 能连上平台 | [快速入门](quickstart.md) |
 | 搞清楚平台整体分层、各服务职责、数据流、部署形态与扩展点 | [架构](architecture.md) |
 | 建业务模型、接数据源、调整映射或导入本体 | [模型与数据](capabilities/model-and-data.md) |

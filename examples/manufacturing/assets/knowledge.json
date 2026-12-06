@@ -1,0 +1,92 @@
+[
+  {
+    "id": "demo-manufacturing-rule-01",
+    "title": "数据范围与虚构声明",
+    "text": "本域全部名称、对象和记录均为固定种子生成的虚构演示数据，不代表真实企业。数据快照为2026-12-06；订单覆盖2026-01-01至2026-12-06。12月仅6天，完整月趋势比较使用1—11月。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-02",
+    "title": "有效订单与管理口径收入",
+    "text": "有效订单指 sales_order.status 不等于“已取消”。订单净额汇总 sales_order.amount，已交付订单金额可作为演示管理口径的交付收入，但不等同会计确认收入。订单金额单位人民币元、未税。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-03",
+    "title": "毛利与毛利率口径",
+    "text": "订单毛利=sales_order.amount-sales_order.cost_amount；汇总毛利率=有效订单毛利合计/有效订单净额合计*100%。不能简单平均各行毛利率。净额为0时毛利率应为空或不适用，不可当作0%。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-04",
+    "title": "订单明细连接去重",
+    "text": "一张销售订单对应多条 order_line。连接明细、产品或供应商之后，订单数必须按sales_order.id去重，订单头金额先按订单去重再汇总；产品销售额使用明细net_amount。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-05",
+    "title": "订单延期与交付率分母",
+    "text": "已交付订单延期天数=max(实际交付日期-承诺日期,0)。已交付延期率=延期已交付订单数/已交付订单总数。未交订单逾期按快照日计算；取消订单延期为空。比较时明确下单期间还是承诺交付期间。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-06",
+    "title": "供应商到货与追溯边界",
+    "text": "purchase_receipt以采购到货计划记录为粒度。平均延期天数可包含零值；仅延期均值必须显式筛选delay_days>0。产品单一主供应商是简化模型，采购到货与销售订单没有批次分配关系；不能把关联性当作因果证据。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-07",
+    "title": "库存可用量与需求差额",
+    "text": "inventory为2026-12-06工厂-产品快照；available=on_hand-reserved。低库存指available<safety_stock。安全缺口=safety_stock-available。backlog_qty为生产中和待排产订单明细数量之和；因预留量未映射订单，backlog_qty-available仅作初筛，不等于确定缺货量。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-08",
+    "title": "调拨建议的限制",
+    "text": "可从同产品其他工厂available-safety_stock>0的余量提出候选调拨建议，但未建运输时效、在途、批次、调拨成本和预留匹配数据，不能自动确认可执行数量。建议默认不执行。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-09",
+    "title": "告警与停机统计",
+    "text": "告警数是device_alert事件数，设备数按device.id去重，工单数按work_order.id去重，三者不能混用。downtime_hours为工单已记录停机小时，同设备工单可能重叠，汇总不代表工厂无重叠实际停机时间。",
+    "tags": [
+      "制造经营Demo",
+      "统计口径"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-10",
+    "title": "检修原因与处置权限",
+    "text": "已结案工单的root_cause是虚构检修记录；未完成工单为“待确认”。只有证据支持时才引用原因。将待处理工单设为处理中是演示状态动作；真实结案须有实际检查结果，本域不自动生成或伪造检修结论。",
+    "tags": [
+      "制造经营Demo",
+      "处置规则"
+    ]
+  }
+]
