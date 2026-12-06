@@ -11,7 +11,7 @@ export default {
     "dashboardName": "分析仪表盘",
     "submitting": "正在提交…",
     "requestFailed": "操作未能发起，请重试。",
-    "pptRequest": "请将这份报告转换为可下载的 PowerPoint 演示文稿，保留原有证据和分析范围，并返回生成的 .pptx 文件链接。报告：{source}",
+    "pptRequest": "请先重新读取当前 ontoplato-report 技能，按最新制作流程重新生成这份报告的 PowerPoint。即使已有 PPT 也请重新生成，保留原有证据和分析范围，返回新生成的 .pptx 文件链接。报告：{source}",
     "dashboardSaved": "已保存到仪表盘，可在仪表盘页面查看。",
     "dashboardSavedWithoutSomeCharts": "仪表盘已保存。未绑定数据源的图表未加入。",
     "dashboardNeedsData": "当前回复没有可保存的数据，请先查询数据。",

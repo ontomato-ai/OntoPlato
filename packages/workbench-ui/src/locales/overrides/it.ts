@@ -11,7 +11,7 @@ export default {
     "dashboardName": "Dashboard di analisi",
     "submitting": "Invio in corso…",
     "requestFailed": "Impossibile avviare questa azione. Riprova.",
-    "pptRequest": "Trasforma questo rapporto in una presentazione PowerPoint scaricabile, mantenendo prove e ambito. Restituisci un collegamento al file .pptx generato: {source}",
+    "pptRequest": "Rileggi la skill attuale ontoplato-report e rigenera il PowerPoint di questo rapporto, anche se esiste già. Mantieni prove e ambito e restituisci il link al nuovo file .pptx. Rapporto: {source}",
     "dashboardSaved": "Salvato nelle tue dashboard.",
     "dashboardSavedWithoutSomeCharts": "Dashboard salvata. I grafici senza origine dati sono stati omessi.",
     "dashboardNeedsData": "Questa risposta non contiene dati da salvare. Interroga prima i dati.",

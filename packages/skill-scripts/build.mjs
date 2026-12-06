@@ -226,6 +226,7 @@ async function buildReportBinaries(esbuild) {
 
   for (const outRoot of [zhOutput, enOutput]) {
     fs.writeFileSync(path.join(outRoot, "scripts/render.cjs"), renderCjs);
+    fs.copyFileSync(path.join(PKG_DIR, "src/report/ooxml.py"), path.join(outRoot, "scripts/ooxml.py"));
     fs.writeFileSync(path.join(outRoot, "vendor/echarts.cjs"), echartsBundle);
     fs.writeFileSync(path.join(outRoot, "vendor/resvg.wasm.b64"), resvgB64, "utf8");
   }
@@ -430,6 +431,15 @@ async function main() {
     writeOrCheck(
       path.join(SKILLS_ROOT, lang, "ontoplato-report/resources/chart-theme.json"),
       chartThemeJson,
+      stale,
+    );
+  }
+
+  // The editable OOXML helper is usable without Node.js or third-party Python packages.
+  for (const lang of LANGS) {
+    writeOrCheck(
+      path.join(SKILLS_ROOT, lang, "ontoplato-report/scripts/ooxml.py"),
+      fs.readFileSync(path.join(PKG_DIR, "src/report/ooxml.py")),
       stale,
     );
   }

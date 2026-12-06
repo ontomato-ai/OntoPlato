@@ -11,7 +11,7 @@ export default {
     "dashboardName": "分析儀表板",
     "submitting": "正在提交…",
     "requestFailed": "無法開始操作，請重試。",
-    "pptRequest": "請將這份報告轉換為可下載的 PowerPoint 簡報，保留原有證據及分析範圍，並傳回產生的 .pptx 檔案連結。報告：{source}",
+    "pptRequest": "請先重新讀取目前 ontoplato-report 技能，依最新流程重新產生這份報告的 PowerPoint。即使已有 PPT 也請重新產生，保留原有證據與分析範圍，回傳新產生的 .pptx 連結。報告：{source}",
     "dashboardSaved": "已儲存至儀表板，可在儀表板頁面查看。",
     "dashboardSavedWithoutSomeCharts": "儀表板已儲存。未綁定資料來源的圖表未加入。",
     "dashboardNeedsData": "目前回覆沒有可儲存的資料，請先查詢資料。",

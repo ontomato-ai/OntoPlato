@@ -14,7 +14,7 @@ export default {
     "dashboardName": "Analysis dashboard",
     "submitting": "Submitting…",
     "requestFailed": "Could not start this action. Please try again.",
-    "pptRequest": "Turn this report into a downloadable PowerPoint presentation, preserving its evidence and scope: {source}. Return a link to the generated .pptx file.",
+    "pptRequest": "Read the current ontoplato-report skill and regenerate this report as a downloadable PowerPoint, even if a PPT already exists. Preserve evidence and scope; return the newly generated .pptx link. Report: {source}",
     "dashboardSaved": "Saved to your dashboards.",
     "dashboardSavedWithoutSomeCharts": "Dashboard saved. Charts without a data source were left out.",
     "dashboardNeedsData": "This reply has no data to save. Query data first.",

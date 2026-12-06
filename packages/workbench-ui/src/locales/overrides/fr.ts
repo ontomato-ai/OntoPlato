@@ -11,7 +11,7 @@ export default {
     "dashboardName": "Tableau de bord analytique",
     "submitting": "Envoi en cours…",
     "requestFailed": "Impossible de lancer cette action. Veuillez réessayer.",
-    "pptRequest": "Transforme ce rapport en présentation PowerPoint téléchargeable en conservant ses preuves et son périmètre. Renvoie un lien vers le fichier .pptx généré : {source}",
+    "pptRequest": "Relis la compétence actuelle ontoplato-report et régénère ce rapport en PowerPoint, même si un PPT existe déjà. Conserve les preuves et le périmètre et renvoie le lien du nouveau fichier .pptx. Rapport : {source}",
     "dashboardSaved": "Enregistré dans vos tableaux de bord.",
     "dashboardSavedWithoutSomeCharts": "Le tableau de bord a été enregistré. Les graphiques sans source de données ont été omis.",
     "dashboardNeedsData": "Cette réponse ne contient aucune donnée à enregistrer. Interrogez d’abord les données.",
