@@ -682,10 +682,10 @@
             </span>
           </template>
         </projection>
-        <h1 v-else class="agent-detail-title">{{ t("panel.name") }}</h1>
+        <h1 v-else class="agent-detail-title">{{ creating ? t("detail.new") : t("panel.name") }}</h1>
       </template>
       <template #actions>
-        <sdk-button v-if="detailReady" type="primary" @click="openChat">{{ t("action.chatWithAgent") }}</sdk-button>
+        <sdk-button v-if="detailReady && !creating" type="primary" @click="openChat">{{ t("action.chatWithAgent") }}</sdk-button>
         <sdk-dropdown v-if="canRunDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
           <sdk-button :aria-label="t('action.more')">···</sdk-button>
           <template #dropdown>
@@ -790,7 +790,7 @@
 
           <section class="agent-detail-card agent-detail-form-card">
             <div class="agent-detail-form">
-            <projection slot="form" :values="{ activeGroup: activeSection }" @update:active-group="activeSection = $event" @saved="onSaved">
+            <projection :slot="formSlot" :key="formSlot" :values="{ activeGroup: activeSection }" @update:active-group="activeSection = $event" @saved="onSaved">
               <template #field-icon="{ field, value, error, changed, disabled, set }">
                 <sdk-form-item
                   :label="field.label"

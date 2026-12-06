@@ -1,6 +1,6 @@
 <!--
   Agents catalog panel: full-width searchable ObjectList table backed by platform:AgentDefinition.list,
-  rendering 28px agent avatars in the name cell, plus a centered creation dialog gated by the owner's
+  rendering 28px agent avatars in the name cell, with editor creation gated by the owner's
   createForm admission rule.
   Shared by Ontology Manager (/ontology/agents -> /ontology/agents/detail) and
   Agent Platform (/agents/settings -> /agents/settings/detail) via the entry-wired `detailPath` input.
@@ -65,19 +65,6 @@
     color: var(--sdk-color-danger-text);
     font-size: var(--text-sm);
   }
-  .agents-create-body .sdk-owner-form,
-  .agents-create-body .sdk-owner-form-inner {
-    height: auto;
-  }
-  .agents-create-body .sdk-owner-form-body {
-    overflow: visible;
-  }
-  .agents-create-body .sdk-owner-form-actions {
-    border-top: 0;
-    margin-block-start: var(--spacing-sm);
-    padding-block: var(--spacing-xs) 0;
-  }
-
   @container agents-page (max-width: 560px) {
     .agents-catalog {
       padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
@@ -179,26 +166,6 @@
       </projection>
     </div>
 
-    <sdk-dialog
-      v-model="createDialog"
-      :title="t('agents.new')"
-      width="540px"
-      append-to-body
-      destroy-on-close
-    >
-      <div class="agents-create-body">
-        <projection
-          v-if="createDialog"
-          slot="createForm"
-          @saved="onCreated"
-          @discarded="cancelCreate"
-          @cancel="cancelCreate"
-        >
-          <template #default>
-            <object-form-fields :fields="['/name', '/description']"></object-form-fields>
-          </template>
-        </projection>
-      </div>
-    </sdk-dialog>
+
   </section>
 </div>

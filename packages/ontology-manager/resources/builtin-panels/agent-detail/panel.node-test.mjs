@@ -63,6 +63,7 @@ test("chat asks the user to save a dirty draft before navigating and honors defa
     "catalogPath",
     "chatPath",
     "classChecked",
+    "creating",
     "delegationPickerOpen",
     "delegationPickerSelected",
     "grantDialog",

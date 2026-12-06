@@ -89,7 +89,7 @@
           "actions": "create-only"
         },
         "name": "新建智能体表单",
-        "description": "新建智能体弹窗表单，按属主校验仅收集名称与可选说明，创建成功后跳转详情继续配置。",
+        "description": "检查新建智能体的属主准入，进入完整编辑页后首次保存创建。",
         "id": "builtin-product-6e8b9d31-42c5-4a8e-9b71-2d4f8c1e3a59"
       }
     }

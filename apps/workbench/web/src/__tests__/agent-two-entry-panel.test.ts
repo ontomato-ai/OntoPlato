@@ -1,3 +1,4 @@
+import { EditorView } from "../../../../../packages/foundation-ui/node_modules/@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, onBeforeUnmount } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -905,6 +906,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       "catalogPath",
       "chatPath",
       "classChecked",
+      "creating",
       "delegationPickerOpen",
       "delegationPickerSelected",
       "grantDialog",
@@ -1004,57 +1006,53 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     }
   });
 
-  it("opens centered create dialog with /name and /description, guards unsaved close, and jumps to detail on create", async () => {
+  it.each(["agents", "ontology"] as const)("opens the full %s editor before creating and keeps unsaved values until the first save", async (appId) => {
     let submitted: Record<string, unknown> | null = null;
-    const app = mountTwoEntryApp({
-      appId: "agents",
-      onCreated: (values) => { submitted = values; },
-    });
+    const app = mountTwoEntryApp({ appId, onCreated: values => { submitted = values; } });
+    const detailPath = appId === "agents" ? "/agents/settings/detail" : "/ontology/agents/detail";
     const page = await app.open();
     try {
       await vi.waitFor(() => {
         expect(page.element.querySelectorAll(".sdk-object-list-table tbody tr")).toHaveLength(3);
       });
-
       const newBtn = [...page.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")]
-        .find((btn) => btn.textContent?.includes("New agent"))!;
-      expect(newBtn).toBeTruthy();
+        .find(btn => btn.textContent?.includes("New agent"))!;
       newBtn.click();
-
       await vi.waitFor(() => {
-        expect(document.querySelector('.agents-create-body [data-field="/name"] input')).toBeTruthy();
-        expect(document.querySelector('.agents-create-body [data-field="/description"] textarea')).toBeTruthy();
+        expect(app.router.currentRoute.value.path).toBe(detailPath);
+        expect(page.element.querySelector('[data-field="/name"] input')).toBeTruthy();
       });
-      // Only /name and /description are shown in the minimal creation dialog.
-      expect(document.querySelector('.agents-create-body [data-field="/systemPrompt"]')).toBeNull();
-      expect(document.querySelector('.agents-create-body [data-field="/classNames"]')).toBeNull();
-
-      const nameInput = document.querySelector<HTMLInputElement>('.agents-create-body [data-field="/name"] input')!;
+      expect(submitted).toBeNull();
+      expect(document.querySelector(".el-dialog")).toBeNull();
+      const promptSection = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-nav-item")]
+        .find(btn => btn.textContent?.trim() === detailSource.content.messages.en["section.prompt"])!;
+      expect(promptSection).toBeTruthy();
+      promptSection.click();
+      await vi.waitFor(() => expect(page.element.querySelector('[data-field="/systemPrompt"] .cm-content')).toBeTruthy());
+      const prompt = page.element.querySelector<HTMLElement>('[data-field="/systemPrompt"] .cm-content')!;
+      EditorView.findFromDOM(prompt)!.dispatch({ changes: { from: 0, insert: "Explain forecasts using the supplied evidence." } });
+      const basics = page.element.querySelector<HTMLButtonElement>(".agent-detail-nav-item")!;
+      basics.click();
+      await nextTick();
+      const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
       nameInput.value = "Forecast Helper";
       nameInput.dispatchEvent(new Event("input"));
       await nextTick();
-
-      // Clicking Cancel / closing while dirty prompts confirmation; Keep keeps draft.
-      const closeBtn = document.querySelector<HTMLButtonElement>(".el-dialog__headerbtn");
-      expect(closeBtn).toBeTruthy();
-      closeBtn!.click();
+      const back = page.element.querySelector<HTMLButtonElement>(".sdk-page-header-back")!;
+      expect(back).toBeTruthy();
+      back.click();
       await answerLeaveConfirm("keep");
-      expect(document.querySelector<HTMLInputElement>('.agents-create-body [data-field="/name"] input')?.value).toBe("Forecast Helper");
-
-      // Submit Create -> navigates to /agents/settings/detail?selected=<CREATED_ID>.
-      const createBtn = [...document.querySelectorAll<HTMLButtonElement>(".agents-create-body .sdk-owner-form-actions button")]
-        .find((btn) => btn.textContent?.trim() === "Create")!;
-      expect(createBtn).toBeTruthy();
-      createBtn.click();
-
+      expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Forecast Helper");
+      const save = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-savebar button")]
+        .find(btn => btn.textContent?.trim() === "Save")!;
+      expect(save).toBeTruthy();
+      save.click();
       await vi.waitFor(() => {
-        expect(app.router.currentRoute.value.path).toBe("/agents/settings/detail");
         expect(app.router.currentRoute.value.query.selected).toBe(CREATED_ID);
+        expect(app.router.currentRoute.value.query.creating).toBeUndefined();
       });
-      expect(submitted).toMatchObject({ name: "Forecast Helper" });
-    } finally {
-      page.app.unmount();
-    }
+      expect(submitted).toMatchObject({ name: "Forecast Helper", systemPrompt: "Explain forecasts using the supplied evidence." });
+    } finally { page.app.unmount(); }
   });
 
   it("hides New agent and shows alert when catalog list read is forbidden", async () => {
