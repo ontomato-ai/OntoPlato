@@ -39,7 +39,7 @@ function zhSidebar(): DefaultTheme.SidebarItem[] {
   return [
     {
       text: '入门',
-      items: [{ text: '快速入门', link: '/quickstart' }, { text: '制造经营示例', link: '/manufacturing-demo' }]
+      items: [{ text: '快速入门', link: '/quickstart' }, { text: '平台入门体验', link: '/manufacturing-demo' }]
     },
     {
       text: '概念与架构',
@@ -90,7 +90,7 @@ function enSidebar(): DefaultTheme.SidebarItem[] {
   return [
     {
       text: 'Get started',
-      items: [{ text: 'Quickstart', link: '/en/quickstart' }, { text: 'Manufacturing sample', link: '/en/manufacturing-demo' }]
+      items: [{ text: 'Quickstart', link: '/en/quickstart' }, { text: 'Guided introduction', link: '/en/manufacturing-demo' }]
     },
     {
       text: 'Concepts and architecture',

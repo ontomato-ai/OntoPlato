@@ -2,7 +2,7 @@
 
 You already have a running OntoPlato instance and want to confirm that an Agent can connect to the platform, read the ontology structure, and query business data. Follow this page to complete one read-only verification.
 
-To explore queries, reports, PPT and application building from an empty domain, start with the [manufacturing sample](manufacturing-demo.md).
+To understand ontology, traceable evidence, capability reuse and governance through a business question, start with the [guided introduction](manufacturing-demo.md). An administrator can prepare the sample data beforehand.
 
 <a name="before-you-start"></a>
 
