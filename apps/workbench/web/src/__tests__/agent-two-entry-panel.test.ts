@@ -1023,6 +1023,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.querySelector('[data-field="/name"] input')).toBeTruthy();
       });
       expect(submitted).toBeNull();
+      expect(page.element.querySelector(".agent-detail-dropdown-danger")).toBeNull();
       expect(document.querySelector(".el-dialog")).toBeNull();
       const promptSection = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-nav-item")]
         .find(btn => btn.textContent?.trim() === detailSource.content.messages.en["section.prompt"])!;

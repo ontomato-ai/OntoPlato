@@ -852,7 +852,7 @@ await mountPanel({
       removeOp.state.value.status === "ready" ? removeOp.state.value.value?.delete ?? null : null,
     );
     const canRunDelete = computed(() =>
-      detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
+      !creating.value && detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
     );
 
     function onMoreCommand(command) {
