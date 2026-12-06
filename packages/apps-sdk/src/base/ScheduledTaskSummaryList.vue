@@ -535,7 +535,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
           <h3 class="sdk-sts-card-title">
             <button type="button" class="sdk-sts-row-link" @click.stop="handleSelect(task)">{{ task.title }}</button>
           </h3>
-          <p v-if="task.description" class="sdk-sts-card-description">{{ task.description }}</p>
+          <p v-if="task.description" class="sdk-sts-card-description" :title="task.description">{{ task.description }}</p>
           <div v-if="task.pauseMessage || task.lastRunErrorMessage" class="sdk-sts-card-pause" @click.stop>
             <button
               type="button"
@@ -565,7 +565,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
               <span v-if="task.reviewedBy">{{ task.row?.fieldLabels?.reviewedBy ?? t('platformSchedules.panelFields.reviewedBy') }}: {{ task.reviewedBy }}</span>
               <span v-if="task.coauthorIds">{{ task.row?.fieldLabels?.coauthorIds ?? t('platformSchedules.panelFields.coauthorIds') }}: {{ task.coauthorIds }}</span>
             </p>
-            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
+            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage" class="sdk-sts-card-excerpt" :title="formatSummaryExcerpt(task.lastRunSummary)">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
           </div>
           <p v-if="operationErrors[taskKey(task)]" class="sdk-sts-card-error" role="alert">{{ operationErrors[taskKey(task)] }}</p>
           <div v-if="cardActions?.items.length || $slots['card-actions'] || $slots['row-actions']" class="sdk-sts-card-actions" @click.stop>
@@ -738,6 +738,14 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
 .sdk-sts-card-meta {
   color: var(--el-text-color-secondary);
   font-size: var(--text-sm, 13px);
+}
+
+.sdk-sts-card-description,
+.sdk-sts-card-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .sdk-sts-card-pause {
