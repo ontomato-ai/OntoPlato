@@ -741,7 +741,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
 }
 
 .sdk-sts-card-description,
-.sdk-sts-card-excerpt {
+.sdk-sts-card-meta .sdk-sts-card-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
