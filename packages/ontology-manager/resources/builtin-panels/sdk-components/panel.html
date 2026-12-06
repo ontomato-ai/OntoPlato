@@ -1,7 +1,7 @@
 <!-- Read-only SDK component catalogue panel: full-width table catalog switching into full-width component detail. -->
 <style>
   [v-cloak] { display: none; }
-  .sdk-page {
+  .sdk-page:not(.sdk-table-page) {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -9,7 +9,6 @@
     container: sdk-components-page / inline-size;
     overflow-wrap: anywhere;
   }
-  .sdk-catalog-view,
   .sdk-detail-view {
     display: flex;
     flex-direction: column;
@@ -17,8 +16,6 @@
     min-height: 100%;
   }
   .sdk-catalog {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
     padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
   }
@@ -44,7 +41,7 @@
     margin-top: var(--spacing-md);
     min-width: 0;
   }
-  .sdk-table-host .sdk-object-list,
+  .sdk-table-host .sdk-object-list { gap: 0; }
   .sdk-detail-card .sdk-object-list {
     height: auto;
     gap: 0;
@@ -136,9 +133,9 @@
 </style>
 
 <div id="app" v-cloak>
-  <section ref="rootRef" class="sdk-page">
+  <section ref="rootRef" class="sdk-page" :class="{ 'sdk-table-page': !selectedKey }">
     <!-- Full-width catalog view: kept mounted via v-show so ObjectList keeps search results and DOM state. -->
-    <div v-show="!selectedKey" class="sdk-catalog-view">
+    <div v-show="!selectedKey" class="sdk-catalog-view sdk-table-page-slot">
       <page-header :title="t('panel.name')" :description="t('panel.description')">
         <template #actions>
           <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
@@ -151,7 +148,7 @@
           </sdk-button>
         </template>
       </page-header>
-      <div class="sdk-catalog">
+      <div class="sdk-catalog sdk-table-page-body">
         <div class="sdk-toolbar">
           <sdk-input
             v-model="search"
@@ -169,8 +166,8 @@
           </sdk-input>
           <span v-if="countText" class="sdk-count">{{ countText }}</span>
         </div>
-        <div class="sdk-table-host">
-          <projection slot="list" @choose="open"></projection>
+        <div class="sdk-table-host sdk-table-page-slot">
+          <projection class="sdk-table-page-slot" slot="list" @choose="open"></projection>
         </div>
       </div>
     </div>

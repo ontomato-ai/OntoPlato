@@ -195,7 +195,7 @@ onBeforeUnmount(() => withdraw?.());
  * Floating at the foot of the page, the platform's one composer: what a message asks about is the page behind it. It
  * stays one row high until the message needs more, and stands as far above the page's bottom edge as the conversation's
  * composer does above its own — one value for both. Its visible height is measured for the page only while it is on the
- * bottom line; folded or dragged upward, it floats over the page without that room.
+ * bottom line; folded entries reserve their target height, while upward-dragged entries float over the page.
  */
 .page-ask {
   display: flex;
@@ -210,10 +210,10 @@ onBeforeUnmount(() => withdraw?.());
 .page-ask:has(.composer-placement.off-bottom) {
   padding-bottom: 0;
 }
-/* Folded into its round corner button, the floating foot owns no height at all; the absolute button floats over the page. */
+/* The folded entry keeps its target above pagination through the same measured dock contract. */
 .page-ask:has(.composer-unfold) {
-  height: 0;
-  padding: 0;
+  height: auto;
+  padding: 0 0 var(--shell-composer-foot);
   background: none;
 }
 /* Keep the failure message visible in place even when the floating composer was previously folded. */

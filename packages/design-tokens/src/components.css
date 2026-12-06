@@ -157,6 +157,22 @@ html.dark .el-loading-mask {
 .dialog-close:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
 .dialog-close:active { background: var(--el-fill-color); }
 
+/* Drawer close buttons own a square target; browser button padding must not offset the icon. */
+:root .el-drawer__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+:root .el-drawer__close-btn:hover {
+  background: var(--el-fill-color-light);
+}
+
 /* Overlay close icons are neutral controls, including in portaled overlays. */
 :root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn) {
   color: var(--el-text-color-secondary);

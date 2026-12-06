@@ -13,6 +13,8 @@ In OntoPlato, account profiles and passwords are platform-wide, and one account 
 - **In-platform runs**: user-initiated agent tasks on the platform always inherit the signed-in user's permissions; automated/scheduled trigger runs use the configured execution identity.
 - **External authentication and directory sync**: the platform natively provides only local accounts; external password authentication, redirect SSO, and directory sync are all integrated through [identity plugins](../identity-plugins/development-and-install.md). External authentication proves only "who the user is"; in-platform permissions remain governed by domain roles and policies.
 
+The standalone Members, Roles, and Permission policies lists share one table workspace: the table area fills the remaining page height even with few records, while rows keep their normal height. Longer results scroll inside the table, keeping column headings and bottom pagination visible. Related tables inside detail pages size to their content.
+
 <a name="identify-the-required-grant"></a>
 
 ## Identify the required grant

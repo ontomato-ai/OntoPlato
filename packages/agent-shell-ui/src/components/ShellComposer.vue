@@ -436,8 +436,8 @@ defineExpose({ focus: () => input.value?.focus() });
 </script>
 
 <template>
+  <div v-if="folded" class="composer-folded-placement">
   <button
-    v-if="folded"
     ref="fab"
     type="button"
     class="composer-unfold"
@@ -450,6 +450,7 @@ defineExpose({ focus: () => input.value?.focus() });
   >
     <MessageSquare :size="20" :stroke-width="2.1" aria-hidden="true" />
   </button>
+  </div>
   <div
     v-else
     ref="placement"
@@ -620,6 +621,11 @@ defineExpose({ focus: () => input.value?.focus() });
 }
 .composer-drag,
 .composer-fold,
+.composer-folded-placement {
+  height: 44px;
+  flex: none;
+  pointer-events: none;
+}
 .composer-unfold {
   display: grid;
   place-items: center;
@@ -657,7 +663,7 @@ defineExpose({ focus: () => input.value?.focus() });
 }
 /*
  * Folded: a prominent brand-filled round FAB floating at the page's lower right by default. It is absolute even then,
- * so the zero-height dock owns no space; dragging only changes its inward distances inside the page area, and pointer
+ * while the dock reserves its resting height; dragging only changes its inward distances inside the page area, and pointer
  * capture keeps the drag with the button above panel frames.
  */
 .composer-unfold {

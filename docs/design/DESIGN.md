@@ -305,6 +305,14 @@ Keep option contents constrained to their panel and let the positioning engine h
 | Empty state | Quiet 40px icon, small heading, short description, at most one primary action |
 | Form | Shared labels, required/error/help, spacing, disabled treatment and submit/cancel placement |
 
+Standalone catalog pages (members, roles, permission policies, audit logs and capability/application directories)
+fill the space below their page header regardless of row count. The toolbar and pagination retain their positions;
+only the table viewport scrolls, with sticky column headings. Rows retain the standard height, leaving unused space
+below short results rather than stretching rows. Use the SDK's `sdk-table-page`, `sdk-table-page-body` and
+`sdk-table-page-slot` classes for the complete page-to-projection sizing chain. Keep bottom composer clearance on the
+page body. Tables embedded in details, forms, dialogs or mixed-content pages remain content-sized or explicitly bounded
+by their own container; do not apply a global full-height rule to every table.
+
 Table alignment follows data type, numeric values are tabular, long cells use deliberate wrap/truncation, and
 pagination/filter/error/loading treatments are consistent. Preserve readable headers and action reachability at zoom.
 A table fills the width it is given; when its columns need more, it scrolls sideways inside its own border (a row's

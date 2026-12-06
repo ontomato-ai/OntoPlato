@@ -7,43 +7,21 @@
 -->
 <style>
   .roles-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    height: 100%;
     min-width: 0;
-    min-height: 0;
-    overflow: hidden;
   }
 
   .roles-shell {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
-    min-height: 0;
     padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
     box-sizing: border-box;
     container-name: roles-shell;
     container-type: inline-size;
-    overflow: hidden;
   }
 
   .roles-table-wrap {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
-    min-height: 0;
   }
 
-  .roles-table-wrap > .sdk-panel-member {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
 
   .roles-toolbar {
     display: flex;
@@ -122,7 +100,7 @@
   }
 </style>
 
-<div id="app" class="roles-page">
+<div id="app" class="roles-page sdk-table-page">
   <page-header :title="t('panel.name')">
     <template #actions>
       <sdk-button type="primary" data-test="create-role-btn" @click="openCreateDialog">
@@ -131,9 +109,9 @@
     </template>
   </page-header>
 
-  <div class="roles-shell">
-    <div class="roles-table-wrap">
-      <projection slot="rolesList" @choose="openDetail">
+  <div class="roles-shell sdk-table-page-body">
+    <div class="roles-table-wrap sdk-table-page-slot">
+      <projection class="sdk-table-page-slot" slot="rolesList" @choose="openDetail">
         <template #filters>
           <div class="roles-toolbar">
             <sdk-input

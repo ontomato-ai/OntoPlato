@@ -8,24 +8,13 @@
 <style>
   [v-cloak] { display: none; }
   .agents-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: agents-page / inline-size;
   }
   .agents-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
     padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
-  }
-  .agents-list-slot {
-    flex: 1 1 auto;
-    min-height: 0;
   }
   .agents-new-wrap {
     display: inline-flex;
@@ -72,7 +61,7 @@
   }
 </style>
 <div id="app" v-cloak>
-  <section class="agents-page">
+  <section class="agents-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
         <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
@@ -104,8 +93,8 @@
     </page-header>
 
     <p v-if="listStatus === 'forbidden'" class="agents-forbidden" role="alert">{{ t("agents.accessDenied") }}</p>
-    <div v-show="listStatus !== 'forbidden'" class="agents-catalog">
-      <projection slot="list" class="agents-list-slot" @choose="openDetail">
+    <div v-show="listStatus !== 'forbidden'" class="agents-catalog sdk-table-page-body">
+      <projection slot="list" class="agents-list-slot sdk-table-page-slot" @choose="openDetail">
         <template #cell-agentTitle="{ value, displayText }">
           <span class="agents-name-cell" :title="agentCellName(value, displayText)">
             <span class="agents-avatar" :style="avatarStyle(agentCellIcon(value))" aria-hidden="true">
