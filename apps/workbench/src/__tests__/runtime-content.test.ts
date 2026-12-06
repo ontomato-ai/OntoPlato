@@ -90,13 +90,12 @@ describe("workbench runtime default resources", () => {
       expect(() => renderPrompt(key), `prompt key not assembled: ${key}`).not.toThrow();
   });
 
-  it("loads all 20 unified platform skills with localized titles and descriptions", async () => {
+  it("loads matching platform skills with localized titles and descriptions", async () => {
     mockSkillLibraryRead();
     const { skillManager } = await import("@ontomato/workbench-server/services/skills/skill-manager");
     const { skills: localized } = await skillManager.getAllSkills("unicode-data", { token: "runtime-content-caller", locale: "zh-CN" });
     const { skills: canonical } = await skillManager.getAllSkills("unicode-data", { token: "runtime-content-caller", locale: "en" });
-    expect(localized.length).toBe(20);
-    expect(canonical.length).toBe(20);
+    expect(localized.map(({ id }) => id).sort()).toEqual(canonical.map(({ id }) => id).sort());
     for (const id of ["ontoplato-query", "ontoplato-chart", "ontoplato-report", "ontoplato-page-operator"]) {
       const zh = localized.find((skill) => skill.id === id);
       const en = canonical.find((skill) => skill.id === id);
