@@ -57,7 +57,9 @@ function stepComponent(step: ProcessStepView) {
     <ol v-if="open" class="steps">
       <li v-for="step in steps" :key="step.key">
         <template v-if="step.kind === 'thinking'">
-          <p class="thinking-text">{{ step.text }}</p>
+          <div class="thinking-text">
+            <p v-for="(paragraph, index) in step.text.trim().split(/\n\s*\n/).filter(Boolean)" :key="index">{{ paragraph }}</p>
+          </div>
         </template>
         <component
           :is="stepComponent(step) ?? ToolStep"
@@ -152,12 +154,18 @@ function stepComponent(step: ProcessStepView) {
   gap: var(--spacing-xs);
 }
 .thinking-text {
-  margin: var(--spacing-xs) var(--spacing-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 8px);
+  margin: var(--spacing-xs, 4px) 0;
   color: var(--el-text-color-secondary);
   font-size: var(--text-sm, 13px);
-  line-height: var(--leading-sm);
-  white-space: pre-wrap;
+  line-height: 1.55;
   overflow-wrap: anywhere;
+}
+.thinking-text > p {
+  margin: 0;
+  white-space: pre-wrap;
 }
 .spin {
   animation: spin 1s linear infinite;

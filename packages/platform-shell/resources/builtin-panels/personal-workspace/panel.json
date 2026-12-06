@@ -25,23 +25,23 @@
               "id": "workspace",
               "items": [
                 {
-                  "id": "tasks",
-                  "colSpan": 8,
-                  "rowSpan": 3
-                },
-                {
                   "id": "apps",
-                  "colSpan": 4,
-                  "rowSpan": 3
-                },
-                {
-                  "id": "dashboards",
-                  "colSpan": 8,
+                  "colSpan": 12,
                   "rowSpan": 3
                 },
                 {
                   "id": "conversations",
-                  "colSpan": 4,
+                  "colSpan": 6,
+                  "rowSpan": 3
+                },
+                {
+                  "id": "tasks",
+                  "colSpan": 6,
+                  "rowSpan": 3
+                },
+                {
+                  "id": "dashboards",
+                  "colSpan": 12,
                   "rowSpan": 3
                 },
                 {
@@ -134,7 +134,7 @@
         "config": {
           "presentation": "inline",
           "placeholderKey": "hero.askPlaceholder",
-          "minLines": 4
+          "minLines": 2
         },
         "name": "Quick ask composer",
         "description": "Inline conversation composer embedded in the personal workspace hero band.",
@@ -161,7 +161,7 @@
         "config": {
           "columns": 12,
           "rowHeight": 112,
-          "gap": 24,
+          "gap": 16,
           "itemSurface": "section",
           "rowSizing": "auto",
           "itemHeaderDivider": "none",
@@ -178,34 +178,10 @@
           ],
           "items": [
             {
-              "id": "tasks",
-              "titleKey": "block.tasks",
-              "groupId": "workspace",
-              "colSpan": 8,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
               "id": "apps",
               "titleKey": "block.apps",
               "groupId": "workspace",
-              "colSpan": 4,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
-              "id": "dashboards",
-              "titleKey": "block.dashboards",
-              "groupId": "workspace",
-              "colSpan": 8,
+              "colSpan": 12,
               "rowSpan": 3,
               "minColSpan": 3,
               "maxColSpan": 12,
@@ -217,7 +193,31 @@
               "id": "conversations",
               "titleKey": "block.conversations",
               "groupId": "workspace",
-              "colSpan": 4,
+              "colSpan": 6,
+              "rowSpan": 3,
+              "minColSpan": 3,
+              "maxColSpan": 12,
+              "minRowSpan": 2,
+              "maxRowSpan": 8,
+              "hideable": true
+            },
+            {
+              "id": "tasks",
+              "titleKey": "block.tasks",
+              "groupId": "workspace",
+              "colSpan": 6,
+              "rowSpan": 3,
+              "minColSpan": 3,
+              "maxColSpan": 12,
+              "minRowSpan": 2,
+              "maxRowSpan": 8,
+              "hideable": true
+            },
+            {
+              "id": "dashboards",
+              "titleKey": "block.dashboards",
+              "groupId": "workspace",
+              "colSpan": 12,
               "rowSpan": 3,
               "minColSpan": 3,
               "maxColSpan": 12,

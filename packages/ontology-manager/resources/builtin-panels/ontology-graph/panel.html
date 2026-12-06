@@ -117,21 +117,31 @@
     height: auto;
     overflow: visible;
   }
-  .og-list-section .sdk-object-list-item {
-    border-bottom: 0;
-  }
-  .og-list-section .sdk-object-list-item-btn,
-  .og-list-section .sdk-object-list-item-btn.sdk-object-list-item-two-line {
-    min-height: 46px;
-    padding: 6px 8px;
+  .og-list-section .sdk-object-list-row {
+    margin-block: 2px;
+    border: 0;
     border-radius: var(--radius-sm);
   }
-  .og-list-section .sdk-object-list-item-btn:hover {
+  .og-list-section .sdk-object-list-row-main {
+    padding: 0 var(--spacing-sm);
+  }
+  .og-list-section .sdk-object-list-item-btn {
+    min-height: 36px;
+    padding: var(--spacing-xs) 0;
+    border-radius: 0;
+  }
+  .og-list-section .sdk-object-list-item-btn.sdk-object-list-item-two-line {
+    min-height: 48px;
+  }
+  .og-list-section .sdk-object-list-row:hover {
     background: var(--sdk-fill-color-light);
   }
-  .og-list-section .sdk-object-list-item-btn.chosen {
-    color: var(--sdk-color-primary, var(--brand-link));
+  .og-list-section .sdk-object-list-row.chosen {
     background: var(--sdk-color-primary-light-9, var(--ui-fill-tertiary));
+    box-shadow: inset 2px 0 0 var(--sdk-color-primary);
+  }
+  .og-list-section .sdk-object-list-row.chosen .sdk-object-list-item-label {
+    color: var(--sdk-color-primary, var(--brand-link));
   }
   .og-list-section .sdk-object-list-item-label {
     color: var(--sdk-text-color-primary);
