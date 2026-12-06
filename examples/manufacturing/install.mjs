@@ -72,7 +72,7 @@ try {
   if (args['create-domain'] && !state.domainId) {
     // Record generated identity before creating, so ambiguous outcomes cannot create another domain.
     state.admin ??= { username: `sample_${stamp}`, password: crypto.randomBytes(24).toString('base64url') };
-    state.domainName = `制造经营示例 ${stamp}`; save();
+    state.domainName = `Manufacturing Sample ${stamp}`; save();
     const existing = await client.api('/domain/list', {});
     if (existing.some(d => d.domainName === state.domainName)) throw Error('A matching domain exists; inspect it before adopting it');
     const domain = await client.api('/domain/create', { domainName: state.domainName, domainDesc: 'Fictional manufacturing sample. Safe to remove as a whole.', adminLoginCode: state.admin.username, adminPassword: await client.encrypt(state.admin.password) });
@@ -131,11 +131,11 @@ try {
         await client.api('/function/reExplain',{ids:[a.function.id],missingOnly:false});
         await waitFor(()=>client.api('/function/queryById',{id:a.function.id}),explanationReady,`action ${key}`);
         const rows=JSON.parse(fs.readFileSync(path.join(output,'data.json'),'utf8')).work_order;
-        const row=rows.find(r=>key==='start_work'?r.status==='待派单':r.status!=='已完成'&&r.priority==='P2');
+        const row=rows.find(r=>key==='start_work'?r.status==='Awaiting Assignment':r.status!=='Completed'&&r.priority==='P2');
         const sample={objDatas:[{className:'work_order',rows:[row]}],relDatas:[],vectorDatas:[]};
         const test=async data=>client.api('/action/trial',{id:a.id,sample:data,parameters:{work_order_id:row.id}});
         if(!(await test(sample)).passed)throw Error('Positive sandbox trial failed');
-        if((await test({...sample,objDatas:[{className:'work_order',rows:[{...row,status:'已完成'}]}]})).passed)throw Error('Negative sandbox trial unexpectedly passed');
+        if((await test({...sample,objDatas:[{className:'work_order',rows:[{...row,status:'Completed'}]}]})).passed)throw Error('Negative sandbox trial unexpectedly passed');
         if(!(await test(sample)).passed)throw Error('Final sandbox trial failed');
         await client.api('/action/setStatus',{ids:[a.id],status:'PUBLISHED',publicationAccess:{kind:'domain'}});
       });
@@ -151,21 +151,21 @@ try {
     await stage('agent',async()=>{
       const defs=await client.request('/api/assistant/agent-definitions');
       const list=Array.isArray(defs)?defs:defs.agents??defs.items??[];
-      const found=list.find(a=>a.name==='制造经营示例助手');
+      const found=list.find(a=>a.name==='Manufacturing Demo Assistant');
       if(found){state.agentId=found.id;return;}
-      const agent=await client.request('/api/assistant/agent-definitions',{name:'制造经营示例助手',description:'体验问数、分析、PPT、仪表盘与受控维修动作。',icon:null,enabled:true,systemPrompt:'你是制造经营示例助手。全部数据为虚构，快照2026-12-06；今年指2026年，完整月比较使用1—11月。优先复用已发布DEMO指标。遵循业务知识和技能，不混淆客户地区与工厂地区；不把库存需求差额称为实际缺货。用户未要求写入时不执行动作。',modelSelection:{modelId:null},skills:['ontoplato-analyst','ontoplato-query','ontoplato-report','ontoplato-chart','ontoplato-dashboard'].map(name=>({namespace:{kind:'provider',provider:'platform'},name,...(name==='ontoplato-analyst'?{preload:true}:{})})),classNames:[],enabledMcpServiceIds:[],delegationTargets:null,sortOrder:3,executionUserId:null,publicationAccess:{kind:'domain'}},'POST',{'Idempotency-Key':crypto.randomUUID()});state.agentId=agent.id;
+      const agent=await client.request('/api/assistant/agent-definitions',{name:'Manufacturing Demo Assistant',description:'Explore queries, analysis, presentations, dashboards, and controlled maintenance actions.',icon:null,enabled:true,systemPrompt:'You are the Manufacturing Demo Assistant. All data is fictional, as of 2026-12-06. This year means 2026; use January-November for full-month comparisons. Reuse published DEMO metrics first. Follow business knowledge and skills, distinguish customer region from plant region, and do not describe inventory demand gaps as confirmed stockouts. Do not execute write actions unless the user requests them. Respond in English.',modelSelection:{modelId:null},skills:['ontoplato-analyst','ontoplato-query','ontoplato-report','ontoplato-chart','ontoplato-dashboard'].map(name=>({namespace:{kind:'provider',provider:'platform'},name,...(name==='ontoplato-analyst'?{preload:true}:{})})),classNames:[],enabledMcpServiceIds:[],delegationTargets:null,sortOrder:3,executionUserId:null,publicationAccess:{kind:'domain'}},'POST',{'Idempotency-Key':crypto.randomUUID()});state.agentId=agent.id;
     });
     await stage('schedules',async()=>{
       state.schedules??=[];state.scheduleKeys??={};save();
       for(const [title,instruction] of [
-        ['库存风险巡检','哪些产品库存不足？列出前五项，保留库存初筛限制。'],
-        ['设备工单巡检','还有哪些维修工单没完成？按工厂汇总并说明优先级。'],
-        ['经营周报','总结2026年1—11月销售与毛利变化，指出需要关注的地区。'],
+        ['Inventory Risk Review','Which products have low stock? Show the top five and retain the inventory screening caveats.'],
+        ['Maintenance Work Order Review','Which maintenance work orders remain open? Summarize by plant and explain priorities.'],
+        ['Weekly Operations Review','Summarize sales and gross margin for January-November 2026 and identify regions requiring attention.'],
       ]) {
         state.scheduleKeys[title]??=crypto.randomUUID();save();
-        const form=await client.api('/platform/triggers/applications/agents/form',{values:{agentId:state.agentId,instruction:instruction+' 使用2026-12-06虚构快照，不执行写入动作。'},changedField:null,taskId:null,timeZone:'Asia/Shanghai'});
+        const form=await client.api('/platform/triggers/applications/agents/form',{values:{agentId:state.agentId,instruction:instruction+' Use the fictional 2026-12-06 snapshot. Do not execute write actions.'},changedField:null,taskId:null,timeZone:'Asia/Shanghai'});
         if(!form.submittable)throw Error('Schedule form is not submittable');
-        const task=await client.request('/api/data-query/platform/triggers?enabled=false',{title:'DEMO｜'+title,description:'固定虚构快照；手动运行体验，默认暂停。',targetKind:'application',appId:'agents',formRevision:form.formRevision,content:form.values,frequency:{kind:'weekly',weekday:1,time:'09:00'},timeZone:'Asia/Shanghai',notifyEmail:null},'POST',{'Idempotency-Key':state.scheduleKeys[title]});
+        const task=await client.request('/api/data-query/platform/triggers?enabled=false',{title:'DEMO | '+title,description:'Fixed fictional snapshot; run manually for the demo. Paused by default.',targetKind:'application',appId:'agents',formRevision:form.formRevision,content:form.values,frequency:{kind:'weekly',weekday:1,time:'09:00'},timeZone:'Asia/Shanghai',notifyEmail:null},'POST',{'Idempotency-Key':state.scheduleKeys[title]});
         if(!state.schedules.includes(task.id))state.schedules.push(task.id);save();
       }
     });

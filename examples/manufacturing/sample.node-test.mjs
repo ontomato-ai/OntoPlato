@@ -30,6 +30,28 @@ test('sample is repeatable, has valid joins, and reconciles order lines',()=>{
       assert.ok(Math.abs(lines.reduce((sum,x)=>sum+cents(x.net_amount),0)-cents(order.amount))<=1);
     }
     assert.ok(data.sales_order.every(x=>x.order_date<='2026-12-06'));
+    // A renamed business value must not silently empty a saved metric's filter.
+    const metrics=JSON.parse(fs.readFileSync(path.join(root,'assets/metrics.json')));
+    const checkObject=node=>{
+      if(!node || typeof node!=='object')return;
+      if(data[node.class] && node.conditions?.properties){
+        const checkCondition=condition=>{
+          if(['status','region','severity','alert_type'].includes(condition.field)){
+            const values=Array.isArray(condition.value)?condition.value:[condition.value];
+            for(const value of values)assert.ok(data[node.class].some(row=>row[condition.field]===value),`Unknown ${node.class}.${condition.field} filter: ${value}`);
+          }
+          for(const key of ['and','or'])for(const nested of condition[key]??[])checkCondition(nested);
+        };
+        checkCondition(node.conditions.properties);
+      }
+      for(const value of Object.values(node))if(value && typeof value==='object'){
+        if(Array.isArray(value))value.forEach(checkObject);else checkObject(value);
+      }
+    };
+    for(const metric of Object.values(metrics))for(const file of metric.function.files){
+      if(file.path.endsWith('.json'))checkObject(JSON.parse(file.content));
+    }
+
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('client rejects embedded credentials and does not leak response bodies',async()=>{

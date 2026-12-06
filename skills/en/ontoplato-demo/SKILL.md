@@ -9,6 +9,8 @@ Determine whether the user is exploring the manufacturing sample or adapting it 
 
 ## Explore the sample
 
+The shared sample is English throughout. Preserve its English business values in queries and action preconditions, and keep monetary units in CNY even when explaining results in another language.
+
 The repository's `examples/manufacturing/install.mjs` is the deterministic installation and verification entry point; the public tutorial is `docs/en/manufacturing-demo.md`. If the platform cannot access the repository or Docker, direct an administrator to the documented terminal workflow. Do not invent paths or replacement import APIs.
 
 First check that the current domain contains `sales_order`, `inventory`, `work_order` and published DEMO metrics. The sample uses seed 20261206 and snapshot 2026-12-06. “This year” means 2026; full-month comparisons cover January–November. All data is fictional. Customer region and plant region are separate dimensions. Inventory demand differences are screening measures; work-order downtime can overlap.

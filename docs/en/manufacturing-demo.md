@@ -1,5 +1,7 @@
 # From business data to trusted action: an OntoPlato introduction
 
+The sample data, ontology labels, capabilities, and generated reference files are in English. Monetary amounts remain in CNY; translating the sample does not convert currencies.
+
 Use a manufacturing business question to learn how to organize data into an ontology, reach evidence-backed conclusions and preserve definitions and actions as reusable capabilities. Manufacturing is the exercise context; the same path applies to other businesses.
 
 ## What you will accomplish

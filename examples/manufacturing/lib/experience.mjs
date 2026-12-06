@@ -6,17 +6,17 @@ export async function runExperience(client, state, save) {
   if (!state.experience) {
     const sessionId=crypto.randomUUID(),runId=crypto.randomUUID();
     await client.request('/api/assistant/sessions',{agentId:state.agentId},'POST',{'Idempotency-Key':sessionId});
-    await client.request(`/api/assistant/sessions/${sessionId}`,{title:'制造经营体验｜报告、PPT与仪表盘'},'PATCH');
+    await client.request(`/api/assistant/sessions/${sessionId}`,{title:'Manufacturing Demo | Reports, Presentations, and Dashboards'},'PATCH');
     state.experience={sessionId,runId,status:'created',boards:{},cards:{}};save();
   }
   const e=state.experience;
   if(e.status==='created') {
-    await client.request(`/api/assistant/sessions/${e.sessionId}/runs`,{message:`请完成制造经营示例分析，产物保存 outputs/：
-1. 使用 ontoplato-query 的 run-metric 实际运行以下已发布指标，先读取当前 revision，保存正式数据集。指标ID映射：${JSON.stringify(state.metrics)}。
-2. 根据数据写 outputs/reports/manufacturing/report.md 并执行 work/report-review.json 自审。2026年1—11月有效订单口径，解释华东销售与毛利、供应商延期、库存初筛和未完成工单。保留虚构数据、快照2026-12-06、客户地区与工厂地区、12月排除、停机可能重叠等限制。
-3. 按 ontoplato-report 生成同目录 report.pptx。白底深蓝标题蓝色强调线，Python标准库直接写OOXML，可编辑形状图表；不得安装pip或python-pptx。
-4. 按 ontoplato-chart 从上述正式数据集生成三个图表：outputs/growth.chart.json（monthly_regions四地区月度订单净额折线图）；outputs/supply.chart.json（supplier平均延期天数横向柱图）；outputs/equipment.chart.json（alerts工厂高温告警柱图）。先读真实列名，保留原始指标来源，不重算业务指标。
-只生成并交付这些文件和正式数据集，不创建仪表盘、不探测产物接口。安装器会在本次运行结束后读取平台登记的真实产物ID并保存仪表盘。不要执行维修动作、启用定时任务、发布应用。`},'POST',{'Idempotency-Key':e.runId});
+    await client.request(`/api/assistant/sessions/${e.sessionId}/runs`,{message:`Complete the manufacturing operations demo analysis in English and save outputs/ artifacts:
+1. Use ontoplato-query run-metric to execute the following published metrics. Read their current revisions first and save registered datasets. Metric IDs: ${JSON.stringify(state.metrics)}.
+2. Write outputs/reports/manufacturing/report.md and complete work/report-review.json. Use valid orders for January-November 2026. Explain East region sales and gross margin, supplier delays, inventory screening risks, and open work orders. State the fictional-data notice, snapshot 2026-12-06, distinction between customer and plant regions, exclusion of December, and potentially overlapping downtime.
+3. Use ontoplato-report to create report.pptx in the same directory. Use white backgrounds, dark blue headings, blue accents, and editable charts and shapes. Generate OOXML with the Python standard library; do not install pip packages or python-pptx.
+4. Use ontoplato-chart and the registered datasets to create outputs/growth.chart.json (monthly net order value by four regions), outputs/supply.chart.json (supplier average delay, horizontal bars), and outputs/equipment.chart.json (high-temperature alerts by plant). Read actual field names first, retain metric provenance, and do not recalculate business metrics. All titles, labels, explanations, report text, and presentation text must be English; use CNY for currency.
+Generate and deliver these files and registered datasets only. Do not create dashboards or probe artifact APIs. After the run ends the installer will use registered artifact IDs to save dashboards. Do not execute maintenance actions, enable schedules, or publish applications.`},'POST',{'Idempotency-Key':e.runId});
     e.status='submitted';save();
   }
   console.log(`Real generation session: ${client.url}/#/agents/chat?sessionId=${e.sessionId}`);
@@ -33,9 +33,9 @@ export async function runExperience(client, state, save) {
     if(content.recipe?.kind==='metric')datasets.push({artifact:entry,metricId:content.recipe.metricId});
   }
   const plans=[
-    {key:'growth',name:'DEMO｜经营增长驾驶舱',dataset:'monthly_regions'},
-    {key:'supply',name:'DEMO｜供应链与库存风险',dataset:'inventory'},
-    {key:'equipment',name:'DEMO｜设备运维驾驶舱',dataset:'open_work'},
+    {key:'growth',name:'DEMO | Business Growth Dashboard',dataset:'monthly_regions'},
+    {key:'supply',name:'DEMO | Supply Chain and Inventory Risk',dataset:'inventory'},
+    {key:'equipment',name:'DEMO | Equipment Maintenance Dashboard',dataset:'open_work'},
   ];
   e.boards??={};e.cards??={};
   for(const plan of plans){

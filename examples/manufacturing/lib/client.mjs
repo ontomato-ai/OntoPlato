@@ -10,7 +10,7 @@ export class Client {
   async request(path, body, method, extra = {}) {
     const response = await fetch(this.url + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
-      headers: { 'Content-Type': 'application/json', 'Accept-Language': 'zh-CN', ...this.credentials, ...extra },
+      headers: { 'Content-Type': 'application/json', 'Accept-Language': 'en', ...this.credentials, ...extra },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(180000),
       redirect: 'error',

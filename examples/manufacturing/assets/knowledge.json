@@ -1,92 +1,92 @@
 [
   {
     "id": "demo-manufacturing-rule-01",
-    "title": "数据范围与虚构声明",
-    "text": "本域全部名称、对象和记录均为固定种子生成的虚构演示数据，不代表真实企业。数据快照为2026-12-06；订单覆盖2026-01-01至2026-12-06。12月仅6天，完整月趋势比较使用1—11月。",
+    "title": "Data Scope and Fictional Data Notice",
+    "text": "All names, objects, and records in this domain are fictional demo data generated with a fixed seed. The snapshot is dated 2026-12-06, with orders from 2026-01-01 through 2026-12-06. December contains only six days; use January-November for full-month comparisons.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-02",
-    "title": "有效订单与管理口径收入",
-    "text": "有效订单指 sales_order.status 不等于“已取消”。订单净额汇总 sales_order.amount，已交付订单金额可作为演示管理口径的交付收入，但不等同会计确认收入。订单金额单位人民币元、未税。",
+    "title": "Valid Orders and Management Revenue Measure",
+    "text": "Valid orders have sales_order.status other than \"Canceled\". Sum sales_order.amount for net order value. Delivered order value is a management revenue measure in this demo, not recognized accounting revenue. Amounts are in CNY excluding tax.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-03",
-    "title": "毛利与毛利率口径",
-    "text": "订单毛利=sales_order.amount-sales_order.cost_amount；汇总毛利率=有效订单毛利合计/有效订单净额合计*100%。不能简单平均各行毛利率。净额为0时毛利率应为空或不适用，不可当作0%。",
+    "title": "Gross Profit and Gross Margin Definitions",
+    "text": "Order gross profit = sales_order.amount - sales_order.cost_amount. Aggregate gross margin = total gross profit on valid orders / total net value on valid orders * 100%. Do not average row-level margins. If net value is zero, gross margin is null or not applicable, not 0%.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-04",
-    "title": "订单明细连接去重",
-    "text": "一张销售订单对应多条 order_line。连接明细、产品或供应商之后，订单数必须按sales_order.id去重，订单头金额先按订单去重再汇总；产品销售额使用明细net_amount。",
+    "title": "Deduplication Across Order Line Joins",
+    "text": "A sales order can have multiple order_line records. After joining lines, products, or suppliers, count distinct sales_order.id and deduplicate order headers before summing order value. Use line net_amount for product sales.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-05",
-    "title": "订单延期与交付率分母",
-    "text": "已交付订单延期天数=max(实际交付日期-承诺日期,0)。已交付延期率=延期已交付订单数/已交付订单总数。未交订单逾期按快照日计算；取消订单延期为空。比较时明确下单期间还是承诺交付期间。",
+    "title": "Order Delays and Delivery Rate Denominators",
+    "text": "Delivered order delay days = max(actual delivery date - promised date, 0). Late-delivery rate = late delivered orders / all delivered orders. Calculate overdue open orders against the snapshot date; canceled order delay is null. Specify whether the period refers to order dates or promised delivery dates.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-06",
-    "title": "供应商到货与追溯边界",
-    "text": "purchase_receipt以采购到货计划记录为粒度。平均延期天数可包含零值；仅延期均值必须显式筛选delay_days>0。产品单一主供应商是简化模型，采购到货与销售订单没有批次分配关系；不能把关联性当作因果证据。",
+    "title": "Supplier Receipts and Traceability Limits",
+    "text": "purchase_receipt is at planned purchase receipt level. Average delay can include zero values; an average for late receipts requires delay_days > 0. One primary supplier per product is a simplification. No lot allocations link purchase receipts to sales orders; associations are not causal evidence.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-07",
-    "title": "库存可用量与需求差额",
-    "text": "inventory为2026-12-06工厂-产品快照；available=on_hand-reserved。低库存指available<safety_stock。安全缺口=safety_stock-available。backlog_qty为生产中和待排产订单明细数量之和；因预留量未映射订单，backlog_qty-available仅作初筛，不等于确定缺货量。",
+    "title": "Available Inventory and Demand Gap",
+    "text": "inventory is a plant-product snapshot dated 2026-12-06. available = on_hand - reserved. Low stock means available < safety_stock; safety gap = safety_stock - available. backlog_qty sums line quantities for In Production and Awaiting Scheduling orders. Since reservations are not mapped to orders, backlog_qty - available is only a screening measure, not confirmed stockout quantity.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-08",
-    "title": "调拨建议的限制",
-    "text": "可从同产品其他工厂available-safety_stock>0的余量提出候选调拨建议，但未建运输时效、在途、批次、调拨成本和预留匹配数据，不能自动确认可执行数量。建议默认不执行。",
+    "title": "Limits of Transfer Recommendations",
+    "text": "Candidate transfers can use another plant's surplus of the same product where available - safety_stock > 0. Transit times, in-transit stock, lots, transfer costs, and reservation matching are not modeled, so executable quantities cannot be confirmed automatically. Recommendations do not execute by default.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-09",
-    "title": "告警与停机统计",
-    "text": "告警数是device_alert事件数，设备数按device.id去重，工单数按work_order.id去重，三者不能混用。downtime_hours为工单已记录停机小时，同设备工单可能重叠，汇总不代表工厂无重叠实际停机时间。",
+    "title": "Alert and Downtime Measures",
+    "text": "Alert count counts device_alert events; equipment count counts distinct device.id; work order count counts distinct work_order.id. These measures are not interchangeable. downtime_hours is recorded on work orders; orders on the same equipment may overlap, so their sum is not non-overlapping plant downtime.",
     "tags": [
-      "制造经营Demo",
-      "统计口径"
+      "Manufacturing Demo",
+      "Measurement Definitions"
     ]
   },
   {
     "id": "demo-manufacturing-rule-10",
-    "title": "检修原因与处置权限",
-    "text": "已结案工单的root_cause是虚构检修记录；未完成工单为“待确认”。只有证据支持时才引用原因。将待处理工单设为处理中是演示状态动作；真实结案须有实际检查结果，本域不自动生成或伪造检修结论。",
+    "title": "Maintenance Causes and Action Permissions",
+    "text": "Closed work order root_cause values are fictional maintenance records; open work orders use \"Pending Confirmation\". Cite causes only when supported by evidence. Moving a work order to In Progress is an illustrative state change. Real closure requires actual inspection results; this domain does not invent maintenance conclusions.",
     "tags": [
-      "制造经营Demo",
-      "处置规则"
+      "Manufacturing Demo",
+      "Action Rules"
     ]
   }
 ]

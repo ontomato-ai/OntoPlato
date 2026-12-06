@@ -1,30 +1,30 @@
 {
   "overview": {
-    "name": "DEMO｜经营核心指标（1—11月）",
-    "description": "2026年1—11月有效订单口径，排除已取消。人民币元；毛利率按总毛利/总净额，非财务确认收入。",
+    "name": "DEMO | Operating KPIs (Jan-Nov)",
+    "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in CNY; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "2026年1到11月有效订单净额和毛利率是多少",
-      "经营核心指标"
+      "What are net value and gross margin for valid orders in January-November 2026?",
+      "Operating KPIs"
     ],
     "function": {
-      "name": "DEMO｜经营核心指标（1—11月）",
-      "description": "2026年1—11月有效订单口径，排除已取消。人民币元；毛利率按总毛利/总净额，非财务确认收入。",
+      "name": "DEMO | Operating KPIs (Jan-Nov)",
+      "description": "Valid orders for January-November 2026, excluding canceled orders. Amounts in CNY; gross margin is total gross profit divided by total net value. Not recognized accounting revenue.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "query.json",
-          "content": "{\"problem\": \"DEMO｜经营核心指标（1—11月）\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"o\", \"class\": \"sales_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"status\", \"operator\": \"!=\", \"value\": \"已取消\"}, {\"field\": \"order_date\", \"operator\": \"between\", \"value\": [\"2026-01-01\", \"2026-11-30\"]}]}}}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": false, \"fields\": [{\"variable\": \"o\", \"field\": \"id\", \"as\": \"order_count\", \"function\": \"count\"}, {\"variable\": \"o\", \"field\": \"amount\", \"as\": \"order_amount\", \"function\": \"sum\"}, {\"variable\": \"o\", \"field\": \"gross_profit\", \"as\": \"gross_profit\", \"function\": \"sum\"}], \"save_table\": \"totals\"}}, {\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"t\", \"class\": \"totals\"}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": true, \"fields\": [{\"variable\": \"t\", \"field\": \"order_count\", \"as\": \"order_count\"}, {\"variable\": \"t\", \"field\": \"order_amount\", \"as\": \"order_amount\"}, {\"variable\": \"t\", \"field\": \"gross_profit\", \"as\": \"gross_profit\"}, {\"expr\": \"t.gross_profit / t.order_amount * 100\", \"as\": \"gross_margin_pct\"}]}}]}}"
+          "content": "{\"problem\":\"DEMO | Operating KPIs (Jan-Nov)\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"Canceled\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"save_table\":\"totals\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"t\",\"class\":\"totals\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"t\",\"field\":\"order_count\",\"as\":\"order_count\"},{\"variable\":\"t\",\"field\":\"order_amount\",\"as\":\"order_amount\"},{\"variable\":\"t\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"},{\"expr\":\"t.gross_profit / t.order_amount * 100\",\"as\":\"gross_margin_pct\"}]}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "order_count": "有效订单数",
-          "order_amount": "订单净额（元）",
-          "gross_profit": "毛利（元）",
-          "gross_margin_pct": "毛利率（%）"
+          "order_count": "Valid order count",
+          "order_amount": "Net order value (CNY)",
+          "gross_profit": "Gross profit (CNY)",
+          "gross_margin_pct": "Gross margin (%)"
         }
       }
     },
@@ -33,32 +33,32 @@
     }
   },
   "monthly_regions": {
-    "name": "DEMO｜月度地区经营趋势",
-    "description": "2026年1—11月；订单关联客户地区后汇总，排除取消；输出订单数、净额与毛利。毛利率须按同一行汇总毛利除以净额计算。",
+    "name": "DEMO | Monthly Regional Performance",
+    "description": "January-November 2026, excluding canceled orders, grouped by customer region. Returns order count, net value, and gross profit. Calculate gross margin from gross profit and net value in the same aggregate row.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "各地区每月的订单净额和毛利率",
-      "华东销售增长质量"
+      "Monthly net order value and gross margin by region",
+      "Quality of Sales Growth in the East"
     ],
     "function": {
-      "name": "DEMO｜月度地区经营趋势",
-      "description": "2026年1—11月；订单关联客户地区后汇总，排除取消；毛利率=汇总毛利/汇总净额*100。",
+      "name": "DEMO | Monthly Regional Performance",
+      "description": "January-November 2026, excluding canceled orders, grouped by customer region. Gross margin = aggregate gross profit / aggregate net value * 100.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "query.json",
-          "content": "{\"problem\":\"DEMO｜月度地区经营趋势\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"已取消\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | Monthly Regional Performance\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"Canceled\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "month": "月份",
-          "region": "地区",
-          "order_count": "有效订单数",
-          "order_amount": "订单净额（元）",
-          "gross_profit": "毛利（元）"
+          "month": "Month",
+          "region": "Region",
+          "order_count": "Valid order count",
+          "order_amount": "Net order value (CNY)",
+          "gross_profit": "Gross profit (CNY)"
         }
       }
     },
@@ -67,31 +67,31 @@
     }
   },
   "supplier": {
-    "name": "DEMO｜供应商到货表现（9—11月）",
-    "description": "约定到货日期2026-09-01至11-30。已到货记录；平均延期天数包含零值，不能称为仅延期记录的均值。",
+    "name": "DEMO | Supplier Delivery Performance (Sep-Nov)",
+    "description": "Received purchases with promised receipt dates from 2026-09-01 through 2026-11-30. Average delay includes zero-delay receipts; it is not the average for late receipts only.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "9到11月供应商到货表现",
-      "供应商平均到货延期排名"
+      "Supplier delivery performance for September-November",
+      "Suppliers ranked by average receipt delay"
     ],
     "function": {
-      "name": "DEMO｜供应商到货表现（9—11月）",
-      "description": "约定到货日期2026-09-01至11-30。已到货记录；平均延期天数包含零值，不能称为仅延期记录的均值。",
+      "name": "DEMO | Supplier Delivery Performance (Sep-Nov)",
+      "description": "Received purchases with promised receipt dates from 2026-09-01 through 2026-11-30. Average delay includes zero-delay receipts; it is not the average for late receipts only.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "query.json",
-          "content": "{\"problem\": \"DEMO｜供应商到货表现（9—11月）\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"r\", \"class\": \"purchase_receipt\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"promised_date\", \"operator\": \"between\", \"value\": [\"2026-09-01\", \"2026-11-30\"]}, {\"field\": \"status\", \"operator\": \"=\", \"value\": \"已到货\"}]}}}, {\"idx\": 1, \"variable\": \"s\", \"class\": \"supplier\"}], \"relationship\": [{\"from\": 0, \"to\": 1, \"type\": [\"purchase_receipt_received_from_supplier\"], \"min_hops\": 1, \"max_hops\": 1}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": false, \"fields\": [{\"variable\": \"r\", \"field\": \"id\", \"as\": \"receipt_id\"}, {\"variable\": \"s\", \"field\": \"name\", \"as\": \"supplier\"}, {\"variable\": \"r\", \"field\": \"delay_days\", \"as\": \"delay_days\"}], \"save_table\": \"receipts\"}}, {\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"r\", \"class\": \"receipts\"}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": true, \"fields\": [{\"variable\": \"r\", \"field\": \"supplier\", \"as\": \"supplier\"}, {\"variable\": \"r\", \"field\": \"receipt_id\", \"as\": \"receipt_count\", \"function\": \"count\"}, {\"variable\": \"r\", \"field\": \"delay_days\", \"as\": \"average_delay_days\", \"function\": \"avg\"}, {\"variable\": \"r\", \"field\": \"delay_days\", \"as\": \"max_delay_days\", \"function\": \"max\"}], \"group_by\": {\"fields\": [{\"variable\": \"r\", \"field\": \"supplier\"}]}, \"sort\": {\"fields\": [{\"field\": \"average_delay_days\", \"order\": \"desc\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | Supplier Delivery Performance (Sep-Nov)\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"r\",\"class\":\"purchase_receipt\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"promised_date\",\"operator\":\"between\",\"value\":[\"2026-09-01\",\"2026-11-30\"]},{\"field\":\"status\",\"operator\":\"=\",\"value\":\"Received\"}]}}},{\"idx\":1,\"variable\":\"s\",\"class\":\"supplier\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"purchase_receipt_received_from_supplier\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"r\",\"field\":\"id\",\"as\":\"receipt_id\"},{\"variable\":\"s\",\"field\":\"name\",\"as\":\"supplier\"},{\"variable\":\"r\",\"field\":\"delay_days\",\"as\":\"delay_days\"}],\"save_table\":\"receipts\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"r\",\"class\":\"receipts\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"r\",\"field\":\"supplier\",\"as\":\"supplier\"},{\"variable\":\"r\",\"field\":\"receipt_id\",\"as\":\"receipt_count\",\"function\":\"count\"},{\"variable\":\"r\",\"field\":\"delay_days\",\"as\":\"average_delay_days\",\"function\":\"avg\"},{\"variable\":\"r\",\"field\":\"delay_days\",\"as\":\"max_delay_days\",\"function\":\"max\"}],\"group_by\":{\"fields\":[{\"variable\":\"r\",\"field\":\"supplier\"}]},\"sort\":{\"fields\":[{\"field\":\"average_delay_days\",\"order\":\"desc\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "supplier": "供应商",
-          "receipt_count": "已到货笔数",
-          "average_delay_days": "平均延期天数（含零值）",
-          "max_delay_days": "最大延期天数"
+          "supplier": "Supplier",
+          "receipt_count": "Received purchase count",
+          "average_delay_days": "Average delay days (including zero)",
+          "max_delay_days": "Maximum delay days"
         }
       }
     },
@@ -100,17 +100,17 @@
     }
   },
   "inventory": {
-    "name": "DEMO｜库存与未交需求风险清单",
-    "description": "2026-12-06单日快照，仅列可用量低于安全库存的工厂-产品组合。已预留量与订单未精确分配；需求差额仅用于初筛，不直接认定真实缺货。",
+    "name": "DEMO | Inventory and Open Order Risks",
+    "description": "Snapshot as of 2026-12-06, listing plant-product combinations with available stock below safety stock. Reserved quantities are not allocated to specific orders. The demand gap is a screening measure, not confirmed stockout quantity.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "库存不足与未交订单风险清单",
-      "哪些产品低于安全库存"
+      "Low stock and open order risk list",
+      "Which products are below safety stock?"
     ],
     "function": {
-      "name": "DEMO｜库存与未交需求风险清单",
-      "description": "2026-12-06单日快照，仅列可用量低于安全库存的工厂-产品组合。已预留量与订单未精确分配；需求差额仅用于初筛，不直接认定真实缺货。",
+      "name": "DEMO | Inventory and Open Order Risks",
+      "description": "Snapshot as of 2026-12-06, listing plant-product combinations with available stock below safety stock. Reserved quantities are not allocated to specific orders. The demand gap is a screening measure, not confirmed stockout quantity.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
@@ -120,18 +120,18 @@
         },
         {
           "path": "stock.json",
-          "content": "{\"problem\":\"DEMO｜库存与未交需求风险清单\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"i\",\"class\":\"inventory\"},{\"idx\":1,\"variable\":\"f\",\"class\":\"plant\"},{\"idx\":2,\"variable\":\"p\",\"class\":\"product\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"inventory_belongs_to_plant\"],\"min_hops\":1,\"max_hops\":1},{\"from\":0,\"to\":2,\"type\":[\"inventory_stocks_product\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"f\",\"field\":\"name\",\"as\":\"plant\"},{\"variable\":\"p\",\"field\":\"name\",\"as\":\"product\"},{\"variable\":\"i\",\"field\":\"available\",\"as\":\"available\"},{\"variable\":\"i\",\"field\":\"safety_stock\",\"as\":\"safety_stock\"},{\"variable\":\"i\",\"field\":\"backlog_qty\",\"as\":\"backlog_qty\"}]}}]}}"
+          "content": "{\"problem\":\"DEMO | Inventory and Open Order Risks\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"i\",\"class\":\"inventory\"},{\"idx\":1,\"variable\":\"f\",\"class\":\"plant\"},{\"idx\":2,\"variable\":\"p\",\"class\":\"product\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"inventory_belongs_to_plant\"],\"min_hops\":1,\"max_hops\":1},{\"from\":0,\"to\":2,\"type\":[\"inventory_stocks_product\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"f\",\"field\":\"name\",\"as\":\"plant\"},{\"variable\":\"p\",\"field\":\"name\",\"as\":\"product\"},{\"variable\":\"i\",\"field\":\"available\",\"as\":\"available\"},{\"variable\":\"i\",\"field\":\"safety_stock\",\"as\":\"safety_stock\"},{\"variable\":\"i\",\"field\":\"backlog_qty\",\"as\":\"backlog_qty\"}]}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "plant": "工厂",
-          "product": "产品",
-          "available": "可用库存（件）",
-          "safety_stock": "安全库存（件）",
-          "backlog_qty": "未交需求（件）",
-          "safety_gap": "安全库存缺口（件）",
-          "demand_gap": "需求差额（初筛，件）"
+          "plant": "Plant",
+          "product": "Product",
+          "available": "Available stock (units)",
+          "safety_stock": "Safety stock (units)",
+          "backlog_qty": "Open order demand (units)",
+          "safety_gap": "Safety stock gap (units)",
+          "demand_gap": "Demand gap (screening, units)"
         }
       }
     },
@@ -140,30 +140,30 @@
     }
   },
   "alerts": {
-    "name": "DEMO｜工厂高温告警分布（9—11月）",
-    "description": "2026年9—11月高严重度温度过高告警。告警数与设备去重数分别统计；不由告警数推断停机。",
+    "name": "DEMO | High-Temperature Alerts by Plant (Sep-Nov)",
+    "description": "High-severity high-temperature alerts for September-November 2026. Report alert count and distinct equipment count separately; alert count does not establish downtime.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "哪个工厂高温告警最多",
-      "高温告警涉及多少台设备"
+      "Which plant has the most high-temperature alerts?",
+      "How many distinct devices have high-temperature alerts?"
     ],
     "function": {
-      "name": "DEMO｜工厂高温告警分布（9—11月）",
-      "description": "2026年9—11月高严重度温度过高告警。告警数与设备去重数分别统计；不由告警数推断停机。",
+      "name": "DEMO | High-Temperature Alerts by Plant (Sep-Nov)",
+      "description": "High-severity high-temperature alerts for September-November 2026. Report alert count and distinct equipment count separately; alert count does not establish downtime.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "query.json",
-          "content": "{\"problem\": \"DEMO｜工厂高温告警分布（9—11月）\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"a\", \"class\": \"device_alert\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"occurred_at\", \"operator\": \"between\", \"value\": [\"2026-09-01 00:00:00\", \"2026-11-30 23:59:59\"]}, {\"field\": \"severity\", \"operator\": \"=\", \"value\": \"高\"}, {\"field\": \"alert_type\", \"operator\": \"=\", \"value\": \"温度过高\"}]}}}, {\"idx\": 1, \"variable\": \"d\", \"class\": \"device\"}, {\"idx\": 2, \"variable\": \"p\", \"class\": \"plant\"}], \"relationship\": [{\"from\": 0, \"to\": 1, \"type\": [\"device_alert_monitors_device\"], \"min_hops\": 1, \"max_hops\": 1}, {\"from\": 1, \"to\": 2, \"type\": [\"device_belongs_to_plant\"], \"min_hops\": 1, \"max_hops\": 1}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": false, \"fields\": [{\"variable\": \"a\", \"field\": \"id\", \"as\": \"alert_id\"}, {\"variable\": \"d\", \"field\": \"id\", \"as\": \"device_id\"}, {\"variable\": \"p\", \"field\": \"name\", \"as\": \"plant\"}], \"save_table\": \"alarms\"}}, {\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"a\", \"class\": \"alarms\"}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": true, \"fields\": [{\"variable\": \"a\", \"field\": \"plant\", \"as\": \"plant\"}, {\"variable\": \"a\", \"field\": \"alert_id\", \"as\": \"alert_count\", \"function\": \"count\"}, {\"variable\": \"a\", \"field\": \"device_id\", \"as\": \"device_count\", \"function\": \"count\", \"distinct\": true}], \"group_by\": {\"fields\": [{\"variable\": \"a\", \"field\": \"plant\"}]}, \"sort\": {\"fields\": [{\"field\": \"alert_count\", \"order\": \"desc\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | High-Temperature Alerts by Plant (Sep-Nov)\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"a\",\"class\":\"device_alert\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"occurred_at\",\"operator\":\"between\",\"value\":[\"2026-09-01 00:00:00\",\"2026-11-30 23:59:59\"]},{\"field\":\"severity\",\"operator\":\"=\",\"value\":\"High\"},{\"field\":\"alert_type\",\"operator\":\"=\",\"value\":\"High Temperature\"}]}}},{\"idx\":1,\"variable\":\"d\",\"class\":\"device\"},{\"idx\":2,\"variable\":\"p\",\"class\":\"plant\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"device_alert_monitors_device\"],\"min_hops\":1,\"max_hops\":1},{\"from\":1,\"to\":2,\"type\":[\"device_belongs_to_plant\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"a\",\"field\":\"id\",\"as\":\"alert_id\"},{\"variable\":\"d\",\"field\":\"id\",\"as\":\"device_id\"},{\"variable\":\"p\",\"field\":\"name\",\"as\":\"plant\"}],\"save_table\":\"alarms\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"a\",\"class\":\"alarms\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"a\",\"field\":\"plant\",\"as\":\"plant\"},{\"variable\":\"a\",\"field\":\"alert_id\",\"as\":\"alert_count\",\"function\":\"count\"},{\"variable\":\"a\",\"field\":\"device_id\",\"as\":\"device_count\",\"function\":\"count\",\"distinct\":true}],\"group_by\":{\"fields\":[{\"variable\":\"a\",\"field\":\"plant\"}]},\"sort\":{\"fields\":[{\"field\":\"alert_count\",\"order\":\"desc\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "plant": "工厂",
-          "alert_count": "高温告警数",
-          "device_count": "涉及设备数"
+          "plant": "Plant",
+          "alert_count": "High-temperature alert count",
+          "device_count": "Distinct equipment count"
         }
       }
     },
@@ -172,35 +172,35 @@
     }
   },
   "open_work": {
-    "name": "DEMO｜未完成维修工单",
-    "description": "2026-12-06快照下未完成工单；停机为工单已记录小时，不是未来预测；按优先级、开单日期排序。",
+    "name": "DEMO | Open Maintenance Work Orders",
+    "description": "Open work orders as of 2026-12-06. Downtime is recorded work order hours, not a forecast. Sorted by priority and opened date.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "matchQuestions": [
-      "未完成维修工单及优先级",
-      "高优先级待处理工单"
+      "Open maintenance work orders and their priorities",
+      "High-priority open work orders"
     ],
     "function": {
-      "name": "DEMO｜未完成维修工单",
-      "description": "2026-12-06快照下未完成工单；停机为工单已记录小时，不是未来预测；按优先级、开单日期排序。",
+      "name": "DEMO | Open Maintenance Work Orders",
+      "description": "Open work orders as of 2026-12-06. Downtime is recorded work order hours, not a forecast. Sorted by priority and opened date.",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "query.json",
-          "content": "{\"problem\": \"DEMO｜未完成维修工单\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"w\", \"class\": \"work_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"status\", \"operator\": \"!=\", \"value\": \"已完成\"}]}}}, {\"idx\": 1, \"variable\": \"d\", \"class\": \"device\"}, {\"idx\": 2, \"variable\": \"p\", \"class\": \"plant\"}], \"relationship\": [{\"from\": 0, \"to\": 1, \"type\": [\"work_order_maintains_device\"], \"min_hops\": 1, \"max_hops\": 1}, {\"from\": 1, \"to\": 2, \"type\": [\"device_belongs_to_plant\"], \"min_hops\": 1, \"max_hops\": 1}]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": true, \"fields\": [{\"variable\": \"w\", \"field\": \"id\", \"as\": \"work_order_id\"}, {\"variable\": \"p\", \"field\": \"name\", \"as\": \"plant\"}, {\"variable\": \"d\", \"field\": \"name\", \"as\": \"device\"}, {\"variable\": \"w\", \"field\": \"status\", \"as\": \"status\"}, {\"variable\": \"w\", \"field\": \"priority\", \"as\": \"priority\"}, {\"variable\": \"w\", \"field\": \"opened_date\", \"as\": \"opened_date\"}, {\"variable\": \"w\", \"field\": \"downtime_hours\", \"as\": \"downtime_hours\"}, {\"variable\": \"w\", \"field\": \"root_cause\", \"as\": \"root_cause\"}], \"sort\": {\"fields\": [{\"variable\": \"w\", \"field\": \"priority\", \"order\": \"asc\"}, {\"variable\": \"w\", \"field\": \"opened_date\", \"order\": \"asc\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | Open Maintenance Work Orders\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"w\",\"class\":\"work_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"Completed\"}]}}},{\"idx\":1,\"variable\":\"d\",\"class\":\"device\"},{\"idx\":2,\"variable\":\"p\",\"class\":\"plant\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"work_order_maintains_device\"],\"min_hops\":1,\"max_hops\":1},{\"from\":1,\"to\":2,\"type\":[\"device_belongs_to_plant\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"w\",\"field\":\"id\",\"as\":\"work_order_id\"},{\"variable\":\"p\",\"field\":\"name\",\"as\":\"plant\"},{\"variable\":\"d\",\"field\":\"name\",\"as\":\"device\"},{\"variable\":\"w\",\"field\":\"status\",\"as\":\"status\"},{\"variable\":\"w\",\"field\":\"priority\",\"as\":\"priority\"},{\"variable\":\"w\",\"field\":\"opened_date\",\"as\":\"opened_date\"},{\"variable\":\"w\",\"field\":\"downtime_hours\",\"as\":\"downtime_hours\"},{\"variable\":\"w\",\"field\":\"root_cause\",\"as\":\"root_cause\"}],\"sort\":{\"fields\":[{\"variable\":\"w\",\"field\":\"priority\",\"order\":\"asc\"},{\"variable\":\"w\",\"field\":\"opened_date\",\"order\":\"asc\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "work_order_id": "工单ID",
-          "plant": "工厂",
-          "device": "设备",
-          "status": "状态",
-          "priority": "优先级",
-          "opened_date": "开单日期",
-          "downtime_hours": "已记录停机（小时）",
-          "root_cause": "检修原因"
+          "work_order_id": "Work order ID",
+          "plant": "Plant",
+          "device": "Equipment",
+          "status": "Status",
+          "priority": "Priority",
+          "opened_date": "Opened date",
+          "downtime_hours": "Recorded downtime (hours)",
+          "root_cause": "Recorded root cause"
         }
       }
     },
@@ -209,31 +209,31 @@
     }
   },
   "region_pivot": {
-    "name": "DEMO｜地区月度净额趋势图指标",
-    "description": "2026年1—11月有效订单；排除取消。以客户地区汇总。所有透视和毛利率计算在指标函数中完成，便于仪表盘稳定刷新。",
+    "name": "DEMO | Monthly Regional Net Value Trend",
+    "description": "Valid orders for January-November 2026, excluding canceled orders, grouped by customer region. Pivoting and gross margin calculations run in the metric function for consistent dashboard refreshes.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "function": {
-      "name": "DEMO｜地区月度净额趋势图指标",
+      "name": "DEMO | Monthly Regional Net Value Trend",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "main.py",
-          "content": "# ontomato-python:2\nimport json\nfrom pathlib import Path\nfrom query_runtime import query\nrows = query(json.loads(Path(\"monthly.json\").read_text()))\nmonths = sorted(set(r[\"month\"] for r in rows))\nanswer = []\nfor month in months:\n    item = {\"month\": month, \"east\": 0, \"south\": 0, \"north\": 0, \"west\": 0}\n    for row in rows:\n        if row[\"month\"] == month:\n            if row[\"region\"] == \"华东\": item[\"east\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"华南\": item[\"south\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"华北\": item[\"north\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"西部\": item[\"west\"] = row[\"order_amount\"]\n    answer.append(item)\nprint(json.dumps({\"answer\": answer}, ensure_ascii=False))\n"
+          "content": "# ontomato-python:2\nimport json\nfrom pathlib import Path\nfrom query_runtime import query\nrows = query(json.loads(Path(\"monthly.json\").read_text()))\nmonths = sorted(set(r[\"month\"] for r in rows))\nanswer = []\nfor month in months:\n    item = {\"month\": month, \"east\": 0, \"south\": 0, \"north\": 0, \"west\": 0}\n    for row in rows:\n        if row[\"month\"] == month:\n            if row[\"region\"] == \"East\": item[\"east\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"South\": item[\"south\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"North\": item[\"north\"] = row[\"order_amount\"]\n            elif row[\"region\"] == \"West\": item[\"west\"] = row[\"order_amount\"]\n    answer.append(item)\nprint(json.dumps({\"answer\": answer}, ensure_ascii=False))\n"
         },
         {
           "path": "monthly.json",
-          "content": "{\"problem\":\"DEMO｜月度地区经营趋势\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"已取消\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | Monthly Regional Performance\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"Canceled\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "month": "月份",
-          "east": "华东",
-          "south": "华南",
-          "north": "华北",
-          "west": "西部"
+          "month": "Month",
+          "east": "East",
+          "south": "South",
+          "north": "North",
+          "west": "West"
         }
       }
     },
@@ -242,31 +242,31 @@
     }
   },
   "region_margin": {
-    "name": "DEMO｜8月与11月地区毛利率对比",
-    "description": "2026年1—11月有效订单；排除取消。以客户地区汇总。所有透视和毛利率计算在指标函数中完成，便于仪表盘稳定刷新。",
+    "name": "DEMO | Regional Gross Margin: August vs November",
+    "description": "Valid orders for January-November 2026, excluding canceled orders, grouped by customer region. Pivoting and gross margin calculations run in the metric function for consistent dashboard refreshes.",
     "origin": "USER",
     "status": "PENDING_REVIEW",
     "function": {
-      "name": "DEMO｜8月与11月地区毛利率对比",
+      "name": "DEMO | Regional Gross Margin: August vs November",
       "operation": "OPERATION_READ",
       "parameters": [],
       "files": [
         {
           "path": "main.py",
-          "content": "# ontomato-python:2\nimport json\nfrom pathlib import Path\nfrom query_runtime import query\nrows = query(json.loads(Path(\"monthly.json\").read_text()))\nanswer = []\nfor region in [\"华东\", \"华南\", \"华北\", \"西部\"]:\n    selected = {r[\"month\"]: r for r in rows if r[\"region\"] == region}\n    aug = selected[\"2026-08\"]\n    nov = selected[\"2026-11\"]\n    answer.append({\"region\": region, \"aug_margin_pct\": aug[\"gross_profit\"] / aug[\"order_amount\"] * 100 if aug[\"order_amount\"] else None, \"nov_margin_pct\": nov[\"gross_profit\"] / nov[\"order_amount\"] * 100 if nov[\"order_amount\"] else None, \"aug_amount\": aug[\"order_amount\"], \"nov_amount\": nov[\"order_amount\"]})\nprint(json.dumps({\"answer\": answer}, ensure_ascii=False))\n"
+          "content": "# ontomato-python:2\nimport json\nfrom pathlib import Path\nfrom query_runtime import query\nrows = query(json.loads(Path(\"monthly.json\").read_text()))\nanswer = []\nfor region in [\"East\", \"South\", \"North\", \"West\"]:\n    selected = {r[\"month\"]: r for r in rows if r[\"region\"] == region}\n    aug = selected[\"2026-08\"]\n    nov = selected[\"2026-11\"]\n    answer.append({\"region\": region, \"aug_margin_pct\": aug[\"gross_profit\"] / aug[\"order_amount\"] * 100 if aug[\"order_amount\"] else None, \"nov_margin_pct\": nov[\"gross_profit\"] / nov[\"order_amount\"] * 100 if nov[\"order_amount\"] else None, \"aug_amount\": aug[\"order_amount\"], \"nov_amount\": nov[\"order_amount\"]})\nprint(json.dumps({\"answer\": answer}, ensure_ascii=False))\n"
         },
         {
           "path": "monthly.json",
-          "content": "{\"problem\":\"DEMO｜月度地区经营趋势\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"已取消\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
+          "content": "{\"problem\":\"DEMO | Monthly Regional Performance\",\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"o\",\"class\":\"sales_order\",\"conditions\":{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":\"status\",\"operator\":\"!=\",\"value\":\"Canceled\"},{\"field\":\"order_date\",\"operator\":\"between\",\"value\":[\"2026-01-01\",\"2026-11-30\"]}]}}},{\"idx\":1,\"variable\":\"c\",\"class\":\"customer\"}],\"relationship\":[{\"from\":0,\"to\":1,\"type\":[\"sales_order_serves_customer\"],\"min_hops\":1,\"max_hops\":1}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":false,\"fields\":[{\"variable\":\"o\",\"field\":\"id\",\"as\":\"order_id\"},{\"variable\":\"o\",\"field\":\"order_month\",\"as\":\"month\"},{\"variable\":\"c\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"o\",\"field\":\"amount\",\"as\":\"amount\"},{\"variable\":\"o\",\"field\":\"gross_profit\",\"as\":\"gross_profit\"}],\"save_table\":\"details\"}},{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"d\",\"class\":\"details\"}]}],\"pattern_logic\":\"and\"},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"d\",\"field\":\"month\",\"as\":\"month\"},{\"variable\":\"d\",\"field\":\"region\",\"as\":\"region\"},{\"variable\":\"d\",\"field\":\"order_id\",\"as\":\"order_count\",\"function\":\"count\"},{\"variable\":\"d\",\"field\":\"amount\",\"as\":\"order_amount\",\"function\":\"sum\"},{\"variable\":\"d\",\"field\":\"gross_profit\",\"as\":\"gross_profit\",\"function\":\"sum\"}],\"group_by\":{\"fields\":[{\"variable\":\"d\",\"field\":\"month\"},{\"variable\":\"d\",\"field\":\"region\"}]}}}]}}"
         }
       ],
       "returnDef": {
         "columnLabels": {
-          "region": "地区",
-          "aug_margin_pct": "8月毛利率（%）",
-          "nov_margin_pct": "11月毛利率（%）",
-          "aug_amount": "8月净额（元）",
-          "nov_amount": "11月净额（元）"
+          "region": "Region",
+          "aug_margin_pct": "August gross margin (%)",
+          "nov_margin_pct": "November gross margin (%)",
+          "aug_amount": "August net value (CNY)",
+          "nov_amount": "November net value (CNY)"
         }
       }
     },
