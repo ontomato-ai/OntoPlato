@@ -53,37 +53,44 @@
               "key": "updatedAt",
               "kind": "time",
               "timeFormat": "datetime",
-              "width": 160
+              "width": 160,
+              "labelKey": "column.updatedAt"
             },
             {
               "key": "sourceType",
               "width": 80,
-              "minContainerWidth": 561
+              "minContainerWidth": 561,
+              "labelKey": "column.sourceType"
             },
             {
               "key": "rating",
               "kind": "tag",
-              "width": 72
+              "width": 72,
+              "labelKey": "column.rating"
             },
             {
               "key": "userId",
               "width": 96,
-              "minContainerWidth": 721
+              "minContainerWidth": 721,
+              "labelKey": "column.userId"
             },
             {
               "key": "turnKey",
               "minWidth": 180,
-              "wrap": true
+              "wrap": true,
+              "labelKey": "column.turnKey"
             },
             {
               "key": "userInputPreview",
               "minWidth": 220,
-              "minContainerWidth": 961
+              "minContainerWidth": 961,
+              "labelKey": "column.userInputPreview"
             },
             {
               "key": "assistantOutputPreview",
               "minWidth": 240,
-              "minContainerWidth": 1401
+              "minContainerWidth": 1401,
+              "labelKey": "column.assistantOutputPreview"
             },
             {
               "key": "feedbackTextPreview",
@@ -163,7 +170,14 @@
         "panel.exportEmpty": "当前筛选条件下没有可导出的反馈记录",
         "panel.exportFailed": "导出失败",
         "panel.detail": "详情",
-        "panel.detailTitle": "反馈详情"
+        "panel.detailTitle": "反馈详情",
+        "column.updatedAt": "更新时间",
+        "column.sourceType": "来源",
+        "column.rating": "评价",
+        "column.userId": "用户",
+        "column.turnKey": "对话轮次",
+        "column.userInputPreview": "用户提问",
+        "column.assistantOutputPreview": "智能体回答"
       },
       "en": {
         "panel.name": "User feedback",
@@ -182,7 +196,14 @@
         "panel.exportEmpty": "No feedback records match the current filters",
         "panel.exportFailed": "Export failed",
         "panel.detail": "Detail",
-        "panel.detailTitle": "Feedback detail"
+        "panel.detailTitle": "Feedback detail",
+        "column.updatedAt": "Updated",
+        "column.sourceType": "Source",
+        "column.rating": "Rating",
+        "column.userId": "User",
+        "column.turnKey": "Turn",
+        "column.userInputPreview": "Question",
+        "column.assistantOutputPreview": "Answer"
       }
     }
   }

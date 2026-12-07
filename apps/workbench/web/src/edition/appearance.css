@@ -330,8 +330,6 @@ html:root .product-branded-shell .account-avatar {
   border-radius: var(--radius-md) !important;
   padding-block: var(--spacing-xs);
 }
-:root .el-drawer__close-btn { min-width: var(--control-height-sm); min-height: var(--control-height-sm); border-radius: var(--radius-sm); }
-:root .el-drawer__close-btn:hover { background: var(--ui-fill-tertiary); }
 
 .platform-shell .data-browser-table { margin-top: var(--spacing-lg); }
 .platform-shell .data-browser .table-feedback { color: var(--el-text-color-secondary); }

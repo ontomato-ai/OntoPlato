@@ -144,13 +144,13 @@ it("rejects unknown or non-workbench queued intents with 404", async () => {
 
   vi.spyOn(RuntimeClient.prototype, "channelIntent").mockResolvedValueOnce({
     id: taskId,
-    session: { providerId: "observe", sessionId: threadId },
+    session: { providerId: "ontology", sessionId: threadId },
     channel: {
-      agent: { providerId: "observe", agentId: "diagnosis" },
+      agent: { providerId: "ontology", agentId: "retrieval" },
       actor: { id: "44444444-4444-4444-8444-444444444444", domainId: owner.domainId },
       authority: { classNames: [], executionKind: "live" },
       requestedBy: null,
-      root: { session: { providerId: "observe", sessionId: threadId }, runId: taskId },
+      root: { session: { providerId: "ontology", sessionId: threadId }, runId: taskId },
       userRecipient: null,
     },
     language: "en",

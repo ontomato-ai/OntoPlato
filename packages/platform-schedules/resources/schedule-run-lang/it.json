@@ -13,7 +13,7 @@
     "cancelled": "Annullata"
   },
   "runError": {
-    "credential_invalid": "Le credenziali in background non sono più valide",
+    "credential_invalid": "Le credenziali in background sono state rifiutate o non possono essere emesse",
     "creator_unavailable": "Il creatore è disattivato o non appartiene più a questo dominio",
     "permission_denied": "Al creatore manca un’autorizzazione necessaria",
     "target_unavailable": "La destinazione eseguita non è più disponibile",

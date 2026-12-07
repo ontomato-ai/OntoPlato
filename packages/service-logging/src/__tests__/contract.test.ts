@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import Transport from "winston-transport";
 import type { ServiceLogEvent } from "@ontomato/contracts/service-logging";
-import { boundText, formatLine, normalizeEvent, quote, parseLine } from "../format";
+import { boundText, formatLine, normalizeEvent, quote, parseLine, redactSensitiveText } from "../format";
 import { withServiceLogContext, getServiceLogContext, logHeaders } from "../context";
 import { normalizeLogQuery } from "../postgres";
 import { createServiceLogging } from "../index";
@@ -41,6 +41,38 @@ describe("shared Java/Node service logging contract", () => {
   });
   for (const fixture of fixtures.truncation) it(fixture.name, () => {
     expect(quote(boundText(fixture.input, fixture.fieldLimitBytes))).toBe(fixture.encodedValue);
+  });
+  for (const fixture of fixtures.redaction) it(`redaction:${fixture.name}`, () => {
+    expect(redactSensitiveText(fixture.input)).toBe(fixture.expected);
+  });
+  it("redacts credential headers and secrets in debug logs and error stacks while keeping non-sensitive headers readable", () => {
+    const logging = createServiceLogging("workbench"), lines: string[] = [];
+    logging.logger.level = "debug";
+    logging.logger.clear();
+    logging.logger.add(new class extends Transport {
+      log(info: any, done: () => void) { lines.push(info[Symbol.for("message")]); done(); }
+    }());
+    logging.module("http-client").debug(
+      "Request headers:\nHost: ontology:18087\nX-Ontomato-Query-Service-Token: svc-secret-1\nAuthorization: Bearer jwt-secret-2\nCookie: sid=cookie-secret\nX-API-Key: key-secret-3\nX-Correlation-Id: corr-9",
+    );
+    logging.module("http-client").error(
+      "Upstream failed with tk: user-tk-secret",
+      new Error("Failed against postgres://ontomato:db-secret@127.0.0.1:5432/db with X-Ontomato-Callback-Credential: cb-secret"),
+    );
+    const combined = lines.join("\n");
+    for (const secret of ["svc-secret-1", "jwt-secret-2", "cookie-secret", "key-secret-3", "user-tk-secret", "db-secret", "cb-secret"]) {
+      expect(combined).not.toContain(secret);
+    }
+    expect(combined).toContain("Host: ontology:18087");
+    expect(combined).toContain("X-Correlation-Id: corr-9");
+    expect(combined).toContain("X-Ontomato-Query-Service-Token: [REDACTED]");
+    expect(combined).toContain("Authorization: [REDACTED]");
+    expect(combined).toContain("Cookie: [REDACTED]");
+    expect(combined).toContain("X-API-Key: [REDACTED]");
+    expect(combined).toContain("tk: [REDACTED]");
+    expect(combined).toContain("postgres://ontomato:[REDACTED]@127.0.0.1:5432/db");
+    expect(combined).toContain("X-Ontomato-Callback-Credential: [REDACTED]");
+    logging.logger.close();
   });
   it("keeps attribution across async work without leaking another request", async () => {
     const values = await Promise.all(["request-a", "request-b"].map((correlationId) =>

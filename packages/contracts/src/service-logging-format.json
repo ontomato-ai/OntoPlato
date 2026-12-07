@@ -34,6 +34,66 @@
     "sessionId": "X-Ontomato-Session-Id",
     "hostVerifiedUserId": "X-Ontomato-User-Id"
   },
+  "redaction": {
+    "replacement": "[REDACTED]",
+    "fields": ["message", "stack", "path", "target"],
+    "credentialHeaders": [
+      "authorization",
+      "proxy-authorization",
+      "cookie",
+      "set-cookie",
+      "tk",
+      "x-api-key",
+      "api-key",
+      "x-auth-token",
+      "x-access-token",
+      "x-service-token",
+      "x-app-credential",
+      "x-ontomato-query-service-token",
+      "x-ontopraxis-admin-token",
+      "x-ontomato-callback-credential",
+      "x-ontomato-case-signature",
+      "x-ontomato-gateway-egress-ticket"
+    ],
+    "credentialKeys": [
+      "password",
+      "passwd",
+      "secret",
+      "token",
+      "apikey",
+      "api-key",
+      "credential",
+      "private-key",
+      "auth-salt",
+      "http-basic",
+      "http-digest"
+    ],
+    "credentialKeySuffixes": [
+      "-token",
+      "-secret",
+      "-secret-key",
+      "-api-key",
+      "-apikey",
+      "-credential",
+      "-password",
+      "-passwd",
+      "-pwd",
+      "-signature",
+      "-private-key",
+      "-auth-salt",
+      "-ticket"
+    ],
+    "credentialQueryParams": [
+      "tk",
+      "apikey",
+      "api_key",
+      "token",
+      "access_token",
+      "password",
+      "passwd",
+      "secret"
+    ]
+  },
   "correlationIdPattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
   "tables": {"workbench": "workbench_service_log", "ontology": "ontology_service_log", "agent-runtime": "agent_runtime_service_log"},
   "defaults": {

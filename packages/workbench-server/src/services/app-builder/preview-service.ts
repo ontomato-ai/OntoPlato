@@ -5,7 +5,11 @@ import {
   type ApplicationAssetMime,
 } from "@ontomato/contracts/application-assets";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import type { AppCandidatePanelSource, ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
+import type {
+  AppCandidatePanelSource,
+  CandidateProjectionDefinition,
+  ProductPanelNestedReadRequest,
+} from "@ontomato/contracts/panel-host";
 import {
   isApplicationPanelUse,
   panelDefinitionContentSchema,
@@ -13,6 +17,7 @@ import {
   type ProductPanelInput,
   type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
+import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { workspaceCommitSchema, workspaceExportSchema, type WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { resolveLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -181,6 +186,34 @@ function selectPanelFromSource(
   };
 }
 
+/** Packages workspace-owned projections into the candidate descriptor, resolving any referenced domain components. */
+async function buildCandidateProjections(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  sourceProjections: ReadonlyMap<string, ProductProjectionInput>,
+): Promise<Record<string, CandidateProjectionDefinition> | undefined> {
+  if (!sourceProjections.size) return undefined;
+  const componentRefs: Record<string, string> = {};
+  for (const [id, input] of sourceProjections) {
+    if (isDomainComponentId(input.componentId)) componentRefs[id] = input.componentId;
+  }
+  const domainComponents = Object.keys(componentRefs).length
+    ? await readPanelDomainComponents({ domainId: owner.domainId, credentials }, componentRefs)
+    : undefined;
+  const bundled: Record<string, CandidateProjectionDefinition> = {};
+  for (const id of [...sourceProjections.keys()].sort()) {
+    const projection = sourceProjections.get(id)!;
+    const domainComponent = isDomainComponentId(projection.componentId)
+      ? domainComponents?.[projection.componentId]
+      : undefined;
+    bundled[id] = {
+      projection,
+      ...(domainComponent && { domainComponent }),
+    };
+  }
+  return bundled;
+}
+
 /**
  * Resolves the authoritative preview descriptor for an application (`AppPreview` host backend).
  * All authorization and source resolution is owned here by the application owner; the SDK component
@@ -228,10 +261,11 @@ export async function readApplicationPreviewDescriptor(
           manifest: livePanel.manifest,
           content: livePanel.content,
         });
-        const domainComponents = await readPanelDomainComponents(
-          { domainId: livePanel.domainId, credentials },
-          panel.manifest.components,
-        );
+        const sourceProjections = new Map(source.parsed.projections.map(p => [p.id, p.input]));
+        const [domainComponents, projections] = await Promise.all([
+          readPanelDomainComponents({ domainId: livePanel.domainId, credentials }, panel.manifest.components),
+          buildCandidateProjections(owner, credentials, sourceProjections),
+        ]);
         return {
           kind: "panel",
           appId,
@@ -243,6 +277,7 @@ export async function readApplicationPreviewDescriptor(
             kind: "app-candidate",
             app: { id: appId, ref: source.ref, entryId: chosen.id },
             panel,
+            ...(projections && { projections }),
             ...(domainComponents && { domainComponents }),
             ...(Object.keys(applicationAssets).length > 0 && { applicationAssets }),
             previewContext: { kind: "preview" },
@@ -277,10 +312,10 @@ export async function readApplicationPreviewDescriptor(
     ...[...externalPanelIds].map(id => readCurrentPanelRecord(owner, credentials, id)),
   ]);
 
-  const domainComponents = await readPanelDomainComponents(
-    { domainId: owner.domainId, credentials },
-    selected.panel.manifest.components,
-  );
+  const [domainComponents, projections] = await Promise.all([
+    readPanelDomainComponents({ domainId: owner.domainId, credentials }, selected.panel.manifest.components),
+    buildCandidateProjections(owner, credentials, selected.sourceProjections),
+  ]);
 
   return {
     kind: "panel",
@@ -293,6 +328,7 @@ export async function readApplicationPreviewDescriptor(
       kind: "app-candidate",
       app: { id: appId, ref: source.ref, entryId: selected.activeEntryId },
       panel: selected.panel,
+      ...(projections && { projections }),
       ...(domainComponents && { domainComponents }),
       ...(Object.keys(applicationAssets).length > 0 && { applicationAssets }),
       previewContext: { kind: "preview" },

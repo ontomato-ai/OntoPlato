@@ -187,6 +187,8 @@ const props = withDefaults(defineProps<{
   emptyText?: string;
   /** Optional heading (panel message key or plain text) shown above the change comparison table when `showChangeSummary` is enabled. */
   changeSummaryTitle?: string;
+  /** Optional submit button label (panel message key or plain text), overriding the default Create / Save text. */
+  submitLabel?: string;
   /**
    * Persist unsaved non-secret edits in the platform local draft store across reloads, keyed by
    * `(objectType, primaryKey, formId)` (or `(objectType, formId)` for create/singleton forms). Defaults to `false`.
@@ -220,6 +222,7 @@ const props = withDefaults(defineProps<{
   columns: 1,
   showChangeSummary: false,
   changeSummaryTitle: undefined,
+  submitLabel: undefined,
   persistDraft: undefined,
   unsavedSwitchMode: undefined,
   disabled: false,
@@ -593,6 +596,11 @@ const canSettle = computed(() => dirty.value || submitted.value.size > 0);
 const isCreate = computed(() => target.value?.kind === "draft");
 /** Whether every non-hidden field in the owner's form description is read-only. */
 const allReadOnly = computed(() => drawn.value.length > 0 && drawn.value.every((field) => field.readOnly));
+/** Whether the owner explicitly locked every visible field with a read-only reason, blocking create submission too. */
+const ownerBlocked = computed(() => {
+  const raw = ownerShown.value?.fields.filter((field) => field.control.kind !== "hidden") ?? [];
+  return raw.length > 0 && raw.every((field) => field.readOnly && Boolean(field.readOnlyReason));
+});
 /**
  * Distinct top-level field paths modified in this draft (union of draft-marked `changed`, effective pruned diffs,
  * and active unparseable `invalid` fields, falling back to explicitly `submitted` fields).
@@ -1039,6 +1047,13 @@ watch(saveOperationName, (name) => {
       }
       if (!admittedSave.value) {
         return missingOperationDescriptorResult(member.operations.value, name);
+      }
+      if (ownerBlocked.value) {
+        return {
+          ok: false,
+          reason: "action_unavailable",
+          message: [...sharedReadOnlyReasons.value][0] ?? "The form is currently read-only.",
+        };
       }
       if (!isCreate.value && !canSettle.value) {
         return { ok: false, reason: "action_unavailable", message: "The form has no unsaved changes to save." };
@@ -2735,6 +2750,20 @@ const resolvedChangeSummaryTitle = computed(() => {
   return panel.t(title);
 });
 
+const resolvedSubmitLabel = computed(() => {
+  const configured = (props.submitLabel ?? readConfigString(projectionConfig.value, "submitLabel", "submit-label"))?.trim();
+  if (configured) {
+    return resolveLocalizedText({
+      key: configured,
+      locale: locale.value,
+      panelText: panel.t,
+      t,
+      te,
+    });
+  }
+  return isCreate.value ? t("platform.create") : t("platform.save");
+});
+
 const prevStepLabel = computed(() => (te("platform.formPrevStep") ? t("platform.formPrevStep") : "Previous"));
 const nextStepLabel = computed(() => (te("platform.formNextStep") ? t("platform.formNextStep") : "Next"));
 
@@ -3112,11 +3141,11 @@ const slotScope = computed<ObjectFormSlotScope>(() => ({
           </span>
           <template v-if="isCreate">
             <el-button text :disabled="props.disabled || saving" @click="cancelCreate">{{ t("platform.cancel") }}</el-button>
-            <el-button type="primary" :disabled="props.disabled || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ t("platform.create") }}</el-button>
+            <el-button type="primary" :disabled="props.disabled || asking || saveUnavailable || ownerBlocked" :loading="saving" @click="saveFromForm">{{ resolvedSubmitLabel }}</el-button>
           </template>
           <template v-else>
             <el-button :disabled="props.disabled || saving || !canSettle" @click="confirmDiscard">{{ t("platform.discard") }}</el-button>
-            <el-button type="primary" :disabled="props.disabled || !canSettle || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ t("platform.save") }}</el-button>
+            <el-button type="primary" :disabled="props.disabled || !canSettle || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ resolvedSubmitLabel }}</el-button>
           </template>
         </slot>
       </div>

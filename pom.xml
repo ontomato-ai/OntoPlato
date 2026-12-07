@@ -34,7 +34,7 @@
     </modules>
 
     <properties>
-        <revision>5.0.0-dev</revision>
+        <revision>5.1.0-dev</revision>
         <!-- spring-boot:run executes in every module selected with -am; only apps/data-engine turns it on. -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
         <java.version>21</java.version>
@@ -165,11 +165,13 @@
     </build>
 
     <profiles>
-        <!-- Release checks for contracts, permission boundaries and list query budgets.
-             This list is their only owner; the image build, CI and `pnpm test:java:contract`
-             all select the profile instead of naming classes. Integration tests in the suite
-             need ONTOMATO_TEST_POSTGRES_URL, RUNTIME_TEST_DATABASE_URL and STARTUP_TEST_DATABASE_URL,
-             and fail without them rather than skipping. -->
+        <!-- CI and `pnpm test:java:contract` Java verification profile.
+             packages/data-engine-core and apps/data-engine override this profile's Surefire includes
+             to run every test class in those modules (no allowlist drift). The data-adapter modules
+             inherit the includes below to run PostgreSQL-backed and non-Testcontainers contract tests
+             while keeping external-container adapter suites on demand with `./mvnw test`.
+             PostgreSQL-backed tests need ONTOMATO_TEST_POSTGRES_URL, RUNTIME_TEST_DATABASE_URL and
+             STARTUP_TEST_DATABASE_URL, and fail without them rather than skipping. -->
         <profile>
             <id>contract</id>
             <build>
@@ -179,97 +181,23 @@
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
                             <includes>
-                                <include>**/AgentContractBoundaryTest.java</include>
-                                <include>**/AgentClassScopeReadBoundaryTest.java</include>
-                                <include>**/SandboxSampleInputTest.java</include>
-                                <include>**/SandboxConnectionBindingTest.java</include>
-                                <include>**/JacksonAgentBoundaryTest.java</include>
-                                <include>**/HttpRequestUtilGrammarTest.java</include>
                                 <include>**/DslNodeIdsBoundaryTest.java</include>
-                                <include>**/LiveInstanceGraphPermissionsTest.java</include>
-                                <include>**/WriteWhereBoundaryTest.java</include>
-                                <include>**/ActionFunctionAdmissionTest.java</include>
-                                <include>**/ActionAuthorizationParityTest.java</include>
-                                <include>**/ActionWriteScopeFreezeTest.java</include>
-                                <include>**/SameDomainExplanationReuseTest.java</include>
-                                <include>**/ActionFormTest.java</include>
-                                <include>**/FunctionProtocolSaveTest.java</include>
-                                <include>**/ActionParameterDefaultsTest.java</include>
-                                <include>**/MetricViewBindingContractTest.java</include>
-                                <include>**/OwnerListQueryBudgetTest.java</include>
-                                <include>**/CheckServiceV2ImplTest.java</include>
-                                <include>**/QueryPackageContractTest.java</include>
-                                <include>**/DBSchemaUtilParameterTypeTest.java</include>
-                                <include>**/RuntimePythonClientTest.java</include>
                                 <include>**/AgentWritePostgresContractTest.java</include>
                                 <include>**/ActionTrialPostgresIntegrationTest.java</include>
-                                <include>**/ActionTargetScopeMigrationPostgresTest.java</include>
-                                <include>**/InternalDomainControllerTest.java</include>
-                                <include>**/PostgreWriteWhereTest.java</include>
-                                <include>**/MysqlWriteWhereTest.java</include>
-                                <include>**/SqlServerWriteWhereTest.java</include>
-                                <include>**/DuckDBWriteWhereTest.java</include>
-                                <include>**/Neo4jWriteWhereTest.java</include>
-                                <include>**/EsWriteWhereTest.java</include>
-
-                                <include>**/ServiceLogContractTest.java</include>
-                                <include>**/AuditLogPanelContractTest.java</include>
-                                <include>**/GeneralSettingsPanelContractTest.java</include>
-                                <include>**/DataAdapterRecordPanelContractTest.java</include>
-                                <include>**/DataAdapterPluginApiSignatureTest.java</include>
-                                <include>**/DataEngineAccessBaselineTest.java</include>
-                                <include>**/DataEngineStartupAssemblyTest.java</include>
-                                <include>**/AuthorizationAccessInspectorTest.java</include>
-                                <include>**/AuthorizationPoliciesTest.java</include>
-                                <include>**/AuthorizationPolicyGovernanceControllerTest.java</include>
-                                <include>**/AuthorizationServiceTest.java</include>
-                                <include>**/ObjectAuthorizationControllerTest.java</include>
-                                <include>**/ApiKeyLoginTest.java</include>
-                                <include>**/ServiceTokenLoginTest.java</include>
-                                <include>**/SessionRestartTest.java</include>
-                                <include>**/AgentExecutionIdentityTest.java</include>
-                                <include>**/AccountFieldRowPermissionContractTest.java</include>
-                                <include>**/ParameterizedRowConditionExecutionTest.java</include>
-                                <include>**/WorkflowDaoDuckDbTest.java</include>
-                                <include>**/WorkflowExecutionEndpointsTest.java</include>
-                                <include>**/MemberCapabilityGrantLookupTest.java</include>
-                                <include>**/DataAdapterPluginLoaderTest.java</include>
-                                <include>**/ServiceLogJdbcTest.java</include>
-                                <include>**/OntologyRetrievalContractTest.java</include>
-                                <include>**/OntologyGenerationContractTest.java</include>
-                                <include>**/OntologyAgentDefinitionsTest.java</include>
-                                <include>**/QueryRuntimeBoundaryTest.java</include>
-                                <include>**/QueryJobServiceStartupAndNotificationTest.java</include>
-                                <include>**/BusinessConfigControllerModelKeyWriteOnlyTest.java</include>
-                                <include>**/BusinessConfigDaoTest.java</include>
-                                <include>**/MetadataPostgresBoundaryTest.java</include>
-                                <include>**/AdminCountBoundaryTest.java</include>
-                                <include>**/FunctionCountBoundaryTest.java</include>
-                                <include>**/WorkflowCountBoundaryTest.java</include>
-                                <include>**/GovernanceDirectoryControllerTest.java</include>
-                                <include>**/PlatformScheduleTest.java</include>
-                                <include>**/TaskMailTest.java</include>
-                                <include>**/TriggerUpgradePostgresTest.java</include>
-                                <include>**/TriggerUpgradeReferencesTest.java</include>
-                                <include>**/PageSkillsContractTest.java</include>
-                                <include>**/ApplicationCatalogReconciliationTest.java</include>
-                                <include>**/TriggerServiceCredentialTest.java</include>
-                                <include>**/AgentExecutionSettingsTest.java</include>
-                                <include>**/ParameterFormsTest.java</include>
-                                <include>**/VectorResourcePostgresBoundaryTest.java</include>
-                                <include>**/VectorSearchIndexPostgresBoundaryTest.java</include>
-                                <include>**/MetricRecallPostgresBoundaryTest.java</include>
-                                <include>**/MetricViewDeleteFunctionPostgresTest.java</include>
-                                <include>**/ActionDeleteFunctionPostgresTest.java</include>
-                                <include>**/VectorRecallDomainIsolationPostgresTest.java</include>
-                                <include>**/RuntimeFunctionIntegrationTest.java</include>
-                                <include>**/ModelConfigurationMigrationTest.java</include>
-                                <include>**/GovernanceWindowTest.java</include>
-                                <include>**/AssetLookupPostgresBoundaryTest.java</include>
-                                <include>**/KnowledgeDomainPostgresBoundaryTest.java</include>
-                                <include>**/BussinessKnowledgeFormBoundaryTest.java</include>
-                                <include>**/AbsJdbcBaseDaoIdTest.java</include>
-                                <include>**/ProductSourceFunctionsPostgresTest.java</include>
+                                <include>**/*WriteWhereTest.java</include>
+                                <include>**/*AttributeTypesTest.java</include>
+                                <include>**/*ProviderTest.java</include>
+                                <include>**/DuckDBAdapterTest.java</include>
+                                <include>**/DuckDBConnectionTest.java</include>
+                                <include>**/DuckDBSandboxTargetTest.java</include>
+                                <include>**/MultiDataSourceDuckDbTest.java</include>
+                                <include>**/GaussDBAdapterGraphContractTest.java</include>
+                                <include>**/GaussDBAdapterUnsupportedOperationTest.java</include>
+                                <include>**/M3AdapterConnectionTest.java</include>
+                                <include>**/M3ConditionsForAisearchTest.java</include>
+                                <include>**/ArangoJsonRuntimeTest.java</include>
+                                <include>**/EsAdapterHttpTest.java</include>
+                                <include>**/Neo4jAdapterTwoStepTest.java</include>
                             </includes>
                         </configuration>
                     </plugin>

@@ -4,26 +4,36 @@ Read this page to understand the monorepo source layout, build locally from sour
 
 ## Repository source layout
 
-OntoPlato is organized by function at the repository root: final applications ([`apps/`](../../../apps/)), shared TypeScript/Vue/Java packages ([`packages/`](../../../packages/)), built-in application sources ([`applications/`](../../../applications/)), all 20 bilingual built-in Agent Skills ([`skills/`](../../../skills/README.md)), and public Docker Compose orchestration ([`deploy/`](../../../deploy/)). Cloning this single repository provides the complete pnpm workspace and Maven reactor with no separate checkout or pin file required.
+OntoPlato is organized by function at the single repository root: final application entry points (`apps/`), shared TypeScript/Vue/Java packages (`packages/`), built-in application sources (`applications/`), all 20 bilingual built-in skills (`skills/`), and public deployment orchestration (`deploy/`). Clone this single repository to run the unified pnpm workspace and Maven build directly from the repository root without checking out a separate core repository or maintaining cross-repo pins.
 
-For local development tooling and full-stack setup, see [Local development](development.md).
+For local development tooling and full-stack startup, see [Local development and builds](development.md).
 
-If you do not need to compile the source yourself and only want to pull pre-built images to start the services, see [Install](install.md) instead.
+If you do not need to compile source code yourself and only want to pull pre-built images to start services, see [Install OntoPlato](install.md) instead.
 
 ## Public container images
 
-OntoPlato's pre-built multi-architecture (`amd64`, `arm64`) container images are all published to GitHub Container Registry (`ghcr.io/ontomato-ai`):
+OntoPlato's pre-built multi-architecture (`amd64`, `arm64`) container images are published on GitHub Container Registry (`ghcr.io/ontomato-ai`):
 
 | Service | Image | Description |
 | --- | --- | --- |
 | Workbench application (`workbench`) | `ghcr.io/ontomato-ai/ontoplato-workbench` | Unified frontend and workbench Node service |
 | Ontology service / data engine (`data-engine`) | `ghcr.io/ontomato-ai/ontoplato-data-engine` | Semantic model, data query, identity, and permission services |
 | Agent runtime (`agent-runtime`) | `ghcr.io/ontomato-ai/ontoplato-agent-runtime` | Runtime for model calls and sandboxed tool execution |
-| Gateway (`gateway`) | `ghcr.io/ontomato-ai/ontoplato-gateway` | The single external HTTP entry point for the entire deployment |
+| Gateway (`gateway`) | `ghcr.io/ontomato-ai/ontoplato-gateway` | Sole external HTTP entry point for the entire deployment |
 | Workflow execution plane (`praxis`, optional) | `ghcr.io/ontomato-ai/ontoplato-praxis` | Used when `COMPOSE_PROFILES=praxis` is enabled |
 
-`IMAGE_REGISTRY` (default `ghcr.io/ontomato-ai`) applies only to these five OntoPlato application images. PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images by default; if pulling them directly is slow or blocked on your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` and `WATCHTOWER_IMAGE` in `.env`. Both external identity plugins and external data adapter plugins are installed as Java SPI JARs in the deployment directory rather than shipped as separate containers: `ontoplato-data-engine` declares its expected plugin API versions in the `io.ontomato.identity-api-version` and `io.ontomato.adapter-api-version` image labels. Official external plugins such as standard LDAP are maintained in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins); see [Identity plugin development and installation](../identity-plugins/development-and-install.md) and [Data adapter plugins](../capabilities/data-adapter-plugins.md).
+`IMAGE_REGISTRY` (default `ghcr.io/ontomato-ai`) controls only these five OntoPlato application images. PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images directly by default; if direct pulls are slow or blocked on your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` and `WATCHTOWER_IMAGE` in `.env`. Both external identity plugins and external data adapter plugins ship as Java SPI JARs in the deployment directory rather than standalone containers: the `ontoplato-data-engine` image labels `io.ontomato.identity-api-version` and `io.ontomato.adapter-api-version` declare the expected plugin API versions. Official external data adapters (Dameng, DB2, Oracle) and official identity plugins (standard LDAP `standard-ldap`, WeCom self-built app `wecom`) are hosted in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins); see [Identity plugin development and installation](../identity-plugins/development-and-install.md) and [Data adapter plugins](../capabilities/data-adapter-plugins.md) for integration and build instructions.
 
-To build a single image or the whole set from source locally, run the corresponding image build target from the `Makefile` in the OntoPlato root directory (for example `make build ARCH=amd64`, or a single-service target such as `workbench`, `data-engine`, `agent-runtime`, `gateway`, or `praxis`).
+To build a single image or the complete set locally from source, run the corresponding target in `Makefile` from the OntoPlato root directory (for example `make build ARCH=amd64`, or single-service targets `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`).
 
-<!-- Draft: add the workflow file links and release tag conventions once the public GitHub Actions build and release workflows land. -->
+## Branch model and installable image channels
+
+Public CI workflows live in `.github/workflows/pr-checks.yml` and `.github/workflows/images.yml`, and image build, smoke-test, tag-guard, and multi-architecture publish steps live in `scripts/registry.sh`. The table below lists version tags and moving channels available for deployment and installation (every publish also produces immutable build tags; `ci/**` rehearsal branches push only `-ci` build tags for dry runs without moving any version tag or channel below):
+
+| Trigger | Installable image tags / channels | CI guards and release notes |
+| --- | --- | --- |
+| Push to `develop` | `dev` (moving) | Regular PRs merge into `develop`; published only after all checks and builds pass, and automatic builds can be paused via repository variable `IMAGES_AUTO_BUILD=false`. |
+| Push `v<major>.<minor>.<patch>-rc.<N>` tag | `<version>` (fixed), `rc` (moving) | CI guard verifies that the tagged commit is an ancestor of any `origin/release/*` branch (otherwise the workflow fails), without touching `latest` or `main`. Release policy requires fixes merged into `release/*` to merge back into `develop` via merge commits (no squash). |
+| Push `v<major>.<minor>.<patch>` tag | `<version>` (fixed), `latest` (moving) | `main` carries formal releases only (fast-forwarded from `release/<major>.<minor>`); CI guard verifies that the tagged commit is on `origin/main`, otherwise the workflow fails. |
+
+Other `v*` tag shapes neither build nor publish images, and no `<major>.<minor>` moving tag is published. PRs targeting `develop`, `release/*`, or `main` trigger `.github/workflows/pr-checks.yml` to run checks without publishing images.

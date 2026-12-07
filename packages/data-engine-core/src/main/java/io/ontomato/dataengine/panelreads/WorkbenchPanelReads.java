@@ -205,7 +205,7 @@ final class WorkbenchPanelReads {
                 var access = capture(queryAccess);
                 var result = executor.submit(deadline, () -> {
                     try {
-                        if (callerScope != null && access.expiresAt() <= System.currentTimeMillis())
+                        if (callerScope != null && access.expiresAt() != null && access.expiresAt() <= System.currentTimeMillis())
                             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The user credential expired");
                         return invokeQuery(access, item, query, language, admission);
                     } catch (Exception failure) {

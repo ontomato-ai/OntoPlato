@@ -13,7 +13,7 @@
     "cancelled": "Annulée"
   },
   "runError": {
-    "credential_invalid": "Les identifiants d’arrière-plan ne sont plus valides",
+    "credential_invalid": "Les identifiants d’arrière-plan ont été refusés ou n’ont pas pu être émis",
     "creator_unavailable": "Le créateur est désactivé ou n’appartient plus à ce domaine",
     "permission_denied": "Le créateur ne dispose pas d’une autorisation requise",
     "target_unavailable": "La cible d’exécution n’est plus disponible",

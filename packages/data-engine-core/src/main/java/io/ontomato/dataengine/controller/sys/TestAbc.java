@@ -20,8 +20,8 @@ public class TestAbc {
         @Override
         public List<ManagementOperations.Operation> managementOperations() {
             return List.of(
-                    new ManagementOperations.Operation(HELLO_READ, "读取连通诊断", ManagementOperations.Access.READ),
-                    new ManagementOperations.Operation(ERROR_READ, "读取异常诊断", ManagementOperations.Access.READ));
+                    new ManagementOperations.Operation(HELLO_READ, "Read connectivity diagnostics", ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation(ERROR_READ, "Read error diagnostics", ManagementOperations.Access.READ));
         }
     }
 

@@ -181,7 +181,7 @@ public class OntologyRetrievalController {
       HttpServletRequest req) {
     access.service(req);
     var context = access.authenticated(req);
-    AgentJson.fields(body, "classNames", "continuationIds", "deadlineAt", "recentUserMessages", "executionUserId");
+    AgentJson.fields(body, "classNames", "continuationIds", "recentUserMessages", "executionUserId");
     String executionUserId=body.getString("executionUserId");
     if(executionUserId!=null) executions.require(context.owner().domainId(),executionUserId);
     body.putIfAbsent("recentUserMessages", new JSONArray());
@@ -189,9 +189,8 @@ public class OntologyRetrievalController {
       if (!(body.get(field) instanceof java.util.List<?> array)
           || array.stream().anyMatch(v -> !(v instanceof String)))
         throw AgentHttpException.invalid(field + " must be an array");
-    Instant.parse(AgentJson.text(body, "deadlineAt"));
     for (String id : body.getList("continuationIds", String.class)) AgentJson.id(id);
-    return store.openCaller(AgentJson.id(key), context.owner(), body);
+    return store.openCaller(AgentJson.id(key), context.owner(), body, context.expiresAt());
   }
 
   @PutMapping("/ontology/retrieval-callers/{id}/user-quotes")

@@ -28,7 +28,6 @@ projection, using the runtime's stored namespace/name/digest/description.
 | GET `F/content` | optional `download=1` | immutable bytes |
 
 The registered conversation panel reads history and observes replies through the session owner.
-The released observe host also serves paged history and per-run event subscriptions for its external clients.
 See [observe diagnosis](ops-diagnosis.md).
 
 Use the host's existing authentication, API base and language. The host checks

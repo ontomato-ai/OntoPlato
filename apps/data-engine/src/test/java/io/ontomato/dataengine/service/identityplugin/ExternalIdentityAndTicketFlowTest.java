@@ -13,11 +13,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.controller.sys.IdentityPluginRedirectController;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -285,6 +293,118 @@ class ExternalIdentityAndTicketFlowTest {
             for (var wait : waits) {
                 wait.get(3, TimeUnit.SECONDS);
             }
+        }
+    }
+
+    @Test
+    void loginEndpointsNeverLeakPluginExceptionReasonWhileLoggingDetailsOnServer() throws Exception {
+        var f = new DomainIdentityContractTest.Fixture();
+        SysUser ext = new SysUser();
+        ext.setId("ext-bob");
+        ext.setLoginCode("ext-bob");
+        ext.setUserName("Bob");
+        ext.setLoginPasswd("");
+        ext.setActive(1);
+        ext.setEnable(1);
+        f.userDao.insert(ext);
+        memberships(f).add("ext-bob", "B", false);
+
+        String passwordDetail = "LDAP bind failed at directory.internal.example:636 err=49";
+        String beginDetail = "OAuth authorize endpoint rejected corpId=corp-internal-1";
+        String callbackDetail = "IdP token exchange failed: errcode=40029 invalid code";
+        Supplier<RuntimeException> pwdErr = () -> new IllegalStateException(passwordDetail);
+        Supplier<RuntimeException> beginErr = () -> new IllegalStateException(beginDetail);
+        Supplier<RuntimeException> completeErr = () -> new IllegalStateException(callbackDetail);
+
+        var pwdPlugin = config("failing-ldap", Capability.PASSWORD, AuthPolicy.defaults(),
+                Map.of("passwordFailure", pwdErr));
+        var beginFailPlugin = config("failing-begin", Capability.REDIRECT, AuthPolicy.defaults(),
+                Map.of("beginLoginFailure", beginErr));
+        var callbackFailPlugin = config("failing-callback", Capability.REDIRECT, AuthPolicy.defaults(),
+                Map.of("completeLoginFailure", completeErr));
+
+        List<String> logged = new CopyOnWriteArrayList<>();
+        Logger rootLogger = (Logger) LogManager.getRootLogger();
+        String runtimeLoggerName = IdentityPluginRuntime.class.getName();
+        AbstractAppender appender = new AbstractAppender("test-login-no-leak", null, null, true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                if (runtimeLoggerName.equals(event.getLoggerName())) {
+                    logged.add(event.getMessage().getFormattedMessage());
+                }
+            }
+        };
+        appender.start();
+        rootLogger.addAppender(appender);
+
+        try (var registry = load(pwdPlugin, beginFailPlugin, callbackFailPlugin)) {
+            var service = sso(f, registry);
+            var ssoController = new SSOController(props(f), service, f.userSvc, permissions(f), registry);
+            var clock = mock(Clock.class);
+            when(clock.instant()).thenReturn(Instant.parse("2026-12-04T00:00:00Z"));
+            var redirectController = new IdentityPluginRedirectController(
+                    registry, service, clock, "https://platform.example.com", "192.0.2.10");
+            MockMvc mvc = MockMvcBuilders.standaloneSetup(redirectController, ssoController)
+                    .setControllerAdvice(new BaseControllerAdvice())
+                    .build();
+
+            // 1. Password login failure returns generic 502 without plugin detail or exception class.
+            f.request(null, "/sso/doLogin");
+            var loginBody = JSON.writeValueAsString(encryptedAuth("ext-bob", "wrong-or-valid", "B"));
+            var doLoginResp = mvc.perform(post("/sso/doLogin")
+                    .contentType("application/json")
+                    .content(loginBody))
+                    .andExpect(status().isBadGateway())
+                    .andReturn().getResponse();
+            String doLoginJson = doLoginResp.getContentAsString();
+            assertFalse(doLoginJson.contains(passwordDetail), doLoginJson);
+            assertFalse(doLoginJson.contains("IllegalStateException"), doLoginJson);
+            assertFalse(doLoginJson.contains("failing-ldap"), doLoginJson);
+            assertEquals(IdentityPluginRuntime.PUBLIC_UNAVAILABLE_MESSAGE,
+                    JSON.readTree(doLoginJson).get("message").asText());
+
+            // 2. Redirect login initiation failure returns generic 502 without plugin detail or exception class.
+            var beginResp = mvc.perform(get("/sso/identity-plugins/failing-begin/login"))
+                    .andExpect(status().isBadGateway())
+                    .andReturn().getResponse();
+            String beginJson = beginResp.getContentAsString();
+            assertFalse(beginJson.contains(beginDetail), beginJson);
+            assertFalse(beginJson.contains("IllegalStateException"), beginJson);
+            assertFalse(beginJson.contains("failing-begin"), beginJson);
+            assertEquals(IdentityPluginRuntime.PUBLIC_UNAVAILABLE_MESSAGE,
+                    JSON.readTree(beginJson).get("message").asText());
+
+            // 3. Redirect callback failure redirects with only errorCode and zero plugin text.
+            var startResp = mvc.perform(get("/sso/identity-plugins/failing-callback/login"))
+                    .andExpect(status().isFound())
+                    .andReturn().getResponse();
+            String setCookie = startResp.getHeader("Set-Cookie");
+            String[] cookiePair = setCookie.split(";", 2)[0].split("=", 2);
+            var params = UriComponentsBuilder.fromUriString(startResp.getHeader("Location")).build().getQueryParams();
+            var callbackResp = mvc.perform(get("/sso/identity-plugins/failing-callback/callback")
+                    .cookie(new Cookie(cookiePair[0], cookiePair[1]))
+                    .param("flow", params.getFirst("flow"))
+                    .param("state", params.getFirst("state"))
+                    .param("proof", "p1")
+                    .param("user", "ext-bob"))
+                    .andExpect(status().isFound())
+                    .andReturn().getResponse();
+            String location = callbackResp.getHeader("Location");
+            assertEquals("/workbench/#/auth/callback?errorCode=PLUGIN_CALL_FAILED", location);
+            assertFalse(location.contains(callbackDetail), location);
+            assertFalse(location.contains("IllegalStateException"), location);
+            assertTrue(callbackResp.getContentAsString().isEmpty());
+
+            // 4. All three detailed failure reasons were recorded in data-engine server logs.
+            assertTrue(logged.contains("Identity plugin [failing-ldap] verifyPassword failed (IllegalStateException): " + passwordDetail),
+                    "Missing password failure log: " + logged);
+            assertTrue(logged.contains("Identity plugin [failing-begin] beginLogin failed (IllegalStateException): " + beginDetail),
+                    "Missing beginLogin failure log: " + logged);
+            assertTrue(logged.contains("Identity plugin [failing-callback] completeLogin failed (IllegalStateException): " + callbackDetail),
+                    "Missing completeLogin failure log: " + logged);
+        } finally {
+            rootLogger.removeAppender(appender);
+            appender.stop();
         }
     }
 

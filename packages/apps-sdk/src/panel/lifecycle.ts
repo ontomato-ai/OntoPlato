@@ -58,7 +58,7 @@ export function runPanel(options: PanelRunOptions): PanelRun {
     for (const [name, desired] of Object.entries(restoredPanelAddressState(next, instance.manifest))) {
       const value = checkPanelValue(instance.manifest, name, desired);
       const current = instance.state.values.value[name]!;
-      if (JSON.stringify(current) !== JSON.stringify(value)) {
+      if (current !== value && JSON.stringify(current) !== JSON.stringify(value)) {
         resolved[name] = value;
         changed = true;
       } else {

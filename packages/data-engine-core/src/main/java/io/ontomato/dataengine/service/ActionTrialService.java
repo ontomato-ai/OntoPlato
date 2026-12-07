@@ -88,9 +88,13 @@ public class ActionTrialService {
     var subject = authorization.subject(user);
     authorization.requireEdit(subject, action);
 
-    // Saved-action trials enforce the explained write scope (or frozen snapshot once published),
-    // so an unfrozen draft must wait until the current code explanation is ready.
-    if (function.getFrozenWriteClasses() == null && !FunctionPackage.isExplanationReady(function)) {
+    // Saved-action trials enforce the frozen write scope for published actions and the current
+    // ready code explanation for unpublished drafts.
+    boolean published = Action.STATUS_PUBLISHED.equals(action.getStatus());
+    if (published && function.getFrozenWriteClasses() == null) {
+      throw new OwnerRefusal("ACTION_NOT_EXECUTABLE", "Published action write scope is not frozen");
+    }
+    if (!published && !FunctionPackage.isExplanationReady(function)) {
       String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
       if (FunctionExplanationStatus.RUNNING.equals(status)) {
         throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialWaitExplanation"));

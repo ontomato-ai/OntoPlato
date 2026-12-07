@@ -71,12 +71,14 @@ import type { PanelReadSelection, RegisteredDataReadContext } from "../../produc
 import { PlatformOntologyOwnerReaders } from "../owners";
 import { ontologyDataReadRegistrations } from "../registered-reads";
 import {
+  planPlatformOntologyInstanceDirectory,
   readPlatformOntologyCounts,
   readPlatformOntologyNeighbors,
   readPlatformOntologyObjects,
   readPlatformOntologySchema,
   readPlatformOntologyStart,
 } from "../query";
+import { PLATFORM_ONTOLOGY_TYPES } from "../schema";
 
 vi.mock("../../../utils/backend-client", async (original) => ({
   ...(await original<typeof import("../../../utils/backend-client")>()),
@@ -1840,24 +1842,36 @@ describe("platform-ontology composite query", () => {
     expect(backendPost).not.toHaveBeenCalled();
   });
 
-  it("retains multi-type instance search and reports only missing directory types as failures", async () => {
+  it("retains multi-type instance search including skills and preserves real skill refusals or failures", async () => {
     const selection = { kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" } as const;
     const plan = (await prepareRegisteredOntologyRead(selection, owner, credentials, { search: "Apps", page: { number: 1, size: 20 } }))!;
     expect(plan.facts.flatMap(fact => fact.call ? [fact.call] : [])).toEqual(expect.arrayContaining([
       { type: APPLICATION, name: "navigation", parameters: {} },
       { type: ONTOLOGY_TYPE, name: "modelInstanceDirectory", parameters: { type: OBJECT_TYPE } },
+      { type: SKILL, name: "count", parameters: {} },
     ]));
     expect(plan.facts.some(fact => fact.call?.name === "domainSharedUse" || fact.call?.name === "ontologyDomainShared")).toBe(false);
     for (const type of [ACTION, METRIC_VIEW]) {
       expect(plan.facts.flatMap(({ call }) => call?.type === type ? [call.name] : []).sort())
         .toEqual(["instanceDirectory", "instanceProvenance"]);
     }
+    const appsDeployerSkill = { namespace: { kind: "domain" as const, domainId: owner.domainId }, name: "apps-deployer" };
+    vi.mocked(assistantSkillCatalog).mockResolvedValue({
+      skills: [
+        {
+          skill: appsDeployerSkill,
+          title: "Apps Deployer",
+          description: "Deploy apps cleanly",
+        },
+      ],
+    });
     const range = { fixed: false, all: false, authorId: null, objectIds: [] };
-    const results = plan.facts.map(({ call, visibleKinds }): JavaPanelReadResult => {
+    const buildResults = (skillResult: JavaPanelReadResult): JavaPanelReadResult[] => plan.facts.map(({ call, visibleKinds }): JavaPanelReadResult => {
       if (visibleKinds) {
         const [{ kind, verbs: [verb] }] = visibleKinds;
         return { status: "ready", visibility: { [kind]: { [verb]: range } } };
       }
+      if (call?.type === SKILL) return skillResult;
       if (call?.name === "modelInstanceDirectory")
         return { status: "forbidden", error: "Model directory refused" };
       if (call?.type === APPLICATION)
@@ -1873,14 +1887,47 @@ describe("platform-ontology composite query", () => {
       if (call?.type === BUSINESS_KNOWLEDGE) return { status: "ready", payload: { entries: {} } };
       return { status: "ready", payload: [] };
     });
-    const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, results));
+
+    const expectedSkillKey = runtimeSkillKey(appsDeployerSkill);
+    const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, buildResults({ status: "ready", payload: true })));
     expect(page.rows).toEqual(expect.arrayContaining([
       expect.objectContaining({ className: APPLICATION, primaryKey: "app" }),
       expect.objectContaining({ className: DEFINITION, primaryKey: "def-apps" }),
       expect.objectContaining({ className: ACTION, primaryKey: "publish" }),
       expect.objectContaining({ className: USER, primaryKey: "editor" }),
+      expect.objectContaining({ className: SKILL, primaryKey: expectedSkillKey, label: "Apps Deployer" }),
     ]));
-    expect(page.diagnostics).toEqual(expect.arrayContaining([expect.stringContaining(" · ")]));
+    expect(page.diagnostics).toEqual(["对象类型 · 无权限", "属性 · 无权限", "关系 · 无权限"]);
+
+    // When the skill library is actually refused or fails, multi-type search keeps other matches and surfaces the diagnostic.
+    const refusedPage = panelReadResultSchemas.panelRecordQuery.parse(
+      await plan.present(owner, buildResults({ status: "forbidden", error: "Skill library refused" })),
+    );
+    expect(refusedPage.rows.some(row => row.className === SKILL)).toBe(false);
+    expect(refusedPage.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ className: APPLICATION, primaryKey: "app" }),
+    ]));
+    expect(refusedPage.diagnostics).toEqual(expect.arrayContaining(["技能 · 无权限"]));
+
+    const failedPage = panelReadResultSchemas.panelRecordQuery.parse(
+      await plan.present(owner, buildResults({ status: "error", error: "Skill directory backend failed" })),
+    );
+    expect(failedPage.diagnostics).toEqual(expect.arrayContaining([expect.stringMatching(/^技能 · /)]));
+    expect(failedPage.diagnostics).not.toContain("技能 · 无权限");
+
+    // Single-type skill search also prepares the skill directory fact and matches by label, description, or key.
+    const skillPlan = (await prepareRegisteredOntologyRead(selection, owner, credentials, { className: SKILL, search: "apps-deployer" }))!;
+    expect(skillPlan.facts).toEqual([{ call: { type: SKILL, name: "count", parameters: {} } }]);
+    const skillPage = panelReadResultSchemas.panelRecordQuery.parse(
+      await skillPlan.present(owner, [{ status: "ready", payload: true }]),
+    );
+    expect(skillPage).toMatchObject({
+      total: 1,
+      rows: [{ className: SKILL, primaryKey: expectedSkillKey, label: "Apps Deployer" }],
+    });
+    await expect(skillPlan.present(owner, [{ status: "forbidden", error: "Skill library refused" }]))
+      .rejects.toMatchObject({ status: 403, message: "Skill library refused" });
+
     expect(listPublishedDefinitions).toHaveBeenCalledWith(owner);
     expect(readPanelComponentCatalogue).toHaveBeenCalledTimes(1);
     expect(backendGet).not.toHaveBeenCalled();
@@ -1888,6 +1935,13 @@ describe("platform-ontology composite query", () => {
     const blank = (await prepareRegisteredOntologyRead(selection, owner, credentials, {}))!;
     expect(blank.facts).toEqual([]);
     expect(await blank.present(owner, [])).toMatchObject({ rows: [], total: 0, hasMore: false });
+  });
+
+  it("plans an instance directory for every layered platform ontology type", () => {
+    const readers = new PlatformOntologyOwnerReaders(owner, credentials);
+    for (const { id } of PLATFORM_ONTOLOGY_TYPES) {
+      expect(planPlatformOntologyInstanceDirectory(readers, id, false), `missing directory plan for ${id}`).toBeDefined();
+    }
   });
 
   it.each([

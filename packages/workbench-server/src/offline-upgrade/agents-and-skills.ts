@@ -90,6 +90,7 @@ const FALLBACK_BUILTIN_SKILL_NAMES = [
   "ontoplato-ops-diagnosis",
   "ontoplato-chart",
   "ontoplato-dashboard",
+  "ontoplato-demo",
 ] as const;
 
 // Core 5.0 skills required by every migrated data-analysis agent.

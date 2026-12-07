@@ -1146,7 +1146,7 @@ Model steps are not implemented in this round; declare a fixed or human step.
 
 工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。活动流程在激活时会为
 `executionPrincipalId` 预置 Key；Timer、Trigger 和 Agent 的运行时主体由 data-engine 在每次
-内部凭据请求时重新校验成员状态，并通过 `/internal/praxis/run-credential` 签发。
+内部凭据请求时重新校验成员状态，并通过 `/internal/praxis/run-credential` 签发。定时触发到点时若凭据失效且执行人仍是本域有效成员，调度器会自动补发一把后台凭据并恢复执行；停用或移出本域的成员不会补发。
 
 ### 14.7 只读接口鉴权
 

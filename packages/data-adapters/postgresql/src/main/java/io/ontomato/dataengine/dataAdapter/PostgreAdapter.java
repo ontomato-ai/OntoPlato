@@ -126,12 +126,6 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				String objWhere = "";
 				if (object.getJSONObject("conditions") != null) {
 					JSONObject conditions = object.getJSONObject("conditions");
-						if (conditions.getJSONObject("timeseries") != null) {
-							throw new DslContractViolationException(
-									DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-									"conditions.timeseries",
-									"the timeseries condition is not implemented by " + getClass().getSimpleName());
-						}
 					if (conditions.getJSONObject("properties") != null) {
 						JSONObject properties = conditions.getJSONObject("properties");
 						List<Object[]> queue = new ArrayList<>();
@@ -283,34 +277,6 @@ public class PostgreAdapter extends SandboxDataAdapter {
 													+ getClass().getSimpleName());
 								}
 								objWhere += sqlCond;
-							}
-						}
-					}
-					if (conditions.getJSONObject("text") != null) {
-						JSONObject text = conditions.getJSONObject("text");
-						if (text.getString("query") != null && !"".equals(text.getString("query").trim())) {
-							String textWhere = "";
-							String query = text.getString("query").trim().replace("'", "''");
-							if (!query.startsWith("%") && !query.endsWith("%")) {
-								query = "%" + query + "%";
-							}
-							boolean first = true;
-							for (String enableAttr : classEnableAttrsMap.get(className)) {
-								String type = attrTypeMap.get(enableAttr);
-								if ("varchar".equals(type) || "text".equals(type)) {
-									if (!first) {
-										textWhere += " or ";
-									}
-									textWhere += columnReference(alias, physicalIdentifier(enableAttr)) + " like '" + query + "'";
-									first = false;
-								}
-							}
-							if (!"".equals(textWhere)) {
-								if (!"".equals(objWhere)) {
-									objWhere = "(" + objWhere + " and (" + textWhere + "))";
-								} else {
-									objWhere = "(" + textWhere + ")";
-								}
 							}
 						}
 					}

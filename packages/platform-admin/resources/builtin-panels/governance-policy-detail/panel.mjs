@@ -115,6 +115,11 @@ await mountPanel({
       formValues.value.postType === 3 ? formValues.value.grantVocabulary : [],
     );
     const hasGrantVocabulary = computed(() => grantVocabulary.value.length > 0);
+    const grantRestrictionNotice = computed(() =>
+      typeof formValues.value.grantRestrictionNotice === "string"
+        ? formValues.value.grantRestrictionNotice.trim()
+        : "",
+    );
 
     const tabDefs = computed(() =>
       grantVocabulary.value.map((tab) => ({
@@ -363,7 +368,7 @@ await mountPanel({
     }
 
     function tierLabel(options, value) {
-      return options.find((option) => option.value === value).label;
+      return options.find((option) => option.value === value)?.label ?? value;
     }
 
     function entryLabelsFor(kind, id) {
@@ -513,12 +518,22 @@ await mountPanel({
     });
     const pickerTier = ref("");
 
+    function kindSupportsPicker(kind) {
+      if (kind.fieldName === "actionGrants") {
+        return kind.verbs.includes("EXECUTE") && !findField(kind.field)?.readOnly;
+      }
+      return matrixMeta(kind).options.some((option) => option.value !== "none");
+    }
+
     const pickerKindOptions = computed(() => {
       const tab = activeTabDef.value;
       if (!tab || tab.key === "entry") return [];
-      const options = tab.kinds.map((kind) => ({ value: kind.fieldName, label: kind.label, kind }));
+      const options = tab.kinds
+        .filter((kind) => kindSupportsPicker(kind))
+        .map((kind) => ({ value: kind.fieldName, label: kind.label, kind }));
       const creationFields = [...new Set(tab.kinds.map((kind) => kind.creationField).filter(Boolean))];
       for (const field of creationFields) {
+        if (findField(field)?.readOnly) continue;
         options.push({ value: fieldNameOf(field), label: t("detail.creationKindOption"), creationField: fieldNameOf(field) });
       }
       return options;
@@ -537,14 +552,20 @@ await mountPanel({
       pickerTier.value = pickerTierOptions.value[0]?.value ?? "";
     });
 
+    watch(pickerTierOptions, (options) => {
+      if (!options.some((option) => option.value === pickerTier.value)) {
+        pickerTier.value = options[0]?.value ?? "";
+      }
+    });
+
     function openGrantPicker() {
       const first = pickerKindOptions.value[0];
-      pickerTier.value = pickerTierOptions.value[0]?.value ?? "";
       instance.state.setState({
         objectPickerField: first?.value ?? "",
         pickedObjects: [],
         addingObjects: true,
       });
+      pickerTier.value = pickerTierOptions.value[0]?.value ?? "";
     }
 
     function confirmGrantPicker(keys) {
@@ -564,6 +585,7 @@ await mountPanel({
         for (const id of keys) rows.push({ actionId: id, scopeKind: "all", className: "", field: "" });
         handle.set("/actionGrants", rows);
       } else {
+        if (!pickerTier.value) return;
         const current = formValues.value[def.kind.fieldName];
         const next = { ...current };
         for (const id of keys) next[id] = pickerTier.value;
@@ -789,7 +811,7 @@ await mountPanel({
       if (!baselineValues || !formHandle.value?.dirty.value) return empty;
       const total = { ...empty };
       for (const key of Object.keys(formValues.value)) {
-        if (["grantVocabulary", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
+        if (["grantVocabulary", "grantRestrictionNotice", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
         const part = diffLeafCounts(baselineValues[key], formValues.value[key]);
         total.added += part.added;
         total.modified += part.modified;
@@ -1180,6 +1202,7 @@ await mountPanel({
       draftDiff,
       grantVocabulary,
       hasGrantVocabulary,
+      grantRestrictionNotice,
       tabOptions,
       activeTab,
       activeTabDef,

@@ -236,11 +236,6 @@ public final class LegacyTriggerStaging {
             }
         }
 
-        Map<String, Boolean> ensuredInvalidOwners = new LinkedHashMap<>();
-        for (StagedCredential cred : stagedCredentials) {
-            ensuredInvalidOwners.put(ownerKey(cred.domainId(), cred.creatorId()), cred.valid());
-        }
-
         Instant now = clock.instant();
         Set<UUID> allocatedTaskIds = new HashSet<>();
         List<StagedTask> stagedTasks = new ArrayList<>();
@@ -268,8 +263,6 @@ public final class LegacyTriggerStaging {
                         agentMap,
                         targetAgents,
                         credentialValid,
-                        ensuredInvalidOwners,
-                        stagedCredentials,
                         allocatedTaskIds,
                         stagedTasks,
                         descriptionUpdates,
@@ -579,23 +572,25 @@ public final class LegacyTriggerStaging {
 
     private CredentialEval evaluateCredential(String domainId, String userId, String sealedKey, String state) {
         if (!"valid".equals(state)) {
-            return new CredentialEval(null, false, "invalidated", "源凭据状态为 " + state + "，落库为失效待登录重签");
+            return new CredentialEval(null, false, "invalidated",
+                    "源凭据状态为 " + state + "，落库为失效，有效成员的已启用任务升级后到点由平台自动补发");
         }
         if (isBlank(sealedKey) || !sealedKey.startsWith(LEGACY_CREDENTIAL_PREFIX)) {
-            return new CredentialEval(null, false, "invalidated", "源凭据密文缺失或格式非 stc1.，落库为失效待登录重签");
+            return new CredentialEval(null, false, "invalidated",
+                    "源凭据密文缺失或格式非 stc1.，落库为失效，有效成员的已启用任务升级后到点由平台自动补发");
         }
         if (isBlank(legacyCredentialSecret)) {
             return new CredentialEval(null, false, "invalidated",
-                    "源部署缺少 ONTOMATO_MODEL_RUNTIME_TOKEN，无法解密旧凭据，落库为失效待登录重签");
+                    "源部署缺少 ONTOMATO_MODEL_RUNTIME_TOKEN，无法解密旧凭据，落库为失效，有效成员的已启用任务升级后到点由平台自动补发");
         }
         String rawKey = openLegacyCredential(sealedKey, legacyCredentialSecret);
         if (isBlank(rawKey)) {
             return new CredentialEval(null, false, "invalidated",
-                    "旧凭据无法使用源 ONTOMATO_MODEL_RUNTIME_TOKEN 解密，落库为失效待登录重签");
+                    "旧凭据无法使用源 ONTOMATO_MODEL_RUNTIME_TOKEN 解密，落库为失效，有效成员的已启用任务升级后到点由平台自动补发");
         }
         if (!acceptsCredential(rawKey, domainId, userId)) {
             return new CredentialEval(null, false, "invalidated",
-                    "旧凭据未通过成员哈希核验或成员已停用/退域，落库为失效待登录重签");
+                    "旧凭据未通过成员哈希核验或成员已停用/退域，落库为失效，有效成员的已启用任务升级后到点由平台自动补发");
         }
         if (isBlank(targetOntologyToken)) {
             throw new IllegalStateException("Missing target AGENT_RUNTIME_ONTOLOGY_TOKEN for credential re-sealing");
@@ -653,8 +648,6 @@ public final class LegacyTriggerStaging {
             Map<String, Map<String, String>> agentMap,
             Map<String, AgentRow> targetAgents,
             Map<String, Boolean> credentialValid,
-            Map<String, Boolean> ensuredInvalidOwners,
-            List<StagedCredential> stagedCredentials,
             Set<UUID> allocatedTaskIds,
             List<StagedTask> stagedTasks,
             List<DescriptionUpdate> descriptionUpdates,
@@ -674,7 +667,6 @@ public final class LegacyTriggerStaging {
         String rawNotifyEmail = textVal(row, "notify_email");
         boolean notifyOnComplete = boolVal(row.get("notify_on_complete"));
         boolean pausedForCredential = boolVal(row.get("paused_for_credential"));
-        String lastError = textVal(row, "last_error");
 
         if (isBlank(oldId) || isBlank(domainId) || !domainSet.contains(domainId) || isBlank(userId)) {
             outcomes.add(RuleOutcome.skipped(domainId, oldId, "所属域不存在或规则/用户编号缺失"));
@@ -775,10 +767,8 @@ public final class LegacyTriggerStaging {
                 pauseMessage = "Agent disabled";
                 notes.add("目标智能体已停用，置 target_unavailable 暂停");
             } else {
-                pauseCode = "credential_invalid";
-                pauseMessage = !isBlank(lastError) ? lastError : "The executor's background credential is invalid";
-                notes.add("沿用原凭据失效暂停态，待用户登录后自动恢复");
-                ensureInvalidCredentialRow(domainId, userId, ensuredInvalidOwners, stagedCredentials);
+                nextRunAt = Timestamp.from(definition.next(now, now));
+                notes.add("已清除原凭据失效暂停，升级后到点由平台自动补发后台凭据并恢复执行");
             }
         } else if (!enabled) {
             targetEnabled = false;
@@ -792,13 +782,11 @@ public final class LegacyTriggerStaging {
                 pauseCode = "target_unavailable";
                 pauseMessage = "Agent disabled";
                 notes.add("目标智能体已停用，置 target_unavailable 暂停");
-            } else if (!credValid) {
-                pauseCode = "credential_invalid";
-                pauseMessage = "The executor's background credential is invalid";
-                notes.add("无有效后台凭据，置 credential_invalid 暂停待登录重签");
-                ensureInvalidCredentialRow(domainId, userId, ensuredInvalidOwners, stagedCredentials);
             } else {
                 nextRunAt = Timestamp.from(definition.next(now, now));
+                if (!credValid) {
+                    notes.add("无有效旧凭据，升级后到点由平台自动补发后台凭据");
+                }
             }
         }
 
@@ -1282,18 +1270,6 @@ public final class LegacyTriggerStaging {
                 ORDER BY m.create_time ASC NULLS LAST, m.user_id ASC
                 """, String.class, domainId);
         return flagAdmins.isEmpty() ? null : flagAdmins.getFirst();
-    }
-
-    private void ensureInvalidCredentialRow(
-            String domainId,
-            String userId,
-            Map<String, Boolean> ensuredOwners,
-            List<StagedCredential> stagedCredentials) {
-        String key = ownerKey(domainId, userId);
-        if (!ensuredOwners.containsKey(key)) {
-            ensuredOwners.put(key, false);
-            stagedCredentials.add(new StagedCredential(domainId, userId, null, false));
-        }
     }
 
     private void createPlatformCredentialTable() {

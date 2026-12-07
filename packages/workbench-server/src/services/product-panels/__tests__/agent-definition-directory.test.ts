@@ -1,6 +1,5 @@
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
@@ -44,12 +43,13 @@ const requester = { owner, credentials };
 const builderId = "11111111-1111-4111-8111-111111111111";
 const presetId = "22222222-2222-4222-8222-222222222222";
 const customId = "33333333-3333-4333-8333-333333333333";
+const diagnosisId = "64348621-8f48-4734-b498-a265598c19f0";
 const retrievalId = RETRIEVAL_AGENT_ID;
-const systemIds = [builderId, DIAGNOSIS_AGENT_ID, retrievalId];
+const systemIds = [builderId, diagnosisId, retrievalId];
 const modelSelection = { modelId: "chat-model", reasoningLevel: "low" } as const;
 const retrieval = { id: retrievalId, kind: "retrieval", name: "Data retrieval", applicationId: null, modelSelection };
 const builder = { id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder", application_id: "app-builder", model_selection: modelSelection };
-const diagnosis = { id: DIAGNOSIS_AGENT_ID, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection };
+const diagnosis = { id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection };
 const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}' };
 const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null };
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
@@ -188,7 +188,7 @@ function candidateFacts() {
     status: "ready" as const,
     visibility: { AGENT: { USE: {
       fixed: false, all: false, authorId: null,
-      objectIds: [presetId, customId, disabledId, otherDomainId, builderId, DIAGNOSIS_AGENT_ID, retrievalId],
+      objectIds: [presetId, customId, disabledId, otherDomainId, builderId, diagnosisId, retrievalId],
     } } },
   };
 }
@@ -261,9 +261,9 @@ it.each([{ search: " ACCOUNTS " }, { favoritesOnly: true }])("keeps the availabl
 it.each([
   { name: "app builder with an omitted declaration", entry: { applicationId: "app-builder" }, ids: [presetId, customId, builderId] },
   { name: "operations with a null declaration", entry: { applicationId: "operations", includePlatformAgentsInChat: null },
-    ids: [presetId, customId, DIAGNOSIS_AGENT_ID] },
+    ids: [presetId, customId, diagnosisId] },
   { name: "operations with a narrowed declaration", entry: { applicationId: "operations", includePlatformAgentsInChat: false },
-    ids: [DIAGNOSIS_AGENT_ID] },
+    ids: [diagnosisId] },
   { name: "standalone preview without an application", entry: undefined, ids: [presetId, customId] },
 ])("uses the admitted application scope for $name", async ({ entry, ids }) => {
   const facts = candidateFacts();
@@ -290,7 +290,7 @@ it("combines four sources with localized category fields and stable outputs", as
   });
   expect(rows.map(row => [row.primaryKey, row.outputs?.category, row.fields?.category])).toEqual([
     [presetId, "preset", "Preset"], [customId, "custom", "Custom"],
-    [builderId, "system", "System"], [DIAGNOSIS_AGENT_ID, "system", "System"], [retrievalId, "system", "System"],
+    [builderId, "system", "System"], [diagnosisId, "system", "System"], [retrievalId, "system", "System"],
   ]);
   expect(rows.map(row => row.fields?.applicationName)).toEqual([
     "Agents", "Agents", "Builder", "operations", en["panels.agentDefinition.systemLevel"],
@@ -300,7 +300,7 @@ it("combines four sources with localized category fields and stable outputs", as
     [presetId, '{"key":"Sparkles","color":"#EEF7FF"}', ["Preset", '{"key":"Sparkles","color":"#EEF7FF"}']],
     [customId, "", ["Custom", ""]],
     [builderId, "", ["App builder", ""]],
-    [DIAGNOSIS_AGENT_ID, "", ["Operations diagnosis", ""]],
+    [diagnosisId, "", ["Operations diagnosis", ""]],
     [retrievalId, "", ["Data retrieval", ""]],
   ]);
   expect(fetchOwner).not.toHaveBeenCalled();
@@ -317,10 +317,10 @@ it("projects delegation candidate owner references without a duplicate observe r
     [presetId, "workbench", presetId],
     [customId, "workbench", customId],
     [builderId, "workbench", builderId],
-    [DIAGNOSIS_AGENT_ID, "workbench", DIAGNOSIS_AGENT_ID],
+    [diagnosisId, "workbench", diagnosisId],
     [retrievalId, "ontology", retrievalId],
   ]);
-  expect(refs.filter(([, providerId, agentId]) => providerId === "observe" || (agentId === DIAGNOSIS_AGENT_ID && providerId !== "workbench"))).toEqual([]);
+  expect(refs.filter(([, providerId, agentId]) => providerId === "observe" || (agentId === diagnosisId && providerId !== "workbench"))).toEqual([]);
   expect(rows.find(row => row.primaryKey === customId)?.fields?.enabledValue).toBe(false);
 });
 
@@ -347,7 +347,7 @@ it("omits hidden local system agents without loading their model settings and ke
 
 it("shows all system definitions with editable models in the administrator settings directory", async () => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
-  const scopes = { VIEW: range(presetId, customId, builderId, DIAGNOSIS_AGENT_ID), EDIT: range(customId, builderId, DIAGNOSIS_AGENT_ID) };
+  const scopes = { VIEW: range(presetId, customId, builderId, diagnosisId), EDIT: range(customId, builderId, diagnosisId) };
   const rows = await directory.listFromBatch(scopes, { retriever: { ...retrieval, editable: true }, applicationNames });
   expect(rows.filter(row => row.outputs?.category === "system").map(row => [row.primaryKey, row.outputs?.canEdit]))
     .toEqual(expect.arrayContaining(systemIds.map(id => [id, true])));
@@ -391,7 +391,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
     : await directory.localRecordFromBatch(agent as Parameters<typeof directory.localRecordFromBatch>[0], {
       editable: false, applicationName: "Linked application",
     });
-  const expectedApplicationId = id === builderId ? "app-builder" : id === DIAGNOSIS_AGENT_ID ? "operations" : null;
+  const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;
   expect(record.outputs).toEqual({ category: "system", canEdit: false, canGrant: false, applicationId: expectedApplicationId });
   expect(record.fields?.domainShared).toBeUndefined();
   expect(rpcBodies("agent-access")).toEqual([]);
@@ -447,20 +447,20 @@ it.each(systemIds)("exposes only the model as an editable field for %s", async i
 it("routes model saves to the three owners with the initiator's credentials", async () => {
   const host = operationHost(requester, undefined, { owner, credentials: { token: "executor-token" } });
   const input = { values: { name: "Read-only name", modelSelection }, submittedFields: ["/modelSelection"] };
-  for (const id of [builderId, DIAGNOSIS_AGENT_ID, retrievalId]) {
+  for (const id of [builderId, diagnosisId, retrievalId]) {
     expect(save.draftInput(input, target(id))).toEqual({ modelSelection });
     await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({
       kind: "success", data: { modelSelection }, affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: id }] },
     });
   }
-  expect(rpcBodies("decide-batch")).toEqual([builderId, DIAGNOSIS_AGENT_ID].map(id => ({
+  expect(rpcBodies("decide-batch")).toEqual([builderId, diagnosisId].map(id => ({
     requests: [{ ...definition(id), verb: "EDIT" }],
   })));
   for (const [, init] of rpcCalls("decide-batch")) {
     expect(new Headers(init?.headers).get("tk")).toBe("reader-token");
   }
   expect(mocks.saveBuilder).toHaveBeenCalledWith(owner, builderId, modelSelection);
-  expect(mocks.saveDiagnosis).toHaveBeenCalledWith(owner, DIAGNOSIS_AGENT_ID, modelSelection);
+  expect(mocks.saveDiagnosis).toHaveBeenCalledWith(owner, diagnosisId, modelSelection);
   expect(fetchOwner).toHaveBeenCalledWith(`http://owner.test/ontology/ai/agent-models/${retrievalId}`, expect.objectContaining({
     method: "PUT", body: JSON.stringify({ modelSelection }), headers: expect.any(Headers),
   }));

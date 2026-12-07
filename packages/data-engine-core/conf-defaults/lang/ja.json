@@ -476,6 +476,62 @@
     "value": "サンプリング数"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "インスタンス数"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "読み取り状態"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "失敗理由"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "読み取り可能"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "読み取り失敗"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "権限なし"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "利用不可"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "このオブジェクトタイプに対応するテーブルまたはビューがデータソースに存在しません。"
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "このオブジェクトタイプに必要なカラムがデータソースに見つかりません。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "このオブジェクトタイプのデータソースが一時的に利用できません。"
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "このオブジェクトタイプはどのデータソースにもルーティングされていません。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "現在のデータソースはこのオブジェクトタイプの読み取りに対応していません。"
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "このオブジェクトタイプを読み取る権限がありません。"
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "データソースからのこのオブジェクトタイプの読み取りに失敗しました。"
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "このオブジェクトタイプは存在しません。"
   },
@@ -597,7 +653,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "バックグラウンド実行の認証情報が無効になりました。ログインして「タスクトリガー」を開くと自動的に復旧します。"
+    "value": "バックグラウンド実行の認証情報が拒否されたか、発行できませんでした。"
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

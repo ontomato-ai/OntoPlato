@@ -61,10 +61,23 @@ function formatDuration(ms: number, translate: Translate): string {
   return translate("platformSchedules.duration.hours", { h: Math.floor(whole / 3600), m: Math.floor((whole % 3600) / 60) });
 }
 
+const REDACTED_PAUSE_MESSAGE = "The trigger is paused";
+
 function formatRunError(error: NonNullable<PlatformTaskRun["error"]>, translate: Translate): string {
   const head = translate(`platformSchedules.runError.${error.code}`);
   const detail = error.message?.trim();
   return detail && detail !== head ? `${head}: ${detail}` : head;
+}
+
+function formatPauseReason(pause: NonNullable<PlatformTask["pause"]>, translate: Translate): string {
+  const summary = translate(`platformSchedules.runError.${pause.code}`);
+  const guidanceKey = `platformSchedules.pauseGuidance.${pause.code}`;
+  const guidance = translate(guidanceKey);
+  const detail = pause.message.trim();
+  const base = detail && detail !== REDACTED_PAUSE_MESSAGE && detail !== summary
+    ? `${summary}: ${detail}`
+    : summary;
+  return guidance && guidance !== guidanceKey ? `${base} — ${guidance}` : base;
 }
 
 function previewMarkdownText(value: string): string {
@@ -149,6 +162,7 @@ function taskRecord(
     }
     return "";
   })();
+  const pauseReason = task.pause ? formatPauseReason(task.pause, translate) : "";
   const latestRunId = task.activeRunId ?? task.lastRun?.id ?? "";
   const openPath = latestRunId
     ? `/schedules?taskId=${encodeURIComponent(task.id)}&runId=${encodeURIComponent(latestRunId)}`
@@ -194,14 +208,14 @@ function taskRecord(
       reviewedBy: task.reviewedBy ?? "",
       settings: task.summary.map(item => `${item.label}: ${item.value}`).join("; "),
       triggerLogic: triggerLogicText(task, locale),
-      state: task.enabled ? (task.pause === null ? "on" : `paused: ${task.pause.message}`) : "off",
+      state: task.enabled ? (task.pause === null ? "on" : `paused: ${pauseReason}`) : "off",
       stateLabel,
       enabled: task.enabled,
       scheduled,
       revision: task.revision,
       ...(task.activeRunId ? { activeRunId: task.activeRunId } : {}),
       pauseCode: task.pause?.code ?? "",
-      ...(task.pause ? { pauseReason: task.pause.message, pauseMessage: task.pause.message } : {}),
+      ...(task.pause ? { pauseReason, pauseMessage: pauseReason } : {}),
       nextRun: task.nextRunAt ?? "",
       ...(task.nextRunAt ? { nextRunAt: task.nextRunAt } : {}),
       lastRun: task.lastRun?.status ?? "",

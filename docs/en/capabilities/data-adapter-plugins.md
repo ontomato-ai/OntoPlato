@@ -2,13 +2,13 @@
 
 Read this page when connecting OntoPlato to a data source that is not built in, or when maintaining and distributing custom data adapters outside the product.
 
-Official external data adapters (Dameng `dm`, IBM DB2 `db2`, and Oracle `oracle`) and their build script are maintained in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins).
+OntoPlato includes built-in adapters for PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, ArangoDB, Neo4j, Elasticsearch, OpenSearch, and M3. Official external data adapters (Dameng `dm`, IBM DB2 `db2`, and Oracle `oracle`) and their build scripts are hosted in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) (JDBC drivers are downloaded at build time and are not committed to source control).
 
 ## Directory layout
 
-On startup, the data engine (`data-engine`) scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` inside the container). Override the directory path with the `ONTOMATO_ADAPTER_PLUGINS_DIR` environment variable if needed.
+On startup, the backend (`data-engine`) scans `adapters/` under its working directory (host path `backend_data/adapters/`, mounted at `/deploy/adapters/` inside the container). Override the directory path with the `ONTOMATO_ADAPTER_PLUGINS_DIR` environment variable if needed.
 
-**Give each plugin its own subdirectory** containing the plugin JAR and its JDBC driver (plus any private third-party JARs not supplied by the engine):
+**Give each plugin its own subdirectory** containing the adapter plugin JAR and its JDBC driver (plus any private third-party dependency JARs):
 
 ```text
 backend_data/adapters/
@@ -19,20 +19,20 @@ backend_data/adapters/
 
 - **Install**: place the plugin subdirectory under `backend_data/adapters/` and restart `data-engine`.
 - **Uninstall**: delete the `<plugin-name>/` subdirectory and restart `data-engine`.
-- Keep signed vendor JDBC drivers as separate JARs next to the adapter JAR — do not shade/repack them into the plugin JAR.
+- Keep signed vendor JDBC drivers as separate JARs in the same subdirectory—do not shade/repack them into the adapter JAR, or you may break their signatures.
 - Loose JARs placed directly at the root of `backend_data/adapters/` are ignored with a warning log.
 
 ## Discovery and isolation
 
 Built-in adapters and external plugins use the **same standard Java SPI mechanism** (no Spring `@Component` scanning):
 
-1. Include `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` in the plugin JAR with one fully qualified provider class name per line. Providers must have a public no-argument constructor and must not inject Spring beans.
-2. For each subdirectory that passes the API version check, `data-engine` creates an **isolated `URLClassLoader`**. Any `java.sql.Driver` shipped inside that subdirectory is initialized automatically so the adapter can call standard `DriverManager.getConnection(...)` directly while staying isolated from other plugin subdirectories.
-3. If a plugin fails version validation, throws while loading, or collides with an already installed `type()`, `data-engine` logs the directory name, JAR name, and exact reason, skips that plugin, and starts normally without affecting other adapters.
+1. Include `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` in the adapter plugin JAR with one fully qualified implementation class name per line (must have a public no-argument constructor and must not inject Spring beans).
+2. For each subdirectory that passes the API version check, `data-engine` creates an **isolated `URLClassLoader`**. The loader initializes `java.sql.Driver` implementations declared inside that subdirectory via standard JDBC SPI (`ServiceLoader<Driver>`, i.e., `META-INF/services/java.sql.Driver` inside the driver JAR), allowing the adapter to call standard `DriverManager.getConnection(...)` directly while keeping drivers isolated across plugin subdirectories. Note: driver JARs without a valid `META-INF/services/java.sql.Driver` declaration are not registered automatically; if driver SPI initialization fails, the loader logs a warning while the adapter may still register and only fail when establishing a connection, so always check startup logs when troubleshooting.
+3. If any plugin subdirectory fails during API version validation, `DataAdapterProvider` loading/instantiation, or `type()` registration (such as returning an empty type or colliding with an already installed type), `data-engine` skips only that plugin, logs the exact reason at startup, and starts normally without affecting other built-in or external adapters.
 
 ## Plugin API version and compatibility
 
-Plugins target the **adapter plugin API version** rather than individual product patch releases. The single source of truth is `io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi.VERSION` (currently **`1`**):
+Adapter plugins target the **adapter plugin API version** rather than product patch versions. The single source of truth is `io.ontomato.dataengine.dataAdapter.DataAdapterPluginApi.VERSION` (currently **`1`**):
 
 - Every plugin JAR must declare this manifest entry in `META-INF/MANIFEST.MF`:
 
@@ -40,14 +40,15 @@ Plugins target the **adapter plugin API version** rather than individual product
 OntoPlato-Adapter-Api-Version: 1
 ```
 
-- At startup, the engine inspects the manifest **before loading any class bytecode**:
-  - Matching version: the plugin subdirectory is loaded and registered.
-  - Missing or mismatched version: the subdirectory is skipped and a clear error is logged (plugin directory, JAR filename, declared version, expected API version). Any runtime request referencing that adapter type fails with an explicit message explaining that the adapter is not installed or its plugin API version does not match.
-- As long as no breaking change is made to the public adapter contract, `VERSION` stays unchanged and existing plugins continue to work across product upgrades without rebuilding. A contract signature test guards the public surface so breaking changes require incrementing `VERSION`.
+- At startup, the backend reads this manifest header **without loading any class bytecode** and compares the API version:
+  - Matching version: proceeds to create the classloader and register the adapter.
+  - Mismatched or missing header: skips the entire plugin subdirectory and logs the directory name, JAR filename, declared plugin version, and expected product API version. At runtime, if a business domain requests that data source type, the API returns an explicit error stating that the adapter is not installed or its plugin API version does not match.
+- As long as no breaking change is made to the public adapter contract, `VERSION` stays unchanged and existing plugins require no rebuild after product upgrades; once a breaking change occurs, `VERSION` is incremented (guarded by a contract signature test).
+- `DataAdapter` provides capability methods for text search conditions (`handlesTextCondition()`) and time-series conditions (`supportsTimeseriesCondition()`) that return `false` by default, preserving API version `1` compatibility: relational adapters need no changes for the platform to uniformly rewrite `conditions.text` (`operator: "match"`, `boost: 1.0`) into `like` queries over authorized text columns; unsupported text options or time-series conditions return HTTP 422 (`UNSUPPORTED_CONSTRUCT`) explicitly rather than being silently ignored.
 
 ## Product classes available to plugins
 
-Compile external adapter plugins against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not bundle `data-engine-core`, `fastjson2`, or `slf4j` into the plugin directory; the engine provides them at runtime). Plugins may depend **only** on the declared public contract classes below, and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private product modules, or Spring container beans:
+When developing an external adapter plugin, compile against `io.ontomato:data-engine-core` with `<scope>provided</scope>` (do not package product JARs, `fastjson2`, or `slf4j` into the plugin directory; the backend provides them at runtime). Plugins may depend **only** on the public contract classes below and must not depend on `service.*`, `controller.*`, `dao.*` (other than the `VectorResourceDao` signature parameter), private product modules, or Spring container beans:
 
 | Category | Allowed classes |
 | --- | --- |
@@ -57,4 +58,4 @@ Compile external adapter plugins against `io.ontomato:data-engine-core` with `<s
 | Signature parameters and utilities | `io.ontomato.dataengine.config.DataRagConfig`, `BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission`, `io.ontomato.dataengine.util.DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`) |
 | Runtime-provided libraries | `com.alibaba.fastjson2.*`, `org.slf4j.*` |
 
-For the full DSL implementation guide and contract test workflow, see the [`ontoplato-adapter-builder` skill](../../../skills/en/ontoplato-adapter-builder/SKILL.md).
+For the full implementation guide, DSL semantics, and test workflow, see `skills/en/ontoplato-adapter-builder/SKILL.md` in this repository.

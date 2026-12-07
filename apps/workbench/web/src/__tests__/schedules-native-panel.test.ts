@@ -28,8 +28,6 @@ import { confirmDiscard, sentPanelReadItems, humanIntents, installPlatform, leav
 
 const application = catalogFixture().find(app => app.id === "schedules")!;
 const use = applicationPanelUseSchema.parse(application.panelUses![0]!);
-const id = "00000000-0000-4000-8000-000000000001";
-const operationId = "renew.renewCredential";
 const deleteOperation = "tasks.delete";
 const deleteMessage = "Task “Nightly test” deleted";
 const taskId = "10000000-0000-4000-8000-000000000001";
@@ -159,7 +157,6 @@ const countsFixture = [
   { key: "operations", label: "Operations", count: 1 },
   ...otherApplications.map(item => ({ key: item.fields.application, label: item.fields.targetName, count: 1 })),
 ];
-const target = { kind: "object", objectType: "platform:Application", primaryKey: "schedules" };
 const objectTypes = Object.fromEntries(Object.entries(platformObjectTypes).map(([type, entry]) => [
   type,
   platformTypeTableEntrySchema.parse({ ...entry, operations: entry.operations?.map(id => {
@@ -270,29 +267,23 @@ it("exposes the latest structured result link on the task card", () => {
   expect(row.outputs?.latestResultPath).toBe(conversationResultLink.path);
 });
 
-it("removes usePanelData, setInterval, and business-data PanelData members from the schedules builtin panel", () => {
+it("removes usePanelData, setInterval, and PanelData members from the schedules builtin panel", () => {
   expect(module).not.toContain("usePanelData");
   expect(module).not.toContain("setInterval");
-  for (const [name, definition] of Object.entries(authoring)) {
-    if ("component" in definition && definition.component === "PanelData") {
-      expect(name).toBe("renew");
-      expect(definition.data).toBeUndefined();
-    }
+  for (const definition of Object.values(authoring)) {
+    if ("component" in definition) expect(definition.component).not.toBe("PanelData");
   }
 });
 
 it.each([
-  { scenario: "normalizes a legacy address and renews", credentialStatus: "renewal-required", refused: false },
-  { scenario: "keeps the schedule panel open when renewal is refused", credentialStatus: "renewal-required", refused: true },
-  { scenario: "opens without renewing a valid credential", credentialStatus: "valid", refused: false },
-  { scenario: "opens without renewing when there are no remote tasks", credentialStatus: "no-remote-tasks", refused: false },
-  { scenario: "shows the selected task, its history and editing inline in the agent workspace", credentialStatus: "valid", refused: false, inline: true },
-  { scenario: "opens an unconfigured conversation run result through the provider link", credentialStatus: "valid", refused: false, unconfiguredResult: true },
-  { scenario: "opens a configured conversation focus result in the owning chat surface", credentialStatus: "valid", refused: false, focusNavigation: "conversation" },
-  { scenario: "prefills editable values and returns create outcomes to an embedding panel", credentialStatus: "valid", refused: false, embedded: true },
-  { scenario: "opens a configured conversation latest result in the owning chat surface", credentialStatus: "valid", refused: false, embedded: true, resultNavigation: "conversation" },
-  { scenario: "keeps a configured non-conversation latest result on the provider link", credentialStatus: "valid", refused: false, embedded: true, resultNavigation: "plain" },
-])("$scenario", async ({ credentialStatus, refused, inline, embedded, unconfiguredResult, resultNavigation, focusNavigation }) => {
+  { scenario: "normalizes a legacy address, paginates runs, and operates on task cards", fullWalkthrough: true },
+  { scenario: "shows the selected task, its history and editing inline in the agent workspace", inline: true },
+  { scenario: "opens an unconfigured conversation run result through the provider link", unconfiguredResult: true },
+  { scenario: "opens a configured conversation focus result in the owning chat surface", focusNavigation: "conversation" },
+  { scenario: "prefills editable values and returns create outcomes to an embedding panel", embedded: true },
+  { scenario: "opens a configured conversation latest result in the owning chat surface", embedded: true, resultNavigation: "conversation" },
+  { scenario: "keeps a configured non-conversation latest result on the provider link", embedded: true, resultNavigation: "plain" },
+])("$scenario", async ({ fullWalkthrough, inline, embedded, unconfiguredResult, resultNavigation, focusNavigation }) => {
   const destination = { render: () => h("div") };
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { ...platformRoutes.layout, component: RouterView, children: [
@@ -303,8 +294,6 @@ it.each([
   ] });
   router.beforeEach(detailSelectionGuard(DETAIL_SELECTIONS));
   router.beforeEach(panelEntryGuard(router));
-  const shouldRenew = credentialStatus === "renewal-required";
-  let ownerCredentialStatus = credentialStatus;
   const historyReads: Array<string | null> = [];
   let checkHistory = false;
   const writes = humanIntents((operation) => {
@@ -381,28 +370,7 @@ it.each([
         });
       }
       if ("operations" in body && (member === "opDelete" || member === "newForm")) return writes(request)!;
-      if ("operations" in body) return Response.json({ status: "ready", value: member === "renew" ? {
-        renewCredential: {
-          kind: "action", label: "Renew background credential", handlerRef: "triggers.renewCredential",
-          effect: "write", batch: false, target: { source: "input", input: "application" }, inputSchema: {}, resultSchema: {},
-        },
-      } : {} });
-      if (member === "pageNotice" && body.dataName === "record") {
-        return Response.json({
-          status: "ready",
-          value: {
-            primaryKey: "status",
-            label: "Status",
-            fields: {},
-            outputs: {
-              canCreate: true,
-              createBlockedReason: "",
-              hasCredentialPaused: refused,
-              credentialStatus: ownerCredentialStatus,
-            },
-          },
-        });
-      }
+      if ("operations" in body) return Response.json({ status: "ready", value: {} });
       if (member === "appFilter" && body.dataName === "counts") {
         return Response.json({ status: "ready", value: countsFixture });
       }
@@ -470,22 +438,7 @@ it.each([
       }
       return Response.json({ status: "empty" });
     }
-    if (embedded && path.startsWith("/api/panel-operation")) return writes(request) ?? nothingAt(request);
-    if (path === "/api/panel-operations/intents") {
-      if (refused) return Response.json({ error: { code: "DEPENDENCY_UNAVAILABLE", message: "Credential service unavailable" } }, { status: 503 });
-      if ((request.body as { operationId: string }).operationId === deleteOperation) return writes(request)!;
-      return Response.json({ intentId: id, operationId, label: "Renew background credential", confirmation: { kind: "none" } });
-    }
-    if (path === `/api/panel-operation-intents/${id}`)
-      return Response.json({ intentId: id, operationId, label: "Renew background credential", confirmation: { kind: "none" } });
-    if (path === `/api/panel-operations/intents/${id}/dispatch`) {
-      ownerCredentialStatus = "valid";
-      return Response.json({
-        kind: "dispatched", intentId: id,
-        outcome: { kind: "success", data: {}, affected: { objects: [], objectTypes: ["platform:Trigger"] } },
-      });
-    }
-    if (path.startsWith("/api/panel-operation-intents/") || path.startsWith("/api/panel-operations/intents/")) {
+    if (path.startsWith("/api/panel-operation")) {
       return writes(request) ?? nothingAt(request);
     }
     return nothingAt(request);
@@ -493,13 +446,9 @@ it.each([
   useApplicationCatalog().applications.value = catalogFixture();
   await router.push(inline
     ? `/schedules?workspace=agent&app=agents&selectedTask=${taskId}`
-    : shouldRenew && !refused ? `/schedules?app=agents&taskId=${taskId}&runId=${runId}` : "/schedules");
+    : fullWalkthrough ? `/schedules?app=agents&taskId=${taskId}&runId=${runId}` : "/schedules");
   const { app, element } = mountPlatformPage(() => h(RouterView), router);
   try {
-    const noticeReads = () => sentPanelReadItems(sent).filter(({ body }) => {
-      const read = body as ProductPanelReadRequest;
-      return read.memberPath[0].member === "pageNotice" && "dataName" in read && read.dataName === "record";
-    });
     if (embedded) {
       const field = (path: string) => element.querySelector<HTMLInputElement>(`[data-field="${path}"] input`)!;
       const button = (selector: string) => element.querySelector<HTMLButtonElement>(selector)!;
@@ -568,9 +517,8 @@ it.each([
       expect(document.querySelector(".el-dialog")).toBeNull();
       return;
     }
-    if (!shouldRenew) {
+    if (!fullWalkthrough) {
       await vi.waitFor(() => expect(element.querySelector(".schedules-list-col .sdk-sts-card")?.textContent).toContain("Finished"));
-      expect(noticeReads()).toHaveLength(1);
       expect(sent.some(({ path }) => path === "/api/panel-operations/intents")).toBe(false);
       if (unconfiguredResult || focusNavigation) {
         await router.push(`/schedules?taskId=${taskId}&runId=${runId}`);
@@ -589,31 +537,19 @@ it.each([
       }
       return;
     }
-    await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({
-      path: "/api/panel-operations/intents",
-      body: { applicationId: "schedules", useId: use.id, operationId, call: { target, input: {} } },
+    await vi.waitFor(() => expect(sentPanelReadItems(sent)).toContainEqual(expect.objectContaining({
+      body: expect.objectContaining({
+        memberPath: [{ member: "focus" }, { member: "summary" }], dataName: "record",
+        inputs: { target: { className: "platform:Trigger", primaryKey: taskId }, runId },
+      }),
     })));
-    if (refused) {
-      await vi.waitFor(() => expect(element.querySelector(".schedules [role=alert]")?.textContent).toContain("Credential service unavailable"));
-      expect(noticeReads()).toHaveLength(1);
-    } else {
-      await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({ path: `/api/panel-operations/intents/${id}/dispatch` })));
-      await vi.waitFor(() => expect(sentPanelReadItems(sent)).toContainEqual(expect.objectContaining({
-        body: expect.objectContaining({
-          memberPath: [{ member: "focus" }, { member: "summary" }], dataName: "record",
-          inputs: { target: { className: "platform:Trigger", primaryKey: taskId }, runId },
-        }),
-      })));
-      await vi.waitFor(() => expect(router.currentRoute.value.query.taskId).toBeUndefined());
-      expect(router.currentRoute.value.query).toEqual({
-        app: "agents", selectedTask: taskId, runId,
-      });
-      await vi.waitFor(() => expect(document.body.querySelector(`.schedules-focus[data-run="${runId}"]`)).not.toBeNull());
-      await vi.waitFor(() => expect(noticeReads()).toHaveLength(2));
-      expect(sent.filter(({ path }) => path === `/api/panel-operations/intents/${id}/dispatch`)).toHaveLength(1);
-    }
+    await vi.waitFor(() => expect(router.currentRoute.value.query.taskId).toBeUndefined());
+    expect(router.currentRoute.value.query).toEqual({
+      app: "agents", selectedTask: taskId, runId,
+    });
+    await vi.waitFor(() => expect(document.body.querySelector(`.schedules-focus[data-run="${runId}"]`)).not.toBeNull());
     await vi.waitFor(() => expect(element.querySelector(".schedules-list-col .sdk-sts-card")?.textContent).toContain("Finished"));
-    if (!refused) {
+    {
       const list = element.querySelector(".schedules");
       await router.push("/schedules?app=operations");
       expect(router.currentRoute.value.query).toEqual({ app: "operations" });
@@ -630,8 +566,25 @@ it.each([
       await vi.waitFor(() => expect(element.querySelector(".schedules-list-col .sdk-sts-card-pause")?.textContent).toContain("The application form changed."));
       expect(element.querySelector(".schedules")).toBe(list);
 
-      expect(element.querySelector('.schedules-list-col [data-local-action="review"]')).toBeNull();
-      expect(document.body.querySelector('[data-form="edit"]')).toBeNull();
+      const reviewButton = await vi.waitFor(() => {
+        const btn = element.querySelector<HTMLButtonElement>('.schedules-list-col [data-local-action="review"]');
+        expect(btn).not.toBeNull();
+        return btn!;
+      });
+      reviewButton.click();
+      await vi.waitFor(() => expect(document.body.querySelector('[data-form="edit"]')).not.toBeNull());
+      await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({
+        app: "operations",
+        selectedTask: operationsRow.primaryKey,
+      }));
+      const closeBtn = await vi.waitFor(() => {
+        const btn = [...document.body.querySelectorAll<HTMLButtonElement>('[data-form="edit"] button')]
+          .find(item => item.textContent?.trim() === "Cancel");
+        expect(btn).toBeDefined();
+        return btn!;
+      });
+      closeBtn.click();
+      await vi.waitFor(() => expect(document.body.querySelector('[data-form="edit"]')).toBeNull());
 
       const other = otherApplications.at(-1)!;
       await router.push(`/schedules?app=${other.fields.application}`);
@@ -688,14 +641,49 @@ it.each([
 
       await router.push("/schedules");
       await vi.waitFor(() => expect(element.querySelectorAll(".schedules-list-col .sdk-sts-card")).toHaveLength(allTaskRows.length));
-      // The maintenance page displays state without offering enable or delete writes.
+      // SC-04: Card header switch dispatches setEnabled directly on the card.
       const firstCard = element.querySelector<HTMLElement>(".schedules-list-col .sdk-sts-card")!;
-      expect(firstCard.querySelector(".el-switch")).toBeNull();
-      expect(firstCard.querySelector('[data-local-action="edit"]')).toBeNull();
-      expect(firstCard.querySelector(".sdk-object-list-action-more-btn")).toBeNull();
-      expect(sent.some(({ path, body }) =>
-        path === "/api/panel-operations/intents"
-        && ["tasks.setEnabled", deleteOperation].includes((body as { operationId?: string }).operationId ?? ""))).toBe(false);
+      const firstSwitch = firstCard.querySelector<HTMLElement>(".el-switch");
+      expect(firstSwitch).not.toBeNull();
+      firstSwitch!.click();
+      await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({
+        path: "/api/panel-operations/intents",
+        body: {
+          applicationId: "schedules",
+          useId: use.id,
+          operationId: "tasks.setEnabled",
+          call: {
+            target: { kind: "object", objectType: "platform:Trigger", primaryKey: taskId },
+            input: { enabled: true, revision: 1 },
+          },
+        },
+      })));
+
+      // Open overflow actions on the first card to trigger Delete after setEnabled settles.
+      const overflowTrigger = await vi.waitFor(() => {
+        const btn = firstCard.querySelector<HTMLButtonElement>(".sdk-object-list-action-more-btn");
+        expect(btn).not.toBeNull();
+        expect(btn!.disabled).toBe(false);
+        return btn!;
+      });
+      overflowTrigger.click();
+      const deleteMenuItem = await vi.waitFor(() => {
+        const popperId = overflowTrigger.closest("[aria-controls]")?.getAttribute("aria-controls")
+          ?? overflowTrigger.getAttribute("aria-controls");
+        const scope = popperId ? document.getElementById(popperId) : document.body;
+        const item = [...(scope ?? document.body).querySelectorAll<HTMLElement>('[role="menuitem"]')]
+          .find(el => el.textContent?.trim() === "Delete");
+        expect(item).toBeDefined();
+        expect(item!.getAttribute("aria-disabled")).not.toBe("true");
+        return item!;
+      });
+      deleteMenuItem.click();
+      await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({
+        path: "/api/panel-operations/intents",
+        body: { applicationId: "schedules", useId: use.id, operationId: deleteOperation,
+          call: { target: { kind: "object", objectType: "platform:Trigger", primaryKey: taskId }, input: { revision: 1 } } },
+      })));
+      await vi.waitFor(() => expect([...document.querySelectorAll(".el-message__content")].map(item => item.textContent)).toContain(deleteMessage));
     }
   } finally {
     app.unmount();

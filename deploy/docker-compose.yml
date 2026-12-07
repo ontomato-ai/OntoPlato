@@ -99,7 +99,7 @@ services:
       AGENT_RUNTIME_DATABASE: ${AGENT_RUNTIME_DATABASE:-${POSTGRES_DB:-ontoplato}}
       AGENT_RUNTIME_SCHEMA: agent_runtime
       AGENT_RUNTIME_HOSTS: '[{"id":"workbench","token":"${AGENT_RUNTIME_SERVICE_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainSkills":true},{"id":"ontology","token":"${AGENT_RUNTIME_ONTOLOGY_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainHistory":true,"channelGateway":true}]'
-      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"observe","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://data-engine:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
+      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://data-engine:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
@@ -149,6 +149,13 @@ services:
     shm_size: "1gb"
     volumes:
       - ./frontend_data:/app/data
+    healthcheck:
+      # Dedicated unauthenticated /api/health endpoint verifies HTTP readiness after startup completes.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(4000)}).then(async r=>{if(!r.ok)process.exit(1);const b=await r.json();if(b?.status!=='ok'||typeof b?.build?.version!=='string'||!b.build.version.trim())process.exit(1);process.exit(0)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
     logging:
       driver: json-file
       options:
@@ -221,7 +228,7 @@ services:
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
     depends_on:
       workbench:
-        condition: service_started
+        condition: service_healthy
       data-engine:
         condition: service_healthy
     networks:

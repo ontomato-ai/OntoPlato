@@ -20,7 +20,13 @@ export default function (pi) {
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.contextWindow,
       maxTokens: model.maxOutputTokens ?? Math.min(16384, model.contextWindow),
-      compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: true },
+      compat: {
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: false,
+        supportsUsageInStreaming: true,
+        // PI sees the gateway alias, so it cannot detect upstream models that require this field.
+        requiresReasoningContentOnAssistantMessages: true,
+      },
     }],
   });
 

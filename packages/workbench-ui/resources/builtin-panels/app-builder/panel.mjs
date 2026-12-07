@@ -36,6 +36,7 @@ await mountPanel({
     const sourceDiffRef = ref(null);
     const sourceCommitsRef = ref(null);
     const publishFormRef = ref(null);
+    const publishFormReloadKey = ref(0);
     const publishAccessMessage = ref("");
     const releasesRef = ref(null);
 
@@ -93,6 +94,10 @@ await mountPanel({
         }
       },
     });
+
+    const publishFormKey = computed(
+      () => `${currentAppId.value ?? ""}:${values.value.publishCommit ?? ""}:${publishFormReloadKey.value}`,
+    );
 
     const activePreviewEntryId = computed({
       get: () => (typeof values.value.previewEntryId === "string" ? values.value.previewEntryId : ""),
@@ -241,7 +246,7 @@ await mountPanel({
       sourceDiffRef.value?.refresh?.();
       sourceCommitsRef.value?.refresh?.();
       if (publishDrawerOpen.value) {
-        publishFormRef.value?.refresh?.();
+        if (!instance.forms.dirty("publishForm")) publishFormReloadKey.value += 1;
         releasesRef.value?.refresh?.();
       }
     }
@@ -416,7 +421,7 @@ await mountPanel({
       projectsRef.value?.refresh?.();
       projectRef.value?.refresh?.();
       releasesRef.value?.refresh?.();
-      publishFormRef.value?.refresh?.();
+      publishFormReloadKey.value += 1;
     }
 
     function openCommitChanges(commitSha) {
@@ -496,6 +501,7 @@ await mountPanel({
       sourceDiffRef,
       sourceCommitsRef,
       publishFormRef,
+      publishFormKey,
       publishAccessMessage,
       releasesRef,
       currentAppId,

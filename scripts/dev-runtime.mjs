@@ -20,7 +20,6 @@ export function runtimeEnvironment(
   env.AGENT_RUNTIME_CALLBACK_URL ||= `http://host.docker.internal:${env.PORT || "3000"}`;
   env.AGENT_CHANNEL_PROVIDERS ||= JSON.stringify([
     {id:"workbench",hostId:"workbench",url:env.AGENT_RUNTIME_CALLBACK_URL.replace(/\/$/,"")+"/internal/agent-channel",token:env.ONTOMATO_QUERY_SERVICE_TOKEN},
-    {id:"observe",hostId:"workbench",url:env.AGENT_RUNTIME_CALLBACK_URL.replace(/\/$/,"")+"/internal/agent-channel",token:env.ONTOMATO_QUERY_SERVICE_TOKEN},
     {id:"ontology",hostId:"ontology",url:(env.DATA_QUERY_BASE_URL||"http://127.0.0.1:18087").replace(/\/$/,"")+"/platform/agent-channel",token:env.ONTOMATO_QUERY_SERVICE_TOKEN},
   ]);
   env.AGENT_RUNTIME_HOSTS ||= JSON.stringify([
@@ -56,7 +55,7 @@ export function dockerHostUrl(value) {
 
 export function startDockerRuntime(root, publicRoot, env, stdio) {
   const policy = join(publicRoot, "apps/agent-runtime/sandbox-policy");
-  const image = env.AGENT_RUNTIME_DEV_IMAGE || "ghcr.io/ontomato-ai/ontomato-agent-runtime:edge";
+  const image = env.AGENT_RUNTIME_DEV_IMAGE || "ghcr.io/ontomato-ai/ontoplato-agent-runtime:dev";
   const port = env.AGENT_RUNTIME_PORT;
   const containerEnv = {
     AGENT_RUNTIME_DATABASE: env.AGENT_RUNTIME_DATABASE,

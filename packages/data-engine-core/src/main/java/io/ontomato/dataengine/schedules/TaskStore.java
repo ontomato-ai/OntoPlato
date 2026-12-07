@@ -185,9 +185,19 @@ public class TaskStore {
         Long.class, domain, creator, app);
   }
 
-  public List<Trigger> executedBy(String domain, String executor) {
-    return db.query("SELECT * FROM trigger_def WHERE domain_id=? AND executor_id=? AND target_kind<>'action'",
-        TaskStore::task, domain, executor);
+  public List<Trigger> pausedWithCodes(Set<String> pauseCodes) {
+    if (pauseCodes == null || pauseCodes.isEmpty()) return List.of();
+    return new NamedParameterJdbcTemplate(db).query("""
+        SELECT * FROM trigger_def WHERE status='PUBLISHED' AND enabled AND pause_code IN (:codes)
+        ORDER BY updated_at,id
+        """, Map.of("codes", pauseCodes), TaskStore::task);
+  }
+
+  public boolean resumePaused(Trigger trigger, String expectedPauseCode, Instant next) {
+    return db.update("""
+        UPDATE trigger_def SET pause_code=NULL,pause_message=NULL,next_run_at=?,revision=revision+1,updated_at=now()
+        WHERE id=? AND revision=? AND status='PUBLISHED' AND enabled AND pause_code=?
+        """, timestamp(next), trigger.id(), trigger.revision(), expectedPauseCode) == 1;
   }
 
   public List<Trigger> due(Instant now) {

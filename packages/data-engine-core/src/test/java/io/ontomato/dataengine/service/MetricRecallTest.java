@@ -22,7 +22,7 @@ class MetricRecallTest {
   final Map<String, MetricView> published = new LinkedHashMap<>();
   final QueryAccessService.GrantUser user = new QueryAccessService.GrantUser("reader", "domain-a");
   final QueryAccessService.Access access = new QueryAccessService.Access(user, permission("org", "person"),
-      null, null, null, List.of(), null, null, null);
+      null, null, null, List.of(), ExecutionTarget.LIVE, null, null);
   final OntologyQueryService ontology = new OntologyQueryService(admin, mock(DslService.class), metrics, null);
 
   static UserDataPermission permission(String... classes) {
@@ -140,7 +140,7 @@ class MetricRecallTest {
         new MetricRecall("visible", null, 0.62)));
     assertEquals(List.of("outside", "visible"), ids(ontology.recall(JSONObject.of("question", "How many?"), access)));
     var scoped = new QueryAccessService.Access(user, permission("org", "person", "expense"), null, null, null,
-        List.of("person"), null, null, null);
+        List.of("person"), ExecutionTarget.LIVE, null, null);
     assertEquals(List.of("visible"), ids(ontology.recall(JSONObject.of("question", "How many?"), scoped)),
         "The task's own class scope excludes a metric that reads other classes");
   }

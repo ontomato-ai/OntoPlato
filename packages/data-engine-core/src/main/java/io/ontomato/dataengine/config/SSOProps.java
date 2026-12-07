@@ -30,6 +30,6 @@ public class SSOProps {
     /** API Key request header name */
     String apiKeyHeaderName = "X-API-Key";
 
-    /** API Key session timeout (seconds), 5 minutes by default */
-    int apiKeySessionTimeout = 300;
+    /** Optional API Key authorization timeout (seconds); -1 disables synthetic expiry (API key lives until revoked). */
+    int apiKeySessionTimeout = -1;
 }

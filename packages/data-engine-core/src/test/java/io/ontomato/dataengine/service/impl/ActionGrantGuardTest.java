@@ -119,6 +119,7 @@ class ActionGrantGuardTest {
     function.setDomainId(DOMAIN);
     function.setOperation(Function.OPERATION_WRITE);
     function.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint(1)")));
+    function.setFrozenWriteClasses(List.of());
     Parameter orderId = new Parameter();
     orderId.setName("order_id");
     orderId.setType(Parameter.TYPE_STRING);
@@ -290,6 +291,9 @@ class ActionGrantGuardTest {
   void aGrantedAndPermittedRunReachesTheProgram() throws Exception {
     Action action = publishedAction();
     action.setCodeSegments(com.alibaba.fastjson2.JSONArray.of(JSONObject.of("kind", "UPDATE_OBJECT", "class", "Order")));
+    action.getFunction().setCodeHash(io.ontomato.dataengine.service.FunctionPackage.hash(action.getFunction().getFiles()));
+    action.getFunction().setExplanationVersion(Function.EXPLANATION_VERSION);
+    action.getFunction().setFrozenWriteClasses(List.of("Order"));
     grantAnswer(true);
     when(preconditions.evaluate(any(), any(), any(), any(), any()))
         .thenReturn(new ActionPreconditionService.Verdict(true, List.of()));

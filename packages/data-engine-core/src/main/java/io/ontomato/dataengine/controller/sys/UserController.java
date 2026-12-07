@@ -69,20 +69,20 @@ public class UserController {
         @Override
         public List<ManagementOperations.Operation> managementOperations() {
             return List.of(
-                    new ManagementOperations.Operation(ACCOUNT_LOOKUP, "查询成员账号", Access.READ),
-                    new ManagementOperations.Operation(EFFECTIVE_PERMISSIONS_READ, "查看成员实际权限", Access.READ),
-                    new ManagementOperations.Operation(ATTRIBUTES_READ, "查看成员权限属性", Access.READ),
-                    new ManagementOperations.Operation(API_KEYS_INSPECT, "查看成员 API 密钥", Access.READ),
-                    new ManagementOperations.Operation(SAVE, "编辑成员", Access.CHANGE),
-                    new ManagementOperations.Operation(REMOVE, "移除成员", Access.CHANGE),
-                    new ManagementOperations.Operation(ADD, "添加成员", Access.CHANGE),
-                    new ManagementOperations.Operation(IMPORT, "导入成员", Access.CHANGE),
-                    new ManagementOperations.Operation(RESET_PASSWORD, "重置成员密码", Access.CHANGE),
-                    new ManagementOperations.Operation(ATTRIBUTES_IMPORT, "导入成员权限属性", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_GENERATE, "生成 API 密钥", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_REGENERATE, "重新生成 API 密钥", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_REVOKE, "撤销 API 密钥", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEYS_ISSUE_BATCH, "批量签发 API 密钥", Access.CHANGE));
+                    new ManagementOperations.Operation(ACCOUNT_LOOKUP, "Look up member accounts", Access.READ),
+                    new ManagementOperations.Operation(EFFECTIVE_PERMISSIONS_READ, "View effective member permissions", Access.READ),
+                    new ManagementOperations.Operation(ATTRIBUTES_READ, "View member permission attributes", Access.READ),
+                    new ManagementOperations.Operation(API_KEYS_INSPECT, "View member API keys", Access.READ),
+                    new ManagementOperations.Operation(SAVE, "Edit members", Access.CHANGE),
+                    new ManagementOperations.Operation(REMOVE, "Remove members", Access.CHANGE),
+                    new ManagementOperations.Operation(ADD, "Add members", Access.CHANGE),
+                    new ManagementOperations.Operation(IMPORT, "Import members", Access.CHANGE),
+                    new ManagementOperations.Operation(RESET_PASSWORD, "Reset member passwords", Access.CHANGE),
+                    new ManagementOperations.Operation(ATTRIBUTES_IMPORT, "Import member permission attributes", Access.CHANGE),
+                    new ManagementOperations.Operation(API_KEY_GENERATE, "Generate an API key", Access.CHANGE),
+                    new ManagementOperations.Operation(API_KEY_REGENERATE, "Regenerate an API key", Access.CHANGE),
+                    new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke an API key", Access.CHANGE),
+                    new ManagementOperations.Operation(API_KEYS_ISSUE_BATCH, "Issue API keys in bulk", Access.CHANGE));
         }
     }
 

@@ -10,43 +10,21 @@
 -->
 <style>
   .policies-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    height: 100%;
     min-width: 0;
-    min-height: 0;
-    overflow: hidden;
   }
 
   .policies-shell {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
-    min-height: 0;
     padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
     box-sizing: border-box;
     container-name: policies-shell;
     container-type: inline-size;
-    overflow: hidden;
   }
 
   .policies-table-wrap {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
-    min-height: 0;
   }
 
-  .policies-table-wrap > .sdk-panel-member {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
 
   .policies-toolbar {
     display: flex;
@@ -167,7 +145,7 @@
 </style>
 
 <div id="app">
-  <div class="policies-page">
+  <div class="policies-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
         <sdk-button
@@ -186,9 +164,9 @@
     </page-header>
     <projection slot="policyPending"></projection>
 
-    <section class="policies-shell">
-      <div class="policies-table-wrap">
-        <projection slot="policiesList" @choose="openDetail">
+    <section class="policies-shell sdk-table-page-body">
+      <div class="policies-table-wrap sdk-table-page-slot">
+        <projection class="sdk-table-page-slot" slot="policiesList" @choose="openDetail">
           <template #filters>
             <div class="policies-toolbar">
               <sdk-input

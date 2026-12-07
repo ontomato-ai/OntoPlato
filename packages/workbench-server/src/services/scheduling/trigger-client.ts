@@ -28,9 +28,7 @@ export function triggerClient(viewer: AssistantCredentials, signal?: AbortSignal
     return schema.parse(JSON.parse((await backendGet(label, path, options)).text));
   }
   return {
-    list: (includeCredentialStatus = false) => get(
-      "trigger-list", includeCredentialStatus ? `${base}?includeCredentialStatus=true` : base, platformTaskListSchema,
-    ),
+    list: () => get("trigger-list", base, platformTaskListSchema),
     async count() {
       return (await get("trigger-count", `${base}?countOnly=true`, countSchema)).total;
     },

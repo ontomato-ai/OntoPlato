@@ -14,7 +14,6 @@ vi.mock("../../../identity/management", () => ({ assertManagement: vi.fn(async (
 const directory = vi.hoisted(() => ({ agents: vi.fn(), caseSets: vi.fn(), opsDiagnosis: vi.fn() }));
 vi.mock("../../assistant/store", () => ({ assistantStore: { agents: directory.agents, opsDiagnosis: directory.opsDiagnosis } }));
 vi.mock("../../assistant/service", () => ({ assistantService: {} }));
-vi.mock("../../ops-diagnosis/service", () => ({ diagnosisService: {} }));
 vi.mock("../../assistant/authorization", async original => ({
   ...await original<typeof import("../../assistant/authorization")>(),
   allowedAgents: async (agents: { permitted: boolean }[]) => agents.filter(agent => agent.permitted),

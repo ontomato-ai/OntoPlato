@@ -2,14 +2,20 @@
 # Build, smoke-test and publish the OntoPlato images to GHCR. The GitHub workflow
 # (.github/workflows/images.yml) only decides when and on which runner each step runs.
 #
+#   scripts/registry.sh guard           validate a release/rc tag shape, doc links, and branch ancestry
 #   scripts/registry.sh build <arch>    build the five final images for one architecture
 #   scripts/registry.sh license <arch>  verify every image carries LICENSE/NOTICE and OCI labels
 #   scripts/registry.sh smoke <arch>    start the whole stack from those images and probe the entry points
 #   scripts/registry.sh push <arch>     push <build>-<arch> for every image; prints image=build lines
-#   scripts/registry.sh index <file>    combine both architectures into <version> and <build> tags
+#   scripts/registry.sh index <file>    combine both architectures into channel/version and <build> tags
 #                                       (<file> holds the image=build lines printed by push)
 #
-# Versions: v<version> tag -> <version> plus latest; develop -> edge.
+# Channels:
+#   develop push                   -> dev
+#   v<major>.<minor>.<patch>-rc.<N> on release/* -> <version>, rc
+#   v<major>.<minor>.<patch>        on main      -> <version>, latest
+#   ci/** rehearsal                -> immutable <build> only
+# Other v* tag shapes do not publish images.
 # Runs from the repository root: the public quick-start files are in deploy/.
 set -euo pipefail
 
@@ -33,11 +39,101 @@ require_arch() {
   case "${1:-}" in amd64 | arm64) ;; *) echo "architecture must be amd64 or arm64" >&2; exit 2 ;; esac
 }
 
-publish_version() {
-  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then echo "${GITHUB_REF_NAME#v}"
-  elif [ "${GITHUB_REF_NAME:-}" = develop ]; then echo edge
-  elif [[ "${GITHUB_REF_NAME:-}" == ci/* ]]; then echo ""  # rehearsal: build tags only
-  else echo "only develop, ci/** and v* tags publish" >&2; return 1
+tag_kind() {
+  local name=${1:-}
+  if [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo release
+  elif [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then echo rc
+  else echo unsupported
+  fi
+}
+
+verify_tag_branch() {
+  local kind=$1 target=${2:-HEAD} sha ref found=0
+  sha=$(git rev-parse "${target}^{commit}")
+  case "$kind" in
+    release)
+      if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
+        echo "cannot verify release tag ${GITHUB_REF_NAME:-}: missing refs/remotes/origin/main" >&2
+        return 1
+      fi
+      if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
+        echo "release tag ${GITHUB_REF_NAME:-} ($sha) must point to a commit on origin/main" >&2
+        return 1
+      fi
+      ;;
+    rc)
+      while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
+        if git merge-base --is-ancestor "$sha" "$ref"; then
+          found=1
+          break
+        fi
+      done < <(git for-each-ref --format='%(refname)' refs/remotes/origin/release/)
+      if [ "$found" != 1 ]; then
+        echo "rc tag ${GITHUB_REF_NAME:-} ($sha) must point to a commit on an origin/release/* branch" >&2
+        return 1
+      fi
+      ;;
+    *)
+      echo "unsupported tag kind: $kind" >&2
+      return 1
+      ;;
+  esac
+}
+
+guard() {
+  local name=${GITHUB_REF_NAME:-} kind
+  if [ "${GITHUB_REF_TYPE:-}" != tag ]; then
+    echo "guard only runs for tag refs" >&2
+    return 1
+  fi
+  kind=$(tag_kind "$name")
+  if [ "$kind" = unsupported ]; then
+    echo "tag $name does not match v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<N>; skipping image build and publish"
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+      printf 'publish=false\nkind=unsupported\n' >> "$GITHUB_OUTPUT"
+    fi
+    echo "CI_TAG_GUARD=skipped tag=$name"
+    return 0
+  fi
+  if grep -rnE 'github\.com/ontomato-ai/(Ontomato|OntoPlato)/(blob|tree)/develop/' docs; then
+    echo "docs still link to develop" >&2
+    return 1
+  fi
+  verify_tag_branch "$kind" HEAD || return 1
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    printf 'publish=true\nkind=%s\n' "$kind" >> "$GITHUB_OUTPUT"
+  fi
+  echo "CI_TAG_GUARD=passed kind=$kind tag=$name"
+}
+
+publish_tags() {
+  local ref_type=${GITHUB_REF_TYPE:-} ref_name=${GITHUB_REF_NAME:-} kind version
+  if [ "$ref_type" = tag ]; then
+    kind=$(tag_kind "$ref_name") || return 1
+    case "$kind" in
+      release)
+        verify_tag_branch release HEAD || return 1
+        version=${ref_name#v}
+        printf '%s\n%s\n' "$version" latest
+        ;;
+      rc)
+        verify_tag_branch rc HEAD || return 1
+        version=${ref_name#v}
+        printf '%s\n%s\n' "$version" rc
+        ;;
+      *)
+        echo "tag $ref_name does not match v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-rc.<N>; refusing to publish" >&2
+        return 1
+        ;;
+    esac
+  elif [ "$ref_name" = develop ]; then
+    printf '%s\n' dev
+  elif [[ "$ref_name" == ci/* ]]; then
+    :
+  else
+    echo "only develop, ci/**, v<major>.<minor>.<patch> and v<major>.<minor>.<patch>-rc.<N> publish" >&2
+    return 1
   fi
 }
 
@@ -129,7 +225,7 @@ EOF
     exit 1
   fi
   (cd "$SMOKE_DIR" && docker compose exec -T praxis node -e "Promise.all([fetch('http://127.0.0.1:18600/health').then(async r=>{const body=await r.json();if(!r.ok||!body.ok||!Array.isArray(body.domains)||!body.domains.includes('registry-smoke'))throw new Error(JSON.stringify(body));return body;}),fetch('http://127.0.0.1:18600/runs').then(async r=>{if(r.status!==401)throw new Error('expected 401 on unauthenticated /runs, got '+r.status+': '+await r.text());return r.status;})]).then(([health,runsStatus])=>console.log(JSON.stringify({health,unauthenticatedRunsStatus:runsStatus})))")
-  for path in / /ontology-manager/ /api/data-query/health; do
+  for path in / /api/health /ontology-manager/ /api/data-query/health; do
     url="http://127.0.0.1:$SMOKE_PORT$path"
     for attempt in $(seq 40); do
       if curl --fail --silent --show-error --output /dev/null "$url"; then break; fi
@@ -157,11 +253,17 @@ push() {
 
 index() {
   # Two passes so a partial publish never leaves a mixed set: first every image gets its
-  # immutable <build> multi-arch tag (contains "-", so registry mirrors that skip "*-*"
-  # ignore it); only then the moving tags (edge, or <version> and latest) move for all
-  # five images within seconds.
-  local builds=${1:?needs the image=build lines from push} version image build arch tag sources moving
-  version=$(publish_version)
+  # immutable <build> multi-arch tag (contains "-ci", so registry mirrors excluding CI
+  # build tags ignore it); only then the moving/version tags (dev for develop, <version>
+  # plus rc for release/* RC tags, or <version> plus latest for main release tags) move
+  # for all five images within seconds.
+  local builds=${1:?needs the image=build lines from push} tag_lines image build arch tag sources moving
+  tag_lines=$(publish_tags)
+  moving=()
+  while IFS= read -r tag; do
+    [ -n "$tag" ] || continue
+    moving+=("$tag")
+  done <<< "$tag_lines"
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue
     sources=()
@@ -170,14 +272,6 @@ index() {
     # annotations; source and licenses come from each image's OCI labels.
     "${RETRY[@]}" docker buildx imagetools create -t "$REGISTRY/$image:$build" "${sources[@]}"
   done < "$builds"
-  moving=()
-  [ -z "$version" ] || moving+=("$version")
-  if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
-    moving+=(latest)
-    # A numbered prerelease (v5.0.0-preview.1) also moves its unnumbered alias (5.0.0-preview):
-    # git tags in this public repo never move, the image alias does.
-    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+-[A-Za-z]+)\.[0-9]+$ ]]; then moving+=("${BASH_REMATCH[1]}"); fi
-  fi
   while IFS='=' read -r image build; do
     [ -n "$image" ] || continue
     for tag in ${moving[@]+"${moving[@]}"}; do
@@ -189,7 +283,8 @@ index() {
 }
 
 case "${1:-}" in
+  guard) guard ;;
   build | license | smoke | push) require_arch "${2:-}"; "$1" "$2" ;;
   index) index "${2:-}" ;;
-  *) echo "usage: $0 build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
+  *) echo "usage: $0 guard | build|license|smoke|push <amd64|arm64> | index <builds-file>" >&2; exit 2 ;;
 esac

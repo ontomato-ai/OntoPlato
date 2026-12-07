@@ -178,6 +178,7 @@ function outcomeOf(receipt) {
 
 await mountPanel({
   setup() {
+    const sampleGuideOpen = ref(false);
     const { instance, navigate, notify, t, currentUser } = usePanelContext();
     const values = instance.state.values;
 
@@ -463,6 +464,7 @@ await mountPanel({
       t,
       appIcon,
       greetingText,
+      sampleGuideOpen,
       preferencesOpen,
       resettingHome,
       refreshingAll,

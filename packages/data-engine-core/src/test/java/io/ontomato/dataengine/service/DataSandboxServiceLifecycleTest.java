@@ -177,6 +177,37 @@ class DataSandboxServiceLifecycleTest {
         verifyNoInteractions(grants, runtime);
     }
 
+    @Test
+    void extendOnlyMovesActiveSandboxExpiryForwardAndNeverRevivesClosedOrExpired() throws Exception {
+        var jdbc = new Ledger();
+        long initial = System.currentTimeMillis() + 60_000;
+        jdbc.addTest("sb-ready", "user", "domain", "run-1", "action-trial", "READY", initial, initial - 10_000);
+        jdbc.addTest("sb-closed", "user", "domain", "run-2", "action-trial", "CLOSED", initial, initial - 10_000);
+        jdbc.addTest("sb-expired", "user", "domain", "run-3", "action-trial", "EXPIRED", initial, initial - 10_000);
+        var service = new DataSandboxService(jdbc, null, null, null, null, null, mock(SandboxDeployment.class));
+
+        long later = initial + 600_000;
+        assertTrue(service.extend("sb-ready", "domain", later));
+        assertEquals(later, jdbc.rows.get("sb-ready").getLongValue("expires_at"));
+        // Earlier timestamp must not shorten an already-extended lease.
+        assertTrue(service.extend("sb-ready", "domain", initial));
+        assertEquals(later, jdbc.rows.get("sb-ready").getLongValue("expires_at"));
+        // Wrong domain or terminal states are never extended.
+        assertFalse(service.extend("sb-ready", "other-domain", later + 1000));
+        assertFalse(service.extend("sb-closed", "domain", later));
+        assertFalse(service.extend("sb-expired", "domain", later));
+        assertEquals(initial, jdbc.rows.get("sb-closed").getLongValue("expires_at"));
+        assertEquals(initial, jdbc.rows.get("sb-expired").getLongValue("expires_at"));
+
+        // extend() runs from inside PlatformAuthoringService's store.transaction() before replaceClasses()/reset()
+        // (both NOT_SUPPORTED), so extend() must also suspend any caller transaction to avoid a two-connection row-lock self-deadlock.
+        var transactional = DataSandboxService.class
+                .getMethod("extend", String.class, String.class, long.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(transactional, "extend() must declare @Transactional(NOT_SUPPORTED)");
+        assertEquals(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED, transactional.propagation());
+    }
+
     private static final class Ledger extends JdbcTemplate {
         private final Map<String, JSONObject> rows = new HashMap<>();
         private int writes;
@@ -192,6 +223,15 @@ class DataSandboxServiceLifecycleTest {
         @Override
         public int update(String sql, Object... args) {
             writes++;
+            if (sql.contains("SET expires_at = GREATEST(expires_at, ?)")) {
+                var record = rows.get(args[1]);
+                if (record == null || !args[2].equals(record.getString("domain_id"))
+                        || !List.of("PREPARING", "READY").contains(record.getString("state"))) {
+                    return 0;
+                }
+                record.put("expires_at", Math.max(record.getLongValue("expires_at"), (Long) args[0]));
+                return 1;
+            }
             String id = (String) args[0];
             if (sql.startsWith("INSERT INTO data_sandboxes")) {
                 rows.put(id, JSONObject.of("id", id, "short_id", args[1], "domain_id", args[2],

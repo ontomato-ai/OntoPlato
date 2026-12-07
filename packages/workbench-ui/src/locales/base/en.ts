@@ -14,7 +14,7 @@ export default {
     "dashboardName": "Analysis dashboard",
     "submitting": "Submitting…",
     "requestFailed": "Could not start this action. Please try again.",
-    "pptRequest": "Turn this report into a downloadable PowerPoint presentation, preserving its evidence and scope: {source}. Return a link to the generated .pptx file.",
+    "pptRequest": "Read the current ontoplato-report skill and regenerate this report as a downloadable PowerPoint, even if a PPT already exists. Preserve evidence and scope; return the newly generated .pptx link. Report: {source}",
     "dashboardSaved": "Saved to your dashboards.",
     "dashboardSavedWithoutSomeCharts": "Dashboard saved. Charts without a data source were left out.",
     "dashboardNeedsData": "This reply has no data to save. Query data first.",
@@ -333,6 +333,10 @@ export default {
     "graphRelationsUnavailable": "Unavailable ({count}): {relations}",
     "graphNeighborsTruncated": "More neighbors exist than shown ({count}): {relations}",
     "graphOverviewRelationsOmitted": "Could not draw {count} relationship type(s): {relations}",
+    "graphOverviewClassesFailed": "{count} object type(s) failed to read and are excluded from totals: {classes}",
+    "graphOverviewClassesFailedDetails": "View reasons",
+    "graphOverviewClassesFailedHide": "Hide reasons",
+    "graphOverviewAllClassesFailed": "Failed to read {count} object type(s)",
     "graphEmpty": "No graph nodes to display",
     "graphFit": "Fit view",
     "graphRelayout": "Relayout",
@@ -1316,7 +1320,6 @@ export default {
     "toggle": "Run on schedule",
     "resume": "Resume",
     "paused": {
-      "credential_invalid": "Paused: credential expired",
       "agent_unavailable": "Paused: agent unavailable"
     },
     "nextRun": "Next run {time}",
@@ -1337,7 +1340,6 @@ export default {
       "manual": "Run manually"
     },
     "error": {
-      "credential_invalid": "The background credential no longer works. Open Task triggers while signed in to renew it.",
       "agent_unavailable": "The agent is disabled or deleted.",
       "dependency_unavailable": "A required service was unavailable.",
       "start_failed": "The conversation could not start.",

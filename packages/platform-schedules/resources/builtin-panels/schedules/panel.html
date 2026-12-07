@@ -287,33 +287,29 @@
   .schedules-hidden-projection {
     display: none;
   }
-  .schedules-readonly {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--sdk-text-color-secondary);
-    font-size: var(--text-xs);
-  }
 </style>
 
 <div id="app" v-cloak class="schedules-shell">
-  <page-header :title="pageTitle" :description="inline ? undefined : t('intro')"></page-header>
+  <page-header :title="pageTitle" :description="inline ? undefined : t('intro')">
+    <template #actions>
+      <sdk-button
+        v-if="!inline"
+        ref="createButton"
+        type="primary"
+        :disabled="mode === 'create'"
+        data-action="new-task"
+        @click="startCreate"
+      >
+        <svg class="schedules-plus-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        </svg>
+        {{ t("newTask") }}
+      </sdk-button>
+    </template>
+  </page-header>
 
-  <section
-    v-if="!inline || !formDialogOpen"
-    ref="schedulePage"
-    class="schedules"
-  >
-    <projection slot="pageNotice"></projection>
-
-    <sdk-alert
-      v-if="showCredentialBanner"
-      :title="t('notice.credentialRefused', { reason: renewalProblem })"
-      type="warning"
-      :closable="false"
-      show-icon
-    ></sdk-alert>
-
+  <section v-if="!inline || !formDialogOpen" ref="schedulePage" class="schedules">
     <div class="schedules-list-col">
       <div v-if="!inline" class="schedules-toolbar">
         <projection slot="appFilter"></projection>
@@ -349,6 +345,12 @@
 
       <div v-if="!inline && tasksStatus === 'empty'" class="schedules-empty-actions-bar">
         <sdk-button v-if="hasActiveFilters" size="small" @click="clearFilters">{{ t("empty.clearFilters") }}</sdk-button>
+        <sdk-button
+          v-else
+          type="primary"
+          size="small"
+          @click="startCreate"
+        >{{ t("newTask") }}</sdk-button>
       </div>
     </div>
   </section>
@@ -625,7 +627,26 @@
   >
 
     <div v-if="selected" class="schedules-drawer-body">
-      <projection slot="detailPause"></projection>
+      <projection slot="detailPause">
+        <template #actions>
+          <sdk-button
+            v-if="detailPauseCode === 'definition_changed'"
+            class="pause-review"
+            link
+            type="primary"
+            size="small"
+            @click="openEdit"
+          >{{ t("card.review") }}</sdk-button>
+          <sdk-button
+            v-else-if="detailPauseCode === 'permission_denied' || detailPauseCode === 'target_unavailable'"
+            class="pause-edit"
+            link
+            type="primary"
+            size="small"
+            @click="openEdit"
+          >{{ t("action.edit") }}</sdk-button>
+        </template>
+      </projection>
 
       <details v-if="inline" class="schedules-task-details schedules-disclosure">
         <summary>{{ t("runs.taskSettings") }}</summary>

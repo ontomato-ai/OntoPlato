@@ -16,6 +16,7 @@ WORKDIR /src
 COPY ontoplato/ /src/ontoplato/
 
 FROM ontoplato-src AS recipe
+ARG ONTOMATO_QUERY_DOCS_TAG
 # license-maven-plugin builds each dependency's effective model with Maven's own project
 # builder (parent POM inheritance and interpolation included) over the same resolution as
 # copy-dependencies, so no POM is re-parsed here; this template only writes that model as JSON.

@@ -296,6 +296,8 @@ public class AgentRuntimeClient {
       return new AgentHttpException(
           status, AgentJson.text(error, "code"), AgentJson.text(error, "message"));
     } catch (RuntimeException invalid) {
+      if (status == 404)
+        return new AgentHttpException(404, "NOT_FOUND", "Runtime returned HTTP 404");
       return new AgentHttpException(
           503, "DEPENDENCY_UNAVAILABLE", "Runtime returned HTTP " + status);
     }

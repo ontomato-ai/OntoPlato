@@ -959,7 +959,6 @@ export default {
     "toggle": "Exécuter selon le calendrier",
     "resume": "Reprendre",
     "paused": {
-      "credential_invalid": "En pause : identifiant expiré",
       "agent_unavailable": "En pause : agent indisponible"
     },
     "nextRun": "Prochaine exécution {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "Manuelle"
     },
     "error": {
-      "credential_invalid": "L’identifiant d’exécution en arrière-plan n’est plus valide. Ouvrez Déclencheurs de tâches en étant connecté pour le renouveler.",
       "agent_unavailable": "L’agent est désactivé ou supprimé.",
       "dependency_unavailable": "Un service requis était indisponible.",
       "start_failed": "La conversation n’a pas pu démarrer.",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "Cette page n'a pas de nom pour l'application {ids} déclarée par le service ; la création de tâches est donc désactivée. Demandez à un administrateur de vérifier l'installation.",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "Chargement en cours ; réessayez dans un instant.",
-      credentialRefused: "Vos identifiants d'arrière-plan n'ont pas été renouvelés ({reason}) ; les tâches suspendues à cause d'eux restent suspendues. Rouvrez cette page après vous être connecté avec votre compte.",
     },
     detail: "{head} : {detail}",
     summaryItem: "{label} : {value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "Déclencheur inconnu",
     },
     runError: {
-      credential_invalid: "Les identifiants d'arrière-plan ne fonctionnent plus",
+      credential_invalid: "Les identifiants d'arrière-plan ont été refusés ou n'ont pas pu être émis",
       creator_unavailable: "Le créateur est désactivé ou n'appartient plus à ce domaine",
       permission_denied: "Il manque au créateur une autorisation nécessaire",
       target_unavailable: "Ce qu'elle exécute n'est plus disponible",

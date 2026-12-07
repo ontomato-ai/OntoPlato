@@ -13,7 +13,7 @@
     "cancelled": "تم الإلغاء"
   },
   "runError": {
-    "credential_invalid": "لم تعد بيانات اعتماد الخلفية صالحة",
+    "credential_invalid": "تم رفض بيانات اعتماد الخلفية أو تعذّر إصدارها",
     "creator_unavailable": "المنشئ معطّل أو لم يعد في هذا النطاق",
     "permission_denied": "يفتقر المنشئ إلى إذن مطلوب",
     "target_unavailable": "لم يعد الهدف الذي تشغّله متاحًا",

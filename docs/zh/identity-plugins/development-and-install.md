@@ -1,6 +1,6 @@
 # 身份插件开发与安装
 
-需要为 OntoPlato 接入外部账密认证（如 LDAP）、外部单点跳转登录（如 CAS、OIDC、OAuth2）或组织与花名册目录同步，或为客户开发、构建自定义身份插件时，读本页。
+需要为 OntoPlato 接入外部账密认证（如 LDAP）、外部单点跳转登录（如 CAS、OIDC、OAuth2、企业微信）或组织与花名册目录同步，或为客户开发、构建自定义身份插件时，读本页。
 
 ## 身份插件是什么
 
@@ -12,7 +12,7 @@ OntoPlato 自带本地账号登录。需要对接客户现有的身份源或组�
 
 身份插件以 **Java JAR** 形式安装在部署目录中，由数据引擎（`data-engine`）启动时通过标准 Java SPI 加载，并与数据适配器插件共用一套目录扫描、接口版本校验和独立类加载器机制。
 
-公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 维护官方标准 LDAP 身份插件（`standard-ldap`），同时也作为开发自定义身份插件的参考示例。
+公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 维护两个官方身份插件——标准 LDAP（`standard-ldap`）与通用企业微信自建应用（`wecom`，支持 Web 登录、企业微信内置 WebView 免登与部门/成员全量同步），同时也作为开发自定义身份插件的参考示例。
 
 ---
 
@@ -43,7 +43,7 @@ backend_data/
 
 ### 2. 配置登记清单与 `.env`
 
-1. 复制模板 [`deploy/identity-plugins.example.yaml`](../../../deploy/identity-plugins.example.yaml) 到部署目录的 `backend_data/identity-plugins.yaml`，按现场填写各插件配置。
+1. 复制模板 `deploy/identity-plugins.example.yaml` 到部署目录的 `backend_data/identity-plugins.yaml`，按现场填写各插件配置。
 2. 在部署目录的 `.env` 中启用清单路径，并填入清单通过 `${ENV_VAR}` 引用的凭据变量：
 
 ```dotenv
@@ -160,7 +160,11 @@ plugins:
 
 ### 缺省时限（`timeoutsMs`）
 
-每个字段均须为正整数（毫秒）。平台自行计时，超时后立即结束等待并中断插件执行线程，向调用方返回超时错误（`504 PLUGIN_TIMEOUT`）。
+每个字段均须为正整数（毫秒）。平台自行计时，超时后立即结束等待并中断插件执行线程，不同入口的超时响应形态如下：
+
+- **目录管理接口**：返回 HTTP `504`，响应体 `code` 为字符串 `PLUGIN_TIMEOUT`。
+- **账密登录等经通用异常处理器返回的接口**：返回 HTTP `504` 与数字错误码 `504`。
+- **浏览器跳转回调（`/callback`）**：回调中触发的插件异常（含超时）会转换为 `302` 跳转至登录完成页并附带对应 `errorCode`。
 
 | 字段 | 默认值（毫秒） | 覆盖范围 |
 | --- | --- | --- |
@@ -168,9 +172,9 @@ plugins:
 | `password` | `5000` | 单次 `verifyPassword` 调用 |
 | `beginLogin` | `5000` | 单次 `beginLogin` 调用 |
 | `completeLogin` | `10000` | 单次 `completeLogin` 调用 |
-| `directory` | `60000` | 单次 `readDirectory` 快照读取 |
+| `directory` | `60000` | 单次 `readDirectory` 调用 |
 
-### 登录策略（`authPolicy`）
+### 登录与开户策略（`authPolicy`）
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -214,9 +218,9 @@ plugins:
 
 1. 浏览器访问 `/login`，平台校验可选的 `redirect` 参数，生成独立的浏览器凭据和本次发起的公开关联值 `flowId`，调用插件的 `beginLogin`。
 2. 平台在进程内存中记录本次发起上下文（含插件 ID、浏览器凭据、`flowId`、`flowParameter`、站内返回路径和插件返回的 `protocolState`，10 分钟有效、取出即作废、进程重启失效），下发只含浏览器凭据的 Cookie `ontomato_identity_flow`（`Path` 限于该插件完整 `/callback` 路径，`HttpOnly`、`SameSite=Lax`，HTTPS 下带 `Secure`），并 `302` 跳转到外部认证地址。
-3. 外部 IdP 验证完成后回跳 `/callback`。平台核对 Cookie、路径中的插件 ID 与回调 GET 参数中的 `flowId`；任意一项不匹配、过期或已消费，直接返回 `403`，不会执行插件代码。
+3. 外部 IdP 验证完成后回跳 `/callback`。平台核对 Cookie、路径中的插件 ID 与回调 GET 参数中的 `flowId`；任意一项不匹配、过期或已消费，平台直接返回 `302` 跳转至登录完成页（`P/#/auth/callback?errorCode=INVALID_LOGIN_FLOW`），不会执行插件代码。
 4. 核对通过后平台原子消费发起记录，把回调查询参数和 `protocolState` 交给插件的 `completeLogin`。
-5. 插件完成协议验证并返回身份后，平台按账号有效域成员资格与 `allowedDomains` 的交集签发一次性登录票据或选域票据（300 秒有效、单次消费、重启失效），清除流程 Cookie 并跳转至 `P/#/auth/callback` 完成登录；失败则带 `errorCode` 跳回完成页展示错误。
+5. 插件完成协议验证并返回身份后，平台按账号有效域成员资格与 `allowedDomains` 的交集签发一次性登录票据或选域票据（300 秒有效、单次消费、重启失效），清除流程 Cookie 并 `302` 跳转至 `P/#/auth/callback` 完成登录；认证被拒或插件抛出 `IdentityPluginException`（含超时）时，同样 `302` 带 `errorCode` 跳回完成页展示错误。
 
 ### 可信域名校验文件（`WW_verify_*.txt`）
 
@@ -259,15 +263,9 @@ unzip -p <plugin>.jar META-INF/MANIFEST.MF | grep -E 'OntoPlato-Identity-Api-Ver
 docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-version" }}' <data-engine镜像>
 ```
 
-两个整数一致即兼容。只有公开 SPI 发生破坏性变更时才会递增 `IdentityPluginApi.VERSION`。
+### 2. 类加载器隔离边界
 
-### 2. 类可见范围与依赖隔离
-
-- 每个插件子目录由独立的 `URLClassLoader` 加载，插件调用线程的上下文类加载器（TCCL）也设置为该插件类加载器。
-- 应用父加载器**只对身份插件暴露 `io.ontomato.dataengine.identity.spi` 这一个精确包**；JDK 标准库由 Java 平台和引导类加载器提供。
-- 产品内部包和产品自带三方库（Spring、`service.*`、`controller.*`、`dao.*`、`fastjson2`、`slf4j`/`log4j2` 等）对身份插件均不可见。若插件入口或代码引用了产品内部类，即使编译时通过，加载时也会因 `NoClassDefFoundError` 失败并在超管页报出缺失的类名和插件 ID。
-- 插件所需的第三方库（如 LDAP 客户端、HTTP 客户端、JDBC 驱动）作为独立 JAR 放入本插件子目录。
-- 日志请使用 JDK 内置的 `System.Logger` 或插件自带日志库，不要依赖产品内部的日志门面。
+数据引擎为每个通过版本检查的插件子目录创建独立类加载器，**仅向插件开放 JDK 标准库、`io.ontomato.dataengine.identity.spi.*` 和 `org.slf4j.*`**；数据引擎的内部服务类、DAO、Spring Bean、第三方库均不可见（引用会在加载时直接报错并标记 `FAILED`）。插件自有第三方依赖（如 LDAP 客户端、HTTP 客户端、JSON 库等）全部以普通 JAR 放在同一插件子目录下。
 
 ### 3. 公开接口与三类处理器
 
@@ -325,7 +323,7 @@ interface RedirectHandler {
 ```
 
 - **`beginLogin(BeginRequest(callbackUri, flowId, locale, userAgent))`**：
-  - 输入：平台生成的固定绝对回调地址 `callbackUri`、本次发起的公开关联值 `flowId`（32 位小写十六进制串，仅含字母与数字以兼容企微等 OAuth2 `state` 约束）、浏览器语言标签 `locale` 与 `userAgent` 请求头（缺失时为空串，供企业微信等插件区分客户端内置 WebView 与系统浏览器）。
+  - 输入：平台生成的固定绝对回调地址 `callbackUri`、本次发起的公开关联值 `flowId`（32 位小写十六进制串，仅含字母与数字以兼容企业微信等 OAuth2 `state` 约束）、浏览器语言标签 `locale` 与 `userAgent` 请求头（缺失时为空串，供企业微信等插件区分客户端内置 WebView 与系统浏览器）。
   - 返回：`BeginResult(authorizationUri, flowParameter, protocolState)`。
     - `authorizationUri`：要跳转到的外部认证地址，须为合法的 `http` 或 `https` URL（不含 `userinfo`）。
     - `flowParameter`：必填非空，声明回调时原样带回 `flowId` 的 GET 查询参数名（可作为回调参数或复用协议字段承载）。
@@ -344,14 +342,14 @@ interface DirectoryHandler {
 }
 ```
 
-- `readDirectory` **始终只读**；平台预览（`preview`）和正式同步（`sync`）调用同一个方法，由平台的 `DirectorySyncEngine` 统一校验快照并执行落地。
+- `readDirectory` **始终只读**；平台预览（`preview`）和正式同步（`sync`）调用同一个方法，由平台的 `DirectorySyncEngine` 统一校验快照并执行落地。建议单次快照不超过 10,000 成员 / 20 MB。
 - 返回 `DirectorySnapshot(snapshotId, generatedAt, domains, globalDepartures, skipped)`：
   - `domains`（`List<DomainDirectorySnapshot>`）：每项含 `domainId`、`managedScope`、`organizations`、`members`、`skipped`。
     - `domainId` 必须属于传入的 `targetDomainIds` 且不能重复。
     - `managedScope`（`ManagedScope(rootOrgPaths, managedAttributeKeys, absencePolicy)`）：
       - `rootOrgPaths` 必填非空：`List.of(List.of())` 表示受管整个域组织树；`List.of(List.of("研发中心"), List.of("产品部"))` 表示仅受管所列子树。
       - `managedAttributeKeys` 声明由本源管理的行权限属性键。
-      - `absencePolicy` 为 `AbsencePolicy.IGNORE`（默认）或 `AbsencePolicy.REVOKE_DOMAIN`（需平台同时开启 `allowDomainMembershipRevoke` 才生效）。
+      - `absencePolicy` 为 `AbsencePolicy.IGNORE`（默认）或 `AbsencePolicy.REVOKE_DOMAIN`（需平台同时开启 `allowDomainMembershipRevoke` 才生效，且跳过本地已停用账号）。
     - `organizations`（`List<SnapshotOrganization(path)>`）：组织路径列表（支持空组织），每条路径必须落在 `rootOrgPaths` 下，路径段不可为空白。
     - `members`（`List<SnapshotMember(loginCode, profile, orgPaths, attributes)>`）：
       - `loginCode` 必填且域内唯一；
@@ -359,7 +357,7 @@ interface DirectoryHandler {
       - `attributes` 的键必须包含在 `managedAttributeKeys` 内。
   - `globalDepartures`（`List<GlobalDeparture(matchBy, loginCode, userName)>`）：明确离职名单，`matchBy` 可选 `LOGIN_CODE`（默认）或 `USER_NAME`（仅平台开启 `allowGlobalAccountDelete` 时生效；按 `USER_NAME` 匹配时仅在目标域非内置账号中严格唯一命中才删除，重名记入 `skipped`）。
   - `skipped`（`List<PluginSkipped(who, reason)>`）：插件侧跳过的人员及原因（如账号不唯一）。
-- **平台对账不变量**：组织存在时人工锁定的成员归属（`locked=1`）始终保留；`managedScope.rootOrgPaths` 之外的手工组织与成员关系不动；已存在的受管范围锚点（含域根组织）不会被删除，其下在快照中消失的受管组织会单事务自底向上级联删除，连带清理成员归属（含已锁定）、岗位与任职、组织授权及外部共享范围引用（计入 `organizationsDeleted`）；目标域缺少域根组织时（含手工删除域根清空整棵组织树后的情形）按域报错回滚（绝不自动建根），需先重建域根组织再同步；对保留在域内的成员，平台不授予也不清除其直接角色（但按 `REVOKE_DOMAIN` 撤销域成员资格时会一并清理该用户在本域的全部域内关系，含直接角色）；上游读取或快照校验失败时立即中止，本地零改动。
+- **平台对账不变量**：目录同步不会重新启用本地已停用账号，也不重放初始授权；组织存在时人工锁定的成员归属（`locked=1`）始终保留；`managedScope.rootOrgPaths` 之外的手工组织与成员关系不动；已存在的受管范围锚点（含域根组织）不会被删除，其下在快照中消失的受管组织会单事务自底向上级联删除，连带清理成员归属（含已锁定）、岗位与任职、组织授权及外部共享范围引用（计入 `organizationsDeleted`）；目标域缺少域根组织时（含手工删除域根清空整棵组织树后的情形）按域报错回滚（绝不自动建根），需先重建域根组织再同步；对保留在域内的成员，平台不授予也不清除其直接角色（但按 `REVOKE_DOMAIN` 撤销域成员资格时会一并清理该用户在本域的全部域内关系，含直接角色）；上游读取或快照校验失败时立即中止，本地零改动。
 
 ### 4. 并发、超时与 `close()` 约定
 
@@ -374,34 +372,36 @@ interface DirectoryHandler {
 
 ## 怎样构建一个身份插件
 
-公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 托管官方标准 LDAP 身份插件（`standard-ldap`），其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。开发自定义插件时可直接参照它的工程结构。
+公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 托管官方标准 LDAP（`standard-ldap`）与企业微信自建应用（`wecom`）身份插件，其构建方式与该仓数据适配器一致：以目标 OntoPlato 的 tag 或提交编译安装公开 SPI，再用 Java 21 编译插件并输出独立插件目录。开发自定义插件时可直接参照它的工程结构。
 
-### 1. 编译安装目标版本的公开 SPI
+### 1. 按目标标签编译安装公开 SPI
 
-环境要求：Java 21+、Git、Maven（或直接使用 OntoPlato 仓库自带的 `./mvnw`）。
+环境要求：Java 21+、Git，以及 OntoPlato 仓库自带的 `./mvnw`（无需预先安装全局 Maven）。
 
-检出目标版本（tag、分支或提交）的 OntoPlato，将 `io.ontomato:data-engine-core` 安装到本地 Maven 仓库：
+按目标发行标签（例如 `v5.0.0`）检出 OntoPlato，将 `io.ontomato:data-engine-core` 安装到本地 Maven 仓库（如需按指定提交构建，可先普通克隆仓库后再 `git checkout <commit>`）：
 
 ```bash
-git clone --depth 1 --branch <tag-or-branch> https://github.com/ontomato-ai/OntoPlato.git
+git clone --depth 1 --branch v5.0.0 https://github.com/ontomato-ai/OntoPlato.git
 cd OntoPlato
 ./mvnw -B -ntp -pl packages/data-engine-core -am -DskipTests install
 ```
+
+记下该标签根目录 `pom.xml` 中 `<revision>` 的实际版本号（例如 `v5.0.0` 为 `5.0.0`，`develop` 上可能为 `5.1.0-dev`），供下一步插件 `pom.xml` 使用。
 
 ### 2. 配置插件 Maven 工程
 
 在插件模块的 `pom.xml` 中：
 
-- 以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（版本与目标 OntoPlato 根 `pom.xml` 的 `<revision>` 一致）；
+- 以 `<scope>provided</scope>` 依赖 `io.ontomato:data-engine-core`（`<ontomato.core.version>` **必须与第 1 步实际安装到本地 Maven 仓库的 OntoPlato `<revision>` 完全一致**，否则编译会找不到依赖）；
 - 在 `maven-jar-plugin` 中写入清单头 `OntoPlato-Identity-Api-Version: 1`；
 - 用 `maven-dependency-plugin` 把 `runtime` 范围的第三方私有依赖复制到独立目录（`provided` 范围的 `data-engine-core` 不会被复制）。
 
-关键配置片段示例：
+关键配置片段示例（示例按 `v5.0.0` 填写 `<ontomato.core.version>`；如第 1 步安装的是其他标签或分支，请改为对应 `<revision>`）：
 
 ```xml
 <properties>
   <maven.compiler.release>21</maven.compiler.release>
-  <ontomato.core.version>5.0.0-dev</ontomato.core.version>
+  <ontomato.core.version>5.0.0</ontomato.core.version>
   <identity.api.version>1</identity.api.version>
 </properties>
 
@@ -460,17 +460,26 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
 
 ### 3. 测试、组装目录并安装验证
 
-1. 运行插件单元测试并打包：
+1. 运行插件单元测试并打包：若插件仓库自带 Maven Wrapper，在插件工程目录执行：
 
    ```bash
-   mvn -B -ntp clean test package
+   ./mvnw -B -ntp clean test package
    ```
 
-2. 将插件主 JAR 和 `target/plugin-libs/*.jar` 放进同一个子目录 `<plugin-id>/`（例如 `standard-ldap/`）。纯 Java 产物与 CPU 架构无关，`amd64` 和 `arm64` 通用。若要打成 `.tar.gz` 分发包，在 macOS 上打包时请加上 `COPYFILE_DISABLE=1`，避免把 `._*.jar` 副文件带进压缩包：
+   若自建插件工程没有自带 Wrapper，可直接调用第 1 步检出的 OntoPlato 仓库里的 `mvnw`（产品 Wrapper 会从自身所在目录读取配置，例如两仓目录并列时）：
+
+   ```bash
+   ../OntoPlato/mvnw -B -ntp clean test package
+   ```
+
+2. 将插件主 JAR（以及存在时的 `target/plugin-libs/*.jar`）放进同一个子目录 `<plugin-id>/`（例如 `standard-ldap/`）。纯 Java 产物与 CPU 架构无关，`amd64` 和 `arm64` 通用。若要打成 `.tar.gz` 分发包，在 macOS 上打包时请加上 `COPYFILE_DISABLE=1`，避免把 `._*.jar` 副文件带进压缩包：
 
    ```bash
    mkdir -p dist/standard-ldap
-   cp target/<plugin>.jar target/plugin-libs/*.jar dist/standard-ldap/
+   cp target/<plugin>.jar dist/standard-ldap/
+   if [ -d target/plugin-libs ]; then
+     find target/plugin-libs -maxdepth 1 -name '*.jar' -exec cp {} dist/standard-ldap/ \;
+   fi
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 

@@ -277,7 +277,7 @@ class LegacyTriggerStagingTest {
                 INSERT INTO analysis_schedule_rules VALUES
                 (?,'old-agent-1','alice','d1','每日营收播报','这是需要保留的说明文字','','1d@9:05',true,'ops@example.com',true,'legacy-jwt-secret',false,NULL,NULL,NULL,1700000000000,1700000001000)
                 """, rActive);
-        // 2. Non-UUID rule with 4.1.9 paused_for_credential=true & enabled=false -> 5.0 enabled=true & pause_code=credential_invalid.
+        // 2. Non-UUID rule with 4.1.9 paused_for_credential=true & enabled=false -> 5.0 enabled=true, unpaused, ready to auto-reissue when due.
         workbenchDb.update("""
                 INSERT INTO analysis_schedule_rules VALUES
                 (?,'old-agent-1','carol','d1','凭据暂停规则','','检查昨日异常','7d@08:00/7',false,NULL,false,NULL,true,'原凭据失效提示',NULL,NULL,1700000000000,1700000002000)
@@ -287,7 +287,7 @@ class LegacyTriggerStagingTest {
                 INSERT INTO analysis_schedule_rules VALUES
                 (?,'old-agent-1','alice','d1','已关闭规则','','关闭中的分析','  2 H  ',false,'stale-not-an-email',false,NULL,false,NULL,NULL,NULL,1700000000000,1700000003000)
                 """, rDisabledLeftoverEmail);
-        // 4. Bob's enabled rule whose sealed key fails hash verification -> paused as credential_invalid.
+        // 4. Bob's enabled rule whose sealed key fails hash verification -> stays enabled & unpaused; scheduler auto-reissues when due.
         workbenchDb.update("""
                 INSERT INTO analysis_schedule_rules VALUES
                 (?,'old-agent-1','bob','d1','Bob定时','Bob说明','汇总告警','*/15',true,NULL,false,NULL,false,NULL,NULL,NULL,1700000000000,1700000004000)
@@ -345,10 +345,9 @@ class LegacyTriggerStagingTest {
         assertEquals(Boolean.FALSE, bobCred.get("valid"));
         assertNull(bobCred.get("sealed_key"));
 
-        // Carol had paused_for_credential=true with no credential row -> ensured invalid credential row.
-        var carolCred = engineDb.queryForMap(
-                "SELECT sealed_key, valid FROM platform_task_credential WHERE domain_id='d1' AND creator_id='carol'");
-        assertEquals(Boolean.FALSE, carolCred.get("valid"));
+        // Carol had no legacy credential row; no synthetic invalid row is fabricated because 5.0 auto-reissues when due.
+        assertEquals(0, engineDb.queryForObject(
+                "SELECT COUNT(*) FROM platform_task_credential WHERE domain_id='d1' AND creator_id='carol'", Integer.class));
 
         // 6 rules staged, 3 skipped (badFreq, badEmail, missingAgent).
         assertEquals(Map.of("d1", 6L), result.expectedDefinitionsByDomain());
@@ -364,13 +363,13 @@ class LegacyTriggerStagingTest {
         assertEquals(agentActive, activeContent.get("agentId").asText());
         assertEquals("每日营收播报", activeContent.get("instruction").asText());
 
-        // Check non-UUID rule deterministic UUID & credential_invalid pause preserved.
+        // Check non-UUID rule deterministic UUID & legacy credential pause cleared for automatic recovery on schedule.
         UUID expectedCarolUuid = LegacyTriggerStaging.deterministicUuid("4.1.9:analysis_schedule_rules:d1:" + rPausedCred);
         var carolRow = engineDb.queryForMap("SELECT * FROM platform_task WHERE id = ?", expectedCarolUuid);
         assertEquals(Boolean.TRUE, carolRow.get("enabled"));
-        assertEquals("credential_invalid", carolRow.get("pause_code"));
-        assertEquals("原凭据失效提示", carolRow.get("pause_message"));
-        assertNull(carolRow.get("next_run_at"));
+        assertNull(carolRow.get("pause_code"));
+        assertNull(carolRow.get("pause_message"));
+        assertNotNull(carolRow.get("next_run_at"));
 
         // Check disabled rule dropped leftover notify_email.
         var disabledRow = engineDb.queryForMap("SELECT * FROM platform_task WHERE id = ?", UUID.fromString(rDisabledLeftoverEmail));
@@ -378,9 +377,12 @@ class LegacyTriggerStagingTest {
         assertNull(disabledRow.get("notify_email"));
         assertNull(disabledRow.get("pause_code"));
 
-        // Check Bob, disabledAgent, disabledUser pause codes.
-        assertEquals("credential_invalid", engineDb.queryForObject(
-                "SELECT pause_code FROM platform_task WHERE id = ?", String.class, UUID.fromString(rBobInvalidCred)));
+        // Check Bob recovers on schedule while disabledAgent and disabledUser remain paused.
+        var bobRow = engineDb.queryForMap("SELECT enabled, pause_code, next_run_at FROM platform_task WHERE id = ?",
+                UUID.fromString(rBobInvalidCred));
+        assertEquals(Boolean.TRUE, bobRow.get("enabled"));
+        assertNull(bobRow.get("pause_code"));
+        assertNotNull(bobRow.get("next_run_at"));
         assertEquals("target_unavailable", engineDb.queryForObject(
                 "SELECT pause_code FROM platform_task WHERE id = ?", String.class, UUID.fromString(rDisabledAgent)));
         assertEquals("creator_unavailable", engineDb.queryForObject(
@@ -583,7 +585,7 @@ class LegacyTriggerStagingTest {
         engineDb.update("INSERT INTO write_task VALUES (?,'空参数声明写任务','','fn-null-params','RUNNING','0 0 2 * * *',NULL,'svc-1','d1',1700000000000,1700000001000)",
                 UUID.randomUUID().toString());
 
-        // Missing legacy secret -> credential invalidated, rule paused as credential_invalid (does NOT abort site upgrade).
+        // Missing legacy secret -> credential invalidated, active member's rule remains enabled & scheduled for auto-reissue.
         var result = staging("").stage(new LegacyTriggerStaging.StageRequest(
                 Map.of("d1", Map.of("a1", agentUuid)), "Asia/Shanghai", "Asia/Shanghai", "svc-1", "zh-CN"));
 
@@ -594,8 +596,8 @@ class LegacyTriggerStagingTest {
                 UUID.fromString(rId));
         assertEquals(200, staged.get("title").toString().length());
         assertEquals(Boolean.TRUE, staged.get("enabled"));
-        assertEquals("credential_invalid", staged.get("pause_code"));
-        assertNull(staged.get("next_run_at"));
+        assertNull(staged.get("pause_code"));
+        assertNotNull(staged.get("next_run_at"));
         assertEquals(LegacyTriggerStaging.deterministicUuid("same-key"),
                 LegacyTriggerStaging.deterministicUuid("same-key"));
     }

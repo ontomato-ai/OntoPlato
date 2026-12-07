@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { runtimeSessionRunFrameSchema } from "@ontomato/contracts/agent-runtime-events";
-import { agentHostSessionHistorySchema, agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
+import { agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
 import { presentationFrameSchema, type PresentationResult } from "@ontomato/contracts/agent-presentation";
 import type {
   AgentHostService,
@@ -16,7 +16,7 @@ import { createAgentHostRouter } from "../agent-host";
 import { assistantStore } from "../../../services/assistant/store";
 import { browserEventsRouter } from "../browser-events";
 import { openBrowserEventConnection } from "../../../__tests__/fixtures/browser-events";
-import { callbackCredential, unwrapCallbackCredential } from "../../../services/agent-runtime/callback-credential";
+import { callbackCredential, requireActiveRuntimeCallback, unwrapCallbackCredential } from "../../../services/agent-runtime/callback-credential";
 
 const owner: AgentHostOwner = { domainId: "domain-a", userId: "alice" };
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -84,6 +84,7 @@ let runtimeHeaderCalls: Array<Record<string, string | string[] | undefined>> = [
 let statusCalls: Array<{ sessionIds: string[] }> = [];
 let readableCalls: string[][] = [];
 let liveRunStreams = false;
+let activeRunStatus: "running" | "stopped" = "running";
 const upstreamStreams = new Set<ServerResponse>();
 let taskReadError = false;
 const missingTaskName = { code: "DELEGATED_TASK_NAME_MISSING", message: "Stored delegated task has no display name" };
@@ -147,6 +148,41 @@ beforeAll(async () => {
       res.end();
       return;
     }
+    if (req.url === `/v1/runs/${runId}`) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        run: {
+          id: runId,
+          sessionId,
+          domainId: owner.domainId,
+          status: activeRunStatus,
+          correlationId: "corr-1",
+          language: "en",
+          createdAt: "2026-10-30T00:00:00.000Z",
+          finishedAt: activeRunStatus === "running" ? null : "2026-10-30T00:01:00.000Z",
+          stopReason: activeRunStatus === "running" ? null : "stop",
+          errorMessage: null,
+          answerMessageId: null,
+          workspaceCommit: null,
+          resolvedSkills: [],
+          definition: {
+            engine: "pi",
+            systemPrompt: "test",
+            modelId: "provider/model",
+            skills: [],
+            sandbox: { limits: { wallTimeMs: 600000, cpuSeconds: 600, memoryBytes: 1024 * 1024 * 512, processCount: 32, fileBytes: 32 * 1024 * 1024, outputBytes: 16 * 1024 * 1024 } },
+            externalMcp: [],
+          },
+        },
+        cursor: { runId, seq: 0, streamId: sessionId },
+        messages: [],
+        pendingQuestions: [],
+        pendingMessages: [],
+        toolExecutions: [],
+        artifacts: [],
+      }));
+      return;
+    }
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: { code: "NOT_FOUND", message: "fixture" } }));
   });
@@ -162,11 +198,15 @@ beforeAll(async () => {
     if (caller) Object.assign(req as AuthenticatedRequest, { domainId: req.header("fixture-domain") ?? owner.domainId, userId: caller });
     next();
   });
+  app.use(requireActiveRuntimeCallback);
   app.use("/api/browser-events", browserEventsRouter);
   app.use("/api/assistant", createAgentHostRouter(fake.service));
   app.use("/api/assistant-tasks-fixture", assistantRouter);
   const { default: observeRouter } = await import("../ops-diagnosis");
   app.use("/api/observe", observeRouter);
+  app.use((error: Error & { status?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    res.status(error.status ?? 500).json({ error: { code: error.code ?? "ERROR", message: error.message } });
+  });
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -305,47 +345,19 @@ afterEach(() => {
   for (const connection of browserConnections.splice(0)) connection.close();
 });
 
-it("registers paged history and per-run events only at the released observe endpoint", async () => {
-  const { diagnosisService } = await import("../../../services/ops-diagnosis/service");
-  const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
-  const data = agentHostSessionHistorySchema.parse({
-    session: { ...view, applicationId: null }, messages: [], pendingQuestions: [], runs: [], latestRun: null,
-    page: { olderCursor: null, nextCursor: null, throughCursor: sessionId + ":0", messageSeq: 0 },
-  });
-  const history = vi.spyOn(diagnosisService, "history").mockResolvedValue(data);
-  const ownRun = vi.spyOn(diagnosisService, "ownRun").mockImplementation(fake.service.ownRun);
-  const frame = { type: "snapshot_required", runId, reason: "buffer_lost" } as const;
-  const stream = vi.spyOn(RuntimeClient.prototype, "stream").mockImplementation(async (_cursor, publish) => { await publish(frame); });
-  try {
-    const assistant = base + "/api/assistant-tasks-fixture";
-    const observe = base + "/api/observe/agent";
-    const historyPath = `/sessions/${sessionId}/history?before=previous-page`;
-    const streamId = randomUUID();
-    const eventPath = `/sessions/${sessionId}/runs/${runId}/events?afterSeq=7&streamId=${streamId}`;
-    const connection = await openConnection();
-    expect((await fetch(assistant + historyPath, { headers: auth })).status).toBe(404);
-    expect((await connection.subscribe(assistant + eventPath)).registration.status).toBe(404);
-    expect(history).not.toHaveBeenCalled();
-    expect(stream).not.toHaveBeenCalled();
-
-    const response = await fetch(observe + historyPath, { headers: auth });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(data);
-    expect(history).toHaveBeenCalledWith(sessionId, owner, { before: "previous-page" });
-    const outsider = { ...auth, "fixture-auth": "bob" };
-    const denied = await (await openConnection(outsider)).subscribe(observe + eventPath);
-    expect(denied.registration.status).toBe(404);
-    expect(stream).not.toHaveBeenCalled();
-    const subscription = await connection.subscribe(observe + eventPath);
-    expect(subscription.registration.status).toBe(204);
-    expect(await subscription.reader.read()).toEqual({ done: false, value: frame });
-    expect(ownRun).toHaveBeenLastCalledWith(sessionId, runId, owner);
-    expect(stream).toHaveBeenCalledWith({ runId, streamId, seq: 7 }, expect.any(Function), expect.any(AbortSignal));
-  } finally {
-    history.mockRestore();
-    ownRun.mockRestore();
-    stream.mockRestore();
-  }
+it("keeps retired paged history, per-run event streams, and legacy /api/observe/agent endpoints absent", async () => {
+  const assistant = base + "/api/assistant-tasks-fixture";
+  const observe = base + "/api/observe/agent";
+  const historyPath = `/sessions/${sessionId}/history?before=previous-page`;
+  const streamId = randomUUID();
+  const eventPath = `/sessions/${sessionId}/runs/${runId}/events?afterSeq=7&streamId=${streamId}`;
+  const connection = await openConnection();
+  expect((await fetch(assistant + historyPath, { headers: auth })).status).toBe(404);
+  expect((await connection.subscribe(assistant + eventPath)).registration.status).toBe(404);
+  expect((await fetch(observe + "/agents", { headers: auth })).status).toBe(404);
+  expect((await fetch(observe + historyPath, { headers: auth })).status).toBe(404);
+  expect((await connection.subscribe(observe + eventPath)).registration.status).toBe(404);
+  expect((await fetch(base + "/api/observe/diagnoses", { method: "POST", headers: auth, body: "{}" })).status).toBe(404);
 });
 
 it("preserves the Runtime stored-task error through Workbench GET only for the session owner", async () => {
@@ -445,7 +457,7 @@ function presentationCalls(viewId: string) {
   const runPath = `/sessions/${sessionId}/runs/${runId}`;
   const callbackPath = `${runPath}/presentation-call/${viewId}`;
   const credential = callbackCredential({
-    scope: { purpose: "presentation", host: "workbench", sessionId, viewId }, runId, expiresAt: Date.now() + 60_000,
+    scope: { purpose: "presentation", host: "workbench", sessionId, viewId }, runId,
     token: "fixture-initiator", apiKey: "",
   }).value;
   const callback = (toolCallId: string, input: unknown = { target: "/fixture/page" }) => fetch(url + callbackPath, {
@@ -581,5 +593,32 @@ it("drops offline calls and routes later calls of the same run only to the remou
   } finally {
     liveRunStreams = false;
     for (const stream of upstreamStreams) stream.end();
+  }
+});
+
+it("rejects presentation-call and diagnosis-evidence callbacks immediately once the run stops, even without a settle notification", async () => {
+  const { callback } = presentationCalls(randomUUID());
+  const evidenceCredential = callbackCredential({
+    scope: { purpose: "diagnosis-evidence" },
+    runId,
+    token: "fixture-initiator",
+    apiKey: "",
+  }).value;
+  try {
+    activeRunStatus = "stopped";
+    const presentationRes = await callback("after-stop");
+    expect(presentationRes.status).toBe(409);
+    expect(await presentationRes.json()).toMatchObject({ error: { code: "RUN_CLOSED" } });
+
+    const evidenceRes = await fetch(base + "/api/observe/evidence/knowledge", {
+      headers: {
+        "X-Ontomato-Callback-Credential": evidenceCredential,
+        "X-Ontomato-Run-Id": runId,
+      },
+    });
+    expect(evidenceRes.status).toBe(409);
+    expect(await evidenceRes.json()).toMatchObject({ error: { code: "RUN_CLOSED" } });
+  } finally {
+    activeRunStatus = "running";
   }
 });

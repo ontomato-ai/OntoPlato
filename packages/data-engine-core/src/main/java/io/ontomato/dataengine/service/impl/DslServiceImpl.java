@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
@@ -14,6 +15,8 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
+import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.service.AdminService;
@@ -55,6 +58,7 @@ public class DslServiceImpl implements DslService {
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
 		var definitions = (List<Map<String, Object>>) jsonRule.get("classDef");
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
+		QueryPermissions.resolveTextConditions(dsl, definitions, permission);
 		var analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, definitions);
 		DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), null, true, jsonRule, vectorResourceDao, permission, DslExecutionMode.RAW, user.getDomainId());
@@ -78,12 +82,46 @@ public class DslServiceImpl implements DslService {
 	
 	@Override
 	public List<String> getNodeIds(JSONObject dsl, UserDataPermission permission, User user) {
+		JSONObject normalized = normalizeDsl(dsl);
+		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
+		QueryPermissions.restrictRelations(normalized, jsonRule, permission);
+		QueryPermissions.resolveTextConditions(normalized, classDefs, permission);
+		var analysis = QuerySourceAnalysis.fromDsl(normalized, classDefs, QuerySourceAnalysis.relationships(jsonRule));
+		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
 		BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
 		JSONArray dsls = new JSONArray();
-    	dsls.add(dsl);
-		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
-    	List<String> nodeIds = HttpRequestUtil.getNodeIds(dataAdapterRegistry.create(businessConfig, jsonRule), JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), jsonRule, vectorResourceDao, permission, user.getDomainId());
-    	return nodeIds;
+		dsls.add(normalized);
+		return HttpRequestUtil.getNodeIds(
+				dataAdapterRegistry.create(businessConfig, jsonRule),
+				JSONArray.toJSONString(dsls, Feature.WriteMapNullValue),
+				jsonRule,
+				vectorResourceDao,
+				permission,
+				user.getDomainId());
+	}
+
+	/** Request bodies bound by Spring MVC carry nested Map/List values rather than fastjson containers. */
+	private static JSONObject normalizeDsl(JSONObject dsl) {
+		if (dsl == null) {
+			throw new DslContractViolationException(INVALID_GRAMMAR, "answer", "One read DSL object with answer.steps is required");
+		}
+		JSONObject normalized = JSON.parseObject(JSON.toJSONString(dsl, Feature.WriteMapNullValue));
+		if (normalized == null || normalized.getJSONObject("answer") == null) {
+			throw new DslContractViolationException(INVALID_GRAMMAR, "answer", "One read DSL object with answer.steps is required");
+		}
+		JSONArray steps = normalized.getJSONObject("answer").getJSONArray("steps");
+		if (steps == null || steps.isEmpty()) {
+			throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "DSL steps are required");
+		}
+		for (Object stepValue : steps) {
+			JSONObject step = stepValue instanceof JSONObject obj ? obj : null;
+			if (step == null || step.getJSONObject("graph") == null || step.getJSONObject("graph").getJSONArray("patterns") == null) {
+				throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "DSL step graph.patterns is required");
+			}
+		}
+		return normalized;
 	}
 
     @Override
@@ -99,6 +137,7 @@ public class DslServiceImpl implements DslService {
     	dsls.add(dsl);
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
+		QueryPermissions.resolveTextConditions(dsl, classDefs, permission);
 		var analysis = QuerySourceAnalysis.fromDsl(dsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
         if (targetPredicate != null) dsl.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)

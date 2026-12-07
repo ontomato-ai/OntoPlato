@@ -15,7 +15,6 @@ import {executionCallerCredentials} from "./execution";
 import { resolveLocale } from "../../i18n";
 import { recentUserMessages } from "./user-quotes";
 import { OntologyRetrievalClient } from "./ontology-retrieval";
-import { getQueryTimeoutMs } from "../../config/query-settings";
 import { agentVisibilityPrompt, type AgentVisibilityReader } from "../agent-host/visibility";
 import { createLogger } from "../../logging/logger";
 
@@ -57,7 +56,7 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
   const userMessages=retrieval?recentUserMessages((await client.session(sessionId)).messages,inputId):[];
   if (retrieval) mark("session-context");
   const opened=await new OntologyRetrievalClient(owner,id).open({classNames:turn.class_names,continuationIds:[...continuationIds].sort(),
-    deadlineAt:new Date(new Date(turn.created_at).getTime()+getQueryTimeoutMs()).toISOString(),recentUserMessages:userMessages,executionUserId},credentials);
+    recentUserMessages:userMessages,executionUserId},credentials);
   await assistantStore.recordRetrievalScope(id,owner,opened.id);
   mark("retrieval-scope");
   turn.retrieval_scope_id=opened.id;
@@ -88,7 +87,6 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
       governance: governanceBusinessCallback(
         session.id,
         id,
-        new Date(turn.created_at).getTime() + getQueryTimeoutMs(),
         credentials,
       ),
     }),

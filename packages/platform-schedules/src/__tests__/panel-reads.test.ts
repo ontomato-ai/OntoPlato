@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { expect, it, vi } from "vitest";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
-import { platformTaskSchema, type PlatformTask, type PlatformTriggerTargets } from "@ontomato/contracts/platform-schedules";
+import { platformSchedulePauseReasonSchema, platformTaskSchema, type PlatformTask, type PlatformTriggerTargets } from "@ontomato/contracts/platform-schedules";
 import examples from "../../../contracts/examples/platform-schedules.json";
 import { createTriggerReadPresenter, presentTriggerForm } from "../panel-reads";
+import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn, scheduledTaskPanelTextZhCn } from "../panel-text";
 
 const action = platformTaskSchema.parse(examples.creates[0].response);
 const app = platformTaskSchema.parse(examples.creates.find(item => item.name === "agents-instruction")!.response);
@@ -142,4 +143,32 @@ it("projects typed native inputs, clears them when changing the target, and lets
   expect(bodySchemaDigest(create.save.bodySchema)).toBe("4dd3bd2cad4d54ddc441c17d2d8f2f2252f877872a2fa48fad24d96b460f5f81");
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
+});
+
+it("formats localized pause reason and recovery guidance for every pause code and hides redacted placeholder text", () => {
+  const zhMessages = scheduledTaskPanelMessages(scheduledTaskPanelTextZhCn);
+  const enMessages = scheduledTaskPanelMessages(scheduledTaskPanelTextEn);
+  const zhTranslate = (key: string) => zhMessages[key] ?? key;
+  const enTranslate = (key: string) => enMessages[key] ?? key;
+
+  for (const code of platformSchedulePauseReasonSchema.options) {
+    const [row] = createTriggerReadPresenter("zh-CN", zhTranslate).rows([{
+      task: { ...app, pause: { code, message: "Specific detail" }, nextRunAt: null },
+      attention: { isRunning: false, needsIntervention: true, attentionGroup: "issues" },
+    }], { applications: [namedApp], missingIds: [] });
+    expect(row.fields.pauseCode).toBe(code);
+    expect(row.fields.pauseReason).toBe(`${zhMessages[`platformSchedules.runError.${code}`]}: Specific detail — ${zhMessages[`platformSchedules.pauseGuidance.${code}`]}`);
+    expect(row.fields.pauseMessage).toBe(row.fields.pauseReason);
+    expect(row.outputs).toMatchObject({ paused: true, pauseCode: code });
+  }
+
+  // Non-executor redacted placeholder ("The trigger is paused") still shows localized reason and guidance.
+  const [redacted] = createTriggerReadPresenter("en", enTranslate).rows([{
+    task: { ...app, pause: { code: "permission_denied", message: "The trigger is paused" }, nextRunAt: null },
+    attention: { isRunning: false, needsIntervention: true, attentionGroup: "issues" },
+  }], { applications: [namedApp], missingIds: [] });
+  expect(redacted.fields.pauseReason).toBe(
+    `${enMessages["platformSchedules.runError.permission_denied"]} — ${enMessages["platformSchedules.pauseGuidance.permission_denied"]}`,
+  );
+  expect(String(redacted.fields.pauseReason)).not.toContain("The trigger is paused");
 });

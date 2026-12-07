@@ -29,14 +29,12 @@ import type {
   PanelWriteServerOperation,
   SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
-import { appWorkspaceSlot } from "./project-store";
 import {
   authorizeBuilderProject,
   builderPublishBlock,
   builderRestoreBlock,
   builderRollbackBlock,
   prepareBuilderProjectFacts,
-  readBuilderProjectDetail,
   readBuilderProjectDrift,
   readBuilderProjectStatus,
   readBuilderSourceReleases,
@@ -51,7 +49,6 @@ import {
   syncApplicationBuilderSource,
   updateDraftProjectMeta,
   type AuthorizedProjectContext,
-  type BuilderProjectDetail,
 } from "./project-service";
 import { builderDraftFieldsSchema, builderPublishFieldsSchema } from "./application-panel-reads";
 
@@ -109,6 +106,14 @@ async function execute(run: () => Promise<SinglePanelOperationOutcome>): Promise
   }
 }
 
+const PUBLISH_BLOCK_BY_CODE: Readonly<Record<string, string>> = {
+  WORKSPACE_BUSY: "busy",
+  SOURCE_NOT_MATERIALIZED: "notMaterialized",
+  APPLICATION_SOURCE_DRIFT: "driftBlocking",
+  SOURCE_MERGE_CONFLICTS: "conflictsBlocking",
+  COMMIT_NOT_PUBLISHABLE: "commitNotPublishable",
+};
+
 const appActionBase = {
   kind: "action",
   effect: "write",
@@ -134,12 +139,9 @@ const appFormSaveBase = {
 
 type BuilderStatus = Awaited<ReturnType<typeof readBuilderProjectStatus>>;
 
-/** A builder project's workspace status, or with the live application its full detail. */
+/** A builder project's workspace status. */
 const projectStatus = {
   live: false, read: (ctx: AuthorizedProjectContext, _domainId: string, locale?: string) => readBuilderProjectStatus(ctx, locale),
-};
-const projectDetail = {
-  live: true, read: (ctx: AuthorizedProjectContext, domainId: string, locale?: string) => readBuilderProjectDetail(domainId, ctx, locale),
 };
 /** What a rollback is judged on: the workspace, the live application's drift and the current release. */
 const projectReleaseState = {
@@ -190,11 +192,6 @@ const deleteDraftAvailability: PanelOperationAvailability<undefined, { published
 const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> = {
   read: builderProjectRead(projectStatus, status => status),
   refuse: ({ facts, params, locale }) => blocked(builderRestoreBlock(facts, params.commit), locale),
-};
-
-const publishAvailability: PanelOperationAvailability<undefined, BuilderProjectDetail> = {
-  read: builderProjectRead(projectDetail, detail => detail),
-  refuse: ({ facts, locale }) => blocked(builderPublishBlock(facts), locale),
 };
 
 const rollbackAvailability: PanelOperationAvailability<undefined, Parameters<typeof builderRollbackBlock>[0]> = {
@@ -373,17 +370,39 @@ export const applicationBuilderServerOperations = [
   },
   {
     ...appFormSaveBase,
+    targetSchema: panelFormTargetSchema.options[1],
+    create: true,
     handlerRef: APPLICATION_PUBLISH_BUILDER_SOURCE,
     binding: binding(APPLICATION_PUBLISH_BUILDER_SOURCE),
     labelKey: "panels.appBuilder.publish",
     resultSchema: publicationResult,
-    availability: publishAvailability,
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
+    async execute({ executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
       return execute(async () => {
-        const { primaryKey } = appTarget.parse(target);
-        const body = builderPublishFieldsSchema.parse(draftInput(input));
-        const release = await publishApplicationBuilderSource(executor.owner, executor.credentials, primaryKey, body);
-        const result = success(primaryKey, release);
+        const draft = draftInput(input);
+        const parsed = builderPublishFieldsSchema.safeParse(draft);
+        if (!parsed.success) {
+          const rawAppId = builderPublishFieldsSchema.shape.appId.safeParse(draft.appId);
+          if (rawAppId.success) {
+            const detail = await getBuilderProject(executor.owner, executor.credentials, rawAppId.data);
+            const block = builderPublishBlock(detail);
+            if (block) return { kind: "refusal", code: "PUBLISH_BLOCKED", message: text(executor.credentials.locale, block) };
+          }
+          throw parsed.error;
+        }
+        const { appId, ...body } = parsed.data;
+        let release;
+        try {
+          release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body);
+        } catch (error) {
+          if (error instanceof HttpError && error.code) {
+            const blockKey = PUBLISH_BLOCK_BY_CODE[error.code];
+            if (blockKey) {
+              return { kind: "refusal", code: error.code, message: text(executor.credentials.locale, blockKey) };
+            }
+          }
+          throw error;
+        }
+        const result = success(appId, release);
         const { openingAccess } = release;
         if (!openingAccess) return result;
         const message = formatApplicationOpeningAccess(openingAccess, executor.credentials.locale);

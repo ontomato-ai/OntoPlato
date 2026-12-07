@@ -26,7 +26,6 @@ it("rejects a single-run callback credential attempting to call platformService 
     const sealed = callbackCredential({
       scope: { purpose: "execution", capability: "workbench" },
       runId: "33333333-3333-4333-8333-333333333333",
-      expiresAt: Date.now() + 60_000,
       token: "user-token",
       apiKey: "",
     }).value;

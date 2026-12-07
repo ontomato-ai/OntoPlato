@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.dao.VectorResourceNaming;
 import io.ontomato.dataengine.dao.sys.SysDomain;
 import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.sys.impl.DomainDataTable;
@@ -112,12 +113,8 @@ public class JdbcDomainDataCleaner implements DomainDataCleaner {
     }
 
     private void dropDynamicVectorTables(String domainId) {
-        List<String> tables = jdbc.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE ?",
-                String.class,
-                "vector-%-" + domainId);
-        for (String tableName : tables) {
-            jdbc.execute("DROP TABLE IF EXISTS \"" + tableName.replace("\"", "\"\"") + "\"");
+        for (String tableName : VectorResourceNaming.listDomainTables(jdbc, domainId)) {
+            jdbc.execute("DROP TABLE IF EXISTS " + VectorResourceNaming.quotedTable(tableName));
         }
     }
 

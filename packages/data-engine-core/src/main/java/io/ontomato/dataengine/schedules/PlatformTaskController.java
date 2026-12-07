@@ -80,12 +80,11 @@ public class PlatformTaskController {
       @RequestParam(required = false) String targetKind,
       @RequestParam(required = false) String status,
       @RequestParam(defaultValue = "false") boolean countOnly,
-      @RequestParam(defaultValue = "false") boolean includeCredentialStatus,
       jakarta.servlet.http.HttpServletRequest request) {
     if (request.getParameterMap().keySet().stream()
-        .anyMatch(key -> !java.util.Set.of("appId", "targetKind", "status", "countOnly", "includeCredentialStatus").contains(key)))
+        .anyMatch(key -> !java.util.Set.of("appId", "targetKind", "status", "countOnly").contains(key)))
       throw ScheduleJson.bad("Unknown list filter");
-    return service.list(appId, targetKind, status, includeCredentialStatus, countOnly);
+    return service.list(appId, targetKind, status, countOnly);
   }
 
   @GetMapping("/targets")
@@ -96,12 +95,6 @@ public class PlatformTaskController {
   @PostMapping("/applications/{appId}/form")
   public JsonNode form(@PathVariable String appId, @RequestBody JsonNode input, Locale locale) {
     return service.form(appId, input, locale.toLanguageTag());
-  }
-
-  @PostMapping("/credential/renew")
-  public ResponseEntity<Void> renew(Locale locale) {
-    service.renewOnVisit(locale.toLanguageTag());
-    return ResponseEntity.noContent().build();
   }
 
   @PostMapping

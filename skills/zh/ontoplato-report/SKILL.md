@@ -1,7 +1,7 @@
 ---
 name: ontoplato-report
 description: 在 OntoPlato 中撰写证据驱动的分析报告、按全平台唯一规范执行 work/report-review.json 自审与同目标修订，并在用户明确要求时将已有报告转为 PPTX 演示文稿。
-compatibility: 撰写 Markdown 报告无需额外运行时二进制；本地渲染 PPTX 需要 Node.js 24+ 及完整技能包（含 scripts/render.cjs 与 vendor/，可从本体管理器技能页导出）。
+compatibility: Markdown 报告使用常规文件工具；PPTX 使用 Python 3 标准库，无需 pip 或第三方包。
 ---
 
 # 分析报告
@@ -10,7 +10,7 @@ compatibility: 撰写 Markdown 报告无需额外运行时二进制；本地渲�
 
 ## 运行与工具说明
 
-Markdown 报告阶段仅使用常规文件读写与命令行工具，无需服务端凭据。生成 PPTX 时从工作区根目录执行 `node <this-skill>/scripts/render.cjs work/slides.json`（纯本地离线渲染，无需联网或运行期装包），其中 `<this-skill>` 指本 `SKILL.md` 所在目录。
+Markdown 报告阶段仅使用常规文件读写与命令行工具，无需服务端凭据。生成 PPTX 时，使用 Python 标准库直接构建 OOXML；随包的 `scripts/ooxml.py` 提供可编辑图形、文本、表格和打包工具。
 
 ## 报告撰写规范
 
@@ -70,12 +70,14 @@ Markdown 报告阶段仅使用常规文件读写与命令行工具，无需服�
 
 用户要求基于数据做分析并生成 PPT 时，在同一轮完成取证、报告撰写、自审和 PPT 导出，最终同时交付报告与 PPT，无需让用户确认中间报告。只有用户未要求 PPT 时，才在交付报告时简短提示可以转为 PPT。
 
-> 仅撰写真实数据 Markdown 报告无需二进制文件；若需在平台外本地渲染 PPTX，请从本体管理器技能页导出完整 `ontoplato-report` 技能包（内含 `scripts/render.cjs` 与 `vendor/`）。
+当用户要求制作 PPT（包括点击「制作 PPT」）时，基于当前会话的报告和已经生成的数据集，用 Python 标准库直接写 OOXML，生成可下载、可编辑的 `.pptx`。跳过 `render.cjs`，不安装 `pip` 或 `python-pptx`，不依赖 Node.js、PptxGenJS 或 ECharts 渲染器。
 
-用户明确要求生成 PPT 时，先通读[演示文稿规范](references/presentation.md)与完整报告正文，在 `work/slides.json` 写出幻灯片清单后执行：
+先通读完整报告与[演示文稿规范](references/presentation.md)。按报告的叙事编排页面，在 `work/build_pptx.py` 中编写本次报告的生成脚本；可通过 `importlib.util` 加载本技能目录下的 `scripts/ooxml.py`，复用其中的图形、文本、表格和 OOXML 打包函数。执行：
 
 ```sh
-node <this-skill>/scripts/render.cjs work/slides.json
+python3 work/build_pptx.py
 ```
 
-保持原报告路径不变（不重命名、不建软链接），并在最终回复正文中给出紧邻该报告生成的 `.pptx` 链接。全过程无需额外发布命令、二阶段模型、运行期装包或联网。
+整套采用白底、深蓝标题和蓝色强调线。封面放关键指标，内页用指标卡、可编辑的形状图表、浅色表格、橙色风险提示和蓝色编号建议。按内容适配列宽、行高、字体和分页，不把整页或图表栅格化为图片。
+
+保留报告的统计口径、数据来源和限制。脚本从现有数据文件读取原始数值；无须重新查询，也不得为了布局改写数据。把成品保存在原报告旁边的 `outputs/` 子目录，保留原报告路径。先检查生成的 OOXML 包、图表、表格及文字排版，有预览能力时逐页预览。如果环境提供 `present`，展示该 PPTX，最终回复给出实际文件下载链接。

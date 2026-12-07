@@ -1,0 +1,56 @@
+name: Documentation
+
+on:
+  pull_request:
+    branches: ["develop", "release/*", "main"]
+    paths:
+      - "docs/**"
+      - "scripts/docs-site.mjs"
+      - "scripts/docs-site.node-test.mjs"
+      - ".github/workflows/documentation.yml"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check Chinese and English documentation parity
+        run: |
+          python -m pip install -r scripts/docs/requirements.txt
+          python -B scripts/docs/check-parity.py
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Lint Markdown
+        run: npx --yes markdownlint-cli2@0.24.2 --config .github/.markdownlint-cli2.jsonc 'docs/**/*.md'
+
+      - name: Check local documentation links and anchors
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --offline --include-fragments --no-progress
+            --root-dir "${{ github.workspace }}/docs"
+            'docs/README.md' 'docs/en/**/*.md' 'docs/zh/**/*.md'
+
+      - name: Install documentation site dependencies
+        run: |
+          npm install --global pnpm@9.15.9
+          pnpm install --frozen-lockfile --filter @ontomato/docs...
+
+      - name: Build the documentation site
+        run: node scripts/docs-site.mjs build --current

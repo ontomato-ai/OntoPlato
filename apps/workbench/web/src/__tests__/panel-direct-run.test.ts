@@ -8,7 +8,7 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { createPanelOverlayRoot } from "@ontomato/platform-shell";
 import { randomId } from "@ontomato/contracts/random-id";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
-import { panelModuleFor, type DirectPanelMount, type DirectPanelModuleExports } from "../../../../../packages/apps-sdk/src/direct";
+import { isPanelMountCancelledError, PanelMountCancelledError, panelModuleFor, type DirectPanelMount, type DirectPanelModuleExports } from "../../../../../packages/apps-sdk/src/direct";
 import type { DirectPanelComponentPort } from "../../../../../packages/apps-sdk/src/panel/direct-run";
 import { noOperations, directRun } from "./panel-frame";
 import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
@@ -300,4 +300,61 @@ it("blocks agent-supplied read secrets and forwards the run when a custom read h
   } finally {
     mounted.dispose();
   }
+});
+
+it("signals PanelMountCancelledError when the overlay root is removed while component preparation is in flight", async () => {
+  const overlay = createPanelOverlayRoot("cancelled-mount", () => true);
+  let releaseComponent!: () => void;
+  const element = document.createElement("div");
+  document.body.append(element);
+  const mountedCallback = vi.fn();
+  const sdk = panelModuleFor({
+    mounted: mountedCallback,
+    element,
+    template: "<div><custom-card /></div>",
+    install: (app) => { app.use(createI18n({ legacy: false, locale: "en", messages: { en: publicEn } })); },
+    manifest: {
+      ...manifest,
+      components: { "custom-card": "domain-component:custom-card" },
+    },
+    panelDomainComponents: {
+      "domain-component:custom-card": {
+        componentId: "domain-component:custom-card",
+        domainId: "d",
+        revision: 1,
+        source: { template: "<span>card</span>", module: "" },
+      },
+    },
+    loadDomainComponent: () => new Promise((resolve) => {
+      releaseComponent = () => resolve({ render: () => h("span", "card") });
+    }),
+    run: directRun({
+      pageKey: "tasks",
+      url: () => "/tasks",
+      label: () => "Tasks",
+      initial: {},
+      overlayRoot: overlay.element,
+      windowOverlayRoot: overlay.windowElement,
+    }),
+    requests: { request: async () => Response.json({}) },
+    use: { applicationId: "app-a", useId: "use-a" },
+    read: async () => ({ status: "ready", value: {} }),
+    ...noOperations,
+    messages: {},
+    locale: ref("en"),
+    defaultLocale: "en",
+    translate: (key) => key,
+  });
+
+  const mounting = sdk.mountPanel({});
+  // Host unmounts before async preparation completes.
+  overlay.dispose();
+  releaseComponent();
+
+  const error = await mounting.catch((reason: unknown) => reason);
+  expect(error).toBeInstanceOf(PanelMountCancelledError);
+  expect(isPanelMountCancelledError(error)).toBe(true);
+  expect(mountedCallback).not.toHaveBeenCalled();
+  expect(element.innerHTML).toBe("");
+  element.remove();
 });

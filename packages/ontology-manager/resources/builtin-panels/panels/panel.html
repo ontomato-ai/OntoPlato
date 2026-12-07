@@ -5,10 +5,7 @@
 <style>
   [v-cloak] { display: none; }
   .pd-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: pd-page / inline-size;
   }
@@ -19,12 +16,8 @@
   }
 
   .pd-catalog {
-    display: flex;
-    flex-direction: column;
     gap: var(--spacing-lg);
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
     padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
   }
 
@@ -38,6 +31,9 @@
   }
 
   .pd-unavailable-section {
+    flex: 0 1 auto;
+    max-height: 40%;
+    overflow: auto;
     display: flex;
     flex-direction: column;
     gap: var(--spacing-xs);
@@ -80,7 +76,7 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="pd-page">
+  <section class="pd-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
         <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
@@ -101,8 +97,8 @@
       </template>
     </page-header>
 
-    <div class="pd-catalog">
-      <projection slot="catalogue" class="pd-list-slot" @choose="openDetail">
+    <div class="pd-catalog sdk-table-page-body">
+      <projection slot="catalogue" class="pd-list-slot sdk-table-page-slot" @choose="openDetail">
         <template #filters>
           <sdk-segmented v-model="scopeModel" :options="scopeOptions" size="default"></sdk-segmented>
           <sdk-select v-model="sortModel" class="pd-filter-select" :aria-label="t('list.sort')">

@@ -32,7 +32,6 @@ import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migr
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { ensureOpsDiagnosisSchema } from "../../infrastructure/postgres-migrations/20261029-ops-diagnosis/schema";
 import { ensureAgentExecutionSchema } from "../../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { HttpError } from "../../utils/errors";
@@ -313,7 +312,7 @@ const projection = {
 const runIdType = { kind: "scalar", type: "string" } as const;
 const panel = {
   name: "Schedules", description: "", visibility: "domain",
-  content: vuePanelContent("summary", "tasks", "form", "run", "create", "history", "manage", "renew"),
+  content: vuePanelContent("summary", "tasks", "form", "run", "create", "history", "manage"),
   manifest: {
     state: {
       selectedTask: { type: taskType, deepLink: true, external: true, personal: false, default: null },
@@ -326,7 +325,6 @@ const panel = {
       form: { target: { projectionId: "projection-pilot-form" }, inputs: { task: { state: "selectedTask" } } },
       run: { target: { projectionId: "projection-pilot-run" }, inputs: { task: { state: "selectedTask" } } },
       create: { target: { projectionId: "projection-pilot-create-task" }, inputs: { defaultAppId: { state: "app" } } },
-      renew: { target: { projectionId: "projection-pilot-renew-credential" } },
       history: {
         target: { projectionId: "projection-pilot-task-history" },
         inputs: { task: { state: "selectedTask" }, runId: { state: "selectedRunId" } },
@@ -343,7 +341,6 @@ beforeAll(async () => {
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureOpsDiagnosisSchema(state.pool);
   await ensureAssistantDefaultPromptSchema(state.pool);
   await ensureAgentExecutionSchema(state.pool);
   await state.pool.query(
@@ -708,11 +705,6 @@ beforeAll(async () => {
       },
     });
   });
-  app.post("/platform/triggers/credential/renew", (req, res) => {
-    expect(req.header("tk")).toBe("pilot-reader");
-    ownerWrites.push("renew");
-    res.sendStatus(204);
-  });
   app.get("/platform/triggers/targets", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     res.json({ actions: [], workflows: [] });
@@ -844,16 +836,8 @@ it("registers the packaged schedules panel at startup with the owner form and cr
     expect(receipt).toMatchObject({
       panel: {
         id: "builtin-product-scheduled-tasks",
-        manifest: { members: { newForm: {}, renew: {} } },
+        manifest: { members: { newForm: {} } },
       },
-    });
-    const source = { kind: "registered", applicationId: "schedules", useId: "schedules-tasks" };
-    const applicationRef = { className: "platform:Application", primaryKey: "schedules" };
-    const operations = await request("POST", "product-panels/read", {
-      source, memberPath: [{ member: "renew" }], operations: true, inputs: { application: applicationRef },
-    });
-    expect(await operations.json()).toMatchObject({
-      status: "ready", value: { renewCredential: { kind: "action", effect: "write" } },
     });
   } finally {
     await rm(bundle, { recursive: true, force: true });
@@ -893,15 +877,6 @@ it("reads back stable member keys and named data, and leaves the record intact a
         source: { type: { kind: "PlatformObjectType", id: taskType.objectType } }, read: "createForm", params: { defaultAppId: { input: "defaultAppId" } },
       } },
       operations: { create: { operation: operationRef("triggers.create") } },
-    },
-    "projection-pilot-renew-credential": {
-      ...projection, componentId: "@ontomato/sdk:PanelData", inputs: {}, config: {}, data: {},
-      operations: {
-        renewCredential: {
-          operation: operationRef("triggers.renewCredential"),
-          target: { literal: { className: "platform:Application", primaryKey: "schedules" } },
-        },
-      },
     },
     "projection-pilot-task-history": {
       ...projection, componentId: "@ontomato/sdk:PanelData", config: {}, inputs: { ...projection.inputs, runId: runIdType },
@@ -1035,12 +1010,7 @@ it("reads back stable member keys and named data, and leaves the record intact a
   }, "none")).resolves.toMatchObject({
     outcome: { kind: "refusal", code: "REVISION_CONFLICT", message: "任务已变更，请重新加载后再编辑。" },
   });
-  await expect(dispatchManagement("renew.renewCredential", {
-    kind: "object", objectType: "platform:Application", primaryKey: "schedules",
-  }, {}, "none")).resolves.toMatchObject({
-    outcome: { kind: "success", affected: { objects: [], objectTypes: [taskType.objectType] } },
-  });
-  expect(ownerWrites).toEqual(["save", "runNow", "create", "setEnabled", "delete", "renew"]);
+  expect(ownerWrites).toEqual(["save", "runNow", "create", "setEnabled", "delete"]);
 
   const evidence = process.env.SCHEDULED_TASK_PANEL_HTTP_EVIDENCE;
   if (evidence) {

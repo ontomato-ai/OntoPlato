@@ -447,7 +447,6 @@ describe("readBuiltinProducts", () => {
         rowSizing: "auto",
         itemHeaderDivider: "none",
         controlsVisibility: "hover",
-        gap: 24,
       });
       expect(pwMemberProjection("favoriteApps")?.config).toMatchObject({
         layout: "cards",

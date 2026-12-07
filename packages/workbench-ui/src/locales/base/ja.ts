@@ -959,7 +959,6 @@ export default {
     "toggle": "スケジュールどおりに実行",
     "resume": "再開",
     "paused": {
-      "credential_invalid": "一時停止：認証情報が失効",
       "agent_unavailable": "一時停止：エージェントが利用不可"
     },
     "nextRun": "次回 {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "手動実行"
     },
     "error": {
-      "credential_invalid": "バックグラウンド実行の認証情報が無効になりました。ログインして「タスクトリガー」を開くと自動的に復旧します。",
       "agent_unavailable": "エージェントが無効化または削除されています。",
       "dependency_unavailable": "必要なサービスが利用できませんでした。",
       "start_failed": "会話を開始できませんでした。",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "サービスが宣言しているアプリ {ids} の名前がこのページにないため、新しいタスクの作成を停止しています。管理者にインストールの確認を依頼してください。",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "読み込み中です。少し待ってからもう一度お試しください。",
-      credentialRefused: "バックグラウンドの認証情報を更新できなかったため（{reason}）、それが原因で一時停止したタスクは停止したままです。アカウントでサインインしてから、このページをもう一度開いてください。",
     },
     detail: "{head}：{detail}",
     summaryItem: "{label}：{value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "不明",
     },
     runError: {
-      credential_invalid: "バックグラウンドの認証情報が無効です",
+      credential_invalid: "バックグラウンドの認証情報が拒否されたか、発行できませんでした",
       creator_unavailable: "作成者が無効化されたか、このドメインに所属していません",
       permission_denied: "作成者に必要な権限がありません",
       target_unavailable: "実行対象が利用できなくなりました",

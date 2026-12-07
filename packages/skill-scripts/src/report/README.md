@@ -1,18 +1,26 @@
-# Report presentation build
+# Report presentation generation
 
-`render.mjs` owns the helper. Run `pnpm --filter @ontomato/workbench-server build:report-skill`
-(or `build:skills`) to generate `resources/runtime-skills/assistant-report/{scripts,vendor,licenses}`.
-These generated UTF-8 files are ignored by git and built automatically during Docker image builds,
-local dev startup, and tests; neither runtime startup nor a sandbox installs packages or builds code.
-PptxGenJS, JSZip, the product Markdown parser and contracts are bundled into CJS.
-ECharts is a CJS text asset and resvg WASM is base64 text. Licenses travel with them.
+The report skill uses Python's standard library to generate editable OOXML.
+The agent reads the report and existing datasets, writes a report-specific
+composition in `work/build_pptx.py`, and loads the bundled `scripts/ooxml.py`.
+Text, tables, charts, and layout remain editable PowerPoint objects.
 
-The workbench publisher adds `resources/chart-theme.json` from the installed
-edition's existing export theme. The bundle imports `chartBrandColors` from its
-contracts owner. No palette is maintained here.
+`ooxml.py` supplies the common slide primitives, light palette, table geometry,
+editable bars, ZIP packaging, and package validation. It does not choose a
+report's narrative or automatically paginate tables. The skill guide requires
+explicit pagination and visual inspection of the generated slides.
 
-Fonts belong to the agent-runtime image: `fonts-wqy-microhei` and
-`fonts-dejavu-core`. The fixed paths are relative to `/usr/share/fonts/truetype`.
-For a local sample only, extract the same Debian packages and pass their
-`usr/share/fonts/truetype` as `--font-root`. There is one root and no search or
-fallback. The generated package needs Node 24, not browser or workbench modules.
+Run `pnpm build:skills` to copy the helper into both
+`skills/{zh,en}/ontoplato-report/scripts/`. `pnpm check:skills` checks the
+generated copies. Workbench image builds also copy the helper when building
+the report binaries. No package installation is needed in a running session.
+
+The older Node renderer remains available for existing direct integrations;
+the report skill no longer instructs agents to use it. Its CJS bundle and
+ECharts/resvg assets are still built by `build:binaries`. Fonts used by the
+PPTX must be available in the viewer; editable text can render differently
+when a viewer substitutes fonts.
+
+Run `node --test scripts/report-ooxml.node-test.mjs` from the repository root
+to check package relationships, editable shapes, text escaping, table sizing,
+and invalid geometry.

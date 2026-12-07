@@ -124,6 +124,14 @@
         },
         "default": [],
         "deepLink": false
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "deepLink": true,
+        "default": false
       }
     },
     "members": {
@@ -565,6 +573,68 @@
         "name": "授权策略选择",
         "description": "选择写入智能体权限的对象策略。",
         "id": "builtin-product-9d7e868b-f8c4-424e-ab59-196ef88e9a81"
+      },
+      "createForm": {
+        "component": "ObjectForm",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operation": "platform:AgentDefinition.save",
+        "config": {
+          "actions": "none",
+          "showChangeSummary": false,
+          "changeSummaryTitle": "detail.changeSummary",
+          "presentation": "tabs",
+          "groups": [
+            {
+              "key": "basics",
+              "titleKey": "section.basics",
+              "sections": [
+                "basics"
+              ]
+            },
+            {
+              "key": "model",
+              "titleKey": "section.model",
+              "sections": [
+                "model"
+              ]
+            },
+            {
+              "key": "prompt",
+              "titleKey": "section.prompt",
+              "sections": [
+                "prompt"
+              ]
+            },
+            {
+              "key": "capabilities",
+              "titleKey": "section.capabilities",
+              "sections": [
+                "capabilities"
+              ]
+            },
+            {
+              "key": "data",
+              "titleKey": "section.data",
+              "sections": [
+                "data"
+              ]
+            },
+            {
+              "key": "sharing",
+              "titleKey": "section.sharing",
+              "sections": [
+                "execution"
+              ]
+            }
+          ],
+          "unassignedFields": "append"
+        },
+        "name": "新建智能体编辑表单",
+        "description": "在完整编辑页面配置智能体，首次保存时创建。",
+        "id": "builtin-product-d9ba7584-f98f-4209-b856-1d947fea6baf",
+        "type": "platform:AgentDefinition"
       }
     }
   },
@@ -687,7 +757,8 @@
         "delegation.statusDisabled": "Disabled",
         "delegation.loading": "Loading agents",
         "delegation.loadError": "Failed to load agents.",
-        "delegation.applicationColumn": "Application / description"
+        "delegation.applicationColumn": "Application / description",
+        "detail.new": "New agent"
       },
       "zh-CN": {
         "action.cancel": "取消",
@@ -806,7 +877,8 @@
         "delegation.statusDisabled": "已停用",
         "delegation.loading": "正在加载智能体",
         "delegation.loadError": "加载智能体失败。",
-        "delegation.applicationColumn": "所属应用 / 说明"
+        "delegation.applicationColumn": "所属应用 / 说明",
+        "detail.new": "新建智能体"
       },
       "zh-TW": {
         "action.cancel": "取消",
@@ -925,7 +997,8 @@
         "delegation.statusDisabled": "已停用",
         "delegation.loading": "正在載入智能體",
         "delegation.loadError": "載入智能體失敗。",
-        "delegation.applicationColumn": "所屬應用 / 說明"
+        "delegation.applicationColumn": "所屬應用 / 說明",
+        "detail.new": "新建智慧體"
       },
       "ja": {
         "action.cancel": "キャンセル",
@@ -1044,7 +1117,8 @@
         "delegation.statusDisabled": "無効",
         "delegation.loading": "エージェントを読み込み中",
         "delegation.loadError": "エージェントの読み込みに失敗しました。",
-        "delegation.applicationColumn": "所属アプリ / 説明"
+        "delegation.applicationColumn": "所属アプリ / 説明",
+        "detail.new": "新規エージェント"
       },
       "ar": {
         "action.cancel": "إلغاء",
@@ -1163,7 +1237,8 @@
         "delegation.statusDisabled": "معطّل",
         "delegation.loading": "جارٍ تحميل الوكلاء",
         "delegation.loadError": "تعذر تحميل الوكلاء.",
-        "delegation.applicationColumn": "التطبيق / الوصف"
+        "delegation.applicationColumn": "التطبيق / الوصف",
+        "detail.new": "وكيل جديد"
       },
       "fr": {
         "action.cancel": "Annuler",
@@ -1282,7 +1357,8 @@
         "delegation.statusDisabled": "Désactivé",
         "delegation.loading": "Chargement des agents",
         "delegation.loadError": "Échec du chargement des agents.",
-        "delegation.applicationColumn": "Application / description"
+        "delegation.applicationColumn": "Application / description",
+        "detail.new": "Nouvel agent"
       },
       "de": {
         "action.cancel": "Abbrechen",
@@ -1401,7 +1477,8 @@
         "delegation.statusDisabled": "Deaktiviert",
         "delegation.loading": "Agenten werden geladen",
         "delegation.loadError": "Agenten konnten nicht geladen werden.",
-        "delegation.applicationColumn": "Anwendung / Beschreibung"
+        "delegation.applicationColumn": "Anwendung / Beschreibung",
+        "detail.new": "Neuer Agent"
       },
       "it": {
         "action.cancel": "Annulla",
@@ -1520,7 +1597,8 @@
         "delegation.statusDisabled": "Disattivato",
         "delegation.loading": "Caricamento agenti",
         "delegation.loadError": "Impossibile caricare gli agenti.",
-        "delegation.applicationColumn": "Applicazione / descrizione"
+        "delegation.applicationColumn": "Applicazione / descrizione",
+        "detail.new": "Nuovo agente"
       }
     }
   }

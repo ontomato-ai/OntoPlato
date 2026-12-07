@@ -46,7 +46,8 @@ public final class InMemoryDao<E extends Entity> implements InvocationHandler {
         }
         if ("getByIds".equals(name)) {
             Collection<?> ids = (Collection<?>) args[0];
-            return records.stream().filter(record -> ids.contains(record.getId())).toList();
+            if (ids == null || ids.isEmpty()) return List.of();
+            return records.stream().filter(record -> record.getId() != null && ids.contains(record.getId())).toList();
         }
         if ("queryList".equals(name) || "queryPage".equals(name)) {
             Condition condition = condition(args);
@@ -93,7 +94,8 @@ public final class InMemoryDao<E extends Entity> implements InvocationHandler {
         }
         if ("deleteByIds".equals(name)) {
             Collection<?> ids = (Collection<?>) args[0];
-            records.removeIf(record -> ids.contains(record.getId()));
+            if (ids == null || ids.isEmpty()) return null;
+            records.removeIf(record -> record.getId() != null && ids.contains(record.getId()));
             return null;
         }
         if ("deleteByCdt".equals(name)) {
@@ -140,7 +142,8 @@ public final class InMemoryDao<E extends Entity> implements InvocationHandler {
             }
             Object actual = property(record, entityField);
             if (collection) {
-                if (!((Collection<?>) expected).contains(actual)) return false;
+                // SQL IN never matches NULL; immutable collections throw NPE on contains(null).
+                if (actual == null || !((Collection<?>) expected).contains(actual)) return false;
             } else if (expected instanceof String text && conditionField.equals(entityField)) {
                 // Condition2Sql turns a String condition named after the entity field into LIKE %value%.
                 if (!(actual instanceof String value && value.contains(text))) return false;

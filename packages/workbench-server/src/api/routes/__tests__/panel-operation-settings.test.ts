@@ -67,7 +67,7 @@ beforeAll(async()=>{
  });
  identity.post("/platform/agent-channel/restore",(req,res)=>{
    expect(req.body).toEqual({actor,readOnly:true});
-   res.json({userId:"owner",domainId:"domain",expiresAt:0});
+   res.json({userId:"owner",domainId:"domain"});
  });
  state.identityUrl=await listen(identity);
  const host=express();host.use(express.json());

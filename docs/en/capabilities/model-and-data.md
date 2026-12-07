@@ -4,7 +4,7 @@ Read this page to map business objects, connect an ontology to an existing data 
 
 ## Review the target domain's existing ontology before making changes
 
-Sign in with a domain account that has permission to manage models and data sources, then open **Ontology manager → Facts → Ontology graph** in the target domain. First learn which classes, attributes, and relationships already exist, so you do not create duplicate classes or break existing mappings.
+Sign in with a domain account that has permission to manage models and data sources, then open **Ontology manager → Facts → Ontology graph** in the target domain. First inspect which classes, attributes, and relationships already exist so you do not create duplicate classes or break existing mappings.
 
 When modeling and connecting data, align these five things:
 
@@ -16,16 +16,25 @@ When modeling and connecting data, align these five things:
 | Data source and mapping | Where the raw data lives, and which tables and fields in the physical database correspond to each class, attribute, and relationship |
 | Ontomap | A data-source-oriented description of the ontology and mappings, used to import or synchronize models in bulk |
 
+Keep the following boundaries in mind when modeling:
+
+- **Primary key constraints**: every object type must have exactly one enabled `varchar` primary key attribute, and its name must match an actual underlying field (M3 single-item modeling and primary key switching additionally require the primary key to be `id`). If any existing object type in the model has an invalid primary key, saving a single model edit is rejected until the non-compliant class is fixed.
+- **Model-only changes**: for all data sources, ontology edits modify only the model definition and never create tables or alter schemas in the underlying data source.
+- **Cascading delete protection**: deleting an object type also deletes any relationship whose endpoints include that class; attributes currently used as join fields by a relationship cannot be deleted.
+
 <a name="connect-and-verify"></a>
 
 ## Connect a data source, import, and verify
 
-1. **Check or configure the data source connection**: open **System settings → Connections → Data adapters** to review existing data sources or test connectivity.
-2. **Connect and model**: to create a data source connection, import an ontology, or adjust physical mappings, find the matching procedure in this repository's [`ontoplato-model-builder` skill](../../../skills/en/ontoplato-model-builder/SKILL.md).
-3. **Verify the model and the data path**: after the import, check class, attribute, and relationship definitions under **Ontology manager → Facts**, then spot-check sample records in the **Object browser**. To confirm that an Agent can also read the data, run the [Quickstart](../quickstart.md) with the target identity.
+1. **Check or configure the data source connection**: open **System settings → Connections → Data adapters** to review existing data sources, configure connection fields, or test connectivity with the current draft (testing neither saves nor switches the active configuration).
+   - **Built-in adapters**: PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, ArangoDB, Neo4j, Elasticsearch, OpenSearch, and M3.
+   - **Multi-data-source mode**: a single domain can configure multiple data sources and route each object type to a specific data source. Note: M3 cannot be one of multiple data sources; a relationship can be read or written only when both endpoint object types route to the same data source; tables with the same name from two data sources cannot both become ontology classes.
+2. **Connect and model**: to create a data source connection, import an ontology, or adjust physical mappings, follow `skills/en/ontoplato-model-builder/SKILL.md` in this repository.
+3. **Verify the model and the data path**: after the import, check class, attribute, and relationship definitions under **Ontology manager → Facts**, then spot-check sample records in **Object browser** (`/browser/data`) using table mode (with pagination, multi-condition filtering, sorting, and current-page CSV export) and instance graph mode (proportional overview sampled by instance count, with search and step-by-step neighborhood expansion). To confirm that an Agent can also read the data, run [Quickstart](../quickstart.md) with the target identity.
+4. **Vector resource attachments**: files or text can be attached to object instances as vector attributes for similarity search, and viewed or downloaded by file entry on the object detail page.
 
 ## Troubleshoot and extend
 
-- **Fields or relationships not found**: check the model definitions and field mappings in the Ontology manager first, then use [Identity and access](identity-and-access.md) to check whether the current account has read access to the corresponding classes and fields.
-- **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use this repository's [`ontoplato-adapter-builder` skill](../../../skills/en/ontoplato-adapter-builder/SKILL.md) to develop a standalone data adapter plugin.
-- **Customize how individual ontology objects render**: see [Configurable Object Views](object-views.md).
+- **Fields or relationships not found, or Object browser shows "Read failed"**: first distinguish a **read failure** from a **permission boundary**—Object browser explicitly marks per-class errors such as missing tables, missing columns, or unconfigured multi-source routing as "Read failed" with the reason (excluding them from the total instance count rather than showing `0`). If the call succeeds but classes, fields, or records are missing, check the model definitions and field mappings in Ontology manager first, then use [Identity and access](identity-and-access.md) to check the current account's data permissions.
+- **A data source type the platform does not support yet**: read [Data adapter plugins](data-adapter-plugins.md) for the plugin directory layout, SPI discovery, and API version contract, then use `skills/en/ontoplato-adapter-builder/SKILL.md` in this repository to develop a standalone data adapter plugin.
+- **Customize layouts and views for individual ontology objects**: see [Configurable Object Views](object-views.md).

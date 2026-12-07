@@ -299,6 +299,13 @@ public final class QuerySourceAnalysis {
         if (function != null) name = function + "(" + name + ")";
         return name + " " + Objects.toString(condition.get("operator"), "=") + " " + valueLabel(condition.get("value"));
       }
+      if (condition.get("query") instanceof String queryText && condition.get("fields") instanceof List<?> names) {
+        String fieldsText = String.join(", ", names.stream()
+            .filter(String.class::isInstance)
+            .map(name -> fieldLabel(variable, (String) name))
+            .toList());
+        return (fieldsText.isEmpty() ? "" : fieldsText + " ") + "matches " + queryText;
+      }
       return String.join(" AND ", condition.values().stream().map(child -> conditionLabel(child, variable)).toList());
     }
 
@@ -310,6 +317,11 @@ public final class QuerySourceAnalysis {
     void conditionFields(Object value, String variable, Set<String> targets) {
       if (value instanceof Map<?, ?> map) {
         if (map.get("field") instanceof String name) targets.add(field(variable, name));
+        if (map.get("fields") instanceof Iterable<?> names) {
+          for (Object item : names) {
+            if (item instanceof String name && !name.isBlank()) targets.add(field(variable, name));
+          }
+        }
         for (Object child : map.values()) conditionFields(child, variable, targets);
       } else if (value instanceof Iterable<?> list) for (Object item : list) conditionFields(item, variable, targets);
     }

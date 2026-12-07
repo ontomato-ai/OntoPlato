@@ -29,6 +29,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.impl.DslServiceImpl;
+import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -42,6 +43,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -192,24 +194,155 @@ class DslNodeIdsBoundaryTest {
 		return dsl;
 	}
 
+	@Test
+	void getNodeIdsRejectsUnauthorizedFieldsRelationsAndClassesBeforeReachingAdapter() throws Exception {
+		var ontology = Map.<String, Object>of(
+				"classDef", List.of(
+						Map.of("className", "item", "attrs", List.of(
+								Map.of("name", "id", "type", "varchar", "primaryKey", true),
+								Map.of("name", "name", "type", "varchar"),
+								Map.of("name", "secret", "type", "varchar"))),
+						Map.of("className", "vault", "attrs", List.of(
+								Map.of("name", "id", "type", "varchar", "primaryKey", true)))),
+				"relationship_rule", Map.of(
+						"related", Map.of("fromclass", "item", "toclass", "item", "fromField", "id", "toField", "name"),
+						"hidden_link", Map.of("fromclass", "item", "toclass", "vault", "fromField", "id", "toField", "id")));
+		PostgreAdapter adapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
+		doThrow(new AssertionError("Unauthorized DSL reached the adapter"))
+				.when(adapter).executeDsl(anyString(), any(), any(), any());
+
+		var filtered = JSONObject.parseObject(INPUT);
+		filtered.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+				.getJSONArray("objects").getJSONObject(0)
+				.put("conditions", JSONObject.of("properties", JSONObject.of("field", "secret", "operator", "=", "value", "x")));
+
+		var sortedWithVar = JSONObject.parseObject(INPUT);
+		sortedWithVar.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("output")
+				.put("sort", JSONObject.of("fields", JSONArray.of(
+						JSONObject.of("variable", "i", "field", "secret", "order", "asc"))));
+
+		var sortedWithoutVar = JSONObject.parseObject(INPUT);
+		sortedWithoutVar.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("output")
+				.put("sort", JSONObject.of("fields", JSONArray.of(
+						JSONObject.of("field", "secret", "order", "asc"))));
+
+		var having = JSONObject.parseObject(INPUT);
+		having.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("output")
+				.put("group_by", JSONObject.of(
+						"fields", JSONArray.of(JSONObject.of("variable", "i", "field", "name")),
+						"having", JSONArray.of(JSONObject.of("variable", "i", "field", "secret", "function", "count", "operator", ">", "value", 0))));
+
+		for (var forbiddenFieldQuery : List.of(filtered, sortedWithVar, sortedWithoutVar, having)) {
+			getNodeIds(adapter, forbiddenFieldQuery, ontology, restrictedRows())
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.code").value(403))
+					.andExpect(jsonPath("$.message").value("Field is outside the authorized scope"));
+		}
+
+		var unauthorizedClass = JSONObject.parseObject("""
+				{"answer":{"steps":[{
+				  "graph":{"patterns":[{"objects":[{"idx":0,"class":"vault","variable":"v"}]}]},
+				  "output":{"fields":[{"variable":"v","field":"id","as":"id"}],"to_user":true}
+				}]}}
+				""");
+		getNodeIds(adapter, unauthorizedClass, ontology, restrictedRows())
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.message").value("Class is outside the authorized scope"));
+
+		var unauthorizedRelation = JSONObject.parseObject("""
+				{"answer":{"steps":[{
+				  "graph":{"patterns":[{
+				    "objects":[{"idx":0,"class":"item","variable":"i"},{"idx":1,"class":"vault","variable":"v"}],
+				    "relationship":[{"from":0,"to":1,"type":["hidden_link"],"min_hops":1,"max_hops":1}]
+				  }]},
+				  "output":{"fields":[{"variable":"i","field":"name","as":"name"}],"to_user":true}
+				}]}}
+				""");
+		getNodeIds(adapter, unauthorizedRelation, ontology, restrictedRows())
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.message").value("Relationship is outside the authorized scope"));
+
+		var wildcardRelation = JSONObject.parseObject("""
+				{"answer":{"steps":[{
+				  "graph":{"patterns":[{
+				    "objects":[{"idx":0,"class":"item","variable":"i"},{"idx":1,"class":"item","variable":"j"}],
+				    "relationship":[{"from":0,"to":1,"type":["*"],"min_hops":1,"max_hops":1}]
+				  }]},
+				  "output":{"fields":[{"variable":"i","field":"name","as":"name"}],"to_user":true}
+				}]}}
+				""");
+		getNodeIds(adapter, wildcardRelation, ONTOLOGY, restrictedRows())
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.message").value("No authorized relationships"));
+
+		PostgreAdapter capturingAdapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
+		var executedDsl = ArgumentCaptor.forClass(String.class);
+		doReturn("[{\"answer\":[{\"i_id\":\"permitted-id\"}]}]")
+				.when(capturingAdapter).executeDsl(executedDsl.capture(), any(), any(), any());
+		getNodeIds(capturingAdapter, wildcardRelation, ontology, restrictedRows())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0]").value("permitted-id"));
+		assertTrue(executedDsl.getValue().contains("\"related\""), executedDsl.getValue());
+		assertTrue(!executedDsl.getValue().contains("\"hidden_link\""), executedDsl.getValue());
+
+		var forbiddenText = JSONObject.parseObject(INPUT);
+		forbiddenText.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+				.getJSONArray("objects").getJSONObject(0)
+				.put("conditions", JSONObject.of("text", JSONObject.of("fields", JSONArray.of("secret"), "query", "x")));
+		getNodeIds(adapter, forbiddenText, ontology, restrictedRows())
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.message").value("Field is outside the authorized scope"));
+
+		PostgreAdapter textAdapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
+		var textDsl = ArgumentCaptor.forClass(String.class);
+		doReturn("[{\"answer\":[{\"i_id\":\"permitted-id\"}]}]")
+				.when(textAdapter).executeDsl(textDsl.capture(), any(), any(), any());
+		var openText = JSONObject.parseObject(INPUT);
+		openText.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+				.getJSONArray("objects").getJSONObject(0)
+				.put("conditions", JSONObject.of("text", JSONObject.of("fields", new JSONArray(), "query", "needle")));
+		getNodeIds(textAdapter, openText, ontology, restrictedRows())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0]").value("permitted-id"));
+		assertTrue(textDsl.getValue().contains("\"name\""), textDsl.getValue());
+		assertTrue(!textDsl.getValue().contains("\"secret\""), textDsl.getValue());
+		assertTrue(!textDsl.getValue().contains("\"text\""), textDsl.getValue());
+	}
+
 	private static UserDataPermission restrictedRows() {
 		var permission = new UserDataPermission();
+		var item = new FieldPermission("item");
+		item.getVisibleFields().add("id");
+		item.getVisibleFields().add("name");
+		permission.addFieldPermission(item);
 		permission.addRowPermission("role", "item", LogicQuery.and(new PropertyQuery("id", "=", "permitted-id")));
 		return permission;
 	}
 
 	private static ResultActions getNodeIds(PostgreAdapter adapter, JSONObject body) throws Exception {
+		return getNodeIds(adapter, body, ONTOLOGY, restrictedRows());
+	}
+
+	private static ResultActions getNodeIds(PostgreAdapter adapter, JSONObject body,
+			Map<String, Object> ontology, UserDataPermission permission) throws Exception {
 		var user = mock(User.class);
 		when(user.getDomainId()).thenReturn(DOMAIN);
 		var identity = mock(SaTokenIdentityService.class);
-		when(identity.getCurrentUserDataPermission()).thenReturn(restrictedRows());
+		when(identity.getCurrentUserDataPermission()).thenReturn(permission);
 		var configs = mock(BusinessConfigService.class);
 		var config = mock(BusinessConfig.class);
 		when(configs.get(DOMAIN)).thenReturn(config);
 		var admin = mock(AdminService.class);
-		when(admin.getJSONRule(DOMAIN)).thenReturn(ONTOLOGY);
+		when(admin.getJSONRule(DOMAIN)).thenReturn(ontology);
 		var registry = mock(DataAdapterRegistry.class);
-		when(registry.create(config, ONTOLOGY)).thenReturn(adapter);
+		when(registry.create(config, ontology)).thenReturn(adapter);
 		var service = new DslServiceImpl();
 		ReflectionTestUtils.setField(service, "businessConfigService", configs);
 		ReflectionTestUtils.setField(service, "adminService", admin);

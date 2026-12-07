@@ -134,7 +134,6 @@ export function scheduledTaskPanelOperations(host: Pick<PlatformSchedulesHost, "
       // Echo the observed revision, not the one returned by the preparatory read.
       return api.update(id, { ...input, revision }).catch(presentFrequencyRefusal);
     },
-    renewCredential: api.renewCredential,
     setEnabled: api.setEnabled,
     setStatus: api.setStatus,
     remove: api.remove,

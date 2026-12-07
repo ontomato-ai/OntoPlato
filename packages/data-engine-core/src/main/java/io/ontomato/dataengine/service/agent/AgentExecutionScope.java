@@ -35,7 +35,14 @@ public class AgentExecutionScope {
 
   private static ExecutionTarget scopedTarget(QueryAccessService.Access scoped, ExecutionTarget target) {
     target.requireClasses(scoped.classNames());
-    long expiresAt = target.expiresAt() == null ? scoped.expiresAt() : Math.min(target.expiresAt(), scoped.expiresAt());
+    Long expiresAt;
+    if (target.expiresAt() == null) {
+      expiresAt = scoped.expiresAt();
+    } else if (scoped.expiresAt() == null) {
+      expiresAt = target.expiresAt();
+    } else {
+      expiresAt = Math.min(target.expiresAt(), scoped.expiresAt());
+    }
     return new ExecutionTarget(target.contextId(),target.sandboxId(),scoped.classNames(),expiresAt,
         scoped.executionUserId(),scoped.initiatorUserId());
   }

@@ -41,10 +41,11 @@ it("publishes only newly inserted presets and never restores withdrawn access on
         const agents = staged.get(second)!;
         if (agents.has(kind)) return { rows: [] };
         agents.set(kind, first);
-        insertedDelegationTargets.set(`${second}:${kind}`, JSON.parse(params[8]));
+        insertedDelegationTargets.set(`${second}:${kind}`, JSON.parse(params[7]));
         return { rows: [{ id: first }] };
       }
       expect(sql).not.toContain("assistant_preset_upgrades");
+      expect(sql).not.toContain("ops_diagnosis_settings");
       if (sql.includes("SET sort_order")) orderWrites.push({ domainId: params[0], kind: params[1], order: Number(params[2]) });
       return { rows: [] };
     };

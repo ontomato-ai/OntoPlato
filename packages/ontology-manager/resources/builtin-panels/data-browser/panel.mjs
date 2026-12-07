@@ -179,13 +179,24 @@ await mountPanel({
     const graphDrawingProgress = usePanelOutput("instanceGraph", "drawingProgress");
 
     const isGraphInstanceMode = computed(() => graphActiveMode.value === "instance");
+    const graphFailedGroups = computed(() =>
+      Array.isArray(graphGroups.value)
+        ? graphGroups.value.filter((item) => item && typeof item.status === "string" && item.status !== "ok")
+        : [],
+    );
+    const graphFailedClassCount = computed(() => graphFailedGroups.value.length);
+    const graphReadableGroupCount = computed(() =>
+      Array.isArray(graphGroups.value)
+        ? graphGroups.value.filter((item) => item && (!item.status || item.status === "ok")).length
+        : 0,
+    );
     const graphFailureList = computed(() =>
       Array.isArray(graphFailures.value)
         ? graphFailures.value.filter((item) => typeof item === "string" && item.trim())
         : [],
     );
     const graphIsIncomplete = computed(
-      () => graphComplete.value === false || graphFailureList.value.length > 0,
+      () => graphComplete.value === false || graphFailureList.value.length > 0 || graphFailedClassCount.value > 0,
     );
     const graphIsEdgesTruncated = computed(() => graphEdgesTruncated.value === true);
     const graphHasNotice = computed(() => graphIsEdgesTruncated.value || graphIsIncomplete.value);
@@ -201,9 +212,27 @@ await mountPanel({
           : (typeof graphEdgeCount.value === "number" ? graphEdgeCount.value : 0);
         return t("db.graphStatsLoaded", { drawn, edges });
       }
+      if (graphFailedClassCount.value > 0 && graphReadableGroupCount.value === 0) {
+        return t("db.graphStatsAllFailed", { failed: graphFailedClassCount.value });
+      }
       if (typeof graphNodeCount.value !== "number") return "";
       const edges = typeof graphEdgeCount.value === "number" ? graphEdgeCount.value : 0;
       const drawn = typeof graphDrawnNodeCount.value === "number" ? graphDrawnNodeCount.value : null;
+      if (graphFailedClassCount.value > 0) {
+        if (drawn !== null && drawn > 0 && drawn < graphNodeCount.value) {
+          return t("db.graphStatsSampledPartial", {
+            drawn,
+            total: graphNodeCount.value,
+            edges,
+            failed: graphFailedClassCount.value,
+          });
+        }
+        return t("db.graphStatsSummaryPartial", {
+          nodes: graphNodeCount.value,
+          edges,
+          failed: graphFailedClassCount.value,
+        });
+      }
       if (drawn !== null && drawn > 0 && drawn < graphNodeCount.value) {
         return t("db.graphStatsSampled", { drawn, total: graphNodeCount.value, edges });
       }
@@ -610,6 +639,7 @@ await mountPanel({
       graphNeighborProgressLabel,
       graphIsEdgesTruncated,
       graphIsIncomplete,
+      graphFailedClassCount,
       graphFailureList,
       graphHasNotice,
       graphSearchClassKey: activeGraphSearchClass,

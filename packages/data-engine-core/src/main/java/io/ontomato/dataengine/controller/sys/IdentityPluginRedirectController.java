@@ -38,7 +38,9 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RestController
 @Owned
 @RequestMapping(IdentityPluginRegistry.REDIRECT_PATH + "/{id:" + IdentityPluginConfig.ID_PATTERN + "}")
@@ -84,7 +86,10 @@ public class IdentityPluginRedirectController {
         var start = plugins.beginLogin(id,
                 new BeginRequest(callback, flowId, request.getLocale().toLanguageTag(), userAgent));
         if (!isWebAddress(start.authorizationUri()) || start.flowParameter().isBlank()) {
-            throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED", "Invalid redirect from identity plugin");
+            log.error("Identity plugin [{}] beginLogin returned an invalid redirect", id);
+            throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED",
+                    "External authentication service is unavailable",
+                    "Identity plugin [" + id + "] beginLogin returned an invalid redirect");
         }
         String browser = UUID.randomUUID().toString();
         flows.put(browser, new Flow(id, callback, flowId, start.flowParameter(), returnPath,

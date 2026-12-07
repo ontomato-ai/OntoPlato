@@ -6,7 +6,7 @@ import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
-import { applicationPanelUseSchema, type ProductProjection } from "@ontomato/contracts/product-panels";
+import { type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
   CREATE_TRIGGER,
   DELETE_TRIGGER,
@@ -42,15 +42,12 @@ import {
 
 const appId = "ontology";
 const ontologyTriggerUse = ontologyApp.declaration.panelUses.find((item) => item.id === "ontology-triggers")!;
-const use = {
-  ...panelUse(
-    ontologyTriggerUse.id,
-    ontologyTriggerUse.pageKey,
-    ontologyTriggerUse.panelId,
-    ontologyTriggerUse.path,
-  ),
-  inputs: applicationPanelUseSchema.shape.inputs.parse(ontologyTriggerUse.inputs),
-};
+const use = panelUse(
+  ontologyTriggerUse.id,
+  ontologyTriggerUse.pageKey,
+  ontologyTriggerUse.panelId,
+  ontologyTriggerUse.path,
+);
 
 const objectTypes = Object.fromEntries(
   Object.entries(platformObjectTypes).map(([type, entry]) => [
@@ -198,6 +195,62 @@ function triggerRow(
   };
 }
 
+const sampleForm = {
+  fields: [
+    { path: "/task/title", label: "Title", required: true, readOnly: false, control: { kind: "text" as const }, valueSchema: { type: "string" } },
+    {
+      path: "/task/targetKind",
+      label: "Target kind",
+      required: true,
+      readOnly: false,
+      refreshOnChange: true,
+      control: {
+        kind: "select" as const,
+        options: [
+          { value: "application", label: "Application", description: null, disabled: false, disabledReason: null },
+          { value: "action", label: "Action", description: null, disabled: false, disabledReason: null },
+          { value: "workflow", label: "Workflow", description: null, disabled: false, disabledReason: null },
+        ],
+      },
+      valueSchema: { type: "string" },
+    },
+    {
+      path: "/task/targetId",
+      label: "Target",
+      required: true,
+      readOnly: false,
+      control: {
+        kind: "select" as const,
+        options: [
+          { value: "wf-1", label: "Approval workflow", description: "Starts case approval", disabled: false, disabledReason: null },
+        ],
+      },
+      valueSchema: { type: "string" },
+    },
+    {
+      path: "/task/executorId",
+      label: "Executor",
+      required: false,
+      readOnly: false,
+      control: { kind: "reference" as const, objectType: "platform:User", multiple: false },
+      valueSchema: { type: ["string", "null"] },
+    },
+    {
+      path: "/task/coauthorIds",
+      label: "Coauthors",
+      required: false,
+      readOnly: false,
+      control: { kind: "reference" as const, objectType: "platform:User", multiple: true },
+      valueSchema: { type: "array", items: { type: "string" } },
+    },
+  ],
+  sections: [],
+  values: { task: { title: "", targetKind: "workflow", targetId: "wf-1", executorId: "alice", coauthorIds: ["bob"] } },
+  errors: [],
+  revision: 2,
+  save: { method: "POST" as const, path: "/platform/triggers", bodySchema: { type: "object" } },
+};
+
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
@@ -331,7 +384,7 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     });
   });
 
-  it("renders multi-target triggers and governance metadata with only the enable switch", async () => {
+  it("renders multi-target triggers with governance metadata, workflow-started status, and Publish action", async () => {
     const rows = [
       triggerRow("tr-1", "Approval dispatch", {
         targetKind: "workflow",
@@ -359,7 +412,6 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     const route = mountTriggersRoute({
       onRead(body) {
         const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
         if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 2 }, { key: "workflow", label: "Workflow", count: 1 }, { key: "action", label: "Action", count: 1 }] });
         if (member === "tasks") return Response.json({ status: "ready", value: rows });
         return Response.json({ status: "ready", value: rows[0] });
@@ -373,7 +425,7 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
 
     expect(host.textContent).toContain("Task triggers");
     const cards = [...host.querySelectorAll<HTMLElement>(".sdk-sts-card")];
-    // Published workflow card: shows version, reviewer, executor, coauthors, the sole write control, and workflow wording.
+    // Published workflow card: shows version, reviewer, executor, coauthors, switch, and "Workflow started" instead of "Completed".
     expect(cards[0]!.textContent).toContain("Approval workflow");
     expect(cards[0]!.textContent).toContain("Published · v3");
     expect(cards[0]!.textContent).toContain("Executor: alice");
@@ -382,13 +434,24 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     expect(cards[0]!.textContent).toContain("Workflow started");
     expect(cards[0]!.querySelector(".el-switch")).not.toBeNull();
 
-    // Pending review is visible but cannot be enabled before publication.
+    // Pending review card: hides enabled switch and offers Publish operation with status/enabled/revision.
     expect(cards[1]!.textContent).toContain("Pending review · v1");
     expect(cards[1]!.querySelector(".el-switch")).toBeNull();
-    expect(cards[1]!.querySelector('[data-operation="publish"]')).toBeNull();
-    expect(host.querySelector('[data-action="new-task"]')).toBeNull();
-    expect(host.querySelector('[data-local-action="edit"]')).toBeNull();
-    expect(host.querySelector('[data-local-action="delete"]')).toBeNull();
+    const publishBtn = cards[1]!.querySelector<HTMLButtonElement>('[data-operation="publish"]');
+    expect(publishBtn).not.toBeNull();
+    publishBtn!.click();
+    await vi.waitFor(() => expect(route.sent).toContainEqual(expect.objectContaining({
+      path: "/api/panel-operations/intents",
+      body: {
+        applicationId: appId,
+        useId: use.id,
+        operationId: "tasks.publish",
+        call: {
+          target: { kind: "object", objectType: TRIGGER, primaryKey: "tr-2" },
+          input: { status: "PUBLISHED", enabled: true, revision: 2 },
+        },
+      },
+    })));
   });
 
   it("shows canonical trigger logic in the selected trigger records", async () => {
@@ -409,7 +472,6 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     const route = mountTriggersRoute({
       onRead(body) {
         const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
         if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
         if (member === "tasks") return Response.json({ status: "ready", value: [row] });
         if (member === "history") return Response.json({ status: "ready", value: { rows: [] } });
@@ -431,51 +493,6 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     });
     expect(document.body.textContent).toContain("Source: queue · queueName=review-inbox · orderingKey=employeeId · maxConcurrency=1");
     expect(document.body.textContent).toContain("Activation: workflow · employee-review");
-  });
-
-  it("uses the card switch as the only visible trigger maintenance write", async () => {
-    const row = triggerRow("tr-toggle", "Scheduled review", {
-      targetKind: "workflow",
-      targetName: "Employee review",
-      status: "PUBLISHED",
-      enabled: true,
-      version: 1,
-      revision: 7,
-      executorId: "hr",
-    });
-    const route = mountTriggersRoute({
-      onRead(body) {
-        const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
-        if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
-        if (member === "tasks") return Response.json({ status: "ready", value: [row] });
-        if (member === "history") return Response.json({ status: "ready", value: { rows: [] } });
-        return Response.json({ status: "ready", value: row });
-      },
-    });
-
-    const host = await route.open();
-    const toggle = await vi.waitFor(() => {
-      const element = host.querySelector<HTMLElement>(".sdk-sts-card .el-switch");
-      expect(element).not.toBeNull();
-      return element!;
-    });
-    const control = toggle.querySelector<HTMLInputElement>('[role="switch"]');
-    expect(control).not.toBeNull();
-    await vi.waitFor(() => expect(control!.disabled).toBe(false));
-    control!.click();
-    const intent = await vi.waitFor(() => {
-      const request = route.sent.find(item => item.path === "/api/panel-operations/intents");
-      expect(request).toBeDefined();
-      return request!;
-    });
-    expect(intent.body).toMatchObject({
-      operationId: "tasks.setEnabled",
-      call: {
-        target: { kind: "object", objectType: TRIGGER, primaryKey: "tr-toggle" },
-        input: { enabled: false, revision: 7 },
-      },
-    });
   });
 
   it("loads all triggers by default and restores them when the status filter is cleared", async () => {
@@ -529,7 +546,8 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     await waitForCards(2);
   });
 
-  it("shows the trigger list without exposing test scenarios in the product", async () => {
+  it("opens create and edit dialogs without polluting the URL and mounts member reference pickers", async () => {
+    const formReads: DataReadRequest[] = [];
     const rows = [
       triggerRow("tr-1", "Approval dispatch", {
         targetKind: "workflow",
@@ -544,18 +562,48 @@ describe("ontology triggers entry (shared builtin-product-scheduled-tasks panel)
     const route = mountTriggersRoute({
       onRead(body) {
         const member = body.memberPath[0]?.member;
-        if (member === "pageNotice") return Response.json({ status: "ready", value: { primaryKey: "s", label: "Task triggers", fields: {}, outputs: { hasCredentialPaused: false, credentialStatus: "valid" } } });
         if (member === "appFilter") return Response.json({ status: "ready", value: [{ key: "", label: "All", count: 1 }] });
         if (member === "tasks") return Response.json({ status: "ready", value: rows });
+        if (member === "executorPicker" || member === "coauthorsPicker") {
+          return Response.json({ status: "ready", value: { options: [{ primaryKey: "alice", value: "alice", label: "Alice" }, { primaryKey: "bob", value: "bob", label: "Bob" }] } });
+        }
+        if (member === "newForm" || member === "editForm") {
+          formReads.push(body);
+          return Response.json({ status: "ready", value: sampleForm });
+        }
         return Response.json({ status: "ready", value: rows[0] });
       },
     });
 
     const host = await route.open();
     await vi.waitFor(() => expect(host.textContent).toContain("Approval dispatch"));
-    expect(host.querySelector('[data-action="new-task"]')).toBeNull();
-    expect(host.querySelector('[data-local-action="edit"]')).toBeNull();
-    expect(host.querySelector("[data-trigger-scenarios]")).toBeNull();
-    expect(host.textContent).not.toContain("Test scenarios");
+
+    const newButton = host.querySelector<HTMLButtonElement>('[data-action="new-task"]');
+    expect(newButton).not.toBeNull();
+    newButton!.click();
+    await vi.waitFor(() => {
+      expect(formReads.some((req) => req.memberPath[0]?.member === "newForm")).toBe(true);
+    });
+    expect(route.router.currentRoute.value.fullPath).toBe("/ontology/assets/triggers");
+
+    const cancelBtn = await vi.waitFor(() => {
+      const btn = [...document.body.querySelectorAll<HTMLButtonElement>('[data-form="create"] button')].find((b) => b.textContent?.trim() === "Cancel");
+      expect(btn).toBeDefined();
+      return btn!;
+    });
+    cancelBtn.click();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-form="create"]')).toBeNull());
+
+    // Open edit dialog via row Edit action.
+    const editBtn = await vi.waitFor(() => {
+      const btn = host.querySelector<HTMLButtonElement>('[data-local-action="edit"]');
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    editBtn.click();
+    await vi.waitFor(() => {
+      expect(formReads.some((req) => req.memberPath[0]?.member === "editForm")).toBe(true);
+    });
+    expect(document.body.querySelector('[data-form="edit"]')).not.toBeNull();
   });
 });

@@ -8,32 +8,31 @@ Confirm that the target server meets the following requirements:
 
 - **CPU architecture**: `amd64` (`x86_64`) or `arm64` (`aarch64`). Run `uname -m` to confirm.
 - **Runtime environment**: **Docker Engine 26+**, the **Docker Compose v2** plugin, **Python 3.8+**, and `openssl` are installed.
-- **Image source**: OntoPlato application images are pulled from GitHub Container Registry (`ghcr.io/ontomato-ai`) by default; PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images directly. The default full stack includes five services: `gateway`, `workbench` (workbench application), `data-engine` (ontology service / data engine), `agent-runtime` (agent runtime), and `postgres` (database).
+- **Image source**: OntoPlato application images are pulled from GitHub Container Registry (`ghcr.io/ontomato-ai`) by default; PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images directly. The default orchestration includes five services: `gateway` (the single browser entry point), `workbench` (workbench application), `data-engine` (ontology service / data engine), `agent-runtime` (agent runtime), and `postgres` (database).
 - **Host sandbox policy privileges (as needed)**: if the host has AppArmor or SELinux enabled, `prepare-env.py --sandbox-preflight` needs the corresponding tool (`apparmor_parser` or `semodule`) and administrator privileges to load the `agent-runtime` host policy.
 
 <a name="deploy-with-docker-compose"></a>
 
 ## Deploy with Docker Compose
 
-**1. Clone the repository and initialize `.env`** (automatically detects `ARCH` as `amd64` or `arm64` and generates random database and model runtime tokens):
+**1. Clone the repository at the target release tag and initialize `.env` with `0600` permissions** (so the Compose templates stay paired with the image version):
 
 ```bash
-git clone https://github.com/ontomato-ai/OntoPlato.git
+git clone --depth 1 --branch v5.0.0 https://github.com/ontomato-ai/OntoPlato.git
 cd OntoPlato/deploy
-cp .env.example .env
+install -m 600 .env.example .env
 cat >> .env <<EOF
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
+ONTOMATO_VERSION=5.0.0
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
 EOF
 ```
 
-**2. Edit `.env` and append your access host and initial `superAdmin` password** (replace with your own server address and strong password):
+**2. Edit `.env` and append the initial `superAdmin` password** (replace with your own strong password):
 
 ```dotenv
-PUBLIC_HOST=your-server-ip-or-domain
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-strong-password
+ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-initial-super-admin-password
 ```
 
 **3. Generate runtime and authentication secrets, pull images, run sandbox preflight, and start the full stack:**
@@ -45,50 +44,47 @@ python3 prepare-env.py .env --sandbox-preflight
 docker compose up -d --wait
 ```
 
-Required entries and command notes (for more configuration, see [Configuration](configuration.md) and the [configuration example](../../../deploy/.env.example)):
+Required entries and command notes (for more configuration, see [Configure OntoPlato](configuration.md) and `deploy/.env.example` in this repository):
 
 | Variable | Description |
 | --- | --- |
 | `ARCH` | Server CPU architecture, `amd64` (`x86_64`) or `arm64` (`aarch64`), automatically detected in Step 1 |
-| `ONTOMATO_VERSION` | Image tag to pull (such as `5.0.0-preview`, `latest`, or a specific version number) |
-| `POSTGRES_PASSWORD` | Random PostgreSQL password; use only the characters `A-Za-z0-9._-` (`openssl rand -hex 16` in Step 1 already satisfies this) |
-| `ONTOMATO_MODEL_RUNTIME_TOKEN` | Encryption key for model API keys; generate a separate random value for each deployment (such as `openssl rand -hex 24`) |
-| `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | Plaintext initial password set for `superAdmin` on the first start of an empty database (takes effect only for the first initialization of an empty database) |
-| `PUBLIC_HOST` | IP address or domain name that browsers use to reach this server |
+| `ONTOMATO_VERSION` | Image version to pull, which **must match the source tag checked out in Step 1** (for example `v5.0.0` with `5.0.0`). Do not set a moving channel (`dev`, `rc`, `latest`) inside a fixed source-tag directory; if you need to follow a moving channel, check out the branch or commit matching that channel's current build to get paired orchestration templates |
+| `POSTGRES_PASSWORD` | Random PostgreSQL password; use only `A-Za-z0-9._-` characters (`openssl rand -hex 16` in Step 1 already satisfies this) |
+| `ONTOMATO_MODEL_RUNTIME_TOKEN` | Encryption key for model API keys; generate an independent random value per deployment (such as `openssl rand -hex 24`) |
+| `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` | Plaintext initial password set for `superAdmin` on the first start of an empty database (takes effect only during initial empty-database setup) |
 
-- `python3 prepare-env.py .env` automatically generates missing internal service tokens, `SA_TOKEN_JWT_SECRET`, and `ONTOMATO_AUTH_SALT`, keeps existing non-empty secrets, and tightens the `.env` permissions to `0600`.
-- `docker compose pull` pulls OntoPlato application images from `ghcr.io/ontomato-ai` by default (override `IMAGE_REGISTRY` in `.env` to point application images at a private registry). PostgreSQL (`pgvector/pgvector:pg18`) and Watchtower (`nickfedor/watchtower:1.23.1`) use upstream official images; if pulling them directly is slow or blocked on your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` and `WATCHTOWER_IMAGE` in `.env`.
-- `python3 prepare-env.py .env --sandbox-preflight` extracts the `./sandbox-policy/` policy files (including `seccomp.json`) from the `agent-runtime` image and validates the host sandbox policy. It must run after the images are pulled and before the first `up`.
-- To deploy multiple independent instances on the same machine, use separate deployment directories and set a different `COMPOSE_PROJECT_NAME`, `PORT` (default `3000`), and `POSTGRES_PORT` (default `5432`, bound to `127.0.0.1` only) in each `.env`.
-- If the services fail to start, run `docker compose ps` and `docker compose logs --tail 100` in the `deploy/` directory to inspect container status and logs. See [Operations](operations.md) for more troubleshooting and routine operations.
+- Step 1 creates `.env` with `install -m 600` before writing secrets so plaintext passwords are not exposed to other local users while being written. `python3 prepare-env.py .env` automatically generates missing internal service tokens, `PRAXIS_ADMIN_TOKEN`, `PRAXIS_SECRET_KEY`, `ONTOMATO_CASE_SIGNING_KEY`, `SA_TOKEN_JWT_SECRET`, and `ONTOMATO_AUTH_SALT`, preserves existing non-empty secrets, and keeps `.env` permissions at `0600`.
+- `docker compose pull` pulls OntoPlato application images from `ghcr.io/ontomato-ai` by default (override `IMAGE_REGISTRY` in `.env` to use another registry for application images). PostgreSQL (`pgvector/pgvector:pg18`) and Watchtower (`nickfedor/watchtower:1.23.1`) are upstream official images; if direct pulls are slow or blocked on your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` and `WATCHTOWER_IMAGE` in `.env`.
+- `python3 prepare-env.py .env --sandbox-preflight` extracts `./sandbox-policy/` policy files (including `seccomp.json`) from the `agent-runtime` image and validates the host sandbox policy; it must run after pulling images and before the first `up`.
+- To deploy multiple independent instances on the same machine, use separate deployment directories and set distinct `COMPOSE_PROJECT_NAME`, `PORT` (default `3000`), and `POSTGRES_PORT` (default `5432`, bound to `127.0.0.1` only) in each `.env`.
+- If services fail to start, run `docker compose ps` and `docker compose logs --tail 100` in `deploy/` to inspect container status and logs; see [Operations](operations.md) for further troubleshooting and routine operations.
 
 ### Enable optional components as needed
 
-To use the following extension capabilities, turn on the corresponding setting in `.env`, then rerun `docker compose pull` and `docker compose up -d`:
+When you need the following extension capabilities, enable the corresponding setting in `.env`, then rerun `docker compose pull` and `docker compose up -d`:
 
-- **Workflow execution plane (`praxis`)**: set `COMPOSE_PROFILES=praxis` in `.env`, and fill in the corresponding environment variables per the [configuration example](../../../deploy/.env.example).
-- **External identity plugins (password auth, redirect SSO, and directory sync)**: place each plugin subdirectory (containing the plugin JAR and any private dependency JARs) under `deploy/backend_data/identity-plugins/<plugin-id>/`, register it in `deploy/backend_data/identity-plugins.yaml` (see the [plugin registry example](../../../deploy/identity-plugins.example.yaml)), set `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` and any referenced credential variables in `.env`, and recreate `data-engine` (`docker compose up -d --force-recreate data-engine`). The official standard LDAP plugin lives in the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins); for installation, callback origin rules, and development details, see [Identity plugin development and installation](../identity-plugins/development-and-install.md).
-- **Optional automatic updates (recommended for development and test environments only)**: see the [automatic update orchestration](../../../deploy/docker-compose.autoupdate.yml) and [Update deployment](operations.md#update-deployment).
-- **External data adapter plugins**: to connect to a data source not built in, place each plugin subdirectory (containing the plugin JAR and any required vendor JDBC driver JAR) in `deploy/backend_data/adapters/` (inside the container, `/deploy/adapters/`) and run `docker compose restart data-engine`. For details, see [Data adapter plugins](../capabilities/data-adapter-plugins.md).
+- **Workflow execution plane (`praxis`)**: set `COMPOSE_PROFILES=praxis` in `.env`, run `python3 prepare-env.py .env` to automatically populate required tokens (`PRAXIS_ADMIN_TOKEN`, `PRAXIS_SECRET_KEY`, `ONTOMATO_CASE_SIGNING_KEY`), and review optional settings in `deploy/.env.example`. A single table-driven instance serves all provisioned domains on the site.
+- **External identity plugins (password auth, redirect SSO, and directory sync)**: place each plugin subdirectory (containing the plugin JAR and any private dependency JARs) under `deploy/backend_data/identity-plugins/<plugin-id>/`, register it in `deploy/backend_data/identity-plugins.yaml` (see `deploy/identity-plugins.example.yaml`), set `ONTOMATO_IDENTITY_PLUGINS_CONFIG=/deploy/identity-plugins.yaml` and any referenced credential variables in `.env`, and recreate `data-engine` (`docker compose up -d --force-recreate data-engine`). The official standard LDAP (`standard-ldap`) and WeCom self-built app (`wecom`) plugins are hosted in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins); for installation, callback origin rules, and development details, see [Identity plugin development and installation](../identity-plugins/development-and-install.md).
+- **Optional automatic updates (recommended for development/test environments only)**: see `deploy/docker-compose.autoupdate.yml` and [Update deployment](operations.md#update-the-deployment).
+- **External data adapter plugins**: to connect to a data source not built in, place each plugin subdirectory (containing the plugin JAR and matching vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (`/deploy/adapters/` inside the container) and run `docker compose restart data-engine`; see [Data adapter plugins](../capabilities/data-adapter-plugins.md).
 
 <a name="sign-in-as-the-initial-super-administrator"></a>
 
 ## First sign-in and the super administrator's permission boundary
 
-After `docker compose up -d --wait` returns, the workbench application may still need another ten seconds or so to finish starting (the gateway may briefly return `502` in the meantime). **Wait about half a minute**, then open `http://<PUBLIC_HOST>:3000` in a browser (if you changed `PORT` or `PUBLIC_BASE_PATH`, use the actual port and path prefix), and sign in with the account `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` set in `.env`.
+When `docker compose up -d --wait` returns, the workbench and core services have passed readiness health checks and the gateway is up. Open `http://<your-server-ip-or-domain>:3000` in a browser (use the actual port and path prefix if you changed `PORT` or `PUBLIC_BASE_PATH`), and sign in with username `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` set in `.env`.
 
-- **The super administrator has no business domain**: after signing in, `superAdmin` enters only the **Super Admin Console**, where it can manage business domains, manage global accounts, manage identity plugins, set tab appearance, and check the running version under **System monitoring**. To configure models, connect data sources, build ontologies, or query business data, sign in with a domain administrator or domain member account that has the corresponding permissions.
-- **Change the initial password promptly**: open **Change My Password** in the top-right corner of the page. After changing it, sign in with the new password. `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` in `.env` takes effect only when `superAdmin` is first created in an empty database; when you later restart or update an existing deployment, the instance keeps using the account and credentials already in the database. See [Configure the initial super administrator](configuration.md#configure-the-initial-super-administrator) for details.
+- **The super administrator has no business domain**: after signing in, `superAdmin` enters only **Super Admin Console** (`#/super-admin`), which contains five entries: Domains, Accounts, Tab Appearance, Identity Plugins, and System Monitoring. To configure models, connect data sources, build ontologies, or query business data, sign in with a domain administrator or domain member account with the appropriate permissions.
+- **Change the initial password promptly**: open **Change My Password** in the top-right corner of the page. After changing it, sign in with the new password. `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` in `.env` takes effect only when `superAdmin` is created for the first time in an empty database; later restarts or updates continue using the existing account and credentials in the database. See [Configure the initial super administrator](configuration.md#configure-the-initial-super-administrator).
 
 <a name="create-a-domain"></a>
 
 ## Create the first business domain
 
-1. As `superAdmin`, in **Super Admin Console → Domains**, click **Create Domain**.
-2. Enter the domain name and domain administrator account. **The domain administrator login name must be unique across the entire platform**—if it duplicates any existing valid account in the platform, domain creation is rejected directly with the error `Admin account already exists!`.
-3. Enter a non-empty password manually in the **Domain Admin Password** field and submit (the platform no longer sets a default password for domain administrators).
-4. Sign out of the super administrator account, sign in with the domain administrator account and password you just created, and confirm that you can enter the new domain normally.
+1. As `superAdmin`, open **Super Admin Console → Domains** and click **Create Domain**.
+2. Enter the domain name and domain administrator account. **The domain administrator login name must be unique across the entire platform**—if it matches any existing valid account anywhere on the platform, domain creation is rejected immediately with `Admin account already exists!`.
+3. Manually enter a non-empty password in **Domain Admin Password** and submit (the platform no longer assigns a default password to domain administrators).
+4. Sign out of `superAdmin`, sign in with the newly created domain administrator account and password, and confirm that you can enter the new domain normally.
 
-A newly deployed instance is empty by default and contains no model configuration or business data. Once inside the domain, first configure model providers and data source connections per [Configure a running domain](configuration.md#configure-a-running-domain), then run a read-only query verification with the [Quickstart](../quickstart.md).
-
-To automate domain creation with an Agent, explicitly pass `adminPassword` following the `domain-create` command convention in this repository's [`ontoplato-workflow-admin` skill](../../../skills/en/ontoplato-workflow-admin/SKILL.md).
+A newly deployed instance is empty by default and contains no model configuration or business data. Once inside the domain, first configure model providers and data source connections per [Configure a running domain](configuration.md#configure-a-running-domain), then run the first read-only query using [Quickstart](../quickstart.md). If the workflow execution plane (`praxis`) is enabled, also verify workflow domain provisioning per `skills/en/ontoplato-workflow-admin/SKILL.md` in this repository.

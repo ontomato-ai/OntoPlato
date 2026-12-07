@@ -58,4 +58,22 @@ class M3ConditionsForAisearchTest {
                 + "{'field':'b','operator':'=','value':'2'}]}");
         assertThrows(DslContractViolationException.class, () -> M3Adapter.conditionsForAisearch(dsl));
     }
+
+    @Test
+    void m3DeclaresTimeseriesSupportAndUsesSharedTextRewrite() {
+        M3Adapter adapter = new M3Adapter(new DataAdapterConnection(), null, null);
+        assertTrue(adapter.supportsTimeseriesCondition());
+        assertFalse(adapter.handlesTextCondition());
+
+        String textDsl = "[{\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"class\":\"/lead\",\"variable\":\"l\","
+                + "\"conditions\":{\"text\":{\"fields\":[\"title\",\"bio\"],\"query\":\"pump\",\"operator\":\"match\",\"boost\":1.0}}}]}]}}]}}]";
+        String prepared = DslAdapterExecution.prepare(adapter, textDsl);
+        JSONObject conditions = JSON.parseArray(prepared).getJSONObject(0)
+                .getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+                .getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+                .getJSONArray("objects").getJSONObject(0).getJSONObject("conditions");
+        assertFalse(conditions.containsKey("text"));
+        assertEquals(2, conditions.getJSONObject("properties").getJSONArray("or").size());
+        assertEquals("%pump%", conditions.getJSONObject("properties").getJSONArray("or").getJSONObject(0).getString("value"));
+    }
 }

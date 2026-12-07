@@ -46,4 +46,3 @@
 - 启用 / 停用：`opEnable.setEnabled`，输入 `{"enabled":true|false,"revision":<revision>}`（仅已发布的任务触发可启用）。
 - 立即运行：`opRunNow.runNow`，输入 `{}`。手动运行以点击者身份执行，不改变原触发计划。工作流任务触发启动成功时结果为「已启动流程」。被拒绝码 `TASK_RUNNING` 表示已在运行，给出带 `runId` 的地址让用户看那条记录。
 - 删除：`opDelete.delete`，输入 `{"revision":<revision>}`。删除不可恢复，运行记录一并删除；确认时说清标题。
-- 凭证续期：`renew.renewCredential`（页面在检测到 `credentialStatus === "renewal-required"` 时自动触发）。

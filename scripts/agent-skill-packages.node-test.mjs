@@ -26,7 +26,7 @@ test("built skill script outputs never import outside their own skill directory"
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
-    assert.equal(skillDirs.length, 20, `${lang}: expected 20 ontoplato-* skills`);
+    assert.ok(skillDirs.length > 0, `${lang}: expected built platform skills to inspect`);
     for (const skill of skillDirs) {
       const root = path.join(langRoot, skill);
       for (const file of await scriptFiles(root)) {

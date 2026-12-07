@@ -1021,12 +1021,14 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     if (path instanceof WorkflowStep && Parameter.hasFileParameter(action.getFunction().getParameters()))
       throw new ActionAuthorization.Denied("WORKFLOW_STEP_FORBIDDEN", "Workflow steps do not support TYPE_FILE actions.");
     var admission = authorization.requireExecution(authorization.subject(user), action, path, target);
+    if (!target.testing() && action.getFunction().getFrozenWriteClasses() == null)
+      throw new OwnerRefusal("ACTION_NOT_EXECUTABLE", "Published action write scope is not frozen");
     ActionExecutionFiles.verifyNoForgedFileParams(action.getFunction(), param, uploadedFiles, "ACTION_FILE_INVALID");
     Function function = MetricViewBindings.executionWriteFunction(action.getFunction(), param);
     preconditions.requireCallerClasses(action, user.getDomainId(), target);
     checkExecutionTarget(action, param, lang, user, permission, target, admission, path);
     var grant = ActionRuntimeGrant.capture(action, user, param, path);
-    List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action.getFunction());
+    List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action);
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
         new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
@@ -1243,8 +1245,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
             requireActionFunction(action.getFunction(), lang);
             actionTrials.requirePublishable(action, lang);
             action.setReviewedBy(userId);
-            if (!Action.STATUS_PUBLISHED.equals(action.getStatus())
-                || action.getFunction().getFrozenWriteClasses() == null) {
+            if (!Action.STATUS_PUBLISHED.equals(action.getStatus())) {
               List<String> writeClasses = ActionDefinitionProjector.writeClasses(action.getCodeSegments());
               if (adminService != null) {
                 @SuppressWarnings("unchecked")

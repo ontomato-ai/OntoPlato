@@ -540,7 +540,13 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
     : cardRead === "metricSource" ? { fields: { metric: { primaryKey: metricId, label: "Metric" } } } : output;
   expect(await postCallback()).toMatchObject({ status: 200, body: { status: "ready", value: expected } });
   expect(mocks.get).toHaveBeenCalledWith("resolve-panel-entry", expect.stringContaining("/platform/applications/resolve-entry?"), expect.anything());
-  expect(mocks.executor).toHaveBeenCalledWith({ userId: "reader", domainId: "domain-a" }, runId, expect.objectContaining({ token: "reader-token" }), sessionId);
+  expect(mocks.executor).toHaveBeenCalledWith(
+    { userId: "reader", domainId: "domain-a" },
+    runId,
+    expect.objectContaining({ token: "reader-token" }),
+    sessionId,
+    expect.objectContaining({ sessionId, status: "running" }),
+  );
   expect(placementChecks.splice(0)).toEqual(["reader-token"]);
   expect(ownerPaths.splice(0)).toEqual(["/internal/workbench-panel-reads", "/internal/workbench-panel-reads"]);
 

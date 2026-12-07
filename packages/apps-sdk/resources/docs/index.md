@@ -157,7 +157,7 @@ platform's confirmation and permission flow. By default (`options.entry !== fals
 component's synchronous `setup()` registers a mounted page action entry so custom buttons, switches, or menu items share
 availability (`available`, `disabled`, `busy`), input normalization (`prepareInput`), confirmation verification, and
 settlement (`onSettled`, `onError`) between human clicks and agent `page_action` calls. Pass `{ entry: false }` only
-for non-UI automated background flows (such as credential renewal on mount).
+for non-UI automated background flows.
 
 To navigate to another registered entry (such as a separate detail entry built with `panelAddress("/path", { selected: id })` or `/agents/chat?agentId=…`),
 call `usePanelContext().navigate(address)`. To show transient feedback ("Saved", "Exported", or an error), call

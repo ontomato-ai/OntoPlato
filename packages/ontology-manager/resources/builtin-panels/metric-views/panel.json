@@ -50,33 +50,39 @@
             {
               "key": "function",
               "emptyKey": "metricViews.emptyValue",
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.function"
             },
             {
               "key": "origin",
               "emptyKey": "metricViews.emptyValue",
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.origin"
             },
             {
               "key": "status",
-              "kind": "tag"
+              "kind": "tag",
+              "labelKey": "column.status"
             },
             {
               "key": "createdBy",
               "emptyKey": "metricViews.emptyValue",
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.createdBy"
             },
             {
               "key": "reviewedBy",
               "emptyKey": "metricViews.emptyValue",
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.reviewedBy"
             },
             {
               "key": "modified",
               "kind": "time",
               "timeFormat": "datetime",
               "emptyKey": "metricViews.emptyValue",
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.modified"
             }
           ],
           "emptyText": "metricViews.empty"
@@ -121,7 +127,13 @@
         "metricViews.batchApply": "Update status",
         "metricViews.status.PENDING_REVIEW": "Pending review",
         "metricViews.status.PUBLISHED": "Published",
-        "metricViews.status.UNUSED": "Unused"
+        "metricViews.status.UNUSED": "Unused",
+        "column.function": "Function",
+        "column.origin": "Source",
+        "column.status": "Status",
+        "column.createdBy": "Created by",
+        "column.reviewedBy": "Reviewed by",
+        "column.modified": "Updated"
       },
       "zh-CN": {
         "metricViews.title": "指标视图",
@@ -136,7 +148,13 @@
         "metricViews.batchApply": "批量修改状态",
         "metricViews.status.PENDING_REVIEW": "待审核",
         "metricViews.status.PUBLISHED": "已发布",
-        "metricViews.status.UNUSED": "未使用"
+        "metricViews.status.UNUSED": "未使用",
+        "column.function": "关联函数",
+        "column.origin": "来源",
+        "column.status": "状态",
+        "column.createdBy": "创建人",
+        "column.reviewedBy": "审核人",
+        "column.modified": "更新时间"
       }
     }
   }

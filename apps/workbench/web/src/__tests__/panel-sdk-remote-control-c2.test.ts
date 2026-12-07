@@ -626,20 +626,6 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
               },
             };
           }
-          if (member === "renew") {
-            return {
-              renewCredential: {
-                kind: "action",
-                handlerRef: "triggers.renewCredential",
-                effect: "write",
-                label: "Renew credential",
-                batch: false,
-                target: { source: "input", input: "application" },
-                inputSchema: {},
-                resultSchema: {},
-              },
-            };
-          }
           return {};
         },
       },
@@ -804,14 +790,6 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
       });
       expect(runningRes).toMatchObject({ ok: false, reason: "failed", code: "TASK_RUNNING", operation: "opRunNow.runNow" });
       await vi.waitFor(() => expect(latestContext.value?.state?.runId).toBe(activeRunId));
-
-      // 5b. renew.renewCredential uses { entry: false } and is NOT exposed as a page_action entry.
-      const renewRes = await controller!.executeAction!({
-        operation: "renew.renewCredential",
-        input: {},
-        agentRun: AGENT_RUN,
-      });
-      expect(renewRes).toMatchObject({ ok: false, reason: "action_not_found", operation: "renew.renewCredential" });
 
       // 6. opDelete.delete succeeds AND triggers panel settlement (clears selectedTask & runId, shows delete toast).
       const deleteRes = await controller!.executeAction!({

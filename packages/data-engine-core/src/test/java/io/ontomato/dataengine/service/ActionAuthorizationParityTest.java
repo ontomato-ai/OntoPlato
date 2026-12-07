@@ -119,15 +119,17 @@ class ActionAuthorizationParityTest {
 
   @Test
   void sameFunctionGetsIdenticalReadAndWriteDecisionsInTrialAndLive() throws Exception {
-    Function dispatchAction = writeFunction(List.of("DispatchInput"));
+    Function draftDispatchAction = writeFunction(List.of("DispatchInput"));
+    Function publishedDispatchAction = writeFunction(List.of("DispatchInput"));
+    publishedDispatchAction.setFrozenWriteClasses(List.of("DispatchInput"));
     ExecutionTarget trialTarget = ExecutionTarget.actionTrial(
         SANDBOX, List.of("DispatchInput", "Task"), deadline);
     when(sandboxes.requireActionTrial(SANDBOX, USER_ID, DOMAIN)).thenReturn(trialTarget);
 
     var liveRun = UUID.randomUUID();
     var trialRun = UUID.randomUUID();
-    String liveToken = issueActionToken(dispatchAction, ExecutionTarget.LIVE, liveRun);
-    String trialToken = issueActionToken(dispatchAction, trialTarget, trialRun);
+    String liveToken = issueActionToken(publishedDispatchAction, ExecutionTarget.LIVE, liveRun);
+    String trialToken = issueActionToken(draftDispatchAction, trialTarget, trialRun);
 
     // 1. Read Task (in user's permission, NOT in action writeClassScope): ALLOWED in BOTH trial and live.
     assertTrue(canRead(liveToken, liveRun, "Task"), "live must allow reading caller-permitted class outside writeScope");

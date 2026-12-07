@@ -458,17 +458,17 @@ public class OntologyGenerationService {
   private void reconcileCancellation(String session, String run, Owner owner,boolean interruptRuntime) {
     boolean interrupted = Thread.interrupted();
     try {
-      tolerateMissing(() -> grants.revoke(owner.domainId(), run));
-      tolerateMissing(() -> sessions.markSessionCancelled(run, System.currentTimeMillis()));
+      CleanupRetry.tolerateMissing(() -> grants.revoke(owner.domainId(), run));
+      CleanupRetry.tolerateMissing(() -> sessions.markSessionCancelled(run, System.currentTimeMillis()));
       for (var test :
           store.rows(
               "SELECT execution_id FROM ontology_generation_tests WHERE run_id=?", uuid(run))) {
         grants.revoke(owner.domainId(), test.getString("execution_id"));
-        tolerateMissing(() -> code.closeIntent(owner.domainId(), test.getString("execution_id")));
+        CleanupRetry.tolerateMissing(() -> code.closeIntent(owner.domainId(), test.getString("execution_id")));
       }
       var intent=store.run(session,run,owner);
       if (interruptRuntime && !intent.getBooleanValue("external") && (intent.getJSONObject("observed_state")==null || !"stopped".equals(intent.getJSONObject("observed_state").getString("status"))))
-        tolerateMissing(
+        CleanupRetry.tolerateMissing(
             () ->
                 runtime.json(
                     owner.domainId(),
@@ -479,7 +479,7 @@ public class OntologyGenerationService {
                     null));
       var g = store.one("SELECT * FROM ontology_generations WHERE run_id=?", uuid(run));
       if (g.getString("sandbox_id") != null)
-        tolerateMissing(() -> operations.dropSandbox(g.getString("sandbox_id"), owner.domainId()));
+        CleanupRetry.tolerateMissing(() -> operations.dropSandbox(g.getString("sandbox_id"), owner.domainId()));
       store.transaction(
           () -> {
             store.update(
@@ -492,45 +492,13 @@ public class OntologyGenerationService {
           });
       cleanupRetries.succeeded(run);
     } catch (Exception error) {
-      String reason = failureReason(error);
+      String reason = CleanupRetry.failureReason(error);
       if (cleanupRetries.failed(run, reason))
         LOG.warn("Generation cleanup awaits reconciliation: {} ({})", run, reason, error);
       else LOG.debug("Generation cleanup retry suppressed: {} ({})", run, reason);
     } finally {
       if (interrupted) Thread.currentThread().interrupt();
     }
-  }
-
-  @FunctionalInterface
-  private interface CleanupStep {
-    void run() throws Exception;
-  }
-
-  /** A missing remote resource already has the end state cleanup wants, so it is not a failure. */
-  private static void tolerateMissing(CleanupStep step) throws Exception {
-    try {
-      step.run();
-    } catch (Exception error) {
-      if (!notFound(error)) throw error;
-    }
-  }
-
-  private static boolean notFound(Throwable error) {
-    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-      if (cause instanceof AgentHttpException http && http.status() == 404) return true;
-      if (cause.getCause() == cause) break;
-    }
-    return false;
-  }
-
-  /** A stable key for the failure, so an unchanged cause does not warn again on every retry. */
-  private static String failureReason(Throwable error) {
-    Throwable cause = error;
-    while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
-    if (cause instanceof AgentHttpException http)
-      return "HTTP " + http.status() + " " + http.code() + ": " + http.getMessage();
-    String message = cause.getMessage();
-    return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message);
   }
 
   @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 1000)

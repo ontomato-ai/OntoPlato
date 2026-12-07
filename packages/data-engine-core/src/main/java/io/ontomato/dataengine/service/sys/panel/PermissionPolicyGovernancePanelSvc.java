@@ -42,6 +42,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.PolicyTypeLabels;
@@ -308,7 +309,8 @@ public class PermissionPolicyGovernancePanelSvc {
         } else if (existing != null && policyType(existing) == PolicyTypes.OBJECT) {
             SubjectContext ctx = subject.get();
             List<ObjectGrant> savedGrants = authorizationPolicies.listObjectGrants(ctx, policyId);
-            objectForm.describeObjectGrants(ctx, savedGrants, draft, workbenchCatalog, copy, fields, values);
+            Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, policyId);
+            objectForm.describeObjectGrants(ctx, savedGrants, restrictions, draft, workbenchCatalog, copy, fields, values);
         } else if (existing != null && policyType(existing) == PolicyTypes.BUSINESS_DATA) {
             dataForm.describe(domainId, policyId, draft == null ? null : draft.getJSONObject("dataPermissions"),
                     copy, fields, values);
@@ -395,8 +397,9 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         SubjectContext ctx = subject.get();
         List<ObjectGrant> savedGrants = authorizationPolicies.listObjectGrants(ctx, policyId);
+        Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, policyId);
         JSONArray candidates = objectForm.objectGrantCandidates(
-                ctx, fieldName, savedGrants, draft, workbenchCatalog, copy);
+                ctx, fieldName, savedGrants, restrictions, draft, workbenchCatalog, copy);
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         JSONArray options = new JSONArray();
         for (int i = 0; i < candidates.size(); i++) {
@@ -459,7 +462,8 @@ public class PermissionPolicyGovernancePanelSvc {
         if (hasObjectGrantChanges) {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
-            objectGrants = objectForm.mergeObjectGrantChanges(domainId, id, currentGrants, patch, errors, copy);
+            Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
+            objectGrants = objectForm.mergeObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {

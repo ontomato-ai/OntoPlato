@@ -21,6 +21,7 @@ import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
+import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.DataService;
@@ -31,6 +32,7 @@ import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslPermissionUtil;
 import io.ontomato.dataengine.util.DslUtil;
+import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 
@@ -338,29 +340,49 @@ public class DataServiceImpl implements DataService {
 	}
 
 	@Override
-	public JSONObject getClassAndCount(String lang, UserDataPermission permission, String domainId){
-		JSONObject ret = new JSONObject();
+	public JSONObject getClassAndCount(String lang, UserDataPermission permission, String domainId) {
+		JSONObject reply = liveInstanceGraph.query("statistics", new JSONObject(), permission, domainId, ExecutionTarget.LIVE);
+		if (!reply.getBooleanValue("success")) {
+			return reply;
+		}
+		JSONObject stats = reply.getJSONObject("data");
 		JSONArray allQueryData = new JSONArray();
-		Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
-		
-		for(Map<String, Object> classDef : classDefs) {
-			String className = (String)classDef.get("className");
-			FieldPermission fieldPermission = permission.getFieldPermissionByClassName(className);
-			
-			if (permission.isFullData() || fieldPermission != null && !fieldPermission.isEmpty()) {
-				Integer count = getCountByClassName(buildClassQueryObject(className, null), DslUtil.getPrimaryKey(classDef), jsonRule, permission, domainId);
-				Map<String,Object> classAndCount = new HashMap<String,Object>();
-				classAndCount.put("className", className);
-				classAndCount.put("showName", classDef.get("showName"));
-				classAndCount.put("count", count);
-				allQueryData.add(classAndCount);
+		JSONArray failedClasses = new JSONArray();
+		for (Object raw : stats.getJSONArray("classes")) {
+			JSONObject item = (JSONObject) raw;
+			String className = item.getString("class");
+			String showName = item.getString("classLabel");
+			String status = item.getString("status") == null ? "ok" : item.getString("status");
+			Map<String, Object> classAndCount = new java.util.LinkedHashMap<>();
+			classAndCount.put("className", className);
+			classAndCount.put("showName", showName);
+			classAndCount.put("status", status);
+			if ("ok".equals(status)) {
+				classAndCount.put("count", item.getLongValue("instanceCount"));
+			} else {
+				String reasonCode = item.getString("reasonCode");
+				String reason = LiveInstanceGraph.classFailureReason(langService, lang, status, reasonCode);
+				classAndCount.put("count", null);
+				classAndCount.put("reasonCode", reasonCode);
+				classAndCount.put("reason", reason);
+				Map<String, Object> failedEntry = new java.util.LinkedHashMap<>();
+				failedEntry.put("className", className);
+				failedEntry.put("showName", showName);
+				failedEntry.put("status", status);
+				failedEntry.put("reasonCode", reasonCode);
+				failedEntry.put("reason", reason);
+				failedClasses.add(failedEntry);
 			}
+			allQueryData.add(classAndCount);
 		}
 
+		JSONObject ret = new JSONObject();
 		ret.put("data", allQueryData);
+		ret.put("totalCount", stats.getLongValue("nodeCount"));
+		ret.put("complete", failedClasses.isEmpty());
+		ret.put("excludedFailedClassCount", failedClasses.size());
+		ret.put("failedClasses", failedClasses);
 		ret.put("success", true);
-
 		return ret;
 	}
 	
@@ -425,7 +447,11 @@ public class DataServiceImpl implements DataService {
 
 	private static JSONArray classPageRows(DslExecutionResult result) {
 		if (result.failed()) {
-			throw new IllegalStateException("Class data query failed", result.failure().cause());
+			Throwable cause = result.failure().cause();
+			if (cause instanceof DslContractViolationException violation) {
+				throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorText.queryError(violation), violation);
+			}
+			throw new IllegalStateException("Class data query failed", cause);
 		}
 		return result.data().getJSONArray("data").getJSONObject(0).getJSONArray("answer");
 	}
@@ -622,6 +648,11 @@ public class DataServiceImpl implements DataService {
             steps.add(step0);
             answer.put("steps", steps);
             dsl.put("answer", answer);
+            try {
+                QueryPermissions.resolveTextConditions(dsl, classDefs, permission);
+            } catch (DslContractViolationException violation) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorText.queryError(violation), violation);
+            }
             dsls.add(dsl);
             
 			DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSON.toJSONString(dsls, Feature.WriteMapNullValue), sessionId, true, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId);

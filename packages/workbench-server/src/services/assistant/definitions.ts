@@ -10,7 +10,6 @@ import {
   type AssistantAgentUpdateInput,
   type AssistantAgentValidation,
 } from "@ontomato/contracts/assistant-chat";
-import { DIAGNOSIS_AGENT_ID } from "@ontomato/contracts/ops-diagnosis";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 
 import {
@@ -153,15 +152,6 @@ export async function checkedDelegationTargets(
       candidates.push({
         object: agentObject({ id: RETRIEVAL_AGENT_ID, domain_id: owner.domainId, owner_id: null }),
         label: tForLocale(credentials.locale, "panels.agentDefinition.retrievalName"),
-        publicLabel: true,
-      });
-    } else if (target.providerId === "observe") {
-      if (target.agentId !== DIAGNOSIS_AGENT_ID) throw unavailable();
-      const row = await assistantStore.opsDiagnosis(owner.domainId);
-      if (!row) throw unavailable();
-      candidates.push({
-        object: agentObject(row),
-        label: assistantName(row, credentials.locale),
         publicLabel: true,
       });
     } else {

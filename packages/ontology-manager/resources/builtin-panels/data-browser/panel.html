@@ -405,6 +405,48 @@
     font-size: var(--text-sm);
   }
 
+  .db-table-body .sdk-object-list-toolbar-actions {
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+  }
+  .db-table-body .sdk-object-list-toolbar-actions > .el-button {
+    margin: 0;
+    min-height: var(--control-height-sm);
+    height: auto;
+    padding: 0 var(--spacing-sm);
+    border-radius: var(--radius-sm);
+  }
+  .db-table-body .sdk-object-list-toolbar-btn,
+  .db-table-body .sdk-object-list-col-toggle-btn {
+    border-radius: var(--radius-sm);
+  }
+  .db-table-body .sdk-object-list-table td {
+    max-width: 260px;
+  }
+  .db-table-body .sdk-object-list-cell-main,
+  .db-table-body .sdk-object-ref-link,
+  .db-table-body .sdk-object-list-primary-link {
+    display: block;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .db-table-body .sdk-object-list-col-pinned-left {
+    width: 220px;
+    min-width: 180px;
+    max-width: 220px;
+  }
+  .db-table-body .sdk-object-list-col-pinned-left .sdk-object-list-primary-link {
+    max-width: 196px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--font-normal, 400);
+    color: var(--sdk-text-color-secondary);
+  }
+  .db-table-body .sdk-object-list-col-pinned-left .sdk-object-list-primary-link:hover {
+    color: var(--sdk-color-primary);
+  }
   .db-table-body {
     display: flex;
     flex: 1 1 auto;
@@ -595,7 +637,13 @@
                 {{ t("db.graphEdgesTruncated") }}
               </div>
               <div v-if="graphIsIncomplete" class="db-graph-info-warn" data-graph-incomplete-notice>
-                <p>{{ t("db.graphIncomplete") }}</p>
+                <p>
+                  {{
+                    graphFailedClassCount > 0
+                      ? t("db.graphIncompleteClasses", { count: graphFailedClassCount })
+                      : t("db.graphIncomplete")
+                  }}
+                </p>
                 <ul v-if="graphFailureList.length > 0" class="db-graph-info-failures">
                   <li v-for="(item, idx) in graphFailureList" :key="idx">{{ item }}</li>
                 </ul>
@@ -831,7 +879,7 @@
           <template #toolbar-actions>
             <sdk-button
               v-if="canConfigure"
-              text
+              size="small"
               class="db-toolbar-text-btn"
               @click="openConfigureDialog"
             >
@@ -840,7 +888,7 @@
             </sdk-button>
             <sdk-button
               v-if="attributeOptions.length > 0"
-              text
+              size="small"
               class="db-toolbar-text-btn"
               @click="openFilterDrawer"
             >

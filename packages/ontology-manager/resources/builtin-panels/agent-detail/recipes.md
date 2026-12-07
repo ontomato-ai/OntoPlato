@@ -88,3 +88,9 @@ Data scope is one form field with two modes: the existing relationship graph (`s
 `ObjectList` (`classPicker`). The list's checked object references are only panel state; the form field remains the
 single owner value written to `/classNames`. Selected classes are listed beneath the control with individual removal
 and clear actions.
+
+## New agent
+
+`creating=true` opens the full editor with `createForm`, using the same owner fields and section layout as editing.
+Creation does not write a record until Save. Unsaved navigation uses the standard form guard. After the first
+successful save the editor navigates to its selected agent, enabling conversation and access management.

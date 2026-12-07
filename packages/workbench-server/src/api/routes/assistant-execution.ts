@@ -9,6 +9,7 @@ import { requirePanelUseEntry } from "../../services/product-panels/application-
 import { readCurrentPanelRecord } from "../../services/product-panels/current";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
 import { PROJECTION_REUSE_PANEL_HEADER } from "@ontomato/contracts/product-panels";
+import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { Router, type Request } from "express";
 import { AGENT_DEFINITION, SKILL, ONTOLOGY_TYPE, bindingKey, panelClientReads } from "@ontomato/contracts/panel-client-requests";
 import type {AssistantCredentials} from "../../platform/agent-runtime/runtime";
@@ -43,17 +44,17 @@ const governanceAction = /^\/ontology\/ai\/knowledge-governance\/[^/]+\/runs\/[^
 const skillReadPath = /^\/api\/(?:assistant\/agent-skills|skills(?:\/[^/]+\/(?:references|files|file))?)$/u;
 const initiatorPanelReads = [AGENT_DEFINITION, SKILL, ONTOLOGY_TYPE]
   .flatMap(type => panelClientReads(bindingKey({ kind: "PlatformObjectType", id: type })));
-async function panelReader(req: Request, runId: string, source: ProductPanelReadSource, memberPath: DirectPanelMemberPath) {
+async function panelReader(req: Request, runId: string, activeRun: RuntimeRun | undefined, source: ProductPanelReadSource, memberPath: DirectPanelMemberPath) {
   if (source.kind === "candidate" || source.kind === "app-candidate")
     throw new HttpError(400, "A page operation reads a registered application entry", "INVALID_REQUEST");
   const { owner, credentials } = context(req);
-  const run = await runForOwner(owner, runId);
-  if (!run.channel || run.status !== "running")
+  const run = await runForOwner(owner, runId, activeRun);
+  if (!run.channel)
     throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
   if (source.kind === "frame")
     throw new HttpError(403, "The application frame is not a page operation target", "PANEL_FRAME_SKILL_REQUIRED");
   const { use } = await requirePanelUseEntry(credentials, source, owner);
-  const executor = await credentialsForRun(owner, runId, credentials, run.sessionId);
+  const executor = await credentialsForRun(owner, runId, credentials, run.sessionId, run);
   if (executor.executionUserId !== null) {
     // The execution account may read owner data only through a placement the initiator could actually open.
     const panel = await readCurrentPanelRecord(owner, credentials, use.panelId);
@@ -64,35 +65,35 @@ async function panelReader(req: Request, runId: string, source: ProductPanelRead
   return { reader, credentials: executor.credentials, retrievalScopeId: executor.retrievalScopeId, userName };
 }
 
-async function pageDiscoveryOwner(req: Request, runId: string) {
+async function pageDiscoveryOwner(req: Request, runId: string, activeRun: RuntimeRun | undefined) {
   const { owner, credentials } = context(req);
-  const run = await runForOwner(owner, runId);
-  if (!run.channel || run.status !== "running") throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
+  const run = await runForOwner(owner, runId, activeRun);
+  if (!run.channel) throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
   return { owner, credentials };
 }
 
 assistantExecutionRouter.post("/:runId/panels/catalog", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
-  const { owner, credentials } = await pageDiscoveryOwner(req, runId);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { owner, credentials } = await pageDiscoveryOwner(req, callback.runId, callback.run);
   res.json(await readPageCatalog(owner, credentials, pageCatalogRequestSchema.parse(req.body ?? {})));
 }));
 
 assistantExecutionRouter.post("/:runId/panels/search", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
-  const { owner, credentials } = await pageDiscoveryOwner(req, runId);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { owner, credentials } = await pageDiscoveryOwner(req, callback.runId, callback.run);
   res.json(await searchPages(owner, credentials, pageSearchRequestSchema.parse(req.body)));
 }));
 
 assistantExecutionRouter.post("/:runId/panels/description", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
-  const { owner, credentials } = await pageDiscoveryOwner(req, runId);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { owner, credentials } = await pageDiscoveryOwner(req, callback.runId, callback.run);
   res.json(await readPageDescription(owner, credentials, pageDescriptionRequestSchema.parse(req.body)));
 }));
 
 assistantExecutionRouter.post("/:runId/panels/read", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
   const input = productPanelReadRequestSchema.parse(req.body);
-  const { reader, credentials } = await panelReader(req, runId, input.source, input.memberPath);
+  const { reader, credentials } = await panelReader(req, callback.runId, callback.run, input.source, input.memberPath);
   res.json(await readAssistantPanelMember({ owner: reader, credentials }, input));
 }));
 
@@ -100,25 +101,25 @@ const assistantNestedPanelReadRequestSchema = productPanelNestedReadRequestSchem
   memberPath: directPanelMemberPathSchema,
 });
 assistantExecutionRouter.post("/:runId/panels/nested", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
   const input = assistantNestedPanelReadRequestSchema.parse(req.body);
-  const { reader, credentials } = await panelReader(req, runId, input.source, input.memberPath);
+  const { reader, credentials } = await panelReader(req, callback.runId, callback.run, input.source, input.memberPath);
   res.json(productPanelNestedReadResponseSchema.parse(await readNestedPanel(reader, credentials, input)));
 }));
 
 assistantExecutionRouter.post("/:runId/retrieval",wrap(async(req,res)=>{
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { runId } = callback;
   const operation=assistantRetrievalOperationSchema.parse(req.body);
   const {owner,credentials:initiator}=context(req);
   let credentials:AssistantCredentials=initiator;
   let retrievalScopeId: string | null;
   if(operation.operation==="begin" || operation.operation==="submit" || operation.operation==="submit-metric") {
-    const resolved = await credentialsForRun(owner,runId,initiator);
+    const resolved = await credentialsForRun(owner,runId,initiator,undefined,callback.run);
     credentials = resolved.credentials;
     retrievalScopeId = resolved.retrievalScopeId ?? resolved.credentials.headers?.["X-Ontomato-Retrieval-Caller-Id"] ?? null;
   } else {
-    const { turn, run } = await ownedRun(owner,runId);
-    if(run.status!=="running")throw new HttpError(409,"Execution is closed","RUN_CLOSED");
+    const { turn } = await ownedRun(owner,runId,callback.run);
     retrievalScopeId = turn?.retrieval_scope_id ?? null;
   }
   if (!retrievalScopeId) throw new HttpError(403, "Retrieval scope is unavailable for this run", "FORBIDDEN");
@@ -133,10 +134,11 @@ const knowledgeSubmissionSchema = z.object({
 }).strict();
 
 assistantExecutionRouter.post("/:runId/knowledge-submit", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { runId } = callback;
   const input = knowledgeSubmissionSchema.parse(req.body);
   const { owner, credentials: initiator } = context(req);
-  const { run, credentials } = await credentialsForRun(owner, runId, initiator);
+  const { run, credentials } = await credentialsForRun(owner, runId, initiator, undefined, callback.run);
   const result = await backendPost("knowledge-submit",
     getApiConfig().baseUrl!.replace(/\/$/, "") + "/ontology/knowledge-submissions",
     { ...input, source: { sessionId: run.sessionId, runId } },
@@ -147,14 +149,13 @@ assistantExecutionRouter.post("/:runId/knowledge-submit", wrap(async (req, res) 
 function callbackRun(req: Request, callback: RuntimeCallback | undefined) {
   const runId = z.string().uuid().parse(req.params.runId);
   if (!callback || callback.runId !== runId) throw new HttpError(403, "A run callback is required", "FORBIDDEN");
-  return runId;
+  return callback;
 }
 
 assistantExecutionRouter.get("/:runId/workbench/api/app-builder/workspace", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
   const { owner } = context(req);
-  const run = await runForOwner(owner, runId);
-  if (run.status !== "running") throw new HttpError(403, "An active App Builder run is required", "FORBIDDEN");
+  const run = await runForOwner(owner, callback.runId, callback.run);
   const session = await assistantStore.session(run.sessionId, owner);
   const agent = await assistantStore.agent(session.agent_id, owner);
   if (!isAppBuilderKind(agent.kind)) throw new HttpError(403, "An active App Builder run is required", "FORBIDDEN");
@@ -167,11 +168,11 @@ for (const kind of ["action", "metric-view"] as const) {
     assistantExecutionRouter[operation.method === "GET" ? "get" : "post"](
       "/:runId/authoring" + operation.path,
       wrap(async (req, res) => {
-        const runId = callbackRun(req, res.locals.runtimeCallback);
+        const callback = callbackRun(req, res.locals.runtimeCallback);
         const { owner, credentials } = context(req);
         const input = "body" in operation ? operation.body.parse(req.body)
           : "params" in operation ? operation.params.parse({ executionId: req.params.executionId }) : {};
-        const result = await executeAuthoring(owner, credentials, runId, kind, name as AuthoringOperation, input);
+        const result = await executeAuthoring(owner, credentials, callback.runId, kind, name as AuthoringOperation, input, undefined, callback.run);
         res.json(operation.response.parse(result));
       }),
     );
@@ -179,16 +180,16 @@ for (const kind of ["action", "metric-view"] as const) {
 }
 
 assistantExecutionRouter.post("/:runId/authoring/:kind/adopt", wrap(async (req, res) => {
-  const runId = callbackRun(req, res.locals.runtimeCallback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
   const kind = authoringKindSchema.parse(req.params.kind);
   const { definition } = authoringAdoptionRequestSchema.shape.input.parse(req.body);
   const { owner, credentials } = context(req);
-  res.json(await adoptAppBuilderDefinition(owner, credentials, runId, kind, definition));
+  res.json(await adoptAppBuilderDefinition(owner, credentials, callback.runId, kind, definition, callback.run));
 }));
 
 assistantExecutionRouter.all(assistantOwnerCallbackPath, wrap(async (req, res) => {
-  const callback = res.locals.runtimeCallback as RuntimeCallback;
-  const runId = callbackRun(req, callback);
+  const callback = callbackRun(req, res.locals.runtimeCallback);
+  const { runId } = callback;
   const target = z.enum(["ontology", "workbench"]).parse(req.params.target);
   const path = "/" + req.params[0];
   if (unsafeCallbackPath(path)) throw new HttpError(403, "Invalid execution callback path", "FORBIDDEN");
@@ -207,22 +208,20 @@ assistantExecutionRouter.all(assistantOwnerCallbackPath, wrap(async (req, res) =
   let retrievalScopeId: string | null = null;
   let authority: { executionKind: string } | undefined;
   if (initiatorResourceRead || ownership || businessGrant) {
+    let run;
     if (target === "ontology") {
-      const { turn, run } = await ownedRun(owner, runId);
-      if (initiatorResourceRead && (!run.channel || run.status !== "running")) {
-        throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
-      }
-      retrievalScopeId = turn?.retrieval_scope_id ?? null;
-      authority = run.channel?.authority;
+      const owned = await ownedRun(owner, runId, callback.run);
+      run = owned.run;
+      retrievalScopeId = owned.turn?.retrieval_scope_id ?? null;
     } else {
-      const run = await runForOwner(owner, runId);
-      if (initiatorResourceRead && (!run.channel || run.status !== "running")) {
-        throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
-      }
-      authority = run.channel?.authority;
+      run = await runForOwner(owner, runId, callback.run);
     }
+    if (!run.channel) {
+      throw new HttpError(409, "Execution is closed", "RUN_CLOSED");
+    }
+    authority = run.channel.authority;
   } else {
-    const resolved = await credentialsForRun(owner, runId, initiatorCredentials);
+    const resolved = await credentialsForRun(owner, runId, initiatorCredentials, undefined, callback.run);
     credentials = resolved.credentials;
     retrievalScopeId = resolved.retrievalScopeId ?? resolved.credentials.headers?.["X-Ontomato-Retrieval-Caller-Id"] ?? null;
     authority = resolved.run.channel?.authority;

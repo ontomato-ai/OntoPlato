@@ -4,16 +4,23 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.ontomato.dataengine.service.LangService;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
+import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.env.MockEnvironment;
 
 class TaskMailTest {
@@ -87,6 +94,111 @@ class TaskMailTest {
       logger.detachAppender(warnings);
       warnings.stop();
     }
+  }
+
+  @Test
+  void transientSmtpFailuresRetryInProcessAndSucceedWithoutWarning() {
+    var logger = (Logger) LoggerFactory.getLogger(TaskMail.class);
+    var warnings = new ListAppender<ILoggingEvent>();
+    warnings.start();
+    logger.addAppender(warnings);
+    try {
+      var sender = mockMailSender();
+      doThrow(new MailSendException("temporary outage 1"))
+          .doThrow(new MailSendException("temporary outage 2"))
+          .doNothing()
+          .when(sender)
+          .send(any(MimeMessage.class));
+      var delays = new ArrayList<Long>();
+      var env = environment().withProperty("SMTP_HOST", "mail.example.test");
+      var mail = new TaskMail(env, executorLanguage(), sender, delays::add);
+
+      mail.send(run("executor", "en"), RESULT, null);
+
+      verify(sender, times(3)).send(any(MimeMessage.class));
+      assertEquals(List.of(1_000L, 2_000L), delays);
+      assertEquals(0, warnings.list.stream().filter(event -> event.getLevel() == Level.WARN).count());
+    } finally {
+      logger.detachAppender(warnings);
+      warnings.stop();
+    }
+  }
+
+  @Test
+  void exhaustedSmtpRetriesLogSafeWarningWithoutSensitiveContent() {
+    var logger = (Logger) LoggerFactory.getLogger(TaskMail.class);
+    var warnings = new ListAppender<ILoggingEvent>();
+    warnings.start();
+    logger.addAppender(warnings);
+    try {
+      var sender = mockMailSender();
+      doThrow(new MailSendException("SMTP rejected " + RESULT))
+          .when(sender)
+          .send(any(MimeMessage.class));
+      var delays = new ArrayList<Long>();
+      var env = environment().withProperty("SMTP_HOST", "mail.example.test");
+      var mail = new TaskMail(env, executorLanguage(), sender, delays::add);
+
+      mail.send(run("executor", "en"), RESULT, null);
+
+      verify(sender, times(TaskMail.MAX_SEND_ATTEMPTS)).send(any(MimeMessage.class));
+      assertEquals(List.of(1_000L, 2_000L), delays);
+      var warnMessages = warnings.list.stream()
+          .filter(event -> event.getLevel() == Level.WARN)
+          .map(ILoggingEvent::getFormattedMessage)
+          .toList();
+      assertEquals(1, warnMessages.size());
+      assertTrue(warnMessages.get(0).contains("after 3 attempts"));
+      assertTrue(warnMessages.get(0).contains("MailSendException"));
+      assertFalse(warnMessages.get(0).contains(RESULT));
+    } finally {
+      logger.detachAppender(warnings);
+      warnings.stop();
+    }
+  }
+
+  @Test
+  void interruptedMailRetryStopsImmediatelyAndRestoresInterruptFlag() {
+    var logger = (Logger) LoggerFactory.getLogger(TaskMail.class);
+    var warnings = new ListAppender<ILoggingEvent>();
+    warnings.start();
+    logger.addAppender(warnings);
+    try {
+      var sender = mockMailSender();
+      doThrow(new MailSendException("transient")).when(sender).send(any(MimeMessage.class));
+      var env = environment().withProperty("SMTP_HOST", "mail.example.test");
+      var mail = new TaskMail(env, executorLanguage(), sender, millis -> {
+        throw new InterruptedException("shutdown");
+      });
+
+      mail.send(run("executor", "en"), RESULT, null);
+
+      assertTrue(Thread.interrupted());
+      verify(sender, times(1)).send(any(MimeMessage.class));
+      assertEquals(1, warnings.list.stream().filter(event -> event.getLevel() == Level.WARN).count());
+    } finally {
+      Thread.interrupted();
+      logger.detachAppender(warnings);
+      warnings.stop();
+    }
+  }
+
+  private static JavaMailSenderImpl mockMailSender() {
+    var sender = mock(JavaMailSenderImpl.class);
+    when(sender.getHost()).thenReturn("mail.example.test");
+    when(sender.getUsername()).thenReturn("");
+    when(sender.getPassword()).thenReturn("");
+    when(sender.getJavaMailProperties()).thenReturn(new Properties());
+    when(sender.createMimeMessage())
+        .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
+    return sender;
+  }
+
+  private static LangService executorLanguage() {
+    var language = mock(LangService.class);
+    when(language.get("en", "scheduledTasks.mail.completedSubject")).thenReturn("Finished: {title}");
+    when(language.get("en", "scheduledTasks.mail.footer")).thenReturn("Sent by Ontomato");
+    return language;
   }
 
   private static void assertStatusMail(MimeMessage message, String status, String link) throws Exception {

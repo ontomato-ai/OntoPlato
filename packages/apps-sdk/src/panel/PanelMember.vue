@@ -2,6 +2,7 @@
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onErrorCaptured, onMounted, provide, ref, shallowRef, useAttrs, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { DataState } from "@ontomato/foundation-ui/data-state";
+import { isPanelMountCancelledError } from "@ontomato/platform-shell";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { projectionSlotInputsGuidance } from "@ontomato/contracts/panel-module";
 import { componentFor } from "../catalogue-components";
@@ -39,7 +40,9 @@ if (props.inputs !== undefined && listRowSlot === null && inject(projectionKey, 
 /** A placement given inputs inside a slot is an instance of its own; one in the page's own template is the panel's member. */
 const isScoped = props.inputs !== undefined || listRowSlot !== null;
 let disposeScoped: (() => void) | undefined;
+let loadSeq = 0;
 onBeforeUnmount(() => {
+  loadSeq += 1;
   disposeScoped?.();
 });
 const failure = shallowRef<Error | null>(null);
@@ -66,8 +69,6 @@ async function loadComponentFor(member: PanelMemberContext): Promise<Component> 
   return component;
 }
 
-let loadSeq = 0;
-
 function load() {
   const seq = ++loadSeq;
   disposeScoped?.();
@@ -88,7 +89,7 @@ function load() {
       if (seq !== loadSeq) return;
       loaded.value = { component, slot: { slot: props.member, projection: context.projection, get inputs() { return context.inputs.value; } }, member: context };
     }).catch((reason: unknown) => {
-      if (seq !== loadSeq) return;
+      if (seq !== loadSeq || isPanelMountCancelledError(reason)) return;
       failure.value = reason instanceof Error ? reason : new Error(String(reason));
     });
   } else {
@@ -105,7 +106,7 @@ function load() {
         loaded.value = { component, slot: { slot: props.member, projection: member.projection, get inputs() { return member.inputs.value; } }, member };
       }
     }).catch((reason: unknown) => {
-      if (seq !== loadSeq) return;
+      if (seq !== loadSeq || isPanelMountCancelledError(reason)) return;
       failure.value = reason instanceof Error ? reason : new Error(String(reason));
     });
   }

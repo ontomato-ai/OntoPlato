@@ -119,22 +119,23 @@ public final class DslGrammarValidator {
 				if (idx != null && !indices.add(idx)) {
 					throw invalid(objectPath + ".idx", "Object index " + idx + " is already used in this pattern");
 				}
-				JSONObject conditions = object.getJSONObject("conditions");
+				Object rawConditions = object.get("conditions");
+				if (rawConditions != null && !(rawConditions instanceof Map<?, ?>)) {
+					throw invalid(objectPath + ".conditions",
+							"`conditions` must be an object with keys `properties`, `timeseries`, `text` or `vector`"
+									+ (rawConditions instanceof List<?> ? ", not an array" : "")
+									+ "; put field filters under `conditions.properties` using `{\"field\":...,\"operator\":...,\"value\":...}` or `{\"operator\":\"logic\",\"and\":[...]}`");
+				}
+				JSONObject conditions = rawConditions == null ? null : asJsonObject(rawConditions);
 				checkTemporaryTableConditions(object, conditions, temporaryTables, objectPath + ".conditions");
 				checkConditionKeys(conditions, objectPath + ".conditions");
-				checkVectorTopK(conditions == null ? null : conditions.getJSONObject("vector"),
-						objectPath + ".conditions.vector");
-				JSONObject timeseries = conditions == null ? null : conditions.getJSONObject("timeseries");
-				if (timeseries == null) {
-					continue;
+				if (conditions != null) {
+					checkPropertiesCondition(conditions.get("properties"), objectPath + ".conditions.properties");
+					checkVectorCondition(conditions.get("vector"), objectPath + ".conditions.vector");
+					checkTextCondition(conditions.get("text"), objectPath + ".conditions.text");
+					checkTimeseriesCondition(conditions.get("timeseries"), objectPath + ".conditions.timeseries",
+							object.getString("class"), classDefs);
 				}
-				// An unresolvable class is a different failure; do not disguise it as a grammar error.
-				Map<String, Object> classDef = findClassDef(classDefs, object.getString("class"));
-				if (classDef == null) {
-					continue;
-				}
-				checkTimeseriesFields(timeseries.getJSONObject("properties"), objectPath + ".conditions.timeseries",
-						object.getString("class"), classDef);
 			}
 			checkPatternConnectivity(objects.size(), indices, pattern.getJSONArray("relationship"),
 					"steps[" + s + "].graph.patterns[" + p + "].relationship");
@@ -226,17 +227,6 @@ public final class DslGrammarValidator {
 		return value == null || value instanceof Map<?, ?> map && map.isEmpty() || value instanceof List<?> list && list.isEmpty();
 	}
 
-	/** Each {@code and}/{@code or} entry of a {@code vector} condition may carry a valid {@code topK}. */
-	private static void checkVectorTopK(JSONObject vector, String path) {
-		JSONArray entries = vector == null ? null : logicList(vector.getJSONObject("properties"));
-		if (entries == null) {
-			return;
-		}
-		for (int i = 0; i < entries.size(); i++) {
-			checkTopK(entries.getJSONObject(i), path + ".properties[" + i + "]");
-		}
-	}
-
 	/** An output field that queries a vector attribute may carry a valid {@code topK}. */
 	private static void checkOutputTopK(JSONObject step, String path) {
 		JSONObject output = step == null ? null : step.getJSONObject("output");
@@ -246,13 +236,42 @@ public final class DslGrammarValidator {
 		}
 		for (int i = 0; i < fields.size(); i++) {
 			Object field = fields.get(i);
-			if (field instanceof JSONObject json) {
-				checkTopK(json, path + "[" + i + "]");
+			if (field instanceof Map<?, ?>) {
+				checkTopK(asJsonObject(field), path + "[" + i + "]");
 			}
 		}
 	}
 
-	/** Every field a {@code timeseries} block names must be a bucket-type attribute of its class. */
+	private static void checkGroupBy(Object rawGroupBy, String path) {
+		if (!(rawGroupBy instanceof Map<?, ?>)) {
+			throw invalid(path, "`group_by` must be an object with `fields` and optional `having` array");
+		}
+		JSONObject groupBy = asJsonObject(rawGroupBy);
+		Object rawHaving = groupBy.get("having");
+		if (rawHaving == null) {
+			return;
+		}
+		if (!(rawHaving instanceof List<?> havingList)) {
+			throw invalid(path + ".having",
+					"`group_by.having` must be an array of filter objects, not "
+							+ (rawHaving instanceof Map<?, ?> ? "an object" : "a primitive"));
+		}
+		for (int i = 0; i < havingList.size(); i++) {
+			Object item = havingList.get(i);
+			String itemPath = path + ".having[" + i + "]";
+			if (!(item instanceof Map<?, ?>)) {
+				throw invalid(itemPath, "having condition must be an object with `field` and `operator`");
+			}
+			JSONObject cond = asJsonObject(item);
+			if (!(cond.get("field") instanceof String field) || field.isBlank()) {
+				throw invalid(itemPath, "having condition requires a non-empty `field`");
+			}
+			if (!(cond.get("operator") instanceof String op) || op.isBlank()) {
+				throw invalid(itemPath, "having condition on `" + field + "` requires a non-empty `operator`");
+			}
+		}
+	}
+
 	private static final Pattern EXPR_NUMBER = Pattern
 			.compile("(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?");
 	private static final Pattern EXPR_STRING = Pattern.compile("'(?:''|[^'])*'");
@@ -272,8 +291,16 @@ public final class DslGrammarValidator {
 		}
 		String outputPath = "steps[" + stepIndex + "].output";
 		boolean multipleObjects = hasMultipleObjects(step);
-		if (multipleObjects && output.get("group_by") != null) {
-			throw invalid(outputPath + ".group_by", MULTIPLE_OBJECT_CALCULATION);
+		if (output.get("having") != null) {
+			throw invalid(outputPath + ".having",
+					"`having` belongs inside `output.group_by.having` as an array of filter objects, not directly on `output`");
+		}
+		Object rawGroupBy = output.get("group_by");
+		if (rawGroupBy != null) {
+			if (multipleObjects) {
+				throw invalid(outputPath + ".group_by", MULTIPLE_OBJECT_CALCULATION);
+			}
+			checkGroupBy(rawGroupBy, outputPath + ".group_by");
 		}
 		JSONArray fields = output.getJSONArray("fields");
 		if (fields == null) {
@@ -294,6 +321,10 @@ public final class DslGrammarValidator {
 			}
 			if (multipleObjects && Boolean.TRUE.equals(field.getBoolean("distinct"))) {
 				throw invalid(path + ".distinct", MULTIPLE_OBJECT_CALCULATION);
+			}
+			if (field.get("conditions") != null && !(field.get("conditions") instanceof List<?>)) {
+				throw invalid(path + ".conditions",
+						"output field `conditions` must be an array of metric condition objects");
 			}
 			String expr = field.getString("expr");
 			boolean variable = hasText(field.getString("variable"));
@@ -432,7 +463,11 @@ public final class DslGrammarValidator {
 		position[0]++;
 	}
 
-	private static final java.util.Set<String> CONDITION_KEYS = java.util.Set.of("properties", "timeseries", "text", "vector");
+	private static final Set<String> CONDITION_KEYS = Set.of("properties", "timeseries", "text", "vector");
+	private static final Set<String> TEXT_CONDITION_KEYS = Set.of("fields", "query", "operator", "boost");
+	private static final Set<String> TEXT_OPERATORS = Set.of("match", "phrase", "fuzzy");
+	private static final List<String> PROPERTY_LOGIC_KEYS = List.of("and", "or", "not");
+	private static final List<String> VECTOR_LOGIC_KEYS = List.of("and", "or");
 
 	/** Adapters read only these keys, so anything else used to be dropped silently and widen the result. */
 	private static void checkConditionKeys(JSONObject conditions, String path) {
@@ -445,6 +480,257 @@ public final class DslGrammarValidator {
 						"`conditions` only takes `properties`, `timeseries`, `text` or `vector`; put field filters under `conditions.properties`");
 			}
 		}
+	}
+
+	/**
+	 * {@code conditions.properties} must be a single condition object or a logic tree, never an array:
+	 * fastjson's {@code getJSONObject("properties")} returns null for an array and adapters used to
+	 * drop the entire filter silently.
+	 */
+	private static void checkPropertiesCondition(Object rawProperties, String path) {
+		if (rawProperties == null) {
+			return;
+		}
+		if (!(rawProperties instanceof Map<?, ?> map)) {
+			throw invalid(path,
+					"`conditions.properties` must be a condition object"
+							+ (rawProperties instanceof List<?> ? ", not an array" : "")
+							+ "; use a single condition `{\"field\":...,\"operator\":...,\"value\":...}` or combine multiple conditions with `{\"operator\":\"logic\",\"and\":[...]}`");
+		}
+		if (map.isEmpty()) {
+			return;
+		}
+		checkPropertyNode(map, path);
+	}
+
+	private static void checkPropertyNode(Object raw, String path) {
+		if (!(raw instanceof Map<?, ?> map) || map.isEmpty()) {
+			throw invalid(path,
+					"property condition must be a non-empty object"
+							+ (raw instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"field\":...,\"operator\":...,\"value\":...}` or `{\"operator\":\"logic\",\"and\":[...]}`");
+		}
+		JSONObject node = asJsonObject(map);
+		boolean isLogic = "logic".equals(node.get("operator"))
+				|| node.containsKey("and") || node.containsKey("or") || node.containsKey("not");
+		if (isLogic) {
+			String logicKey = singleLogicKey(node, PROPERTY_LOGIC_KEYS, path, "property");
+			List<?> children = requireLogicChildren(node, logicKey, path);
+			for (int i = 0; i < children.size(); i++) {
+				checkPropertyNode(children.get(i), path + "." + logicKey + "[" + i + "]");
+			}
+			return;
+		}
+		if (!(node.get("field") instanceof String field) || field.isBlank()) {
+			throw invalid(path,
+					"property condition requires a non-empty `field` and `operator`, or a logic group (`{\"operator\":\"logic\",\"and\":[...]}`)");
+		}
+		if (!(node.get("operator") instanceof String op) || op.isBlank()) {
+			throw invalid(path, "property condition on `" + field + "` requires a non-empty `operator`");
+		}
+	}
+
+	/** Validate {@code conditions.vector} structure and each entry's {@code field}, {@code query}, and {@code topK}. */
+	private static void checkVectorCondition(Object rawVector, String path) {
+		if (rawVector == null) {
+			return;
+		}
+		if (!(rawVector instanceof Map<?, ?> vectorMap)) {
+			throw invalid(path,
+					"`conditions.vector` must be an object with `properties`"
+							+ (rawVector instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"properties\":{\"operator\":\"logic\",\"and\":[{\"field\":...,\"query\":...}]}}`");
+		}
+		if (vectorMap.isEmpty()) {
+			return;
+		}
+		JSONObject vector = asJsonObject(vectorMap);
+		for (String key : vector.keySet()) {
+			if (!"properties".equals(key)) {
+				throw invalid(path + "." + key,
+						"`conditions.vector` only takes `properties`; put vector predicates under `conditions.vector.properties`");
+			}
+		}
+		Object rawProps = vector.get("properties");
+		if (rawProps == null) {
+			return;
+		}
+		String propsPath = path + ".properties";
+		if (!(rawProps instanceof Map<?, ?> propsMap)) {
+			throw invalid(propsPath,
+					"`conditions.vector.properties` must be a logic object"
+							+ (rawProps instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"operator\":\"logic\",\"and\":[{\"field\":...,\"query\":...}]}`");
+		}
+		if (propsMap.isEmpty()) {
+			return;
+		}
+		JSONObject props = asJsonObject(propsMap);
+		String logicKey = singleLogicKey(props, VECTOR_LOGIC_KEYS, propsPath, "vector");
+		List<?> entries = requireLogicChildren(props, logicKey, propsPath);
+		for (int i = 0; i < entries.size(); i++) {
+			Object rawEntry = entries.get(i);
+			String entryPath = propsPath + "." + logicKey + "[" + i + "]";
+			if (!(rawEntry instanceof Map<?, ?>)) {
+				throw invalid(entryPath, "vector condition entry must be an object with `field` and `query`");
+			}
+			JSONObject entry = asJsonObject(rawEntry);
+			if (!(entry.get("field") instanceof String field) || field.isBlank()) {
+				throw invalid(entryPath, "vector condition entry requires a non-empty `field`");
+			}
+			if (!(entry.get("query") instanceof String query) || query.isBlank()) {
+				throw invalid(entryPath, "vector condition on `" + field + "` requires a non-empty `query`");
+			}
+			checkTopK(entry, entryPath);
+		}
+	}
+
+	/** Validate {@code conditions.text} shape, allowed keys, and field/option types. */
+	private static void checkTextCondition(Object rawText, String path) {
+		if (rawText == null) {
+			return;
+		}
+		if (!(rawText instanceof Map<?, ?> textMap)) {
+			throw invalid(path,
+					"`conditions.text` must be an object with `query`"
+							+ (rawText instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"query\":\"...\",\"fields\":[...],\"operator\":\"match\"}`");
+		}
+		if (textMap.isEmpty()) {
+			return;
+		}
+		JSONObject text = asJsonObject(textMap);
+		for (String key : text.keySet()) {
+			if (!TEXT_CONDITION_KEYS.contains(key)) {
+				throw invalid(path + "." + key,
+						"`conditions.text` only takes `fields`, `query`, `operator` or `boost`");
+			}
+		}
+		if (!(text.get("query") instanceof String query) || query.isBlank()) {
+			throw invalid(path + ".query", "`conditions.text` requires a non-empty string `query`");
+		}
+		Object rawFields = text.get("fields");
+		if (rawFields != null) {
+			if (!(rawFields instanceof List<?> fields)) {
+				throw invalid(path + ".fields", "`conditions.text.fields` must be an array of field names");
+			}
+			for (int i = 0; i < fields.size(); i++) {
+				if (!(fields.get(i) instanceof String field) || field.isBlank()) {
+					throw invalid(path + ".fields[" + i + "]",
+							"`conditions.text.fields` entries must be non-empty strings");
+				}
+			}
+		}
+		Object rawOperator = text.get("operator");
+		if (rawOperator != null) {
+			if (!(rawOperator instanceof String op) || !TEXT_OPERATORS.contains(op)) {
+				throw invalid(path + ".operator",
+						"`conditions.text.operator` must be one of `match`, `phrase` or `fuzzy`");
+			}
+		}
+		Object rawBoost = text.get("boost");
+		if (rawBoost != null) {
+			if (!(rawBoost instanceof Number num) || !Double.isFinite(num.doubleValue())) {
+				throw invalid(path + ".boost", "`conditions.text.boost` must be a finite number");
+			}
+		}
+	}
+
+	/** Validate {@code conditions.timeseries} structure and check bucket attributes when class metadata is available. */
+	private static void checkTimeseriesCondition(Object rawTimeseries, String path, String className,
+			List<Map<String, Object>> classDefs) {
+		if (rawTimeseries == null) {
+			return;
+		}
+		if (!(rawTimeseries instanceof Map<?, ?> tsMap)) {
+			throw invalid(path,
+					"`conditions.timeseries` must be an object with `properties`"
+							+ (rawTimeseries instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"properties\":{\"operator\":\"logic\",\"and\":[...]}}`");
+		}
+		if (tsMap.isEmpty()) {
+			return;
+		}
+		JSONObject timeseries = asJsonObject(tsMap);
+		for (String key : timeseries.keySet()) {
+			if (!"properties".equals(key)) {
+				throw invalid(path + "." + key,
+						"`conditions.timeseries` only takes `properties`; put timeseries blocks under `conditions.timeseries.properties`");
+			}
+		}
+		Object rawProps = timeseries.get("properties");
+		if (rawProps == null) {
+			return;
+		}
+		String propsPath = path + ".properties";
+		if (!(rawProps instanceof Map<?, ?> propsMap)) {
+			throw invalid(propsPath,
+					"`conditions.timeseries.properties` must be a logic object"
+							+ (rawProps instanceof List<?> ? ", not an array" : "")
+							+ "; use `{\"operator\":\"logic\",\"and\":[...]}`");
+		}
+		if (propsMap.isEmpty()) {
+			return;
+		}
+		JSONObject props = asJsonObject(propsMap);
+		String logicKey = singleLogicKey(props, PROPERTY_LOGIC_KEYS, propsPath, "timeseries");
+		List<?> blocks = requireLogicChildren(props, logicKey, propsPath);
+		for (int i = 0; i < blocks.size(); i++) {
+			if (!(blocks.get(i) instanceof Map<?, ?>)) {
+				throw invalid(propsPath + "." + logicKey + "[" + i + "]",
+						"timeseries condition entry must be an object");
+			}
+		}
+		// An unresolvable class is a different failure; do not disguise it as a grammar error.
+		Map<String, Object> classDef = findClassDef(classDefs, className);
+		if (classDef != null) {
+			checkTimeseriesFields(props, path, className, classDef);
+		}
+	}
+
+	private static String singleLogicKey(JSONObject node, List<String> allowedKeys, String path, String kind) {
+		List<String> present = new ArrayList<>();
+		for (String key : allowedKeys) {
+			if (node.containsKey(key)) {
+				present.add(key);
+			}
+		}
+		if (present.isEmpty()) {
+			throw invalid(path,
+					kind + " logic condition requires one of " + allowedKeys + " with a non-empty array of conditions");
+		}
+		if (present.size() > 1) {
+			throw invalid(path,
+					kind + " logic condition may only use one of " + allowedKeys + " at a time; nest separate logic objects to combine them");
+		}
+		String logicKey = present.get(0);
+		if (node.containsKey("operator") && !"logic".equals(node.get("operator"))) {
+			throw invalid(path + ".operator", "logic condition `operator` must be `\"logic\"`");
+		}
+		for (String key : node.keySet()) {
+			if (!"operator".equals(key) && !logicKey.equals(key)) {
+				throw invalid(path + "." + key,
+						"logic condition only takes `operator` and `" + logicKey + "`");
+			}
+		}
+		return logicKey;
+	}
+
+	private static List<?> requireLogicChildren(JSONObject node, String logicKey, String path) {
+		Object rawChildren = node.get(logicKey);
+		if (!(rawChildren instanceof List<?> children) || children.isEmpty()) {
+			throw invalid(path + "." + logicKey,
+					"`" + logicKey + "` must be a non-empty array of condition objects");
+		}
+		if ("not".equals(logicKey) && children.size() != 1) {
+			throw invalid(path + ".not",
+					"not takes exactly one condition; combine several with and/or inside it");
+		}
+		return children;
+	}
+
+	private static JSONObject asJsonObject(Object raw) {
+		return raw instanceof JSONObject json ? json : new JSONObject((Map<?, ?>) raw);
 	}
 
 	private static DslContractViolationException invalid(String path, String detail) {

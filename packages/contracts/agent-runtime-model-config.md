@@ -71,7 +71,7 @@ transport failures return 503 `DEPENDENCY_UNAVAILABLE`. New controller errors us
 `{success:false,code,message}`. The existing `system-config` guard owns management
 permissions; the options endpoint only requires identity.
 
-Workbench owns `assistant_agents.model_selection` and `ops_diagnosis_settings.model_selection`.
+Workbench owns `assistant_agents.model_selection` (including the `ops-diagnosis` preset row).
 Assistant definitions expose `modelSelection` instead of `modelRole`; creation/omission defaults
 to `{modelId:null}`. Existing `/api/assistant/agent-definitions` CRUD retains `analysis-agent`.
 System built-in agents (app builder, ops diagnosis, data retrieval) are managed uniformly via

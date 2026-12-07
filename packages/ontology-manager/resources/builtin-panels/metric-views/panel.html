@@ -6,15 +6,10 @@
 <style>
   [v-cloak] { display: none; }
   .mv-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     container: metric-views-page / inline-size;
   }
   .mv {
-    display: flex;
-    flex-direction: column;
     gap: var(--spacing-md);
     min-width: 0;
     padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
@@ -27,14 +22,14 @@
   .mv-batch-select { width: 9.5rem; }
 </style>
 <div id="app" v-cloak>
-  <div class="mv-page">
+  <div class="mv-page sdk-table-page">
     <page-header :title="t('metricViews.title')" :description="t('metricViews.description')">
       <template #actions>
         <sdk-button type="primary" icon="chart-column" @click="startCreate">{{ t("metricViews.new") }}</sdk-button>
       </template>
     </page-header>
-    <section class="mv">
-      <projection slot="list" @choose="openDetail">
+    <section class="mv sdk-table-page-body">
+      <projection class="sdk-table-page-slot" slot="list" @choose="openDetail">
         <template #filters>
           <span v-if="listTotal !== null" class="mv-count" role="status">{{ t("metricViews.itemCount", { count: listTotal }) }}</span>
         </template>

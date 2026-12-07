@@ -959,7 +959,6 @@ export default {
     "toggle": "التشغيل حسب الجدول",
     "resume": "استئناف",
     "paused": {
-      "credential_invalid": "متوقفة مؤقتًا: انتهت صلاحية بيانات الاعتماد",
       "agent_unavailable": "متوقفة مؤقتًا: الوكيل غير متاح"
     },
     "nextRun": "التشغيل التالي {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "تشغيل يدوي"
     },
     "error": {
-      "credential_invalid": "لم تعد بيانات اعتماد التشغيل في الخلفية صالحة. افتح مشغّلات المهام بعد تسجيل الدخول لتجديدها.",
       "agent_unavailable": "الوكيل معطّل أو محذوف.",
       "dependency_unavailable": "كانت إحدى الخدمات المطلوبة غير متاحة.",
       "start_failed": "تعذّر بدء المحادثة.",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "لا تعرف هذه الصفحة اسمًا للتطبيق {ids} الذي تعلنه الخدمة، لذا أُوقف إنشاء المهام الجديدة. اطلب من المسؤول التحقق من التثبيت.",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "ما زال التحميل جاريًا؛ أعد المحاولة بعد قليل.",
-      credentialRefused: "لم تُجدَّد بيانات اعتمادك الخلفية ({reason})، لذا تبقى المهام المتوقفة بسببها متوقفة. افتح هذه الصفحة مرة أخرى بعد تسجيل الدخول بحسابك.",
     },
     detail: "{head}: {detail}",
     summaryItem: "{label}: {value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "مشغّل غير معروف",
     },
     runError: {
-      credential_invalid: "لم تعد بيانات الاعتماد الخلفية صالحة",
+      credential_invalid: "تم رفض بيانات الاعتماد الخلفية أو تعذّر إصدارها",
       creator_unavailable: "المُنشئ معطّل أو لم يعد في هذا النطاق",
       permission_denied: "يفتقد المُنشئ صلاحية يحتاجها",
       target_unavailable: "ما تنفّذه لم يعد متاحًا",

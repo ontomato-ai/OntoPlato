@@ -13,6 +13,7 @@ import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.impl.LiveInstanceGraph;
 import io.ontomato.dataengine.util.DslUtil;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -284,8 +285,14 @@ class CustomerRecordPanelReads {
         if (parameters.containsKey("sort")) page.put("sort", parameters.get("sort"));
         String language = language();
         var attributes = classAttributes(subject, className, language);
-        var answer = data.getWholeClassDataByPage(page, language, subject.liveDataPermission(), subject.identity().domainId());
-        return new Facts(attributes, answer);
+        try {
+            var answer = data.getWholeClassDataByPage(page, language, subject.liveDataPermission(), subject.identity().domainId());
+            return new Facts(attributes, answer);
+        } catch (IllegalStateException failure) {
+            var classified = LiveInstanceGraph.classifyClassFailure(failure);
+            String reason = LiveInstanceGraph.classFailureReason(messages, language, classified.status(), classified.reasonCode());
+            throw new OwnerRefusal(classified.reasonCode(), reason != null && !reason.isBlank() ? reason : failure.getMessage());
+        }
     }
 
     private Facts recordFacts(SubjectContext subject, Map<?, ?> parameters, ExecutionTarget target, boolean requiresPrimaryKey) {

@@ -2063,7 +2063,7 @@ function cellTitle(row: PlatformObjectRecord, column: ObjectListColumn): string 
     const value = fieldValue(row, column.key);
     return value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString(locale.value) : undefined;
   }
-  if (columnFit.value.get(column.key) === "sdk-object-list-col-shrink") {
+  if (props.dynamicColumns || columnFit.value.get(column.key) === "sdk-object-list-col-shrink") {
     const main = columnText(row, column);
     const sub = columnSubtitleText(row, column);
     return sub ? (main ? `${main}\n${sub}` : sub) : main;
@@ -6803,12 +6803,14 @@ defineExpose({
   right: 0;
   background: var(--el-bg-color);
   box-shadow: -4px 0 8px -6px rgba(0, 0, 0, 0.12);
+  transition: background-color var(--transition-fast);
 }
+/* Composite translucent state fills over an opaque surface so scrolled cells cannot show through. */
 .sdk-object-list-table tbody tr:hover .sdk-object-list-actions-fixed {
-  background: var(--ui-fill-tertiary);
+  background: linear-gradient(var(--ui-fill-tertiary), var(--ui-fill-tertiary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.chosen .sdk-object-list-actions-fixed {
-  background: var(--ui-fill-secondary);
+  background: linear-gradient(var(--ui-fill-secondary), var(--ui-fill-secondary)), var(--el-bg-color);
 }
 .sdk-object-list-card-actions {
   display: flex;
@@ -6850,9 +6852,6 @@ defineExpose({
 }
 .sdk-object-list-table tbody tr.is-non-selectable {
   cursor: default;
-}
-.sdk-object-list-table tbody tr.is-non-selectable:hover {
-  background: transparent;
 }
 .sdk-object-list-table tbody tr:hover {
   background: var(--ui-fill-tertiary);
@@ -6970,19 +6969,20 @@ defineExpose({
   z-index: 1;
   background: var(--el-bg-color);
   box-shadow: 4px 0 8px -6px rgba(0, 0, 0, 0.12);
+  transition: background-color var(--transition-fast);
 }
 .sdk-object-list-table th.sdk-object-list-col-pinned-left {
   background: var(--sdk-fill-color, var(--ui-fill-tertiary));
   z-index: 3;
 }
 .sdk-object-list-table tbody tr:hover .sdk-object-list-col-pinned-left {
-  background: var(--ui-fill-tertiary);
+  background: linear-gradient(var(--ui-fill-tertiary), var(--ui-fill-tertiary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.chosen .sdk-object-list-col-pinned-left {
-  background: var(--ui-fill-secondary);
+  background: linear-gradient(var(--ui-fill-secondary), var(--ui-fill-secondary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.highlighted .sdk-object-list-col-pinned-left {
-  background: var(--brand-primary-tint, var(--ui-fill-secondary));
+  background: linear-gradient(var(--brand-primary-tint, var(--ui-fill-secondary)), var(--brand-primary-tint, var(--ui-fill-secondary))), var(--el-bg-color);
 }
 .sdk-object-list-primary-link {
   background: none;

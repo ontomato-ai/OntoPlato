@@ -320,6 +320,87 @@ class OntologyModelPanelReadsTest {
     }
 
     @Test
+    void instanceGraphPanelReadsExposeFailedClassStatusAndReasonWithoutCoercingToZero() {
+        var permission = fullPermission();
+        var captured = subject.withLiveDataPermission(permission);
+        var data = mock(DataService.class);
+        var owner = new CustomerRecordPanelReads(model, data, mock(DslService.class), messages);
+        String lang = LocaleContextHolder.getLocale().toLanguageTag();
+        when(messages.get(lang, "panels.objectDetail.classStatus.ok")).thenReturn("Readable");
+        when(messages.get(lang, "panels.objectDetail.classStatus.failed")).thenReturn("Read failed");
+        when(messages.get(lang, "panels.objectDetail.classTableNotFound"))
+                .thenReturn("The backing table or view for this object type does not exist in the data source.");
+        for (String field : List.of("className", "classLabel", "instanceCount", "countDisplay", "countStatusLabel", "countReason", "sampleCount")) {
+            when(messages.get(lang, "panels.objectDetail." + field)).thenReturn(field);
+        }
+
+        JSONObject brokenClass = JSONObject.of(
+                "class", "workflow_run", "classLabel", "Workflow Run",
+                "status", "failed", "sampleCount", 0, "reasonCode", "CLASS_TABLE_NOT_FOUND");
+        brokenClass.put("instanceCount", null);
+        JSONArray classes = JSONArray.of(
+                JSONObject.of("class", "student", "classLabel", "Student", "status", "ok", "instanceCount", 447, "sampleCount", 1),
+                brokenClass);
+        JSONObject payload = JSONObject.of(
+                "version", "schema-v1", "sampleToken", "sample-v1", "nodeCount", 447,
+                "complete", false,
+                "relationTypes", JSONArray.of(),
+                "overviewNodes", JSONArray.of(JSONObject.of("class", "student", "primaryKey", "s1", "name", "Alice", "classLabel", "Student")),
+                "classes", classes);
+        when(data.queryInstanceGraph(eq("nodes"), any(), eq(permission), eq("d1"), eq(MODEL_SCOPE)))
+                .thenReturn(JSONObject.of("success", true, "status", "READY", "data", payload));
+        when(data.queryInstanceGraph(eq("statistics"), any(), eq(permission), eq("d1"), eq(MODEL_SCOPE)))
+                .thenReturn(JSONObject.of("success", true, "status", "READY", "data", JSONObject.of("nodeCount", 447, "complete", false, "classes", classes)));
+
+        var overview = (Map<?, ?>) ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceGraphOverview().handler())
+                .read(captured, Map.of(), MODEL_SCOPE);
+        assertEquals(Boolean.FALSE, overview.get("complete"));
+        var failures = (List<?>) overview.get("failures");
+        assertEquals(1, failures.size());
+        assertTrue(failures.getFirst().toString().contains("Workflow Run"));
+        assertTrue(failures.getFirst().toString().contains("Read failed"));
+        var groups = (List<?>) overview.get("groups");
+        var failedGroup = (Map<?, ?>) groups.get(1);
+        assertEquals("workflow_run", failedGroup.get("id"));
+        assertEquals("failed", failedGroup.get("status"));
+        assertFalse(failedGroup.containsKey("totalCount"));
+        assertEquals("The backing table or view for this object type does not exist in the data source.", failedGroup.get("reason"));
+
+        var stats = (Map<?, ?>) ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceGraphStatistics().handler())
+                .read(captured, Map.of(), MODEL_SCOPE);
+        var statCounts = (List<?>) stats.get("counts");
+        var failedStat = (Map<?, ?>) statCounts.get(1);
+        assertEquals("workflow_run", failedStat.get("type"));
+        assertEquals("failed", failedStat.get("status"));
+        assertFalse(failedStat.containsKey("count"));
+        assertEquals("The backing table or view for this object type does not exist in the data source.", failedStat.get("reason"));
+
+        var pickerRows = (List<?>) ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstanceGraphClasses().handler())
+                .read(captured, Map.of(), MODEL_SCOPE);
+        var okRow = (Map<?, ?>) pickerRows.get(0);
+        assertEquals("447", ((Map<?, ?>) okRow.get("fields")).get("countDisplay"));
+        var failedRow = (Map<?, ?>) pickerRows.get(1);
+        var failedFields = (Map<?, ?>) failedRow.get("fields");
+        assertFalse(failedFields.containsKey("instanceCount"));
+        assertEquals("Read failed", failedFields.get("countDisplay"));
+        assertEquals("failed", failedFields.get("countStatus"));
+        assertEquals("The backing table or view for this object type does not exist in the data source.", failedFields.get("countReason"));
+        assertEquals("The backing table or view for this object type does not exist in the data source.", failedRow.get("subtitle"));
+        assertEquals("danger", ((Map<?, ?>) failedRow.get("tones")).get("countDisplay"));
+
+        // Table mode also classifies missing-table query failures into a readable localized OwnerRefusal.
+        when(model.attributes("workflow_run", "d1", lang)).thenReturn(List.of(attribute("workflow_run", "id", true, false)));
+        when(data.getWholeClassDataByPage(any(), eq(lang), eq(permission), eq("d1")))
+                .thenThrow(new IllegalStateException("Class data query failed",
+                        new java.sql.SQLException("ERROR: relation \"workflow_run\" does not exist", "42P01")));
+        var refusal = assertThrows(OwnerRefusal.class, () ->
+                ((WorkbenchPanelRead.CallerScopedHandler) owner.objectTypeInstances().handler())
+                        .read(captured, Map.of("classname", "workflow_run", "pagenum", 1, "pagecount", 20), ExecutionTarget.LIVE));
+        assertEquals("CLASS_TABLE_NOT_FOUND", refusal.code());
+        assertEquals("The backing table or view for this object type does not exist in the data source.", refusal.getMessage());
+    }
+
+    @Test
     void customerRecordReportsRemovedObjectTypesWithTheOwnerCode() {
         var data = mock(DataService.class);
         var owner = new CustomerRecordPanelReads(model, data, mock(DslService.class), messages);

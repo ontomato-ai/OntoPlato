@@ -476,6 +476,62 @@
     "value": "已取樣"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "實例數"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "讀取狀態"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "失敗原因"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "可讀"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "讀取失敗"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "無權限"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "不可用"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "資料來源中不存在該物件類型對應的表或檢視表。"
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "資料來源中缺少該物件類型對應的欄位。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "該物件類型所屬資料來源暫時不可用。"
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "該物件類型未設定對應的資料來源路由。"
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "目前資料來源不支援讀取該物件類型。"
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "目前帳號沒有檢視該物件類型的權限。"
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "從資料來源讀取該物件類型失敗。"
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "該物件類型已不存在。"
   },
@@ -597,7 +653,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "背景執行憑證已失效。請登入後開啟「任務觸發」以自動恢復。"
+    "value": "背景執行憑證被拒絕或無法簽發。"
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

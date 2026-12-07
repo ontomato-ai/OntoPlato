@@ -31,10 +31,10 @@ OntoPlato-Adapter-Api-Version: 1
 
 | 依赖 | 建议版本 / 对齐基准 | Scope | 用途 |
 | --- | --- | --- | --- |
-| `io.ontomato:data-engine-core` | 与目标 OntoPlato 一致（如 `5.0.0-dev`） | `provided` | `DataAdapter`、`DataAdapterProvider`、`DataAdapterPluginLoader` 等公开契约 |
+| `io.ontomato:data-engine-core` | 与目标 OntoPlato 一致（如 `5.0.0`） | `provided` | `DataAdapter`、`DataAdapterProvider`、`DataAdapterPluginLoader` 等公开契约 |
 | `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` 接口参数与返回值 |
 | `org.slf4j:slf4j-api` | 与 Spring Boot `3.5.0` 对齐（`2.0.17`） | `provided` | 日志接口 |
-| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 一致（如 `5.0.0-dev`） | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 一致（如 `5.0.0`） | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
 
 允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、产品私有模块或 Spring Bean）：
 

@@ -997,30 +997,30 @@ export function planPlatformOntologyInstanceDirectory(
       facts: [],
       async read() { return sdkComponentObjects(await readers.sdkComponents()); },
     };
+    case SKILL: {
+      const directory = readers.planSkillDirectory();
+      return {
+        facts: directory.facts,
+        async read(results) {
+          const res = await directory.read(results);
+          if (!res.ok) return res;
+          return {
+            ok: true,
+            data: res.data.map(skill => ({
+              node: { className: SKILL, primaryKey: skill.primaryKey },
+              label: skill.title,
+              ...(skill.description ? { searchText: skill.description, metadata: { description: skill.description } } : {}),
+            })),
+          };
+        },
+      };
+    }
   }
 }
 
 export function planPlatformOntologyBrowserDirectory(
   readers: PlatformOntologyOwnerReaders, type: string, includeDomainShared = true,
 ): InstanceDirectoryPlan {
-  if (type === SKILL) {
-    const directory = readers.planSkillDirectory();
-    return {
-      facts: directory.facts,
-      async read(results) {
-        const res = await directory.read(results);
-        if (!res.ok) return res;
-        return {
-          ok: true,
-          data: res.data.map(skill => ({
-            node: { className: SKILL, primaryKey: skill.primaryKey },
-            label: skill.title,
-            ...(skill.description ? { searchText: skill.description, metadata: { description: skill.description } } : {}),
-          })),
-        };
-      },
-    };
-  }
   return planPlatformOntologyInstanceDirectory(readers, type, includeDomainShared) ?? {
     facts: [],
     read: async () => ({ ok: false, status: "unavailable", reason: `No owner adapter registered for ${type}` }),

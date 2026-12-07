@@ -836,8 +836,10 @@ class WorkbenchPanelReadsTest {
     }
 
     private static JSONObject caller(String executor, List<String> classes, Instant deadline) {
-        return JSONObject.of("user_id", "initiator", "deadline", deadline.toString(), "closed", false,
+        var row = JSONObject.of("user_id", "initiator", "closed", false,
                 "input", JSONObject.of("executionUserId", executor, "classNames", classes));
+        row.put("deadline", deadline == null ? null : deadline.toString());
+        return row;
     }
 
     private static String metricRead(String name, String id) {
@@ -870,6 +872,12 @@ class WorkbenchPanelReadsTest {
         source.setAsGroupBy(false);
         var returns = new ReturnDef();
         returns.setOutKeyRefs(List.of(source));
+        returns.setSourceAnalysis(io.ontomato.dataengine.service.FunctionPackage.toSourceAnalysis(
+            com.alibaba.fastjson2.JSONArray.of(JSONObject.of("key", "value", "transform", "Project object ID",
+                "sources", com.alibaba.fastjson2.JSONArray.of(
+                    JSONObject.of("className", className, "attrName", "id", "use", "detail")))),
+            null, List.of(JSONObject.of("className", className,
+                "attrs", List.of(JSONObject.of("name", "id"))))));
         var threshold = new Parameter();
         threshold.setName("threshold");
         threshold.setType(Parameter.TYPE_NUMBER);
@@ -922,6 +930,33 @@ class WorkbenchPanelReadsTest {
         verify(callers).serviceCaller(CALLER, "d");
         verify(outputs).executeMetric(argThat(body -> "org".equals(body.getString("id"))), any(), any());
         verifyNoMoreInteractions(outputs);
+    }
+
+    @Test
+    void callerScopeWithNullDeadlineServesQueryAndMetadataReadsWithoutNpe() throws Exception {
+        authenticated();
+        registration();
+        metricAccess();
+        stubMetric("org");
+        when(authorization.decide(same(subject), any())).thenReturn(new Decision(true, null, null));
+        when(dataPermissions.getDataPermission("u", "d")).thenReturn(new UserDataPermission());
+        when(callers.serviceCaller(CALLER, "d")).thenReturn(caller("u", List.of("org"), null));
+        when(relationship.read(any(), any(), any())).thenReturn("owner facts");
+        when(metricResult.read(any(), any(), any())).thenAnswer(call -> {
+            var access = call.<QueryAccessService.Access>getArgument(0);
+            assertNull(access.expiresAt());
+            assertEquals(List.of("org"), access.classNames());
+            return new WorkbenchPanelRead.ValueResult(Map.of("ok", true), null, null);
+        });
+
+        http.perform(request(batch(relationshipRead(), directMetricRead("result", "org")))
+                .header(AgentExecutionScope.CALLER_HEADER, CALLER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("ready"))
+            .andExpect(jsonPath("$.results[0].payload").value("owner facts"))
+            .andExpect(jsonPath("$.results[1].status").value("ready"))
+            .andExpect(jsonPath("$.results[1].payload.ok").value(true));
+        verify(relationship).read(any(), any(), argThat(target -> target.expiresAt() == null && target.classNames().equals(List.of("org"))));
     }
 
     @Test

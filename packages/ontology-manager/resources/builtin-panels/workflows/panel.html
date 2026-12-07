@@ -6,15 +6,10 @@
 <style>
   [v-cloak] { display: none; }
   .wf-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     container: wf-page / inline-size;
   }
   .wf-body {
-    display: flex;
-    flex-direction: column;
     gap: var(--spacing-md);
     min-width: 0;
     padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
@@ -345,7 +340,7 @@
   }
 </style>
 <div id="app" v-cloak>
-  <div class="wf-page">
+  <div class="wf-page sdk-table-page">
     <page-header :title="t('pageTitle')" :description="t('pageDescription')">
       <template #actions>
         <span class="wf-readonly">
@@ -363,9 +358,9 @@
       </template>
     </page-header>
 
-    <section class="wf-body">
-      <div class="wf-catalog">
-        <projection slot="catalog" @row-action="onRowAction">
+    <section class="wf-body sdk-table-page-body">
+      <div class="wf-catalog sdk-table-page-slot">
+        <projection class="sdk-table-page-slot" slot="catalog" @row-action="onRowAction">
           <template #cell-statusBadges="{ value, tone }">
             <span class="wf-status-badges">
               <sdk-tag

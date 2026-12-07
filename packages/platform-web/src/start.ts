@@ -18,6 +18,7 @@ import { installOntomatoTheme } from "@ontomato/design-tokens";
 import { installPanelBackPopStateListener } from "@ontomato/platform-shell";
 import { resetApplicationCatalog } from "./catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "./detail-selection";
+import { installKeptPageAddressGuard } from "./kept-page-address";
 import { addressLandingGuard, panelEntryGuard } from "./panel-entries";
 import { registerPlatformRoutes } from "./layout-route";
 import { installCatalogueEntryGuard } from "./entry-access";
@@ -49,6 +50,8 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   // A page's old detail address opens the panel that took the page over, before any other guard sees it.
   router.beforeEach(legacyAgentSettingsTab);
   router.beforeEach(detailSelectionGuard(DETAIL_SELECTIONS));
+  // Returning to a kept panel page by bare path restores its last address atomically during navigation.
+  installKeptPageAddressGuard(router);
   // A built-in application's panel entry opens at its own address, through the panel route.
   router.beforeEach(panelEntryGuard(router));
   installWorkbenchGuards(router);

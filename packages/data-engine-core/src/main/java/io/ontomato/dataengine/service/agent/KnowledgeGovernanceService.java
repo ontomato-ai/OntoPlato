@@ -111,7 +111,8 @@ public class KnowledgeGovernanceService {
       CREATE TABLE IF NOT EXISTS ontology_governance_windows (
         run_id uuid PRIMARY KEY, record_id uuid NOT NULL REFERENCES ontology_governance_records(id),
         external boolean NOT NULL, runtime_host_id text, session_id uuid,
-        expires_at timestamptz NOT NULL, closed boolean NOT NULL DEFAULT false, input_message text);
+        expires_at timestamptz, closed boolean NOT NULL DEFAULT false, input_message text);
+      ALTER TABLE ontology_governance_windows ALTER COLUMN expires_at DROP NOT NULL;
       CREATE INDEX IF NOT EXISTS ontology_governance_windows_record ON ontology_governance_windows(record_id);
       CREATE TABLE IF NOT EXISTS ontology_governance_work (
         run_id uuid PRIMARY KEY, work jsonb NOT NULL, revision bigint NOT NULL DEFAULT 0);
@@ -139,8 +140,8 @@ public class KnowledgeGovernanceService {
       store.one("SELECT work FROM ontology_governance_work WHERE run_id=?",uuid(run)).getJSONObject("work"));
   }
 
-  private JSONObject open(String id,String run,Owner owner,boolean external,String host,String session,long deadline,String message) {
-    if (deadline<=System.currentTimeMillis()) throw closed();
+  private JSONObject open(String id,String run,Owner owner,boolean external,String host,String session,Long deadline,String message) {
+    if (deadline!=null && deadline<=System.currentTimeMillis()) throw closed();
     return store.transaction(() -> {
       store.update("INSERT INTO ontology_governance_records(id,owner_id,domain_id) VALUES(?,?,?) ON CONFLICT DO NOTHING",uuid(id),owner.userId(),owner.domainId());
       var record=state(id,owner,true);
@@ -161,14 +162,17 @@ public class KnowledgeGovernanceService {
         work=store.one("SELECT work FROM ontology_governance_work WHERE run_id=?",uuid(latest)).getJSONObject("work");
       }
       store.update("INSERT INTO ontology_governance_windows(run_id,record_id,external,runtime_host_id,session_id,expires_at,input_message) VALUES(?,?,?,?,?,?::timestamptz,?)",
-        uuid(run),uuid(id),external,host,session==null?null:uuid(session),Instant.ofEpochMilli(deadline).toString(),message);
+        uuid(run),uuid(id),external,host,session==null?null:uuid(session),deadline==null?null:Instant.ofEpochMilli(deadline).toString(),message);
       store.update("INSERT INTO ontology_governance_work(run_id,work) VALUES(?,?::jsonb)",uuid(run),AgentJson.json(work));
       store.update("UPDATE ontology_governance_records SET latest_run_id=?,revision=revision+1 WHERE id=?",uuid(run),uuid(id));
       return window(store.one("SELECT * FROM ontology_governance_windows WHERE run_id=?",uuid(run)),id);
     });
   }
   private JSONObject window(JSONObject row,String id) {
-    return JSONObject.of("id",id,"sessionId",row.getBooleanValue("external")?id:row.getString("session_id"),"runId",row.getString("run_id"),"expiresAt",Instant.parse(row.getString("expires_at")).toString());
+    var result=JSONObject.of("id",id,"sessionId",row.getBooleanValue("external")?id:row.getString("session_id"),"runId",row.getString("run_id"));
+    String expires=row.getString("expires_at");
+    if (expires!=null) result.put("expiresAt",Instant.parse(expires).toString());
+    return result;
   }
   public JSONObject begin(String key,JSONObject input,OntologyAgentAccess.Context context) {
     requireAccess(context.owner(), OPEN_WINDOW, CredentialLimit.UNRESTRICTED);
@@ -179,14 +183,15 @@ public class KnowledgeGovernanceService {
     return open(id,key,context.owner(),true,null,null,deadline,input.getString("message"));
   }
   public JSONObject registerPlatform(JSONObject input,OntologyAgentAccess.Context context) {
-    AgentJson.fields(input,"recordId","domainId","ownerId","runtimeHostId","sessionId","runId","expiresAt","executionActor");
+    AgentJson.fields(input,"recordId","domainId","ownerId","runtimeHostId","sessionId","runId","executionActor");
     var owner=context.owner();
     if (!owner.domainId().equals(input.getString("domainId")) || !identities.hostOwner(owner.userId()).equals(input.getString("ownerId"))
         || !"workbench".equals(input.getString("runtimeHostId"))) throw AgentHttpException.missing();
     requireAccess(owner, OPEN_WINDOW, CredentialLimit.UNRESTRICTED);
     String id=AgentJson.id(input.getString("recordId")),session=AgentJson.id(input.getString("sessionId")),run=AgentJson.id(input.getString("runId"));
-    long deadline=Instant.parse(AgentJson.text(input,"expiresAt")).toEpochMilli();
-    if (context.expiresAt()!=null) deadline=Math.min(deadline,context.expiresAt());
+    long tokenExpiresAt=System.currentTimeMillis()+600_000;
+    if (context.expiresAt()!=null) tokenExpiresAt=Math.min(tokenExpiresAt,context.expiresAt());
+    if (tokenExpiresAt<=System.currentTimeMillis()) throw closed();
     var reference=input.getJSONObject("executionActor");
     String selected=null;
     if(reference!=null) {
@@ -195,9 +200,10 @@ public class KnowledgeGovernanceService {
       selected=executions.require(owner.domainId(),AgentJson.text(reference,"userId")).getId();
     }
     String executor=selected==null?owner.userId():selected;
-    var result=open(id,run,owner,false,"workbench",session,deadline,null);
+    var result=open(id,run,owner,false,"workbench",session,context.expiresAt(),null);
+    result.put("expiresAt",Instant.ofEpochMilli(tokenExpiresAt).toString());
     result.put("token",grants.issue(executor,owner.domainId(),"knowledge-governance",run,
-      Instant.parse(result.getString("expiresAt")).toEpochMilli(),List.of(),null,
+      tokenExpiresAt,List.of(),null,
       JSONObject.of("initiatorUserId",owner.userId(),"executionUserId",selected,"recordId",id)));
     return result;
   }
@@ -225,8 +231,9 @@ public class KnowledgeGovernanceService {
   private JSONObject gate(String id,String run,Owner owner) {
     var record=state(id,owner,true);
     var row=store.one("SELECT * FROM ontology_governance_windows WHERE run_id=? AND record_id=? FOR UPDATE",uuid(run),uuid(id));
+    String expires=row.getString("expires_at");
     if (!run.equals(record.getString("latest_run_id")) || row.getBooleanValue("closed")
-        || Instant.parse(row.getString("expires_at")).toEpochMilli()<=System.currentTimeMillis()) throw closed();
+        || (expires!=null && Instant.parse(expires).toEpochMilli()<=System.currentTimeMillis())) throw closed();
     return row;
   }
   private void requireRunning(String domain,String session,String run) {

@@ -86,34 +86,40 @@
             {
               "key": "function",
               "minWidth": 150,
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.function"
             },
             {
               "key": "origin",
               "width": 100,
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.origin"
             },
             {
               "key": "status",
               "kind": "tag",
-              "width": 110
+              "width": 110,
+              "labelKey": "column.status"
             },
             {
               "key": "createdBy",
               "width": 120,
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.createdBy"
             },
             {
               "key": "reviewedBy",
               "width": 120,
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.reviewedBy"
             },
             {
               "key": "updatedAt",
               "kind": "time",
               "timeFormat": "datetime",
               "width": 160,
-              "minContainerWidth": 901
+              "minContainerWidth": 901,
+              "labelKey": "column.updatedAt"
             }
           ]
         },
@@ -173,7 +179,13 @@
         "sandbox.recheck": "Re-check permission",
         "sandbox.passed": "The probe table was created and deleted successfully.",
         "sandbox.failed": "Action trials cannot run and actions cannot be published until create and drop permission is granted. {reason}",
-        "sandbox.unsupported": "This data source type does not support write actions. No probe object is created for a read-only source."
+        "sandbox.unsupported": "This data source type does not support write actions. No probe object is created for a read-only source.",
+        "column.function": "Function",
+        "column.origin": "Source",
+        "column.status": "Status",
+        "column.createdBy": "Created by",
+        "column.reviewedBy": "Reviewed by",
+        "column.updatedAt": "Updated"
       },
       "zh-CN": {
         "pageTitle": "动作",
@@ -196,7 +208,13 @@
         "sandbox.recheck": "重新检查",
         "sandbox.passed": "已成功创建并删除探测表。",
         "sandbox.failed": "获得建表和删表权限后才能试跑或发布动作。{reason}",
-        "sandbox.unsupported": "当前数据源类型不支持写动作。只读数据源不会创建探测对象。"
+        "sandbox.unsupported": "当前数据源类型不支持写动作。只读数据源不会创建探测对象。",
+        "column.function": "关联函数",
+        "column.origin": "来源",
+        "column.status": "状态",
+        "column.createdBy": "创建人",
+        "column.reviewedBy": "审核人",
+        "column.updatedAt": "更新时间"
       }
     }
   }

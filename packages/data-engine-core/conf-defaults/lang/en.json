@@ -468,6 +468,62 @@
     "value": "Sampled"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "Instances"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "Read status"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "Failure reason"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "Readable"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "Read failed"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "No permission"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "Unavailable"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "The backing table or view for this object type does not exist in the data source."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "A required column for this object type is missing in the data source."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "The data source for this object type is temporarily unavailable."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "This object type is not routed to any data source."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "The current data source does not support reading this object type."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "You do not have permission to read this object type."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "Failed to read this object type from the data source."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "This object type no longer exists."
   },
@@ -593,7 +649,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "The background credential no longer works. Open Task triggers while signed in to renew it."
+    "value": "The background credential was rejected or could not be issued."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",

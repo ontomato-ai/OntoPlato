@@ -959,7 +959,6 @@ export default {
     "toggle": "按计划运行",
     "resume": "恢复",
     "paused": {
-      "credential_invalid": "已暂停：凭据失效",
       "agent_unavailable": "已暂停：智能体不可用"
     },
     "nextRun": "下次运行 {time}",
@@ -980,7 +979,6 @@ export default {
       "manual": "手动运行"
     },
     "error": {
-      "credential_invalid": "后台运行凭据已失效。请登录后打开“任务触发”以自动恢复。",
       "agent_unavailable": "智能体已停用或已删除。",
       "dependency_unavailable": "依赖的服务暂不可用。",
       "start_failed": "会话未能启动。",
@@ -1024,7 +1022,6 @@ export default {
       applicationsMissing: "服务声明了应用 {ids}，但这个页面没有它的名称，新建任务已关闭。请联系管理员检查安装。",
       noApplication: schedulePanelText.notice.noApplication,
       loading: "还在加载，请稍候再试。",
-      credentialRefused: "后台凭据没有续签（{reason}），因它暂停的任务会继续暂停。用你的账号登录后再打开这个页面即可。",
     },
     detail: "{head}：{detail}",
     summaryItem: "{label}：{value}",
@@ -1148,7 +1145,7 @@ export default {
       unknown: "未知方式",
     },
     runError: {
-      credential_invalid: "后台凭据失效",
+      credential_invalid: "后台凭据被拒绝或无法签发",
       creator_unavailable: "创建人已停用或不在这个域里",
       permission_denied: "创建人缺少需要的权限",
       target_unavailable: "要执行的目标已不可用",

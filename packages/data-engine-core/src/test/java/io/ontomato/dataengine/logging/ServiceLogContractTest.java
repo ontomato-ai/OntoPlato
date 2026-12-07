@@ -22,6 +22,88 @@ class ServiceLogContractTest {
       String actual = ServiceLogFormat.bound(example.getString("input"), example.getIntValue("fieldLimitBytes"));
       assertEquals(example.getString("encodedValue"), ServiceLogFormat.quote(actual), example.getString("name"));
     }
+    for (Object item : fixtures.getJSONArray("redaction")) {
+      JSONObject example = (JSONObject) item;
+      assertEquals(example.getString("expected"), ServiceLogFormat.redact(example.getString("input")), example.getString("name"));
+    }
+  }
+  @Test void debugLogsRedactCredentialHeadersAndConfigWhileKeepingNonSensitiveHeadersReadable(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    String xml = java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/log4j2.xml"))
+      .replace("${env:ONTOLOGY_LOG_DIR:-./logs}", directory.toString().replace("&", "&amp;").replace("<", "&lt;"))
+      .replace("${env:LOG_LEVEL:-INFO}", "DEBUG");
+    var bytes = new java.io.ByteArrayOutputStream();
+    var original = System.out;
+    var context = new org.apache.logging.log4j.core.LoggerContext("service-log-redaction");
+    try {
+      System.setOut(new java.io.PrintStream(bytes, true, StandardCharsets.UTF_8));
+      var source = new org.apache.logging.log4j.core.config.ConfigurationSource(new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+      context.start(new org.apache.logging.log4j.core.config.xml.XmlConfiguration(context, source));
+      context.getLogger("org.apache.coyote.http11.Http11InputBuffer").debug(
+        "Received [POST /ontology/authoring/draft HTTP/1.1\r\n"
+        + "host: ontology:18087\r\n"
+        + "content-type: application/json\r\n"
+        + "x-ontomato-query-service-token: svc-token-secret-value\r\n"
+        + "authorization: Bearer jwt-secret-value\r\n"
+        + "cookie: JSESSIONID=sid-secret; ontomato_app_entry=entry-secret\r\n"
+        + "x-api-key: op_api_secret\r\n"
+        + "tk: user-tk-secret\r\n"
+        + "x-correlation-id: corr-debug-1\r\n\r\n]");
+      context.getLogger("org.apache.http.headers").debug(
+        "http-outgoing-0 >> X-Ontopraxis-Admin-Token: praxis-secret-value",
+        new IllegalStateException("Upstream rejected Authorization: Bearer stack-secret-value for postgres://ontomato:db-secret@127.0.0.1:5432/ontoplato"));
+    } finally { context.stop(); System.setOut(original); }
+    String console = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(java.nio.file.Files.readString(directory.resolve("ontology.log")), console);
+    for (String leaked : java.util.List.of(
+        "svc-token-secret-value", "jwt-secret-value", "sid-secret", "entry-secret",
+        "op_api_secret", "user-tk-secret", "praxis-secret-value", "stack-secret-value", "db-secret")) {
+      assertFalse(console.contains(leaked), "Credential value leaked into log: " + leaked);
+    }
+    assertTrue(console.contains("host: ontology:18087"));
+    assertTrue(console.contains("content-type: application/json"));
+    assertTrue(console.contains("x-correlation-id: corr-debug-1"));
+    assertTrue(console.contains("x-ontomato-query-service-token: [REDACTED]"));
+    assertTrue(console.contains("authorization: [REDACTED]"));
+    assertTrue(console.contains("cookie: [REDACTED]"));
+    assertTrue(console.contains("x-api-key: [REDACTED]"));
+    assertTrue(console.contains("tk: [REDACTED]"));
+    assertTrue(console.contains("X-Ontopraxis-Admin-Token: [REDACTED]"));
+    assertTrue(console.contains("postgres://ontomato:[REDACTED]@127.0.0.1:5432/ontoplato"));
+  }
+  @Test void saTokenLogRoutesThroughServiceLogPolicyAndRedactsJwtSecretAndTokens(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    String xml = java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/log4j2.xml"))
+      .replace("${env:ONTOLOGY_LOG_DIR:-./logs}", directory.toString().replace("&", "&amp;").replace("<", "&lt;"));
+    var bytes = new java.io.ByteArrayOutputStream();
+    var originalOut = System.out;
+    var previousLog = cn.dev33.satoken.SaManager.getLog();
+    var previousConfig = cn.dev33.satoken.SaManager.getConfig();
+    var context = new org.apache.logging.log4j.core.LoggerContext("service-log-satoken");
+    try {
+      System.setOut(new java.io.PrintStream(bytes, true, StandardCharsets.UTF_8));
+      var source = new org.apache.logging.log4j.core.config.ConfigurationSource(new java.io.ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+      context.start(new org.apache.logging.log4j.core.config.xml.XmlConfiguration(context, source));
+      var saLog = new ServiceLogSaLog(context.getLogger("cn.dev33.satoken"));
+      cn.dev33.satoken.SaManager.setLog(saLog);
+      cn.dev33.satoken.SaManager.setConfig(new cn.dev33.satoken.config.SaTokenConfig()
+        .setIsPrint(false).setIsLog(true).setJwtSecretKey("sa-jwt-signing-secret-999"));
+      String sampleJwt = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJsb2dpbklkIjoiMTAwMDEifQ.sig_secret_value_123";
+      saLog.info("SaSession [tk:login:token-session:{}] created", sampleJwt);
+      saLog.info("Account {} signed in, token={}", "10001", sampleJwt);
+    } finally {
+      context.stop();
+      System.setOut(originalOut);
+      cn.dev33.satoken.SaManager.setLog(previousLog);
+      if (previousConfig != null) cn.dev33.satoken.SaManager.setConfig(previousConfig);
+    }
+    String console = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(java.nio.file.Files.readString(directory.resolve("ontology.log")), console);
+    assertFalse(console.contains("sa-jwt-signing-secret-999"));
+    assertFalse(console.contains("sig_secret_value_123"));
+    assertFalse(console.contains("SA [INFO]"));
+    assertTrue(console.contains("module=\"cn.dev33.satoken\""));
+    assertTrue(console.contains("jwtSecretKey=[REDACTED]"));
+    assertTrue(console.contains("SaSession [tk:login:token-session:[REDACTED]] created"));
+    assertTrue(console.contains("Account 10001 signed in, token=[REDACTED]"));
   }
   @Test void configuredConsoleAndFileContainTheSameSingleLine(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
     String xml = java.nio.file.Files.readString(java.nio.file.Path.of("conf-defaults/log4j2.xml"))

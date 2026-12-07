@@ -19,7 +19,7 @@ import {
   setCachedPanel,
   setCachedProjection,
 } from "../panel-definition-cache";
-import { builtinFramePanelHost, cachedApplicationFrameManifest, framePanelHost, panelHostPaths, platformPanelHost, readPanelData, resolveApplicationEntry } from "../panel-host";
+import { appCandidatePanelHost, builtinFramePanelHost, cachedApplicationFrameManifest, framePanelHost, panelHostPaths, platformPanelHost, readPanelData, resolveApplicationEntry } from "../panel-host";
 
 /*
  * The panel host's addresses (design 10.3): each request goes to the owner it belongs to, and the two owners differ.
@@ -1853,6 +1853,163 @@ describe("dynamic and nested member projection access verification", () => {
     } finally {
       createSpy.mockRestore();
       revokeSpy.mockRestore();
+      clearPanelDefinitionCache();
+    }
+  });
+
+  it("appCandidatePanelHost reads candidate-supplied projections directly without fetching formal projections or tearing down on definition-stream 404", async () => {
+    clearPanelDefinitionCache();
+    const requestedUrls: string[] = [];
+    const streamPayloads: unknown[] = [];
+
+    const formalProjection: ProductProjection = {
+      id: "formal-shared-proj",
+      revision: 1,
+      name: "Formal Shared",
+      description: "",
+      visibility: "domain",
+      domainId: "domain-1",
+      ownerId: "owner-1",
+      editable: true,
+      createdAt: "2026-11-18T00:00:00.000Z",
+      updatedAt: "2026-11-18T00:00:00.000Z",
+      componentId: "@ontomato/sdk:ObjectSummary",
+      inputs: {},
+      outputs: {},
+      config: { title: "From Formal DB" },
+      data: {},
+      operations: {},
+    };
+
+    const candidateLocalProjection = {
+      name: "Workspace Local Summary",
+      description: "Edited in workspace",
+      visibility: "domain" as const,
+      componentId: "@ontomato/sdk:ObjectSummary",
+      inputs: {},
+      outputs: {},
+      config: { title: "From Workspace Candidate" },
+      data: {},
+      operations: {},
+    };
+
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      requestedUrls.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      if (url.pathname === panelHostPaths.definitionStream) {
+        streamPayloads.push(JSON.parse(String(init?.body ?? "{}")));
+        return Response.json({ error: { message: "Projection 'formal-shared-proj' does not exist" } }, { status: 404 });
+      }
+      if (url.pathname === `/api/product-projections/${formalProjection.id}`) {
+        return Response.json({ projection: formalProjection });
+      }
+      if (url.pathname === "/api/product-projections/local-edited-proj") {
+        return Response.json({ error: { message: "Should never fetch formal DB for candidate projection" } }, { status: 404 });
+      }
+      if (url.pathname === panelHostPaths.read || url.pathname === panelHostPaths.readBatch) {
+        return Response.json({ status: "empty" });
+      }
+      return Response.json({});
+    });
+
+    const hostLabels: PanelHostLabels = {
+      notStarted: "Not started",
+      failures: { fileUnavailable: "Unavailable", scriptThrew: "Threw", scriptRejected: "Rejected" },
+      content: { styleOutside: "Outside" },
+      refresh: "Refresh",
+    };
+
+    // Case 1: Only local candidate projection -> zero /api/product-projections/* fetches and zero definition-stream calls.
+    const localOnlyCandidate = {
+      kind: "app-candidate" as const,
+      app: { id: "draft-app", ref: "working", entryId: "main" },
+      panel: {
+        manifest: definePanel({
+          state: {},
+          members: { summary: { target: { projectionId: "local-edited-proj" } } },
+        }),
+        content: {
+          html: '<div id="app"><Projection slot="summary" /></div>',
+        },
+      },
+      projections: {
+        "local-edited-proj": { projection: candidateLocalProjection },
+      },
+      previewContext: { kind: "preview" as const },
+    };
+
+    const scope1 = effectScope();
+    try {
+      const view = scope1.run(() => usePanelInstance(appCandidatePanelHost(localOnlyCandidate, "main"), {
+        labels: hostLabels,
+        label: () => "Draft Preview",
+        address: () => "/app-preview/draft-app/working/main",
+        initial: () => ({}),
+      }))!;
+      await view.ready;
+      const resolved = await (view.direct.value!.mount as DirectPanelMount).instance.projectionOf("summary");
+      expect(resolved.id).toBe("local-edited-proj");
+      expect(resolved.name).toBe("Workspace Local Summary");
+      expect(resolved.config).toEqual({ title: "From Workspace Candidate" });
+      expect(requestedUrls.filter(u => u.includes("/product-projections/"))).toEqual([]);
+      expect(streamPayloads).toEqual([]);
+      expect(view.error.value).toBe("");
+      expect(view.displayLoad.value).toEqual({ status: "ready" });
+    } finally {
+      scope1.stop();
+    }
+
+    // Case 2: Mixed local + formal projection -> formal projection falls back to /product-projections and subscribes ONLY to formal; stream 404 does not destroy preview.
+    requestedUrls.length = 0;
+    streamPayloads.length = 0;
+    const mixedCandidate = {
+      kind: "app-candidate" as const,
+      app: { id: "mixed-app", ref: "working", entryId: "main" },
+      panel: {
+        manifest: definePanel({
+          state: {},
+          members: {
+            localSummary: { target: { projectionId: "local-edited-proj" } },
+            formalSummary: { target: { projectionId: formalProjection.id } },
+          },
+        }),
+        content: {
+          html: '<div id="app"><Projection slot="localSummary" /><Projection slot="formalSummary" /></div>',
+        },
+      },
+      projections: {
+        "local-edited-proj": { projection: candidateLocalProjection },
+      },
+      previewContext: { kind: "preview" as const },
+    };
+
+    const scope2 = effectScope();
+    try {
+      const view = scope2.run(() => usePanelInstance(appCandidatePanelHost(mixedCandidate, "main"), {
+        labels: hostLabels,
+        label: () => "Mixed Preview",
+        address: () => "/app-preview/mixed-app/working/main",
+        initial: () => ({}),
+      }))!;
+      await view.ready;
+      const mount = view.direct.value!.mount as DirectPanelMount;
+      const [localResolved, formalResolved] = await Promise.all([
+        mount.instance.projectionOf("localSummary"),
+        mount.instance.projectionOf("formalSummary"),
+      ]);
+      expect(localResolved.name).toBe("Workspace Local Summary");
+      expect(formalResolved.name).toBe("Formal Shared");
+      await vi.waitFor(() => expect(streamPayloads).toEqual([
+        { targets: [{ kind: "projection", id: formalProjection.id }] },
+      ]));
+      expect(requestedUrls).not.toContain("GET /api/product-projections/local-edited-proj");
+      expect(requestedUrls).toContain(`GET /api/product-projections/${formalProjection.id}`);
+      // Even though definition-stream returned 404, the preview remains mounted and error-free.
+      expect(view.error.value).toBe("");
+      expect(view.direct.value).not.toBeNull();
+      expect(view.displayLoad.value).toEqual({ status: "ready" });
+    } finally {
+      scope2.stop();
       clearPanelDefinitionCache();
     }
   });

@@ -1,15 +1,15 @@
 <style>
   .ot-root {
+    container: objects-page / inline-size;
+  }
+  .ot-root:not(.sdk-table-page) {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 100%;
-    container: objects-page / inline-size;
   }
 
   .ot-catalog {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
     padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
   }
@@ -35,11 +35,8 @@
     margin-top: var(--spacing-lg);
     min-width: 0;
   }
-  .ot-table-host .sdk-object-list,
-  .ot-detail-list-host .sdk-object-list {
-    height: auto;
-    gap: 0;
-  }
+  .ot-table-host .sdk-object-list { gap: 0; }
+  .ot-detail-list-host .sdk-object-list { height: auto; gap: 0; }
   .ot-table-host .sdk-object-list-table td {
     height: var(--list-row-height, 44px);
   }
@@ -273,7 +270,7 @@
   }
 </style>
 <div id="app">
-  <section ref="rootRef" class="ot-root">
+  <section ref="rootRef" class="ot-root" :class="{ 'sdk-table-page': !selectedKey }">
     <!-- Catalog view: official ObjectList table; clicking a row opens detail view. -->
     <template v-if="!selectedKey">
       <page-header :title="t('panel.name')" :description="t('panel.description')">
@@ -284,7 +281,7 @@
           </sdk-button>
         </template>
       </page-header>
-      <div class="ot-catalog">
+      <div class="ot-catalog sdk-table-page-body">
         <div class="ot-toolbar">
           <sdk-input v-model="search" class="ot-search" :placeholder="t('ot.search')" :aria-label="t('ot.search')" clearable>
             <template #prefix>
@@ -293,8 +290,8 @@
           </sdk-input>
           <span v-if="catalogCount !== null" class="ot-count">{{ t("ot.items", { count: catalogCount }) }}</span>
         </div>
-        <div class="ot-table-host">
-          <projection slot="catalog" @choose="openClass">
+        <div class="ot-table-host sdk-table-page-slot">
+          <projection class="sdk-table-page-slot" slot="catalog" @choose="openClass">
             <template #empty>
               <sdk-empty :description="t('ot.empty')"></sdk-empty>
             </template>

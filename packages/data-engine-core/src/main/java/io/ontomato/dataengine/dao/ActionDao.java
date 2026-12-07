@@ -194,7 +194,7 @@ public class ActionDao extends BaseDao {
 					}
 				}
 			}
-			classNames.addAll(io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(function));
+			classNames.addAll(io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(action));
 		}
 		StringBuilder sb = new StringBuilder(",");
 		for (String className : classNames) {
