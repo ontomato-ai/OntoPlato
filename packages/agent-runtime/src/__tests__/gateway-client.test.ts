@@ -31,6 +31,8 @@ const server = createServer(async (req, res) => {
     return res.end();
   }
   if (req.url === "/discover") return json(res, 200, { models: [{ id: "qwen-chat" }, { id: "qwen-embed" }] });
+  if (body?.model === "invalid-key") return json(res, 401, { error: { message: "Incorrect API key provided" } });
+  if (body?.model === "forbidden-model") return json(res, 403, { error: { message: "Access denied" } });
   if (req.url === "/v1/embeddings") {
     embeddings = body;
     return json(res, 200, { data: [{ index: 1, embedding: [3, 4] }, { index: 0, embedding: [1, 2] }] });
@@ -98,6 +100,16 @@ it("lists a connection's models through the gateway", async () => {
   discovery = await client().discover({ connectionName: "qwen", connection: { ...connection, apiKey: "upstream-key" } },
     new AbortController().signal);
   expect(discovery).toEqual({ models: [{ id: "qwen-chat" }, { id: "qwen-embed" }] });
+});
+
+it.each(["invalid-key", "forbidden-model"])("reports provider rejection for %s as a model test failure", async (model) => {
+  const gateway = client();
+  const lease = { id: "l", token: "t", url: base };
+  const { signal } = new AbortController();
+  await expect(gateway.embeddings(lease, model, ["draft probe"], 2, signal, "MODEL_TEST_FAILED"))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_TEST_FAILED" });
+  await expect(gateway.chat(lease, model, "draft probe", "correlation", signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_TEST_FAILED" });
 });
 
 it("rejects a completion at the output length limit", async () => {

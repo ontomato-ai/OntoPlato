@@ -28,7 +28,7 @@ import PanelApplicationRoute from "../../../../../packages/platform-web/src/page
 import outerSource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.json";
 import outerHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.html?raw";
 import outerModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.mjs?raw";
-import outerProjections from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/projections.json";
+import bodyProjections from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/projections.json";
 import bodySource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.json";
 import bodyHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.html?raw";
 import bodyModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.mjs?raw";
@@ -147,7 +147,7 @@ function expandPanel(
 }
 
 const projections = new Map<string, ProductProjection>();
-for (const { id, input } of outerProjections) {
+for (const { id, input } of bodyProjections) {
   projections.set(id, { ...input, id, domainId: null, ownerId: null, revision: 1,
     createdAt: "2026-11-25T00:00:00.000Z", updatedAt: "2026-11-25T00:00:00.000Z", editable: false } as ProductProjection);
 }
