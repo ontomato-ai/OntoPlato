@@ -543,13 +543,21 @@ if (cmd === 'login') {
     const workflowId = String(run.templateRef || '').replace(/^workflow:/, '');
     if (!target || (flow && workflowId !== flow && !item.stepRef?.includes(flow))) continue;
     actionable.push({
+      kind: item.kind,
       runId: item.runId,
+      workItemId: item.workItemId,
+      nodeInstanceId: item.nodeInstanceId,
+      nodeId: item.nodeId,
       stepId: item.stepId,
       stepRef: item.stepRef,
       workflowId,
       targetClass: target.targetClass,
       targetId: target.targetId,
-      assignedTo: item.assignedTo ?? null,
+      actor: item.actor ?? null,
+      assignedTo: item.assignedTo ?? item.actor ?? null,
+      performer: item.performer ?? null,
+      itemKey: item.itemKey ?? null,
+      outcomeKey: item.outcomeKey ?? null,
     });
   }
   const limit = Number(args[0] && !args[0].startsWith('--') ? args[0] : 20);
@@ -599,6 +607,14 @@ if (cmd === 'login') {
   const user = await me();
   const items = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
   console.log(JSON.stringify(items, null, 2));
+} else if (cmd === 'item') {
+  const runId = requireArg(args, 0, 'item <runId> <workItemId>');
+  const workItemId = requireArg(args, 1, 'item <runId> <workItemId>');
+  const run = await praxis('GET', `/runs/${encodeURIComponent(runId)}`);
+  const item = (run.workItems || []).find((candidate) => candidate.id === workItemId);
+  if (!item) die(msg(`WorkItem 不存在: ${workItemId}`, `WorkItem not found: ${workItemId}`));
+  const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+  console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
 } else if (cmd === 'runs') {
   const status = args[0] && !args[0].startsWith('--') ? `?status=${encodeURIComponent(args[0])}` : '';
   console.log(JSON.stringify(await praxis('GET', `/runs${status}`), null, 2));
@@ -646,11 +662,43 @@ if (cmd === 'login') {
   const decider = DRY ? CODE : (await me()).loginCode;
   const body = { verdict, decider, comment: args[2] ?? null };
   console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
+} else if (cmd === 'decide-item') {
+  const runId = requireArg(args, 0, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+  const workItemId = requireArg(args, 1, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+  const verdict = requireArg(args, 2, 'decide-item <runId> <workItemId> <approve|reject> [comment]');
+  if (!['approve', 'reject'].includes(verdict)) die(msg('verdict 只能是 approve 或 reject', 'verdict must be approve or reject'));
+  const decider = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    'POST',
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/decide`,
+    { verdict, decider, comment: args[3] ?? null },
+  ), null, 2));
 } else if (cmd === 'assign') {
   const stepId = requireArg(args, 0, 'assign <stepId> <principal|--clear>');
   const principal = args[1] === '--clear' ? null : requireArg(args, 1, 'assign <stepId> <principal|--clear>');
   const assignedBy = DRY ? CODE : (await me()).loginCode;
   console.log(JSON.stringify(await praxis('POST', `/steps/${encodeURIComponent(stepId)}/assign`, { principal, assignedBy }), null, 2));
+} else if (cmd === 'assign-item') {
+  const runId = requireArg(args, 0, 'assign-item <runId> <workItemId> <principal>');
+  const workItemId = requireArg(args, 1, 'assign-item <runId> <workItemId> <principal>');
+  const principal = requireArg(args, 2, 'assign-item <runId> <workItemId> <principal>');
+  const assignedBy = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    'POST',
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/assign`,
+    { principal, assignedBy },
+  ), null, 2));
+} else if (cmd === 'answer-item') {
+  const runId = requireArg(args, 0, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+  const workItemId = requireArg(args, 1, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+  const message = requireArg(args, 2, 'answer-item <runId> <workItemId> <message> [--option <n>]');
+  const optionIndex = args.indexOf('--option');
+  const selectedOption = optionIndex >= 0 ? Number(requireArg(args, optionIndex + 1, 'answer-item --option <n>')) : undefined;
+  console.log(JSON.stringify(await praxis(
+    'POST',
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/answer`,
+    { message, ...(selectedOption === undefined ? {} : { selectedOption }) },
+  ), null, 2));
 } else if (cmd === 'candidates') {
   const stepId = requireArg(args, 0, 'candidates <stepId>');
   console.log(JSON.stringify(await praxis('GET', `/steps/${encodeURIComponent(stepId)}/candidates`), null, 2));
@@ -736,11 +784,12 @@ if (cmd === 'login') {
   action <actionId>                看动作完整参数（类型/枚举/返回）
   find <需求> [className]          语义找动作，并标记我是否有权限
   dsl <json|@json>                 直接执行 DSL（用于读自己的数据/验证行权限）
-  pending [limit] [--flow <id>]    平台生成的“我的待办”查询
+  pending [limit] [--flow <id>]    平台生成的“我的待办”查询（保留 WorkItem 坐标）
 
 执行（两条路径）
   run <actionId> <paramJson>       OntoPlato 拉式执行动作；前置条件判定是否轮到
   inbox                            Praxis 待办（按我的 loginCode）
+  item <runId> <workItemId>        读取 canonical WorkItem 与节点定义
   runs [status] / run-status <id>  账本列表 / 单个 Run
   start <workflowId> [inputsJson] [--no-auto]  以我的身份创建 Run
   bind <runId> <targetClass> <targetId>        绑定业务对象（审批动作的 run_id）
@@ -750,8 +799,14 @@ if (cmd === 'login') {
   case-fill <runId> <json>         当前办理人补写 Case
   case-close <runId>               结案（之后 Case 不可再写）
   tick <runId>                     手动推进
-  decide <stepId> approve|reject [comment]   Praxis 审批；引擎执行审批动作
-  assign <stepId> <principal|--clear>        补钉/清钉
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   canonical WorkItem 审批
+  assign-item <runId> <workItemId> <principal>
+                                   canonical WorkItem 改钉
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   回答 Agent waiting_input
+  decide <stepId> approve|reject [comment]   旧固定步骤兼容
+  assign <stepId> <principal|--clear>        旧固定步骤补钉/清钉
   candidates <stepId>              谁可以决定这一步
 
 临时流程
@@ -790,11 +845,12 @@ Identity & Discovery
   action <actionId>                Inspect full Action parameters (types/enums/returns)
   find <query> [className]         Search executable Actions and check permission
   dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
-  pending [limit] [--flow <id>]    Platform-generated "my pending items" query
+  pending [limit] [--flow <id>]    Platform-generated "my pending items" query (keeps WorkItem coordinates)
 
 Execution (Two Paths)
   run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
   inbox                            Praxis inbox (by loginCode)
+  item <runId> <workItemId>        Read a canonical WorkItem and its node definition
   runs [status] / run-status <id>  Ledger run list / single Run detail
   start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
   bind <runId> <targetClass> <targetId>        Bind business object (run_id for approval Actions)
@@ -804,8 +860,14 @@ Execution (Two Paths)
   case-fill <runId> <json>         Current assignee updates Case fields
   case-close <runId>               Close Case (read-only afterwards)
   tick <runId>                     Advance Run manually
-  decide <stepId> approve|reject [comment]   Praxis approval decision (engine runs approval Action)
-  assign <stepId> <principal|--clear>        Pin / clear step assignee
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   Decide a canonical WorkItem
+  assign-item <runId> <workItemId> <principal>
+                                   Assign a canonical WorkItem
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   Answer Agent waiting_input
+  decide <stepId> approve|reject [comment]   Legacy fixed-step compatibility
+  assign <stepId> <principal|--clear>        Legacy fixed-step pin / clear
   candidates <stepId>              List eligible approvers for a step
 
 Temporary Workflows

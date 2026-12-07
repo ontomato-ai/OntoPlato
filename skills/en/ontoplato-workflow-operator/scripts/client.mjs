@@ -788,13 +788,21 @@ if (cmd === "login") {
     const workflowId = String(run.templateRef || "").replace(/^workflow:/, "");
     if (!target || flow && workflowId !== flow && !item.stepRef?.includes(flow)) continue;
     actionable.push({
+      kind: item.kind,
       runId: item.runId,
+      workItemId: item.workItemId,
+      nodeInstanceId: item.nodeInstanceId,
+      nodeId: item.nodeId,
       stepId: item.stepId,
       stepRef: item.stepRef,
       workflowId,
       targetClass: target.targetClass,
       targetId: target.targetId,
-      assignedTo: item.assignedTo ?? null
+      actor: item.actor ?? null,
+      assignedTo: item.assignedTo ?? item.actor ?? null,
+      performer: item.performer ?? null,
+      itemKey: item.itemKey ?? null,
+      outcomeKey: item.outcomeKey ?? null
     });
   }
   const limit = Number(args[0] && !args[0].startsWith("--") ? args[0] : 20);
@@ -841,6 +849,14 @@ if (cmd === "login") {
   const user = await me();
   const items = await praxis("GET", `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
   console.log(JSON.stringify(items, null, 2));
+} else if (cmd === "item") {
+  const runId = requireArg(args, 0, "item <runId> <workItemId>");
+  const workItemId = requireArg(args, 1, "item <runId> <workItemId>");
+  const run = await praxis("GET", `/runs/${encodeURIComponent(runId)}`);
+  const item = (run.workItems || []).find((candidate) => candidate.id === workItemId);
+  if (!item) die(msg(`WorkItem \u4E0D\u5B58\u5728: ${workItemId}`, `WorkItem not found: ${workItemId}`));
+  const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+  console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
 } else if (cmd === "runs") {
   const status = args[0] && !args[0].startsWith("--") ? `?status=${encodeURIComponent(args[0])}` : "";
   console.log(JSON.stringify(await praxis("GET", `/runs${status}`), null, 2));
@@ -888,11 +904,43 @@ if (cmd === "login") {
   const decider = DRY ? CODE : (await me()).loginCode;
   const body = { verdict, decider, comment: args[2] ?? null };
   console.log(JSON.stringify(await praxis("POST", `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
+} else if (cmd === "decide-item") {
+  const runId = requireArg(args, 0, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  const workItemId = requireArg(args, 1, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  const verdict = requireArg(args, 2, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  if (!["approve", "reject"].includes(verdict)) die(msg("verdict \u53EA\u80FD\u662F approve \u6216 reject", "verdict must be approve or reject"));
+  const decider = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/decide`,
+    { verdict, decider, comment: args[3] ?? null }
+  ), null, 2));
 } else if (cmd === "assign") {
   const stepId = requireArg(args, 0, "assign <stepId> <principal|--clear>");
   const principal = args[1] === "--clear" ? null : requireArg(args, 1, "assign <stepId> <principal|--clear>");
   const assignedBy = DRY ? CODE : (await me()).loginCode;
   console.log(JSON.stringify(await praxis("POST", `/steps/${encodeURIComponent(stepId)}/assign`, { principal, assignedBy }), null, 2));
+} else if (cmd === "assign-item") {
+  const runId = requireArg(args, 0, "assign-item <runId> <workItemId> <principal>");
+  const workItemId = requireArg(args, 1, "assign-item <runId> <workItemId> <principal>");
+  const principal = requireArg(args, 2, "assign-item <runId> <workItemId> <principal>");
+  const assignedBy = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/assign`,
+    { principal, assignedBy }
+  ), null, 2));
+} else if (cmd === "answer-item") {
+  const runId = requireArg(args, 0, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const workItemId = requireArg(args, 1, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const message = requireArg(args, 2, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const optionIndex = args.indexOf("--option");
+  const selectedOption = optionIndex >= 0 ? Number(requireArg(args, optionIndex + 1, "answer-item --option <n>")) : void 0;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/answer`,
+    { message, ...selectedOption === void 0 ? {} : { selectedOption } }
+  ), null, 2));
 } else if (cmd === "candidates") {
   const stepId = requireArg(args, 0, "candidates <stepId>");
   console.log(JSON.stringify(await praxis("GET", `/steps/${encodeURIComponent(stepId)}/candidates`), null, 2));
@@ -978,11 +1026,12 @@ if (cmd === "login") {
   action <actionId>                \u770B\u52A8\u4F5C\u5B8C\u6574\u53C2\u6570\uFF08\u7C7B\u578B/\u679A\u4E3E/\u8FD4\u56DE\uFF09
   find <\u9700\u6C42> [className]          \u8BED\u4E49\u627E\u52A8\u4F5C\uFF0C\u5E76\u6807\u8BB0\u6211\u662F\u5426\u6709\u6743\u9650
   dsl <json|@json>                 \u76F4\u63A5\u6267\u884C DSL\uFF08\u7528\u4E8E\u8BFB\u81EA\u5DF1\u7684\u6570\u636E/\u9A8C\u8BC1\u884C\u6743\u9650\uFF09
-  pending [limit] [--flow <id>]    \u5E73\u53F0\u751F\u6210\u7684\u201C\u6211\u7684\u5F85\u529E\u201D\u67E5\u8BE2
+  pending [limit] [--flow <id>]    \u5E73\u53F0\u751F\u6210\u7684\u201C\u6211\u7684\u5F85\u529E\u201D\u67E5\u8BE2\uFF08\u4FDD\u7559 WorkItem \u5750\u6807\uFF09
 
 \u6267\u884C\uFF08\u4E24\u6761\u8DEF\u5F84\uFF09
   run <actionId> <paramJson>       OntoPlato \u62C9\u5F0F\u6267\u884C\u52A8\u4F5C\uFF1B\u524D\u7F6E\u6761\u4EF6\u5224\u5B9A\u662F\u5426\u8F6E\u5230
   inbox                            Praxis \u5F85\u529E\uFF08\u6309\u6211\u7684 loginCode\uFF09
+  item <runId> <workItemId>        \u8BFB\u53D6 canonical WorkItem \u4E0E\u8282\u70B9\u5B9A\u4E49
   runs [status] / run-status <id>  \u8D26\u672C\u5217\u8868 / \u5355\u4E2A Run
   start <workflowId> [inputsJson] [--no-auto]  \u4EE5\u6211\u7684\u8EAB\u4EFD\u521B\u5EFA Run
   bind <runId> <targetClass> <targetId>        \u7ED1\u5B9A\u4E1A\u52A1\u5BF9\u8C61\uFF08\u5BA1\u6279\u52A8\u4F5C\u7684 run_id\uFF09
@@ -992,8 +1041,14 @@ if (cmd === "login") {
   case-fill <runId> <json>         \u5F53\u524D\u529E\u7406\u4EBA\u8865\u5199 Case
   case-close <runId>               \u7ED3\u6848\uFF08\u4E4B\u540E Case \u4E0D\u53EF\u518D\u5199\uFF09
   tick <runId>                     \u624B\u52A8\u63A8\u8FDB
-  decide <stepId> approve|reject [comment]   Praxis \u5BA1\u6279\uFF1B\u5F15\u64CE\u6267\u884C\u5BA1\u6279\u52A8\u4F5C
-  assign <stepId> <principal|--clear>        \u8865\u9489/\u6E05\u9489
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   canonical WorkItem \u5BA1\u6279
+  assign-item <runId> <workItemId> <principal>
+                                   canonical WorkItem \u6539\u9489
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   \u56DE\u7B54 Agent waiting_input
+  decide <stepId> approve|reject [comment]   \u65E7\u56FA\u5B9A\u6B65\u9AA4\u517C\u5BB9
+  assign <stepId> <principal|--clear>        \u65E7\u56FA\u5B9A\u6B65\u9AA4\u8865\u9489/\u6E05\u9489
   candidates <stepId>              \u8C01\u53EF\u4EE5\u51B3\u5B9A\u8FD9\u4E00\u6B65
 
 \u4E34\u65F6\u6D41\u7A0B
@@ -1032,11 +1087,12 @@ Identity & Discovery
   action <actionId>                Inspect full Action parameters (types/enums/returns)
   find <query> [className]         Search executable Actions and check permission
   dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
-  pending [limit] [--flow <id>]    Platform-generated "my pending items" query
+  pending [limit] [--flow <id>]    Platform-generated "my pending items" query (keeps WorkItem coordinates)
 
 Execution (Two Paths)
   run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
   inbox                            Praxis inbox (by loginCode)
+  item <runId> <workItemId>        Read a canonical WorkItem and its node definition
   runs [status] / run-status <id>  Ledger run list / single Run detail
   start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
   bind <runId> <targetClass> <targetId>        Bind business object (run_id for approval Actions)
@@ -1046,8 +1102,14 @@ Execution (Two Paths)
   case-fill <runId> <json>         Current assignee updates Case fields
   case-close <runId>               Close Case (read-only afterwards)
   tick <runId>                     Advance Run manually
-  decide <stepId> approve|reject [comment]   Praxis approval decision (engine runs approval Action)
-  assign <stepId> <principal|--clear>        Pin / clear step assignee
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   Decide a canonical WorkItem
+  assign-item <runId> <workItemId> <principal>
+                                   Assign a canonical WorkItem
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   Answer Agent waiting_input
+  decide <stepId> approve|reject [comment]   Legacy fixed-step compatibility
+  assign <stepId> <principal|--clear>        Legacy fixed-step pin / clear
   candidates <stepId>              List eligible approvers for a step
 
 Temporary Workflows

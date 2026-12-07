@@ -1,6 +1,6 @@
 # Business DB and Praxis Ledger `multiSource`
 
-Business objects live in the business database, while Praxis Run/Step/Decision records live in `ledger_<domainId>`. OntoPlato reads both via `multiSource`; never write ledger rows back to the business database and never write cross-source JOIN DSL.
+Business objects live in the business database, while Praxis Runs, NodeInstances, transitions, WorkItems, artifacts, Agent executions, and human decisions live in `ledger_<domainId>`. OntoPlato reads both via `multiSource`; never write ledger rows back to the business database and never write cross-source JOIN DSL.
 
 ## Read-only ledger views
 

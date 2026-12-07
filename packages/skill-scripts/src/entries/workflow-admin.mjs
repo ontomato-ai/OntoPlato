@@ -1017,7 +1017,7 @@ if (cmd === 'login') {
 } else if (cmd === 'action-retire') {
   await setActionStatus(requireArg(args, 0, 'action-retire <actionId>'), 'UNUSED');
 } else if (cmd === 'wf-save') {
-  const body = readJsonArg(requireArg(args, 0, 'wf-save <json>{name,steps,runClassName,runContract,temporary,caseFormSchema}'));
+  const body = readJsonArg(requireArg(args, 0, 'wf-save <json>{name,definition,steps,runClassName,runContract,temporary,caseFormSchema}'));
   const data = await post('/workflow/save', body);
   console.log(JSON.stringify({ id: data.id, name: data.name, status: data.status, version: data.version }, null, 2));
 } else if (cmd === 'wf-query') {
@@ -1091,6 +1091,76 @@ if (cmd === 'login') {
   checks.push({ check: 'status=ACTIVE', ok: workflow?.status === 'ACTIVE', value: workflow?.status });
   checks.push({ check: 'version>=1', ok: Number(workflow?.version) >= 1, value: workflow?.version });
   checks.push({ check: 'runContract or temporary declared', ok: Boolean(workflow?.runContract) || workflow?.temporary === true, value: workflow?.runContract || workflow?.temporary });
+  const definition = workflow?.definition;
+  checks.push({ check: 'definition present', ok: Boolean(definition), value: definition ? 'ontomato.workflow.v2' : 'missing' });
+  if (definition) {
+    const nodes = Array.isArray(definition.nodes) ? definition.nodes : [];
+    const transitions = Array.isArray(definition.transitions) ? definition.transitions : [];
+    const nodeIds = nodes.map((node) => String(node?.id || ''));
+    const nodeIdSet = new Set(nodeIds.filter(Boolean));
+    checks.push({ check: 'definition schema', ok: definition.schema === 'ontomato.workflow.v2', value: definition.schema });
+    checks.push({ check: 'definition nodes', ok: nodes.length > 0, value: nodes.length });
+    checks.push({ check: 'definition node IDs unique', ok: nodeIdSet.size === nodeIds.length && nodeIds.every(Boolean), value: nodeIds });
+    checks.push({ check: 'definition startNode', ok: nodeIdSet.has(String(definition.startNode || '')), value: definition.startNode });
+    const brokenTransitions = transitions.filter((transition) =>
+      !nodeIdSet.has(String(transition?.from || '')) || !nodeIdSet.has(String(transition?.to || '')));
+    checks.push({ check: 'definition transition endpoints', ok: brokenTransitions.length === 0, value: brokenTransitions });
+    const completion = (value) => ['singleImmediate', 'all', 'any', 'manual'].includes(value)
+      || (value && typeof value === 'object'
+        && ((value.kind === 'quorum' && Number(value.count) > 0)
+          || (value.kind === 'percentage' && Number(value.percent) > 0 && Number(value.percent) <= 100)));
+    for (const node of nodes) {
+      const id = String(node?.id || '<missing>');
+      checks.push({ check: `node ${id} capability`, ok: typeof node?.capability === 'string' && node.capability.length > 0, value: node?.capability });
+      checks.push({ check: `node ${id} performer`, ok: ['human', 'service', 'agent'].includes(node?.performer), value: node?.performer });
+      checks.push({ check: `node ${id} completionPolicy`, ok: completion(node?.completionPolicy), value: node?.completionPolicy });
+      if (node?.performer === 'human') {
+        checks.push({ check: `node ${id} actor`, ok: Boolean(node?.actor), value: node?.actor || 'missing' });
+        checks.push({ check: `node ${id} executionIdentity`, ok: node?.executionIdentity === 'actor', value: node?.executionIdentity });
+      }
+      if (node?.performer === 'service') {
+        checks.push({ check: `node ${id} actor`, ok: !node?.actor, value: node?.actor || null });
+      }
+      if (node?.performer === 'agent') {
+        checks.push({ check: `node ${id} agent config`, ok: Boolean(node?.agent?.id && node?.agent?.instruction), value: node?.agent || 'missing' });
+        if (node?.executionIdentity === 'actor') {
+          checks.push({ check: `node ${id} actor proxy`, ok: Boolean(node?.actor), value: node?.actor || 'missing' });
+        }
+      }
+      if (node?.actor) {
+        const expansion = node.actor.expansion?.kind;
+        const multiplicity = node.actor.multiplicity;
+        const dispatch = node.actor.dispatch;
+        const eligible = node.actor.eligible?.kind;
+        const selector = node.actor.selector?.kind;
+        checks.push({ check: `node ${id} actor expansion`, ok: ['none', 'actors', 'items', 'outcomes'].includes(expansion), value: expansion });
+        checks.push({ check: `node ${id} actor multiplicity`, ok: ['single', 'perUnit'].includes(multiplicity), value: multiplicity });
+        checks.push({ check: `node ${id} actor dispatch`, ok: ['assign', 'preset', 'claim'].includes(dispatch), value: dispatch });
+        checks.push({ check: `node ${id} actor timing`, ok: ['onRunCreate', 'onEnter', 'onClaim'].includes(node.actor.timing), value: node.actor.timing });
+        checks.push({
+          check: `node ${id} actor expansion/multiplicity`,
+          ok: !(expansion === 'none' && multiplicity === 'perUnit') && !(expansion !== 'none' && multiplicity === 'single'),
+          value: { expansion, multiplicity },
+        });
+        checks.push({ check: `node ${id} actors assign`, ok: expansion !== 'actors' || dispatch === 'assign', value: dispatch });
+        checks.push({ check: `node ${id} itemOwner expansion`, ok: eligible !== 'itemOwner' || expansion === 'items', value: { eligible, expansion } });
+        checks.push({ check: `node ${id} outcomeOwner expansion`, ok: eligible !== 'outcomeOwner' || expansion === 'outcomes', value: { eligible, expansion } });
+        checks.push({ check: `node ${id} selector dispatch`, ok: !['rule', 'agent'].includes(selector) || dispatch === 'assign', value: { selector, dispatch } });
+        if (expansion === 'outcomes') {
+          checks.push({
+            check: `node ${id} outcome sourceNode`,
+            ok: nodeIdSet.has(String(node.actor.expansion.sourceNode || '')),
+            value: node.actor.expansion.sourceNode,
+          });
+        }
+      }
+    }
+    checks.push({
+      check: 'steps grant projection',
+      ok: Array.isArray(workflow?.steps) && workflow.steps.length > 0,
+      value: Array.isArray(workflow?.steps) ? workflow.steps.length : 0,
+    });
+  }
   if (workflow?.runContract) {
     // activationNotes on Workflow is response-only on wf-activate (never persisted on /workflow/query),
     // so verify checks the actual published MetricViews generated for this active version instead.
@@ -1220,7 +1290,7 @@ if (cmd === 'login') {
   action-reexplain <json>          刷新动作解释
   action-publish <id>              解读就绪且当前版本试跑通过后置为 PUBLISHED（setStatus）
   action-retire <id>               把动作置为 UNUSED（退休，不删）（setStatus）
-  wf-save <json>                   存流程草稿
+  wf-save <json>                   存流程草稿（definition 为 v2 运行图，steps 为授权投影）
   wf-query [id]                    查流程
   wf-activate <id>                 激活：冻结版本 + 落授权
   wf-deactivate <id>               失效：回收该版本授权
@@ -1261,7 +1331,7 @@ Subjects & Organization
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template
-  praxis-multisource-check         Verify multiSource and all 7 Praxis ledger routes
+  praxis-multisource-check         Verify multiSource and all 13 Praxis ledger views/classes + 21 relations
   org-tree                         Organization snapshot (units/positions/members/grants)
   org-unit-save <json>             Create/update org unit
   org-unit-delete <id>             Delete org unit
@@ -1307,7 +1377,7 @@ Capabilities & Workflows
   action-reexplain <json>          Refresh Action code explanation
   action-publish <id>              Publish Action once explained and trial-passed (setStatus)
   action-retire <id>               Retire Action to UNUSED without deleting (setStatus)
-  wf-save <json>                   Save workflow draft
+  wf-save <json>                   Save draft (definition=v2 runtime graph, steps=grant projection)
   wf-query [id]                    Query workflows
   wf-activate <id>                 Activate: freeze version + apply grants
   wf-deactivate <id>               Deactivate: revoke grants for that version

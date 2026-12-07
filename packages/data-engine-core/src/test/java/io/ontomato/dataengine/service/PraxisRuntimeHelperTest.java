@@ -36,7 +36,14 @@ class PraxisRuntimeHelperTest {
             text = "{}"
 
             def json(self):
-                return {"id": "run-1", "status": "waiting"}
+                return {
+                    "id": "run-1",
+                    "status": "waiting",
+                    "workItems": [
+                        {"id": "item-1", "status": "assigned", "actor": "xg.pangchao"},
+                        {"id": "item-2", "status": "completed", "actor": "xg.chencong"},
+                    ],
+                }
 
         def request(method, url, params=None, json=None, headers=None, **kwargs):
             calls.append({
@@ -65,6 +72,11 @@ class PraxisRuntimeHelperTest {
         )
         q.praxis_subjects("DEPT_LEADER")
         q.praxis_assign_step("step-1", None)
+        q.praxis_list_work_items("run-1", "assigned")
+        q.praxis_get_work_item("run-1", "item-1")
+        q.praxis_assign_work_item("run-1", "item-1", "xg.pangchao")
+        q.praxis_decide_work_item("run-1", "item-1", "approve", "ok")
+        q.praxis_answer_work_item("run-1", "item-1", "answered", 1)
         try:
             q.praxis_list_runs(target_class="school_task")
             raise AssertionError("one-sided target filter must fail")
@@ -90,6 +102,14 @@ class PraxisRuntimeHelperTest {
         }
         assert calls[4]["params"] == {"role": "DEPT_LEADER"}
         assert calls[5]["body"]["principal"] is None
+        assert calls[6]["url"].endswith("/runs/run-1")
+        assert calls[7]["url"].endswith("/runs/run-1")
+        assert calls[8]["url"].endswith("/runs/run-1/work-items/item-1/assign")
+        assert calls[8]["body"]["principal"] == "xg.pangchao"
+        assert calls[9]["url"].endswith("/runs/run-1/work-items/item-1/decide")
+        assert calls[9]["body"]["verdict"] == "approve"
+        assert calls[10]["url"].endswith("/runs/run-1/work-items/item-1/answer")
+        assert calls[10]["body"] == {"message": "answered", "selectedOption": 1}
         print("ok")
         """, StandardCharsets.UTF_8);
 

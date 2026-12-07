@@ -1,6 +1,6 @@
 # 业务库与 Praxis 账本 multiSource
 
-流程的业务对象留在业务库，Praxis 的 Run/Step/Decision 留在 `ledger_<domainId>`。OntoPlato 通过 `multiSource` 同时读取两类对象；不要让账本写回业务库，也不要假设一张 DSL 能跨源 JOIN。
+流程的业务对象留在业务库，Praxis 的 Run、NodeInstance、NodeTransition、WorkItem、Artifact、Agent 执行和人工决定留在 `ledger_<domainId>`。OntoPlato 通过 `multiSource` 同时读取两类对象；不要让账本写回业务库，也不要假设一张 DSL 能跨源 JOIN。
 
 ## 最新只读视图
 
