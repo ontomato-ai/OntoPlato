@@ -1,0 +1,32 @@
+{
+  "entry": {
+    "path": "/applications/app-datagov-workbench",
+    "renderer": "panels"
+  },
+  "declaration": {
+    "names": {
+      "zh-CN": "数据治理",
+      "en": "Data Governance"
+    },
+    "descriptions": {
+      "zh-CN": "在当前域管理数据源、证据、本体工作稿及发布。",
+      "en": "Govern data sources, evidence, ontology drafts and releases in the current domain."
+    },
+    "icon": "app-window",
+    "groups": []
+  },
+  "panelUses": [
+    {
+      "id": "datagov-overview",
+      "pageKey": "app-datagov-workbench-main",
+      "panelId": "datagov-workbench",
+      "path": "/applications/app-datagov-workbench/workbench",
+      "names": {
+        "zh-CN": "治理工作台",
+        "en": "Governance workbench"
+      },
+      "pageComposer": "none"
+    }
+  ],
+  "initialOpenEntryIds": []
+}

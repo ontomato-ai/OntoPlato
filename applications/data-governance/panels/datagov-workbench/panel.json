@@ -1,0 +1,9 @@
+{
+  "name": "数据治理工作台",
+  "description": "域内治理功能入口",
+  "visibility": "domain",
+  "manifest": {
+    "state": {},
+    "members": {}
+  }
+}
