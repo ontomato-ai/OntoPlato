@@ -619,13 +619,13 @@ defineExpose({ focus: () => input.value?.focus() });
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-light);
 }
-.composer-drag,
-.composer-fold,
 .composer-folded-placement {
   height: 44px;
   flex: none;
   pointer-events: none;
 }
+.composer-drag,
+.composer-fold,
 .composer-unfold {
   display: grid;
   place-items: center;

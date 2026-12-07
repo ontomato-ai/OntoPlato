@@ -290,11 +290,18 @@
     justify-content: space-between;
     gap: var(--spacing-sm);
     padding: var(--spacing-xs) var(--spacing-sm);
+    border: 0;
     border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
     background: var(--sdk-fill-color-lighter, transparent);
     font-size: var(--text-xs, 12px);
     font-weight: 600;
     color: var(--sdk-text-color-primary);
+    cursor: pointer;
+  }
+
+  .policy-op-group-head:focus-visible {
+    outline: 2px solid var(--sdk-color-primary);
+    outline-offset: -2px;
   }
 
   .policy-op-rows {
@@ -880,8 +887,8 @@
                     class="policy-op-group"
                     :data-op-group-table="group.label"
                   >
-                    <button type="button" class="policy-op-group-head" @click="toggleOpGroupCollapsed(group.label)">
-                      <span>{{ collapsedOpGroups.has(group.label) ? "▸" : "▾" }} {{ group.label }}</span>
+                    <button type="button" class="policy-op-group-head" :aria-expanded="!collapsedOpGroups.has(group.label)" @click="toggleOpGroupCollapsed(group.label)">
+                      <span><span aria-hidden="true">{{ collapsedOpGroups.has(group.label) ? "▸" : "▾" }}</span> {{ group.label }}</span>
                       <span class="policy-group-chip-count">{{ t("detail.groupGranted", { given: group.selectedCount, total: group.totalCount }) }}</span>
                     </button>
                     <div v-show="!collapsedOpGroups.has(group.label)" class="policy-op-rows">
