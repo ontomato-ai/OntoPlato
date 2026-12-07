@@ -429,7 +429,7 @@ public class PlatformTasks {
   }
 
   private static Instant next(Prepared prepared, boolean enabled) {
-    if (!enabled) return null;
+    if (!enabled || !prepared.definition().scheduled()) return null;
     var now = Instant.now();
     return prepared.definition().next(now, now);
   }

@@ -275,12 +275,13 @@ async function ensureNoopActions(): Promise<void> {
       `INSERT INTO function
          (id, name, origin, description, operation, parameters, return_def, code, logic,
           class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by,
-          published, files)
+          published, files, frozen_write_classes)
        VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',
-               true,$9)
+               true,$9,'[]')
        ON CONFLICT (id) DO UPDATE SET
          name=excluded.name, description=excluded.description, code=excluded.code,
-         modify_timestamp=excluded.modify_timestamp, files=excluded.files, published=true`,
+         modify_timestamp=excluded.modify_timestamp, files=excluded.files, published=true,
+         frozen_write_classes='[]'`,
       [
         FUNCTION_ID,
         "Praxis 本地场景空动作",

@@ -189,9 +189,9 @@ async function createNoopAction(name: string): Promise<string> {
       `INSERT INTO function
          (id, name, origin, description, operation, parameters, return_def, code, logic,
           class_names, create_timestamp, modify_timestamp, domain_id, query_package, created_by,
-          published, files)
+          published, files, frozen_write_classes)
        VALUES ($1,$2,'USER',$3,'OPERATION_WRITE','[]',$4,$5,$6,NULL,$7,$7,$8,NULL,'univadmin',
-               true,$9)`,
+               true,$9,'[]')`,
       [
         functionId,
         name,

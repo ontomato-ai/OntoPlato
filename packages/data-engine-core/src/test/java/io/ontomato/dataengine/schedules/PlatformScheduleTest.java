@@ -176,6 +176,26 @@ class PlatformScheduleTest extends PostgresTestDatabase {
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
+  private static ObjectNode eventInput() {
+    return object("title", "Review queued work",
+        "content", object(
+            "source", object("kind", "event",
+                "ingress", object("kind", "http", "eventTypes", List.of("work.item.queued"))),
+            "activation", object(
+                "kind", "agentMailbox",
+                "id", "agent-duty",
+                "instruction", "Review the queued item.")),
+        "frequency", object("kind", "event"), "notifyEmail", null);
+  }
+
+  @Test
+  void enabledEventTriggerDoesNotScheduleAWallClockRun() {
+    var key = UUID.randomUUID();
+    var created = tasks.create(key, eventInput(), "en", true).task();
+    assertTrue(created.path("nextRunAt").isNull());
+    assertNull(store.get(key.toString(), false).nextRunAt());
+  }
+
   @Test
   void textIdOwnerAndCoauthorsShareOneDefinitionButNotPrivateResults() throws Exception {
     var def = TaskDefinition.input(actionInput(), "Asia/Shanghai", false);
