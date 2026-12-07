@@ -358,6 +358,53 @@ afterEach(() => {
 });
 
 describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
+  it("toggles full screen without replacing the graph and follows browser exit", async () => {
+    const harness = mountOntologyGraph();
+    const { app, element } = await harness.open();
+    const fullscreenDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
+    const exitDescriptor = Object.getOwnPropertyDescriptor(document, "exitFullscreen");
+    let fullscreenElement: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreenElement });
+    const changeFullscreen = (next: Element | null) => {
+      fullscreenElement = next;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: vi.fn(async () => changeFullscreen(null)),
+    });
+    try {
+      await waitFor(() => expect(graphCanvasState.nodes).toHaveLength(2));
+      const frame = element.querySelector<HTMLElement>(".sdk-ontology-type-graph")!;
+      const canvas = frame.querySelector(".mock-g6-canvas");
+      const toggle = frame.querySelector<HTMLButtonElement>("[data-graph-action='fullscreen']")!;
+      frame.requestFullscreen = vi.fn(async () => changeFullscreen(frame));
+      toggle.click();
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
+      expect(fullscreenElement).toBe(frame);
+      expect(frame.querySelector(".mock-g6-canvas")).toBe(canvas);
+      toggle.click();
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+      expect(fullscreenElement).toBeNull();
+      toggle.click();
+      await waitFor(() => expect(fullscreenElement).toBe(frame));
+      // Escape and the browser's own exit control report the same fullscreenchange event.
+      changeFullscreen(null);
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+      frame.requestFullscreen = vi.fn(async () => { throw new Error("Fullscreen denied"); });
+      toggle.click();
+      await waitFor(() => expect(frame.querySelector("[role='alert']")).not.toBeNull());
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(frame.querySelector(".mock-g6-canvas")).toBe(canvas);
+    } finally {
+      app.unmount();
+      if (fullscreenDescriptor) Object.defineProperty(document, "fullscreenElement", fullscreenDescriptor);
+      else Reflect.deleteProperty(document, "fullscreenElement");
+      if (exitDescriptor) Object.defineProperty(document, "exitFullscreen", exitDescriptor);
+      else Reflect.deleteProperty(document, "exitFullscreen");
+    }
+  });
+
   it("OG-08 / OG-10: wires OntologyTypeGraph styling overrides and solid-background dated PNG export", async () => {
     expect(businessProjections.find(({ id }) => id === "builtin-product-b24e84c6-ca27-4ed9-8479-79b076b0f378")?.input.componentId)
       .toBe("@ontomato/sdk:OntologyTypeGraph");

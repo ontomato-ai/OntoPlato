@@ -1221,7 +1221,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "graph",
     meaning:
-      "Ontology type graph canvas built on the shared `ObjectGraphCanvas` engine, carrying the ontology graph's fixed visual language.\n\n- Its drawing is fixed rather than configurable: node and edge strokes, selection and path emphasis, non-match dimming and a radial force layout follow the ontology graph visual style.\n- It writes only the panel state its outputs bind and never an owner, and its exported image keeps a solid background and carries the date.",
+      "Ontology type graph canvas built on the shared `ObjectGraphCanvas` engine, carrying the ontology graph's fixed visual language.\n\n- Its drawing is fixed rather than configurable: node and edge strokes, selection and path emphasis, non-match dimming and a radial force layout follow the ontology graph visual style.\n- The canvas toolbar toggles browser fullscreen without replacing the graph; Escape exits and preserves selection, node positions and zoom.\n- It writes only the panel state its outputs bind and never an owner, and its exported image keeps a solid background and carries the date.",
     effects: "Reads its bound `nodes` and `edges` lists as the reader and writes the panel state its outputs bind; never writes to any owner.",
     bindsElement: ["PlatformObjectType:*"],
     data: {
