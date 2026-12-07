@@ -145,20 +145,34 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   private void auth(User user) { when(identities.getCurrentUser()).thenReturn(user); }
 
   private static ObjectNode actionInput() {
-    return object("title", "Post balances", "targetKind", "action", "targetId", "a",
-        "content", object("parameters", object("id", 17), "runStartParameters", List.of("at")),
+    return object("title", "Post balances",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "action",
+                "id", "a",
+                "parameters", object("id", 17),
+                "runStartParameters", List.of("at"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode workflowInput() {
-    return object("title", "Start a review", "targetKind", "workflow", "targetId", "wf-review",
-        "content", object("inputs", object()),
+    return object("title", "Start a review",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "wf-review", "inputs", object())),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode appInput() {
-    return object("title", "Ask the agent", "targetKind", "application", "appId", "agents", "formRevision", "v1",
-        "content", object("question", "Find anomalies"),
+    return object("title", "Ask the agent",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "application",
+                "id", "agents",
+                "formRevision", "v1",
+                "inputs", object("question", "Find anomalies"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
@@ -715,8 +729,13 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();
     var input = actionInput().put("executorId", "bob");
-    input.set("content", object("parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
-        "runStartParameters", List.of("cutoff")));
+    input.set("content", object(
+        "source", object("kind", "schedule"),
+        "activation", object(
+            "kind", "action",
+            "id", "a",
+            "parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
+            "runStartParameters", List.of("cutoff"))));
     var mvc = MockMvcBuilders.standaloneSetup(new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
     mvc.perform(post("/platform/triggers").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
         .content(input.toString())).andExpect(status().isCreated())
