@@ -18,6 +18,7 @@ await domains.initialize(loadLegacyDomainConfig(config));
 
 const app = createApp(ledger, domains, {
   requireCredential: config.ONTOPRAXIS_REQUIRE_CREDENTIAL,
+  backgroundSecret: config.ONTOPRAXIS_SECRET_KEY,
 });
 app.use(
   "/internal/domains",

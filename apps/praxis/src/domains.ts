@@ -1,3 +1,4 @@
+import { BackgroundWorker } from "./background-worker.js";
 import { AssignmentWorker } from "./assignment-worker.js";
 import type { Config, DomainConfig } from "./config.js";
 import type { PraxisDomainStore } from "./domain-store.js";
@@ -17,6 +18,7 @@ export interface DomainRuntime {
   readonly provider: OntomatoProvider;
   readonly engine: Engine;
   readonly assignmentWorker: AssignmentWorker;
+  readonly backgroundWorker?: BackgroundWorker;
   readonly revision: number;
 }
 
@@ -104,7 +106,7 @@ export class PraxisDomains implements DomainLookup {
   upsert(domain: DomainConfig, revision = 0, managed = true): void {
     const current = this.runtimes.get(domain.domainId);
     if (current && current.revision >= revision) return;
-    if (current) current.assignmentWorker.stop();
+    if (current) { current.assignmentWorker.stop(); current.backgroundWorker?.stop(); }
 
     const provider = new OntomatoProvider(this.config, domain);
     const engine = new Engine(this.ledger, provider);
@@ -114,22 +116,26 @@ export class PraxisDomains implements DomainLookup {
       engine,
       domain.domainId,
     );
+    const backgroundWorker = this.config.ONTOPRAXIS_SECRET_KEY
+      ? new BackgroundWorker(this.ledger, engine, domain.domainId, this.config.ONTOPRAXIS_SECRET_KEY) : undefined;
     this.runtimes.set(domain.domainId, {
       domainId: domain.domainId,
       singleSubject: domain.singleSubject,
       provider,
       engine,
       assignmentWorker,
+      backgroundWorker,
       revision,
     });
     if (managed) this.managedDomains.add(domain.domainId);
-    if (this.started) assignmentWorker.start();
+    if (this.started) { assignmentWorker.start(); backgroundWorker?.start(); }
   }
 
   remove(domainId: string): void {
     const runtime = this.runtimes.get(domainId);
     if (runtime) {
       runtime.assignmentWorker.stop();
+      runtime.backgroundWorker?.stop();
       this.runtimes.delete(domainId);
     }
     this.managedDomains.delete(domainId);
@@ -191,7 +197,7 @@ export class PraxisDomains implements DomainLookup {
   start(): void {
     if (this.started) return;
     this.started = true;
-    for (const runtime of this.runtimes.values()) runtime.assignmentWorker.start();
+    for (const runtime of this.runtimes.values()) { runtime.assignmentWorker.start(); runtime.backgroundWorker?.start(); }
     if (this.store) {
       this.refreshTimer = setInterval(() => {
         void this.refresh().catch(() => undefined);
@@ -204,7 +210,7 @@ export class PraxisDomains implements DomainLookup {
     this.started = false;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.refreshTimer = undefined;
-    for (const runtime of this.runtimes.values()) runtime.assignmentWorker.stop();
+    for (const runtime of this.runtimes.values()) { runtime.assignmentWorker.stop(); runtime.backgroundWorker?.stop(); }
   }
 
   private reconcile(

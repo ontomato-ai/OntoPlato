@@ -10,13 +10,15 @@ defineOptions({ inheritAttrs: false });
 
 const { t } = useI18n();
 const frame = ref<HTMLElement>();
-const fullscreen = ref(false);
+const nativeFullscreen = ref(false);
+const expanded = ref(false);
+const fullscreen = computed(() => nativeFullscreen.value || expanded.value);
 const fullscreenError = ref(false);
 const fullscreenLabel = computed(() => t(fullscreen.value ? "platform.graphExitFullscreen" : "platform.graphFullscreen"));
 let ownerDocument: Document | undefined;
 
 function syncFullscreen() {
-  fullscreen.value = Boolean(frame.value && ownerDocument?.fullscreenElement === frame.value);
+  nativeFullscreen.value = Boolean(frame.value && ownerDocument?.fullscreenElement === frame.value);
   fullscreenError.value = false;
 }
 
@@ -24,6 +26,7 @@ async function toggleFullscreen() {
   const element = frame.value;
   if (!element) return;
   fullscreenError.value = false;
+  if (expanded.value) { expanded.value = false; return; }
   try {
     if (element.ownerDocument.fullscreenElement === element) {
       await element.ownerDocument.exitFullscreen();
@@ -32,17 +35,24 @@ async function toggleFullscreen() {
     }
     syncFullscreen();
   } catch {
-    fullscreenError.value = true;
+    // Embedded browsers may deny the Fullscreen API; retain the same canvas in a viewport overlay.
+    expanded.value = true;
   }
+}
+
+function exitExpanded(event: KeyboardEvent) {
+  if (event.key === "Escape" && expanded.value) { expanded.value = false; event.preventDefault(); }
 }
 
 onMounted(() => {
   ownerDocument = frame.value?.ownerDocument;
   ownerDocument?.addEventListener("fullscreenchange", syncFullscreen);
+  ownerDocument?.addEventListener("keydown", exitExpanded);
   syncFullscreen();
 });
 onBeforeUnmount(() => {
   ownerDocument?.removeEventListener("fullscreenchange", syncFullscreen);
+  ownerDocument?.removeEventListener("keydown", exitExpanded);
   if (ownerDocument && ownerDocument.fullscreenElement === frame.value) {
     void ownerDocument.exitFullscreen().catch(() => {});
   }
@@ -121,7 +131,8 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
 </script>
 
 <template>
-  <div ref="frame" class="sdk-ontology-type-graph" v-bind="$attrs">
+  <Teleport to="body" :disabled="!expanded">
+  <div ref="frame" class="sdk-ontology-type-graph" :class="{ 'is-expanded': expanded }" v-bind="$attrs">
     <ObjectGraphCanvas
       :edge-ends="edgeEnds"
       :categories="categories"
@@ -149,9 +160,9 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
           :aria-pressed="fullscreen"
           @click="toggleFullscreen"
         >
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path v-if="fullscreen" d="M2 6h4V2M10 2v4h4M14 10h-4v4M6 14v-4H2" />
-            <path v-else d="M6 2H2v4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-if="fullscreen" d="M4 4l6 6m0-6v6H4m16 10-6-6m0 6v-6h6" />
+            <path v-else d="m9 9-6-6m0 6V3h6m6 12 6 6m0-6v6h-6" />
           </svg>
         </button>
         <slot name="toolbar" v-bind="scope"></slot>
@@ -162,6 +173,7 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
     </ObjectGraphCanvas>
     <p v-if="fullscreenError" class="sdk-ontology-type-graph-error" role="alert">{{ t("platform.graphFullscreenFailed") }}</p>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -175,7 +187,13 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
   min-width: 0;
   min-height: 0;
 }
-.sdk-ontology-type-graph:fullscreen {
+.sdk-ontology-type-graph.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+.sdk-ontology-type-graph:fullscreen,
+.sdk-ontology-type-graph.is-expanded {
   background: var(--el-bg-color-page);
 }
 .sdk-ontology-type-graph-error {

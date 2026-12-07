@@ -1,0 +1,45 @@
+[
+  {
+    "id": "builtin-product-27c1d173-6a69-45e8-9d4b-79a8079aab12",
+    "input": {
+      "componentId": "@ontomato/sdk:ObjectList",
+      "inputs": {
+        "object": {
+          "kind": "object",
+          "objectType": "@any"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "rows": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:ObjectType"
+            }
+          },
+          "read": "instanceKnowledge",
+          "params": {
+            "object": {
+              "input": "object"
+            }
+          }
+        }
+      },
+      "config": {
+        "layout": "cards",
+        "columns": [
+          {
+            "key": "text",
+            "wrap": true
+          }
+        ],
+        "openOutput": "sourcePath",
+        "showChevron": true
+      },
+      "name": "Related knowledge",
+      "description": "Current authorized passages linked to an object, with immutable source references.",
+      "visibility": "platform"
+    }
+  }
+]

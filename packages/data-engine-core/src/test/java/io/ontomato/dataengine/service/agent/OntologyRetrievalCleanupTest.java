@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -64,7 +65,7 @@ class OntologyRetrievalCleanupTest {
             results,
             mock(AgentChannelRuns.class),
             changes,
-            mock(RetrieverAccess.class));
+            mock(RetrieverAccess.class), mock(EpistemeReadService.class));
     retrievalLogger = (Logger) LoggerFactory.getLogger(OntologyRetrievalService.class);
     warnings = new ListAppender<>();
     warnings.start();

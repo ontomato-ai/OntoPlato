@@ -1276,24 +1276,30 @@ async function download() {
 .sdk-object-graph-canvas-legend-item.is-hidden i {
   opacity: 0.35;
 }
-.sdk-object-graph-canvas-tools button {
+.sdk-object-graph-canvas-tools :deep(button) {
   display: grid;
   place-items: center;
   width: var(--control-height-sm);
   height: var(--control-height-sm);
   border: 0;
+  padding: 0;
+  appearance: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--el-text-color-secondary);
   cursor: pointer;
 }
-.sdk-object-graph-canvas-tools button:disabled {
+.sdk-object-graph-canvas-tools :deep(button):disabled {
   cursor: default;
   opacity: 0.4;
 }
-.sdk-object-graph-canvas-tools button:not(:disabled):hover {
+.sdk-object-graph-canvas-tools :deep(button):not(:disabled):hover {
   background: var(--ui-fill-tertiary);
   color: var(--el-text-color-primary);
+}
+.sdk-object-graph-canvas-tools :deep(button:focus-visible) {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 .sdk-object-graph-canvas-top-bar {
   flex-shrink: 0;

@@ -1396,12 +1396,6 @@ const relationSummary = computed(() =>
   activeRelationStatuses.value ? summarizeGraphRelations(activeRelationStatuses.value) : null,
 );
 
-const overviewOmittedRelations = computed<readonly PlatformGraphRelationStatus[]>(() =>
-  activeMode.value === "overview"
-    ? overviewRelations.value.filter((entry) => entry.status !== "ok")
-    : [],
-);
-
 const focusedNodeLabel = computed(() => {
   const targetId = focusedNodeId.value ?? (props.selected ? encodeGraphNodeId(props.selected) : null) ?? rootNodeId.value;
   if (!targetId) return "";
@@ -2232,14 +2226,6 @@ onBeforeUnmount(() => {
       data-graph-state="edges-truncated"
     >
       {{ t("platform.graphEdgesTruncated") }}
-    </div>
-    <div
-      v-if="activeMode === 'overview' && overviewData?.status === 'READY' && overviewOmittedRelations.length > 0 && !loading && !loadingConnections"
-      class="sdk-ontology-graph-notice is-muted"
-      role="status"
-      data-graph-state="overview-relations-omitted"
-    >
-      {{ t("platform.graphOverviewRelationsOmitted", { count: overviewOmittedRelations.length, relations: formatRelationNames(overviewOmittedRelations) }) }}
     </div>
 
     <template v-if="relationSummary && !loading">

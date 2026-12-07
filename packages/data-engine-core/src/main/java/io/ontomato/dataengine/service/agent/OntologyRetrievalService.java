@@ -3,6 +3,7 @@ package io.ontomato.dataengine.service.agent;
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
+import io.ontomato.dataengine.episteme.EpistemeReadService;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -21,6 +22,7 @@ public class OntologyRetrievalService {
   private final AgentRuntimeClient runtime;
   private final OntologyAgentDefinitions definitions;
   private final OntologyQueryService ontology;
+  private final EpistemeReadService episteme;
   private final QueryGrantService grants;
   private final RetrieverAccess retrieverAccess;
   private final QueryOutputService outputs;
@@ -47,11 +49,13 @@ public class OntologyRetrievalService {
       QueryOutputService outputs,
       QueryJobService jobs,
       QueryQualityService quality,
-      OntologyAgentAccess access, RetrievalResults results, AgentChannelRuns channel,AgentChannelChanges changes, RetrieverAccess retrieverAccess) {
+      OntologyAgentAccess access, RetrievalResults results, AgentChannelRuns channel,AgentChannelChanges changes,
+      RetrieverAccess retrieverAccess, EpistemeReadService episteme) {
     this.store = store;
     this.runtime = runtime;
     this.definitions = definitions;
     this.ontology = ontology;
+    this.episteme = episteme;
     this.grants = grants;
     this.outputs = outputs;
     this.jobs = jobs;
@@ -339,7 +343,10 @@ public class OntologyRetrievalService {
               record.get("decisions"),
               "answer",
               row.getJSONObject("request").getString("message"));
-     return AgentJson.json(user);
+      var terms = episteme.reasoningTerms(context.access(), input.getString("question"),
+          input.getList("classNames", String.class), knowledgeLimit);
+      if (!terms.isEmpty()) user.put("ontologyTermMappings", terms);
+      return AgentJson.json(user);
   }
   private JSONObject runtimeRequest(String id,String runId,JSONObject message,OntologyAgentAccess.Context context,String executionKind) throws Exception {
     var record=store.retrieval(id,context.owner());

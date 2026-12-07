@@ -490,6 +490,43 @@ export class Ledger {
     };
   }
 
+  async scheduleBackground(runId: string, credential: string): Promise<void> {
+    const schema = await this.domains.schemaForRun(runId);
+    await this.db.query(`UPDATE ${this.t(schema, "_workflow_run")}
+      SET background_state='queued', background_credential=$2
+      WHERE id=$1 AND background_state IS NULL AND status='pending'`, [runId, credential]);
+  }
+
+  async claimBackground(domainId: string, lease: string): Promise<{ id: string; credential: string } | null> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    return this.tx(async client => {
+      const rows = await client.query(`SELECT id, background_credential FROM ${this.t(schema, "_workflow_run")}
+        WHERE background_state='queued' OR (background_state='running' AND background_lease_until < now())
+        ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1`);
+      const row = rows.rows[0];
+      if (!row) return null;
+      await client.query(`UPDATE ${this.t(schema, "_workflow_run")} SET background_state='running',
+        background_lease=$2, background_lease_until=now()+interval '90 seconds' WHERE id=$1`, [row.id, lease]);
+      // Only an expired run lease reaches this reset; Action idempotency protects an interrupted retry.
+      await client.query(`UPDATE ${this.t(schema, "_step_run")} SET status='ready'
+        WHERE run_id=$1 AND status='running'`, [row.id]);
+      return { id: String(row.id), credential: String(row.background_credential) };
+    });
+  }
+
+  async renewBackground(runId: string, lease: string): Promise<void> {
+    const schema = await this.domains.schemaForRun(runId);
+    await this.db.query(`UPDATE ${this.t(schema, "_workflow_run")} SET background_lease_until=now()+interval '90 seconds'
+      WHERE id=$1 AND background_lease=$2 AND background_state='running'`, [runId, lease]);
+  }
+
+  async finishBackground(runId: string, lease: string): Promise<void> {
+    const schema = await this.domains.schemaForRun(runId);
+    await this.db.query(`UPDATE ${this.t(schema, "_workflow_run")} SET background_state='finished',
+      background_credential=NULL, background_lease=NULL, background_lease_until=NULL
+      WHERE id=$1 AND background_lease=$2`, [runId, lease]);
+  }
+
   async listRuns(
     domainId: string,
     filter: { status?: string; targetClass?: string; targetId?: string; limit?: number },

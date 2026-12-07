@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
@@ -213,7 +214,7 @@ class OntologyRetrievalContractTest {
             outputs,
             jobs,
             quality,
-            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess);
+            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess, mock(EpistemeReadService.class));
     var host =
         new OntologyAgentHost(
             store,

@@ -45,6 +45,7 @@ export function startPlatform() {
         ...personalWorkspacePages(),
         ...schedulePages(),
         ...appBuilderPages(),
+        { path: "/episteme", component: () => import("./episteme/EpistemePage.vue"), meta: { requiresAuth: true } },
         ...platformServicePages(app, router),
       ], ProductPlatformShell),
       ...platformStandaloneRoutes, ...legacyAdminRoutes,

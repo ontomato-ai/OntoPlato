@@ -393,9 +393,10 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
       await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
       frame.requestFullscreen = vi.fn(async () => { throw new Error("Fullscreen denied"); });
       toggle.click();
-      await waitFor(() => expect(frame.querySelector("[role='alert']")).not.toBeNull());
-      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("true"));
       expect(frame.querySelector(".mock-g6-canvas")).toBe(canvas);
+      toggle.click();
+      await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
     } finally {
       app.unmount();
       if (fullscreenDescriptor) Object.defineProperty(document, "fullscreenElement", fullscreenDescriptor);

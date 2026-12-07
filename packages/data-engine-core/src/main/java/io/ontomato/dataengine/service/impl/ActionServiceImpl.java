@@ -126,6 +126,9 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Autowired private MemberIdentitySnapshotLookup identitySnapshots;
 
+  @Autowired(required = false)
+  private List<io.ontomato.dataengine.service.NativeActionExecutor> nativeExecutors = List.of();
+
   @Autowired private WorkflowRunResolver workflowRuns;
 
   @Autowired(required = false) private WorkflowDao workflowDao;
@@ -1029,6 +1032,15 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     checkExecutionTarget(action, param, lang, user, permission, target, admission, path);
     var grant = ActionRuntimeGrant.capture(action, user, param, path);
     List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action);
+    for (var executor : nativeExecutors) {
+      if (executor.supports(action)) {
+        Object output = executor.execute(action, param, user, target, path instanceof WorkflowStep step ? step.runId() : null);
+        var result = new PythonExecuteResult();
+        result.setResult(JSON.toJSONString(JSONObject.of("answer", output), Feature.WriteMapNullValue));
+        result.setAffects(affectedTypes == null ? List.of() : affectedTypes);
+        return new Object[] {output, result};
+      }
+    }
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
         new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];

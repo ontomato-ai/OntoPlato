@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -325,7 +326,7 @@ class QueryJobServiceStartupAndNotificationTest {
               mock(RetrievalResults.class),
               mock(AgentChannelRuns.class),
               changes,
-              mock(RetrieverAccess.class)) {
+              mock(RetrieverAccess.class), mock(EpistemeReadService.class)) {
             @Override
             public JSONObject output(
                 String id, String run, String outId, OntologyAgentStore.Owner owner) {

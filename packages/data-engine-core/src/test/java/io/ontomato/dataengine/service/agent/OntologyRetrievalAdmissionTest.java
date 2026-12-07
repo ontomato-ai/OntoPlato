@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 
@@ -23,7 +24,7 @@ class OntologyRetrievalAdmissionTest {
         when(retrieverAccess.subject(new OntologyAgentStore.Owner("executor", "domain"))).thenReturn(subject);
         doThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Denied"))
             .when(retrieverAccess).require(subject, Verb.USE);
-        var service = new OntologyRetrievalService(store, null, null, null, null, null, null, null, null, null, null, null, retrieverAccess);
+        var service = new OntologyRetrievalService(store, null, null, null, null, null, null, null, null, null, null, null, retrieverAccess, mock(EpistemeReadService.class));
         var user = new QueryAccessService.GrantUser("executor", "domain");
         var access = new QueryAccessService.Access(user, null, null, null, null);
         var context = new OntologyAgentAccess.Context(new OntologyAgentStore.Owner("initiator", "domain"),

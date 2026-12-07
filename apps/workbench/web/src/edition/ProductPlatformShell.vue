@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IngestionNotifications from "../episteme/IngestionNotifications.vue";
 import { PlatformShellLayout } from "@ontomato/platform-web";
 import { useExternalApps } from "./external";
 
@@ -13,6 +14,7 @@ const external = useExternalApps();
 </script>
 
 <template>
+  <IngestionNotifications />
   <PlatformShellLayout class="product-branded-shell" :brand="brand" :renderers="external" />
 </template>
 <style scoped>

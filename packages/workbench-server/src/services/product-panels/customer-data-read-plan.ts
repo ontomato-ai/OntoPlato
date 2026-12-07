@@ -1,3 +1,4 @@
+import { epistemePost, queryKnowledge } from "../episteme/service";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
@@ -63,6 +64,29 @@ export function prepareCustomerDataRead(selection: PanelReadSelection, params: R
 
 
 async function customerRegisteredPlan(context: RegisteredDataReadContext) {
+  if (context.selection.typeId === OBJECT_TYPE && context.selection.method === "instanceKnowledge") {
+    const object = panelReadParameterSchemas.graphNode.parse(context.params.object);
+    return { reads: [], async present() {
+      const caller = { ...context.owner, credentials: context.credentials };
+      const capabilities = await epistemePost(caller, "read-capabilities", {});
+      if (!capabilities.passage) return [];
+      await epistemePost(caller, "check-object", { class_name: object.className, object_id: object.primaryKey });
+      const spaces = await queryKnowledge(caller, "space");
+      const rows = [];
+      for (const space of spaces) {
+        const knowledge = await epistemePost(caller, "object-knowledge", { space_id: space.id, class_name: object.className, object_id: object.primaryKey });
+        if (!knowledge.passages.length) continue;
+        const documentIds = [...new Set(knowledge.passages.map((passage: { document_id: string }) => passage.document_id))];
+        const documents = await queryKnowledge(caller, "document", { field: "id", operator: "in", value: documentIds });
+        const titles = new Map(documents.map(document => [document.id, document.title]));
+        for (const passage of knowledge.passages) rows.push({ primaryKey: passage.id, className: "episteme_passage", label: String(titles.get(passage.document_id) ?? space.title),
+          fields: { text: passage.text, document: passage.document_id, version: passage.version_id },
+          fieldLabels: { text: context.credentials.locale?.startsWith("zh") ? "知识段落" : "Passage" },
+          outputs: { sourcePath: `/episteme?documentId=${encodeURIComponent(passage.document_id)}&passageId=${encodeURIComponent(passage.id)}` } });
+      }
+      return rows;
+    } };
+  }
   const ownerRead = prepareCustomerDataRead(context.selection, context.params, context.credentials.locale);
   const base = ownerRead
     ? ownerReadPlan(ownerRead, customerReadErrors)
@@ -90,6 +114,7 @@ async function customerRegisteredPlan(context: RegisteredDataReadContext) {
 const objectTypeInstanceReadMethods = [
   "instances",
   "instanceRecord",
+  "instanceKnowledge",
 ] as const;
 
 export const customerDataReadRegistrations: RegisteredDataReadRegistration[] = [

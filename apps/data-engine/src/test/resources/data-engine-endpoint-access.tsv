@@ -20,6 +20,9 @@ GET /data/getclassandcount	login-or-service-token	handler-owned
 GET /data/instanceGraph/summary	login-or-service-token	handler-owned
 GET /domain-config/metadata	login-or-service-token	handler-owned
 GET /domain-config/snapshot	login-or-service-token	handler-owned
+GET /episteme/capabilities	login-or-service-token	handler-owned
+GET /episteme/configuration	login-or-service-token	handler-owned
+GET /episteme/files/{id}	login-or-service-token	handler-owned
 GET /function/explanation-backfill/readiness	login-or-service-token	super-admin
 GET /function/explanation-backfill/{jobId}	login-or-service-token	super-admin
 GET /function/reExplain/latest	login-or-service-token	handler-owned
@@ -118,6 +121,7 @@ POST /action/delete	login-or-service-token	handler-owned
 POST /action/drafts	login-or-service-token	handler-owned
 POST /action/exampleRequests	login-or-service-token	handler-owned
 POST /action/execute	login-or-service-token	handler-owned
+POST /action/execute [application/json]	login-or-service-token	handler-owned
 POST /action/find	login-or-service-token	handler-owned
 POST /action/form	login-or-service-token	handler-owned
 POST /action/generateFromNatureLanguage	login-or-service-token	handler-owned
@@ -196,6 +200,21 @@ POST /domain/update	login-or-service-token	super-admin
 POST /dsl/executeV0	login-or-service-token	handler-owned
 POST /dsl/executeV1	login-or-service-token	handler-owned
 POST /dsl/getNodeIds	login-or-service-token	handler-owned
+POST /episteme/candidates	login-or-service-token	handler-owned
+POST /episteme/check-object	login-or-service-token	handler-owned
+POST /episteme/egress	login-or-service-token	handler-owned
+POST /episteme/index/rebuild	login-or-service-token	domain-operation:episteme.install
+POST /episteme/index/update	login-or-service-token	handler-owned
+POST /episteme/install	login-or-service-token	domain-operation:episteme.install
+POST /episteme/object-knowledge	login-or-service-token	handler-owned
+POST /episteme/object-options	login-or-service-token	handler-owned
+POST /episteme/object-types	login-or-service-token	handler-owned
+POST /episteme/query	login-or-service-token	handler-owned
+POST /episteme/read-capabilities	login-or-service-token	handler-owned
+POST /episteme/refresh-model	login-or-service-token	domain-operation:episteme.install
+POST /episteme/revalidate	login-or-service-token	handler-owned
+POST /episteme/search	login-or-service-token	handler-owned
+POST /episteme/space-egress	login-or-service-token	handler-owned
 POST /function/delete	login-or-service-token	handler-owned
 POST /function/explainDraft	login-or-service-token	handler-owned
 POST /function/explanation-backfill	login-or-service-token	super-admin

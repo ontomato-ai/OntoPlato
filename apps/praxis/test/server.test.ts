@@ -309,3 +309,28 @@ describe("preview", () => {
     }
   });
 });
+
+describe("background run admission", () => {
+  it("returns a persisted pending run without waiting for execution", async () => {
+    const { openJson } = await import("../src/secret-box.js");
+    const secret = "test-background-secret-key";
+    const caller = { id: "user-1", loginCode: "reader", credential: { kind: "token", value: "test-session" } };
+    const run = { id: "run-1", status: "pending" };
+    const ledger = { createRun: vi.fn().mockResolvedValue("run-1"), getRun: vi.fn().mockResolvedValue(run), scheduleBackground: vi.fn().mockResolvedValue(undefined) };
+    const runtime = { domainId: "domain-1", provider: { whoami: vi.fn().mockResolvedValue(caller), describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }), workflow: vi.fn().mockResolvedValue({ id: "wf", version: 1, steps: [{ stepNo: 1, actionId: "action1", actionType: "execute" }] }) }, engine: { tick: vi.fn() }, backgroundWorker: { drain: vi.fn().mockResolvedValue(undefined) } };
+    const domains = { resolve: vi.fn().mockResolvedValue(runtime) };
+    const server = createApp(ledger as never, domains as never, { backgroundSecret: secret }).listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing server address");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/runs`, { method: "POST", headers: { tk: "test-session", "Content-Type": "application/json" }, body: JSON.stringify({ workflowId: "wf", requester: "reader", background: true }) });
+      expect(response.status, await response.clone().text()).toBe(202);
+      expect(await response.json()).toMatchObject(run);
+      expect(runtime.engine.tick).not.toHaveBeenCalled();
+      const sealed = ledger.scheduleBackground.mock.calls[0]?.[1];
+      expect(sealed).not.toContain("test-session");
+      expect(openJson(sealed, secret)).toEqual({ credential: caller.credential, principal: "reader" });
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+});

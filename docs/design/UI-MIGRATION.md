@@ -120,3 +120,78 @@ composer behavior tests remain in place.
 
 Remaining deeper acceptance: populated dashboard/task/application details, every error/loading/permission combination,
 all dark-theme variants and real 200% browser zoom. These are not claimed as completed by this high-priority pass.
+
+## Episteme application — 2026-12-07
+
+The document library, knowledge search, reader, terms, and object knowledge now share `AppMenu`,
+`PlatformPageHeader`, platform gutters, semantic colors, and Element Plus form controls. Application pages
+use the left navigation; the reader remains a document detail. Upload, metadata, and term editing use
+scrollable dialogs with unsaved-change confirmation. Document filters, localized lifecycle tags, owner
+labels, and internal table scrolling replace the former inline upload form and bilingual tab strip.
+The reader separates source preview from passages, pending review, and version comparison; selecting a
+passage locates its source. Search filters are expandable and scroll independently on short screens.
+
+Acceptance used the existing local workbench at `http://localhost:3002/#/episteme`: populated document
+list, filtered/empty states, upload and term dialogs, unsaved draft dismissal, Chinese search results,
+scanned-image source highlighting, text reading, empty review and single-version comparison, and object
+selection. Chinese/English switching and light/dark appearance were inspected. At 390px and 640px the
+application navigation collapses into a selector; the upload dialog scrolls to the publication controls.
+Shared UI and workbench typechecks, targeted lint, production web build, and three workflow tests passed.
+The workflow tests cover deep-linked evidence, upload filename metadata, and search-to-source navigation.
+Native browser 200% zoom, populated review/version-diff data, and populated object projections were not
+part of this visual acceptance; their existing application behavior is retained.
+
+### Episteme table perimeter correction — 2026-12-07
+
+The outer frame already owns the 1px perimeter. Disable Element Plus inner-wrapper bottom pseudo-line
+within Episteme tables, matching the existing admin-table convention and preserving cell dividers and
+scrollbars. Verified the populated Documents table and empty Terms table on the existing local port 3002:
+inner bottom line is hidden, outer border remains 1px, and rounded corners are continuous. Production web
+build and targeted lint passed; 3 UI workflow, 23 service, and 7 Java governance/boundary tests passed.
+
+### Episteme background tasks and object selection — 2026-12-07
+
+Upload dialogs close after source registration, with a background-task notice instead of waiting for
+parsing and extraction. A collapsible task list shows stages, progress, failures, and document links.
+Shell notifications persist across workbench navigation and pending task identifiers survive tab reloads.
+The Object knowledge form now selects an authorized business class from a dropdown and searches actual
+objects by name, identifier, or account. Chinese ontology labels match the existing business dataset.
+
+Live verification on port 3002 covered background upload, completion notification while viewing Terms,
+notification-to-document navigation, staff type/account selection, populated related knowledge, and its
+source-line link. Four UI regression tests passed, including shell completion notification without
+repetition; existing page, source navigation, and upload-metadata checks remain green.
+
+### Episteme review and complete product-resource refresh — 2026-12-07
+
+The local inspection found 24 stale Ontology Manager release files, including the ontology graph
+inspector and catalog layouts. The local image overlay had copied only the object-detail panel.
+The replacement stages and validates the complete built-in collection and SDK together; all 311
+released built-in files and the SDK version were compared with the running container.
+The restored graph inspector separates identity from actions and wraps long identifiers correctly.
+
+The graph fullscreen action now uses diagonal expand/collapse arrows. Shared toolbar styles reach
+slotted buttons, removing the browser's default border while preserving keyboard focus. When an
+embedded browser refuses the native Fullscreen API, the same canvas expands into a viewport overlay;
+Escape exits without replacing the graph or losing its selection and layout.
+
+Episteme's task history moves into a header-triggered drawer so it cannot displace the reader or
+other page content. The drawer scrolls independently and wraps long filenames. Object, term, and
+mention review forms share authorized class/object selectors, and property terms select an actual
+class property. Dialog content stays scrollable above fixed actions; document links truncate within
+their cells, table frames retain one border, and object controls stack at narrow widths.
+
+Local review covers Documents, Search and filters, Terms and its object/property form, Object
+knowledge, reader/passages, empty review/comparison states, metadata and upload dialogs, task drawer,
+and the graph inspector. Narrow views were checked at 640px and 390px, including the drawer.
+Five focused UI tests passed, including native-fullscreen rejection with canvas identity and Escape
+recovery; web/SDK typechecks, web/SDK builds, lint, and complete panel-release checks passed.
+This is a layout and interaction review, not a rerun of all P0 data-governance acceptance scenarios.
+
+### Knowledge application naming and graph notices — 2026-12-07
+
+The knowledge application is now named 本体增强知识库 / Ontology-enhanced knowledge base, placed
+after Object browser in the business section (sort 45, after Object browser at 40). The application
+ID and `/episteme` route remain stable. The sampled object graph no longer renders the lengthy
+omitted-relationship status banner; available relationships still draw and actual request failures
+retain their error presentation.

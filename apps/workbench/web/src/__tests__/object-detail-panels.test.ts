@@ -28,6 +28,7 @@ import PanelApplicationRoute from "../../../../../packages/platform-web/src/page
 import outerSource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.json";
 import outerHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.html?raw";
 import outerModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.mjs?raw";
+import outerProjections from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/projections.json";
 import bodySource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.json";
 import bodyHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.html?raw";
 import bodyModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.mjs?raw";
@@ -146,6 +147,10 @@ function expandPanel(
 }
 
 const projections = new Map<string, ProductProjection>();
+for (const { id, input } of outerProjections) {
+  projections.set(id, { ...input, id, domainId: null, ownerId: null, revision: 1,
+    createdAt: "2026-11-25T00:00:00.000Z", updatedAt: "2026-11-25T00:00:00.000Z", editable: false } as ProductProjection);
+}
 const bodyPanel = expandPanel(
   "builtin-product-object-detail-body",
   "Object detail body",
@@ -381,6 +386,11 @@ function mountDetailRoute(options: HarnessOptions = {}) {
           },
         });
       }
+      if (member === "knowledge") {
+        return Response.json({ status: "ready", value: [{ className: "episteme_passage", primaryKey: "evidence-1",
+          label: "Order handbook", fields: { text: "Check the delivery contact before dispatch." },
+          outputs: { sourcePath: "/episteme?documentId=dispatch&passageId=evidence-1" } }] });
+      }
       if (member === "defaultRelations") {
         const node = body.inputs?.node as { className?: string; primaryKey?: string } | undefined;
         const anchorRef = { className: node?.className ?? "Order", primaryKey: node?.primaryKey ?? "ord-1" };
@@ -540,6 +550,7 @@ describe("builtin object-detail and object-detail-body panels", () => {
         expect(element.querySelector("header")?.textContent).toContain("Order #1");
         expect(element.textContent).toContain("ORD-1");
         expect(element.textContent).toContain("Acme Corp");
+        expect(element.textContent).toContain("Check the delivery contact before dispatch.");
         const star = element.querySelector<HTMLButtonElement>('.sdk-page-header-title-slot button[aria-label="Add to favorites"]');
         expect(star).toBeTruthy();
         expect(star?.disabled).toBe(false);

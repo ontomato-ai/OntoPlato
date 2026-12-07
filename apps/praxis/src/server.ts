@@ -1,3 +1,4 @@
+import { sealJson } from "./secret-box.js";
 import express from "express";
 import { z } from "zod";
 import {
@@ -58,6 +59,7 @@ const createRunSchema = z.object({
    */
   assignments: z.record(z.string().min(1)).optional(),
   auto: z.boolean().optional(),
+  background: z.boolean().optional(),
 });
 
 const decideSchema = z.object({
@@ -81,6 +83,7 @@ const caseWriteSchema = z.object({
 export interface AppOptions {
   /** Whether business endpoints require the caller's platform credential. Defaults to true. */
   requireCredential?: boolean;
+  backgroundSecret?: string;
 }
 
 /**
@@ -354,6 +357,10 @@ export function createApp(
       const runtime = await runtimeOf(request);
       const caller = await requireCaller(request, runtime.provider);
       input.requester = claimedSubject(caller, input.requester, "requester");
+      if (input.background && (!options.backgroundSecret || !caller || input.auto === false)) {
+        response.status(422).json({ error: "Background execution requires configured encryption and a verified caller" });
+        return;
+      }
       const workflow = await runtime.provider.workflow(
         input.workflowId,
         caller?.credential as PlatformCredential,
@@ -384,6 +391,12 @@ export function createApp(
         template,
       );
 
+      if (input.background) {
+        await ledger.scheduleBackground(runId, sealJson(actorCredentialOf(caller), options.backgroundSecret!));
+        response.status(202).json(await ledger.getRun(runId));
+        void runtime.backgroundWorker?.drain().catch(() => undefined);
+        return;
+      }
       const run =
         input.auto === false
           ? await ledger.getRun(runId)

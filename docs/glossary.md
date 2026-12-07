@@ -137,3 +137,22 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 工作台服务（`workbench`） | Workbench (`workbench`) | `deploy/docker-compose.yml` | Unified frontend and Node.js backend service. |
 | 本体服务 / 数据引擎（`data-engine`） | Ontology service / Data engine (`data-engine`) | `deploy/docker-compose.yml` | Java service owning semantic models, queries, identity, and permissions. |
 | Agent 运行时（`agent-runtime`） | Agent runtime (`agent-runtime`) | `deploy/docker-compose.yml` | Sandboxed agent execution and model gateway container. |
+
+## Knowledge application
+
+| 中文 | English | Source | Meaning |
+| --- | --- | --- | --- |
+| 本体增强知识库 | Ontology-enhanced knowledge base | `packages/data-engine-core/src/main/resources/applications/episteme.json` | Knowledge application |
+| 相关知识 | Related knowledge | `packages/ontology-manager/resources/builtin-panels/object-detail/panel.json` | Object knowledge projection |
+| 文档库 | Documents | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 知识检索 | Knowledge search | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 术语表 | Terms | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 对象知识 | Object knowledge | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 上传文档 | Upload documents | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 知识段落 | Passages | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 待审内容 | Pending review | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 版本对比 | Version comparison | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 编辑信息 | Edit details | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 上传新版本 | Upload new version | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 下线文档 | Take offline | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 更多操作 | More actions | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
