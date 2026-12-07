@@ -551,6 +551,12 @@ describe("builtin object-detail and object-detail-body panels", () => {
         expect(element.textContent).toContain("ORD-1");
         expect(element.textContent).toContain("Acme Corp");
         expect(element.textContent).toContain("Check the delivery contact before dispatch.");
+        const knowledge = element.querySelector('[aria-label="Related knowledge"]');
+        const evidence = [...(knowledge?.querySelectorAll("button") ?? [])].find((button) =>
+          button.textContent?.includes("Check the delivery contact before dispatch."),
+        );
+        expect(evidence).toBeDefined();
+        expect(evidence?.querySelector("button, a, [tabindex]")).toBeNull();
         const star = element.querySelector<HTMLButtonElement>('.sdk-page-header-title-slot button[aria-label="Add to favorites"]');
         expect(star).toBeTruthy();
         expect(star?.disabled).toBe(false);

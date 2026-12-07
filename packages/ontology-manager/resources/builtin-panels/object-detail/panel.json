@@ -166,16 +166,6 @@
             "state": "selected"
           }
         }
-      },
-      "knowledge": {
-        "target": {
-          "projectionId": "builtin-product-27c1d173-6a69-45e8-9d4b-79a8079aab12"
-        },
-        "inputs": {
-          "object": {
-            "state": "selected"
-          }
-        }
       }
     }
   },
@@ -194,8 +184,7 @@
         "od.restoreDefault": "Restore default detail",
         "od.managePanels": "Manage detail panels",
         "od.savedNotice": "Object presentation updated.",
-        "od.clearedNotice": "Restored default read-only detail.",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "Restored default read-only detail."
       },
       "zh-CN": {
         "panel.name": "对象详情",
@@ -210,8 +199,7 @@
         "od.restoreDefault": "恢复默认详情",
         "od.managePanels": "新建 / 管理详情面板",
         "od.savedNotice": "对象呈现配置已保存。",
-        "od.clearedNotice": "已恢复默认只读详情。",
-        "od.relatedKnowledge": "相关知识"
+        "od.clearedNotice": "已恢复默认只读详情。"
       },
       "zh-TW": {
         "panel.name": "物件詳情",
@@ -226,8 +214,7 @@
         "od.restoreDefault": "恢復預設詳情",
         "od.managePanels": "新增 / 管理詳情面板",
         "od.savedNotice": "物件呈現設定已儲存。",
-        "od.clearedNotice": "已恢復預設唯讀詳情。",
-        "od.relatedKnowledge": "相关知识"
+        "od.clearedNotice": "已恢復預設唯讀詳情。"
       },
       "ja": {
         "panel.name": "オブジェクト詳細",
@@ -242,8 +229,7 @@
         "od.restoreDefault": "デフォルト表示に戻す",
         "od.managePanels": "詳細パネルを作成・管理",
         "od.savedNotice": "オブジェクトの表示設定を保存しました。",
-        "od.clearedNotice": "デフォルトの読み取り専用表示に戻しました。",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "デフォルトの読み取り専用表示に戻しました。"
       },
       "de": {
         "panel.name": "Objektdetail",
@@ -258,8 +244,7 @@
         "od.restoreDefault": "Standardansicht wiederherstellen",
         "od.managePanels": "Detailpanels verwalten",
         "od.savedNotice": "Objektdarstellung gespeichert.",
-        "od.clearedNotice": "Schreibgeschützte Standardansicht wiederhergestellt.",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "Schreibgeschützte Standardansicht wiederhergestellt."
       },
       "fr": {
         "panel.name": "Détail de l'objet",
@@ -274,8 +259,7 @@
         "od.restoreDefault": "Rétablir la vue par défaut",
         "od.managePanels": "Gérer les panneaux de détail",
         "od.savedNotice": "Présentation de l'objet enregistrée.",
-        "od.clearedNotice": "Vue détaillée en lecture seule rétablie.",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "Vue détaillée en lecture seule rétablie."
       },
       "it": {
         "panel.name": "Dettaglio oggetto",
@@ -290,8 +274,7 @@
         "od.restoreDefault": "Ripristina dettaglio predefinito",
         "od.managePanels": "Gestisci pannelli di dettaglio",
         "od.savedNotice": "Presentazione oggetto salvata.",
-        "od.clearedNotice": "Ripristinato il dettaglio predefinito in sola lettura.",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "Ripristinato il dettaglio predefinito in sola lettura."
       },
       "ar": {
         "panel.name": "تفاصيل الكائن",
@@ -306,8 +289,7 @@
         "od.restoreDefault": "استعادة التفاصيل الافتراضية",
         "od.managePanels": "إنشاء / إدارة لوحات التفاصيل",
         "od.savedNotice": "تم حفظ تكوين عرض الكائن.",
-        "od.clearedNotice": "تمت استعادة التفاصيل الافتراضية للقراءة فقط.",
-        "od.relatedKnowledge": "Related knowledge"
+        "od.clearedNotice": "تمت استعادة التفاصيل الافتراضية للقراءة فقط."
       }
     }
   }

@@ -61,6 +61,7 @@ await mountPanel({
   setup() {
     const { instance, navigate, t } = usePanelContext();
     const values = instance.state.values;
+    const title = computed(() => t(values.value.builderMode ? "panel.builderTitle" : "panel.name"));
 
     const listStatus = usePanelOutput("list", "status");
     const detailPath = computed(() => {
@@ -172,6 +173,7 @@ await mountPanel({
 
     return {
       t,
+      title,
       listStatus,
       canCreate,
       createButtonDisabled,

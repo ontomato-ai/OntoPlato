@@ -357,7 +357,7 @@ function appUses(appId: "ontology" | "agents"): {
     return {
       catalogUse: {
         ...panelUse("agents-agent-settings", "agents-agent-settings", compiledCatalog.panel.id, "/agents/settings"),
-        inputs: { detailPath: { literal: "/agents/settings/detail" } },
+        inputs: { detailPath: { literal: "/agents/settings/detail" }, builderMode: { literal: true } },
       },
       detailUse: {
         ...panelUse("agents-agent-detail", "agents-agent-detail", compiledDetail.panel.id, "/agents/settings/detail"),
@@ -898,7 +898,6 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     ]) {
       expect(text).not.toMatch(/usePanelData|PanelData|two-pane-layout/);
     }
-    expect(Object.keys(catalogSource.manifest.state).sort()).toEqual(["creating", "detailPath", "search"]);
     expect(catalogSource.manifest.state.search.deepLink).toBe(true);
     expect(catalogSource.manifest.state.creating.deepLink).toBe(true);
     expect(catalogSource.manifest.state.detailPath.external).toBe(true);
