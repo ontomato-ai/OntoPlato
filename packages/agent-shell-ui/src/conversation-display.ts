@@ -97,8 +97,8 @@ export interface DisplayPageController {
   guardAgentPresentation?(
     next: { address: string; state?: Readonly<Record<string, RuntimeJsonValue>> },
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }>;
-  /** Applies deep-link overrides before a new address reaches a mounted instance with unsaved edits. */
-  presentationAddress?(address: string, patch: Readonly<Record<string, RuntimeJsonValue>>): string;
+  /** Rewrites a same-page presentation address to preserve viewed session binding and (when dirty) deep-link overrides. */
+  presentationAddress?(address: string, patch?: Readonly<Record<string, RuntimeJsonValue>>): string;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
   executeAction?(request: PageActionRequestInput): Promise<PageActionOutcome>;
   /** Live binding metadata (mount/panel/member/entry instance IDs, checked keys, dashboard board/card IDs) for display snapshots. */
@@ -146,6 +146,11 @@ export interface ConversationDisplayHost {
   leave: { leaves(address: string | null): boolean; confirm(): Promise<boolean> };
   /** What is shown before anything is opened (the builder opens its workspace beside the conversation). */
   initial?: { page: DisplayPage; view: DisplayView };
+  /**
+   * Optional host-level address rewrite applied before display-driven navigation (same-page and cross-page) so
+   * host-held conversation bindings (e.g. a frame panel's `frame.<session>` state) are never altered by presentation.
+   */
+  preserveAddress?: (address: string) => string;
   /** Maximum milliseconds `fill_form`/`page_action` wait for a navigating or loading page/form/action to become ready (default 5000). */
   readinessTimeoutMs?: number;
 }
@@ -708,9 +713,20 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
   function open(next: DisplayPage, options: { view?: DisplayView; history: DisplayHistory }): Promise<boolean> {
     return inOrder(async () => {
       const view = options.view ?? shown.value.view;
-      const nextTarget: DisplayTarget = { kind: "page", ...next };
+      let targetAddress = next.address;
+      const currentPage = shown.value.target?.kind === "page" ? shown.value.target : null;
+      if (
+        currentPage
+        && currentPage.instance === next.instance
+        && targetAddress.split(/[?#]/, 1)[0] === currentPage.address.split(/[?#]/, 1)[0]
+      ) {
+        targetAddress = controllers.get(next.instance)?.presentationAddress?.(targetAddress, {}) ?? targetAddress;
+      }
+      targetAddress = host.preserveAddress?.(targetAddress) ?? targetAddress;
+      const preserved = targetAddress === next.address ? next : { ...next, address: targetAddress };
+      const nextTarget: DisplayTarget = { kind: "page", ...preserved };
       if (!(await mayLeave(nextTarget))) return false;
-      if (!(await write(next, view, options.history))) return false;
+      if (!(await write(preserved, view, options.history))) return false;
       commit({ target: nextTarget, view, restorable: true });
       return true;
     });
@@ -1116,6 +1132,10 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         }
         if (frame.target.kind === "observe") {
           await nextTick();
+          const postTickInactive = verifyActive?.() ?? null;
+          if (postTickInactive) {
+            return { status: "observed", reason: postTickInactive, current: { known: false, reason: postTickInactive } };
+          }
           return { status: "observed", reason: "current_display", current: snapshot() };
         }
         if (frame.target.kind === "page_action") {
@@ -1475,6 +1495,10 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             if (current.restorable) await write(null, shown.value.view, "replace");
           }
           await nextTick();
+          const postArtifactInactive = verifyActive?.() ?? null;
+          if (postArtifactInactive) {
+            return { status: "not_opened", reason: postArtifactInactive, current: { known: false, reason: postArtifactInactive } };
+          }
           const shownNow = compactDisplaySnapshot(null, selected());
           return shownNow.load.status === "error"
             ? { status: "opened", reason: "load_error", current: shownNow, ...(shownNow.load.error ? { error: shownNow.load.error } : {}) }
@@ -1499,6 +1523,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
 
         if (!sameInstance && host.admit) {
           const admission = await host.admit(rawAddress);
+          const postAdmitInactive = verifyActive?.() ?? null;
+          if (postAdmitInactive) {
+            return {
+              status: "not_opened",
+              reason: postAdmitInactive,
+              current: { known: false, reason: postAdmitInactive },
+            };
+          }
           if (!admission.ok) return notOpened(admission.reason, admission.error);
           if (resolved === null) resolved = host.resolve?.(rawAddress) ?? null;
           let openedEntry = admission.openedEntry;
@@ -1585,24 +1617,47 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           if (!preserveRejectedState) {
             if (controller?.guardAgentPresentation) {
               const check = await controller.guardAgentPresentation(next);
+              // Verify the page is still viewing the initiating session after any async guard wait so a late
+              // presentation from an earlier conversation never mutates the newly viewed conversation.
+              const postGuardInactive = verifyActive?.() ?? null;
+              if (postGuardInactive) {
+                return {
+                  status: "not_opened",
+                  reason: postGuardInactive,
+                  current: { known: false, reason: postGuardInactive },
+                };
+              }
               if (!check.ok) return blockedUnsaved(check.blockedForms, preMutateFormDrift);
             } else if (controller?.blocksNavigation?.(next)) {
               return blockedUnsaved(controller.blockedForms?.(next), preMutateFormDrift);
             }
             if (addressApplies) {
-              // Apply an explicit address with its live overrides so a mounted component never sees a superseded value.
-              const address = hasStatePatch && sameBasePath && effectiveState
-                ? controller?.presentationAddress?.(resolved.address, effectiveState) ?? resolved.address
+              // Rewrite explicit addresses to preserve viewed session bindings and (when dirty) live overrides.
+              let address = sameBasePath
+                ? controller?.presentationAddress?.(resolved.address, effectiveState ?? {}) ?? resolved.address
                 : resolved.address;
-              if (address !== currentPage.address || !current.restorable || current.view !== nextView) {
+              address = host.preserveAddress?.(address) ?? address;
+              const liveShown = shown.value;
+              const liveAddress = liveShown.target?.kind === "page" && liveShown.target.instance === resolved.instance
+                ? liveShown.target.address
+                : currentPage.address;
+              if (address !== liveAddress || !liveShown.restorable || liveShown.view !== nextView) {
                 const addressTarget: DisplayTarget = { kind: "page", ...resolved, address };
                 commit({ target: addressTarget, view: nextView, restorable: true });
                 const opened = await write(addressTarget, nextView, "replace");
                 if (host.embedded && !opened) {
-                  commit(current);
+                  commit(liveShown);
                   return notOpened("forbidden");
                 }
                 if (hasStatePatch) await nextTick();
+                const postWriteInactive = verifyActive?.() ?? null;
+                if (postWriteInactive) {
+                  return {
+                    status: "not_opened",
+                    reason: postWriteInactive,
+                    current: { known: false, reason: postWriteInactive },
+                  };
+                }
               }
             }
           }
@@ -1617,6 +1672,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           }
           await nextTick();
           await nextTick();
+          const postStateInactive = verifyActive?.() ?? null;
+          if (postStateInactive) {
+            return {
+              status: "not_opened",
+              reason: postStateInactive,
+              current: { known: false, reason: postStateInactive },
+            };
+          }
           const livePage = shown.value.target?.kind === "page" && shown.value.target.instance === resolved.instance
             ? shown.value.target
             : null;
@@ -1625,33 +1688,61 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             await write(livePage, nextView, "replace");
           }
         } else {
+          const preservedAddress = host.preserveAddress?.(resolved.address) ?? resolved.address;
+          const targetPage: DisplayPage = preservedAddress === resolved.address
+            ? resolved
+            : { ...resolved, address: preservedAddress };
+          const targetDisplay: DisplayTarget = { kind: "page", ...targetPage };
           if (rawState !== undefined && Object.keys(rawState).length > 0) {
-            bufferStatePatch(resolved.instance, rawState);
+            bufferStatePatch(targetPage.instance, rawState);
           } else {
-            pendingStates.delete(resolved.instance);
+            pendingStates.delete(targetPage.instance);
             liveState.value = null;
           }
-          commit({ target: nextTarget, view: nextView, restorable: true });
-          const opened = await write(resolved, nextView, "push");
+          commit({ target: targetDisplay, view: nextView, restorable: true });
+          const opened = await write(targetPage, nextView, "push");
           if (host.embedded && !opened) {
             commit(current);
             return notOpened("forbidden");
           }
-          await waitForLoadSettle(nextTarget);
+          await waitForLoadSettle(targetDisplay);
+          const postLoadInactive = verifyActive?.() ?? null;
+          if (postLoadInactive) {
+            return {
+              status: "not_opened",
+              reason: postLoadInactive,
+              current: { known: false, reason: postLoadInactive },
+            };
+          }
           if (rawState !== undefined && Object.keys(rawState).length > 0) {
             const waited = await waitForPageController(
-              resolved.instance,
-              effectivePageInstanceId(resolved.instance),
+              targetPage.instance,
+              effectivePageInstanceId(targetPage.instance),
               Date.now() + readinessTimeoutMs,
               verifyActive,
             );
+            if (!waited.ok && waited.kind === "inactive") {
+              return {
+                status: "not_opened",
+                reason: waited.reason,
+                current: { known: false, reason: waited.reason },
+              };
+            }
             if (waited.ok && waited.controller) {
-              const validated = validateControllerState(waited.controller, rawState, resolved.address);
+              const validated = validateControllerState(waited.controller, rawState, targetPage.address);
               if (!validated.ok) stateError = validated.error;
             }
           }
         }
 
+        const finalInactive = verifyActive?.() ?? null;
+        if (finalInactive) {
+          return {
+            status: "not_opened",
+            reason: finalInactive,
+            current: { known: false, reason: finalInactive },
+          };
+        }
         const shownNow = compactDisplaySnapshot(beforeSnap, selected());
         return openedPageResult(shownNow, stateError, externalDrift);
       });
