@@ -488,6 +488,7 @@ describe("Pack 9: pre-mutation target-change guard in PanelInstance", () => {
       inputs: computed(() => ({ selected: instance.state.values.value.selected })),
       operations: computed(() => ({ status: "ready", value: {} })),
       data: {
+        follow: () => {},
         observe: () => () => {},
         read: async () => ({ status: "ready", value: rows }),
         use: () => computed(() => ({ status: "ready", value: rows })),
@@ -500,6 +501,7 @@ describe("Pack 9: pre-mutation target-change guard in PanelInstance", () => {
       inputs: computed(() => ({ target: instance.state.values.value.selected })),
       operations: computed(() => formOperations.value),
       data: {
+        follow: () => {},
         observe: () => () => {},
         read: async () => ({
           status: "ready",

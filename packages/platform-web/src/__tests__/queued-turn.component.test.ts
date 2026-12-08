@@ -101,6 +101,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
   const observed = new Map<string, MemberDataAppendConsume>();
   const send = vi.fn<[string], Promise<RuntimeJsonValue>>();
   const data: MemberData = {
+    follow: () => {},
     use(name) {
       expect(name).toBe("taskSnapshot");
       const token = Symbol();

@@ -389,6 +389,7 @@ it("shows forbidden and error datum states on direct RecordGraph without pretend
         data: {
           use: (name) => computed(() => (name === "nodes" ? nodesState.value : edgesState.value)),
           observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
+          follow: () => {},
           read: async (name) => (name === "nodes" ? nodesState.value : edgesState.value),
         },
       }));
@@ -612,6 +613,53 @@ it("surfaces forbidden and error host read states on direct InstanceGraph withou
   const readsBeforeRetry = reads.length;
   element.querySelector<HTMLButtonElement>("[data-graph-state='error'] button")!.click();
   await vi.waitFor(() => expect(reads.length).toBeGreaterThan(readsBeforeRetry));
+});
+
+/*
+ * The graph reads its own data, a node at a time. A write the owner reports reaches it as it reaches every shown datum:
+ * one that names a node the graph shows, or the type of one, reads the graph again; one about something it does not
+ * show reads nothing (reported 2026-12-08: the graph followed only the page's refresh button).
+ */
+it("reads InstanceGraph again when a write names a node it shows, and not for a write about something else", async () => {
+  const graphProjection: ProductProjection = {
+    ...meta,
+    id: "capability-graph",
+    name: "Capability map",
+    componentId: "@ontomato/sdk:InstanceGraph",
+    inputs: { node: { kind: "object-union", layers: allLayers } },
+    outputs: {},
+    config: {},
+    data: {
+      start: { source: typeSource(ONTOLOGY_TYPE), read: "start", params: {} },
+      neighbors: { source: typeSource(ONTOLOGY_TYPE), read: "neighbors", params: { node: { input: "node" } } },
+    },
+  };
+  const manifest: PanelManifest = { state: {}, members: { graph: { target: { projectionId: "capability-graph" }, inputs: {} } } };
+  const actionNode = { className: ACTION, primaryKey: "act-1", label: "Approve Order", layer: "capability" as const };
+  let workflowLabel = "Order Pipeline";
+  const { instance, reads } = mountDirect(manifest, { "capability-graph": graphProjection }, (request) => {
+    if (request.dataName === "start") return ready({ node: actionNode });
+    const workflowNode = { className: WORKFLOW, primaryKey: "wf-1", label: workflowLabel, layer: "capability" as const };
+    return ready({
+      node: actionNode,
+      neighbors: [workflowNode],
+      edges: [{
+        id: "e-1", relationKind: "workflow.invokesAction", direction: "incoming", derived: true,
+        from: { className: WORKFLOW, primaryKey: "wf-1" }, to: { className: ACTION, primaryKey: "act-1" },
+      }],
+      relations: [{ relationKind: "workflow.invokesAction", status: "ok", edgeCount: 1 }],
+    });
+  });
+  await vi.waitFor(() => expect(canvasRecorder.nodes.map((n) => n.label).sort()).toEqual(["Approve Order", "Order Pipeline"]));
+
+  const before = reads.length;
+  instance.refresh({ objects: [{ objectType: USER, primaryKey: "u-9" }], objectTypes: [USER] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(reads).toHaveLength(before);
+
+  workflowLabel = "Order Flow";
+  instance.refresh({ objects: [{ objectType: WORKFLOW, primaryKey: "wf-1" }], objectTypes: [WORKFLOW] });
+  await vi.waitFor(() => expect(canvasRecorder.nodes.map((n) => n.label).sort()).toEqual(["Approve Order", "Order Flow"]));
 });
 
 it("drives direct ObjectRelations through useMemberData with complete identities and distinct access states", async () => {

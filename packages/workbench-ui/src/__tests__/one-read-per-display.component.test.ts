@@ -42,6 +42,7 @@ function fakeMember(options: FakeMemberOptions) {
       },
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
       read: async (): Promise<MemberDataState> => ({ status: "empty" }),
+      follow: () => {},
     } satisfies MemberData,
     operations: computed(() => ({ status: "ready" as const, value: {} })),
   };
