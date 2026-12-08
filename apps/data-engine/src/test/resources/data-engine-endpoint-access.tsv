@@ -231,6 +231,7 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
 POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
 POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-credential	login-or-service-token	praxis-service-token
@@ -450,6 +451,7 @@ POST /writeFunctionOperation/deleteVector	login-or-service-token	handler-owned
 POST /writeFunctionOperation/insert	login-or-service-token	handler-owned
 POST /writeFunctionOperation/update	login-or-service-token	handler-owned
 POST /writeFunctionOperation/updateVector	login-or-service-token	handler-owned
+PUT /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
 PUT /ontology/ai/agent-models/{id}	login-or-service-token	handler-owned
 PUT /ontology/retrieval-callers/{id}/user-quotes	login-or-service-token	service-token
 PUT /platform/applications/entry-cookie	public	login
