@@ -134,7 +134,23 @@
 .datagov-sessions .sdk-object-list-item-btn:hover { background: #f1f5f9; }
 .datagov-sessions .sdk-object-list-item-btn.chosen { background: #eff5ff; }
 
-.datagov-chat .thread { max-width: none; padding-inline: 20px; }
+.datagov-chat .thread { max-width: none; width: 100%; box-sizing: border-box; padding-inline: 12px; margin-inline: 0; }
+.datagov-chat .scroller { padding-inline: 0; }
+/* Reply content: less indent, tighter paragraphs and bullets, and file cards
+   line up with the text instead of sitting inside a deeper list indent. */
+.datagov-chat .response-text { padding-inline: 0; }
+.datagov-chat .response-text p { margin-block: 6px; }
+.datagov-chat .response-text ul,
+.datagov-chat .response-text ol { padding-left: 18px; margin-block: 6px; }
+.datagov-chat .response-text li { margin-block: 2px; }
+/* A file card is a block, not a bullet item: drop the marker and the indent it
+   would inherit, so the card starts where the text does. */
+.datagov-chat .response-text li:has(.artifact-card) {
+  list-style: none;
+  margin-left: -18px;
+}
+.datagov-chat .response-text .artifact-card { margin-block: 6px; }
+.datagov-chat .response-text li > p { margin-block: 3px; }
 .datagov-chat .response-text,
 .datagov-chat .user-bubble { font-size: 13px; line-height: 1.65; }
 .datagov-chat .process-region { margin-block: 4px; }
