@@ -679,11 +679,38 @@ function redactConnectionSecrets(body) {
   }
   return copy;
 }
-function praxisMultiSourceDefinition(input) {
+async function resolvePraxisLedgerSource(ledger) {
+  if (ledger?.builtin !== true) return ledger;
+  if (DRY) {
+    return {
+      id: "ledger",
+      label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u5185\u7F6E\u53EA\u8BFB\uFF09", "Praxis Ledger (built-in read-only)"),
+      adapterType: "postgresql",
+      readOnly: true,
+      connection: {
+        url: "<resolved by /businessConfig/praxisLedgerConnection>",
+        user: "<resolved reader role>",
+        password: "<resolved reader password>"
+      }
+    };
+  }
+  const resolved = await get("/businessConfig/praxisLedgerConnection");
+  const source = resolved?.ledger;
+  if (!source || source.id !== "ledger" || !source.connection) {
+    die(msg(
+      "\u6570\u636E\u5F15\u64CE\u672A\u8FD4\u56DE\u5185\u7F6E Praxis \u8D26\u672C\u8FDE\u63A5",
+      "The data engine did not return a built-in Praxis ledger connection"
+    ));
+  }
+  return source;
+}
+async function praxisMultiSourceDefinition(input) {
   const body = requireObject(input, "praxis-multisource-save");
   const rawSources = Array.isArray(body.dataSources) ? body.dataSources : null;
   const business = body.business ?? rawSources?.find((source) => source.id === "business");
-  const ledger = body.ledger ?? rawSources?.find((source) => source.id === "ledger");
+  const ledger = await resolvePraxisLedgerSource(
+    body.ledger ?? rawSources?.find((source) => source.id === "ledger")
+  );
   if (!business || !ledger) {
     die(msg(
       "praxis-multisource-save \u9700\u8981 business \u548C ledger \u4E24\u4E2A\u6E90\uFF1B\u4E5F\u53EF\u76F4\u63A5\u63D0\u4EA4\u542B id=business/ledger \u7684 dataSources",
@@ -1050,15 +1077,15 @@ if (cmd === "login") {
 } else if (cmd === "datasource-multi") {
   const body = readJsonArg(requireArg(args, 0, "datasource-multi <json>{dataSources,classes,relationships}"));
   await post("/businessConfig/useMultiDataSource", body);
-  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u53EF\u80FD\u9700\u8981\u91CD\u542F\u624D\u4F1A\u6362\u8FDE\u63A5", "multiSource saved; a running data engine may need a restart to apply new connections") }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration") }, null, 2));
 } else if (cmd === "praxis-multisource-save") {
-  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg("praxis-multisource-save <json> \u6216 reference \u793A\u4F8B", "praxis-multisource-save <json>"))));
+  const definition = await praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg("praxis-multisource-save <json> \u6216 reference \u793A\u4F8B", "praxis-multisource-save <json>"))));
   await post("/businessConfig/useMultiDataSource", definition);
   console.log(JSON.stringify({
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === "business").map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === "ledger").map((route) => route.forOntoMap),
-    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u5FC5\u987B\u91CD\u542F\u540E\u624D\u4F1A\u5EFA\u7ACB\u65B0\u8FDE\u63A5", "multiSource saved; restart the data engine to establish the new connections")
+    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration")
   }, null, 2));
 } else if (cmd === "praxis-multisource-check") {
   const config = await get("/businessConfig/getConfig");
