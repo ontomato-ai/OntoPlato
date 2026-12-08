@@ -91,10 +91,15 @@ export class Workspaces {
     const session = await this.store.session(scope, sessionId);
     if (!session.workspaceId) return null;
     const input = (await this.store.messages(scope, sessionId, this.store.pool, runId))
-      .find(record => record.message.role === "user")!.message;
-    const text = typeof input.content === "string" ? input.content
-      : input.content.filter(part => part.type === "text").map(part => part.text).join("\n");
-    const message = text.split(/\r?\n/, 1)[0].trim().slice(0, 200);
+      .find(record => record.message.role === "user"
+        || (record.message.role === "notification"
+          && record.message.kind !== "agent-question"
+          && record.message.kind !== "session-notice"))
+      ?.message;
+    const text = !input ? ""
+      : typeof input.content === "string" ? input.content
+        : input.content.filter(part => part.type === "text").map(part => part.text).join("\n");
+    const message = text.split(/\r?\n/, 1)[0]?.trim().slice(0, 200) || "Update workspace";
     const git = this.git(scope, session.workspaceId);
     const before = await git.head();
     const after = await git.commit(message);

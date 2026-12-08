@@ -28,7 +28,7 @@ export const agentInputDeliverySchema = z.object({ messageId: id, sessionRef: ag
 export const agentDeliveredFileSchema = z.object({ id, name: z.string().min(1), path: z.string().min(1) }).strict();
 export const agentNotificationSchema = z.object({
   role: z.literal("notification"),
-  kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer"]),
+  kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer", "session-notice"]),
   source: agentMessageSourceSchema,
   replyTo: id.optional(),
   /** Explicit human delivery; ordinary agent questions keep their existing route. */

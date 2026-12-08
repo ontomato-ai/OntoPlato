@@ -9,7 +9,7 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { agentHostErrorSchema } from "@ontomato/contracts/agent-host";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
-import { panelOperationSettingsSchema } from "@ontomato/contracts/panel-agent";
+import { panelOperationSettingsSchema, panelQuestionDispatchResponseSchema } from "@ontomato/contracts/panel-agent";
 import {
   assistantDatasetSourceSchema,
   assistantFeedbackListSchema,
@@ -125,11 +125,23 @@ export function createPanelOperationSettings(): ShellPanelOperationsPort {
     async write(sessionId, confirmBeforeExecute) {
       return panelOperationSettingsSchema.parse(await nodeApiPut(path(sessionId), { confirmBeforeExecute })).confirmBeforeExecute;
     },
+    async dispatchPendingQuestionIntent(questionId) {
+      return panelQuestionDispatchResponseSchema.parse(await nodeApiPost(
+        `/panel-operations/questions/${encodeURIComponent(questionId)}/dispatch`,
+        {},
+      ));
+    },
     async cancelPendingQuestionIntent(questionId, reason) {
       return (await nodeApiPost(
         `/panel-operations/questions/${encodeURIComponent(questionId)}/cancel-if-pending`,
         reason,
-      )) as { stale: boolean; intentId?: string };
+      )) as {
+        stale: boolean;
+        intentId?: string;
+        kind?: "settled-notice" | "cancelled" | "already-settled";
+        code?: string;
+        message?: string;
+      };
     },
   };
 }

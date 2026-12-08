@@ -12,6 +12,7 @@ import type {
   AgentSessionUsage,
 } from "@ontomato/contracts/agent-session-read-values";
 import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session-task-snapshot";
+import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 
@@ -254,11 +255,19 @@ export interface ShellPanelOperationsPort {
   read(sessionId: string): Promise<boolean | null>;
   /** Resolves to the value the host now holds. */
   write(sessionId: string, confirmBeforeExecute: boolean): Promise<boolean>;
-  /** Cancels a pending agent-page intent bound to a question when the original live page instance is gone. */
+  /** Dispatches the frozen server-side panel operation intent bound to an agent-page confirmation question. */
+  dispatchPendingQuestionIntent?(questionId: string): Promise<PanelQuestionDispatchResponse>;
+  /** Cancels a pending agent-page intent bound to a question (e.g. user declined or live page values changed). */
   cancelPendingQuestionIntent?(
     questionId: string,
     reason: { readonly code: string; readonly message: string },
-  ): Promise<{ readonly stale: boolean; readonly intentId?: string }>;
+  ): Promise<{
+    readonly stale: boolean;
+    readonly intentId?: string;
+    readonly kind?: "settled-notice" | "cancelled" | "already-settled";
+    readonly code?: string;
+    readonly message?: string;
+  }>;
 }
 
 /**

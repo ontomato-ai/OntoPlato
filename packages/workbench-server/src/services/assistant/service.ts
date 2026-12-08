@@ -352,14 +352,26 @@ export const assistantService = {
       ...(entry === "human" && input.pageSkillContext
         ? { pageSkillContext: input.pageSkillContext } : {}),
     };
-    const accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
-      `/v1/channel/sessions/${sessionId}/runs`, "POST", {
-        channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-        language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
-        replyTo: input.replyTo, selectedOption: input.selectedOption,
-        ...(Object.keys(context).length ? { context } : {}),
-        presentationBinding: entry === "human" ? input.presentationBinding : undefined,
-      }, id));
+    let accepted;
+    try {
+      accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
+        `/v1/channel/sessions/${sessionId}/runs`, "POST", {
+          channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
+          replyTo: input.replyTo, selectedOption: input.selectedOption,
+          ...(Object.keys(context).length ? { context } : {}),
+          presentationBinding: entry === "human" ? input.presentationBinding : undefined,
+        }, id));
+    } catch (error) {
+      if (input.replyTo && error instanceof HttpError && error.code === "INVALID_REPLY") {
+        const { findSettledAgentPageQuestionMessage } = await import("../product-panels/operations");
+        const settled = await findSettledAgentPageQuestionMessage(owner, credentials.locale, input.replyTo);
+        if (settled) {
+          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED");
+        }
+      }
+      throw error;
+    }
     return agentHostSendResultSchema.parse({ ...accepted, snapshot: accepted.delivery.delivery === "run" && accepted.delivery.status === "running" ? publicSnapshot(await client.run(accepted.delivery.runId)) : null });
 
   },

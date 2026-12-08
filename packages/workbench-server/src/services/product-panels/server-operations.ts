@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { PanelDownloadFile } from "@ontomato/contracts/panel-download";
-import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
+import type { PanelAgentRunRef, PanelHumanOperationIntent, PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import type { PanelFormTarget, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import {
@@ -137,6 +137,38 @@ interface ServerOperation extends OperationInputDescription {
   /** The owner allows this operation from an admitted candidate panel. */
   candidatePreview?: true;
   inspectImpact?: PanelImpactInspector;
+  /**
+   * Optional owner normalization when preparing an intent (e.g. committing an active run and freezing a concrete
+   * version into the call so later confirmation executes the exact snapshot the user approved).
+   */
+  prepareCall?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+    context: { readonly agentRun?: PanelAgentRunRef },
+  ): Promise<PanelOperationCall>;
+  /**
+   * Optional agent-confirmation description (target label and/or summary) without altering human direct-click
+   * confirmation gating via `inspectImpact`.
+   */
+  describeConfirmation?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+  ): Promise<{ readonly target?: string; readonly summary?: string } | null>;
+  /**
+   * Optional rule declaring which pending agent-page intents for the same owner are superseded when this call
+   * succeeds (e.g. completing a publish in the drawer settles pending chat publish confirmations for the same app).
+   */
+  supersedesPending?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+    outcome: PanelOperationOutcome,
+    source: PanelHumanOperationIntent["source"],
+  ): {
+    readonly handlerRef: string;
+    readonly matchInputValues: Readonly<Record<string, unknown>>;
+    readonly code: string;
+    readonly message: string;
+  } | null;
   /** Whether the operation can act, in one declaration; absent means always available. */
   availability?: PanelOperationAvailability;
   inputSchema: z.ZodType<Record<string, unknown>>;

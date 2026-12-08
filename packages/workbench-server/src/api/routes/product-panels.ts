@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
-  panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelUseRefSchema,
+  panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
 import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOADS_PATH, panelUploadReceiptSchema } from "@ontomato/contracts/panel-upload";
@@ -15,7 +15,7 @@ import {
 } from "@ontomato/contracts/panel-host";
 import {
   cancelHumanPanelOperation, cancelPendingAgentPageQuestion, claimPendingLocalConfirmation,
-  dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
+  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
   projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
@@ -379,11 +379,18 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(as
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
   res.json(await cancelHumanPanelOperation(owner, intentId, reason));
 }));
+panelOperationsRouter.post("/panel-operations/questions/:questionId/dispatch", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  const questionId = z.string().uuid().parse(req.params.questionId);
+  res.set("Cache-Control", "no-store").json(panelQuestionDispatchResponseSchema.parse(
+    await dispatchPendingAgentPageQuestion(owner, credentials, questionId),
+  ));
+}));
 panelOperationsRouter.post("/panel-operations/questions/:questionId/cancel-if-pending", wrap(async (req, res) => {
-  const { owner } = context(req);
+  const { owner, credentials } = context(req);
   const questionId = z.string().uuid().parse(req.params.questionId);
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
-  res.json(await cancelPendingAgentPageQuestion(owner, questionId, reason));
+  res.json(await cancelPendingAgentPageQuestion(owner, credentials, questionId, reason));
 }));
 panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -417,7 +424,7 @@ panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (
       source: { session: { providerId: run.channel.agent.providerId, sessionId: run.sessionId }, runId: input.agentRun.runId },
       ...questionPrompt,
     }, questionId);
-    registerPendingLocalConfirmation(owner, questionId, intentId);
+    registerPendingLocalConfirmation(owner, questionId, intentId, root.sessionId);
   }
   res.json({ intentId, questionId, autoMode, label: input.operationLabel });
 }));

@@ -46,6 +46,7 @@ import {
   createDeferredConfirmation,
   matchesExpectedTarget,
   PanelSubmissionStaleError,
+  sameSubmissionValue,
   verifySubmissionUnchanged,
   type SubmissionCheckPhase,
   type SubmissionEvaluator,
@@ -965,6 +966,7 @@ async function handleDiscardAction(
     questionId,
     operationId: frozen.operationId,
     label: created.label,
+    localOnly: true,
     staleCode: "FORM_CONFIRMATION_STALE",
     isStillValid: () => verifySubmissionUnchanged(frozen, evaluateDiscardSubmission, "confirm"),
     cancel: async (reason) => {
@@ -2644,6 +2646,32 @@ async function write(
     if (reason instanceof PanelOperationDeferred) {
       const deferred = reason;
       const { preparation } = deferred;
+      const frozenValues = JSON.parse(JSON.stringify(payloadValues));
+      const frozenRedactedValues = JSON.parse(JSON.stringify(
+        splitPanelSecrets(values.value, formSecretPaths(fields.value, values.value)).redacted,
+      )) as Record<string, unknown>;
+      const frozenTarget = effectiveTarget.value ? JSON.parse(JSON.stringify(effectiveTarget.value)) : null;
+      const frozenSnapshotTarget = into.kind === "object"
+        ? { kind: "object" as const, objectType: into.objectType, primaryKey: into.primaryKey }
+        : { kind: "draft" as const, objectType };
+      const isEntryMounted = () =>
+        !unmounted
+        && mounted
+        && !panel.instance.isDisposed()
+        && sameSubmissionValue(effectiveTarget.value ?? null, frozenTarget);
+      const hasLiveValueChanged = () => {
+        if (panel.instance.isDisposed()) return false;
+        if (!unmounted && mounted) {
+          if (!sameSubmissionValue(effectiveTarget.value ?? null, frozenTarget)) return false;
+          return !sameSubmissionValue(submissionValues(), frozenValues) || Object.keys(submissionInvalid()).length > 0;
+        }
+        // If the original form unmounted (e.g. a refresh rebuilt the projection with a new key while the drawer
+        // stayed open), check the live form mounted in the same slot; closed or untouched rebuilt forms do not block.
+        const liveSnap = panel.instance.forms.snapshot(slot.slot);
+        if (!liveSnap || !liveSnap.dirty) return false;
+        if (!sameSubmissionValue(liveSnap.target ?? null, frozenSnapshotTarget)) return false;
+        return !sameSubmissionValue(liveSnap.values, frozenRedactedValues);
+      };
       const confirmation = createDeferredConfirmation({
         intentId: preparation.intentId,
         questionId: preparation.questionId!,
@@ -2651,6 +2679,8 @@ async function write(
         label: preparation.label,
         staleCode: "FORM_CONFIRMATION_STALE",
         isStillValid: deferred.isStillValid,
+        isEntryMounted,
+        hasLiveValueChanged,
         cancel: deferred.cancelNow,
         async dispatchVerified(): Promise<PageActionConfirmedDispatchResult> {
           dispatchingConfirmation = true;

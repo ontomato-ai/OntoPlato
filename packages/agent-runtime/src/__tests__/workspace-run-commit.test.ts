@@ -20,11 +20,13 @@ let base: string;
 let workspaces: Workspaces;
 let activeRunId: string | null;
 let recorded: unknown[][];
+let runMessages: Array<{ message: Record<string, unknown> }>;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "ontomato-run-commit-"));
   activeRunId = ownRun;
   recorded = [];
+  runMessages = [{ message: { role: "user", content: "Add the stock page\nwith filters" } }];
   const store = {
     table: (name: string) => name,
     pool: {
@@ -36,7 +38,7 @@ beforeEach(async () => {
     },
     run: async (_scope: unknown, id: string) => ({ run: { id, sessionId: "session" } }),
     session: async () => ({ workspaceId }),
-    messages: async () => [{ message: { role: "user", content: "Add the stock page\nwith filters" } }],
+    messages: async () => runMessages,
   } as unknown as RuntimeStore;
   workspaces = new Workspaces(store, root, { development: true, python: "python3" });
   await workspaces.git(scope, workspaceId).initialize();
@@ -91,4 +93,38 @@ it("refuses a run that does not hold the workspace without committing", async ()
   expect((await commit(ownRun)).status).toBe(409);
   expect(await git.head()).toBe(initial);
   expect(recorded).toEqual([]);
+});
+
+it("commits a run started from a notification answer or with no input text using its text or a fixed fallback", async () => {
+  const git = workspaces.git(scope, workspaceId);
+  const initial = await git.head();
+
+  runMessages = [{
+    message: {
+      role: "notification",
+      kind: "agent-answer",
+      source: { kind: "user" },
+      replyTo: "44444444-4444-4444-8444-444444444444",
+      content: "Execute this operation [intent=1: executed]\nsecond line",
+      timestamp: 1,
+    },
+  }];
+  await writeFile(path.join(git.tree, "panel.json"), '{"v":1}');
+  const afterAnswer = await workspaces.saveSession(scope, "session", ownRun);
+  expect(afterAnswer).not.toBeNull();
+  expect(afterAnswer).not.toBe(initial);
+  expect((await git.history(0, 1))[0]).toMatchObject({
+    id: afterAnswer,
+    message: "Execute this operation [intent=1: executed]",
+  });
+
+  runMessages = [];
+  await writeFile(path.join(git.tree, "panel.json"), '{"v":2}');
+  const afterFallback = await workspaces.saveSession(scope, "session", ownRun);
+  expect(afterFallback).not.toBeNull();
+  expect(afterFallback).not.toBe(afterAnswer);
+  expect((await git.history(0, 1))[0]).toMatchObject({
+    id: afterFallback,
+    message: "Update workspace",
+  });
 });
