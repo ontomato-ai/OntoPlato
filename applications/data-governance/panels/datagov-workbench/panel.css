@@ -155,3 +155,6 @@
 }
 .datagov-sessions .sdk-object-list-item-btn::before,
 .datagov-sessions .sdk-object-list-item-btn::after { content: none !important; }
+/* The selected row also drew a 3px inset accent bar of its own. */
+.datagov-sessions .sdk-object-list-row,
+.datagov-sessions .sdk-object-list-row.chosen { box-shadow: none !important; }
