@@ -119,3 +119,24 @@
 .datagov-prompt:hover { border-color: #c1d4fb; background: #f7faff; }
 .datagov-prompt strong { font-size: 13px; color: #0f172a; font-weight: 600; }
 .datagov-prompt span { font-size: 12px; color: #64748b; }
+/* Denser rhythm than the platform default: the governance module is a working
+   surface, so the same conversation takes less vertical room. */
+.datagov-shell {
+  --list-row-two-line-height: 52px;
+  --list-row-height: 40px;
+  --conversation-message-gap: 12px;
+  --conversation-turn-gap: 18px;
+  --conversation-block-gap: 8px;
+  --conversation-process-gap: 6px;
+}
+
+.datagov-sessions .sdk-object-list-item-btn { padding: 6px 8px; border-radius: 8px; }
+.datagov-sessions .sdk-object-list-item-btn:hover { background: #f1f5f9; }
+.datagov-sessions .sdk-object-list-item-btn.chosen { background: #eff5ff; }
+
+.datagov-chat .thread { max-width: none; padding-inline: 20px; }
+.datagov-chat .response-text,
+.datagov-chat .user-bubble { font-size: 13px; line-height: 1.65; }
+.datagov-chat .process-region { margin-block: 4px; }
+.datagov-chat .step-row { padding-block: 1px; }
+.datagov-chat .composer { margin-top: 6px; }
