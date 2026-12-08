@@ -1,0 +1,38 @@
+{
+  "name": "builtin.postgresql_target",
+  "version": "1.0.0",
+  "display_name": "PostgreSQL 数据同步目标",
+  "description": "将本体对象和关系发布为可供问数与 AI 检索的 PostgreSQL 表结构。",
+  "plugin_type": "target_sink",
+  "extension_points": ["target_sink"],
+  "target_type": "postgresql",
+  "target_label": "PostgreSQL",
+  "target_category": "database",
+  "factory": "app.targets.plugins.postgresql.sink:build_postgresql_sink",
+  "connection_test": "app.targets.plugins.postgresql.driver:test_postgresql_connection",
+  "driver": {"package": "psycopg", "module": "psycopg"},
+  "config_schema": {
+    "host": {"type": "string", "label": "主机", "required": true},
+    "port": {"type": "integer", "label": "端口", "required": true, "default": 5432},
+    "database": {"type": "string", "label": "数据库", "required": true},
+    "schema": {"type": "string", "label": "Schema", "required": false, "default": "public"},
+    "sslmode": {"type": "string", "label": "SSL 模式", "required": false, "default": "prefer"},
+    "username": {"type": "string", "label": "用户名", "required": true},
+    "password": {"type": "string", "label": "密码", "required": false, "secret": true}
+  },
+  "capabilities": {
+    "incremental": true,
+    "ddl": true,
+    "upsert": true,
+    "delete": true,
+    "tombstone": true,
+    "idempotency": true,
+    "checkpoint": true,
+    "max_parallelism": 1,
+    "max_batch_size": 5000,
+    "foreign_keys": true,
+    "many_to_many_link_tables": true,
+    "transactions": true
+  },
+  "enabled": true
+}

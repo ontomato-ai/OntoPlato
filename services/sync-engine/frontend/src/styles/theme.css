@@ -1,0 +1,379 @@
+/**
+ * 数据同步插件 · 系统主题层（2026-10-11）
+ *
+ * 背景：本插件是独立前端（iframe 远程 UI），此前只引了 ant-design-vue 的 reset.css，
+ * 没有任何主题层 —— 于是 antd 组件全部回落到**默认蓝 #1677ff**，与主系统的
+ * 「靛青紫蓝」规范色（`--color-accent: #4F46E5`）不一致，用户反馈"很多按钮是蓝色"。
+ *
+ * 口径：**以主系统 `frontend/src/styles/global.css` 为唯一事实源**，这里镜像它的
+ * 色板变量与 antd 兜底覆盖；改主系统色板时这里要一起改（见 docs/lessons/linked-changes.md）。
+ * 组件级主色同时通过 `App.vue` 的 ConfigProvider theme token 下发，两者取值一致。
+ */
+
+:root {
+  /* 配色系统 - 靛青紫蓝主题（与主系统同名同值） */
+  --color-primary: #0F172A;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #334155;
+  --color-accent: #4F46E5;
+  --color-accent-hover: #4338CA;
+  --color-accent-active: #3730A3;
+  --color-accent-soft: #EEF2FF;
+  --color-accent-soft-hover: #E0E7FF;
+  --color-accent-border: #C7D2FE;
+  --color-info: var(--color-accent, #4f46e5);
+  --color-background: #F8FAFC;
+  --color-foreground: #020617;
+  --color-muted: #E8ECF1;
+  --color-border: #E2E8F0;
+  --color-destructive: #DC2626;
+  --color-success: #059669;
+  --color-warning: #D97706;
+
+  /* 文字颜色 */
+  --text-primary: #020617;
+  --text-secondary: #475569;
+  --text-tertiary: #94A3B8;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--color-background);
+  color: var(--text-primary);
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+/* 焦点环统一（2026-10-11）：插件里大量自绘 <button>（侧栏页签 / 画布缩放 / 能力卡等），
+   原来点一下就会留下浏览器默认的**黑色 outline**（真机截图可见），既不统一也不好看。
+   改为：鼠标点击不显示焦点环，键盘 Tab 才显示系统规范色的可见焦点环。 */
+button:focus {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent-border, #c7d2fe);
+  outline-offset: 1px;
+}
+
+/* 滚动条：与主系统同一套（5px、轨道透明、悬停才浮现滑块）。 */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background-color 160ms ease-out;
+}
+
+:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.36);
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html:hover {
+  scrollbar-color: rgba(148, 163, 184, 0.36) transparent;
+}
+
+/* ── Ant Design Vue 主题兜底覆盖（与主系统 global.css 同口径） ── */
+.ant-btn-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+.ant-btn-primary:hover,
+.ant-btn-primary:focus {
+  background: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-hover) !important;
+}
+
+.ant-btn-default:hover,
+.ant-btn-default:focus {
+  color: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-border) !important;
+}
+
+.ant-btn-link {
+  color: var(--color-accent-hover);
+}
+
+.ant-btn-link:hover,
+.ant-btn-link:focus {
+  color: var(--color-accent-active) !important;
+}
+
+.ant-input:hover,
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-affix-wrapper:hover,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper-focused,
+.ant-select-focused .ant-select-selector,
+.ant-select:hover .ant-select-selector,
+.ant-picker:hover,
+.ant-picker-focused {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.08) !important;
+}
+
+.ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--color-accent-soft) !important;
+  color: var(--color-accent-hover) !important;
+  font-weight: 500;
+}
+
+.ant-checkbox-checked .ant-checkbox-inner,
+.ant-radio-checked .ant-radio-inner {
+  background-color: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+}
+
+.ant-checkbox-wrapper:hover .ant-checkbox-inner,
+.ant-checkbox:hover .ant-checkbox-inner,
+.ant-radio-wrapper:hover .ant-radio-inner,
+.ant-radio:hover .ant-radio-inner {
+  border-color: var(--color-accent) !important;
+}
+
+.ant-switch-checked {
+  background: var(--color-accent) !important;
+}
+
+.ant-tabs .ant-tabs-ink-bar {
+  background: var(--color-accent) !important;
+}
+
+.ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
+.ant-pagination .ant-pagination-item-active a,
+.ant-pagination .ant-pagination-item-active {
+  color: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-border) !important;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  background: var(--color-accent-soft) !important;
+}
+
+/* ── 窄栏防溢出（2026-10-11）──────────────────────────────────────────────
+   本插件永远渲染在主系统右栏（可用宽度约 420-700px）。两类元素会把页面顶宽、
+   表现是"右侧内容被卡片 overflow:hidden 直接裁掉、连滚动条都没有"：
+     1. 单列 grid 的隐式列是 auto —— 会按子项 max-content 撑宽（内嵌宽表/长中文串）；
+     2. grid/flex 子项默认 min-width:auto —— 即使轨道被压到 minmax(0,1fr)，
+        子项仍按 min-content 往外顶。
+   这里给 antd 容器统一放开收缩，各页面再对自己的根容器声明 minmax(0,1fr)。 */
+.ant-tabs,
+.ant-tabs-content-holder,
+.ant-tabs-tabpane,
+.ant-table-wrapper {
+  min-width: 0;
+}
+
+/* ── 提示区块：与主系统同一套紧凑规格与分色 ── */
+.ant-alert.ant-alert {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ant-alert.ant-alert .ant-alert-icon {
+  font-size: 13px;
+  line-height: 1;
+  margin-right: 7px;
+}
+
+.ant-alert.ant-alert .ant-alert-message {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.ant-alert.ant-alert .ant-alert-description {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ant-alert.ant-alert-with-description {
+  padding: 8px 12px;
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-message {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-description {
+  margin-top: 3px;
+  color: var(--text-secondary);
+}
+
+.ant-alert.ant-alert-info {
+  background: var(--color-accent-soft, #eef2ff);
+  border: 1px solid var(--color-accent-border, #c7d2fe);
+}
+
+.ant-alert.ant-alert-info .ant-alert-message { color: #312e81; }
+.ant-alert.ant-alert-info .ant-alert-icon { color: var(--color-accent, #4f46e5); }
+
+.ant-alert.ant-alert-success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.ant-alert.ant-alert-success .ant-alert-message { color: #14532d; }
+.ant-alert.ant-alert-success .ant-alert-icon { color: #15803d; }
+
+.ant-alert.ant-alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.ant-alert.ant-alert-warning .ant-alert-message { color: #92400e; }
+.ant-alert.ant-alert-warning .ant-alert-icon { color: #b45309; }
+
+.ant-alert.ant-alert-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.ant-alert.ant-alert-error .ant-alert-message { color: #b91c1c; }
+.ant-alert.ant-alert-error .ant-alert-icon { color: #dc2626; }
+
+.ant-alert.ant-alert:not(.ant-alert-with-icon) .ant-alert-message {
+  color: var(--text-secondary);
+}
+
+/* 与主系统 global.css 的全局通知样式同步维护。 */
+/* Global feedback stays clear of the application header and can always be dismissed. */
+.ant-message {
+  top: 76px !important;
+  right: 24px;
+  left: auto;
+  width: min(420px, calc(100vw - 48px));
+  transform: none;
+  pointer-events: auto;
+}
+
+.ant-notification-notice.global-feedback-notification {
+  width: max-content;
+  min-width: 240px;
+  max-width: min(480px, calc(100vw - 48px));
+  padding: 10px 40px 10px 14px;
+  border-radius: var(--radius-md);
+}
+
+/* ── 全局提示改成**深色**（用户 2026-10-13："希望改成黑色底，更显眼一些；否则和页面融在一起，看不出来东西"）
+   并且**图标 / 关闭按钮贴顶**（原来 flex 里垂直居中，长一点的通知里它们浮在中间，看着别扭）。 */
+.ant-notification-notice {
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, .28);
+  box-shadow: 0 14px 32px rgba(2, 6, 23, .38);
+}
+
+.ant-notification-notice-message {
+  color: #f8fafc !important;
+}
+
+.ant-notification-notice-description {
+  color: #cbd5e1 !important;
+}
+
+.ant-notification-notice-description a,
+.ant-notification-notice-message a {
+  color: #93c5fd !important;
+}
+
+/* 类型色在深底上提亮一档（不然 info 的深蓝、error 的深红会糊在背景里） */
+.ant-notification-notice-icon-info { color: #60a5fa !important; }
+.ant-notification-notice-icon-success { color: #4ade80 !important; }
+.ant-notification-notice-icon-warning { color: #fbbf24 !important; }
+.ant-notification-notice-icon-error { color: #f87171 !important; }
+
+.ant-notification-notice-close {
+  top: 12px !important;
+  color: #94a3b8 !important;
+  transform: none !important;
+}
+
+.ant-notification-notice-close:hover {
+  color: #f8fafc !important;
+}
+
+.global-feedback-notification .ant-notification-notice-with-icon {
+  display: flex;
+  /* 贴顶：图标跟着标题首行走，不再垂直居中（用户 2026-10-13） */
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.global-feedback-notification .ant-notification-notice-icon {
+  position: static;
+  flex: 0 0 auto;
+  margin-top: 3px;
+  margin-inline-end: 8px;
+  /* 用户 2026-10-13："图标小一点，显得精致一些" —— 原来继承 antd 的 24px，比 14px 的标题还抢眼 */
+  font-size: 16px;
+  line-height: 1;
+}
+
+.global-feedback-notification .ant-notification-notice-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.global-feedback-notification .ant-notification-notice-message {
+  min-width: 0;
+  flex: 1;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 10em;
+  overflow-y: auto;
+  /* 长通知保留细滑块，避免系统滚动按钮出现在正文旁。 */
+  scrollbar-width: thin;
+  scrollbar-color: #64748b transparent;
+}
+
+.global-feedback-notification .ant-notification-notice-message::-webkit-scrollbar-button {
+  display: none;
+}
+
+.global-feedback-notification .ant-notification-notice-close {
+  top: 10px;
+  right: 12px;
+  transform: none;
+}
+
+@media (max-width: 768px) {
+  .ant-notification-notice.global-feedback-notification {
+    width: calc(100vw - 24px);
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+  }
+}

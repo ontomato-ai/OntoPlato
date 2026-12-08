@@ -1,0 +1,40 @@
+{
+  "name": "template.custom_target",
+  "version": "0.1.0",
+  "display_name": "自定义数据同步目标模板",
+  "description": "空白 TargetSink 开发模板，不包含可用目标功能。",
+  "plugin_type": "target_sink",
+  "extension_points": ["target_sink"],
+  "target_type": "custom_target",
+  "target_label": "自定义目标",
+  "target_category": "database",
+  "factory": "custom_target.sink:build_sink",
+  "connection_test": "custom_target.driver:test_connection",
+  "driver": {
+    "package": "插件内置驱动适配层",
+    "module": "custom_target.driver"
+  },
+  "config_schema": {
+    "host": {"type": "string", "label": "主机", "required": true},
+    "port": {"type": "integer", "label": "端口", "required": true},
+    "database": {"type": "string", "label": "数据库", "required": true},
+    "schema": {"type": "string", "label": "Schema / 认证库", "required": false},
+    "username": {"type": "string", "label": "用户名", "required": true},
+    "password": {"type": "string", "label": "密码", "required": false, "secret": true},
+    "custom_option": {"type": "string", "label": "自定义配置", "required": false}
+  },
+  "capabilities": {
+    "incremental": false,
+    "ddl": false,
+    "upsert": false,
+    "delete": false,
+    "tombstone": false,
+    "idempotency": false,
+    "checkpoint": false,
+    "max_parallelism": 1,
+    "max_batch_size": 1000,
+    "foreign_keys": false,
+    "transactions": false
+  },
+  "enabled": false
+}

@@ -1,0 +1,59 @@
+# Repeat-build path selected only after the release script verifies that the
+# existing image has identical requirements.txt content and a healthy Python
+# dependency environment.
+ARG BASE_IMAGE=python:3.11-slim
+FROM ${BASE_IMAGE}
+
+USER root
+WORKDIR /app
+
+COPY requirements.txt /tmp/current-requirements.txt
+RUN cmp -s /tmp/current-requirements.txt /app/requirements.txt \
+    && python -m pip check \
+    && rm -rf /app/* /app/.[!.]* /app/..?*
+
+# 用户 2026-09-30：上面的 `pip check` 只校验**已装包之间**的一致性，发现不了
+# "requirements.txt 里声明了、镜像里却根本没装" 的依赖 —— data-sync-backend 就是因此漏装了
+# `python-multipart`，启动即崩（FastAPI 的 UploadFile 需要它，报 Form data requires "python-multipart"）。
+# 这里补一道"声明项是否真的已安装"的校验：任一缺失就让本快路径**构建失败**，
+# 由上层回退到完整安装路径，避免把一个装不全的镜像标成 dependency-baseline=verified。
+RUN python - <<'PY'
+import importlib.metadata as md
+import re
+import sys
+
+missing = []
+for raw in open('/tmp/current-requirements.txt', encoding='utf-8'):
+    line = raw.split('#')[0].strip()
+    if not line or line.startswith('-'):
+        continue
+    name = re.split(r'[<>=!~\[;@]', line, 1)[0].strip()
+    if not name:
+        continue
+    try:
+        md.version(name)
+    except md.PackageNotFoundError:
+        missing.append(name)
+
+if missing:
+    print('依赖校验失败，以下声明项未安装：' + ', '.join(sorted(set(missing))), file=sys.stderr)
+    sys.exit(1)
+print('依赖校验通过：requirements.txt 中的声明项均已安装')
+PY
+
+COPY app ./app
+# 目标插件公共模板（GET /application/target-plugins/template 要读它）；缺了会 500（2026-10-16）。
+COPY plugin_templates ./plugin_templates
+COPY requirements.txt ./requirements.txt
+COPY docker-entrypoint.sh /usr/local/bin/data-sync-entrypoint
+
+RUN rm -f /tmp/current-requirements.txt \
+    && mkdir -p /app/storage /var/lib/data-sync/exports \
+    && chmod +x /usr/local/bin/data-sync-entrypoint \
+    && chown -R appuser:appuser /app /var/lib/data-sync
+
+LABEL org.datagov.data-sync.dependency-baseline=verified
+
+# Keep root as the container user: data-sync-entrypoint creates/fixes the
+# mounted export directory before switching the application to appuser.
+EXPOSE 19081

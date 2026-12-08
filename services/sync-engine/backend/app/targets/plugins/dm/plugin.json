@@ -1,0 +1,46 @@
+{
+  "name": "builtin.dm_target",
+  "version": "1.0.0",
+  "display_name": "达梦 DM 数据同步目标",
+  "description": "将本体对象和关系发布为达梦（DM8）数据库表结构，供问数与 AI 检索使用。",
+  "plugin_type": "target_sink",
+  "extension_points": ["target_sink"],
+  "target_type": "dm",
+  "target_label": "达梦 DM",
+  "target_category": "database",
+  "factory": "app.targets.plugins.dm.sink:build_dm_sink",
+  "connection_test": "app.targets.plugins.dm.driver:test_dm_connection",
+  "driver": {"package": "dmPython", "module": "dmPython"},
+  "config_schema": {
+    "host": {"type": "string", "label": "主机", "required": true},
+    "port": {"type": "integer", "label": "端口", "required": true, "default": 5236},
+    "database": {"type": "string", "label": "数据库（实例名，选填）", "required": false},
+    "schema": {"type": "string", "label": "模式（Schema）", "required": false},
+    "table_prefix": {
+      "type": "string",
+      "label": "表名前缀（可选）",
+      "required": false,
+      "placeholder": "例如 p42_",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "maxLength": 32,
+      "help": "多个项目共用一个 schema 时用于隔离物理表；留空保持原表名。建议以 _ 结尾，最多 32 字符。用户仍需有该 schema 的建表/写表权限。"
+    },
+    "username": {"type": "string", "label": "用户名", "required": true},
+    "password": {"type": "string", "label": "密码", "required": false, "secret": true}
+  },
+  "capabilities": {
+    "incremental": true,
+    "ddl": true,
+    "upsert": true,
+    "delete": true,
+    "tombstone": true,
+    "idempotency": true,
+    "checkpoint": true,
+    "max_parallelism": 1,
+    "max_batch_size": 2000,
+    "foreign_keys": true,
+    "many_to_many_link_tables": true,
+    "transactions": true
+  },
+  "enabled": true
+}
