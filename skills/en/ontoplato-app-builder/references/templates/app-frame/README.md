@@ -17,5 +17,5 @@ Check the application root, then preview and publish its committed source throug
 
 ```sh
 template="<this-skill>/references/templates/app-frame"
-node <this-skill>/scripts/ontomato.mjs" panel check "$template"
+node <this-skill>/scripts/ontomato.mjs panel check "$template"
 ```

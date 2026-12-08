@@ -7,9 +7,10 @@ current owner declarations and SDK catalogue. Extend the owner or SDK where a re
 
 ## Add a named owner read or operation
 
-Task triggers are a platform resource with an owner-declared form. The owner supplies the `list`, `record` and
-`form` reads and the `triggers.runNow` operation. The corresponding projections bind the list, selected task,
-owner form and operation button.
+The complete sample is the scheduled-task trial in `packages/apps-sdk/examples/panels/schedules-trial/`.
+`definitions.mjs` declares its projections over `platform:Trigger` (list, summary, form and run-now button), panels
+and applications; `p/` holds a panel with its `recipes.md`; `register.mjs` and its node tests register them through
+the platform.
 
 1. At the business owner, identify the existing read or action and its request identity, permission and result.
 2. Declare the stable type and read name, target source, required parameters, accepted input types and result shape.
@@ -35,59 +36,17 @@ owner form and operation button.
 4. Test actual registration, read, confirmation and dispatch through the platform. Cover an admitted target and an
    owner denial. Check the user-visible result and any field error or affected-object receipt.
 
-The task list declares `component: "ObjectList"`, `type: "platform:Trigger"`, `data: {rows: "list"}`
-and `state: {selected: "selectedTask"}`. The summary declares `component: "ObjectSummary"`,
-`target: "selectedTask"` and `data: {record: "record"}`. The form supplies `values` and `changedField` at
-runtime through its component declaration. The selected state is typed once as
-`{kind: "object", objectType: "platform:Trigger"}`.
-
-The button member `run` declares `component: "OperationButton"`, `operation: "triggers.runNow"` and
-`target: "selectedTask"`. A single object target runs once. A list target runs a batch when the owner
-declares batch support. The HTTP examples below use the formal inputs and operation IDs produced by registration.
-
-Use a real selected task UUID for `<taskId>` in the following summary read. The reader's authentication and the
-registered use determine whether this request can read the task.
-
-```json
-{
-  "source": {
-    "kind": "registered",
-    "applicationId": "app-panels-trial-a",
-    "useId": "use-trial-a-tasks"
-  },
-  "memberPath": [{ "member": "summary" }],
-  "dataName": "record",
-  "inputs": {
-    "task": { "className": "platform:Trigger", "primaryKey": "<taskId>" }
-  }
-}
-```
-
-The ready result includes `primaryKey`, `label`, `fields` and the owner's localized `fieldLabels`.
-On the same read endpoint, send `operations: true` for the `run` member to get the owner descriptions keyed by
-local operation name. Supply that member's inputs, including the selected task for this example.
-
-For an agent run whose agent carries the page operator skill and whose page is open beside the conversation, invoke the same operation
-through `page_action({ operation: "run.runNow" })`. The page prepares the intent through the same human operation
-endpoint under the logged-in user's permissions, asks for confirmation in the conversation by default (returning
-`awaiting_confirmation` without blocking), and dispatches once when the user confirms while verifying the live page
-instance and target have not changed. In full-auto sessions it dispatches immediately. A repeated lookup by intent ID
-reports the existing result without re-executing.
-
 ## Check built-in panels
 
 Build the SDK release from the checkout, then run:
 
 ```sh
-node <this-skill>/scripts/ontomato.mjs" panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
+node <this-skill>/scripts/ontomato.mjs panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
 ```
 
 Use the release directory containing `sdk.json`. In Vitest, call `checkBuiltinPanelSource(directory, checks)`
 directly with the contracts checks and the owner draft-read operation IDs derived from the type table. Use
 the SDK catalogue and platform type entries when testing projection expansion.
-In a platform test, call `installContentLayout(...)` in `beforeAll`, then dynamically
-`await import(...)` the modules exporting `readBuiltinProducts` and `platformTypeEntries` inside the test.
-Their module initialization requires the installed layout.
 
 For a component test mounted directly with `panelModuleFor`:
 
@@ -100,26 +59,8 @@ For a component test mounted directly with `panelModuleFor`:
 ## Write the page description's common tasks
 
 In `recipes.md`, describe how to use the declared reads, forms and operations for common tasks. Use the business
-owner's rules and actual operation descriptions for the page.
-
-For Business Knowledge at `/ontology/knowledge`, the owner supplies these rules.
-
-1. A record has a required title and body, tags, and a status. The body is the retrievable text. Use the owner's
-   tag choices or create a new tag. Status `0` means pending review and `1` means approved, the default for manual creation.
-2. Split a search on whitespace. A match contains every term somewhere in its title, body or tags.
-3. Read the current record before editing. The owner uses last-write-wins updates.
-4. In the default mode, fill the live form with `fill_form` and request saving or declared writes through `page_action`
-   (which asks for confirmation in conversation by default, or executes immediately in full-auto sessions).
-5. Approval sets the status to `1`. A delete confirmation names the titles and number of entries because deletion is
-   permanent. For batch approvals or deletions, report each outcome and leave failed entries for review.
-6. Use the Business Knowledge page for creating, editing, reviewing and deleting records. Use the existing
-   `knowledge-governance` agent for extracting or organizing knowledge from conversations and documents.
-
-For Business Knowledge search, connect `state.search` on the list, status counts and detail to the same
-public state. The binding supplies the `search` parameter to `query`, `counts` and `record`. The counts read
-also takes `{read: "counts", params: {by: {literal: "status"}}}`. Connect the list's `state.status` to the status state.
-The detail receives the selected knowledge record. Use `ObjectSummary` to show
-the full body as text with its original line breaks. The owner returns highlight ranges in the record for the current search.
+owner's rules and actual operation descriptions for the page. For a complete example, see Business Knowledge's
+`packages/ontology-manager/resources/builtin-panels/business-knowledge/recipes.md`.
 
 ## Add an official SDK component
 

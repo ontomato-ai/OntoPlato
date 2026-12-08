@@ -29,6 +29,13 @@ public class EpistemeReadService {
     private final Set<String> externalLabels;
     @Value("${EPISTEME_EMBEDDING_BATCH_SIZE:8}")
     private int embeddingBatchSize = 8;
+    @Value("${EPISTEME_NEIGHBOR_RELATIONSHIPS:}")
+    private String neighborRelationships = "";
+
+    public Set<String> relationshipWhitelist() {
+        return java.util.Arrays.stream(neighborRelationships.split(",")).map(String::trim).filter(name -> !name.isEmpty())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
 
     public EpistemeReadService(OntologyQueryService ontology, EmbeddingService embedding, JdbcTemplate jdbc,
             @Value("${EPISTEME_MODEL_LOCAL:false}") boolean localModel,
@@ -55,7 +62,35 @@ public class EpistemeReadService {
         var page = data.getJSONObject(0);
         if (result.getBooleanValue("truncated") || page.getBooleanValue("truncated"))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Knowledge scope is incomplete");
-        return page.getJSONArray("answer");
+        var rows = page.getJSONArray("answer");
+        if (List.of("qa", "article", "evaluation", "evaluation_run", "feedback", "proposal").contains(kind)) {
+            var visible = new JSONArray();
+            for (Object value : rows) {
+                var row = JSONObject.from(value);
+                if ("qa".equals(kind) && row.getString("fact_sources_json") != null && !"[]".equals(row.getString("fact_sources_json"))
+                    && !access.user().getId().equals(row.getString("created_by"))) continue;
+                var sources = "feedback".equals(kind) ? JSONArray.of(JSONObject.of("passage_id", row.get("passage_id"), "document_id", row.get("document_id")))
+                    : row.getString("sources_json") == null ? new JSONArray() : JSONArray.parseArray(row.getString("sources_json"));
+                boolean allowed = true;
+                for (Object source : sources) {
+                    var evidence = JSONObject.from(source);
+                    try {
+                        if ("feedback".equals(kind) && row.getString("qa_id") != null)
+                            one(access, "qa", row.getString("qa_id"));
+                        else {
+                            one(access, "passage", evidence.getString("passage_id"));
+                            one(access, "document", evidence.getString("document_id"));
+                        }
+                    } catch (ResponseStatusException denied) {
+                        if (denied.getStatusCode().value() != 403 && denied.getStatusCode().value() != 404) throw denied;
+                        allowed = false; break;
+                    }
+                }
+                if (allowed) visible.add(row);
+            }
+            return visible;
+        }
+        return rows;
     }
 
     public JSONObject one(QueryAccessService.Access access, String kind, String id) {
@@ -87,6 +122,7 @@ public class EpistemeReadService {
         for (Object item : classes) names.add(JSONObject.from(item).getString("className"));
         return Map.of("document", names.contains("episteme_document"), "passage", names.contains("episteme_passage"),
             "term", names.contains("episteme_term"), "search", names.containsAll(List.of("episteme_document", "episteme_passage")),
+            "qa", names.contains("episteme_qa"), "article", names.contains("episteme_article"), "evaluation", names.contains("episteme_evaluation"),
             "objectKnowledge", names.containsAll(List.of("episteme_document", "episteme_passage", "episteme_mention", "episteme_assertion")));
     }
 
@@ -223,6 +259,133 @@ public class EpistemeReadService {
         }).toList(), "truncated", response.getBooleanValue("truncated") || page.getBooleanValue("truncated"));
     }
 
+    public JSONObject liveObject(QueryAccessService.Access access, String type, String id) {
+        var definition = objectTypes(access).stream().filter(row -> type.equals(row.getString("name"))).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Object type is unavailable"));
+        var fields = new JSONArray();
+        var properties = definition.getJSONArray("properties").stream().map(JSONObject::from).toList();
+        properties.forEach(property -> fields.add(JSONObject.of("variable", "member", "field", property.get("name"), "as", property.get("name"))));
+        var object = queryObject(0, "member", type, definition.getString("primaryKey"), id);
+        var rows = businessRows(access, JSONObject.of("objects", List.of(object)), fields, 1);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Business object is unavailable");
+        var values = rows.getJSONObject(0);
+        return JSONObject.of("properties", properties.stream().filter(property -> values.get(property.getString("name")) != null)
+            .map(property -> JSONObject.of("name", property.get("name"), "label", property.get("label"), "value", values.get(property.getString("name")))).toList());
+    }
+
+    public List<JSONObject> objectCoverage(QueryAccessService.Access access, String space) {
+        var current = passages(access, space, null, null).stream().map(row -> row.getString("id")).collect(java.util.stream.Collectors.toSet());
+        var mounted = new HashMap<String, Set<String>>();
+        if (!current.isEmpty()) for (var item : query(access, "mention", eq("state", "confirmed"), 10000)) {
+            var mention = JSONObject.from(item);
+            if (current.contains(mention.getString("passage_id")))
+                mounted.computeIfAbsent(mention.getString("target_class"), key -> new HashSet<>()).add(mention.getString("target_id"));
+        }
+        var result = new ArrayList<JSONObject>();
+        for (var type : objectTypes(access)) {
+            String name = type.getString("name"), primary = type.getString("primaryKey");
+            var ids = mounted.getOrDefault(name, Set.of());
+            var field = JSONObject.of("variable", "member", "field", primary, "function", "count", "distinct", true, "as", "total");
+            var root = queryObject(0, "member", name, primary, null);
+            var rows = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
+            int total = rows.isEmpty() ? 0 : rows.getJSONObject(0).getIntValue("total");
+            int covered = 0;
+            if (!ids.isEmpty()) {
+                root.put("conditions", JSONObject.of("properties", in(primary, List.copyOf(ids))));
+                var matched = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
+                if (!matched.isEmpty()) covered = matched.getJSONObject(0).getIntValue("total");
+            }
+            result.add(JSONObject.of("className", name, "label", type.get("label"), "covered", covered, "total", total));
+        }
+        return result;
+    }
+
+    public boolean relationshipExists(QueryAccessService.Access access, String type, String id, String predicate, String targetType, String targetId) {
+        var types = new HashMap<String, JSONObject>();
+        objectTypes(access).forEach(row -> types.put(row.getString("name"), row));
+        if (!types.containsKey(type) || !types.containsKey(targetType))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Relationship endpoint is unavailable");
+        var schema = JSONObject.from(ontology.schema(List.of(type, targetType), access));
+        if (schema.getJSONArray("relationships").stream().map(JSONObject::from).noneMatch(relation ->
+            predicate.equals(relation.getString("name")) && type.equals(relation.getString("fromclass")) && targetType.equals(relation.getString("toclass"))))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Relationship is unavailable");
+        var objects = List.of(queryObject(0, "source", type, types.get(type).getString("primaryKey"), id),
+            queryObject(1, "target", targetType, types.get(targetType).getString("primaryKey"), targetId));
+        var relationship = List.of(JSONObject.of("from", 0, "to", 1, "type", List.of(predicate), "min_hops", 1, "max_hops", 1));
+        var fields = JSONArray.of(JSONObject.of("variable", "target", "field", types.get(targetType).get("primaryKey"), "as", "id"));
+        return !businessRows(access, JSONObject.of("objects", objects, "relationship", relationship), fields, 1).isEmpty();
+    }
+
+    public boolean propertyConflict(QueryAccessService.Access access, JSONObject assertion) {
+        if (assertion.get("object_id") != null || assertion.getString("value_json") == null) return false;
+        String type = assertion.getString("subject_class"), property = assertion.getString("predicate");
+        var definition = objectTypes(access).stream().filter(row -> type.equals(row.getString("name"))).findFirst().orElse(null);
+        if (definition == null || definition.getJSONArray("properties").stream().map(JSONObject::from).noneMatch(p -> property.equals(p.getString("name"))))
+            return false;
+        var root = queryObject(0, "member", type, definition.getString("primaryKey"), assertion.getString("subject_id"));
+        var field = JSONObject.of("variable", "member", "field", property, "as", "value");
+        var rows = businessRows(access, JSONObject.of("objects", List.of(root)), JSONArray.of(field), 1);
+        Object live = rows.isEmpty() ? null : rows.getJSONObject(0).get("value");
+        Object claimed = com.alibaba.fastjson2.JSON.parse(assertion.getString("value_json"));
+        if (live == null || claimed == null) return false;
+        if (live instanceof Number && claimed instanceof Number)
+            return new java.math.BigDecimal(live.toString()).compareTo(new java.math.BigDecimal(claimed.toString())) != 0;
+        return !java.util.Objects.equals(live, claimed);
+    }
+
+    public List<JSONObject> neighbors(QueryAccessService.Access access, String type, String id, Set<String> whitelist) {
+        if (whitelist != null && whitelist.isEmpty()) return List.of();
+        var types = new HashMap<String, JSONObject>();
+        objectTypes(access).forEach(row -> types.put(row.getString("name"), row));
+        if (!types.containsKey(type)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object type is unavailable");
+        var schema = JSONObject.from(ontology.schema(List.of(type), access));
+        var relationships = schema.getJSONArray("relationships");
+        var result = new ArrayList<JSONObject>();
+        if (relationships == null) return result;
+        for (var value : relationships) {
+            var relation = JSONObject.from(value);
+            String name = relation.getString("name");
+            if (whitelist != null && !whitelist.contains(name)) continue;
+            String from = relation.getString("fromclass"), to = relation.getString("toclass");
+            if (!types.containsKey(from) || !types.containsKey(to)) continue;
+            if (type.equals(from)) appendNeighbors(access, types, result, id, name, from, to, true);
+            if (type.equals(to)) appendNeighbors(access, types, result, id, name, from, to, false);
+            if (result.size() >= 30) break;
+        }
+        return result.stream().distinct().limit(30).toList();
+    }
+
+    private void appendNeighbors(QueryAccessService.Access access, Map<String, JSONObject> types, List<JSONObject> result,
+            String id, String relation, String from, String to, boolean outgoing) {
+        String target = outgoing ? to : from;
+        String fromKey = types.get(from).getString("primaryKey"), toKey = types.get(to).getString("primaryKey");
+        var objects = List.of(queryObject(0, "source", from, fromKey, outgoing ? id : null),
+            queryObject(1, "target", to, toKey, outgoing ? null : id));
+        var relationships = List.of(JSONObject.of("from", 0, "to", 1, "type", List.of(relation), "min_hops", 1, "max_hops", 1));
+        var columns = JSONArray.of(JSONObject.of("variable", outgoing ? "target" : "source", "field", outgoing ? toKey : fromKey, "as", "id"));
+        var rows = businessRows(access, JSONObject.of("objects", objects, "relationship", relationships), columns, 30);
+        for (var row : rows) {
+            String key = JSONObject.from(row).getString("id");
+            if (key != null) result.add(JSONObject.of("class_name", target, "object_id", key, "relationship", relation));
+        }
+    }
+
+    private static JSONObject queryObject(int index, String variable, String type, String key, String id) {
+        var object = JSONObject.of("idx", index, "variable", variable, "class", type);
+        if (id != null) object.put("conditions", JSONObject.of("properties", eq(key, id)));
+        return object;
+    }
+
+    private JSONArray businessRows(QueryAccessService.Access access, JSONObject pattern, JSONArray columns, int limit) {
+        var step = JSONObject.of("graph", JSONObject.of("patterns", List.of(pattern)),
+            "output", JSONObject.of("to_user", true, "fields", columns, "limit", JSONObject.of("count", limit)));
+        var response = JSONObject.from(ontology.execute(JSONObject.of("answer", JSONObject.of("steps", List.of(step))), access));
+        var data = response.getJSONArray("data");
+        if (data == null || data.isEmpty() || data.getJSONObject(0).getJSONArray("answer") == null)
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid business query response");
+        return data.getJSONObject(0).getJSONArray("answer");
+    }
+
     private Map<String, JSONObject> activeDocuments(QueryAccessService.Access access, String space) {
         return documentsForSearch(access, space, "active");
     }
@@ -279,8 +442,11 @@ public class EpistemeReadService {
     }
 
     public Map<String, Object> rebuild(QueryAccessService.Access access, String space) {
-        var passages = passages(access, space, null, null);
-        var docs = activeDocuments(access, space);
+        var passages = new ArrayList<JSONObject>();
+        for (String state : List.of("active", "offline", "draft"))
+            passages.addAll(filteredPassages(access, JSONObject.of("space_id", space, "state", state, "version_scope", "all")));
+        var docs = new HashMap<String, JSONObject>();
+        for (String state : List.of("active", "offline", "draft")) docs.putAll(documentsForSearch(access, space, state));
         docs.values().forEach(this::requireEgress);
         return index(access, space, passages, true);
     }
@@ -347,23 +513,57 @@ public class EpistemeReadService {
         String space = input.getString("space_id");
         String state = input.getString("state"); if (state == null) state = "active";
         if (!Set.of("active", "draft", "offline").contains(state)) throw new IllegalArgumentException("Invalid document lifecycle filter");
-        var passages = passages(access, space, input.getList("object_ids", String.class), input.getString("object_type"), state);
-        String documentType = input.getString("document_type");
-        String from = input.getString("from"), to = input.getString("to");
-        if (documentType != null || from != null || to != null) {
-            var documents = documentsForSearch(access, space, state);
-            var accepted = new HashSet<String>();
-            for (var document : documents.values()) {
-                if (documentType != null && !documentType.equals(document.getString("document_type"))) continue;
-                var version = one(access, "version", document.getString("current_version_id"));
+        String scope = input.getString("version_scope"); if (scope == null) scope = "current";
+        if (!Set.of("current", "history", "all").contains(scope)) throw new IllegalArgumentException("Invalid version scope");
+        var requested = input.getList("version_ids", String.class);
+        if (requested != null && (requested.size() > 100 || requested.isEmpty())) throw new IllegalArgumentException("Invalid version selection");
+        var docs = documentsForSearch(access, space, state);
+        if (docs.isEmpty()) return List.of();
+        var versions = new HashMap<String, JSONObject>();
+        for (Object value : query(access, "version", in("document_id", List.copyOf(docs.keySet())), 10000)) {
+            var version = JSONObject.from(value); var doc = docs.get(version.getString("document_id"));
+            if (doc == null || !"indexed".equals(version.getString("processing_state"))) continue;
+            boolean current = version.getString("id").equals(doc.getString("current_version_id"));
+            if ("current".equals(scope) && !current || "history".equals(scope) && current) continue;
+            if (requested != null && !requested.contains(version.getString("id"))) continue;
+            String from = input.getString("from"), to = input.getString("to");
+            if (from != null || to != null) {
                 var at = Instant.parse(version.getString("created_at"));
-                if (from != null && at.isBefore(Instant.parse(from))) continue;
-                if (to != null && at.isAfter(Instant.parse(to))) continue;
-                accepted.add(document.getString("id"));
+                if (from != null && at.isBefore(Instant.parse(from)) || to != null && at.isAfter(Instant.parse(to))) continue;
             }
-            passages = passages.stream().filter(row -> accepted.contains(row.getString("document_id"))).toList();
+            if (input.getString("document_type") != null && !input.getString("document_type").equals(doc.getString("document_type"))) continue;
+            versions.put(version.getString("id"), version);
         }
-        return passages;
+        if (versions.isEmpty()) return List.of();
+        var objects = input.getList("object_ids", String.class); String type = input.getString("object_type");
+        Set<String> mounted = null;
+        if (objects != null || type != null) {
+            mounted = new HashSet<>();
+            if (objects != null && objects.isEmpty()) return List.of();
+            var conditions = new ArrayList<JSONObject>(); conditions.add(eq("state", "confirmed"));
+            if (objects != null) conditions.add(in("target_id", objects));
+            if (type != null) conditions.add(eq("target_class", type));
+            for (Object value : query(access, "mention", and(conditions.toArray(JSONObject[]::new)), 10000))
+                mounted.add(JSONObject.from(value).getString("passage_id"));
+            if (input.getBooleanValue("neighborhood") && objects != null && objects.size() == 1 && type != null) {
+                var grouped = new LinkedHashMap<String, List<String>>();
+                for (var neighbor : neighbors(access, type, objects.getFirst(), relationshipWhitelist()))
+                    grouped.computeIfAbsent(neighbor.getString("class_name"), key -> new ArrayList<>()).add(neighbor.getString("object_id"));
+                for (var group : grouped.entrySet())
+                    for (var match : query(access, "mention", and(eq("state", "confirmed"), eq("target_class", group.getKey()), in("target_id", group.getValue())), 10000))
+                        mounted.add(JSONObject.from(match).getString("passage_id"));
+            }
+        }
+        var result = new ArrayList<JSONObject>();
+        for (Object value : query(access, "passage", in("version_id", List.copyOf(versions.keySet())), 10000)) {
+            var row = JSONObject.from(value); var version = versions.get(row.getString("version_id"));
+            if (version == null || row.getIntValue("parse_revision") != version.getIntValue("parse_revision")) continue;
+            if (mounted != null && !mounted.contains(row.getString("id"))) continue;
+            row.put("version_no", version.get("version_no")); row.put("version_state", version.get("state"));
+            row.put("historical", !version.getString("id").equals(docs.get(row.getString("document_id")).getString("current_version_id")));
+            result.add(row);
+        }
+        return result;
     }
 
     public JSONArray revalidate(QueryAccessService.Access access, JSONObject input) {

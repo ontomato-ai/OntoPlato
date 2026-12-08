@@ -1,31 +1,22 @@
-# Connect a graph and its relations
+# 连接图与其关系列表
 
-Inspect the graph and relation data ports in the component reference and the named reads in `panel type`.
-When naming object types in a graph or picker, use the record or option label from the ontology model.
-Use the raw `showName` when editing the object type.
+在组件参考中查看图与关系列表的数据端口，用 `panel type` 查看具名读法。在图或选择器中称呼对象类型时，使用本体模型中记录或选项的标签；编辑对象类型时使用原始 `showName`。
 
-Declare a shared [graph selection type](../RUNTIME.md#graph-selection) in `manifest.state`. `InstanceGraph` uses
-`selected` as its selection port. To connect its selection and relation filters, write:
+图与其关系列表共用一个公开选中状态。类型图把它声明为 `object-union`，可容纳所列本体层、显式 `objectTypes` 或两者之中某一类型的一个对象；值含 `className` 与 `primaryKey`：
 
 ```json
 {
-  "graph": { "component": "InstanceGraph", "state": { "selected": "selected", "visibleRelationKinds": "relationKinds" } },
-  "relations": {
-    "component": "ObjectRelations",
-    "type": "platform:OntologyType",
-    "data": { "neighbors": { "read": "neighbors", "params": { "node": { "state": "selected" } } } },
-    "state": { "selected": "selected", "start": "start", "visibleRelationKinds": "relationKinds" },
-    "config": { "showRelationFilter": true, "allowSetStart": true, "showSummary": true, "collapseEmptyGroups": true }
+  "selected": {
+    "type": {
+      "kind": "object-union",
+      "layers": ["fact", "capability", "governance", "product"],
+      "objectTypes": ["platform:OntologyType"]
+    },
+    "deepLink": true
   }
 }
 ```
 
-This fragment shows the state ports. Bind the graph's data for your mode and use the owner's available
-`neighbors` read for the relation member. The relation member reads `selected` and `visibleRelationKinds`,
-and writes those ports and `start`. Its read-only outputs include `status`, `edgeCount` and `label`.
-Clearing `ObjectList` checks writes `[]`. If those checks filter the graph, map `[]` to `null` when clearing the filter
-should show all nodes. An explicit empty array makes the graph show an empty set.
+两个投影（`InstanceGraph`、`ObjectRelations`）都在 `inputs` 与 `outputs` 中声明 `selected`，两处放置都把 `inputs.selected` 与 `outputs.selected` 接到该状态，从而保持两边选中同步。关系列表的 `neighbors` 读参数 `node` 映射到它的 `selected` 输入（`"params": { "node": { "input": "selected" } }`）。关系列表还会写出 `start` 与 `visibleRelationKinds`；`visibleRelationKinds` 只能接到与组件页上该端口类型相同的状态。它的只读输出包括 `status`、`edgeCount` 与 `label`。清空 `ObjectList` 勾选会写入 `[]`；若这些勾选用于筛选图，而清空筛选应显示全部节点，就把 `[]` 映射为 `null`——显式的空数组会让图显示空集。
 
-For custom `nodes` + `edges` graphs (`RecordGraph`), double-clicking a node or edge selects it and emits `choose` with
-its `{ className, primaryKey }` reference — matching `ObjectList`'s `@choose` activation event. See
-`sdk read docs/components/RecordGraph.md`.
+自定义 `nodes` + `edges` 的图（`RecordGraph`）中，双击节点或边会选中它并发出带 `{ className, primaryKey }` 引用的 `choose`，与 `ObjectList` 的 `@choose` 激活事件一致。见 `sdk read docs/components/RecordGraph.md`。

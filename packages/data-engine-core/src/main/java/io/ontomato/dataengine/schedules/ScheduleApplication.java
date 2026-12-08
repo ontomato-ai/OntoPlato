@@ -51,7 +51,7 @@ public interface ScheduleApplication {
           "title",
           definition.title(),
           "content",
-          definition.content(),
+          definition.applicationValues(),
           "formRevision",
           definition.formRevision(),
           "timeZone",

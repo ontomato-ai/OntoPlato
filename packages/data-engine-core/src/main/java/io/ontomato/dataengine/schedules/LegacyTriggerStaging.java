@@ -741,7 +741,9 @@ public final class LegacyTriggerStaging {
                 "value", truncate(instruction, SUMMARY_TEXT_MAX)));
 
         TaskDefinition definition = new TaskDefinition(
-                title, "agents", content, "agents-v1", frequency, nodeZone, notifyEmail, null, "application", null);
+                title, "agents",
+                TriggerUpgrade.canonicalContent("application", "agents", object("formRevision", "agents-v1", "values", content)),
+                "agents-v1", frequency, nodeZone, notifyEmail, null, "application", null);
         try {
             definition.validate();
         } catch (RuntimeException invalid) {
@@ -975,7 +977,9 @@ public final class LegacyTriggerStaging {
         summary.add(object("key", "execution", "label", "Execute", "value", truncate(functionId, SUMMARY_TEXT_MAX)));
 
         TaskDefinition definition = new TaskDefinition(
-                title, "ontology", content, "ontology-v1", frequency, javaZone, null, null, "application", null);
+                title, "ontology",
+                TriggerUpgrade.canonicalContent("application", "ontology", object("formRevision", "ontology-v1", "values", content)),
+                "ontology-v1", frequency, javaZone, null, null, "application", null);
         try {
             definition.validate();
         } catch (RuntimeException invalid) {

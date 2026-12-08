@@ -7,3 +7,6 @@ export { default as MetricViewData } from "@ontomato/ontology-manager/app-compon
 export type { ActionExecution, ActionsClient, MetricViewRead, MetricViewsClient } from "@ontomato/ontology-manager/clients";
 export type { ActionFormRequest } from "@ontomato/contracts/action-forms";
 export type { AppHostTheme, AppHostUser, AppPageContext, AppPageSelection } from "@ontomato/contracts/app-host";
+
+export { createKnowledgeClient } from "../knowledge";
+export type { KnowledgeAnswer, KnowledgeAnswerRequest, KnowledgeCitation, KnowledgeSearchRequest } from "@ontomato/contracts/episteme";

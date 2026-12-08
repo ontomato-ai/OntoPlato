@@ -10,7 +10,8 @@
     "descriptions": {},
     "groups": [],
     "names": {
-      "en": "Course catalogue"
+      "en": "Course catalogue",
+      "zh-CN": "课程目录"
     },
     "icon": "book"
   },
@@ -21,7 +22,8 @@
       "panelId": "template-course-catalogue",
       "path": "/applications/app-course-catalogue/courses",
       "names": {
-        "en": "Courses"
+        "en": "Courses",
+        "zh-CN": "课程"
       }
     }
   ]

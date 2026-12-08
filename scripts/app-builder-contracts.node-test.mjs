@@ -177,7 +177,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const assetChecksUrl = new URL("../packages/contracts/src/application-assets.ts", import.meta.url);
   const loader = new URL("../packages/contracts/node_modules/tsx/dist/loader.mjs", import.meta.url);
   const checkModule = `
-    export { panelComponentResultsSchema, panelComponentAcceptsResult, sdkGenericPanelReadResultIds } from ${JSON.stringify(checksUrl.href)};
+    export { panelComponentResultsSchema, panelComponentAcceptsResult, panelPortAccepts, sdkGenericPanelReadResultIds } from ${JSON.stringify(checksUrl.href)};
     export { APPLICATION_ASSET_ROOT, isApplicationAssetSourcePath, scanPanelContentAssetReferences, validateApplicationAssetBytes, validateApplicationSourceTotalSize } from ${JSON.stringify(assetChecksUrl.href)};
     const ok = data => ({ success: true, data });
     const invalid = issues => ({ success: false, error: { issues } });
@@ -289,7 +289,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       return { projection, placement };
     }
     export const appsSdkComponentDatum = (data, name) => data[name] ?? data["*"];
-    export const directReadDeclaration = (_projection, read) => ({ result: {
+    export const directReadDeclaration = (_projection, read) => ({ parameterMode: "fixed", params: {}, result: {
       list: "panelRecordList", query: "panelRecordQuery", record: "panelRecord", counts: "panelGroupCounts",
       form: "panelFormDescription", createForm: "panelFormDescription",
     }[read.read] });
@@ -628,6 +628,11 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await assert.rejects(run("panel", "register", draft), error =>
       error.stderr.includes("Publish application source through the Application Builder page"));
     assert.equal(requests.some(([method]) => method !== "GET"), false);
+    const draftAppFile = join(draft, "application.json");
+    await writeFile(draftAppFile, JSON.stringify({ ...scaffoldApp, initialOpenEntryIds: [...scaffoldApp.initialOpenEntryIds, "missing-use"] }));
+    await assert.rejects(run("panel", "check", draft), error =>
+      error.stderr.includes("initialOpenEntryIds[2] 'missing-use' is not the id of an entry in panelUses"));
+    await writeFile(draftAppFile, JSON.stringify(scaffoldApp));
 
     const review = join(directory, "review");
     await run("panel", "scaffold", "platform:ReviewQueue", review, "--operation", "reviews.approve", "--batch", "reviews.approve");
@@ -687,7 +692,9 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       }));
       for (const command of ["check", "register"]) {
         await assert.rejects(run("panel", command, detailDir), error =>
-          error.stderr.includes(`Application update does not accept ${key}`) && error.stderr.includes("optional framePanelId"));
+          error.stderr.includes(`Application update does not accept ${key}.`)
+          && error.stderr.includes("optional framePanelId, theme, delivery and declaration")
+          && error.stderr.includes("first created") === (key === "initialOpenEntryIds"));
       }
     }
     assert.equal(requests.filter(([method]) => method === "PUT").length, 0);
@@ -752,6 +759,12 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
         },
       }],
     };
+    const chatWithoutOpening = structuredClone(chatRegistration);
+    delete chatWithoutOpening.applications[0].input.initialOpenEntryIds;
+    await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatWithoutOpening));
+    await assert.rejects(run("panel", "check", chatDir), error =>
+      error.stderr.includes("application app-chat-only: Application creation requires initialOpenEntryIds")
+      && error.stderr.includes("inMenu: false"));
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     await assert.rejects(run("panel", "check", chatDir), error =>
       error.stderr.includes('mounts AgentChat and must set "pageComposer": "none"'));
@@ -1072,6 +1085,38 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
       { path: "/ontology/action/trial", body: { id: "saved", parameters: { fail: true } } },
       { path: "/ontology/action/trial", body: { id: "invalid" } },
       { path: "/ontology/action/setStatus", body: { ids: ["saved"], status: "PUBLISHED" } },
+    ]);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test("MetricView publish sends the first-publication audience through setStatus", async () => {
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    const body = JSON.parse(text);
+    requests.push({ path: request.url, body });
+    response.setHeader("content-type", "application/json");
+    const item = body.publicationAccess
+      ? { id: "m-1", outcome: "success", data: { id: "m-1", status: "PUBLISHED" } }
+      : { id: "m-1", outcome: "refusal", code: "FIRST_PUBLICATION_AUDIENCE_REQUIRED", error: { message: "Choose who can use this definition on first publication." } };
+    response.end(JSON.stringify({ success: true, data: { items: [item] } }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const run = (...args) => promisify(execFile)(process.execPath, [
+      "skills/en/ontoplato-app-builder/scripts/ontomato.mjs", "metric-view", "publish", "m-1", ...args,
+    ], { env: { ...process.env, ONTOMATO_ONTOLOGY_URL: base + "/ontology", ONTOMATO_API_KEY: "publish-key" } });
+
+    await assert.rejects(run(), /FIRST_PUBLICATION_AUDIENCE_REQUIRED/);
+    assert.equal(JSON.parse((await run("--access", "domain")).stdout).status, "PUBLISHED");
+    await run("--access", "policy:p-1");
+    await assert.rejects(run("--access", "private"), /--access requires domain or policy:<policyId>/);
+    assert.deepEqual(requests, [
+      { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED" } },
+      { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED", publicationAccess: { kind: "domain" } } },
+      { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "p-1" } } },
     ]);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

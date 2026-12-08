@@ -10,8 +10,8 @@ on the layout element. The hook reads `--pane-narrow-breakpoint` by default, or 
 Use the result to open the selected detail directly beside a conversation, and CSS `@container` for layout.
 For `ObjectList` tables in narrow containers, declare `minContainerWidth` (pixels) on secondary columns so the list
 automatically hides them below that width while keeping at least one column visible.
-Route local Back or dialog close through `usePanelBack`. Leave `<sdk-dialog>` Escape handling enabled and
-call the guarded `back()` from the dialog model's close setter.
+Route local Back through `usePanelBack`; for a form dialog, follow
+[Guard a form dialog](../../management-pages.md#guard-a-form-dialog).
 
 `<projection>` provides a `.sdk-panel-member` wrapper and may render a brief loading state as its component
 mounts. Constrain the wrapper in tight slots. For an app-menu badge, scope

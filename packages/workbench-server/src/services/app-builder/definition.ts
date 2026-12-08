@@ -11,6 +11,7 @@ export const APP_BUILDER = {
   description: "Build and publish hosted applications",
   skills: [
     APP_BUILDER_SKILL,
+    platformSkillRef("ontoplato-capability-builder"),
     platformSkillRef("ontoplato-query"),
     platformSkillRef("ontoplato-page-operator"),
   ],

@@ -5,11 +5,19 @@ import java.util.Map;
 /** Chinese presentation names keep physical identifiers stable for existing files and integrations. */
 public final class EpistemeLabels {
     private EpistemeLabels() {}
-    public static final Map<String, String> CLASSES = Map.of(
-        "episteme_space", "知识空间", "episteme_document", "知识文档", "episteme_version", "文档版本",
-        "episteme_passage", "知识段落", "episteme_mention", "对象提及", "episteme_assertion", "文档声称",
-        "episteme_extraction", "知识抽取记录", "episteme_term", "业务术语", "episteme_feedback", "知识反馈");
+    public static final Map<String, String> CLASSES = Map.ofEntries(
+        Map.entry("episteme_space", "知识空间"), Map.entry("episteme_document", "知识文档"), Map.entry("episteme_version", "文档版本"),
+        Map.entry("episteme_passage", "知识段落"), Map.entry("episteme_mention", "对象提及"), Map.entry("episteme_assertion", "文档声称"),
+        Map.entry("episteme_extraction", "知识抽取记录"), Map.entry("episteme_term", "业务术语"), Map.entry("episteme_feedback", "知识反馈"),
+        Map.entry("episteme_qa", "知识问答记录"), Map.entry("episteme_article", "知识条目"),
+        Map.entry("episteme_proposal", "知识提案"), Map.entry("episteme_evaluation", "知识评测题"), Map.entry("episteme_evaluation_run", "知识评测结果"));
     private static final Map<String, String> FIELDS = Map.ofEntries(
+        Map.entry("image_ref", "原图引用"), Map.entry("image_mime", "图像格式"), Map.entry("description_state", "图像描述状态"),
+        Map.entry("fact_sources_json", "业务事实引用"), Map.entry("qa_id", "关联问答"), Map.entry("details_json", "提案内容"), Map.entry("applied_ref", "应用执行引用"),
+        Map.entry("kind", "种类"), Map.entry("structure_json", "结构化内容"), Map.entry("origin_assertion_id", "原始声称"), Map.entry("applied_action_ref", "采纳执行记录"), Map.entry("evidence_state", "证据状态"),
+        Map.entry("question", "问题"), Map.entry("answer", "回答"), Map.entry("route", "问题路由"), Map.entry("context_json", "上下文装配"),
+        Map.entry("sources_json", "证据引用"), Map.entry("reviewed_by", "审阅人"), Map.entry("human_edited", "经人工修订"),
+        Map.entry("evaluation_id", "评测题"), Map.entry("result_json", "评测结果"), Map.entry("configuration_json", "执行配置"),
         Map.entry("payload", "操作参数"), Map.entry("idempotency_key", "幂等标识"), Map.entry("id", "标识"), Map.entry("title", "名称"), Map.entry("owner_id", "责任人标识"),
         Map.entry("labels", "敏感标签"), Map.entry("state", "状态"), Map.entry("space_id", "所属知识空间"),
         Map.entry("document_id", "所属文档"), Map.entry("version_id", "所属版本"), Map.entry("passage_id", "证据段落"),
@@ -35,6 +43,10 @@ public final class EpistemeLabels {
         case "submit-parsed" -> "解析文档与切分段落"; case "submit-extracted" -> "抽取提及与文档声称";
         case "index" -> "构建检索索引"; case "review" -> "审阅知识关联"; case "publish" -> "发布文档版本";
         case "offline" -> "下线知识文档"; case "save-term" -> "维护业务术语"; case "feedback" -> "提交知识反馈";
+        case "save-qa" -> "记录知识问答"; case "review-qa" -> "审阅知识问答"; case "save-article" -> "维护知识条目";
+        case "save-evaluation" -> "维护评测题"; case "save-evaluation-run" -> "记录评测结果"; case "review-feedback" -> "处理知识反馈";
+        case "save-proposal" -> "登记知识提案"; case "review-proposal" -> "审阅知识提案"; case "apply-schema-proposal" -> "发布本体模式提案";
+        case "adopt-proposal" -> "采纳新实例提案"; case "adopt-claim" -> "采纳文档声称";
         default -> key;
     }; }
 }

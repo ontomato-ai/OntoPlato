@@ -122,7 +122,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(provider.asynchronous()).thenReturn(true);
     when(provider.validate(any(), any())).thenAnswer(call -> {
       TaskDefinition def = call.getArgument(0);
-      return new ScheduleApplication.Validation(def.content(), def.formRevision(), def.timeZone(), array(), null);
+      return new ScheduleApplication.Validation(def.applicationValues(), def.formRevision(), def.timeZone(), array(), null);
     });
     auth(alice);
     tasks = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
@@ -172,7 +172,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
                 "kind", "application",
                 "id", "agents",
                 "formRevision", "v1",
-                "inputs", object("question", "Find anomalies"))),
+                "values", object("question", "Find anomalies"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 

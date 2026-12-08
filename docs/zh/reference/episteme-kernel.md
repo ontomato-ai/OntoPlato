@@ -1,6 +1,6 @@
-# 致知知识库接口
+# 本体增强知识库接口
 
-致知在 OntoPlato 域内提供文档接入、本体关联、证据检索和对象知识投影；本文列出实现边界及本地验收方法。
+本体增强知识库在 OntoPlato 域内提供文档接入、本体关联、证据检索和对象知识投影；本文列出实现边界及本地验收方法。
 
 ## 组件与存储
 
@@ -54,7 +54,7 @@
 
 `EPISTEME_EXTERNAL_LABELS` 是允许外部输出的标签集合，默认 `public`；空标签允许输出，未知标签拒绝。`EPISTEME_MODEL_LOCAL=true` 仅用于管理员确认模型确实在本地执行的部署，不影响 MCP 外部输出检查。空间标签向文档、段落、提及和断言传播；收紧父标签不会保留旧输出权限。
 
-MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_object_knowledge`、`resolve_term`、`ingest_document`、`submit_feedback`。资源模板是 `episteme://document/{id}` 和 `episteme://passage/{id}`。无相应能力的调用者看不到该工具。
+MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_object_knowledge`、`resolve_term`、`ask_knowledge`、`ingest_document`、`submit_feedback`。资源模板是 `episteme://document/{id}` 和 `episteme://passage/{id}`。无相应能力的调用者看不到该工具。
 
 ## 解析与位置
 
@@ -68,13 +68,39 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 应用显示名为“本体增强知识库”，位于业务菜单的“对象浏览器”之后；技术入口仍为 `/episteme`。
 
-从左侧「致知」进入文档库、知识检索、术语表或对象知识。文档库支持名称、状态、类型和待复审筛选；「上传文档」打开包含文件、元数据、有效期和发布选项的表单。新版本必须选择已有文档作为入库目标。
+从左侧「本体增强知识库」进入文档库、知识检索、术语表或对象知识。文档库支持名称、状态、类型和待复审筛选；「上传文档」打开包含文件、元数据、有效期和发布选项的表单。新版本必须选择已有文档作为入库目标。
 
 点击文档名称进入阅读页，左侧显示原文或文本内容，右侧切换知识段落、待审内容和版本对比。点击段落定位来源；「编辑信息」修改元数据，「更多操作」提供上传新版本和下线。术语通过新建或点击已有行编辑；对象知识填写对象类型与标识后加载。导航、表单和生命周期标签随系统语言和主题显示。
 
-页面保留 `/episteme` 入口；`view=search|terms|objects` 选择应用页面，`documentId` 和可选的 `passageId` 定位文档与证据。表单关闭或离开页面前会提示未保存的修改。
+页面保留 `/episteme` 入口；`view=search|terms|objects|governance` 选择应用页面，`documentId` 和可选的 `passageId` 定位文档与证据。表单关闭或离开页面前会提示未保存的修改。
 
 页头的**文档处理任务**在独立侧栏中展示，任务历史不再挤占阅读器或表格。对象知识、术语编辑、提及审阅共用类下拉和对象搜索；属性术语可选择该类的既有属性。弹窗和任务侧栏独立滚动，窄窗口下控件自动换行。
+
+## P1：问答、结构化证据与知识治理
+
+结构化表格保留在段落的 `kind=table`、`structure_json` 中，包括列标题、数据行和原始行位置。每条非空数据行同时形成 `kind=table_row` 证据。Office、HTML、Markdown 与列位置对齐的 PDF 表格可在阅读器中查看；复杂合并单元格、无稳定列位置的 PDF 仍需核对原文。
+
+图片和扫描页保留原图媒体引用。域内聊天模型接收有界图片输入后生成视觉描述，描述与 OCR 分开记录。通过 `GET /api/episteme/images/:passageId` 读取原图时重新检查段落、文档及版本权限。无法调用视觉模型或来源标签禁止出境时，保留原图和 OCR，`description_state` 明确记录 `unavailable` 或 `restricted`；不会把 OCR 称为视觉描述。可用 `EPISTEME_VISION_MODEL` 指定域内视觉模型，否则使用默认聊天模型。
+
+`POST /api/episteme/search` 接受 `version_scope`（`current`、`history`、`all`）与可选的 `version_ids`。默认只读取当前版本；历史结果包含版本号和历史标识。开启 `neighborhood` 时必须指定一类对象和一个对象标识，仅扩展管理员在 `EPISTEME_NEIGHBOR_RELATIONSHIPS` 逗号列表中允许、且调用者可见的一跳关系，最多纳入 30 个邻居。各邻居按类与标识配对，不混淆不同类的同名标识。
+
+`POST /api/episteme/answer` 接受 `space_id`、`query`、`route=auto|narrative|fact|mixed`、版本范围与可选对象。文档问题检索原文；业务统计和属性问题经现有取数员走 ABC 与 MQL；混合问题拆成两路。每句返回引用，证据不足返回 `insufficient`，混合问题只找到一路时返回 `partial`。事实结果保留取数员的正式数据集引用，以可读列展示，不把业务数据再次送入文档综合模型。工作台以右侧抽屉阅读问答、检索结果及对象知识的出处，关闭后保留当前页面。检索筛选可以选择已发布的 Definition 并填写声明的参数。
+
+SDK 的 `createKnowledgeClient` 使用调用方已有的认证 JSON transport，可入库、问答、检索、取段落、取文档、读取对象知识、解析术语、读取体检与提交反馈。REST 的 `POST /api/episteme/capabilities/:name` 与 MCP 从同一授权能力面编译。`inspect_knowledge_health` 供知识治理智能体读取所选空间的体检与指标；外部报告排除禁止出境的来源和工作台问答快照。MCP 的 `ask_knowledge` 返回文档答案和引用；业务事实问答当前在工作台执行，运行中的智能体继续使用自己的 `agent_channel` 调用取数员，不借用其他身份。
+
+新版本发布时，未变段落延续沿革、提及与已确认声称；改变的证据标记待复核，删除或下线的证据标记失效。派生问答、条目和未应用提案在来源变化后标记过期。已采纳业务事实保留，证据状态独立跟踪；另一条当前证据仍支持同一事实时，体检不会误报为完全无证据。
+
+知识治理页包括体检、反馈、知识缺口、问答记录、条目、评测与按类的对象知识覆盖率。覆盖率分母来自当前调用者授权的对象计数，文档关联率仍以有效文档为分母。确认的文档问答可回填检索，返回前复核来源是否仍有效。事实问答记录只对原取数人可见。评测保存预期与实际引用、命中、延迟、模型选择和解析器修订。条目支持对象综述或专题、逐句引用和人工修订；自动生成不会覆盖人工修改。对象知识页展示当前综述、实时业务属性和一跳关系。重新生成创建独立条目，保留原人工修订。评测支持逐题执行及整组回归。
+
+### 可选扩展
+
+两个扩展默认关闭：`EPISTEME_FACT_ADOPTION=true` 启用实例提案与采纳台，`EPISTEME_MODEL_COAUTHORING=true` 启用模式提案。管理员安装或刷新定义，再通过现有权限策略授权。扩展关闭时基础知识库仍可独立使用。
+
+实例提案可指定来源文档和已有对象类型。表格编号列可直接形成行证据提案，文本候选要求编号和精确原文引句。人工核对相近对象并确认身份后，进入独立 Praxis 审批。创建要求完整的身份可见范围，不能把不可读的对象当作不存在。
+
+采纳只接受当前证据支持的已确认声称。采纳台并列展示当前业务值、文档声称和出处；冲突不会覆盖业务值。服务端配置 `EPISTEME_ADOPTION_ACTIONS` JSON 数组，按域、类和谓词匹配已发布业务 Action。每项包括 `domain`、`class_name`、`predicate`、`action_id`、`key_parameter`、`value_parameter`、`labels`；创建实例使用 `predicate=__create__`。目标 Action 的冻结写入类必须匹配，目标分类必须覆盖来源标签，并用当前采纳人的凭据执行。需要审批的目标还须配置 `workflow_id`，待其 Praxis 审批完成后继续；目标步骤必须是 `execute`，拒绝后不执行该业务写入。`twoKeys` 在调用业务 Action 前检查两个不同审批人。来源下线只标记证据失效，不回滚业务事实。
+
+模式提案至少引用两份独立文档，展示最相近的现有模式和不复用原因。确认后通过独立人工审批 Action 调用既有模型管理服务，并再次检查模型变更权限。新增类型使用本域已管理的 PostgreSQL 源；属性的存储创建限于该源管理的新类型，现有业务源须先由其拥有者准备字段。批准的新类型可从原证据生成实例提案，仍须身份审阅和业务 Action 采纳。
 
 ## 本地验收
 
@@ -85,4 +111,4 @@ EPISTEME_BASE_URL=http://127.0.0.1:3000 EPISTEME_TOKEN="$ACCEPTANCE_TOKEN" node 
 pnpm --filter @ontomato/workbench-server exec vitest run src/services/episteme/__tests__ --minWorkers=1 --maxWorkers=2
 ```
 
-需要安装 Poppler、LibreOffice、Tesseract 及对应语言数据后才能运行真实格式集成测试。候选和范围查询上限为 10,000 行，超限明确拒绝；本版本未验证大规模容量。问答、图邻域扩展、新对象创建、业务事实采纳和历史版本全文检索属于后续范围。
+需要安装 Poppler、LibreOffice、Tesseract 及对应语言数据后才能运行真实格式集成测试。候选和范围查询上限为 10,000 行，超限明确拒绝；本版本未验证大规模容量。扩展验收应使用独立演示类型和受编号约束的测试 Action，避免改写已有业务对象。

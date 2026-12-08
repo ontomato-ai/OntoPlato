@@ -24,7 +24,7 @@ export const projectionSlotInputsGuidance =
 
 /** What a placement on `<Projection>` may carry. */
 export const projectionPlacementGuidance =
-  "An attribute on <Projection> configures nothing: write a fixed value in the member's config in panel.json, and a value that follows the page through :values. <Projection> takes slot, inputs, values, class, style, key, ref, listeners and Vue control directives.";
+  "An attribute on <Projection> configures nothing: write a fixed value in the projection's config (projections/<id>.json; the member's config only in platform built-in shorthand), and a value that follows the page through :values. <Projection> takes slot, inputs, values, class, style, key, ref, listeners and Vue control directives.";
 
 export type PanelModuleSpecifier = typeof panelModuleSpecifiers[keyof typeof panelModuleSpecifiers];
 

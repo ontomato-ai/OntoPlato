@@ -88,7 +88,6 @@ compact toolbar height and neutral outlined treatment. Live checks confirmed 28p
 SDK builds passed, along with 12 data-browser/dynamic-column tests and four composer-drag tests. Lint reported only
 pre-existing unused symbols in ObjectList. No fields or actions were removed.
 
-
 ## Cross-page high-priority pass — 2026-12-07
 
 This pass checks the available local data and initial/empty states; it does not certify every business workflow.

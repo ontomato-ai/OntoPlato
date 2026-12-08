@@ -1,57 +1,42 @@
-# Open the page composer and inline conversation entries
+# 打开页面输入框与内嵌对话入口
 
-Platform conversation shell chrome (`AgentShell`, sidebar history column, dockable page shell) belongs to the platform
-host — never import `@ontomato/sdk/chat` in `panel.mjs` (direct panels allow only `vue` and `@ontomato/sdk/panel`).
-Inside a registered panel, choose between two official projection members:
+平台对话外壳（`AgentShell`、侧栏历史列、可停靠的页面外壳）归平台宿主所有——不要在 `panel.mjs` 中导入 `@ontomato/sdk/chat`（直接面板只允许 `vue` 与 `@ontomato/sdk/panel`）。在已登记面板中，从两种官方投影成员中选择：
 
-- **Embedded multi-turn chat (`AgentChat`).** Place a formal projection with the registered conversation reads
-  and operations. The selected agent is the target for session creation. The selected session is the target for
-  history, live replies, task cards and conversation actions. The reader's current application entry determines
-  which agents are available. Set `"pageComposer": "none"` on any application entry hosting `AgentChat` so the
-  page has one composer. Enable `config.resultActions` when the application offers the built-in PDF, dashboard,
-  and PPT follow-up actions; the component keeps host artifact actions when the panel supplies no custom
-  `#artifact-actions` slot. For all six data bindings and four operations, see the
-  [conversation workbench example](conversation-workbench.md#application-tree-skeleton) and `sdk read docs/components/AgentChat.md`.
-- **Button entry (`ConversationEntry`, `presentation="button"`, default):** Add a `ConversationEntry` projection when the page needs a button
-  that opens the composer with a specific agent (`agent: "page-default"`, `{ "kind": "id", "id": "<agentId>" }`, or
-  `{ "kind": "preset", "agentKind": "<kind>" }`) and an optional opening line (`prefill` or multi-locale `prefillKey`
-  in `content.messages`). The reader still sends the message.
-- **Inline composer (`ConversationEntry`, `presentation="inline"`):** When a page itself serves as a conversation entry (such as a workspace
-  home), place a `ConversationEntry` member pointing to the target agent with `presentation="inline"` (supporting
-  `placeholderKey`, `minLines`, `attachPage`, and `@sent`) and set `"pageComposer": "none"` on
-  that entry in `panelUses` so the host hides the bottom floating composer. While mounted, the inline
-  `ConversationEntry` also serves sibling `ConversationEntry` buttons on the same page; submitting enters the platform
-  conversation shell with that agent.
+- **内嵌多轮对话（`AgentChat`）。** 按[会话工作台骨架](conversation-workbench.md#应用目录树骨架)放置，并在承载它的应用入口上设 `"pageComposer": "none"`，使页面只有一个输入框。其读法、操作、`draft`、`cancelRunId` 与 `resultActions` 见 `sdk read docs/components/AgentChat.md`。
+- **按钮入口（`ConversationEntry`，`presentation: "button"`，默认）：** 一个按钮，点击后用投影 `conversationEntry.target` 指定的助手打开页面输入框，可带开场白（`prefill`，或放置方面板 `content.messages` 中的 `prefillKey`）。消息仍由读者自己发送。
+- **内嵌输入框（`ConversationEntry`，`presentation: "inline"`）：** 页面本身就是对话入口（如工作区首页）时，在投影 `config` 中设 `"presentation": "inline"`，并在 `panelUses` 中该入口上设 `"pageComposer": "none"`，让宿主隐藏底部浮动输入框。内嵌 `ConversationEntry` 挂载期间还为同页其他 `ConversationEntry` 按钮服务；提交后以该助手进入平台对话外壳。其他选项（`placeholderKey`、`minLines`、`attachPage`、`@sent`）见 `sdk read docs/components/ConversationEntry.md`。
+
+`projections/<entry-projection-id>.json`：
 
 ```json
-// panel.json (manifest.members)
 {
-  "askAssistant": {
-    "component": "ConversationEntry",
-    "agent": { "kind": "id", "id": "<agent-uuid>" },
+  "name": "Ask the assistant",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ConversationEntry",
+  "inputs": {},
+  "outputs": {},
+  "config": { "presentation": "inline", "placeholderKey": "chat.placeholder", "minLines": 3 },
+  "conversationEntry": {
+    "target": { "kind": "id", "id": "<agent-uuid>" },
     "prefillKey": "chat.opening"
   }
 }
 ```
 
-```html
-<!-- panel.html -->
-<projection slot="askAssistant" presentation="inline" placeholder-key="chat.placeholder" :min-lines="3"></projection>
-```
+面板在 `manifest.members` 中用 `"askAssistant": { "target": { "projectionId": "<entry-projection-id>" } }` 放置它，并以 `<projection slot="askAssistant"></projection>` 绘制。助手由投影的 `conversationEntry.target` 指定：`{ "kind": "page-default" }`、`{ "kind": "id", "id" }` 或 `{ "kind": "preset", "agentKind" }`。
+
+`application.json`（`panelUses[]` 中的一项）：
 
 ```json
-// application.json (panelUses[] entry)
 {
   "id": "home",
   "pageKey": "home",
   "panelId": "<panel-id>",
   "path": "/applications/app-my-app/home",
   "pageComposer": "none",
-  "access": { "kind": "domain-member" },
   "names": { "en": "Home", "zh-CN": "首页" }
 }
 ```
 
-For an entry that places a full AgentChat, bind the optional `draft` input and output to one nonpersistent string state field. An application can write link text there to prefill the composer. For a Stop control elsewhere on that page, pass the chat's read-only `cancelRunId` to its registered `cancel` operation when the output has a value. [Conversation workbench](conversation-workbench.md#draft-text-and-an-external-stop-button)
-
-A page that shows the current conversation agent in its own header can read the registered `AgentPicker` member's read-only `selectedAgentDisplay`. Use the name and icon only when its ID matches the current conversation's selected agent. Clear the display when the output is null. Keep page-specific candidates and the `agentTarget` reference in their existing bindings. [Conversation workbench](conversation-workbench.md#composition)
+页头要显示当前对话助手时，按[会话工作台](conversation-workbench.md#组成)读取 `AgentPicker` 的只读输出 `selectedAgentDisplay`。

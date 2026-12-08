@@ -92,3 +92,59 @@ export interface KnowledgeSearchHit {
   passage: KnowledgePassage;
   score: number;
 }
+
+export const knowledgeAnswerRequestSchema = z.object({
+  space_id: id,
+  query: z.string().trim().min(1).max(4000),
+  route: z.enum(["auto", "narrative", "fact", "mixed"]).default("auto"),
+  version_scope: z.enum(["current", "history", "all"]).default("current"),
+  object: z.object({ class_name: id, object_id: id }).strict().optional(),
+}).strict();
+
+export const knowledgeCitationSchema = z.object({
+  kind: z.enum(["passage", "fact"]),
+  id,
+  title: z.string(),
+  href: z.string(),
+  documentId: id.optional(),
+  versionId: id.optional(),
+  location: z.unknown().optional(),
+}).strict();
+
+export const knowledgeAnswerSchema = z.object({
+  status: z.enum(["answered", "insufficient", "partial"]),
+  route: z.enum(["narrative", "fact", "mixed"]),
+  sentences: z.array(z.object({ text: z.string(), citations: z.array(knowledgeCitationSchema).min(1) }).strict()),
+  recordId: id.optional(),
+}).strict();
+
+export type KnowledgeAnswerRequest = z.input<typeof knowledgeAnswerRequestSchema>;
+export type KnowledgeAnswer = z.infer<typeof knowledgeAnswerSchema>;
+export type KnowledgeCitation = z.infer<typeof knowledgeCitationSchema>;
+
+const knowledgeParameters = z.record(z.unknown());
+export const epistemeSearchSchema = z.object({
+  query: z.string().trim().min(1).max(4000), space_id: z.string().min(1),
+  mode: z.enum(["keyword", "vector", "hybrid"]).default("hybrid"), limit: z.number().int().min(1).max(50).default(10),
+  object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(),
+  state: z.enum(["active", "draft", "offline"]).default("active"),
+  neighborhood: z.boolean().default(false),
+  version_scope: z.enum(["current", "history", "all"]).default("current"),
+  version_ids: z.array(z.string().min(1)).max(100).optional(),
+  definitionId: z.string().optional(), parameters: knowledgeParameters.optional(),
+  document_type: z.string().optional(), from: z.string().datetime().optional(), to: z.string().datetime().optional(),
+}).strict();
+export const epistemeMetadataSchema = z.object({ space_id: z.string().min(1), title: z.string().min(1).max(500), document_id: z.string().optional(),
+  activate: z.boolean().default(true),
+  owner_id: z.string().min(1).optional(),
+  document_type: z.string().max(100).optional(), labels: z.array(z.string().max(100)).max(30).default([]),
+  effective_from: z.string().datetime().optional(), effective_to: z.string().datetime().optional(), review_at: z.string().datetime().optional(),
+}).strict();
+
+export type EpistemeSearchRequest = z.input<typeof epistemeSearchSchema>;
+export const epistemeIngestSchema = epistemeMetadataSchema.extend({
+  filename: id,
+  bytes: z.string().min(1).max(64 * 1024 * 1024),
+  idempotency_key: id,
+});
+export type EpistemeIngestRequest = z.input<typeof epistemeIngestSchema>;

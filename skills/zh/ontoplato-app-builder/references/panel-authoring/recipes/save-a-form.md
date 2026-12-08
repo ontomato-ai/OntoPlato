@@ -1,60 +1,9 @@
-# Save a form
+# 保存表单
 
-An `ObjectForm` projection needs its own operation or a sibling write that binds its draft (inline
-`draft: "form"` or formal `operationDrafts`). This also applies to a read-only form with
-`config.actions: "none"`. For a form with its own save:
-- For `platform:*` types, bind the type's declared `form.save` operation (for example `platform:AgentDefinition.save`).
-- For customer ontology `ObjectType`s (such as `Student`, `Order`), bind a published write `Action`: an object-targeted
-  `Action` for edit (`data: { form: "form" }`, `target: "<selectedState>"`) or a top-level targetless `Action`
-  (`target: { source: "none" }`) for create (`data: { createForm: "createForm" }`), wiring parameter names with
-  `{ "formField": "/pointer" }` or `{ "formFields": { ... } }` whenever they differ from form attribute names (see
-  [Customer `ObjectType` forms and targetless Actions](customer-object-forms-and-actions.md)).
+`ObjectForm` 投影要么有自己的保存操作，要么由同级成员的写操作经该同级放置的 `operationDrafts` 提交它的草稿；`config.actions: "none"` 的只读表单也一样。表单自带保存时：
+- `platform:*` 类型绑定该类型声明的 `form.save` 操作（如 `platform:AgentDefinition.save`）。
+- 客户本体 `ObjectType`（如 `Student`、`Order`）绑定已发布的写 `Action`：编辑用有目标 `Action`（从对象输入 `target` 读取 `form`），新建用顶层无目标 `Action`（`target: { source: "none" }`，从类型读取 `createForm`）；参数名与表单属性名不同时用 `{ "formField": "/pointer" }` 或 `{ "formFields": { ... } }` 接线（见[客户 `ObjectType` 表单与无目标动作](customer-object-forms-and-actions.md)）。
 
-- **`config.actions`**:
-  - `"footer"` (default): non-overlapping document-flow Save/Discard/Cancel bar at the bottom of the form.
-  - `"create-only"`: Cancel/Create bar only in create mode (pair with `<page-header :draft="formDraft">` in edit mode).
-  - `"none"`: omit the form's own bar in both modes (ideal on a dedicated detail entry with `<page-header :draft="formDraft">`).
-- **`usePanelFormDraft("form")`**: wire directly into `<page-header :draft="formDraft">` for Save, Discard (with
-  confirmation), busy state, and unsaved-changes notice — no manual submit boilerplate needed.
-- **`config.fixedFields`**: fix parent-determined fields by JSON Pointer path (`{"state":"selected","path":"/primaryKey"}`
-  or `{"literal":"..."}`) so they display read-only and submit with every save.
-- **Automatic single-field save (`submitOn`)**: owner form descriptions and individual fields may declare
-  `submitOn?: "manual" | "blur" | "change"` (default `"manual"`; a field's `submitOn` overrides the form's). Edited
-  fields marked `"blur"` or `"change"` automatically dispatch a single-field save on blur or change without needing a
-  manual Save click.
-- **Form reference pickers**: place `ReferencePicker` inside `#field-<dotPath>` slots. In form-field mode it consumes
-  `MemberDataState` to preserve known choices with an inline Retry alert on read failure, and accepts
-  `config.refreshable: true` to show a manual refresh button beside the dropdown.
-- `ObjectForm` automatically renders word counters for schema `maxLength` fields, password masking (`show-password`) for
-  single-line `text` fields declaring `secret: true`, and disables cascading select fields
-  when the owner declares `disabledWhenEmpty`.
-- For separate dialogs editing different parts of one owner form, use `config.groups` with
-  `unassignedFields: "omit"` on each form. Include only that dialog's fields and let the owner apply its
-  `submittedFields`.
-- Use either `:parent="activeClassParent" :exclude="['/rowPermission']"` on `<object-form-fields>` or pass
-  absolute JSON pointers with `:fields` and omit `:parent`. The component ignores `:fields` when `:parent` is set.
-- Call `refreshDraft()` through the form handle or `usePanelFormDraft` controls to refresh owner options,
-  fields and errors while preserving a dirty draft and its baseline. A clean form adopts the new baseline.
-- The `saved` event carries `{ className, primaryKey }`. On create the key comes from the successful operation's
-  `outcome.created` and is `null` when no identity was returned. Use the SDK's save feedback and avoid a second
-  success `panel.notify` from `@saved`.
+由父对象决定的字段用 `config.fixedFields` 固定，键为属主的 JSON Pointer 路径。每个值为 `{ "state": "<字段>" }`（可加 `"path": "/primaryKey"` 取该状态值的一部分）或 `{ "literal": 值 }`。表单把这些字段显示为只读，并在平台表单保存时一并提交；客户 Action 则经参数接线取值。
 
-### Secret input and delivery
-
-The owner marks secret inputs with `secret: true`. `OperationInputDialog` uses a password field.
-`PanelHost` shows one-time secrets through `SecretDeliveryDialog` for all write entries, including row actions
-and `usePanelOperation` writes. Assistant observation hides plaintext. People enter and receive the secrets.
-
-### Assistant live form filling and saving
-
-Use `present` to open the target page, tab or dialog beside the conversation, then `fill_form` on the mounted
-`ObjectForm`. Changed `"manual"` fields are marked and stay unsaved for review; when asked to save them, use
-`page_action` for the form's declared save, with conversation confirmation by default. Changing a field declared with
-`submitOn: "blur" | "change"` triggers the form's registered save operation through the §2.4.2 confirmation chain
-(`awaiting_confirmation` by default, or `executed` in full-auto). When an agent's same-page `present` would switch a
-dirty form's target or unmount it, the host returns `blocked_unsaved`. Unrelated state updates succeed while the dirty
-form stays mounted on the same target. Human clicks go through the panel's unsaved confirmation.
-
-To split one form across sections, configure `presentation` and `groups` or place `<object-form-fields>` in
-the form's default slot. The sections share the same draft and save. A form's `saved` event gives
-`{ className, primaryKey }`; a successful create can report `primaryKey: null`.
+保存/放弃栏（`config.actions`、`usePanelFormDraft`）、分区（`presentation`、`groups`、`<object-form-fields>`）与 `saved` 事件见 `sdk read docs/components/ObjectForm.md` 与 [RUNTIME.md](../RUNTIME.md)；属主声明的 `submitOn` 见 [FIELDS.md](../FIELDS.md#form-controls-and-operation-inputs)。`@saved` 中依靠 SDK 自带的保存反馈，不要再发一次成功 `notify`。

@@ -829,6 +829,94 @@ test("panel check accepts standalone ordinary projections that omit data", () =>
   }
 });
 
+test("panel check rejects unknown initialOpenEntryIds and placement outputs the projection or state field does not match", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ontomato-output-check-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const panelDir = join(dir, "panels", "orders-page");
+  const projectionsDir = join(dir, "projections");
+  mkdirSync(panelDir, { recursive: true });
+  mkdirSync(projectionsDir, { recursive: true });
+  const writeApplication = initialOpenEntryIds => writeFileSync(join(dir, "application.json"), JSON.stringify({
+    declaration: { names: { en: "Orders" }, descriptions: { en: "" }, icon: "app-window", groups: [] },
+    initialOpenEntryIds,
+    entry: { path: "/applications/app-orders", renderer: "panels" },
+    panelUses: [{
+      id: "orders", pageKey: "orders", panelId: "orders-page", path: "/applications/app-orders/orders", names: { en: "Orders" },
+    }],
+  }));
+  const writePanel = stateType => writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Orders",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { picked: { type: stateType } },
+      members: {
+        createBtn: { target: { projectionId: "create-order-btn" }, inputs: {}, outputs: { picked: { state: "picked" } } },
+      },
+    },
+  }));
+  const writeProjection = outputs => writeFileSync(join(projectionsDir, "create-order-btn.json"), JSON.stringify({
+    name: "Create order",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:OperationButton",
+    inputs: {},
+    outputs,
+    operations: { create: { operation: { kind: "Action", id: "action-create-order" } } },
+    config: { operation: "create" },
+  }));
+  writeFileSync(join(panelDir, "panel.html"), `<div id="app"><projection slot="createBtn"></projection></div>\n`);
+  writeFileSync(join(panelDir, "panel.mjs"), `import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});\n`);
+  const text = { kind: "scalar", type: "string" };
+  const script = `
+    import { resolve } from "node:path";
+    import * as checks from ${JSON.stringify(CONTRACTS_CHECK_URL)};
+    import { checkPanelWorkspace } from ${JSON.stringify(PANEL_CHECK_URL)};
+    import { componentMetadata } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/apps-sdk/reference.mjs")).href)};
+    const components = componentMetadata({
+      tsconfig: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/tsconfig.json"),
+      source: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/src/catalogue.ts"),
+    }).map(({ metadata }) => {
+      const rest = { ...metadata };
+      const config = (metadata.configProps ?? []).map(name => ({ name, type: "json", description: name, required: false }));
+      delete rest.configProps;
+      return { ...rest, ...(config.length ? { config } : {}), ports: { props: [], events: [], slots: [] } };
+    });
+    try {
+      const res = await checkPanelWorkspace(${JSON.stringify(dir)}, { checks, catalogue: { version: "1.0.0", components }, version: "1.0.0" });
+      console.log(JSON.stringify({ status: res.status }));
+    } catch (error) {
+      console.log(JSON.stringify({ error: error.message }));
+    }
+  `;
+  const check = () => JSON.parse(execFileSync(process.execPath, ["--import", TSX_LOADER, "--input-type=module", "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }));
+  const member = "member createBtn output 'picked' (projection create-order-btn)";
+
+  writeApplication(["orders"]);
+  writePanel(text);
+  writeProjection({ picked: text });
+  assert.deepEqual(check(), { status: "valid" });
+
+  writeApplication(["orders", "order-detail"]);
+  assert.match(check().error, /application\.json: initialOpenEntryIds\[1\] 'order-detail' is not the id of an entry in panelUses \(orders\)/);
+  writeApplication(["orders"]);
+
+  writePanel({ kind: "object", objectType: "Order" });
+  const mismatch = check().error;
+  assert.ok(mismatch.includes(`${member} offers {"kind":"scalar","type":"string"}`), mismatch);
+  assert.ok(mismatch.includes(`state.picked expects {"kind":"object","objectType":"Order"}`), mismatch);
+
+  writePanel(text);
+  writeProjection({});
+  const undeclared = check().error;
+  assert.ok(undeclared.includes(`${member} is not declared in the projection's outputs (none)`), undeclared);
+  assert.ok(undeclared.includes(`state.picked expects {"kind":"scalar","type":"string"}`), undeclared);
+});
+
 test("checkPanelWorkspace rejects config keys the SDK catalogue does not publish, and builtin panels stay exempt", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "panel-config-published-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -451,7 +451,9 @@ function praxisMultiSourceDefinition(input) {
       'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")',
     ));
   }
-  for (const [id, source] of [['business', business], ['ledger', ledger]]) {
+  const builtInLedger = ledger.builtin === true;
+  const validatedSources = builtInLedger ? [['business', business]] : [['business', business], ['ledger', ledger]];
+  for (const [id, source] of validatedSources) {
     if (!source.adapterType || String(source.adapterType).trim() === '' || source.adapterType === 'multi') {
       die(msg(`${id} 源必须指定已安装的非 multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
@@ -476,6 +478,19 @@ function praxisMultiSourceDefinition(input) {
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
     die(msg('businessClasses 与 ledgerClasses 含重复类名；一个类只能路由到一个源', 'Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source'));
   }
+  const ledgerEntry = builtInLedger
+    ? {
+        id: 'ledger',
+        ...(ledger.label ? { label: ledger.label } : {}),
+        builtin: true,
+      }
+    : {
+        id: 'ledger',
+        label: ledger.label || msg('Praxis 账本（只读）', 'Praxis Ledger (Read-only)'),
+        adapterType: ledger.adapterType,
+        readOnly: true,
+        connection: ledger.connection,
+      };
   return {
     dataSources: [
       {
@@ -485,13 +500,7 @@ function praxisMultiSourceDefinition(input) {
         readOnly: false,
         connection: business.connection,
       },
-      {
-        id: 'ledger',
-        label: ledger.label || msg('Praxis 账本（只读）', 'Praxis Ledger (Read-only)'),
-        adapterType: ledger.adapterType,
-        readOnly: true,
-        connection: ledger.connection,
-      },
+      ledgerEntry,
     ],
     classes,
     relationships: Array.isArray(body.relationships) ? body.relationships : [],
@@ -826,7 +835,7 @@ if (cmd === 'login') {
 } else if (cmd === 'datasource-multi') {
   const body = readJsonArg(requireArg(args, 0, 'datasource-multi <json>{dataSources,classes,relationships}'));
   await post('/businessConfig/useMultiDataSource', body);
-  console.log(JSON.stringify({ ok: true, note: msg('multiSource 已保存；运行中的数据引擎可能需要重启才会换连接', 'multiSource saved; a running data engine may need a restart to apply new connections') }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg('multiSource 已保存；新查询会使用最新配置', 'multiSource saved; subsequent queries use the new configuration') }, null, 2));
 } else if (cmd === 'praxis-multisource-save') {
   const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg('praxis-multisource-save <json> 或 reference 示例', 'praxis-multisource-save <json>'))));
   await post('/businessConfig/useMultiDataSource', definition);
@@ -834,7 +843,7 @@ if (cmd === 'login') {
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === 'business').map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === 'ledger').map((route) => route.forOntoMap),
-    note: msg('multiSource 已保存；运行中的数据引擎必须重启后才会建立新连接', 'multiSource saved; restart the data engine to establish the new connections'),
+    note: msg('multiSource 已保存；新查询会使用最新配置', 'multiSource saved; subsequent queries use the new configuration'),
   }, null, 2));
 } else if (cmd === 'praxis-multisource-check') {
   const config = await get('/businessConfig/getConfig');

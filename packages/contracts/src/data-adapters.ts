@@ -34,6 +34,7 @@ export interface DataSourceEntry {
   label: string;
   adapterType: string;
   readOnly: boolean;
+  builtin?: boolean;
   connection: DataAdapterConnection;
 }
 
