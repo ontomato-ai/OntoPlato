@@ -123,7 +123,13 @@ class PlatformSchedulerRecoveryTest {
     var def = new TaskDefinition(
         "Title " + id,
         appId,
-        object("agentId", "agent-1", "instruction", "hi"),
+        object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "application",
+                "id", appId,
+                "formRevision", "v1",
+                "values", object("agentId", "agent-1", "instruction", "hi"))),
         "v1",
         object("kind", "interval", "every", 5, "unit", "minute"),
         "UTC",

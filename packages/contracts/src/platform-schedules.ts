@@ -297,15 +297,69 @@ function triggerDefinition<T extends z.ZodRawShape>(fields: T) {
     }).strict() }).strict(),
   ]);
 }
+const canonicalActivation = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("application"),
+    id: platformTaskAppSchema,
+    formRevision: nonempty,
+    values: platformScheduleContentSchema,
+  }).strict(),
+  z.object({
+    kind: z.literal("action"),
+    id: nonempty,
+    parameters: runtimeJsonObjectSchema,
+    runStartParameters: z.array(nonempty).optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal("workflow"),
+    id: nonempty,
+    inputs: runtimeJsonObjectSchema,
+    variables: runtimeJsonObjectSchema.optional(),
+    requester: z.string().nullish(),
+    goalText: z.string().nullish(),
+  }).strict(),
+  z.object({
+    kind: z.literal("agentMailbox"),
+    id: nonempty,
+    instruction: nonempty,
+    outputMode: z.enum(["text", "json"]).optional(),
+    timeoutMs: z.number().int().min(1000).optional(),
+    input: runtimeJsonObjectSchema.optional(),
+    executeAs: nonempty.nullish(),
+    onBehalfOf: nonempty.nullish(),
+  }).strict(),
+]);
+export const platformTriggerContentSchema = z.object({
+  source: platformTriggerSourceSchema,
+  activation: canonicalActivation,
+}).strict();
+
 const input = {
   ...settings,
+  title: z.string().trim().min(1).max(255),
+  content: platformTriggerContentSchema,
   timeZone: platformScheduleTimeZoneSchema.optional(),
   description: z.string().nullish(),
   executorId: nonempty.nullish(),
   coauthorIds: z.array(nonempty).optional(),
 };
-export const platformTaskInputSchema = triggerDefinition(input);
-export const platformTaskUpdateSchema = triggerDefinition({ ...input, revision });
+function checkCanonicalInput(
+  value: { title: string; content: z.infer<typeof platformTriggerContentSchema> },
+  ctx: z.RefinementCtx,
+) {
+  if (value.content.activation.kind === "application" && value.title.length > PLATFORM_SCHEDULE_TITLE_MAX) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.too_big,
+      maximum: PLATFORM_SCHEDULE_TITLE_MAX,
+      type: "string",
+      inclusive: true,
+      path: ["title"],
+      message: `String must contain at most ${PLATFORM_SCHEDULE_TITLE_MAX} character(s)`,
+    });
+  }
+}
+export const platformTaskInputSchema = z.object(input).strict().superRefine(checkCanonicalInput);
+export const platformTaskUpdateSchema = z.object({ ...input, revision }).strict().superRefine(checkCanonicalInput);
 export const platformTaskStatusUpdateSchema = z.object({
   status: platformTaskStatusSchema, revision, enabled: z.boolean().optional(),
 }).strict();
@@ -328,7 +382,7 @@ export const platformTaskIfMatchSchema = z.string().regex(/^"[1-9]\d*"$/).refine
   "Expected a quoted positive revision",
 );
 
-export const platformTaskRunStatusSchema = z.enum(["running", "completed", "failed", "skipped", "cancelled"]);
+export const platformTaskRunStatusSchema = z.enum(["queued", "running", "completed", "failed", "skipped", "cancelled"]);
 const runSummary = z.object({
   id: runtimeIdSchema,
   taskId: nonempty,
@@ -365,6 +419,9 @@ export const platformTaskRunSnapshotSchema = z.object({
   executorId: nonempty.nullable(),
   version: revision,
   description: z.string().nullable(),
+  mode: nonempty.optional(),
+  source: runtimeJsonObjectSchema.optional(),
+  activation: platformTriggerActivationSchema.optional(),
   targetKind,
   targetId: nonempty.nullable(),
   appId: platformTaskAppSchema.nullable(),
