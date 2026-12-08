@@ -197,12 +197,19 @@ export async function insertCurrentProduct(client: PoolClient, owner: ProductOwn
   kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: ObjectPublicationAccess): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
   await requireObject({ create: definitionKinds[kind] }, credentials);
-  const other = t(currentProductTables[kind === "panel" ? "projection" : "panel"]);
+  const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
+  const other = t(currentProductTables[otherKind]);
   const collision = await client.query(
     `SELECT id FROM ${other} WHERE domain_id=$1 AND id=$2 LIMIT 1`,
     [owner.domainId, id],
   );
-  if (collision.rows.length) throw new HttpError(409, "Product identity already belongs to another collection", "PRODUCT_ID_CONFLICT");
+  if (collision.rows.length) {
+    throw new HttpError(
+      409,
+      `Product ID '${id}' is already used by a ${otherKind}; panels and projections share one ID space`,
+      "PRODUCT_ID_CONFLICT",
+    );
+  }
   if ("componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
   const result = await client.query(`INSERT INTO ${t(currentProductTables[kind])} (domain_id,id,owner_id,definition) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)]);
   if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");

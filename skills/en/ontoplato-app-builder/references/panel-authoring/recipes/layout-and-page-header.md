@@ -36,7 +36,9 @@
     owner type declares a status field), pass the value the page holds as `:values="{ fallbackTitle: selectedKey }"`
     and place descriptive content in `#description` with `TypedValue`. A value that never changes belongs in the
     projection's `config` instead; no other attribute on `<Projection>` configures the component, and a value written in
-    both places is an offline-check error.
+    both places is an offline-check error. An `ObjectHeader` title is the object's display name, taken from the class's
+    display field; when the class has no display field configured, it shows the primary key; when a display name is
+    needed, ask the user to configure a display field for that class in the ontology.
   - optional `back-label` + `@back` (wired to `navigateBack(CATALOG_PATH)` on detail entries or `usePanelBack` for panel-local views)
   - Always declare `<template #actions>` for custom actions and put visibility conditions inside. Unmount actions that
     are unavailable in the current view or mode with `v-if` (or gate them with `usePanelOperation(..., { available })`)
