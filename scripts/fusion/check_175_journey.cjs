@@ -78,21 +78,25 @@ const OUT = process.env.JOURNEY_OUT || '/out';
 
 
     // The original sync module must render real platform reads, read-only.
+    // The sync list is a platform page inside the panel: opened from the embedded
+    // workbench, it renders without a second application frame.
+    const moduleUrl = page.url();
     await workbench.locator('.shell-menu-label').getByText('数据同步', { exact: true }).click();
-    let syncFrame = null;
-    for (let attempt = 0; attempt < 40 && !syncFrame; attempt += 1) {
-      await page.waitForTimeout(1000);
-      syncFrame = page.frames().find(frame => frame.url().includes('/apps/app-datagov-workbench/sync'))
+    const syncNative = page.locator('[data-sync-native]');
+    await syncNative.waitFor({ timeout: 25000 });
+    await syncNative.locator('tbody tr').first().waitFor({ timeout: 25000 });
+    if (page.url() !== moduleUrl) failures.push(`sync view left the module: ${page.url()}`);
+    if (page.frames().some(frame => frame.url().includes('/apps/app-datagov-workbench/sync'))) {
+      failures.push('sync view still mounts the legacy sync application');
     }
-    if (!syncFrame) throw new Error('sync frame did not mount');
-    await syncFrame.locator('.sync-v2-nav').waitFor({ timeout: 20000 });
-    await syncFrame.locator('.sync-v2-nav button').filter({ hasText: '同步任务' }).click();
-    await syncFrame.locator('.sync-run-card').first().waitFor({ timeout: 25000 });
-    const writeButtons = (await syncFrame.locator('button').allInnerTexts())
+    const writeButtons = (await syncNative.locator('button').allInnerTexts())
       .filter(text => /发起同步|删除|重试/.test(text));
     if (writeButtons.length) failures.push(`sync page exposed write actions: ${writeButtons.join(',')}`);
     if (syncPageWrites.length) failures.push(`non-read calls from the page: ${[...new Set(syncPageWrites)].join(', ')}`);
     await page.screenshot({ path: `${OUT}/journey-2-sync.png` });
+    // Back to the workbench before the knowledge hand-off step.
+    await page.locator('.datagov-views button').filter({ hasText: '工作台' }).click();
+    await workbench.locator('.project-shell').waitFor({ timeout: 20000 });
 
     // The middle pane hands the prompt to the platform conversation instead of
     // answering locally, so identity and skills stay on the platform.

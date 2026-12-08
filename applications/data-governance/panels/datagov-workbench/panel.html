@@ -1,5 +1,59 @@
 <section class="datagov-preview" :aria-busy="phase === 'loading'">
-  <div v-if="phase !== 'ready'" class="datagov-loading">
+  <nav class="datagov-views" aria-label="数据治理视图">
+    <button
+      v-for="entry in views"
+      :key="entry.key"
+      type="button"
+      :class="['datagov-view', { active: view === entry.key }]"
+      @click="switchView(entry.key)"
+    >{{ entry.label }}</button>
+  </nav>
+
+  <section v-if="view === 'sync'" class="datagov-sync" data-sync-native>
+    <header class="datagov-sync-head">
+      <div>
+        <h2>同步任务</h2>
+        <p>当前域已发布批次的执行记录，数据来自平台读取。</p>
+      </div>
+      <button type="button" :disabled="syncLoading" @click="loadSync(syncPage)">刷新</button>
+    </header>
+
+    <p v-if="syncError" class="datagov-sync-error" role="alert">{{ syncError }}</p>
+
+    <div v-if="syncLoading && !syncRows.length" class="datagov-sync-empty">正在读取同步批次…</div>
+    <div v-else-if="!syncRows.length" class="datagov-sync-empty">当前域还没有同步批次。</div>
+    <table v-else class="datagov-sync-table">
+      <thead>
+        <tr>
+          <th>批次</th>
+          <th>名称</th>
+          <th>状态</th>
+          <th>进度</th>
+          <th>更新时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in syncRows" :key="row.id">
+          <td><code>{{ row.batch_code }}</code></td>
+          <td>{{ row.name }}</td>
+          <td>{{ row.status }}</td>
+          <td>{{ row.progress_percent }}%</td>
+          <td>{{ formatTime(row.updated_at) }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer v-if="syncTotal > PAGE_SIZE" class="datagov-sync-foot">
+      <span>共 {{ syncTotal }} 条</span>
+      <span class="datagov-sync-pages">
+        <button type="button" :disabled="syncPage <= 1 || syncLoading" @click="loadSync(syncPage - 1)">上一页</button>
+        <span>第 {{ syncPage }} 页</span>
+        <button type="button" :disabled="syncPage * PAGE_SIZE >= syncTotal || syncLoading" @click="loadSync(syncPage + 1)">下一页</button>
+      </span>
+    </footer>
+  </section>
+
+  <div v-else-if="phase !== 'ready'" class="datagov-loading">
     <div class="datagov-skeleton" aria-hidden="true">
       <div class="datagov-skeleton-rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="datagov-skeleton-chat"><i></i><i></i><i></i></div>
@@ -13,16 +67,19 @@
       </template>
     </div>
   </div>
+
   <iframe
+    v-show="view === 'workbench'"
     ref="frame"
-    :aria-hidden="phase !== 'ready'"
-    :tabindex="phase === 'ready' ? 0 : -1"
+    :aria-hidden="phase !== 'ready' || view !== 'workbench'"
+    :tabindex="phase === 'ready' && view === 'workbench' ? 0 : -1"
     title="数据治理工作台"
     sandbox="allow-scripts allow-same-origin"
     referrerpolicy="no-referrer"
     data-workbench-url="__DATAGOV_WORKBENCH_URL__"
   ></iframe>
-<section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
+
+  <section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
     <header class="datagov-chat-head">
       <strong>治理对话</strong>
       <button type="button" @click="closeChat">返回工作台</button>

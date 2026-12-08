@@ -18,6 +18,19 @@ await mountPanel({
     const frame = ref(null);
     const phase = ref("loading");
     const chatUrl = ref("");
+    // The sync task list is rendered by the platform, not by the embedded legacy
+    // application: it reads the platform projection directly.
+    const PAGE_SIZE = 20;
+    const view = ref("workbench");
+    const views = Object.freeze([
+      { key: "workbench", label: "工作台" },
+      { key: "sync", label: "同步任务" },
+    ]);
+    const syncRows = ref([]);
+    const syncTotal = ref(0);
+    const syncPage = ref(1);
+    const syncLoading = ref(false);
+    const syncError = ref("");
     let timer;
     let token;
     let origin;
@@ -49,6 +62,40 @@ await mountPanel({
       chatUrl.value = `/agents/chat?${query}`;
     }
     function closeChat() { chatUrl.value = ""; }
+
+    function switchView(next) {
+      view.value = next;
+      if (next === "sync" && !syncRows.value.length) void loadSync(1);
+    }
+
+    function formatTime(value) {
+      if (!value) return "";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return date.toLocaleString("zh-CN", { hour12: false });
+    }
+
+    async function loadSync(page) {
+      const target = Number.isInteger(page) && page >= 1 ? page : 1;
+      syncLoading.value = true;
+      syncError.value = "";
+      try {
+        const member = await panel.instance.memberContext("syncRecords");
+        const state = await member.data.read("records", { request: `/releases?page=${target}` });
+        const field = state && state.status === "ready" ? state.value?.fields?.data : null;
+        if (!field || field.kind !== "json" || !field.value || !Array.isArray(field.value.items)) {
+          throw new Error(state && state.status === "forbidden" ? "没有查看同步批次的权限" : "平台没有返回同步批次");
+        }
+        syncRows.value = field.value.items;
+        syncTotal.value = Number(field.value.total) || field.value.items.length;
+        syncPage.value = target;
+      } catch (error) {
+        syncRows.value = [];
+        syncError.value = (error && error.message) || "读取同步批次失败";
+      } finally {
+        syncLoading.value = false;
+      }
+    }
 
     async function answerSyncRead(event) {
       const { operation, requestId: id, page, batchId } = event.data;
@@ -105,6 +152,9 @@ await mountPanel({
           openChat(new URLSearchParams({ prefill: prompt, agentKind: "knowledge-governance" }));
           break;
         }
+        case "datagov:open-sync":
+          switchView("sync");
+          break;
         case "datagov:sync-read":
           void answerSyncRead(event);
           break;
@@ -122,6 +172,6 @@ await mountPanel({
       clearTimeout(timer);
       window.removeEventListener("message", onMessage);
     });
-    return { frame, phase, start, chatUrl, closeChat };
+    return { frame, phase, start, chatUrl, closeChat, view, views, switchView, syncRows, syncTotal, syncPage, syncLoading, syncError, loadSync, formatTime, PAGE_SIZE };
   },
 });
