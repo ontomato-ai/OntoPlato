@@ -785,7 +785,7 @@ it("completes startup when a registered panel references a deleted projection, i
     const brokenSnapshot = await fetch(`${base}/api/product-panels/${brokenId}/snapshot`);
     expect(brokenSnapshot.status).toBe(404);
     expect(await brokenSnapshot.json()).toMatchObject({
-      error: { code: "PRODUCT_UNAVAILABLE", message: "Current product definition not found" },
+      error: { code: "PRODUCT_UNAVAILABLE", message: `Projection '${missingProjection}' does not exist` },
     });
 
     const brokenOpen = await fetch(`${base}/api/product-panels/${brokenId}?includeProjections=1`);
