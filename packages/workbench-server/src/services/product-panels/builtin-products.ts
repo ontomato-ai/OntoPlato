@@ -17,6 +17,7 @@ import { qualifiedTable } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { builtinProductTables, currentProductTables, type CurrentProductKind } from "../../infrastructure/product-current";
 import { lockProducts } from "../../infrastructure/product-write-lock";
+import { runWithLogContext } from "../../logging/log-context";
 import { createLogger } from "../../logging/logger";
 import { HttpError } from "../../utils/errors";
 import { readPanelComponentCatalogue, validateProjectionComponent } from "./component-catalogue";
@@ -196,13 +197,11 @@ export async function installRegisteredPanelDependencies() {
             await client.query("RELEASE SAVEPOINT compile_registered_panel");
             failedPanels.add(panelId);
             await removePanelDependencies(client, domainId, STARTUP_DEPENDENCY_ACTOR_ID, panelId);
-            logger.warn("Skipped registered panel during startup dependency compilation", {
-              domainId,
-              panelId,
-              errorName: error.name,
-              code: error.code,
-              status: error.status,
-              reason: error.message,
+            runWithLogContext({ domainId }, () => {
+              logger.warn(
+                `Skipped registered panel '${panelId}' in domain '${domainId}' during startup dependency compilation: ${error.message}`,
+                { name: error.name, code: error.code },
+              );
             });
           }
         }
@@ -225,14 +224,11 @@ export async function installRegisteredPanelDependencies() {
           await client.query("ROLLBACK TO SAVEPOINT compile_bound_panel");
           await client.query("RELEASE SAVEPOINT compile_bound_panel");
           await deleteBoundEntryDependencies(client, scope, entryId);
-          logger.warn("Skipped bound registered panel during startup dependency compilation", {
-            domainId,
-            entryId,
-            panelId: boundPanelRoot.panelId,
-            errorName: error.name,
-            code: error.code,
-            status: error.status,
-            reason: error.message,
+          runWithLogContext({ domainId }, () => {
+            logger.warn(
+              `Skipped bound registered panel '${boundPanelRoot.panelId}' for entry '${entryId}' in domain '${domainId}' during startup dependency compilation: ${error.message}`,
+              { name: error.name, code: error.code },
+            );
           });
         }
       }
