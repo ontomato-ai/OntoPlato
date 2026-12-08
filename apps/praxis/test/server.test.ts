@@ -146,7 +146,27 @@ describe("credential enforcement across reads, writes, inbox and paused fixed st
           id: "wf-1",
           version: 1,
           executionActions: { a1: { approvalMode: "auto" } },
-          steps: [{ stepNo: 1, actionId: "a1", actionType: "execute", roleCode: "EMP" }],
+          definition: {
+            schema: "ontomato.workflow.v2",
+            ref: "workflow:wf-1",
+            version: 1,
+            startNode: "s1",
+            nodes: [{
+              kind: "task",
+              id: "s1",
+              name: "Execute action",
+              capability: "action:a1",
+              performer: "service",
+              actor: null,
+              invocationMode: "manual",
+              executionIdentity: "requester",
+              startPolicy: "onEnter",
+              completionPolicy: "singleImmediate",
+              authorization: { roleCode: "EMP" },
+              input: {},
+            }],
+            transitions: [],
+          },
         }),
         describe: vi.fn().mockResolvedValue({ ref: "action:a1", approvalMode: "auto" }),
       },
@@ -317,7 +337,40 @@ describe("background run admission", () => {
     const caller = { id: "user-1", loginCode: "reader", credential: { kind: "token", value: "test-session" } };
     const run = { id: "run-1", status: "pending" };
     const ledger = { createRun: vi.fn().mockResolvedValue("run-1"), getRun: vi.fn().mockResolvedValue(run), scheduleBackground: vi.fn().mockResolvedValue(undefined) };
-    const runtime = { domainId: "domain-1", provider: { whoami: vi.fn().mockResolvedValue(caller), describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }), workflow: vi.fn().mockResolvedValue({ id: "wf", version: 1, steps: [{ stepNo: 1, actionId: "action1", actionType: "execute" }] }) }, engine: { tick: vi.fn() }, backgroundWorker: { drain: vi.fn().mockResolvedValue(undefined) } };
+    const runtime = {
+      domainId: "domain-1",
+      provider: {
+        whoami: vi.fn().mockResolvedValue(caller),
+        describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }),
+        workflow: vi.fn().mockResolvedValue({
+          id: "wf",
+          version: 1,
+          definition: {
+            schema: "ontomato.workflow.v2",
+            ref: "workflow:wf",
+            version: 1,
+            startNode: "s1",
+            nodes: [{
+              kind: "task",
+              id: "s1",
+              name: "Execute action",
+              capability: "action:action1",
+              performer: "service",
+              actor: null,
+              invocationMode: "manual",
+              executionIdentity: "requester",
+              startPolicy: "onEnter",
+              completionPolicy: "singleImmediate",
+              authorization: { roleCode: "EMP" },
+              input: {},
+            }],
+            transitions: [],
+          },
+        }),
+      },
+      engine: { tick: vi.fn() },
+      backgroundWorker: { drain: vi.fn().mockResolvedValue(undefined) },
+    };
     const domains = { resolve: vi.fn().mockResolvedValue(runtime) };
     const server = createApp(ledger as never, domains as never, { backgroundSecret: secret }).listen(0, "127.0.0.1");
     await new Promise<void>(resolve => server.once("listening", resolve));

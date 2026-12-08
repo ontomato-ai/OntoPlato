@@ -1,6 +1,10 @@
 # Praxis × Ontomato 集成开发文档
 
 > 本文只写代码里已经成立的行为。标注「未实现」「没有强制」的地方，是刻意留出的边界，不是遗漏。
+>
+> **2026-12-08 更新：** Workflow v2 与 WorkItem 是当前运行主路径，完整模型、Agent 承办和
+> Trigger 事件入口见 [Workflow v2 运行与集成](./workflow-v2-runtime.md)。本文后续保留的是
+> Provider 依赖面和旧 fixed-step 接口细节；新增接入不要按固定线性步骤建模。
 > 路径约定：`praxis/...` 指 `apps/praxis/...`，`core/...` 指
 > `packages/data-engine-core/src/main/java/io/ontomato/dataengine/...`。
 
@@ -81,8 +85,8 @@ Praxis 的环境变量见 `apps/praxis/.env.example`。关键项：
 | `PORT` | 监听端口 | `18600` |
 | `DATABASE_URL` | 账本库；与平台共用 `POSTGRES_DB`（默认 `ontoplato`） | 必填 |
 | `ONTOMATO_BASE_URL` | 平台入口，通常走 gateway | `http://127.0.0.1:8080` |
-| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/step-credential` | 声明 `executionPrincipalId` 时必填 |
-| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与步骤后台凭据申请） | 开启自动开通 / 后台派单时必填 |
+| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/*` 后台凭据接口 | 后台派单、Timer 或 Agent 执行时必填 |
+| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与后台执行主体凭据申请） | 开启自动开通 / 后台执行时必填 |
 | `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 敏感字段加密主密钥 | 表驱动模式必填 |
 | `ONTOPRAXIS_DOMAIN_REFRESH_MS` | 多实例同步域注册表的间隔 | `3000` |
 | `ONTOMATO_DOMAIN_ID` | 可选单域模式（无表驱动域时使用） | 可选 |
@@ -174,23 +178,21 @@ Run 收口：completed（全部 done）或 failed（任一 failed / 驳回）
 所有 `/api/data-query/*` 响应统一是 `{ success, data, message }`；`provider.post()` 会剥掉外壳，失败时抛出
 `<path> failed (<status>): <message>`。所有请求都带 `tk` 头（不是 Bearer，除了 Trigger 调 Praxis 时用 Bearer）。
 
-### 5.1 登录
+### 5.1 调用方与后台凭据
 
-`POST /api/auth/doLogin`
+Praxis 不保存平台用户密码，也不调用 `/api/auth/doLogin`。在线请求只接受调用方提交的
+`tk` 或 `X-API-Key`，并由平台实时校验身份与域归属。
 
-```json
-{
-  "loginCode": "<RSA_PKCS1 加密后的 base64>",
-  "password":  "<RSA_PKCS1 加密后的 base64>",
-  "domainId":  "429578005950000"
-}
-```
+无人值守的 Timer、Trigger、Agent 和自动服务节点需要继续按 Run/Step 的执行主体运行时，
+Praxis 使用共享的 `ONTOPRAXIS_ADMIN_TOKEN` 调用 data-engine 的私有接口：
 
-返回 `{ success: true, data: { tk, requiresDomainSelection? } }`。
+- `POST /internal/praxis/step-credential`：从生效流程快照读取声明的
+  `actorPolicy.executionPrincipalId`，只返回该成员的后台内部 API Key。
+- `POST /internal/praxis/run-credential`：由 Praxis 提供持久化 Run 的申请/执行主体，
+  平台重新确认其仍为该域启用成员后签发后台内部 API Key。该接口仅用于离线推进，
+  不接受公开网关转发。
 
-- 登录公钥默认向目标实例 `GET /api/auth/publicKey` 动态获取（遇重启换钥自动刷新重试一次），也可用 `ONTOMATO_AUTH_PUBLIC_KEY` 覆盖。
-- 每个 principal 的 token 在进程内缓存（`tokens` Map）；**401 时失效并重登一次**，第二次 401 视为真实拒绝。
-- 平台重启后旧 token 全部失效；这个“失效一次 + 重试”是必需的，否则一次重启会变成永久 401。
+两类 Key 均不写入 Praxis 域配置，也不在 worker 间长期缓存。
 
 ### 5.2 校验调用方身份
 
@@ -590,10 +592,11 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 
 | 步骤 | 执行 Action 的主体 | 凭据来源 |
 |---|---|---|
-| fixed | `step.executor ?? "requester"` → Run 的申请人 | 当前请求调用方自身的 `tk` 或 `X-API-Key`（调用方不是执行主体时步骤暂停在 `waiting` 并置 `assignedTo=actor`，待该主体携自身凭据调 `POST /runs/:id/tick` 继续） |
+| fixed | `step.executor ?? "requester"` → Run 的申请人或显式主体 | 在线调用且主体匹配时透传当前 `tk`/`X-API-Key`；Timer、Trigger、Agent 等离线推进时按主体调用 `POST /internal/praxis/run-credential` |
 | human | 决定人 `decision.decider` | 决定人当前请求的 `tk` 或 `X-API-Key` |
 | rule / agent 派单 | 声明了 `executionPrincipalId` 时为该域内启用成员；`rule` 未声明时为当前调用方 | 声明时按流程坐标调 `POST /internal/praxis/step-credential` 获取该成员的后台内部 API Key；未声明（仅 `rule`）透传当前调用方凭据 |
 | Trigger 创建 Run | 触发器执行主体（`executorId`） | `TriggerCapabilities` 发送该成员的后台内部 `X-API-Key` |
+| Timer / Agent worker 恢复 Run | Run 申请人或该节点声明的执行主体 | `POST /internal/praxis/run-credential` 获取内部 Key；后续自动服务节点以对应主体继续执行 |
 
 Praxis 绝不保存任何平台用户密码、绝不调用 `/api/auth/doLogin`，也不缓存平台 token 或候选人目录。
 
@@ -868,6 +871,37 @@ assigned_to_self
 
 启动成功后，任务触发的运行记录显示「已启动流程」并保存流程运行编号。人工审批、步骤进度和最终结果均从该编号对应的 Praxis 账本读取。启动失败时，失败原因进入任务触发的运行记录。
 
+Task Trigger 与 Workflow 的组合按以下维度覆盖：
+
+| 维度 | 组合 | 语义 |
+|---|---|---|
+| 调用方式 | 手动 Run Now | 当前操作人成为 Run 的 `requester` 和 `executor`，仍复用 Trigger 定义中的工作流、输入和变量 |
+| 调用方式 | Schedule | 到点运行；`requester` 是业务申请人，`executor` 是 Trigger 配置的实际执行人 |
+| 事件来源 | Queue | 事件 id 是幂等键；可用 `orderingKey` 保序，用 `maxConcurrency` 限制并发 |
+| 事件来源 | HTTP Service | 无队列顺序约束，每个事件创建独立 Run，可并发执行 |
+| 事件来源 | Domain Event | 业务对象事件经统一事件入口投递，载荷写入 `variables.event.payload` |
+| 事件来源 | Agent Signal | Agent 信号经同一入口投递，用于把 Agent 完成结果接到人工确认或后续流程 |
+| 流程入口 | 自动前置 | 首节点可以是 `performer=service` 且 `executionIdentity=triggerExecutor`，再进入人工节点 |
+| 流程入口 | 人工前置 | Trigger 只创建 Run；首节点直接是人工待办，不要求先执行服务节点 |
+| 执行身份 | `triggerExecutor` | 使用 Trigger 实际执行人的凭据，不复用业务申请人 |
+| 业务身份 | `requester` / actor | 申请人、人工承办人和 Trigger 执行人可以分别是不同主体 |
+
+事件载荷由 Trigger 注入为：
+
+```json
+{
+  "variables": {
+    "event": {
+      "id": "<event UUID>",
+      "payload": {}
+    }
+  }
+}
+```
+
+`domainEvent` 与 `agentSignal` 当前使用同一个内部事件投递面，区别在事件生产者和业务语义；不需要额外部署
+Kafka、RabbitMQ、Redis 或 SQS 适配器。
+
 ---
 
 ## 12. 存储：与平台共用一个数据库
@@ -1114,7 +1148,9 @@ Model steps are not implemented in this round; declare a fixed or human step.
 
 ### 14.6 后台凭据
 
-工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。定时触发到点时若凭据失效且执行人仍是本域有效成员，调度器会自动补发一把后台凭据并恢复执行；停用或移出本域的成员不会补发。
+工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。活动流程在激活时会为
+`executionPrincipalId` 预置 Key；Timer、Trigger 和 Agent 的运行时主体由 data-engine 在每次
+内部凭据请求时重新校验成员状态，并通过 `/internal/praxis/run-credential` 签发。定时触发到点时若凭据失效且执行人仍是本域有效成员，调度器会自动补发一把后台凭据并恢复执行；停用或移出本域的成员不会补发。
 
 ### 14.7 只读接口鉴权
 
@@ -1215,6 +1251,37 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 30. **一个域一个 schema，schema 名由域 id 派生**：`ledger_` + 非字母数字替换为 `_`；  
     域 id 变了就是另一个 schema，不会自动迁移数据。
+
+31. **Agent 提问不停止 Runtime Run，Praxis 主动投影 `waiting_input`**：
+    Agent Runtime 的 `needsInput` 按设计不会停止活动 Run。Praxis Provider 现在只要轮询快照中出现
+    `pendingQuestions` 就立即返回 `waiting_input`，保存 Session/Run，并暂停 WorkItem；不再等待 Runtime
+    进入 `stopped` 才识别问题。
+
+    正式产品入口是“智能体平台”中对应的 Agent 会话：用户从“最近对话”进入原会话，在通用问题面板回答。
+    回答只经过 Agent Runtime，不要求产品层知道 Workflow；Praxis 的 waiting reconciler 检测同一 Session
+    中对应问题的 `agent-answer`，等待恢复后的 Run 结束，再完成 WorkItem。
+
+    waiting reconciler 只在同时满足以下条件时完成 WorkItem：
+    - Session 中没有新的 pending question。
+    - 存在 `replyTo` 精确匹配已记录问题的 `agent-answer`。
+    - 恢复后的 Agent Run 已 `stopped` 且没有错误。
+    - 最新 assistant 输出晚于该回答，避免把提问轮自身的结束文本误当成最终产出。
+
+    专用 answer 和后台 reconciler 都使用 `waiting_input` 条件更新；两者并发时只有一方能完成请求。
+    `GET /runs/:id` 的 WorkItem 暴露结构化 `interaction.kind=agentQuestion`、问题内容和原 Agent Session
+    引用；`GET /inbox` 将此类 WorkItem 作为 `agentQuestion` 事项返回。
+
+    `POST /runs/:runId/work-items/:workItemId/answer` 保留为 API 级恢复能力，供自动化和故障处理使用；
+    产品界面不提供独立的追问列表。Workflow 页面不显示 Agent 追问入口，产品层没有 Workflow 专用路由、
+    Session 来源枚举或问题级映射。
+
+    Workbench 的通用面板操作会调用自身 HTTP API。该自调用使用 `WORKBENCH_INTERNAL_URL`，默认
+    `http://127.0.0.1:${PORT}`；不能复用面向 Docker Runtime 的 `AGENT_RUNTIME_CALLBACK_URL`，后者在本地
+    开发时通常是 `host.docker.internal`，Workbench 自身无法解析。
+
+    2026-12-03 本地验证：Agent 选人、Agent 直接承办、Agent 代办追问、普通 Agent 会话问题面板回答后自动
+    收敛、Trigger.executor 首节点、Agent 输出驱动条件路由六个场景均端到端完成；浏览器也通过 Agent
+    会话问题面板完成提问展示、回答提交和 Workflow 完成验证。
 
 ---
 

@@ -24,6 +24,7 @@ export function operationHost(initiator: PanelOperationActor, skillView?: Assist
       // Every request a preview executor sends carries its identity; each write entry refuses that identity itself.
       return request(config.dataQuery.baseUrl.replace(/\/$/u,"") + entry, init);
     },
-    requestWorkbench: (path, init) => request(environment.agentRuntime().callbackUrl.replace(/\/$/u,"") + "/api" + path, init),
+    requestWorkbench: (path, init) =>
+      request(environment.workbenchInternalUrl().replace(/\/$/u,"") + "/api" + path, init),
   };
 }

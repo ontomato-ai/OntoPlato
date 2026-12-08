@@ -61,9 +61,13 @@ final class WorkflowPanelRecords {
         String tone = active ? "success" : inactive ? "info" : "warning";
         boolean hasDraft = Boolean.TRUE.equals(workflow.getHasDraft());
         String draftLabel = hasDraft && !Workflow.STATUS_DRAFT.equals(statusCode) ? translate.apply("status.DRAFT") : null;
+        boolean showDraft = hasDraft || Workflow.STATUS_DRAFT.equals(statusCode);
+        boolean canViewPublished = !Workflow.STATUS_DRAFT.equals(statusCode)
+                && Objects.requireNonNullElse(workflow.getVersion(), 0) > 0;
         var fields = JSONObject.of("status", statusLabel,
                 "statusBadges", draftLabel == null ? List.of(statusLabel) : List.of(statusLabel, draftLabel),
-                "statusCode", statusCode, "hasDraft", hasDraft);
+                "statusCode", statusCode, "hasDraft", hasDraft, "showDraft", showDraft,
+                "canViewPublished", canViewPublished);
         if (draftLabel != null) fields.put("hasDraftLabel", draftLabel);
         fields.put("version", "v" + Objects.requireNonNullElse(workflow.getVersion(), 0));
 
@@ -91,6 +95,26 @@ final class WorkflowPanelRecords {
         if (workflow.getDescription() != null && !workflow.getDescription().isEmpty())
             row.put("subtitle", workflow.getDescription());
         return row;
+    }
+
+    static JSONObject graph(Workflow workflow, String revision) {
+        var definition = workflow.getDefinition();
+        var nodes = definition == null ? new JSONArray() : definition.getJSONArray("nodes");
+        var transitions = definition == null ? new JSONArray() : definition.getJSONArray("transitions");
+        var graph = JSONObject.of(
+                "schema", definition == null ? null : definition.getString("schema"),
+                "startNode", definition == null ? null : definition.getString("startNode"),
+                "nodes", nodes == null ? new JSONArray() : nodes,
+                "transitions", transitions == null ? new JSONArray() : transitions);
+        var fields = JSONObject.of(
+                "graph", JSONObject.of("kind", "json", "value", graph),
+                "viewDescription", workflow.getDescription(),
+                "viewRevision", revision,
+                "viewStatus", workflow.getStatus(),
+                "viewVersion", workflow.getVersion());
+        return JSONObject.of("primaryKey", workflow.getId(), "label", workflow.getName(),
+                "fields", fields,
+                "fieldLabels", JSONObject.of("graph", "Workflow graph"));
     }
 
     private String stepSummary(Workflow workflow) {

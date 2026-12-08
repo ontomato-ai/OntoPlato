@@ -622,11 +622,40 @@ var page = { pageNum: 1, pageSize: 200, cdt: "" };
 var PRAXIS_LEDGER_CLASSES = [
   "workflow_run",
   "workflow_case",
-  "assignment_request",
   "step_run",
+  "node_instance",
+  "node_transition",
+  "work_item",
+  "artifact",
   "approval_decision",
   "model_decision",
-  "context_assembly"
+  "context_assembly",
+  "assignment_request",
+  "agent_execution_request",
+  "agent_mailbox_item"
+];
+var PRAXIS_LEDGER_RELATIONSHIPS = [
+  "workflow_run_workflow_case",
+  "workflow_run_steps",
+  "workflow_run_nodes",
+  "workflow_run_transitions",
+  "workflow_run_work_items",
+  "workflow_run_artifacts",
+  "node_instance_work_items",
+  "node_instance_artifacts",
+  "node_instance_outgoing_transitions",
+  "work_item_artifacts",
+  "workflow_run_approvals",
+  "step_run_approvals",
+  "workflow_run_model_decisions",
+  "step_run_model_decisions",
+  "workflow_run_contexts",
+  "step_run_contexts",
+  "workflow_run_assignments",
+  "step_run_assignments",
+  "workflow_run_agent_requests",
+  "node_instance_agent_requests",
+  "work_item_agent_requests"
 ];
 function queryString(params) {
   const query = new URLSearchParams();
@@ -1033,17 +1062,43 @@ if (cmd === "login") {
   }, null, 2));
 } else if (cmd === "praxis-multisource-check") {
   const config = await get("/businessConfig/getConfig");
+  const schema = await get("/admin/getSchema");
   const definition = config?.multiDataSource;
   const checks = [];
   const sources = new Map((definition?.dataSources || []).map((source) => [source.id, source]));
   const routes = new Map((definition?.classes || []).map((route) => [route.forOntoMap.replace(/^\/+/, ""), route.sourceId]));
   checks.push({ check: "dataAdapter=multi", ok: config?.dataAdapter === "multi", value: config?.dataAdapter });
-  checks.push({ check: "business source", ok: sources.has("business") && sources.get("business")?.readOnly !== true, value: sources.get("business")?.label });
-  checks.push({ check: "ledger source readOnly", ok: sources.has("ledger") && sources.get("ledger")?.readOnly === true, value: sources.get("ledger")?.label });
+  checks.push({
+    check: "business source",
+    ok: sources.has("business") && sources.get("business")?.readOnly !== true && sources.get("business")?.adapterType && sources.get("business")?.adapterType !== "multi",
+    value: sources.get("business")?.label
+  });
+  checks.push({
+    check: "ledger source readOnly",
+    ok: sources.has("ledger") && sources.get("ledger")?.readOnly === true && sources.get("ledger")?.adapterType && sources.get("ledger")?.adapterType !== "multi",
+    value: sources.get("ledger")?.label
+  });
   const missingLedger = PRAXIS_LEDGER_CLASSES.filter((className) => routes.get(className) !== "ledger");
   checks.push({ check: "Praxis ledger routes", ok: missingLedger.length === 0, value: { missing: missingLedger } });
+  const classNames = new Set(schema?.classList || []);
+  const missingClasses = PRAXIS_LEDGER_CLASSES.filter((className) => !classNames.has(className));
+  checks.push({ check: "Praxis ontology classes", ok: missingClasses.length === 0, value: { missing: missingClasses } });
+  const relationships = new Set(Object.keys(schema?.relationshipDefs || {}));
+  const missingRelationships = PRAXIS_LEDGER_RELATIONSHIPS.filter((name) => !relationships.has(name));
+  checks.push({
+    check: "Praxis ontology relationships",
+    ok: missingRelationships.length === 0,
+    value: { missing: missingRelationships }
+  });
   const ok = checks.every((check) => check.ok);
-  console.log(JSON.stringify({ ok, checks }, null, 2));
+  console.log(JSON.stringify({
+    ok,
+    expected: {
+      ledgerClasses: PRAXIS_LEDGER_CLASSES.length,
+      ledgerRelationships: PRAXIS_LEDGER_RELATIONSHIPS.length
+    },
+    checks
+  }, null, 2));
   if (!ok) process.exitCode = 2;
 } else if (cmd === "org-tree") {
   console.log(JSON.stringify(await get("/organization/snapshot"), null, 2));
@@ -1180,7 +1235,7 @@ if (cmd === "login") {
 } else if (cmd === "action-retire") {
   await setActionStatus(requireArg(args, 0, "action-retire <actionId>"), "UNUSED");
 } else if (cmd === "wf-save") {
-  const body = readJsonArg(requireArg(args, 0, "wf-save <json>{name,steps,runClassName,runContract,temporary,caseFormSchema}"));
+  const body = readJsonArg(requireArg(args, 0, "wf-save <json>{name,definition,steps,runClassName,runContract,temporary,caseFormSchema}"));
   const data = await post("/workflow/save", body);
   console.log(JSON.stringify({ id: data.id, name: data.name, status: data.status, version: data.version }, null, 2));
 } else if (cmd === "wf-query") {
@@ -1258,6 +1313,72 @@ if (cmd === "login") {
   checks.push({ check: "status=ACTIVE", ok: workflow?.status === "ACTIVE", value: workflow?.status });
   checks.push({ check: "version>=1", ok: Number(workflow?.version) >= 1, value: workflow?.version });
   checks.push({ check: "runContract or temporary declared", ok: Boolean(workflow?.runContract) || workflow?.temporary === true, value: workflow?.runContract || workflow?.temporary });
+  const definition = workflow?.definition;
+  checks.push({ check: "definition present", ok: Boolean(definition), value: definition ? "ontomato.workflow.v2" : "missing" });
+  if (definition) {
+    const nodes = Array.isArray(definition.nodes) ? definition.nodes : [];
+    const transitions = Array.isArray(definition.transitions) ? definition.transitions : [];
+    const nodeIds = nodes.map((node) => String(node?.id || ""));
+    const nodeIdSet = new Set(nodeIds.filter(Boolean));
+    checks.push({ check: "definition schema", ok: definition.schema === "ontomato.workflow.v2", value: definition.schema });
+    checks.push({ check: "definition nodes", ok: nodes.length > 0, value: nodes.length });
+    checks.push({ check: "definition node IDs unique", ok: nodeIdSet.size === nodeIds.length && nodeIds.every(Boolean), value: nodeIds });
+    checks.push({ check: "definition startNode", ok: nodeIdSet.has(String(definition.startNode || "")), value: definition.startNode });
+    const brokenTransitions = transitions.filter((transition) => !nodeIdSet.has(String(transition?.from || "")) || !nodeIdSet.has(String(transition?.to || "")));
+    checks.push({ check: "definition transition endpoints", ok: brokenTransitions.length === 0, value: brokenTransitions });
+    const completion = (value) => ["singleImmediate", "all", "any", "manual"].includes(value) || value && typeof value === "object" && (value.kind === "quorum" && Number(value.count) > 0 || value.kind === "percentage" && Number(value.percent) > 0 && Number(value.percent) <= 100);
+    for (const node of nodes) {
+      const id = String(node?.id || "<missing>");
+      checks.push({ check: `node ${id} capability`, ok: typeof node?.capability === "string" && node.capability.length > 0, value: node?.capability });
+      checks.push({ check: `node ${id} performer`, ok: ["human", "service", "agent"].includes(node?.performer), value: node?.performer });
+      checks.push({ check: `node ${id} completionPolicy`, ok: completion(node?.completionPolicy), value: node?.completionPolicy });
+      if (node?.performer === "human") {
+        checks.push({ check: `node ${id} actor`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
+        checks.push({ check: `node ${id} executionIdentity`, ok: node?.executionIdentity === "actor", value: node?.executionIdentity });
+      }
+      if (node?.performer === "service") {
+        checks.push({ check: `node ${id} actor`, ok: !node?.actor, value: node?.actor || null });
+      }
+      if (node?.performer === "agent") {
+        checks.push({ check: `node ${id} agent config`, ok: Boolean(node?.agent?.id && node?.agent?.instruction), value: node?.agent || "missing" });
+        if (node?.executionIdentity === "actor") {
+          checks.push({ check: `node ${id} actor proxy`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
+        }
+      }
+      if (node?.actor) {
+        const expansion = node.actor.expansion?.kind;
+        const multiplicity = node.actor.multiplicity;
+        const dispatch = node.actor.dispatch;
+        const eligible = node.actor.eligible?.kind;
+        const selector = node.actor.selector?.kind;
+        checks.push({ check: `node ${id} actor expansion`, ok: ["none", "actors", "items", "outcomes"].includes(expansion), value: expansion });
+        checks.push({ check: `node ${id} actor multiplicity`, ok: ["single", "perUnit"].includes(multiplicity), value: multiplicity });
+        checks.push({ check: `node ${id} actor dispatch`, ok: ["assign", "preset", "claim"].includes(dispatch), value: dispatch });
+        checks.push({ check: `node ${id} actor timing`, ok: ["onRunCreate", "onEnter", "onClaim"].includes(node.actor.timing), value: node.actor.timing });
+        checks.push({
+          check: `node ${id} actor expansion/multiplicity`,
+          ok: !(expansion === "none" && multiplicity === "perUnit") && !(expansion !== "none" && multiplicity === "single"),
+          value: { expansion, multiplicity }
+        });
+        checks.push({ check: `node ${id} actors assign`, ok: expansion !== "actors" || dispatch === "assign", value: dispatch });
+        checks.push({ check: `node ${id} itemOwner expansion`, ok: eligible !== "itemOwner" || expansion === "items", value: { eligible, expansion } });
+        checks.push({ check: `node ${id} outcomeOwner expansion`, ok: eligible !== "outcomeOwner" || expansion === "outcomes", value: { eligible, expansion } });
+        checks.push({ check: `node ${id} selector dispatch`, ok: !["rule", "agent"].includes(selector) || dispatch === "assign", value: { selector, dispatch } });
+        if (expansion === "outcomes") {
+          checks.push({
+            check: `node ${id} outcome sourceNode`,
+            ok: nodeIdSet.has(String(node.actor.expansion.sourceNode || "")),
+            value: node.actor.expansion.sourceNode
+          });
+        }
+      }
+    }
+    checks.push({
+      check: "steps grant projection",
+      ok: Array.isArray(workflow?.steps) && workflow.steps.length > 0,
+      value: Array.isArray(workflow?.steps) ? workflow.steps.length : 0
+    });
+  }
   if (workflow?.runContract) {
     const wfVersion = Number(workflow?.version);
     const generated = rowsOf(publishedMetrics).filter(
@@ -1339,7 +1460,7 @@ if (cmd === "login") {
   business-config                  \u5F53\u524D\u4E1A\u52A1\u914D\u7F6E
   datasource-multi <json>          \u914D\u7F6E multiSource\uFF08\u4E1A\u52A1 + \u8D26\u672C\uFF09
   praxis-multisource-save <json>   \u7528 business/ledger \u53CC\u6E90\u6A21\u677F\u4FDD\u5B58 multiSource
-  praxis-multisource-check         \u6838\u5BF9\u53CC\u6E90\u4E0E 7 \u4E2A Praxis ledger \u89C6\u56FE\u8DEF\u7531
+  praxis-multisource-check         \u6838\u5BF9\u53CC\u6E90\u300113 \u4E2A Praxis ledger \u89C6\u56FE\u4E0E 21 \u6761\u672C\u4F53\u5173\u7CFB
   org-tree                         \u7EC4\u7EC7\u5FEB\u7167\uFF08\u5355\u4F4D/\u5C97\u4F4D/\u6210\u5458/\u6388\u6743\uFF09
   org-unit-save <json>             \u5EFA/\u6539\u7EC4\u7EC7\u5355\u4F4D
   org-unit-delete <id>             \u5220\u7EC4\u7EC7\u5355\u4F4D
@@ -1385,7 +1506,7 @@ if (cmd === "login") {
   action-reexplain <json>          \u5237\u65B0\u52A8\u4F5C\u89E3\u91CA
   action-publish <id>              \u89E3\u8BFB\u5C31\u7EEA\u4E14\u5F53\u524D\u7248\u672C\u8BD5\u8DD1\u901A\u8FC7\u540E\u7F6E\u4E3A PUBLISHED\uFF08setStatus\uFF09
   action-retire <id>               \u628A\u52A8\u4F5C\u7F6E\u4E3A UNUSED\uFF08\u9000\u4F11\uFF0C\u4E0D\u5220\uFF09\uFF08setStatus\uFF09
-  wf-save <json>                   \u5B58\u6D41\u7A0B\u8349\u7A3F
+  wf-save <json>                   \u5B58\u6D41\u7A0B\u8349\u7A3F\uFF08definition \u4E3A v2 \u8FD0\u884C\u56FE\uFF0Csteps \u4E3A\u6388\u6743\u6295\u5F71\uFF09
   wf-query [id]                    \u67E5\u6D41\u7A0B
   wf-activate <id>                 \u6FC0\u6D3B\uFF1A\u51BB\u7ED3\u7248\u672C + \u843D\u6388\u6743
   wf-deactivate <id>               \u5931\u6548\uFF1A\u56DE\u6536\u8BE5\u7248\u672C\u6388\u6743
@@ -1426,7 +1547,7 @@ Subjects & Organization
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template
-  praxis-multisource-check         Verify multiSource and all 7 Praxis ledger routes
+  praxis-multisource-check         Verify multiSource and all 13 Praxis ledger views/classes + 21 relations
   org-tree                         Organization snapshot (units/positions/members/grants)
   org-unit-save <json>             Create/update org unit
   org-unit-delete <id>             Delete org unit
@@ -1472,7 +1593,7 @@ Capabilities & Workflows
   action-reexplain <json>          Refresh Action code explanation
   action-publish <id>              Publish Action once explained and trial-passed (setStatus)
   action-retire <id>               Retire Action to UNUSED without deleting (setStatus)
-  wf-save <json>                   Save workflow draft
+  wf-save <json>                   Save draft (definition=v2 runtime graph, steps=grant projection)
   wf-query [id]                    Query workflows
   wf-activate <id>                 Activate: freeze version + apply grants
   wf-deactivate <id>               Deactivate: revoke grants for that version

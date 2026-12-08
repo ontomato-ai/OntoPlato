@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-admin
-description: "以域管理员身份维护 OntoPlato 域内概念组件并固化业务流程：对象类型/属性/关系、指标/函数/动作、Workflow 固定流程与 Case 临时流程、actorPolicy 派单与 caseScoped 执行边界、Praxis multiSource 账本双源、任务触发（Trigger）与静态/动态验收。"
+description: "以域管理员身份维护 OntoPlato 概念组件并固化业务流程：事实对象、Action、Workflow v2 节点/迁移、Agent performer 与 selector、多主体 WorkItem 完成策略、Case、Praxis multiSource 账本、HTTP/MQ Trigger 与静态/动态验收。"
 compatibility: Node.js 24+
 ---
 
@@ -11,21 +11,26 @@ compatibility: Node.js 24+
 - **日常发起、待办审批与办理**：使用 `ontoplato-workflow-operator`，本技能不执行日常业务 Action。
 - **权限体系完整配置**（组织树、成员、岗位、角色、三类策略、行/字段数据权限、API Key、外部身份同步）：详见 `ontoplato-permission`，本技能仅说明流程步骤授权衔接要点。
 - **Action 与 MetricView 函数包开发规范及 Action 三步发布闭环**（`# ontomato-python:2`、`save -> trial -> publish`）：唯一权威规范见 `ontoplato-capability-builder`。
+- **典型配置先读附件**：[Workflow 与 Agent](references/examples/workflow-agent.md)、[Trigger 与 HTTP/MQ](references/examples/trigger-ingress.md)、[多主体完成策略](references/examples/multi-actor.md)。主提示只保留选型规则和入口。
 
-OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效的 Workflow 编译成冻结的 RunTemplate，维护 Run/Step 状态并驱动步骤流转。两边需同时成立：
+OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效的 Workflow 编译成冻结的 RunTemplate，维护 `Run → NodeInstance → WorkItem → NodeTransition` 状态并驱动工作项流转。两边需同时成立：
 
 | 要素 | 作用 | 不是 |
 | --- | --- | --- |
-| `Workflow` + 步骤 | **定义与授权的发布单元**：Praxis 用生效版本编译 RunTemplate，OntoPlato 同步落“角色 × 动作”授权 | 不是业务事实类，也不是 Action 本身 |
-| 步骤里的 `Action` | 真正干活的写函数；谁能跑、何时能跑的业务条件写在它自己身上 | 不是流程节点 |
-| 步骤里的 `roleCode` | 授权主体：激活时按 `roleName` 解析为域内角色 | 不是人名 |
+| `Workflow` + `definition` | **运行图与发布单元**：Praxis 用生效版本编译 RunTemplate；节点、迁移、参与者展开和完成策略都在这里 | 不是业务事实类，也不是 Action 本身 |
+| `steps` 授权投影 | 当前平台激活时生成 `role × action` 授权、校验角色成员并保持管理页兼容 | 不是第二套运行图 |
+| 节点 `capability` / `Action` | 真正干活的写函数；谁能跑、何时能跑的业务条件写在 Action 自己身上 | 不是流程节点 |
+| `authorization.roleCode` / 兼容 `roleCode` | 授权主体：激活时按 `roleName` 解析为域内角色 | 不是最终承办人 |
 | `runContract` | 业务运行对象上的字段投影：单号 / 当前节点 / 状态 / 负责人 | 不是表结构 |
 
 核心运行时规则：
 
-- **固定逻辑步骤**：Praxis 按冻结模板自动调用 OntoPlato Action，当前以 Run `requester` 作为执行主体；若当前请求调用方并非该执行主体，步骤暂停在 `waiting`（`assignedTo` 指向执行主体）并在其 `inbox` 中可见，待该主体携本人凭据调用 `tick` 继续。
-- **人工步骤**：Praxis 建 Run/Step 后等待办理。`actorPolicy.mode=none` 保持角色池；`rule` / `agent` 在进入 `waiting` 前解析出具体承办人。
-- **承办人改钉**：Praxis 提供 step assignment 接口；已钉住的步骤仅当前承办人、Run `requester` 或管理角色可改钉，同角色成员不可抢单。
+- **节点 performer 决定谁执行**：`service` 由服务身份自动执行，`human` 必须由真人 WorkItem 完成，`agent` 由 Agent 完成 WorkItem。
+- **参与者展开决定有多少工作项**：`actor.expansion` + `multiplicity` 生成一个人、多个人、多条记录或多条上游产出的 WorkItem；`completionPolicy` 再决定 `singleImmediate / all / any / quorum / percentage / manual` 何时完成。
+- **规则或 Agent selector 只选人**：`performer:"human"` 的节点即使 selector 是 `agent`，Agent 也只返回 `assignedTo`，实际办理仍是真人。Agent 真正执行时节点必须是 `performer:"agent"` 并配置 `agent.id/instruction`。
+- **执行身份独立于承办人**：`executionIdentity` 可取 `actor / requester / system / itemOwner / outcomeOwner / triggerExecutor / {kind:"principal",id}`。例如 Trigger 启动的首个服务节点常用 `triggerExecutor`，Agent 代办常用 `actor`。
+- **人工 WorkItem 办理**：Praxis 创建 NodeInstance 和 WorkItem 后等待办理。`available/assigned` 工作项由 eligible 主体领取或指派；`waiting_input` 表示 Agent 正在等 actor 补充信息。
+- **承办人改钉**：Praxis 提供 WorkItem assignment 接口；已钉住的工作项仅当前承办人、Run `requester` 或管理角色可改钉，同角色成员不可抢单。
 - **业务前置条件仍在 Action**：Praxis 管理运行账本和承办人，Action 的 `submissionCriteria` 继续判定业务对象是否处于可办理状态。
 - **域开通自动完成**：新域创建后，OntoPlato 后台自动调用 Praxis 内部开通接口写入全局注册表、创建 `ledger_<domainId>` schema 并热加载；不要新增域环境变量，也不要重启 Praxis。
 
@@ -78,7 +83,7 @@ node <this-skill>/scripts/client.mjs subjects
 
 ## 2. 业务库 + Praxis 账本 `multiSource`
 
-OntoPlato 的 `multi` 适配器将业务对象路由到业务库，将 Run / Case / Assignment / Step / Decision 路由到 Praxis 账本库 `ledger_<domainId>`。保存前先确认域已自动开通：
+OntoPlato 的 `multi` 适配器将业务对象路由到业务库，将 Run / Case / NodeInstance / NodeTransition / WorkItem / Artifact / Agent 执行与人工决定路由到 Praxis 账本库 `ledger_<domainId>`。保存前先确认域已自动开通：
 
 ```bash
 node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
@@ -86,10 +91,10 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save @praxis-multisource
 node <this-skill>/scripts/client.mjs praxis-multisource-check
 ```
 
-完整载荷、7 个只读视图、连接约束与跨源验收见[业务库与 Praxis 账本 multiSource](references/praxis-multisource.md)。核心要点：
+完整载荷、13 个只读视图、连接约束与跨源验收见[业务库与 Praxis 账本 multiSource](references/praxis-multisource.md)。核心要点：
 
 - `business` 源可写（`readOnly=false`）；`ledger` 源必须只读（`readOnly=true`）且使用数据库只读 `reader` 角色。
-- 最新 Praxis 账本包含 **7 个只读视图**：`workflow_run`、`workflow_case`、`assignment_request`、`step_run`、`approval_decision`、`model_decision`、`context_assembly`（不要沿用旧的 5 视图清单）。
+- 最新 Praxis 账本包含 **13 个只读视图**：`workflow_run`、`workflow_case`、`step_run`、`node_instance`、`node_transition`、`work_item`、`artifact`、`approval_decision`、`model_decision`、`context_assembly`、`assignment_request`、`agent_execution_request`、`agent_mailbox_item`（Workflow v2 主链是 `node_instance/node_transition/work_item/artifact`，Agent 执行看 `agent_execution_request/agent_mailbox_item`，不要沿用旧的 5/7 视图清单）。
 - 每个本体类只能路由到一个源，不可重名或嵌套 `multi`；跨源不能 JOIN，需先按 `workflow_run.acts_on_class` / `acts_on_id` 查 Run，再查业务对象。
 - 保存 `multiSource` 后，运行中的数据引擎必须重启才会切换新连接。
 
@@ -119,7 +124,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 - 审批动作必须接受 `run_id`（业务对象 ID）、`decision`（`approved` / `rejected`）、`comment`，并回写业务状态、当前节点与审批人；通过 `submissionCriteria` 判定“当前是否轮到本步骤办理”。
 - `approvalMode` 取 `auto | human | twoKeys`；`twoKeys` 当前无双人实现，仅编译为普通 `human` 步。
 - **创建型 Action 绑定契约**：创建新业务对象的发起动作不应声明 `target`（`target` 仅用于既有对象的更新/审批动作，声明后会在执行前校验目标对象已存在且可读），必须 `print(json.dumps({...}, ensure_ascii=False))` 并返回 `targetClass` 与 `run_id`（或 `id`），供 Praxis 自动绑定新业务对象；仅返回 `{"completed": true}` 会导致后续 `$business.*` 派单和审批全部断链。
-- **声明参数全部必填**：`function.parameters` 中声明的每个参数都是必填，Python 中的 `or 默认值` 不能将其变为可选。人工 `decide` 无法临时补参数，页面流程须通过步骤输入预先绑定，或省略声明由脚本内部生成。
+- **声明参数全部必填**：`function.parameters` 中声明的每个参数都是必填，Python 中的 `or 默认值` 不能将其变为可选。人工 WorkItem 办理无法临时补声明参数，页面流程须通过节点输入预先绑定，或省略声明由脚本内部生成。
 - **申请单与任职/事实历史分离**：岗位、职称、职务晋升等审批不得在发起时预写历史事实表（如 `tech_gwdj` 仅保存真实生效的现任与历任记录），应单独建申请类（如 `tech_gwdj_apply`）作为 `runClassName`，在最终审批通过的 Action 中再关闭旧历史并新增真实现任记录；规则派单绑定申请类字段（如 `$business.target_hj_dj`）。
 - **Action 内调用 Praxis**：必须使用运行时注入的 `query_runtime` 中 `praxis_*` 脚手架，严禁手写端口或拼接 URL，严禁把 `ONTOMATO_CALLER_TK` 声明为参数或输出到业务对象与日志中。承办主体参数须传 `praxis_step_candidates()` 返回的 `principal`（通常为 `loginCode`）。沙箱试跑携带真实调用人 token，调用 Praxis 可能产生外部副作用，重试前先按业务 ID 查重。完整函数契约见[Action 中的 Praxis 脚手架](references/praxis-helpers.md)。
 
@@ -143,10 +148,10 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 
 1. **运行对象**：单次流转承载什么业务单据（如 `leave_request`）→ 事实层类 + 主键 + 业务字段。
 2. **`runContract`**：单号 / 当前节点 / 状态 / 负责人在运行类上的字段映射。
-3. **步骤序列**：先后顺序，以及每步是审批（`approve`）还是执行（`execute`）。
+3. **节点与迁移**：哪些节点、每个节点是 `service/human/agent` 哪一种 performer、允许的 outcome 与默认分支是什么。
 4. **每步角色**：使用域内已有 `roleName` 作为步骤 `roleCode`。
 5. **授权范围（`scope`）**：`all` / `self_organization` / `self_subtree` / `self_descendants` / `initiated_by_self` / `assigned_to_self`。
-6. **承办人策略（`actorPolicy`）与 `caseScoped`**：角色池领取（`none`）、规则派单（`rule`）或智能体派单（`agent`），以及是否收紧到当前承办人独占执行。
+6. **参与者与完成策略**：单体、角色全员、任意一人、法定人数、按记录展开还是按上游产出展开；同时决定 `caseScoped` 是否收紧到当前承办人。
 7. **提交要件**：发起必填项与由平台/脚本自动计算的字段。
 
 ### 5.2 `runContract`
@@ -174,7 +179,24 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 - 多个流程共用同一运行类时，必须声明 `workflowRefField`，并由发起 Action 写入流程 ID。
 - `scope` 使用 `self_organization` / `self_subtree` / `self_descendants` 须声明 `orgField`；`initiated_by_self` 须声明 `initiatorField`；`assigned_to_self` 须声明 `assigneeField`。
 
-### 5.3 步骤定义、`actorPolicy` 与 `caseScoped`（唯一权威口径）
+### 5.3 运行图、授权投影与 `caseScoped`
+
+`definition` 是 Praxis 实际运行的 canonical v2 图；`steps` 是当前激活、角色授权和管理页所需的兼容投影。新编排优先写 `definition`，并保留语义一致的 `steps`。
+
+`TaskNode` 的核心字段：
+
+- `performer`：`human | service | agent`
+- `actor`：`expansion / multiplicity / eligible / dispatch / selector / timing`
+- `agent`：`performer=agent` 时必填的 Agent ID、指令、输出模式和超时
+- `executionIdentity`：服务或 Agent 使用的真实执行身份
+- `completionPolicy / joinPolicy / emptyPolicy`：多主体与并行汇合规则
+- `authorization`：`roleCode / scope`
+- `input / inputBindings / locked / caseScoped / wait`
+- 图级 `startNode` 与 `transitions[]`，transition 可含声明式 `guard`
+
+多人完成同一件事时先看[多主体完成策略](references/examples/multi-actor.md)：`expansion` 决定谁产生工作项，`completionPolicy` 决定全员/任一/法定人数，selector 不承担这个职责。Workflow 与 Agent 的组合见[Workflow 与 Agent 示例](references/examples/workflow-agent.md)。
+
+以下是当前激活和管理页使用的 `steps` 授权投影示例：
 
 ```json
 {
@@ -207,21 +229,21 @@ node <this-skill>/scripts/client.mjs action-retire <actionId>                   
 }
 ```
 
-`WorkflowStep` 真实字段：`stepNo` / `name` / `roleCode` / `actionId` / `actionType` / `scope` / `description` / `actorPolicy` / `invocationMode` / `inputBindings` / `locked` / `caseScoped`。平台**不返回**步骤级 `input` / `executor` / `assignee` / `decider`（这些是运行时输入，不是流程定义）。
+当前 `WorkflowStep` 投影字段：`stepNo` / `name` / `roleCode` / `actionId` / `actionType` / `scope` / `description` / `actorPolicy` / `invocationMode` / `inputBindings` / `locked` / `caseScoped`。不要只用 `steps` 表达 v2 的多人展开、completionPolicy、transition guard 或 Agent performer；这些必须在 `definition` 中声明。
 
 - **`name` 唯一**：步骤 `name` 非空且在流程内互不重复。
 - **`roleCode` 解析**：空 `roleCode` 保存时即拒绝；域内是否存在该角色在**激活时**解析，缺失报 `The workflow names a role that does not exist in this domain: X`。
 - **`actionType=approve`**：强制该步为 `human`，即便 Action 写 `auto`。
 - **`scope`**：表示授权数据范围，不等于“当前负责人”。
-- **`actorPolicy` 仅对 `human` 步骤生效**（`fixed` 步骤由 Praxis 按模板直接执行，不走 rule/agent 派单）：
+- **兼容 `steps` 中的 `actorPolicy`**：它只投影 `human` 节点的最终承办人选择；canonical `definition` 中请写 `actor.eligible/dispatch/selector/timing`。`fixed` 服务节点不靠 `actorPolicy` 执行。
   - `mode: "none"`：角色池自行领取。
   - `mode: "rule"`：必须提供 `metricViewId` 与 `metricRevision`；`principalField` 默认 `principal`，返回值可经 `valueMap` 映射后校验是否属于步骤候选集。支持 `parameterBindings` 将冻结上下文映射到 MetricView 参数（`$run.id`、`$run.templateRef`、`$run.requester`、`$step.id`、`$step.ref`、`$step.roleCode`、`$business.className`、`$business.id`、`$business.<字段>`，覆盖同名静态 `parameters`；使用 `$business.*` 前 Run 必须已绑定业务对象）。
-  - `mode: "agent"`：必须提供 `agentId`、**必填的 `executionPrincipalId`**（域内启用成员的用户 ID 或 `loginCode`）及可选 `instruction`；Praxis AssignmentWorker 按流程坐标向平台申请该成员的后台内部 API Key 后异步调用 Agent（传入 `runId` / `stepId` / `candidates`），Agent 必须从 `candidates` 中选择并仅返回 `{"assignedTo":"...","reason":"...","evidence":[...]}`，由 AssignmentWorker 将步骤从 `routing` 转为 `waiting`，Agent 不直接调用 `assign`。Agent 定义自身的 `executionUserId` 仍独立控制其工具权限。
+  - `mode: "agent"`：必须提供 `agentId`、**必填的 `executionPrincipalId`**（域内启用成员的用户 ID 或 `loginCode`）及可选 `instruction`；Praxis AssignmentWorker 按流程坐标向平台申请该成员的后台内部 API Key 后异步调用 Agent（传入 `runId`、canonical `nodeId` 或兼容 `stepId`、`candidates`），Agent 必须从 `candidates` 中选择并仅返回 `{"assignedTo":"...","reason":"...","evidence":[...]}`，由 AssignmentWorker 将 NodeInstance 从 `routing` 转为可办理，Agent 不直接办理 WorkItem。
   - `actorPolicy.executionPrincipalId`：`rule` 模式可选（留空默认使用当前触发/请求调用方凭据），`agent` 模式必填（激活时校验其为域内启用成员并预备该成员的后台内部 API Key）；它只决定派单阶段调用 MetricView/Agent 的身份，不是最终被选中的办理人，平台不再提供共享系统账号。
 - **`caseScoped=true` 执行边界（核心安全口径）**：
-  - 凡使用 `actorPolicy.mode=rule|agent` 或要求把 `assignedTo` 当作执行权限边界的步骤，**必须配置 `caseScoped: true`**。
-  - 激活时**不会**写入角色级 `role × action` 全局授权，Action 只能携带 Praxis 为当前 Run 与当前承办主体签发的 Case 执行凭证调用，防止同角色其他成员绕过 `assignedTo` 直接执行 Action。
-  - 若某 Action 仅出现在 ACTIVE 版本的 `caseScoped` 步骤中，普通 `/action/execute` 不会回退到平台级 Action 权限，直接调用应返回未授权——**严禁通过补角色级授权来“绕过”该拦截**。
+  - 凡是需要以 WorkItem actor/assignedTo 作为执行权限边界的节点，**必须配置 `caseScoped: true`**。
+  - 激活时**不会**写入角色级 `role × action` 全局授权，Action 只能携带 Praxis 为当前 Run、NodeInstance 和 WorkItem 承办主体签发的 Case 执行凭证调用，防止同角色其他成员绕过 WorkItem actor 直接执行 Action。
+  - 若某 Action 仅出现在 ACTIVE 版本的 `caseScoped` 节点中，普通 `/action/execute` 不会回退到平台级 Action 权限，直接调用应返回未授权——**严禁通过补角色级授权来“绕过”该拦截**。
   - 候选人解析由数据引擎 `POST /workflow/candidates` 直接按当前生效版本步骤的 `roleCode` 实时解析域内角色成员，不再依赖 `/workflow/grants`，因此 `caseScoped=true` 搭配 `rule|agent` 无需额外补普通角色授权。
 - **`inputBindings` 与 `locked`**：`inputBindings` 从 Case `payload` 映射值写入 Action 参数；`locked` 列出的字段始终以 Case 为准，调用方不可覆盖。Run 仅在临时流程或至少含一个 `caseScoped` 步骤时自动创建 Case。
 - **`invocationMode`**：当前唯一可执行模式为 `manual`；`automatic` 虽可保存编译，但人工步骤运行时会明确拒绝，固定步骤会忽略该字段。
@@ -279,15 +301,23 @@ node <this-skill>/scripts/client.mjs wf-delete <workflowId>       # 仅草稿/�
 
 ## 6. 配置任务触发（Trigger）
 
-任务触发支持按间隔、每日、每周、每月或 Cron 定时执行已发布动作、启动流程，或运行应用提供的智能体、运维巡检与知识治理。先通过 `trigger-targets` 获取当前域可用目标 ID：
+任务触发支持定时、手动和事件三种入口。定时 Trigger 可启动 Workflow、执行 Action，或投递 AgentMailbox；事件 Trigger 支持 HTTP、Kafka、RabbitMQ、ActiveMQ 和平台领域/Agent 信号。先通过 `trigger-targets` 获取当前域可用目标 ID，再读[Trigger 与 HTTP/MQ 示例](references/examples/trigger-ingress.md)：
 
 ```bash
 node <this-skill>/scripts/client.mjs trigger-targets
 node <this-skill>/scripts/client.mjs trigger-create '{
   "title":"每天九点发起巡检",
-  "targetKind":"workflow",
-  "targetId":"<workflowId>",
-  "content":{"inputs":{}},
+  "executorId":"<executorMemberId>",
+  "content":{
+    "source":{"kind":"schedule"},
+    "activation":{
+      "kind":"workflow",
+      "id":"<workflowId>",
+      "requester":"<businessRequester>",
+      "inputs":{},
+      "variables":{}
+    }
+  },
   "frequency":{"kind":"daily","time":"09:00"},
   "timeZone":"Asia/Shanghai",
   "notifyEmail":null
@@ -299,8 +329,9 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 ```
 
 - `trigger-create` 默认保存待审，加 `--publish` 可直接发布启用；作者以自己身份调用本人有权目标时可直接发布，指定他人作为 `executorId` 发布需管理更改权限。
-- 仅已发布、启用且未被系统暂停的定义会按时执行；到点以 `executorId`（缺省为创建人）执行，手动 `trigger-run` 按操作者自身身份执行。
-- 修改定义用 `trigger-update <triggerId> <json>`（携带最新 `revision`）；删除用 `trigger-delete <triggerId> <revision>`。启动流程后的审批与执行进度按记录里的流程运行编号到 Praxis 查看。
+- 仅已发布、启用且未被系统暂停的定义会按时或订阅事件执行；到点/收到事件时以 `executorId`（缺省为创建人）作为 Trigger 执行身份，`activation.requester` 保留业务申请人身份。手动 `trigger-run` 按操作者自身身份执行。
+- 事件 Trigger 必须使用 `source.kind="event"` + `frequency.kind="event"`；`orderingKey` 指向 CloudEvent `data`，`maxConcurrency` 限制同一 Trigger 的活跃 Run。HTTP 事件投递到 `/platform/triggers/{id}/events`，MQ 事件体必须是一条完整 CloudEvents 1.0 JSON。
+- 修改定义用 `trigger-update <triggerId> <json>`（携带最新 `revision`）；删除用 `trigger-delete <triggerId> <revision>`。启动流程后的审批与执行进度按 `trigger-history` 中的 `executionDetails.workflowRunId` 到 Praxis 查看。
 
 ---
 
@@ -312,7 +343,7 @@ node <this-skill>/scripts/client.mjs trigger-history <triggerId> [runId]
 node <this-skill>/scripts/client.mjs verify <workflowId>
 ```
 
-检查项包括：`status=ACTIVE`、`version>=1`、`runContract` 或 `temporary=true` 已声明、声明 `runContract` 时当前生效版本对应的“我的待办（`pending`）”与“单据详情（`detail`）”两个已发布 MetricView 均已真实生成（`activationNotes` 仅随 `wf-activate` 当次响应返回、不落库，须在激活时直接核对并由 `verify` 实查生成产物）、每步 `roleCode` 在域内存在且有成员、`actionId` 非空、`invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId` 与必填 `executionPrincipalId`）。任一项失败必须先修正定义。
+检查项包括：`status=ACTIVE`、`version>=1`、canonical `definition` 存在且 schema 为 `ontomato.workflow.v2`、节点 ID 唯一、`startNode` 与 transition 端点有效、每个节点有合法 `capability/performer/completionPolicy`、human 节点有 `actor`、Agent 节点有 `agent.id/instruction`、`actor` 的 expansion/multiplicity/dispatch/selector 组合合法（含 `actors` 必须 `assign`）、`steps` 授权投影非空；声明 `runContract` 时当前生效版本对应的“我的待办（`pending`）”与“单据详情（`detail`）”两个已发布 MetricView 均已真实生成。投影层另核对每步 `roleCode` 有成员、`actionId` 非空、兼容 `invocationMode=manual`、`actorPolicy` 完整（`rule` 含 `metricViewId/metricRevision`，`agent` 含 `agentId` 与必填 `executionPrincipalId`）。任一项失败必须先修正定义。
 
 ### 7.2 动态验收与域开通核对
 
@@ -325,9 +356,10 @@ node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
 再切换至 `ontoplato-workflow-operator` 用各步骤角色真实账号完成动态验证：
 
 1. 发起人执行发起动作并验证返回 `targetClass` 与 `run_id` / `id`；
-2. 逐步推进（拉式 `run` 或 Praxis `inbox` → `decide`），核对 `current_node` 与 `status` 变化；
-3. **必须覆盖反面用例**：非当前回合重复执行（前置条件拒绝）、无授权人员执行（`notGranted`）、`caseScoped` 步骤同角色非承办人直接执行（未授权）、驳回（状态进入驳回且停止推进）；
-4. 任务触发用 `trigger-run` + `trigger-history` 验收实际触发记录。
+2. 用 `run-status` 核对 `nodes[]`、`workItems[]`、`transitions[]`；真人办理优先走 `POST /runs/:runId/work-items/:workItemId/decide`，Agent 等输入走 `answer-item`，固定服务节点由对应执行主体 `tick`；
+3. **必须覆盖反面用例**：非当前 WorkItem 重复执行、无授权人员执行（`notGranted`）、`caseScoped` 同角色非承办人直接执行（未授权）、驳回（对应 outcome 与状态正确且停止错误分支）；
+4. 多主体场景至少覆盖 `all`、`any` 或 `quorum` 中与业务实际相同的一种，核对剩余 WorkItem 的取消/保持行为；
+5. 任务触发用 `trigger-run` + `trigger-history`；HTTP/MQ 再核对 Trigger Run 的 `trigger`、Workflow Run ID 和 `variables.event` 载荷。
 
 ---
 
@@ -359,5 +391,5 @@ node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
 - 组织、角色、授权与流程均为**真实域数据**：删除、失效或临时赋权验收前须确认，验收后及时恢复。
 - `Action` 发布后代码冻结；`Workflow` 保存为草稿不授权，激活后生效；生效中流程须先 `wf-deactivate` 才能删除。
 - 建域时须在 `domain-create` 中显式传入 `adminPassword`（脚本拉取实例公钥加密传输），平台不再设置固定默认密码。
-- `caseScoped` 步骤与 Case 专属 Action 绝不通过补角色级直接授权“放行”；只能在当前 Praxis `waiting` step 由当前承办人通过 `decide` 执行。
-- 跨源不能 JOIN；保存 `multiSource` 后须重启数据引擎再验收全部 7 个账本视图。
+- `caseScoped` 节点与 Case 专属 Action 绝不通过补角色级直接授权“放行”；只能由当前承办人对当前 WorkItem 通过 `decide-item` 执行。
+- 跨源不能 JOIN；保存 `multiSource` 后须重启数据引擎，再验收全部 13 个账本视图与 21 条 Praxis 本体关系（Workflow v2 主链为 `node_instance/node_transition/work_item/artifact`，Agent 执行看 `agent_execution_request/agent_mailbox_item`，勿沿用旧 5/7 视图清单）。

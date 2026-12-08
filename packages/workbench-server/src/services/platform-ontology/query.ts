@@ -582,7 +582,7 @@ export function userOntologyObject(member: RawMemberIdentity, provenance: readon
 const triggerDirectorySchema = z.array(z.object({
   id: z.string().min(1),
   title: z.string().min(1),
-  targetKind: z.enum(["workflow", "action", "application"]),
+  targetKind: z.enum(["workflow", "action", "application", "agentMailbox"]),
   enabled: z.boolean(),
   status: platformTaskStatusSchema,
   version: z.number().int().positive().safe(),

@@ -69,12 +69,12 @@ from query_runtime import parameters as params, praxis_start_run
 
 run = praxis_start_run(
     workflow_id="campus_midterm_check_v1",
-    # 模板步骤 ID -> 该步骤的参数对象。
+    # canonical 节点 ID（或兼容模板步骤 ID）-> 该节点参数对象。
     inputs={
         "s1": {"task_id": params["task_id"]},
         "s2": {"task_id": params["task_id"]},
     },
-    # 模板步骤 ID -> praxis_step_candidates() 返回的 candidate.principal，通常是 loginCode。
+    # canonical 节点 ID（或兼容模板步骤 ID）-> candidate.principal，通常是 loginCode。
     assignments={"s1": params["teacher"], "s2": params["director"]},
     acts_on=[{"targetClass": "school_task", "targetId": params["task_id"]}],
 )
@@ -93,19 +93,20 @@ print(json.dumps({
 | 查询 Run | `praxis_list_runs(status=None, limit=None, target_class=None, target_id=None)` | `RunSummary[]` |
 | 读取/推进单个 Run | `praxis_get_run`、`praxis_tick_run`、`praxis_bind_run` | `RunRecord` |
 | 发起 Workflow | `praxis_start_run` | `RunRecord` |
-| 指派/决定步骤 | `praxis_assign_step`、`praxis_decide_step` | 更新后的 `RunRecord` |
+| 读取/办理 WorkItem | `praxis_list_work_items`、`praxis_get_work_item`、`praxis_assign_work_item`、`praxis_decide_work_item`、`praxis_answer_work_item` | `WorkItem[]` / `RunRecord` |
 | 读取待办或候选主体 | `praxis_inbox`、`praxis_subjects(role=None)`、`praxis_step_candidates` | `InboxItem[]` 或 `CandidateReport` |
+| 旧固定步骤兼容 | `praxis_assign_step`、`praxis_decide_step` | 更新后的 `RunRecord` |
 | 读取/写入 Case | `praxis_case`、`praxis_case_submit`、`praxis_case_fill`、`praxis_case_close` | `CaseRecord` |
 
-`RunSummary` 只有 `id, templateRef, status, requester, createdAt, updatedAt`，没有 `steps`。
-`RunRecord` 常用字段为 `id, status, requester, actsOn, steps`；步骤常用字段为
-`id, stepRef, status, assignee, assignedTo, decision, output, error`。步骤的 `id` 是运行时步骤
-ID，供 assignment/decision helper 使用；`stepRef` 才是 `s1` 这类模板步骤名。
+`RunSummary` 只有 `id, templateRef, status, requester, createdAt, updatedAt`，没有 `nodes/workItems`。
+`RunRecord` 常用字段为 `id, status, requester, actsOn, model, nodes, workItems, transitions, steps`。
+canonical WorkItem 用 `runId + workItemId` 办理；`steps[]` 仅是旧固定步骤兼容投影，不能与
+WorkItem ID、NodeInstance ID、Step ID 或业务对象 ID 混用。
 `CandidateReport.candidates[]` 为 `principal, displayName, roleIds`。需要精确签名或完整的
 `InboxItem`、`CaseRecord` 字段时，先运行 `generation.mjs helpers`。
 
-`inputs` 是“模板步骤 ID -> 参数对象”的映射；`assignments` 是“模板步骤 ID ->
-candidate.principal”的映射，值通常是 `loginCode`，不要用任意成员 ID 或 `assignedBy` 代替；
+`inputs` 是“canonical 节点 ID（或兼容模板步骤 ID）-> 参数对象”的映射；`assignments` 是同一 key ->
+candidate.principal 的映射，值通常是 `loginCode`，不要用任意成员 ID 或 `assignedBy` 代替；
 `acts_on` 是 `{"targetClass": "...", "targetId": "..."}` 对象列表。Helper 成功时直接返回 JSON，
 没有 `{success, data}` 包装；HTTP 失败或 `{error: ...}` 会抛出 `RuntimeError`。
 

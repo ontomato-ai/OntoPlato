@@ -73,12 +73,12 @@ from query_runtime import parameters as params, praxis_start_run
 
 run = praxis_start_run(
     workflow_id="campus_midterm_check_v1",
-    # Template step id -> that step's parameter object.
+    # Canonical node ID (or compatibility template step ID) -> node parameters.
     inputs={
         "s1": {"task_id": params["task_id"]},
         "s2": {"task_id": params["task_id"]},
     },
-    # Template step id -> candidate.principal from praxis_step_candidates(), normally loginCode.
+    # Canonical node ID (or compatibility template step ID) -> candidate.principal, normally loginCode.
     assignments={"s1": params["teacher"], "s2": params["director"]},
     acts_on=[{"targetClass": "school_task", "targetId": params["task_id"]}],
 )
@@ -97,20 +97,20 @@ Compact contract:
 | Find Runs | `praxis_list_runs(status=None, limit=None, target_class=None, target_id=None)` | `RunSummary[]` |
 | Read/advance one Run | `praxis_get_run`, `praxis_tick_run`, `praxis_bind_run` | `RunRecord` |
 | Start a workflow | `praxis_start_run` | `RunRecord` |
-| Assign/decide a step | `praxis_assign_step`, `praxis_decide_step` | Updated `RunRecord` |
+| Read/decide WorkItems | `praxis_list_work_items`, `praxis_get_work_item`, `praxis_assign_work_item`, `praxis_decide_work_item`, `praxis_answer_work_item` | `WorkItem[]` / `RunRecord` |
 | Read work or subjects | `praxis_inbox`, `praxis_subjects(role=None)`, `praxis_step_candidates` | `InboxItem[]` or `CandidateReport` |
+| Legacy fixed steps | `praxis_assign_step`, `praxis_decide_step` | Updated `RunRecord` |
 | Read/write a Case | `praxis_case`, `praxis_case_submit`, `praxis_case_fill`, `praxis_case_close` | `CaseRecord` |
 
-`RunSummary` has `id, templateRef, status, requester, createdAt, updatedAt` and no `steps`.
-`RunRecord` has `id, status, requester, actsOn, steps`; steps expose
-`id, stepRef, status, assignee, assignedTo, decision, output, error`. A step's `id` is the
-run-time id used by assignment/decision helpers; `stepRef` is the template name such as `s1`.
+`RunSummary` has `id, templateRef, status, requester, createdAt, updatedAt` and no `nodes/workItems`.
+`RunRecord` has `id, status, requester, actsOn, model, nodes, workItems, transitions, steps`.
+Handle canonical WorkItems with `runId + workItemId`; treat `steps[]` as legacy compatibility only.
 `CandidateReport.candidates[]` has `principal, displayName, roleIds`. Run the
 `generation.mjs helpers` command for the exact signatures and the full `InboxItem` and
 `CaseRecord` shapes when those are needed.
 
-`inputs` is a mapping from template step id to a parameter object. `assignments` maps template
-step ids to `candidate.principal`, normally `loginCode`; do not substitute an arbitrary member id
+`inputs` maps canonical node IDs (or compatibility template step IDs) to parameter objects. `assignments`
+maps the same keys to `candidate.principal`, normally `loginCode`; do not substitute an arbitrary member id
 or `assignedBy`. `acts_on` is a list of
 `{"targetClass": "...", "targetId": "..."}` objects. Successful helpers return JSON directly,
 without a `{success, data}` wrapper; HTTP failures and `{error: ...}` raise `RuntimeError`.

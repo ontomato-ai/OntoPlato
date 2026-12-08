@@ -8,6 +8,7 @@ import io.ontomato.dataengine.service.LangService;
 import java.time.*;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.scheduling.support.CronExpression;
 
 public record TaskDefinition(
@@ -21,6 +22,17 @@ public record TaskDefinition(
     String description,
     String targetKind,
     String targetId) {
+  public record SourceBinding(
+      String kind,
+      String ingressKind,
+      String orderingKey,
+      Integer maxConcurrency,
+      JsonNode ingress) {}
+  public record ActivationBinding(String kind, String id) {}
+  private static final List<String> SOURCE_KINDS =
+      List.of("schedule", "event", "manual");
+  private static final List<String> ACTIVATION_KINDS =
+      List.of("workflow", "action", "application", "agentMailbox");
   private static final int FREQUENCY_MIN = 1;
   private static final int INTERVAL_MAX = 1000;
   private static final int WEEKDAY_MAX = 7;
@@ -64,7 +76,8 @@ public record TaskDefinition(
         frequencyKind("daily", object("time", time)),
         frequencyKind("weekly", object("weekday", frequencyNumber(WEEKDAY_MAX), "time", timeRef)),
         frequencyKind("monthly", object("day", frequencyNumber(MONTH_DAY_MAX), "time", timeRef)),
-        frequencyKind("cron", object("expression", object("type", "string", "minLength", 1)))),
+        frequencyKind("cron", object("expression", object("type", "string", "minLength", 1))),
+        frequencyKind("event", object())),
         "$schema", "http://json-schema.org/draft-07/schema#");
   }
 
@@ -80,31 +93,112 @@ public record TaskDefinition(
   }
 
   public boolean application() { return "application".equals(targetKind); }
+  public ActivationBinding activation() {
+    JsonNode activation = content.path("activation");
+    if (activation.isObject()) {
+      String kind = activation.path("kind").asText("");
+      String id = ScheduleJson.optionalText(activation, "id");
+      if (!kind.isBlank() && id != null) return new ActivationBinding(kind, id);
+    }
+    throw new IllegalStateException(
+        "Trigger definition is not canonical; run the Trigger v2 migration");
+  }
+  JsonNode activationConfig() {
+    JsonNode activation = content.path("activation");
+    if (!activation.isObject())
+      throw new IllegalStateException(
+          "Trigger definition is not canonical; run the Trigger v2 migration");
+    return activation;
+  }
+  public String mode() {
+    String source = content.path("source").path("kind").asText("");
+    if (source.isBlank())
+      throw new IllegalStateException(
+          "Trigger definition has no canonical source; run the Trigger v2 migration");
+    return source;
+  }
+  public SourceBinding source() {
+    JsonNode source = content.path("source");
+    if (!source.isObject())
+      throw new IllegalStateException(
+          "Trigger definition has no canonical source; run the Trigger v2 migration");
+    JsonNode ingress = source.path("ingress");
+    return new SourceBinding(mode(),
+        eventDriven() ? ScheduleJson.text(ingress, "kind") : null,
+        ScheduleJson.optionalText(source, "orderingKey"),
+        source.has("maxConcurrency") ? source.get("maxConcurrency").intValue() : null,
+        ingress.isObject() ? ingress : object());
+  }
+  public boolean eventDriven() { return "event".equals(mode()); }
+  public boolean scheduled() { return "schedule".equals(mode()); }
+  public String orderingKey(JsonNode data) {
+    String path = source().orderingKey();
+    if (path == null || path.isBlank()) return null;
+    JsonNode value;
+    String pointer = path.startsWith("/") ? path : "/" + path.replace('.', '/');
+    value = data.at(pointer);
+    if (value.isMissingNode() || value.isNull() || value.isContainerNode())
+      throw new ScheduleException(422, "EVENT_ORDERING_KEY_MISSING",
+          "Event payload has no scalar ordering key at " + path);
+    String key = value.asText().trim();
+    if (key.isEmpty())
+      throw new ScheduleException(422, "EVENT_ORDERING_KEY_MISSING",
+          "Event ordering key at " + path + " is empty");
+    return key;
+  }
   static ScheduleException bad(String message) {
     return ScheduleJson.bad(message);
   }
 
   static TaskDefinition input(JsonNode value, String defaultZone, boolean update) {
-    var fields = new java.util.ArrayList<>(java.util.List.of("title", "appId", "content", "formRevision",
-        "frequency", "timeZone", "notifyEmail", "description", "targetKind", "targetId", "executorId", "coauthorIds"));
+    var fields = new java.util.ArrayList<>(java.util.List.of("title", "content",
+        "frequency", "timeZone", "notifyEmail", "description", "executorId", "coauthorIds"));
     if (update) fields.add("revision");
     ScheduleJson.keys(value, fields.toArray(String[]::new));
     if (!value.has("notifyEmail")
         || (!value.get("notifyEmail").isNull() && !value.get("notifyEmail").isTextual()))
       throw bad("Notification email must be text or null");
     if (value.has("timeZone") && !value.get("timeZone").isTextual()) throw bad("Invalid time zone");
+    JsonNode content = value.get("content");
+    if (content == null || !content.isObject()) throw bad("Trigger content must be an object");
+    JsonNode activation = content.path("activation");
+    if (!activation.isObject())
+      throw bad("A canonical activation target is required; run the Trigger v2 migration");
+    ScheduleJson.keys(activation, "kind", "id", "formRevision", "inputs", "variables", "requester",
+        "goalText", "parameters", "runStartParameters", "instruction", "outputMode", "timeoutMs",
+        "input", "executeAs", "onBehalfOf");
+    String targetKind = ScheduleJson.text(activation, "kind");
+    String canonicalId = ScheduleJson.text(activation, "id");
+    if (!ACTIVATION_KINDS.contains(targetKind))
+      throw bad("Invalid activation kind");
+    String targetId = canonicalId;
+    String appId = null;
+    String formRevision = null;
+    if ("application".equals(targetKind)) {
+      appId = canonicalId;
+      formRevision = ScheduleJson.optionalText(activation, "formRevision");
+      targetId = null;
+    } else if (activation.has("formRevision")) {
+      throw bad("Activation targets other than application do not use formRevision");
+    }
+    String mode = value.path("content").path("source").path("kind").asText(
+        value.path("content").path("mode").asText("schedule"));
+    JsonNode frequency = value.get("frequency");
+    if ("event".equals(mode) && frequency == null) {
+      frequency = object("kind", "event");
+    }
     var result =
         new TaskDefinition(
             ScheduleJson.text(value, "title").trim(),
-            ScheduleJson.optionalText(value, "appId"),
-            value.get("content"),
-            ScheduleJson.optionalText(value, "formRevision"),
-            value.get("frequency"),
+            appId,
+            content,
+            formRevision,
+            frequency,
             value.has("timeZone") ? value.get("timeZone").asText() : defaultZone,
             ScheduleJson.optionalText(value, "notifyEmail"),
             ScheduleJson.optionalText(value, "description"),
-            ScheduleJson.text(value, "targetKind"),
-            ScheduleJson.optionalText(value, "targetId"));
+            targetKind,
+            targetId);
     result.validate();
     return result;
   }
@@ -123,6 +217,31 @@ public record TaskDefinition(
         targetId);
   }
 
+  TaskDefinition withEvent(CloudEvent event) {
+    ObjectNode nextContent = (ObjectNode) content.deepCopy();
+    if (!nextContent.path("activation").isObject())
+      throw new IllegalStateException(
+          "Trigger definition is not canonical; run the Trigger v2 migration");
+    ObjectNode target = (ObjectNode) nextContent.get("activation").deepCopy();
+    ObjectNode eventValue = event.wire();
+    if ("agentMailbox".equals(activation().kind())) {
+      ObjectNode input = target.has("input") && target.get("input").isObject()
+          ? (ObjectNode) target.get("input").deepCopy()
+          : target.objectNode();
+      input.set("event", eventValue);
+      target.set("input", input);
+    } else {
+      ObjectNode variables = target.has("variables") && target.get("variables").isObject()
+          ? (ObjectNode) target.get("variables").deepCopy()
+          : target.objectNode();
+      variables.set("event", eventValue);
+      target.set("variables", variables);
+    }
+    nextContent.set("activation", target);
+    return new TaskDefinition(title, appId, nextContent, formRevision, frequency, timeZone,
+        notifyEmail, description, targetKind, targetId);
+  }
+
   void validate() {
     if (title.isBlank() || title.length() > (application() ? 200 : 255)
         || frequency == null || !frequency.isObject() || timeZone.isBlank())
@@ -131,46 +250,124 @@ public record TaskDefinition(
       if (appId == null || !appId.matches("[a-z][a-z0-9-]{0,63}") || formRevision == null
           || formRevision.isBlank() || targetId != null)
         throw bad("An application target requires an application ID and form revision");
-      ScheduleJson.content(content);
+      ScheduleJson.keys(content, "source", "activation");
     } else {
       if (appId != null || formRevision != null || targetId == null || targetId.isBlank())
         throw bad("A capability target requires its ID and no application fields");
+      if (eventDriven() && !List.of("workflow", "agentMailbox").contains(targetKind))
+        throw bad("Event triggers require a workflow or agentMailbox target");
       switch (targetKind) {
         case "action" -> {
-          ScheduleJson.keys(content, "parameters", "runStartParameters");
-          if (!content.path("parameters").isObject()) throw bad("Action parameters must be an object");
-          if (content.has("runStartParameters")) {
-            var names = content.get("runStartParameters");
+          JsonNode config = activationConfig();
+          ScheduleJson.keys(content, "source", "activation");
+          if (!config.path("parameters").isObject()) throw bad("Action parameters must be an object");
+          if (config.has("runStartParameters")) {
+            var names = config.get("runStartParameters");
             if (!names.isArray()) throw bad("runStartParameters must be a parameter name array");
             var used = new java.util.HashSet<String>();
             for (var name : names) {
               if (!name.isTextual() || name.textValue().isBlank() || !used.add(name.textValue())
-                  || content.get("parameters").has(name.textValue()))
+                  || config.get("parameters").has(name.textValue()))
                 throw bad("Run-start and static action parameters must have distinct names");
             }
           }
         }
         case "workflow" -> {
-          ScheduleJson.keys(content, "inputs", "requester", "goalText");
-          if (!content.path("inputs").isObject()) throw bad("Workflow inputs must be an object");
-          ScheduleJson.optionalText(content, "requester");
-          ScheduleJson.optionalText(content, "goalText");
+          JsonNode config = activationConfig();
+          ScheduleJson.keys(content, "source", "activation");
+          if (!config.path("inputs").isObject()) throw bad("Workflow inputs must be an object");
+          if (config.has("variables") && !config.path("variables").isObject())
+            throw bad("Workflow variables must be an object");
+          ScheduleJson.optionalText(config, "requester");
+          ScheduleJson.optionalText(config, "goalText");
+        }
+        case "agentMailbox" -> {
+          JsonNode config = activationConfig();
+          ScheduleJson.keys(content, "source", "activation");
+          if (!config.path("instruction").isTextual() || config.path("instruction").asText().isBlank())
+            throw bad("AgentMailbox activation requires instruction");
+          if (config.has("outputMode")
+              && !List.of("text", "json").contains(config.path("outputMode").asText()))
+            throw bad("AgentMailbox outputMode must be text or json");
+          if (config.has("timeoutMs")
+              && (!config.path("timeoutMs").isIntegralNumber() || config.path("timeoutMs").asInt() < 1000))
+            throw bad("AgentMailbox timeoutMs must be at least 1000");
+          if (config.has("input") && !config.path("input").isObject())
+            throw bad("AgentMailbox input must be an object");
+          ScheduleJson.optionalText(config, "executeAs");
+          ScheduleJson.optionalText(config, "onBehalfOf");
         }
         default -> throw bad("Invalid target kind");
       }
     }
+    validateSource();
     switch (frequency.path("kind").asText()) {
       case "interval" -> ScheduleJson.keys(frequency, "kind", "every", "unit");
       case "daily" -> ScheduleJson.keys(frequency, "kind", "time");
       case "weekly" -> ScheduleJson.keys(frequency, "kind", "weekday", "time");
       case "monthly" -> ScheduleJson.keys(frequency, "kind", "day", "time");
       case "cron" -> ScheduleJson.keys(frequency, "kind", "expression");
+      case "event" -> ScheduleJson.keys(frequency, "kind");
       default -> throw bad("Invalid frequency");
     }
     if (notifyEmail != null
         && (notifyEmail.length() > 320 || !notifyEmail.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")))
       throw bad("Invalid notification address");
-    next(Instant.now(), Instant.now());
+    if (scheduled()) next(Instant.now(), Instant.now());
+  }
+
+  private void validateSource() {
+    JsonNode source = content.path("source");
+    if (!source.isObject())
+      throw bad("A canonical Trigger source is required; run the Trigger v2 migration");
+    if (!SOURCE_KINDS.contains(mode())) throw bad("Invalid trigger source kind");
+    if (eventDriven()) {
+      ScheduleJson.keys(source, "kind", "ingress", "orderingKey", "maxConcurrency");
+      JsonNode ingress = source.path("ingress");
+      if (!ingress.isObject()) throw bad("Event triggers require ingress configuration");
+      switch (ScheduleJson.text(ingress, "kind")) {
+        case "http", "platform" -> ScheduleJson.keys(ingress, "kind", "eventTypes");
+        case "kafka" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "bootstrapServers", "securityProtocol",
+              "saslMechanism", "username", "password", "topic", "consumerGroup");
+          for (String field : List.of("bootstrapServers", "topic", "consumerGroup"))
+            if (ScheduleJson.text(ingress, field).isBlank()) throw bad("Kafka " + field + " is required");
+        }
+        case "rabbitmq" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "uri", "host", "port", "vhost",
+              "username", "password", "queue", "declareQueue");
+          if (ScheduleJson.optionalText(ingress, "uri") == null
+              && ScheduleJson.optionalText(ingress, "host") == null)
+            throw bad("RabbitMQ host or URI is required");
+          if (ScheduleJson.text(ingress, "queue").isBlank()) throw bad("RabbitMQ queue is required");
+        }
+        case "activemq" -> {
+          ScheduleJson.keys(ingress, "kind", "eventTypes", "brokerUrl", "username", "password", "queue");
+          if (ScheduleJson.text(ingress, "brokerUrl").isBlank())
+            throw bad("ActiveMQ brokerUrl is required");
+          if (ScheduleJson.text(ingress, "queue").isBlank()) throw bad("ActiveMQ queue is required");
+        }
+        default -> throw bad("Invalid event ingress kind");
+      }
+      JsonNode eventTypes = ingress.get("eventTypes");
+      if (eventTypes != null) {
+        if (!eventTypes.isArray()) throw bad("eventTypes must be an array");
+        var unique = new java.util.HashSet<String>();
+        for (var value : eventTypes)
+          if (!value.isTextual() || value.asText().isBlank() || !unique.add(value.asText()))
+            throw bad("eventTypes must contain unique non-empty strings");
+      }
+      JsonNode maxConcurrency = source.get("maxConcurrency");
+      if (maxConcurrency != null
+          && (!maxConcurrency.isIntegralNumber() || maxConcurrency.asInt() < 1))
+        throw bad("maxConcurrency must be a positive integer");
+      if (!"event".equals(frequency.path("kind").asText()))
+        throw bad("Event triggers must use frequency.kind=event");
+    } else {
+      ScheduleJson.keys(source, "kind");
+      if (!"schedule".equals(mode()) && !"manual".equals(mode()))
+        throw bad("Invalid trigger mode");
+    }
   }
 
   private int number(String field, int max) {

@@ -16,6 +16,90 @@ import type {
   WorkflowStepExecution,
 } from "./types.js";
 
+export interface AgentTaskRunInput {
+  requestId: string;
+  agentId: string;
+  instruction: string;
+  outputMode: "text" | "json";
+  timeoutMs: number;
+  runId: string;
+  workflowId: string;
+  nodeId: string;
+  workItemId: string;
+  workItemKey: string;
+  requester: string;
+  triggerRef: string | null;
+  input: Record<string, unknown>;
+  executeAs?: string;
+  onBehalfOf?: string;
+}
+
+export interface AgentTaskResumeInput {
+  requestId: string;
+  sessionId: string;
+  questionRequestId?: string;
+  message: string;
+  selectedOption?: number;
+  outputMode: "text" | "json";
+  timeoutMs: number;
+  executeAs?: string;
+}
+
+export interface AgentTaskInspectionInput {
+  sessionId: string;
+  agentRunId?: string | null;
+  questionRequestId?: string;
+  outputMode: "text" | "json";
+}
+
+export interface AgentTaskQuestion {
+  requestId?: string;
+  message: string;
+  defaultAssumption?: string;
+  options?: unknown[];
+}
+
+export type AgentTaskRunResult =
+  | {
+      status: "completed";
+      sessionId: string;
+      agentRunId: string;
+      text: string;
+      output: unknown;
+    }
+  | {
+      status: "waiting_input";
+      sessionId: string;
+      agentRunId: string;
+      question: AgentTaskQuestion;
+    };
+
+export type AgentTaskInspection =
+  | {
+      status: "waiting_input";
+      sessionId: string;
+      agentRunId: string | null;
+      question: AgentTaskQuestion;
+    }
+  | {
+      status: "pending";
+      sessionId: string;
+      agentRunId: string | null;
+    }
+  | {
+      status: "completed";
+      sessionId: string;
+      agentRunId: string;
+      text: string;
+      output: unknown;
+    }
+  | {
+      status: "failed";
+      sessionId: string;
+      agentRunId: string | null;
+      error: string;
+    };
+
 /** Upstream platform HTTP error whose status (e.g. 401/403/404) should be preserved by Praxis. */
 export class PlatformHttpError extends Error {
   constructor(
@@ -50,6 +134,10 @@ export class OntomatoProvider {
     return this.config.ONTOMATO_BASE_URL.replace(/\/+$/, "");
   }
 
+  private get requestLanguage(): string {
+    return this.config.ONTOMATO_LANGUAGE;
+  }
+
   private async post(
     path: string,
     body: unknown,
@@ -60,7 +148,7 @@ export class OntomatoProvider {
       headers: {
         "content-type": "application/json",
         ...credentialHeaders(credential),
-        "Accept-Language": "zh-CN",
+        "Accept-Language": this.requestLanguage,
       },
       body: JSON.stringify(body ?? {}),
     });
@@ -290,6 +378,50 @@ export class OntomatoProvider {
   }
 
   /**
+   * Fetch the internal Key for the subject an offline worker must act as.
+   *
+   * <p>Praxis supplies the run's persisted requester or execution subject, never an inbound
+   * caller claim. Data-engine verifies that subject is still an enabled domain member.</p>
+   */
+  async runCredential(principal: string): Promise<PlatformCredential> {
+    const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
+    const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
+    if (!internalBase || !adminToken) {
+      throw new Error(
+        "DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required to resolve an offline run credential",
+      );
+    }
+    const response = await fetch(`${internalBase}/internal/praxis/run-credential`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-ontopraxis-admin-token": adminToken,
+      },
+      body: JSON.stringify({
+        domainId: this.domain.domainId,
+        principal,
+      }),
+    });
+    const text = await response.text();
+    let body: { apiKey?: string; error?: { message?: string }; message?: string };
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new PlatformHttpError(
+        response.status,
+        `run-credential returned ${response.status}: ${text.slice(0, 300)}`,
+      );
+    }
+    if (!response.ok || !body.apiKey) {
+      throw new PlatformHttpError(
+        response.status,
+        body.error?.message ?? body.message ?? `run-credential failed (${response.status})`,
+      );
+    }
+    return { kind: "apiKey", value: body.apiKey };
+  }
+
+  /**
    * Evaluate a deterministic MetricView rule and return a concrete eligible actor.
    *
    * Uses the declared step execution principal's background API key when configured; otherwise
@@ -496,6 +628,291 @@ export class OntomatoProvider {
     return envelope;
   }
 
+  async actorCandidates(
+    assignee: string | null,
+    coords: Pick<RuleActorContext, "workflowId" | "version" | "stepNo">,
+    credential?: PlatformCredential,
+  ): Promise<DomainSubject[]> {
+    if (!credential) throw new Error("A platform credential is required to resolve node candidates");
+    if (assignee?.startsWith("role:") && assignee !== "role:any") {
+      const result = await this.stepCandidates(coords.workflowId, coords.version, coords.stepNo, credential);
+      if (!result.degraded && result.roleCode?.toUpperCase() !== assignee.slice(5).toUpperCase()) {
+        throw new Error("The workflow node's eligible role does not match its published step role");
+      }
+      return result.candidates.map((subject) => ({ ...subject, roleIds: [] }));
+    }
+    const subjects = await this.subjects(credential);
+    if (!assignee || assignee === "role:any") return subjects;
+    const expected = assignee.replace(/^principal:/, "");
+    return subjects.filter(
+      (subject) => subject.id === expected || subject.loginCode.toLowerCase() === expected.toLowerCase(),
+    );
+  }
+
+  /**
+   * Perform one Agent WorkItem through the same assistant session API people
+   * use. The Agent owns tool selection and business execution; Praxis only
+   * freezes the task context and records its final output.
+   */
+  async runAgentTask(
+    input: AgentTaskRunInput,
+    credential?: PlatformCredential,
+  ): Promise<AgentTaskRunResult> {
+    if (!credential) throw new Error("A platform credential is required for Agent execution");
+    const headers = {
+      ...credentialHeaders(credential),
+      "content-type": "application/json",
+      "accept-language": this.requestLanguage,
+    };
+    const sessionResponse = await fetch(`${this.base}/api/assistant/sessions`, {
+      method: "POST",
+      headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:session`) },
+      body: JSON.stringify({ agentId: input.agentId }),
+    });
+    const sessionBody = await this.jsonResponse<{ session?: { id?: string } }>(
+      sessionResponse,
+      "create Agent task session",
+    );
+    const sessionId = sessionBody.session?.id;
+    if (!sessionId) throw new Error("Agent task session id is missing");
+
+    const variables = {
+      operation: "perform-workflow-work-item",
+      runId: input.runId,
+      workflowId: input.workflowId,
+      nodeId: input.nodeId,
+      workItemId: input.workItemId,
+      workItemKey: input.workItemKey,
+      requester: input.requester,
+      triggerRef: input.triggerRef,
+      executeAs: input.executeAs ?? null,
+      onBehalfOf: input.onBehalfOf ?? null,
+      input: input.input,
+    };
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(sessionId)}/runs`,
+      {
+        method: "POST",
+        headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:run`) },
+        body: JSON.stringify({
+          message:
+            `${input.instruction}\n\n` +
+            "You are performing one formal workflow WorkItem. Use the available tools and permissions " +
+            "to complete the requested work, then return the final business result. Do not claim or " +
+            `complete a different WorkItem. variables:\n${JSON.stringify(variables)}`,
+          variables,
+        }),
+      },
+    );
+    const runBody = await this.jsonResponse<{
+      delivery?: { runId?: string };
+      snapshot?: { run?: { id?: string } };
+    }>(response, "start Agent task run");
+    const agentRunId = runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
+    if (!agentRunId) throw new Error("Agent task run id is missing");
+
+    const deadline = Date.now() + input.timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const snapshotResponse = await fetch(
+        `${this.base}/api/assistant/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(agentRunId)}`,
+        { headers },
+      );
+      const snapshot = await this.jsonResponse<{
+        run?: { status?: string; errorMessage?: string | null };
+        messages?: Array<{ message?: { role?: string; content?: unknown } }>;
+        pendingQuestions?: unknown[];
+      }>(snapshotResponse, "read Agent task run");
+      const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+      if (pendingQuestion) {
+        return {
+          status: "waiting_input",
+          sessionId,
+          agentRunId,
+          question: pendingQuestion,
+        };
+      }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
+      const assistant = [...(snapshot.messages ?? [])]
+        .reverse()
+        .find((message) => message.message?.role === "assistant");
+      const text = messageContent(assistant?.message?.content).trim();
+      if (!text) throw new Error("Agent task returned no final message");
+      return {
+        status: "completed",
+        sessionId,
+        agentRunId,
+        text,
+        output: input.outputMode === "json" ? parseAgentJson(text) : text,
+      };
+    }
+    throw new Error("Agent task timed out");
+  }
+
+  async resumeAgentTask(
+    input: AgentTaskResumeInput,
+    credential?: PlatformCredential,
+  ): Promise<AgentTaskRunResult> {
+    if (!credential) throw new Error("A platform credential is required for Agent execution");
+    const headers = {
+      ...credentialHeaders(credential),
+      "content-type": "application/json",
+      "accept-language": this.requestLanguage,
+    };
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}/runs`,
+      {
+        method: "POST",
+        headers: { ...headers, "Idempotency-Key": stableUuid(`${input.requestId}:resume`) },
+        body: JSON.stringify({
+          message: input.message,
+          replyTo: input.questionRequestId,
+          selectedOption: input.selectedOption,
+        }),
+      },
+    );
+    const runBody = await this.jsonResponse<{
+      delivery?: { runId?: string };
+      snapshot?: { run?: { id?: string } };
+    }>(response, "resume Agent task run");
+    const agentRunId = runBody.delivery?.runId ?? runBody.snapshot?.run?.id;
+    if (!agentRunId) throw new Error("Resumed Agent task run id is missing");
+
+    const deadline = Date.now() + input.timeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const snapshotResponse = await fetch(
+        `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}/runs/${encodeURIComponent(agentRunId)}`,
+        { headers },
+      );
+      const snapshot = await this.jsonResponse<{
+        run?: { status?: string; errorMessage?: string | null };
+        messages?: Array<{ message?: { role?: string; content?: unknown } }>;
+        pendingQuestions?: unknown[];
+      }>(snapshotResponse, "read resumed Agent task run");
+      const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+      if (pendingQuestion) {
+        return {
+          status: "waiting_input",
+          sessionId: input.sessionId,
+          agentRunId,
+          question: pendingQuestion,
+        };
+      }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
+      const assistant = [...(snapshot.messages ?? [])]
+        .reverse()
+        .find((message) => message.message?.role === "assistant");
+      const text = messageContent(assistant?.message?.content).trim();
+      if (!text) throw new Error("Resumed Agent task returned no final message");
+      return {
+        status: "completed",
+        sessionId: input.sessionId,
+        agentRunId,
+        text,
+        output: input.outputMode === "json" ? parseAgentJson(text) : text,
+      };
+    }
+    throw new Error("Resumed Agent task timed out");
+  }
+
+  /**
+   * Observe a parked Agent task after the human may have answered it through
+   * any conversation surface. The answer notification is the authority: a
+   * stopped run without an agent-answer for the recorded question is not a
+   * completed WorkItem.
+   */
+  async inspectAgentTask(
+    input: AgentTaskInspectionInput,
+    credential?: PlatformCredential,
+  ): Promise<AgentTaskInspection> {
+    if (!credential) throw new Error("A platform credential is required for Agent execution");
+    const response = await fetch(
+      `${this.base}/api/assistant/sessions/${encodeURIComponent(input.sessionId)}`,
+      {
+        headers: {
+          ...credentialHeaders(credential),
+          "accept-language": this.requestLanguage,
+        },
+      },
+    );
+    const snapshot = await this.jsonResponse<AgentTaskSessionSnapshot>(
+      response,
+      "inspect Agent task session",
+    );
+    const latestRun = snapshot.latestRun?.run ?? null;
+    const agentRunId = latestRun?.id ?? input.agentRunId ?? null;
+    const pendingQuestion = agentPendingQuestion(snapshot.pendingQuestions);
+    if (pendingQuestion) {
+      return {
+        status: "waiting_input",
+        sessionId: input.sessionId,
+        agentRunId,
+        question: pendingQuestion,
+      };
+    }
+    if (!input.questionRequestId) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const answer = [...(snapshot.messages ?? [])]
+      .reverse()
+      .find((record) => isAgentAnswer(record, input.questionRequestId!));
+    if (!answer) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    if (!latestRun || !agentRunId || latestRun.status !== "stopped") {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    if (latestRun.errorMessage) {
+      return {
+        status: "failed",
+        sessionId: input.sessionId,
+        agentRunId,
+        error: latestRun.errorMessage,
+      };
+    }
+    const assistant = [...(snapshot.latestRun?.messages ?? [])]
+      .reverse()
+      .find((record) => record.message?.role === "assistant"
+        && messageContent(record.message.content).trim());
+    if (!assistant) {
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const answerTimestamp = messageTimestamp(answer);
+    const assistantTimestamp = messageTimestamp(assistant);
+    const sameStoredRun = input.agentRunId !== null
+      && input.agentRunId !== undefined
+      && agentRunId === input.agentRunId;
+    if (sameStoredRun
+      && (answerTimestamp === null || assistantTimestamp === null
+        || assistantTimestamp < answerTimestamp)) {
+      // The resumed run is not projected yet; the last answer belongs to the
+      // run that asked the question, not to the completed WorkItem.
+      return { status: "pending", sessionId: input.sessionId, agentRunId };
+    }
+    const text = messageContent(assistant.message?.content).trim();
+    let output: unknown;
+    try {
+      output = input.outputMode === "json" ? parseAgentJson(text) : text;
+    } catch (error) {
+      return {
+        status: "failed",
+        sessionId: input.sessionId,
+        agentRunId,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    return {
+      status: "completed",
+      sessionId: input.sessionId,
+      agentRunId,
+      text,
+      output,
+    };
+  }
+
   async resolveAgentActor(
     policy: StepActorPolicy,
     context: {
@@ -515,7 +932,7 @@ export class OntomatoProvider {
     const headers = {
       ...credentialHeaders(credential),
       "content-type": "application/json",
-      "accept-language": "zh-CN",
+      "accept-language": this.requestLanguage,
     };
     const sessionResponse = await fetch(`${this.base}/api/assistant/sessions`, {
       method: "POST",
@@ -576,11 +993,11 @@ export class OntomatoProvider {
         messages?: Array<{ message?: { role?: string; content?: unknown } }>;
         pendingQuestions?: unknown[];
       }>(snapshotResponse, "read assignment Agent run");
-      if (snapshot.run?.status !== "stopped") continue;
-      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
-      if ((snapshot.pendingQuestions ?? []).length > 0) {
+      if (agentPendingQuestion(snapshot.pendingQuestions)) {
         throw new Error("Assignment Agent requested human input");
       }
+      if (snapshot.run?.status !== "stopped") continue;
+      if (snapshot.run.errorMessage) throw new Error(snapshot.run.errorMessage);
       const assistant = [...(snapshot.messages ?? [])]
         .reverse()
         .find((message) => message.message?.role === "assistant");
@@ -698,6 +1115,9 @@ export class OntomatoProvider {
       execution.version,
       execution.stepNo,
       Date.now() + 60_000,
+      ...(execution.nodeId && execution.workItemId
+        ? [execution.nodeId, execution.workItemId]
+        : []),
       targetBinding,
     ].join(":");
     const payload = [proof, this.domain.domainId, execution.actor, actionId, parameters].join("\n");
@@ -753,7 +1173,7 @@ export class OntomatoProvider {
       method: "POST",
       headers: {
         ...credentialHeaders(credential),
-        "Accept-Language": "zh-CN",
+        "Accept-Language": this.requestLanguage,
         ...(execution ? this.caseHeaders(id, parameters, execution, target) : {}),
       },
       body: form,
@@ -787,6 +1207,56 @@ export class OntomatoProvider {
   }
 }
 
+function agentPendingQuestion(pendingQuestions: unknown[] | undefined): AgentTaskQuestion | null {
+  if (!pendingQuestions?.length) return null;
+  const question = pendingQuestions[0] !== null && typeof pendingQuestions[0] === "object"
+    ? pendingQuestions[0] as Record<string, unknown>
+    : {};
+  return {
+    ...(typeof question.requestId === "string" ? { requestId: question.requestId } : {}),
+    message: typeof question.message === "string" && question.message.trim()
+      ? question.message
+      : "Agent requested human input",
+    ...(typeof question.defaultAssumption === "string"
+      ? { defaultAssumption: question.defaultAssumption }
+      : {}),
+    ...(Array.isArray(question.options) ? { options: question.options } : {}),
+  };
+}
+
+type AgentTaskSessionSnapshot = {
+  messages?: AgentTaskMessageRecord[];
+  pendingQuestions?: unknown[];
+  latestRun?: {
+    run?: {
+      id?: string;
+      status?: string;
+      errorMessage?: string | null;
+    };
+    messages?: AgentTaskMessageRecord[];
+  } | null;
+};
+
+type AgentTaskMessageRecord = {
+  message?: {
+    role?: string;
+    kind?: string;
+    replyTo?: string;
+    content?: unknown;
+    timestamp?: number;
+  };
+};
+
+function isAgentAnswer(record: AgentTaskMessageRecord, questionRequestId: string): boolean {
+  return record.message?.role === "notification"
+    && record.message.kind === "agent-answer"
+    && record.message.replyTo === questionRequestId;
+}
+
+function messageTimestamp(record: AgentTaskMessageRecord): number | null {
+  return typeof record.message?.timestamp === "number" ? record.message.timestamp : null;
+}
+
 function messageContent(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -815,4 +1285,24 @@ function parseAssignmentProposal(text: string): Record<string, unknown> {
     throw new Error("Assignment Agent proposal must be a JSON object");
   }
   return parsed as Record<string, unknown>;
+}
+
+function parseAgentJson(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1]?.trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  const candidate = fenced ?? (start >= 0 && end > start ? text.slice(start, end + 1) : text);
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    throw new Error("Agent task did not return valid JSON");
+  }
+}
+
+function stableUuid(seed: string): string {
+  const bytes = crypto.createHash("sha256").update(seed).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

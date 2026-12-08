@@ -9,7 +9,8 @@
     "completed": "完成",
     "workflowStarted": "已启动流程",
     "failed": "失败",
-    "skipped": "已跳过"
+    "skipped": "已跳过",
+    "cancelled": "已取消"
   },
   "runError": {
     "credential_invalid": "后台凭证被拒绝或无法签发",

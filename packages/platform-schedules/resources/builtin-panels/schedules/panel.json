@@ -82,6 +82,20 @@
         },
         "default": ""
       },
+      "tab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "triggers",
+        "deepLink": true
+      },
+      "selectedScenario": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
       "focusRunning": {
         "type": {
           "kind": "scalar",
@@ -197,6 +211,7 @@
         },
         "config": {
           "presentation": "cards",
+          "readonly": false,
           "rowActions": {
             "maxVisible": 2,
             "items": [
@@ -332,6 +347,7 @@
           "showTitle": false,
           "fields": [
             "targetName",
+            "triggerLogic",
             "definitionStatus",
             "version",
             "reviewedBy",
@@ -550,7 +566,7 @@
       "zh-CN": {
         "panel.name": "任务触发",
         "workspace.title": "定时任务",
-        "intro": "按计划运行动作、流程与应用任务，并查看每次运行记录",
+        "intro": "查看任务触发逻辑与运行记录；启用状态可在此调整",
         "newTask": "新建任务触发",
         "retry": "重试",
         "filter.label": "按目标类型筛选",
@@ -633,6 +649,7 @@
         "runStatus.workflowStarted": "已启动流程",
         "runStatus.failed": "失败",
         "runStatus.skipped": "已跳过",
+        "runStatus.cancelled": "已取消",
         "runError.credential_invalid": "后台凭证被拒绝或无法签发",
         "runError.creator_unavailable": "执行人已停用或不在本域",
         "runError.permission_denied": "执行人缺少所需权限",
@@ -651,7 +668,7 @@
       "en": {
         "panel.name": "Task triggers",
         "workspace.title": "Scheduled tasks",
-        "intro": "Schedule actions, workflows, and application tasks and review their execution history",
+        "intro": "Inspect trigger logic and execution history; enablement can be adjusted here",
         "newTask": "New trigger",
         "retry": "Retry",
         "filter.label": "Filter by target type",
@@ -734,6 +751,7 @@
         "runStatus.workflowStarted": "Workflow started",
         "runStatus.failed": "Failed",
         "runStatus.skipped": "Skipped",
+        "runStatus.cancelled": "Cancelled",
         "runError.credential_invalid": "The background credential was rejected or could not be issued",
         "runError.creator_unavailable": "The executor is disabled or no longer in this domain",
         "runError.permission_denied": "The executor lacks a permission it needs",

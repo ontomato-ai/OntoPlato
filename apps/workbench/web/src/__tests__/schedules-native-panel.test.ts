@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { h } from "vue";
+import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
@@ -566,25 +566,9 @@ it.each([
       await vi.waitFor(() => expect(element.querySelector(".schedules-list-col .sdk-sts-card-pause")?.textContent).toContain("The application form changed."));
       expect(element.querySelector(".schedules")).toBe(list);
 
-      const reviewButton = await vi.waitFor(() => {
-        const btn = element.querySelector<HTMLButtonElement>('.schedules-list-col [data-local-action="review"]');
-        expect(btn).not.toBeNull();
-        return btn!;
-      });
-      reviewButton.click();
-      await vi.waitFor(() => expect(document.body.querySelector('[data-form="edit"]')).not.toBeNull());
-      await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({
-        app: "operations",
-        selectedTask: operationsRow.primaryKey,
-      }));
-      const closeBtn = await vi.waitFor(() => {
-        const btn = [...document.body.querySelectorAll<HTMLButtonElement>('[data-form="edit"] button')]
-          .find(item => item.textContent?.trim() === "Cancel");
-        expect(btn).toBeDefined();
-        return btn!;
-      });
-      closeBtn.click();
-      await vi.waitFor(() => expect(document.body.querySelector('[data-form="edit"]')).toBeNull());
+      expect(element.querySelector('.schedules-list-col [data-local-action="review"]')).toBeNull();
+      expect(document.body.querySelector('[data-form="edit"]')).toBeNull();
+      expect(router.currentRoute.value.query).toEqual({ app: "operations" });
 
       const other = otherApplications.at(-1)!;
       await router.push(`/schedules?app=${other.fields.application}`);
@@ -646,6 +630,8 @@ it.each([
       const firstSwitch = firstCard.querySelector<HTMLElement>(".el-switch");
       expect(firstSwitch).not.toBeNull();
       firstSwitch!.click();
+      await nextTick();
+      await nextTick();
       await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({
         path: "/api/panel-operations/intents",
         body: {
@@ -659,31 +645,7 @@ it.each([
         },
       })));
 
-      // Open overflow actions on the first card to trigger Delete after setEnabled settles.
-      const overflowTrigger = await vi.waitFor(() => {
-        const btn = firstCard.querySelector<HTMLButtonElement>(".sdk-object-list-action-more-btn");
-        expect(btn).not.toBeNull();
-        expect(btn!.disabled).toBe(false);
-        return btn!;
-      });
-      overflowTrigger.click();
-      const deleteMenuItem = await vi.waitFor(() => {
-        const popperId = overflowTrigger.closest("[aria-controls]")?.getAttribute("aria-controls")
-          ?? overflowTrigger.getAttribute("aria-controls");
-        const scope = popperId ? document.getElementById(popperId) : document.body;
-        const item = [...(scope ?? document.body).querySelectorAll<HTMLElement>('[role="menuitem"]')]
-          .find(el => el.textContent?.trim() === "Delete");
-        expect(item).toBeDefined();
-        expect(item!.getAttribute("aria-disabled")).not.toBe("true");
-        return item!;
-      });
-      deleteMenuItem.click();
-      await vi.waitFor(() => expect(sent).toContainEqual(expect.objectContaining({
-        path: "/api/panel-operations/intents",
-        body: { applicationId: "schedules", useId: use.id, operationId: deleteOperation,
-          call: { target: { kind: "object", objectType: "platform:Trigger", primaryKey: taskId }, input: { revision: 1 } } },
-      })));
-      await vi.waitFor(() => expect([...document.querySelectorAll(".el-message__content")].map(item => item.textContent)).toContain(deleteMessage));
+      expect(firstCard.querySelector(".sdk-object-list-action-more-btn")).toBeNull();
     }
   } finally {
     app.unmount();

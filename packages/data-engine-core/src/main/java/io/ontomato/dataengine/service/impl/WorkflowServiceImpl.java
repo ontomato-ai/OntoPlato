@@ -116,6 +116,11 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
+    public Workflow queryRevisionById(String id, String domainId) {
+        return workflows.queryRevisionById(id, domainId);
+    }
+
+    @Override
     public List<Workflow> queryList(String status, String domainId) {
         return workflows.queryList(status, domainId);
     }
@@ -152,6 +157,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         int version = workflows.publishVersion(workflow);
         for (WorkflowStep step : workflow.getSteps()) {
+            if (controlStep(step)) continue;
             grants.grant(domainId, workflow.getId(), step.getRoleCode(), MemberCapabilityGrantLookup.ACTION,
                     step.getActionId(), version, step.getStepNo(), GrantScope.freeze(step.getScope(), workflow.getRunContract()));
         }
@@ -161,6 +167,10 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflows.updateLifecycle(workflow);
         workflows.appendEvent(workflow, Workflow.EVENT_ACTIVATED, principalId);
         return workflow;
+    }
+
+    private static boolean controlStep(WorkflowStep step) {
+        return "wait:timer".equals(step.getActionId());
     }
 
     /**
@@ -257,7 +267,7 @@ public class WorkflowServiceImpl implements WorkflowService {
                 }
                 if (step.getActionId() == null || step.getActionId().isBlank()) {
                     problems.add(where + " names no action");
-                } else {
+                } else if (!controlStep(step)) {
                     var row = actions.queryById(step.getActionId());
                     Action action = row == null ? null : (Action) row[0];
                     if (action == null || !domainId.equals(action.getDomainId()))

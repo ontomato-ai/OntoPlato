@@ -223,8 +223,9 @@ it("passes an explicit frequency to Java and retains its draft-field refusal and
   expect(form.save.bodySchema).toMatchObject({ anyOf: [
     { properties: { frequency: { anyOf: [
       { properties: { every: { type: "integer", maximum: 37 } } },
-      expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
+      expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
     ] } } },
+    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
     { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
     { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
   ] });

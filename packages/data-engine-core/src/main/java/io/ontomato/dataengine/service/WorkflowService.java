@@ -15,6 +15,8 @@ public interface WorkflowService {
 
     Workflow queryActiveById(String id, String domainId);
 
+    Workflow queryRevisionById(String id, String domainId);
+
     List<Workflow> queryList(String status, String domainId);
 
     List<WorkflowDirectoryEntry> directoryEntries(String domainId, Set<String> ids);

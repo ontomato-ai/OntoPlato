@@ -2744,6 +2744,26 @@
     "value": "مجدول"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "حدث HTTP"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "حدث Kafka"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "حدث RabbitMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "حدث ActiveMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "حدث المنصة"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "مشغّل غير معروف"
   },

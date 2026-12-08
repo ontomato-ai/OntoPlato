@@ -1,7 +1,9 @@
 package io.ontomato.dataengine.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -277,6 +279,8 @@ class WorkflowCountBoundaryTest {
         assertEquals(list.get(1), row);
         var fields = row.getJSONObject("fields");
         assertEquals(List.of("status.ACTIVE", "status.DRAFT"), fields.get("statusBadges"));
+        assertTrue(fields.getBooleanValue("showDraft"));
+        assertTrue(fields.getBooleanValue("canViewPublished"));
         assertEquals("grantsUnavailable", fields.get("grantsSummary"));
 
         var handler = (WorkbenchPanelRead.RowOperationsHandler) controller.workflowPanelQuery().handler();
@@ -310,12 +314,43 @@ class WorkflowCountBoundaryTest {
         verifyNoInteractions(grants, subjects);
     }
 
+    @Test
+    void publishedGraphReadsTheFrozenRevisionWhileDraftReadsTheEditableRow() {
+        var controller = controller();
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        var editable = workflow("revisable", "ACTIVE", true);
+        editable.setDefinition(JSONObject.of("schema", "ontomato.workflow.v2", "startNode", "draft-start",
+                "nodes", new JSONArray(), "transitions", new JSONArray()));
+        var published = workflow("revisable", "ACTIVE", false);
+        published.setDefinition(JSONObject.of("schema", "ontomato.workflow.v2", "startNode", "published-start",
+                "nodes", new JSONArray(), "transitions", new JSONArray()));
+        when(workflows.queryById("revisable", "domain")).thenReturn(editable);
+        when(workflows.queryRevisionById("revisable", "domain")).thenReturn(published);
+
+        var handler = controller.workflowPanelGraph().handler();
+        var draft = (JSONObject) handler.read(subject, Map.of("primaryKey", "revisable", "revision", "draft"));
+        var frozen = (JSONObject) handler.read(subject, Map.of("primaryKey", "revisable", "revision", "published"));
+
+        assertEquals("draft", draft.getJSONObject("fields").getString("viewRevision"));
+        assertEquals("draft-start", draft.getJSONObject("fields").getJSONObject("graph")
+                .getJSONObject("value").getString("startNode"));
+        assertEquals("published", frozen.getJSONObject("fields").getString("viewRevision"));
+        assertEquals("published-start", frozen.getJSONObject("fields").getJSONObject("graph")
+                .getJSONObject("value").getString("startNode"));
+        assertThrows(OwnerRefusal.class, () -> {
+            when(workflows.queryRevisionById("missing", "domain")).thenReturn(null);
+            handler.read(subject, Map.of("primaryKey", "missing", "revision", "published"));
+        });
+    }
+
     private static Workflow workflow(String id, String status, boolean hasDraft) {
         var workflow = new Workflow();
         workflow.setId(id);
         workflow.setName(id);
         workflow.setStatus(status);
         workflow.setHasDraft(hasDraft);
+        workflow.setVersion(Workflow.STATUS_DRAFT.equals(status) ? 0 : 2);
         return workflow;
     }
 

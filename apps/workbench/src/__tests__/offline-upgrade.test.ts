@@ -26,7 +26,7 @@ describe("offline-upgrade CLI", () => {
     fs.writeFileSync(inputPath, JSON.stringify({ domains: [], domainSkillsRoot, legacyAgents: [] }));
 
     const env = { ...process.env };
-    delete env.DATABASE_URL;
+    env.DATABASE_URL = "postgresql://test:test@127.0.0.1:1/ontoplato";
     delete env.PG_CONNECTION_STRING;
     env.POSTGRES_HOST = "127.0.0.1";
     env.POSTGRES_PORT = "1";

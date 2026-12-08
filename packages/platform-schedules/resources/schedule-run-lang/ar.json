@@ -9,7 +9,8 @@
     "completed": "مكتمل",
     "workflowStarted": "تم بدء سير العمل",
     "failed": "فشل",
-    "skipped": "تم التخطي"
+    "skipped": "تم التخطي",
+    "cancelled": "تم الإلغاء"
   },
   "runError": {
     "credential_invalid": "تم رفض بيانات اعتماد الخلفية أو تعذّر إصدارها",

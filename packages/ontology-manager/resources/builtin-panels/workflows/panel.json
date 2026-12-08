@@ -15,18 +15,63 @@
           "objectType": "platform:Workflow"
         }
       },
-      "creating": {
+      "viewRevision": {
         "type": {
           "kind": "scalar",
-          "type": "boolean"
+          "type": "string"
         },
-        "default": false
+        "default": "draft"
       },
       "inspectingGrants": {
         "type": {
           "kind": "object",
           "objectType": "platform:Workflow"
         }
+      },
+      "tab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "workflows",
+        "deepLink": true
+      },
+      "selectedGraphNode": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "selectedGraphEdge": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "selectedScenario": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "workflowGraph": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "graphLoading": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "graphError": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": ""
       }
     },
     "members": {
@@ -38,20 +83,6 @@
         },
         "state": {
           "search": "search"
-        },
-        "operations": {
-          "activate": {
-            "operation": "workflows.activate",
-            "target": "row"
-          },
-          "deactivate": {
-            "operation": "workflows.deactivate",
-            "target": "row"
-          },
-          "delete": {
-            "operation": "workflows.delete",
-            "target": "row"
-          }
         },
         "config": {
           "layout": "table",
@@ -104,47 +135,31 @@
           ],
           "rowActions": {
             "labelKey": "col.actions",
-            "width": 210,
-            "minWidth": 204,
-            "maxVisible": 4,
+            "width": 196,
+            "minWidth": 184,
+            "maxVisible": 2,
             "fixed": "right",
             "items": [
               {
                 "kind": "local",
-                "id": "view",
-                "labelKey": "action.view",
+                "id": "viewPublished",
+                "labelKey": "action.viewPublished",
                 "icon": "eye",
-                "tone": "primary"
-              },
-              {
-                "kind": "operation",
-                "operation": "activate",
-                "labelKey": "action.activate",
-                "icon": "play-circle",
+                "tone": "primary",
                 "when": {
-                  "field": "canActivate",
+                  "field": "canViewPublished",
                   "equals": true
                 }
               },
               {
-                "kind": "operation",
-                "operation": "deactivate",
-                "labelKey": "action.deactivate",
-                "icon": "pause-circle",
+                "kind": "local",
+                "id": "viewDraft",
+                "labelKey": "action.viewDraft",
+                "icon": "eye",
+                "tone": "warning",
                 "when": {
-                  "field": "canDeactivate",
+                  "field": "showDraft",
                   "equals": true
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "delete",
-                "labelKey": "action.delete",
-                "icon": "trash-2",
-                "tone": "danger",
-                "disabledWhen": {
-                  "field": "statusCode",
-                  "equals": "ACTIVE"
                 }
               }
             ]
@@ -154,33 +169,61 @@
         "description": "Searchable table of domain workflows with status, version, step summary, grant summary, provenance, and row actions.",
         "id": "builtin-product-ontology-workflows-catalog"
       },
-      "viewForm": {
-        "component": "ObjectForm",
+      "publishedGraphSource": {
+        "component": "ObjectSummary",
         "target": "viewing",
         "data": {
-          "form": "form"
+          "record": {
+            "read": "graph",
+            "params": {
+              "revision": {
+                "literal": "published"
+              }
+            }
+          }
         },
-        "operation": "platform:Workflow.save",
         "config": {
-          "actions": "none"
+          "showTitle": false,
+          "fields": []
         },
-        "name": "Workflow read-only details",
-        "description": "Read-only form displaying an existing workflow definition, case object mapping, and steps.",
-        "id": "builtin-product-ontology-workflows-view-form"
+        "name": "Published workflow graph source",
+        "description": "Frozen canonical v2 nodes and transitions read only for the published graph and node inspector.",
+        "id": "builtin-product-ontology-workflows-published-graph-source"
       },
-      "createForm": {
-        "component": "ObjectForm",
-        "type": "platform:Workflow",
+      "draftGraphSource": {
+        "component": "ObjectSummary",
+        "target": "viewing",
         "data": {
-          "createForm": "createForm"
+          "record": {
+            "read": "graph",
+            "params": {
+              "revision": {
+                "literal": "draft"
+              }
+            }
+          }
         },
-        "operation": "platform:Workflow.save",
         "config": {
-          "actions": "none"
+          "showTitle": false,
+          "fields": []
         },
-        "name": "Create workflow draft form",
-        "description": "Form for authoring and saving a new workflow draft through platform:Workflow.save.",
-        "id": "builtin-product-ontology-workflows-create-form"
+        "name": "Draft workflow graph source",
+        "description": "Current editable canonical v2 nodes and transitions read only for the draft graph and node inspector.",
+        "id": "builtin-product-ontology-workflows-draft-graph-source"
+      },
+      "publishDraft": {
+        "component": "OperationButton",
+        "target": "viewing",
+        "operation": "workflows.activate",
+        "config": {
+          "type": "primary",
+          "labelKey": "action.publishDraft",
+          "icon": "upload",
+          "hideWhenUnavailable": true
+        },
+        "name": "Publish current workflow draft",
+        "description": "Freezes the current editable workflow as the next active revision and publishes its grants.",
+        "id": "builtin-product-ontology-workflows-publish-draft"
       },
       "grantsInForceTitle": {
         "component": "RecordTemplate",
@@ -326,7 +369,7 @@
     "messages": {
       "en": {
         "pageTitle": "Workflows",
-        "pageDescription": "Define workflow steps, execution roles, and case record permissions",
+        "pageDescription": "Inspect canonical workflow graphs, node contracts, and case record permissions",
         "searchPlaceholder": "Search by workflow name, description, steps, or owner",
         "empty": "No workflows yet.",
         "noMatch": "No matching workflows.",
@@ -344,7 +387,9 @@
         "col.capabilities": "Capabilities",
         "action.refresh": "Refresh",
         "action.newWorkflow": "New workflow",
-        "action.view": "View",
+        "action.viewPublished": "View current published",
+        "action.viewDraft": "View draft",
+        "action.publishDraft": "Publish",
         "action.activate": "Activate",
         "action.deactivate": "Deactivate",
         "action.delete": "Delete",
@@ -353,6 +398,14 @@
         "action.saveDraft": "Save draft",
         "view.title": "Workflow details",
         "view.titleNamed": "Workflow details — {name}",
+        "view.description": "Workflow description",
+        "view.titleActive": "Active revision — {name}",
+        "view.titleInactive": "Last published revision — {name}",
+        "view.titleDraft": "Current draft — {name}",
+        "view.sourceActive": "Active revision v{version} (frozen)",
+        "view.sourceInactive": "Last published revision v{version} (inactive)",
+        "view.sourceDraft": "Current draft (not published)",
+        "notify.published": "Workflow draft published",
         "create.title": "New workflow",
         "grants.title": "Authority in force",
         "grants.titleNamed": "Authority in force — {name}",
@@ -372,11 +425,56 @@
         "grants.directHint": "Not written by any workflow. They stand on their own, so deactivating a workflow never withdraws them.",
         "grants.emptyDirect": "No direct grants in this domain.",
         "grants.refresh": "Refresh authority",
+        "readonly.label": "Read only",
+        "graph.title": "Workflow graph",
+        "graph.loading": "Loading workflow graph",
+        "graph.unavailable": "This workflow has no readable v2 graph.",
+        "graph.start": "Start",
+        "graph.nodes": "{count} nodes",
+        "graph.transitions": "{count} transitions",
+        "graph.clickHint": "Select a node to inspect its execution contract.",
+        "graph.directionHint": "Arrows show flow direction; edge labels show outcomes and conditions.",
+        "edge.completed": "Completed",
+        "edge.approved": "Approved",
+        "edge.rejected": "Rejected",
+        "edge.default": "Default",
+        "edge.condition": "Condition",
+        "edge.title": "Transition details",
+        "edge.from": "From",
+        "edge.to": "To",
+        "edge.outcome": "Outcome",
+        "edge.priority": "Priority",
+        "edge.isDefault": "Default branch",
+        "edge.guard": "Guard",
+        "edge.raw": "Full transition",
+        "edge.yes": "Yes",
+        "edge.no": "No",
+        "graph.rawTitle": "Canonical definition",
+        "node.title": "Node details",
+        "node.name": "Node name",
+        "node.id": "Node ID",
+        "node.kind": "Node kind",
+        "node.performer": "Performer",
+        "node.capability": "Capability",
+        "node.actor": "Actor structure",
+        "node.eligible": "Eligible subjects",
+        "node.expansion": "Expansion",
+        "node.dispatch": "Dispatch",
+        "node.selector": "Selector",
+        "node.multiplicity": "Work items per unit",
+        "node.completion": "Completion policy",
+        "node.invocation": "Invocation",
+        "node.identity": "Execution identity",
+        "node.instruction": "Agent instruction",
+        "node.input": "Input",
+        "node.agent": "Agent",
+        "node.wait": "Wait",
+        "node.raw": "Full node definition",
         "notify.saved": "Workflow draft saved."
       },
       "zh-CN": {
         "pageTitle": "工作流",
-        "pageDescription": "定义流程步骤、执行角色与单据权限",
+        "pageDescription": "查看流程结构、环节执行契约与单据权限",
         "searchPlaceholder": "按工作流名称、说明、步骤或负责人搜索",
         "empty": "暂无工作流",
         "noMatch": "无匹配结果",
@@ -394,7 +492,9 @@
         "col.capabilities": "能力",
         "action.refresh": "刷新",
         "action.newWorkflow": "新建工作流",
-        "action.view": "查看",
+        "action.viewPublished": "查看当前发布的流程",
+        "action.viewDraft": "查看草稿",
+        "action.publishDraft": "发布",
         "action.activate": "激活",
         "action.deactivate": "失效",
         "action.delete": "删除",
@@ -403,6 +503,14 @@
         "action.saveDraft": "保存草稿",
         "view.title": "查看工作流",
         "view.titleNamed": "查看工作流 — {name}",
+        "view.description": "流程说明",
+        "view.titleActive": "生效版本 — {name}",
+        "view.titleInactive": "最后发布版本 — {name}",
+        "view.titleDraft": "当前草稿 — {name}",
+        "view.sourceActive": "生效版本 v{version}（已冻结）",
+        "view.sourceInactive": "最后发布版本 v{version}（已失效）",
+        "view.sourceDraft": "当前草稿（未发布）",
+        "notify.published": "工作流草稿已发布",
         "create.title": "新建工作流",
         "grants.title": "生效中授权",
         "grants.titleNamed": "生效中授权 — {name}",
@@ -422,6 +530,51 @@
         "grants.directHint": "不归属于任何流程的手动直接授权；流程失效时不会撤回这些权限。",
         "grants.emptyDirect": "本域当前没有直接授权。",
         "grants.refresh": "刷新授权",
+        "readonly.label": "只读展示",
+        "graph.title": "工作流图",
+        "graph.loading": "正在读取工作流图",
+        "graph.unavailable": "该工作流没有可读取的 v2 图定义。",
+        "graph.start": "起点",
+        "graph.nodes": "{count} 个节点",
+        "graph.transitions": "{count} 条迁移",
+        "graph.clickHint": "点击节点查看执行契约。",
+        "graph.directionHint": "箭头表示流转方向，边上的文字表示结果与条件。",
+        "edge.completed": "完成",
+        "edge.approved": "通过",
+        "edge.rejected": "退回",
+        "edge.default": "默认",
+        "edge.condition": "条件",
+        "edge.title": "流转详情",
+        "edge.from": "起点",
+        "edge.to": "终点",
+        "edge.outcome": "结果",
+        "edge.priority": "优先级",
+        "edge.isDefault": "默认分支",
+        "edge.guard": "条件",
+        "edge.raw": "完整 Transition",
+        "edge.yes": "是",
+        "edge.no": "否",
+        "graph.rawTitle": "canonical 定义",
+        "node.title": "环节详情",
+        "node.name": "节点名称",
+        "node.id": "节点 ID",
+        "node.kind": "节点类型",
+        "node.performer": "执行者",
+        "node.capability": "能力",
+        "node.actor": "承办人结构",
+        "node.eligible": "承办范围",
+        "node.expansion": "展开方式",
+        "node.dispatch": "分发方式",
+        "node.selector": "选择策略",
+        "node.multiplicity": "每单位工作项",
+        "node.completion": "完成策略",
+        "node.invocation": "调用方式",
+        "node.identity": "执行身份",
+        "node.instruction": "Agent 指令",
+        "node.input": "输入",
+        "node.agent": "Agent",
+        "node.wait": "等待",
+        "node.raw": "完整节点定义",
         "notify.saved": "已保存工作流草稿"
       }
     }

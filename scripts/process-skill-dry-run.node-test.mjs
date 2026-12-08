@@ -250,6 +250,27 @@ test("process admin verify checks actual generated workflow MetricViews instead 
             version: 1,
             activationNotes: null,
             runContract: { className: "leave_request", stepField: "node", statusField: "status", statusOpen: ["open"] },
+            definition: {
+              schema: "ontomato.workflow.v2",
+              startNode: "s1",
+              nodes: [{
+                kind: "task",
+                id: "s1",
+                capability: "action:act-1",
+                performer: "human",
+                executionIdentity: "actor",
+                completionPolicy: "singleImmediate",
+                actor: {
+                  eligible: { kind: "role", roleCode: "APPROVER" },
+                  expansion: { kind: "none" },
+                  multiplicity: "single",
+                  dispatch: "claim",
+                  selector: { kind: "none" },
+                  timing: "onEnter",
+                },
+              }],
+              transitions: [],
+            },
             steps: [{ stepNo: 1, roleCode: "APPROVER", actionId: "act-1", invocationMode: "manual" }],
           },
         }));
