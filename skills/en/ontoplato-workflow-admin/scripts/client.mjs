@@ -690,7 +690,9 @@ function praxisMultiSourceDefinition(input) {
       'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")'
     ));
   }
-  for (const [id, source] of [["business", business], ["ledger", ledger]]) {
+  const builtInLedger = ledger.builtin === true;
+  const validatedSources = builtInLedger ? [["business", business]] : [["business", business], ["ledger", ledger]];
+  for (const [id, source] of validatedSources) {
     if (!source.adapterType || String(source.adapterType).trim() === "" || source.adapterType === "multi") {
       die(msg(`${id} \u6E90\u5FC5\u987B\u6307\u5B9A\u5DF2\u5B89\u88C5\u7684\u975E multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
@@ -713,6 +715,17 @@ function praxisMultiSourceDefinition(input) {
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
     die(msg("businessClasses \u4E0E ledgerClasses \u542B\u91CD\u590D\u7C7B\u540D\uFF1B\u4E00\u4E2A\u7C7B\u53EA\u80FD\u8DEF\u7531\u5230\u4E00\u4E2A\u6E90", "Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source"));
   }
+  const ledgerEntry = builtInLedger ? {
+    id: "ledger",
+    ...ledger.label ? { label: ledger.label } : {},
+    builtin: true
+  } : {
+    id: "ledger",
+    label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09", "Praxis Ledger (Read-only)"),
+    adapterType: ledger.adapterType,
+    readOnly: true,
+    connection: ledger.connection
+  };
   return {
     dataSources: [
       {
@@ -722,13 +735,7 @@ function praxisMultiSourceDefinition(input) {
         readOnly: false,
         connection: business.connection
       },
-      {
-        id: "ledger",
-        label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09", "Praxis Ledger (Read-only)"),
-        adapterType: ledger.adapterType,
-        readOnly: true,
-        connection: ledger.connection
-      }
+      ledgerEntry
     ],
     classes,
     relationships: Array.isArray(body.relationships) ? body.relationships : []
@@ -1050,7 +1057,7 @@ if (cmd === "login") {
 } else if (cmd === "datasource-multi") {
   const body = readJsonArg(requireArg(args, 0, "datasource-multi <json>{dataSources,classes,relationships}"));
   await post("/businessConfig/useMultiDataSource", body);
-  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u53EF\u80FD\u9700\u8981\u91CD\u542F\u624D\u4F1A\u6362\u8FDE\u63A5", "multiSource saved; a running data engine may need a restart to apply new connections") }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration") }, null, 2));
 } else if (cmd === "praxis-multisource-save") {
   const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg("praxis-multisource-save <json> \u6216 reference \u793A\u4F8B", "praxis-multisource-save <json>"))));
   await post("/businessConfig/useMultiDataSource", definition);
@@ -1058,7 +1065,7 @@ if (cmd === "login") {
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === "business").map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === "ledger").map((route) => route.forOntoMap),
-    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u5FC5\u987B\u91CD\u542F\u540E\u624D\u4F1A\u5EFA\u7ACB\u65B0\u8FDE\u63A5", "multiSource saved; restart the data engine to establish the new connections")
+    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration")
   }, null, 2));
 } else if (cmd === "praxis-multisource-check") {
   const config = await get("/businessConfig/getConfig");

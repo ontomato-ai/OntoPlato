@@ -59,7 +59,9 @@ export class ModelGatewayClient {
   async chatMessages(
     lease: ModelLease,
     model: string,
-    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string | (
+      { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+    )[] }>,
     correlationId: string,
     signal: AbortSignal,
     code = "MODEL_CHAT_FAILED",

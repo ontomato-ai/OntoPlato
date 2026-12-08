@@ -60,8 +60,11 @@ class TriggerFileActionRefusalTest {
     when(actionAccess.standalone(any(), any(), eq(ExecutionTarget.LIVE)))
         .thenReturn(new io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission(true, List.of()));
 
+    var content = ScheduleJson.object(
+        "source", ScheduleJson.object("kind", "schedule"),
+        "activation", ScheduleJson.object("kind", "action", "id", "a-file", "parameters", ScheduleJson.object()));
     var def = new TaskDefinition(
-        "t1", null, ScheduleJson.object("parameters", ScheduleJson.object()), "1",
+        "t1", null, content, "1",
         ScheduleJson.object(), "UTC", null, "", "action", "a-file");
     var error = assertThrows(ScheduleException.class, () -> capabilities.verifyTarget(def, "d1", "en"));
     assertEquals(422, error.getStatusCode().value());

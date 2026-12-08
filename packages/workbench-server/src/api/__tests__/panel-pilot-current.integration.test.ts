@@ -733,7 +733,13 @@ beforeAll(async () => {
   app.post("/platform/triggers", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(req.body).toMatchObject({ appId: task.appId, content: task.content, title: "New scheduled task" });
+    expect(req.body).toMatchObject({
+      title: "New scheduled task",
+      content: {
+        source: { kind: "schedule" },
+        activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+      },
+    });
     ownerWrites.push("create");
     res.status(201).json({ ...task, id: createdTaskId, title: req.body.title });
   });
@@ -770,7 +776,10 @@ beforeAll(async () => {
       res.status(409).json({ correlationId: "pilot-conflict", error: { code: "REVISION_CONFLICT", message: "The task changed; reload before editing" } });
       return;
     }
-    expect(req.body.content).toEqual(task.content);
+    expect(req.body.content).toEqual({
+      source: { kind: "schedule" },
+      activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+    });
     ownerWrites.push("save");
     res.json({ ...task, revision: task.revision + 1 });
   });

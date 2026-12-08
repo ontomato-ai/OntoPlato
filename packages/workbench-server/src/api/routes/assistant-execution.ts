@@ -32,10 +32,12 @@ import { isAppBuilderKind } from "../../services/app-builder/definition";
 import type { RuntimeCallback } from "../../services/agent-runtime/callback-credential";
 import { adoptAppBuilderDefinition, executeAuthoring, type AuthoringOperation } from "../../services/assistant/authoring";
 import { authoringAdoptionRequestSchema, authoringKindSchema, authoringOperations } from "@ontomato/contracts/authoring";
+import { assistantKnowledge } from "./assistant-knowledge";
 
 export const assistantExecutionRouter = Router();
 export const assistantExecutionMountPath = "/api/assistant/executions";
 export const assistantOwnerCallbackPath = "/:runId/:target(ontology|workbench)/*";
+assistantExecutionRouter.post("/:runId/knowledge", wrap(assistantKnowledge));
 
 const governanceAction = /^\/ontology\/ai\/knowledge-governance\/[^/]+\/runs\/[^/]+\/actions\/[^/]+$/u;
 

@@ -28,6 +28,43 @@ public class EpistemeWorkflow {
     public static String id(String domain) {
         return UUID.nameUUIDFromBytes(("episteme-ingest:1:" + domain).getBytes(StandardCharsets.UTF_8)).toString();
     }
+    public static String extensionId(String domain, String operation) {
+        return UUID.nameUUIDFromBytes(("episteme-extension:1:" + domain + ":" + operation).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    public String installApproval(User user, String operation) {
+        if (!List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal").contains(operation))
+            throw new IllegalArgumentException("Unknown knowledge approval workflow");
+        var userRoles = authorization.subject(user).roles().effectiveRoleIds();
+        var role = roles.queryList(CSysRole.builder().domainIdEqual(user.getDomainId()).build()).stream()
+            .filter(value -> Integer.valueOf(1).equals(value.getRoleType()) && userRoles.contains(value.getId())).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("A domain administrator is required to install the extension workflow"));
+        String id = extensionId(user.getDomainId(), operation);
+        String action = EpistemeActions.actionId(user.getDomainId(), operation);
+        var previous = workflows.queryActiveById(id, user.getDomainId());
+        if (previous != null) {
+            if (previous.getSteps().size() != 1 || !action.equals(previous.getSteps().getFirst().getActionId()))
+                throw new IllegalArgumentException("Extension workflow ID is already in use");
+            return id;
+        }
+        var workflow = new Workflow();
+        workflow.setId(id); workflow.setDomainId(user.getDomainId());
+        workflow.setName("本体增强知识库·" + EpistemeLabels.operation(operation));
+        workflow.setCreatedBy(user.getId()); workflow.setStatus(Workflow.STATUS_DRAFT);
+        workflow.setRunClassName(operation.equals("adopt-claim") ? "episteme_assertion" : "episteme_proposal");
+        var step = new WorkflowStep();
+        step.setStepNo(1); step.setName(EpistemeLabels.operation(operation));
+        step.setActionId(action); step.setRoleCode(role.getRoleName());
+        step.setActionType(WorkflowStep.ACTION_TYPE_APPROVE); step.setScope(GrantScope.Kind.all);
+        step.setCaseScoped(true);
+        workflow.setSteps(List.of(step));
+        var draft = workflows.queryById(id, user.getDomainId());
+        if (draft == null) definitions.insertDraft(workflow);
+        else throw new IllegalArgumentException("Extension workflow draft ID is already in use");
+        workflows.activate(id, user.getDomainId(), user.getId());
+        return id;
+    }
+
     public String install(User user) {
         String id = id(user.getDomainId());
         var userRoles = authorization.subject(user).roles().effectiveRoleIds();
