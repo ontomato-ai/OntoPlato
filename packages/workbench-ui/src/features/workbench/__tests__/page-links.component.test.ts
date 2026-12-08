@@ -8,7 +8,7 @@ import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { workbenchI18n } from "../../../i18n";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
-import { linkOf, openLink } from "./shell";
+import { displayOf, linkOf, openLink } from "./shell";
 
 /*
  * An answer may link a page of the platform. The pages this assembly mounts beside a conversation open there; any other
@@ -45,7 +45,7 @@ afterEach(() => {
  * whose own record redirects to the start page, and a catch-all answers any other address the same way. A page is the
  * deepest record an address matches — the layout above it redirecting says nothing about the page below it.
  */
-async function openAt(): Promise<{ router: Router; wrapper: VueWrapper }> {
+async function openAt(conversationPath?: string): Promise<{ router: Router; wrapper: VueWrapper }> {
   const start = () => platformRoutes.chat.path;
   const router = createRouter({
     history: createMemoryHistory(),
@@ -60,6 +60,7 @@ async function openAt(): Promise<{ router: Router; wrapper: VueWrapper }> {
           { ...platformRoutes.chat, component: { template: "<div />" } },
           { ...platformRoutes.knowledge, component: { template: "<div />" } },
           { ...platformRoutes.dashboards, component: { template: "<div />" } },
+          { path: "/episteme", component: { template: "<div />" }, meta: { preserveConversation: true } },
         ],
       },
       // The platform answers any other address with its start page; that is no page of its own.
@@ -69,13 +70,13 @@ async function openAt(): Promise<{ router: Router; wrapper: VueWrapper }> {
   await router.push({ path: platformRoutes.chat.path, query: { sessionId: "44444444-4444-4444-8444-444444444444" } });
   await router.isReady();
   const wrapper = mount(BusinessWorkbench, {
-    props: { defaultLogo: "", defaultBrandName: "Ontomato" },
+    props: { defaultLogo: "", defaultBrandName: "Ontomato", conversationPath },
     global: { plugins: [i18n, ElementPlus, router], provide: {
       [ontologyServiceAccessKey as symbol]: openOntologyServiceAccess,
       [platformPageAccessKey as symbol]: () => true,
       // The assembly's own pages beside the conversation: dashboards, and no others.
       [pilotPageKey as symbol]: () => (address: string) =>
-        address.startsWith("/dashboards")
+        address.startsWith("/dashboards") || address.startsWith("/episteme")
           ? { id: "page", component: defineComponent({ render: () => h("div") }), props: {} }
           : null,
     } },
@@ -107,6 +108,25 @@ describe("the pages an answer links", () => {
 
     expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
     expect(router.currentRoute.value.query.page).toBe("/dashboards?dashboardId=board-1");
+  });
+
+  it.each([undefined, platformRoutes.chat.path])("keeps a citation reader in the conversation through expand, collapse and close (%s)", async (conversationPath) => {
+    const { router, wrapper } = await openAt(conversationPath);
+    const address = "/episteme?documentId=doc-1&passageId=passage-2";
+    await openLink(wrapper, `#${address}`);
+    const display = displayOf(wrapper);
+    expect(display.page.value?.address).toBe(address);
+    expect(display.view.value).toBe("side");
+    await display.setView("full");
+    expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
+    expect(router.currentRoute.value.query.pageView).toBe("full");
+    expect(display.page.value?.address).toBe(address);
+    await display.setView("side");
+    expect(router.currentRoute.value.query.pageView).toBeUndefined();
+    await display.close();
+    expect(router.currentRoute.value.query.page).toBeUndefined();
+    if (!conversationPath) expect(router.currentRoute.value.query.sessionId).toBe("44444444-4444-4444-8444-444444444444");
+    expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
   });
 
   it.each([

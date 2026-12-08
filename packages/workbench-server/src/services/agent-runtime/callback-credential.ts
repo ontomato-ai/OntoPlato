@@ -13,7 +13,7 @@ import { isQueryRuntimeGrant } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import type { AuthenticatedRequest } from "../../utils/request-identity";
 
-export const executionCallbackPurpose = z.enum(["workbench", "ontology", "authoring", "panels", "retrieval", "knowledge-submit"]);
+export const executionCallbackPurpose = z.enum(["workbench", "ontology", "authoring", "panels", "retrieval", "knowledge-submit", "knowledge"]);
 const scopeSchema = z.discriminatedUnion("purpose", [
   z.object({ purpose: z.literal("execution"), capability: executionCallbackPurpose }).strict(),
   z.object({ purpose: z.literal("governance"), sessionId: z.string().uuid() }).strict(),
@@ -70,7 +70,7 @@ function permits(scope: CallbackScope, runId: string, path: string): boolean {
   switch (scope.purpose) {
     case "execution": {
       const endpoint = `/api/assistant/executions/${runId}/${scope.capability}`;
-      return scope.capability === "retrieval" || scope.capability === "knowledge-submit" ? path === endpoint : path.startsWith(endpoint + "/");
+      return ["retrieval", "knowledge-submit", "knowledge"].includes(scope.capability) ? path === endpoint : path.startsWith(endpoint + "/");
     }
     case "governance":
       return path === `/api/assistant/sessions/${scope.sessionId}/governance-window`;

@@ -156,3 +156,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 上传新版本 | Upload new version | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 下线文档 | Take offline | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 更多操作 | More actions | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
+| 文档对象关联率 | Linked document coverage | `apps/workbench/web/src/episteme/text.ts` | Share of active readable documents with confirmed object mentions. |
+| 新鲜度 | Freshness | `apps/workbench/web/src/episteme/text.ts` | Share of active readable documents not overdue. |
+| 声称采纳率 | Claim adoption | `apps/workbench/web/src/episteme/text.ts` | Share of readable claims carrying applied status. |
+| 无答案率 | Unanswered rate | `apps/workbench/web/src/episteme/text.ts` | Share of recorded questions without an answer. |
+| 知识体检 | Health checks | `apps/workbench/web/src/episteme/text.ts` | Evidence health findings. |
+| 反馈审阅 | Feedback review | `apps/workbench/web/src/episteme/text.ts` | Knowledge feedback review queue. |
+| 知识缺口 | Knowledge gaps | `apps/workbench/web/src/episteme/text.ts` | Aggregated recorded unanswered questions. |

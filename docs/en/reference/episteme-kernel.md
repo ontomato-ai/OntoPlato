@@ -54,7 +54,7 @@ Keyword indexes use CJK characters and bigrams; vector indexes use the domain's 
 
 `EPISTEME_EXTERNAL_LABELS` lists labels allowed for external output, defaulting to `public`; empty labels permit output and unknown labels deny it. `EPISTEME_MODEL_LOCAL=true` is only for deployments whose administrator has verified that the model runs locally, and does not bypass external MCP output checks. Space labels propagate to documents, passages, mentions, and assertions; tightening parent labels does not preserve old output permissions.
 
-MCP capabilities include `search_knowledge`, `get_passage`, `get_document`, `get_object_knowledge`, `resolve_term`, `ingest_document`, and `submit_feedback`. Resource templates are `episteme://document/{id}` and `episteme://passage/{id}`. Callers without the corresponding capability do not see the tool.
+MCP capabilities include `search_knowledge`, `get_passage`, `get_document`, `get_object_knowledge`, `resolve_term`, `ask_knowledge`, `ingest_document`, and `submit_feedback`. Resource templates are `episteme://document/{id}` and `episteme://passage/{id}`. Callers without the corresponding capability do not see the tool.
 
 ## Parsing and locations
 
@@ -72,9 +72,35 @@ Use **Ontology-enhanced knowledge base** in the sidebar to open Documents, Knowl
 
 Open a document name to read its source or text on the left and switch between Passages, Pending review, and Version comparison on the right. Selecting a passage locates its source. **Edit details** changes metadata; **More actions** offers Upload new version and Take offline. Create terms or select an existing row to edit one; select an object type, then search and select an existing object to load Object knowledge. Navigation, forms, and lifecycle labels follow the system language and theme.
 
-The entry remains `/episteme`; `view=search|terms|objects` selects an application page, while `documentId` and optional `passageId` locate a document and evidence. Closing or leaving an edited form prompts for unsaved changes.
+The entry remains `/episteme`; `view=search|terms|objects|governance` selects an application page, while `documentId` and optional `passageId` locate a document and evidence. Closing or leaving an edited form prompts for unsaved changes.
 
 The page header opens **Document processing** in a separate drawer, keeping task history out of the reader and tables. Class/object selectors are shared by Object knowledge, term editing, and mention review; property terms select an existing property of the chosen class. Dialogs and the task drawer scroll independently, and controls stack in narrow windows.
+
+## P1: Answers, structured evidence, and governance
+
+Tables are stored in passages with `kind=table` and `structure_json`, including headers, rows, and original row locations. Each nonempty row also becomes `kind=table_row` evidence. Office, HTML, Markdown, and aligned PDF columns render as tables. Complex merged cells and PDFs without stable column alignment still require source verification.
+
+Images and scanned pages retain original media references. The domain chat model accepts bounded image input to produce a visual description separately from OCR. `GET /api/episteme/images/:passageId` rechecks passage, document, and version permissions. If the model is unavailable or source labels prohibit egress, the image and OCR remain, with `description_state=unavailable|restricted`; OCR is never presented as a visual description. `EPISTEME_VISION_MODEL` selects a domain visual model; otherwise the default chat model is used.
+
+`POST /api/episteme/search` accepts `version_scope=current|history|all` and optional `version_ids`. Current versions remain the default. Historical hits include version numbers and a history marker. `neighborhood` requires one object type and one object ID, and expands only readable one-hop relationships listed in the administrator's comma-separated `EPISTEME_NEIGHBOR_RELATIONSHIPS`, with at most 30 neighbors. Identities remain qualified by type.
+
+`POST /api/episteme/answer` accepts `space_id`, `query`, `route=auto|narrative|fact|mixed`, version scope, and an optional object. Document questions retrieve passages; statistics and current attributes use the existing Retriever through ABC and MQL. Mixed questions split into both paths. Every sentence cites evidence; insufficient evidence returns `insufficient`, and a mixed question supported by only one path returns `partial`. Fact results cite the Retriever's formal datasets and display readable columns without forwarding business data to the document synthesis model. The workbench opens citations from answers, search results, and object knowledge in a right drawer and preserves the current page. Search filters let readers select a published Definition and supply its declared parameters.
+
+The SDK's `createKnowledgeClient` uses the caller's authenticated JSON transport, with ingestion, answers, search, passages, documents, object knowledge, terms, health checks, and feedback. REST `POST /api/episteme/capabilities/:name` and MCP compile the same authorized capability surface. `inspect_knowledge_health` lets the knowledge governance agent inspect a selected space; external reports exclude sources whose labels prohibit egress and workbench QA snapshots. MCP `ask_knowledge` returns cited document answers. Business fact answers currently run in the workbench; active agents continue to use their own `agent_channel` Retriever capability and identity.
+
+Publication continues lineage, mentions, and confirmed claims for unchanged passages; changed evidence requires review, while deleted or offline evidence is invalidated. Derived answers, articles, and unapplied proposals become stale after source changes. Adopted business facts remain, with independent evidence state. Health checks account for other current evidence supporting the same fact.
+
+Knowledge governance includes health checks, feedback, knowledge gaps, QA history, articles, evaluations, and object coverage by type. Object coverage uses the caller's authorized object counts; document coverage still uses active documents. Reviewed document answers become searchable after source validation. Fact answer records remain visible only to their retrieval owner. Evaluations retain expected and actual citations, hits, latency, model selection, and parser revision. Object summaries and topic articles support sentence citations and human edits; generation never replaces a human edit. Object knowledge shows the current summary, live attributes, and one-hop relationships. Regeneration creates a separate article, retaining human revisions. Evaluations support individual questions and a whole-set regression.
+
+### Optional extensions
+
+Both extensions default to off: `EPISTEME_FACT_ADOPTION=true` enables instance proposals and adoption, while `EPISTEME_MODEL_COAUTHORING=true` enables schema proposals. An administrator installs or refreshes definitions and grants access through existing policies. Base knowledge features remain usable with both extensions disabled.
+
+Instance proposals can select a source document and existing object type. Table identifier columns produce row-backed proposals; textual candidates require an identifier and exact evidence quotation. Reviewers inspect similar existing objects and confirm identity before a separate Praxis approval. Creation requires complete identity visibility so hidden objects cannot be treated as absent.
+
+Adoption accepts confirmed claims with current evidence. The adoption view shows the live value, document claim, and source; conflicts never overwrite business values. Configure `EPISTEME_ADOPTION_ACTIONS` as a JSON array mapping domain, class, and predicate to published business Actions. Each entry includes `domain`, `class_name`, `predicate`, `action_id`, `key_parameter`, `value_parameter`, and `labels`; instance creation uses `predicate=__create__`. The Action's frozen write scope must match and target classification must cover source labels. Execution uses the adopter's current credential. Actions requiring approval also specify `workflow_id`; adoption continues after Praxis approval. The target step must use `execute`, and rejection performs no business write. `twoKeys` checks distinct approvers before calling the business Action. Offline sources invalidate evidence without rolling back business facts.
+
+Schema proposals cite at least two independent documents and explain the closest existing model and why it cannot be reused. A separate human approval Action calls existing model management and rechecks change permission. New types use the domain's managed PostgreSQL source. Automatic property storage changes are limited to new types managed by that source; existing business-source owners prepare their own columns. Approved types can backfill instance proposals from their evidence, still requiring identity review and business Action adoption.
 
 ## Local acceptance
 
@@ -85,4 +111,4 @@ EPISTEME_BASE_URL=http://127.0.0.1:3000 EPISTEME_TOKEN="$ACCEPTANCE_TOKEN" node 
 pnpm --filter @ontomato/workbench-server exec vitest run src/services/episteme/__tests__ --minWorkers=1 --maxWorkers=2
 ```
 
-Install Poppler, LibreOffice, Tesseract, and language data before running real-format integration tests. Candidate and scope queries are capped at 10,000 rows and fail explicitly on truncation; large-scale capacity has not been verified. Question answering, graph neighborhood expansion, new-object creation, business-fact adoption, and full-text retrieval of historical versions remain outside this scope.
+Install Poppler, LibreOffice, Tesseract, and language data before running real-format integration tests. Candidate and scope queries are capped at 10,000 rows and fail explicitly on truncation; large-scale capacity has not been verified. Use isolated demonstration types and identifier-restricted test Actions when verifying extensions so existing business objects are not changed.
