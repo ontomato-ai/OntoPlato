@@ -26,6 +26,8 @@
 | 了解单仓源码结构、本地构建或查找公开镜像 | [构建与发布](deployment/build-and-release.md) |
 | 启动本地开发栈（Node、Vite、Java 数据引擎与一键全栈开发） | [本地开发与构建](deployment/development.md) |
 | 查看单个本体对象详情，或为其配置自定义详情面板与对象视图 | [可配置对象视图](capabilities/object-views.md) |
+| 了解本体增强知识库（Episteme）的文档入库、本体关联、三路检索、MCP 与治理接口 | [本体增强知识库接口](reference/episteme-kernel.md) |
+| 按端到端步骤演示并验收本体增强知识库的核心能力 | [本体增强知识库 P0 演示与验收](capabilities/episteme-p0-demo.md) |
 | 按产品界面设计规范、页面架构与智能体交互约定设计或实现页面 | 仓内 `docs/design/DESIGN.md` / `docs/design/AGENT-INTERACTIONS.md` |
 | 将存量定时任务升级为统一任务触发 | [将存量定时任务升级为统一任务触发](deployment/platform-schedules-upgrade.md) |
 | 查看 5.0 系列版本变化、升级要求与不兼容改动 | [OntoPlato 5.0 版本说明](release-notes/5.0.md) |
@@ -42,6 +44,7 @@
 | 仪表盘、看板 | Dashboards | [应用与工作台](capabilities/apps-and-workbench.md) |
 | 任务触发 | Task triggers | [动作与工作流](capabilities/actions-and-workflows.md#安排任务触发) |
 | 对象浏览器 | Object browser | [模型与数据](capabilities/model-and-data.md#连接数据源导入与验证) |
+| 本体增强知识库 | Ontology-enhanced knowledge base | [本体增强知识库接口](reference/episteme-kernel.md) |
 | 智能体构建 | Agent Builder | [智能体与技能](capabilities/agents-and-skills.md#配置智能体技能与-mcp) |
 | 应用构建 | App builder | [应用与工作台](capabilities/apps-and-workbench.md#查找应用搭建与-sdk-参考) |
 | 本体管理器 | Ontology manager | [模型与数据](capabilities/model-and-data.md) |
