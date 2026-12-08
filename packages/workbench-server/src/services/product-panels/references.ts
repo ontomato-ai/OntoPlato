@@ -6,7 +6,7 @@ import {
   type PanelMember, type PanelPlacement, type DirectPanelPortType,
 } from "@ontomato/contracts/panel-manifest";
 import {
-  authoredReadParameterSource, directProjectionInputAccepts, directReadDeclaration, missingRequiredReadParameters, panelReadInputMatches, panelReadParameterId,
+  directProjectionInputAccepts, directReadDeclaration, implicitProjectionReadParameters, missingRequiredReadParameters,
 } from "@ontomato/contracts/panel-projection";
 import {
   builtinProductProjectionInputSchema, productPanelInputSchema, productProjectionInputSchema,
@@ -361,31 +361,23 @@ async function incompatiblePort(
     component = await readProjectionComponent(definition.componentId, readCatalogue, scope);
     if (!component) return `component '${definition.componentId}' is unavailable`;
   }
-  const implicit = new Set<string>();
+  let implicit = new Set<string>();
   const reads = "data" in definition ? Object.entries(definition.data).map(([name, datum]) => ({
     name, datum, declaration: directReadDeclaration(definition, datum)!,
   })) : [];
   const normalizedWiring = toMemberWiring(wiring);
-  for (const name of new Set([...Object.keys(wiring.inputs ?? {}), ...Object.keys(wiring.outputs ?? {})])) {
-    for (const { datum, declaration } of reads) {
-      const selectionInput = "object" in datum.source && "input" in datum.source.object ? datum.source.object.input : undefined;
-      if (uncovered && declaration.parameterMode === "owner" && !Object.hasOwn(wiring.outputs ?? {}, name)) continue;
-      if (
-        !Object.hasOwn(datum.params, name)
-        && (name === selectionInput
-          || (declaration.parameterMode === "owner"
-            && (Object.hasOwn(target.inputs, name) || Object.hasOwn(target.outputs, name))))
-      ) {
-        continue;
-      }
-      const binding = authoredReadParameterSource(datum.params, name, normalizedWiring);
-      const parameter = panelReadParameterId(declaration, name);
-      if (!binding || !parameter || (!("state" in binding) && !("output" in binding))) continue;
-      if ("state" in binding && !panelReadInputMatches(parameter, panelStateInputType(binding, source.state[binding.state]?.type)))
-        return `read parameter '${name}' does not accept its connected state field`;
-      implicit.add(name);
-      if (declaration.parameterMode === "fixed" && !Object.hasOwn(target.inputs, name)) uncovered?.delete(name);
+  if ("data" in definition) {
+    const resolved = implicitProjectionReadParameters(
+      definition,
+      normalizedWiring,
+      source.state,
+      { hasCandidates: uncovered !== undefined },
+    );
+    if (resolved.invalidStateParameter) {
+      return `read parameter '${resolved.invalidStateParameter.name}' does not accept its connected state field`;
     }
+    implicit = resolved.implicit;
+    for (const name of resolved.coveredFixedInputs) uncovered?.delete(name);
   }
   for (const [name, value] of Object.entries(wiring.inputs ?? {})) {
     const type = target.inputs[name];

@@ -202,3 +202,49 @@ it("protects the whole candidate group when a connected projection is updated", 
     { ...platform, inputs: { target: businessType } }, client,
   )).rejects.toMatchObject({ status: 409, code: "PRODUCT_PORT_IN_USE" });
 });
+
+it("rejects an undeclared placement output when the read parameter is already mapped in data.params, while allowing an unmapped implicit parameter", async () => {
+  const stringType = { kind: "scalar", type: "string" } as const;
+  const staffPanel = (wiredInputs: PanelMember["inputs"]) => storedClient([{
+    id: "staff-page",
+    definition: {
+      ...leaf,
+      manifest: {
+        state: { search: { type: stringType } },
+        members: {
+          list: {
+            target: { projectionId: "staff-list" },
+            ...(wiredInputs ? { inputs: wiredInputs } : {}),
+            outputs: { search: { state: "search" } },
+          },
+        },
+      },
+    },
+  }]);
+
+  const mappedProjection = productProjectionInputSchema.parse({
+    ...projection,
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: { search: stringType },
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: { search: { input: "search" } } } },
+  });
+  await expect(
+    validateCurrentProductReferences(owner, viewer, "projection", "staff-list", mappedProjection, staffPanel({ search: { state: "search" } })),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_PORT_IN_USE",
+    message: expect.stringContaining("output 'search' does not match its connected field"),
+  });
+
+  const implicitProjection = productProjectionInputSchema.parse({
+    ...projection,
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: {} } },
+  });
+  await expect(
+    validateCurrentProductReferences(owner, viewer, "projection", "staff-list", implicitProjection, staffPanel(undefined)),
+  ).resolves.toBeUndefined();
+});

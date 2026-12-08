@@ -93,7 +93,7 @@ assets/
 
 - `application.json` 存放完整应用定义：`declaration` 含多语言 `names`/`descriptions`、`icon`（从 `sdk icons` 选取，如 `"app-window"`；`"chat"` 与 `"settings"` 仅限平台内置）与 `groups`；`entry` 仅含 `path` 与 `renderer: "panels"`（**严禁写 `entry.home` 或 `entryKey`**，由平台派生）；保留 `panelUses` 及存在的 `allowStandalone`、`framePanelId`、`theme`、`delivery`。
 - `panels/<panelId>/panel.json` 在应用目录树中必须包含 `name`、`description`、`visibility`（`"private"` 或 `"domain"`，禁止 `publicationAccess`）与 `manifest`（可选 `template`、`theme`、`content.messages`）；`manifest.members` 通过 `target: { projectionId: "…" }` 放置正式投影或按 ID 引用面板（简写内联成员仅用于平台内置面板与旧单面板登记材料）。
-- `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。
+- `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。同一个域内面板 ID 和投影 ID 共用一个 ID 空间，面板和投影不能同 ID。
 - 每个入口（`panelUse`）含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`（必填，菜单、页面目录和权限策略都用它显示）。
 - **进不进菜单和谁能进是两回事。** `inMenu: false` 只让入口不出现在应用菜单，用于详情页这类要带对象、从别的页面跳进来的入口；它照常按地址打开、照常判准入。谁能进入只看权限策略里对该入口的授权，进菜单、应用拥有者、域管理员都不会因此放行。
 - **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：所列入口向本域全体成员开放。用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。

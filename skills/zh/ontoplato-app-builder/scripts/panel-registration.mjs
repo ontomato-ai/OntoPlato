@@ -180,6 +180,12 @@ export function panelRegistrationRecords({ projections = [], panels = [], applic
       throw new Error(`application ${id}: ${error.message}`, { cause: error });
     }
   }
+  const panelIds = new Set(panels.map(({ id }) => id));
+  for (const { id } of projections) {
+    if (panelIds.has(id)) {
+      throw new Error(`projection ${id}: conflicts with panel '${id}'; panels and projections share one ID space in a domain and cannot use the same ID`);
+    }
+  }
   return [
     ["projection", projections, "registerProductProjectionRequestSchema"],
     ["panel", panels, "registerProductPanelRequestSchema"],
