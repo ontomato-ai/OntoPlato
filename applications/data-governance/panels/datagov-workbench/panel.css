@@ -140,3 +140,18 @@
 .datagov-chat .process-region { margin-block: 4px; }
 .datagov-chat .step-row { padding-block: 1px; }
 .datagov-chat .composer { margin-top: 6px; }
+/* Match the platform's type: same family and the 14px its navigation uses. */
+.datagov-shell {
+  font-family: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.datagov-module { font-size: 14px; }
+.datagov-sessions .sdk-object-list-item-btn { font-size: 14px; }
+
+/* No vertical accent bars: the selected row reads by its fill alone. */
+.datagov-sessions .sdk-object-list-item-btn,
+.datagov-sessions .sdk-object-list-item-btn.chosen {
+  border-left: 0 !important;
+  box-shadow: none !important;
+}
+.datagov-sessions .sdk-object-list-item-btn::before,
+.datagov-sessions .sdk-object-list-item-btn::after { content: none !important; }
