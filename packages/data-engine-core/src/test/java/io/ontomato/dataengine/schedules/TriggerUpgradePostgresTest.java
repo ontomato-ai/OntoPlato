@@ -156,6 +156,9 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     assertEquals("task-owner", agent.get("notify_email_set_by"));
     assertEquals("application", agent.get("target_kind"));
     assertEquals("form-a", agent.get("form_revision"));
+    var agentContent = parse(agent.get("content").toString());
+    assertEquals("agent-1", agentContent.at("/activation/values/agentId").textValue());
+    assertEquals("Write report", agentContent.at("/activation/values/instruction").textValue());
     assertEquals("ciphertext", jdbc.queryForObject("SELECT sealed_key FROM platform_task_credential WHERE domain_id=? AND NOT valid", String.class, D2));
     var history = jdbc.queryForMap("SELECT * FROM trigger_run WHERE id=?", run);
     assertEquals("flow-trigger", history.get("task_id"));
@@ -169,10 +172,11 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     assertEquals("Old failed execution", snapshot.at("/definition/title").textValue());
     var expectedSnapshotContent = object(
         "source", object("kind", "schedule"),
-        "activation", ((ObjectNode) before.at("/definition/content").deepCopy())
-            .put("kind", "application")
-            .put("id", "ontology")
-            .put("formRevision", "former-form"));
+        "activation", object(
+            "kind", "application",
+            "id", "ontology",
+            "formRevision", "former-form",
+            "values", before.at("/definition/content").deepCopy()));
     assertEquals(expectedSnapshotContent, snapshot.at("/definition/content"));
     var restored = new TaskStore(jdbc, dataSource).run(run);
     assertEquals("flow-trigger", restored.taskId());

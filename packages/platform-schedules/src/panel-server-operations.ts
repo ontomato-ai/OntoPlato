@@ -25,6 +25,7 @@ async function targetLabel(host: Host, target: Target): Promise<string> {
 }
 
 function panelFieldPath(field: string): string {
+  if (field.startsWith("/content/activation/values/")) return field.slice("/content/activation/values".length);
   if (field.startsWith("/content/")) return field.slice("/content".length);
   return field;
 }

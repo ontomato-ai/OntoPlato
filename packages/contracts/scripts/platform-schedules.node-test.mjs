@@ -33,14 +33,18 @@ test("application forms and task trigger definitions round trip", () => {
     assert.equal(example.response.appId, example.appId);
   }
   for (const example of examples.creates) {
-    roundTrip(contract.platformTaskInputSchema, example.request);
+    const request = roundTrip(contract.platformTaskInputSchema, example.request);
     const task = roundTrip(contract.platformTaskSchema, example.response);
     contract.platformScheduleIdempotencyKeySchema.parse(example.headers["Idempotency-Key"]);
     assert.equal(task.id, example.headers["Idempotency-Key"]);
-    assert.deepEqual(task.content, example.request.content);
+    const activation = request.content.activation;
+    const expectedContent = activation.kind === "application"
+      ? activation.values
+      : Object.fromEntries(Object.entries(activation).filter(([key]) => !["kind", "id", "formRevision"].includes(key)));
+    assert.deepEqual(task.content, expectedContent);
   }
-  assert.deepEqual(new Set(examples.creates.map(({ request }) => request.targetKind)), new Set(["application", "action", "workflow"]));
-  const covered = new Set(examples.creates.map((example) => example.request.appId));
+  assert.deepEqual(new Set(examples.creates.map(({ request }) => request.content.activation.kind)), new Set(["application", "action", "workflow"]));
+  const covered = new Set(examples.creates.map(({ request }) => request.content.activation.kind === "application" ? request.content.activation.id : null));
   for (const appId of [null, "agents", "operations"]) assert.ok(covered.has(appId), appId);
 });
 
@@ -72,7 +76,10 @@ test("an unavailable historical selection is readable but cannot be declared sub
 
 test("application IDs are open, while old targets, arbitrary controls and client-supplied ownership are rejected", () => {
   const input = structuredClone(examples.creates[1].request);
-  contract.platformTaskInputSchema.parse({ ...input, appId: "customer-app" });
+  contract.platformTaskInputSchema.parse({
+    ...input,
+    content: { ...input.content, activation: { ...input.content.activation, id: "customer-app" } },
+  });
   for (const extra of [{ creatorId: "other-user" }, { ownerId: "other-user" }, { target: { kind: "function", functionId: "f" } }, { name: "old title" }, { summary: [] }])
     assert.equal(contract.platformTaskInputSchema.safeParse({ ...input, ...extra }).success, false);
   for (const appId of ["../agents", "agents/foo", "https://example.com", "Agents"])
@@ -85,9 +92,10 @@ test("application IDs are open, while old targets, arbitrary controls and client
 test("action parameters preserve arrays and runtime dates; application form UTF-8 limits apply", () => {
   const input = examples.creates[0].request;
   const parsed = contract.platformTaskInputSchema.parse(input);
-  assert.deepEqual(parsed.content.parameters.departments, ["销售部", "市场部"]);
-  assert.deepEqual(parsed.content.runStartParameters, ["cutoff"]);
-  assert.deepEqual(parsed.content.parameters.checkpoints, ["2026-11-05T16:00:00Z", "2026-11-07T01:30:00Z", "2026-11-08T01:30:00Z"]);
+  assert.equal(parsed.content.activation.kind, "action");
+  assert.deepEqual(parsed.content.activation.parameters.departments, ["销售部", "市场部"]);
+  assert.deepEqual(parsed.content.activation.runStartParameters, ["cutoff"]);
+  assert.deepEqual(parsed.content.activation.parameters.checkpoints, ["2026-11-05T16:00:00Z", "2026-11-07T01:30:00Z", "2026-11-08T01:30:00Z"]);
   const within = Object.fromEntries(Array.from({ length: 5 }, (_, index) => [`field-${index}`, "中".repeat(4000)]));
   contract.platformScheduleContentSchema.parse(within);
   assert.equal(contract.platformScheduleContentSchema.safeParse({ ...within, extra: "中".repeat(4000) }).success, false);
@@ -189,7 +197,7 @@ test("service exchanges use stable execution IDs and opaque handles without onli
   const state = examples.serviceExchanges[0].response;
   assert.equal(contract.platformScheduleExecutionStateSchema.safeParse({ ...state, error: { code: "run_failed", message: null } }).success, false);
   assert.equal(contract.platformScheduleHandleSchema.safeParse({ value: "中".repeat(3000) }).success, false);
-  const request = { content: examples.creates[1].request.content, formRevision: "agents-v1", timeZone: "Asia/Shanghai" };
+  const request = { content: examples.creates[1].request.content.activation.values, formRevision: "agents-v1", timeZone: "Asia/Shanghai" };
   roundTrip(contract.platformScheduleValidationRequestSchema, request);
   roundTrip(contract.platformScheduleValidationSchema, { ...request, summary: examples.creates[1].response.summary, references: null });
 });
