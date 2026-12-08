@@ -31,7 +31,7 @@ GET /function/reExplain/latest	login-or-service-token	handler-owned
 GET /function/reExplain/{jobId}	login-or-service-token	handler-owned
 GET /health	public	handler-owned
 GET /internal/app-entry	public	application-entry-credential
-GET /internal/domains/ids	login-or-service-token	service-token
+GET /internal/domains/ids	login-or-service-token	service-token-or-praxis-service-token
 GET /maintenance/getserviceinfo	login-or-service-token	handler-owned
 GET /metricView/export	login-or-service-token	handler-owned
 GET /model-options	login-or-service-token	handler-owned
