@@ -23,8 +23,8 @@
   `maxConcurrency`.
 
 `schedule` and `manual` do not use the CloudEvents envelope. They retain the existing clock and click invocation paths.
-Legacy event source kinds (`httpService`, `domainEvent`, `agentSignal` and logical `queue`) are converted by the migration
-tool, not interpreted indefinitely at runtime.
+Legacy event source kinds (`httpService`, `domainEvent`, `agentSignal` and logical `queue`) are not interpreted at
+runtime; event triggers must use the canonical `event` source with an explicit `ingress` binding.
 
 ## Canonical Event
 
@@ -173,30 +173,12 @@ brokers. The product does not install, provision or own those brokers.
   `maxConcurrency`, so behavior is identical across brokers.
 - RabbitMQ and ActiveMQ use manual acknowledgement.
 
-## Migration
+## Legacy Event Sources
 
-The migration command maps:
-
-- `queue` -> `event` with a configured Kafka, RabbitMQ or ActiveMQ ingress. A broker binding must be supplied on the
-  command line; migration fails closed when it is missing.
-- `httpService` -> `event` with `ingress.kind=http`.
-- `domainEvent` / `agentSignal` -> `event` with `ingress.kind=platform`.
-- Existing queued HTTP triggers keep `http` ingress.
-- Existing logical `queueName` values are retained as a display label until a real broker binding is supplied.
-
-Migration must fail closed when a queue trigger has no concrete broker connection binding.
-
-Example:
-
-```bash
-WORKFLOW_DATABASE_URL="${WORKFLOW_DATABASE_URL:?set the migration database URL}" \
-pnpm --filter @ontomato/praxis migrate-triggers-event check \
-  --mq-kind=rabbitmq --host=127.0.0.1 --port=5672 \
-  --username=ontomato --password=ontomato
-```
-
-Use `apply` instead of `check` only after reviewing the report. The command also normalizes historical CloudEvent
-payloads, separates plaintext secrets, and maps historical run labels.
+The runtime protocol only accepts canonical `event` sources with an explicit `ingress` binding (`http`, `kafka`,
+`rabbitmq`, `activemq`, or `platform`). Historical offline Praxis trigger migration scripts have been removed;
+scheduled trigger upgrades from 4.1 to 5.0 are handled by the platform upgrade path, and event triggers must be
+configured directly with a canonical `event` source and real broker binding.
 
 ## Local Verification
 
@@ -242,7 +224,7 @@ Compatibility:
 
 - `schedule` Trigger creation, manual invocation and scheduled execution remain on the original path.
 - `manual` runs retain their original trigger label and behavior.
-- Legacy event definitions require the migration command above; the runtime protocol is canonical `event`.
+- The runtime protocol accepts canonical `event` sources only; legacy event source kinds are rejected.
 
 ## Known Gaps
 
@@ -263,6 +245,5 @@ Compatibility:
 - [x] RabbitMQ adapter
 - [x] ActiveMQ adapter
 - [x] Trigger ingress supervisor and lifecycle
-- [x] Migration command
 - [x] Unit tests
 - [x] Local broker integration tests

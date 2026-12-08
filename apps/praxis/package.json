@@ -13,8 +13,6 @@
     "dev": "tsx watch src/index.ts",
     "migrate": "node scripts/migrate.mjs",
     "migrate-workflows-v2": "tsx scripts/migrate-workflows-v2.ts",
-    "migrate-triggers-v2": "tsx scripts/migrate-triggers-v2.ts",
-    "migrate-triggers-event": "tsx scripts/migrate-triggers-event-ingress.ts",
     "seed:local-workflow-scenarios": "tsx scripts/seed-local-workflow-scenarios.ts",
     "seed:local-business-workflows": "tsx scripts/seed-local-business-workflows.ts",
     "sync:local-praxis-ledger": "tsx scripts/sync-local-praxis-ledger.ts",
