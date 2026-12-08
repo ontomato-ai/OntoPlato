@@ -26,6 +26,27 @@
 
   <section class="datagov-chat" aria-label="治理对话">
     <projection slot="chat" @run-complete="onRunComplete">
+      <template #composer-context>
+        <div class="datagov-toolbar">
+          <button type="button" class="datagov-tool" @click="toggleSkills">技能<span v-if="skills.length"> · {{ skills.length }}</span></button>
+          <button type="button" class="datagov-tool" @click="toggleSources">引用资源</button>
+          <span class="datagov-tool is-static" :title="'模型由平台按域配置'">模型 · 平台默认</span>
+        </div>
+        <div v-if="skillsOpen" class="datagov-picker">
+          <p v-if="!skills.length">没有可用技能。</p>
+          <button v-for="skill in skills" :key="skill.id" type="button" class="datagov-pick" @click="useSkill(skill)">
+            <strong>{{ skill.name }}</strong>
+            <span>{{ skill.description }}</span>
+          </button>
+        </div>
+        <div v-if="sourcesOpen" class="datagov-picker">
+          <p v-if="!sources.length">当前域没有已授权的数据源。</p>
+          <button v-for="source in sources" :key="source.id" type="button" class="datagov-pick" @click="useSource(source)">
+            <strong>{{ source.adapterType }}</strong>
+            <span>{{ source.id }}</span>
+          </button>
+        </div>
+      </template>
       <template #welcome>
         <div class="datagov-welcome">
           <h2>可以这样开始</h2>
@@ -84,8 +105,37 @@
       </footer>
     </template>
 
+    <template v-else-if="moduleKey === 'ontology.model'">
+      <header class="datagov-work-head">
+        <div>
+          <h2>本体模型</h2>
+          <p>关系图谱与业务流程两类视图，同一份模型。</p>
+        </div>
+      </header>
+      <div class="datagov-viewtabs" role="tablist">
+        <button type="button" class="datagov-viewtab is-active">关系图谱</button>
+        <button type="button" class="datagov-viewtab">业务流程</button>
+      </div>
+      <div class="datagov-work-empty">
+        <h3>还没有本体模型</h3>
+        <p>完成建模后，对象和关系会在这里成图。</p>
+        <div class="datagov-cards">
+          <button type="button" class="datagov-card" @click="usePrompt({ draft: '请根据当前域的数据源生成候选本体：对象、属性、关系与业务域，先供我审阅。' })">
+            <strong>AI 建模</strong>
+            <span>让 AI 依据数据源、知识与业务问题生成或更新本体模型</span>
+          </button>
+          <button type="button" class="datagov-card" @click="usePrompt({ draft: '我要手动建模：请先和我确认对象清单，再逐个补充属性与关系。' })">
+            <strong>手动建模</strong>
+            <span>在画布上手动拖拽构建对象、属性与关系（零 AI）</span>
+          </button>
+        </div>
+        <p class="datagov-hint">建模成果：对象 · 属性 · 关系 · 业务域，并支撑字段映射与发布</p>
+      </div>
+    </template>
+
     <div v-else class="datagov-work-empty">
-      <p>{{ moduleLabel }} 的页面还在旧版工作台里。</p>
+      <h3>{{ moduleLabel }}</h3>
+      <p>{{ emptyHint }}</p>
       <button type="button" class="datagov-primary" @click="openLegacy">打开旧版工作台</button>
     </div>
   </section>

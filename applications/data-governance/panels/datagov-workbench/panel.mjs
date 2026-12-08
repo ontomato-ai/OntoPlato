@@ -45,8 +45,73 @@ await mountPanel({
     const moduleLabel = computed(() => (MODULES.find(item => item.key === moduleKey.value) || MODULES[0]).label);
     const legacyOpen = computed(() => values.value.legacyOpen === true);
     const prompts = PROMPTS;
+    const skills = ref([]);
+    const sources = ref([]);
+    const skillsOpen = ref(false);
+    const sourcesOpen = ref(false);
+    const EMPTY_HINTS = Object.freeze({
+      "files.library": "上传文档、访谈纪要或产物，作为治理的证据来源。",
+      "knowledge.assets": "从资料或数据源提取的候选知识在这里审阅与沉淀。",
+      "ontology.data": "当前域已授权的数据源连接，表与字段随平台接口开放后补齐。",
+      "ontology.semantics": "把业务口径固化成可复用的语义定义与指标。",
+    });
+    const emptyHint = computed(() => EMPTY_HINTS[moduleKey.value] || "该模块的页面正在迁移到平台。");
     const domainLabel = computed(() => panel.instance.domain?.name || panel.instance.domainId || "当前域");
     function usePrompt(prompt) { void set({ draft: prompt.draft }); }
+
+    function append(text) {
+      const current = String(values.value.draft || "").trim();
+      void set({ draft: current ? `${current}\n${text}` : text });
+    }
+
+    async function loadSkills() {
+      if (skills.value.length) return;
+      try {
+        const session = window.localStorage.getItem("data_agent_token");
+        const response = await fetch("/api/skills", { headers: session ? { tk: session } : {} });
+        if (!response.ok) return;
+        const body = await response.json();
+        const list = Array.isArray(body.skills) ? body.skills : Array.isArray(body.data?.skills) ? body.data.skills : [];
+        skills.value = list.map(item => ({ id: item.id || item.name, name: item.name || item.id, description: item.description || "" }));
+      } catch {
+        skills.value = [];
+      }
+    }
+
+    async function loadSources() {
+      if (sources.value.length) return;
+      try {
+        const session = window.localStorage.getItem("data_agent_token");
+        const response = await fetch("/api/datagov-sources", { headers: session ? { tk: session } : {}, credentials: "same-origin" });
+        if (!response.ok) return;
+        const body = await response.json();
+        sources.value = Array.isArray(body.sources) ? body.sources : [];
+      } catch {
+        sources.value = [];
+      }
+    }
+
+    function toggleSkills() {
+      sourcesOpen.value = false;
+      skillsOpen.value = !skillsOpen.value;
+      if (skillsOpen.value) void loadSkills();
+    }
+
+    function toggleSources() {
+      skillsOpen.value = false;
+      sourcesOpen.value = !sourcesOpen.value;
+      if (sourcesOpen.value) void loadSources();
+    }
+
+    function useSkill(skill) {
+      skillsOpen.value = false;
+      append(`请使用技能 ${skill.name}。`);
+    }
+
+    function useSource(source) {
+      sourcesOpen.value = false;
+      append(`引用数据源 ${source.id}（${source.adapterType}）。`);
+    }
 
     if (values.value.agentId && !values.value.agent) {
       void state.setState({ agent: { className: "platform:AgentDefinition", primaryKey: values.value.agentId } });
@@ -204,10 +269,10 @@ await mountPanel({
     });
 
     return {
-      frame, modules, moduleKey, moduleLabel, legacyOpen, prompts, domainLabel, usePrompt,
+      frame, modules, moduleKey, moduleLabel, legacyOpen, prompts, usePrompt, emptyHint,
       syncRows, syncTotal, syncPage, syncLoading, syncError, PAGE_SIZE,
       switchModule, newSession, openSession, onRunComplete, formatTime, loadSync,
-      openLegacy, toggleLegacy, start,
+      openLegacy, toggleLegacy, start, skills, sources, skillsOpen, sourcesOpen, toggleSkills, toggleSources, useSkill, useSource,
     };
   },
 });
