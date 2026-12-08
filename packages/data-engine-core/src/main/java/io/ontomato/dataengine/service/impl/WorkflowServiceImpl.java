@@ -287,6 +287,16 @@ public class WorkflowServiceImpl implements WorkflowService {
                 if (step.getActionType() != null && !WorkflowStep.actionTypes().contains(step.getActionType())) {
                     problems.add(where + " has an unknown action type: " + step.getActionType());
                 }
+                if (activating && step.isAgentUsesActorIdentity()) {
+                    problems.add(where + " Agent execution must use requester, triggerExecutor, or a declared principal");
+                }
+                if (activating && step.getExecutor() != null && !"requester".equals(step.getExecutor())) {
+                    resolveExecutionPrincipal(domainId, step.getExecutor(), where, problems, executionPrincipals);
+                }
+                String selectorPrincipal = step.getSelectorExecutionPrincipal();
+                if (activating && selectorPrincipal != null && !selectorPrincipal.isBlank()) {
+                    resolveExecutionPrincipal(domainId, selectorPrincipal, where, problems, executionPrincipals);
+                }
                 validateActorPolicy(step, where, domainId, activating, problems, executionPrincipals);
 
             }
@@ -343,6 +353,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             String where,
             List<String> problems,
             List<User> executionPrincipals) {
+        configured = configured.trim();
         String targetUserId = configured;
         for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
             if (configured.equals(subject.id()) || configured.equalsIgnoreCase(subject.loginCode())) {
@@ -354,7 +365,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             User member = executionIdentity.requireTarget(domainId, targetUserId);
             if (executionPrincipals != null) executionPrincipals.add(member);
         } catch (AgentHttpException invalid) {
-            problems.add(where + " actorPolicy executionPrincipalId must be an enabled domain member: " + configured);
+            problems.add(where + " execution principal must be an enabled domain member: " + configured);
         }
     }
 

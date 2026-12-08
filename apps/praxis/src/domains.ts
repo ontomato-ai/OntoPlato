@@ -144,7 +144,6 @@ export class PraxisDomains implements DomainLookup {
     const waitWorker = new WaitWorker(
       this.ledger,
       engine,
-      provider,
       domain.domainId,
     );
     this.runtimes.set(domain.domainId, {

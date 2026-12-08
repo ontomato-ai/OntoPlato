@@ -126,6 +126,16 @@ describe("compileWorkflow v2", () => {
     expect(template.steps.map((step) => step.capability)).toEqual(["wait:timer", "action:a2"]);
   });
 
+  it.each(["itemOwner", "outcomeOwner", "actor", "triggerExecutor", "system"] as const)(
+    "keeps the %s identity in the canonical model",
+    async (executionIdentity) => {
+      const definition = model([task("write-back", "service", "action:write-back", { executionIdentity })]);
+      const template = await compileWorkflow(workflow(definition), describeCapability({}));
+      expect(template.model?.nodes[0]?.executionIdentity).toBe(executionIdentity);
+      expect(template.steps[0]?.executor).toBeUndefined();
+    },
+  );
+
   it("rejects legacy definitions that have not been migrated", async () => {
     await expect(
       compileWorkflow(
@@ -261,6 +271,7 @@ describe("executor identity", () => {
         failRun: async () => {},
       } as never,
       {
+        closeRegistration: async () => {},
         execute: async (ref: string, _input: unknown, as: string, _exec: unknown, cred: unknown) => {
           seen.push({ ref, as, cred });
           return null;
@@ -276,7 +287,7 @@ describe("executor identity", () => {
     ]);
   });
 
-  it("pauses a fixed step after another user's approval and resumes when the requester ticks", async () => {
+  it("uses the Run registration for a fixed step after another user approves", async () => {
     const executed: Array<{ ref: string; as: string; token: string }> = [];
     const steps: Array<Record<string, unknown>> = [
       {
@@ -304,7 +315,6 @@ describe("executor identity", () => {
       },
     ];
     let runStatus = "running";
-    const events: Array<{ kind: string; payload: unknown }> = [];
     const ledger = {
       refreshReadiness: async () => {
         if (steps[0]!.status === "done" && steps[1]!.status === "blocked") {
@@ -322,7 +332,7 @@ describe("executor identity", () => {
         error: null,
         actsOn: [{ targetClass: "leave_request", targetId: "lr-1" }],
         steps: steps.map((s) => ({ ...s })),
-        events: [...events],
+        events: [],
       }),
       claimStep: async (stepId: string) => {
         const target = steps.find((s) => s.id === stepId)!;
@@ -336,12 +346,6 @@ describe("executor identity", () => {
       updateCaseStep: async () => {},
       finishStep: async (stepId: string) => {
         steps.find((s) => s.id === stepId)!.status = "done";
-      },
-      waitFixedStep: async (stepId: string, actor: string) => {
-        const target = steps.find((s) => s.id === stepId)!;
-        target.status = "waiting";
-        target.assignedTo = actor;
-        events.push({ kind: "step.waiting", payload: { actor, reason: "awaiting_actor_credential" } });
       },
       failStep: async (stepId: string, error: string) => {
         const target = steps.find((s) => s.id === stepId)!;
@@ -358,6 +362,13 @@ describe("executor identity", () => {
     const engine = new (await import("../src/engine.js")).Engine(
       ledger as never,
       {
+        runCredential: async (coordinate: unknown) => {
+          expect(coordinate).toEqual({ runId: "r1", purpose: "requester" });
+          return { principal: "alice", userId: "u-alice", credential: { kind: "apiKey", value: "alice-key" } };
+        },
+        closeRegistration: async (coordinate: unknown) => {
+          expect(coordinate).toEqual({ runId: "r1" });
+        },
         execute: async (
           ref: string,
           _input: unknown,
@@ -371,31 +382,16 @@ describe("executor identity", () => {
       } as never,
     );
 
-    // Bob approves s2: s2 runs as bob, s3 pauses waiting for alice (never fails or borrows bob's token).
     const afterApproval = await engine.tick("r1", {
       principal: "bob",
       credential: { kind: "token", value: "tk-bob" },
     });
-    expect(afterApproval.status).toBe("waiting");
+    expect(afterApproval.status).toBe("completed");
     expect(afterApproval.steps[0]?.status).toBe("done");
-    expect(afterApproval.steps[1]).toMatchObject({
-      stepRef: "s3",
-      decider: "fixed",
-      status: "waiting",
-      assignedTo: "alice",
-    });
-    expect(executed).toEqual([{ ref: "action:a2", as: "bob", token: "tk-bob" }]);
-
-    // Alice returns and ticks with her own credential: s3 runs as alice and completes the run.
-    const afterResume = await engine.tick("r1", {
-      principal: "alice",
-      credential: { kind: "token", value: "tk-alice" },
-    });
-    expect(afterResume.status).toBe("completed");
-    expect(afterResume.steps[1]?.status).toBe("done");
+    expect(afterApproval.steps[1]?.status).toBe("done");
     expect(executed).toEqual([
       { ref: "action:a2", as: "bob", token: "tk-bob" },
-      { ref: "action:a3", as: "alice", token: "tk-alice" },
+      { ref: "action:a3", as: "alice", token: "alice-key" },
     ]);
   });
 });

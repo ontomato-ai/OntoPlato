@@ -83,7 +83,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
         new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null), identities);
     when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused");
+    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var action = new Action();
     action.setId("a");
     action.setName("Posting");
@@ -129,6 +129,23 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     ReflectionTestUtils.setField(tasks, "configuredZone", "Asia/Shanghai");
     scheduler = new PlatformScheduler(store, transactions, applications, capabilities, credentials, identity, mock(TaskMail.class));
     http = MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, mock(io.ontomato.dataengine.service.LangService.class))).build();
+  }
+
+  @Test
+  void praxisCoordinateIsReservedOnceAndResolvesTheAdmittedExecutor() {
+    var taskId = UUID.randomUUID().toString();
+    var definition = TaskDefinition.input(workflowInput(), "Asia/Shanghai", true);
+    assertTrue(store.insert(taskId, "sales", "alice", "alice", List.of(), definition,
+        null, array(), "en", "PUBLISHED", "alice", null, false));
+    UUID eventId = UUID.randomUUID();
+    var admitted = store.admit(store.get(taskId, false), "bob", eventId, "manual", null);
+    UUID coordinate = store.reservePraxisHandle(admitted.execution());
+
+    assertNotEquals(eventId, coordinate);
+    assertEquals(coordinate, store.reservePraxisHandle(admitted.execution()));
+    assertEquals("bob", store.praxisRun("sales", coordinate, false).orElseThrow().snapshot().executorId());
+    assertTrue(store.praxisRun("sales", coordinate, true).isEmpty());
+    assertTrue(store.praxisRun("another-domain", coordinate, false).isEmpty());
   }
 
   @AfterEach void stop() { scheduler.stop(); }
@@ -744,7 +761,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
     var programs = new ABCProgramServiceImpl();
     var realActions = scheduledActionService(actionAccess, programs);
-    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused");
+    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();

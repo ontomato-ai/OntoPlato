@@ -186,11 +186,9 @@ Praxis 不保存平台用户密码，也不调用 `/api/auth/doLogin`。在线�
 无人值守的 Timer、Trigger、Agent 和自动服务节点需要继续按 Run/Step 的执行主体运行时，
 Praxis 使用共享的 `ONTOPRAXIS_ADMIN_TOKEN` 调用 data-engine 的私有接口：
 
-- `POST /internal/praxis/step-credential`：从生效流程快照读取声明的
-  `actorPolicy.executionPrincipalId`，只返回该成员的后台内部 API Key。
-- `POST /internal/praxis/run-credential`：由 Praxis 提供持久化 Run 的申请/执行主体，
-  平台重新确认其仍为该域启用成员后签发后台内部 API Key。该接口仅用于离线推进，
-  不接受公开网关转发。
+- `POST /internal/praxis/step-credential` 按域、流程、发布版本、节点或步骤读取冻结的执行主体。
+- `POST /internal/praxis/run-credential` 按域和 Run、Run 加 WorkItem 或邮箱项坐标，读取平台派发记录或本人登记。平台每次签发前确认执行人仍是本域启用成员。
+- `POST /internal/praxis/caller-registration` 在直接发起 Run、直投邮箱或提交决定时，把坐标绑定到本次已核验的本域成员。服务令牌用于识别 Praxis，成员身份取自本人的凭据。
 
 两类 Key 均不写入 Praxis 域配置，也不在 worker 间长期缓存。
 
@@ -592,11 +590,14 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 
 | 步骤 | 执行 Action 的主体 | 凭据来源 |
 |---|---|---|
-| fixed | `step.executor ?? "requester"` → Run 的申请人或显式主体 | 在线调用且主体匹配时透传当前 `tk`/`X-API-Key`；Timer、Trigger、Agent 等离线推进时按主体调用 `POST /internal/praxis/run-credential` |
-| human | 决定人 `decision.decider` | 决定人当前请求的 `tk` 或 `X-API-Key` |
-| rule / agent 派单 | 声明了 `executionPrincipalId` 时为该域内启用成员；`rule` 未声明时为当前调用方 | 声明时按流程坐标调 `POST /internal/praxis/step-credential` 获取该成员的后台内部 API Key；未声明（仅 `rule`）透传当前调用方凭据 |
-| Trigger 创建 Run | 触发器执行主体（`executorId`） | `TriggerCapabilities` 发送该成员的后台内部 `X-API-Key` |
-| Timer / Agent worker 恢复 Run | Run 申请人或该节点声明的执行主体 | `POST /internal/praxis/run-credential` 获取内部 Key；后续自动服务节点以对应主体继续执行 |
+| 固定步骤、服务或 Agent 节点的声明主体 | 发布版本的执行主体 | 匹配的在线凭据或 `step-credential` |
+| Rule / Agent 选人 | 发布版本的选人主体；未声明时使用当前调用方或 Run 的执行身份 | 声明时使用 `step-credential`，后台按 Run 继续时使用 `run-credential` |
+| Trigger 创建 Run 或邮箱项 | 触发器入队快照中的执行人或邮箱执行配置 | 平台派发前生成并保存独立的 Praxis 坐标，重发沿用原坐标；后续按该坐标换钥匙 |
+| 普通 Run 的 requester 与 Timer / Agent worker 推进 | 发起 Run 时登记的本人 | 匹配的在线凭据或 Run 坐标；触发 Run 使用平台派发记录 |
+| 人工决定及服务节点的动态主体 | 同一 WorkItem 或旧步骤的决定人 | 人工在线使用本人凭据，后台按决定登记换钥匙；缺少登记时相应工作项失败 |
+| 直接投递的 AgentMailbox | 创建邮箱项时登记的本人 | 邮箱项坐标 |
+
+Agent 节点发布时须选发起人、触发执行人或声明主体。平台将 `system` 解析为触发执行人，普通 Run 解析为发起人。
 
 Praxis 绝不保存任何平台用户密码、绝不调用 `/api/auth/doLogin`，也不缓存平台 token 或候选人目录。
 
@@ -1148,9 +1149,7 @@ Model steps are not implemented in this round; declare a fixed or human step.
 
 ### 14.6 后台凭据
 
-工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。活动流程在激活时会为
-`executionPrincipalId` 预置 Key；Timer、Trigger 和 Agent 的运行时主体由 data-engine 在每次
-内部凭据请求时重新校验成员状态，并通过 `/internal/praxis/run-credential` 签发。定时触发到点时若凭据失效且执行人仍是本域有效成员，调度器会自动补发一把后台凭据并恢复执行；停用或移出本域的成员不会补发。
+工作流与触发使用身份服务 `UserCredentials` 保存的后台凭据。发布流程时准备声明主体的 Key，本人登记时准备自己的 Key。定时触发到点时，仍在本域启用的执行人可由调度器补发后台凭据。掉出本域或停用的成员无法继续换钥匙。
 
 ### 14.7 只读接口鉴权
 

@@ -30,24 +30,28 @@ import org.mockito.ArgumentCaptor;
 class TriggerExecutionTest {
   private final ActionService actions = mock(ActionService.class);
   private final TriggerCapabilities capabilities = new TriggerCapabilities(actions, mock(ActionAuthorization.class),
-      mock(WorkflowService.class), mock(CapabilityDefinitions.class), "http://praxis:18600/");
+      mock(WorkflowService.class), mock(CapabilityDefinitions.class), "http://praxis:18600/", "praxis-test-token");
 
   @Test void workflowUsesExecutorCredentialAndPreservesPraxisRequesterRules() {
     var def = definition("Review", "workflow", "review-case",
         object("requester", "requesting-member", "inputs", object("step", object("key", 1))));
     var actor = actor("actual-executor", "executor-login");
     var scheduledAt = Instant.parse("2026-11-26T10:00:00Z");
-    var request = capabilities.praxisRunRequest(execution(def, actor, "schedule", scheduledAt), actor);
+    var dispatch = execution(def, actor, "schedule", scheduledAt);
+    UUID praxisId = UUID.randomUUID();
+    var request = capabilities.praxisRunRequest(dispatch, actor, praxisId);
     assertEquals("http://praxis:18600/runs", request.uri().toString());
     assertEquals("domain", request.headers().firstValue("x-ontomato-domain-id").orElseThrow());
     assertEquals("owner-key", request.headers().firstValue("x-api-key").orElseThrow());
+    assertEquals("praxis-test-token", request.headers().firstValue("x-ontopraxis-admin-token").orElseThrow());
+    assertEquals(praxisId.toString(), request.headers().firstValue("x-ontopraxis-trigger-run").orElseThrow());
     var scheduled = parse(requestBody(request));
     assertEquals("requesting-member", scheduled.path("requester").asText());
     assertEquals("review-case", scheduled.path("workflowId").asText());
     assertEquals("trigger:trigger-text-id", scheduled.path("triggerRef").asText());
     assertEquals(1, scheduled.at("/inputs/step/key").asInt());
     var clicker = actor("a-clicker", "clicker-login");
-    var manual = capabilities.praxisRunRequest(execution(def, clicker, "manual", null), clicker);
+    var manual = capabilities.praxisRunRequest(execution(def, clicker, "manual", null), clicker, UUID.randomUUID());
     assertEquals("clicker-login", parse(requestBody(manual)).path("requester").asText());
   }
 
@@ -55,7 +59,7 @@ class TriggerExecutionTest {
     var def = definition("Agent review", "workflow", "agent-review",
         object("requester", "requesting-member", "inputs", object("agent-step", object("batch", 4))));
     var actor = actor("actual-executor", "executor-login");
-    var request = capabilities.praxisRunRequest(execution(def, actor, "schedule", Instant.now()), actor);
+    var request = capabilities.praxisRunRequest(execution(def, actor, "schedule", Instant.now()), actor, UUID.randomUUID());
     var body = parse(requestBody(request));
     assertEquals(4, body.at("/inputs/agent-step/batch").asInt());
     assertTrue(body.has("variables"));
@@ -73,7 +77,7 @@ class TriggerExecutionTest {
     assertEquals("manual", def.mode());
 
     var actor = actor("a-clicker", "clicker-login");
-    var request = capabilities.praxisRunRequest(execution(def, actor, "manual", null), actor);
+    var request = capabilities.praxisRunRequest(execution(def, actor, "manual", null), actor, UUID.randomUUID());
     assertEquals("clicker-login", parse(requestBody(request)).path("requester").asText());
   }
 
@@ -102,7 +106,7 @@ class TriggerExecutionTest {
     var withEvent = def.withEvent(cloudEvent);
     assertEquals("staff-1", def.orderingKey(cloudEvent.data()));
     var actor = actor("actual-executor", "executor-login");
-    var request = capabilities.praxisRunRequest(execution(withEvent, actor, "http", null), actor);
+    var request = capabilities.praxisRunRequest(execution(withEvent, actor, "http", null), actor, UUID.randomUUID());
     var body = parse(requestBody(request));
     assertEquals("north", body.at("/variables/tenant").asText());
     assertEquals(eventId.toString(), body.at("/variables/event/id").asText());
@@ -122,7 +126,7 @@ class TriggerExecutionTest {
     var actor = actor("actual-executor", "executor-login");
     var execution = execution(def, actor, "schedule", Instant.parse("2026-11-30T01:00:00Z"));
 
-    var request = capabilities.agentMailboxRequest(execution, actor);
+    var request = capabilities.agentMailboxRequest(execution, actor, UUID.randomUUID());
     var body = parse(requestBody(request));
     assertEquals("agent-duty", def.activation().id());
     assertEquals(execution.runId().toString(), request.headers().firstValue("Idempotency-Key").orElseThrow());
@@ -143,7 +147,7 @@ class TriggerExecutionTest {
     var execution = execution(def, actor, "schedule", Instant.parse("2026-11-30T01:00:00Z"));
 
     var denied = assertThrows(ScheduleException.class,
-        () -> capabilities.agentMailboxRequest(execution, actor));
+        () -> capabilities.agentMailboxRequest(execution, actor, UUID.randomUUID()));
     assertEquals("PERMISSION_DENIED", denied.code);
   }
 
@@ -174,7 +178,7 @@ class TriggerExecutionTest {
         object("parameters", object("category", "debit"), "runStartParameters", List.of("first", "second")));
     var actor = actor("actual-executor", "executor-login");
     var execution = execution(def, actor, "schedule", Instant.parse("2026-11-26T10:00:00Z"));
-    var result = capabilities.start(execution, actor);
+    var result = capabilities.start(execution, actor, null);
     var sent = ArgumentCaptor.forClass(JSONObject.class);
     verify(actions).executeScheduled(eq(action), sent.capture(), eq("en"), same(actor.user()), isNull(), eq(60), eq(execution.runId()));
     assertEquals("debit", sent.getValue().getString("category"));
@@ -199,7 +203,7 @@ class TriggerExecutionTest {
     var actor = actor("executor", "executor-login");
     var execution = execution(def, actor, "schedule", Instant.now());
 
-    var refused = assertThrows(ScheduleException.class, () -> capabilities.start(execution, actor));
+    var refused = assertThrows(ScheduleException.class, () -> capabilities.start(execution, actor, null));
     assertEquals("TARGET_UNAVAILABLE", refused.code);
     assertEquals(io.ontomato.dataengine.service.PythonProgramProtocol.unavailableReason(
         io.ontomato.dataengine.service.FunctionPackage.entryContent(function.getFiles()), "en"),

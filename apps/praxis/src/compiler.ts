@@ -121,14 +121,10 @@ function templateStepFromNode(
   };
 }
 
-function templateExecutor(identity: ExecutionIdentity): string {
-  if (identity === "requester" || identity === "triggerExecutor" || identity === "actor") {
-    return "requester";
-  }
-  if (typeof identity === "object" && identity.kind === "principal") return identity.id;
-  throw new CompileError(
-    `Execution identity ${typeof identity === "string" ? identity : identity.kind} is not supported by the current engine`,
-  );
+function templateExecutor(identity: ExecutionIdentity): string | undefined {
+  if (typeof identity === "object") return identity.id;
+  if (identity === "requester") return identity;
+  return undefined;
 }
 
 function templateAssignee(actor: ActorRequirement): string {

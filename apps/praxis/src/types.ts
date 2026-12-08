@@ -62,6 +62,7 @@ export interface RuleActorContext {
   workflowId: string;
   version: number;
   stepNo: number;
+  nodeId?: string;
   templateRef: string;
   requester: string;
   stepId: string;

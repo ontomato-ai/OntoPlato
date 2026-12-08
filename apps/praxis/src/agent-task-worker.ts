@@ -1,8 +1,7 @@
-import type { Engine } from "./engine.js";
+import { nodeExecutionCredential, type Engine } from "./engine.js";
 import type { Ledger } from "./ledger.js";
 import type { OntomatoProvider } from "./provider.js";
-import type { RunRecord, VerifiedCaller } from "./types.js";
-import type { TaskNode } from "./workflow-model.js";
+import type { VerifiedCaller } from "./types.js";
 
 export interface AgentTaskWorkerOptions {
   intervalMs?: number;
@@ -18,7 +17,7 @@ export class AgentTaskWorker {
     private readonly ledger: Ledger,
     private readonly provider: Pick<
       OntomatoProvider,
-      "runAgentTask" | "resumeAgentTask" | "inspectAgentTask" | "runCredential"
+      "runAgentTask" | "resumeAgentTask" | "inspectAgentTask" | "runCredential" | "workflowExecutionCredential"
     >,
     private readonly engine: Pick<Engine, "tick">,
     private readonly domainId: string,
@@ -55,8 +54,7 @@ export class AgentTaskWorker {
           }
           const workItem = run.workItems.find((candidate) => candidate.id === request.workItemId);
           if (!workItem) throw new Error("Agent WorkItem not found");
-          const executeAs = agentExecutionSubject(run, node, workItem.actor);
-          const executionCredential = await this.provider.runCredential(executeAs ?? run.requester);
+          const execution = await nodeExecutionCredential(this.provider, run, node, workItem);
           const result = await this.provider.runAgentTask({
             requestId: request.id,
             agentId: node.agent.id,
@@ -71,9 +69,8 @@ export class AgentTaskWorker {
             requester: run.requester,
             triggerRef: run.triggerRef,
             input: workItem.input,
-            executeAs,
-            onBehalfOf: node.executionIdentity === "actor" ? workItem.actor ?? undefined : undefined,
-          }, executionCredential);
+            executeAs: execution.principal,
+          }, execution.credential);
           if (result.status === "waiting_input") {
             await this.ledger.parkAgentExecution(this.domainId, request.id, {
               sessionId: result.sessionId,
@@ -81,10 +78,7 @@ export class AgentTaskWorker {
               question: result.question,
             });
             await this.ledger.parkWorkItem(run.id, workItem.id);
-            await this.engine.tick(run.id, {
-              credential: executionCredential,
-              principal: run.requester,
-            }).catch(() => undefined);
+            await this.engine.tick(run.id);
             continue;
           }
           await this.ledger.completeAgentExecution(this.domainId, request.id, {
@@ -100,15 +94,7 @@ export class AgentTaskWorker {
           await this.ledger.failAgentExecution(this.domainId, request.id, message);
           await this.ledger.failWorkItem(request.runId, request.workItemId, message);
         }
-        const completedRun = await this.ledger.getRun(request.runId);
-        if (completedRun) {
-          const tickPrincipal = completedRun.requester;
-          const tickCredential = await this.provider.runCredential(tickPrincipal);
-          await this.engine.tick(request.runId, {
-            credential: tickCredential,
-            principal: tickPrincipal,
-          }).catch(() => undefined);
-        }
+        await this.engine.tick(request.runId);
       }
       await this.reconcileWaiting();
     } finally {
@@ -146,12 +132,13 @@ export class AgentTaskWorker {
       const question = request.question !== null && typeof request.question === "object"
         ? request.question as Record<string, unknown>
         : {};
-      const executeAs = agentExecutionSubject(run, node, workItem.actor);
-      let executionCredential;
+      let execution;
       try {
-        executionCredential = await this.provider.runCredential(executeAs ?? run.requester);
-      } catch {
-        // Credential lookup is an external dependency; leave the durable wait intact for the next pass.
+        execution = await nodeExecutionCredential(this.provider, run, node, workItem);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const failed = await this.ledger.failWaitingAgentExecution(this.domainId, request.id, message);
+        if (failed) await this.engine.tick(failed.runId);
         continue;
       }
       try {
@@ -161,7 +148,7 @@ export class AgentTaskWorker {
           questionRequestId:
             typeof question.requestId === "string" ? question.requestId : undefined,
           outputMode: node.agent.outputMode ?? "text",
-        }, executionCredential);
+        }, execution.credential);
         if (inspection.status === "pending") continue;
         if (inspection.status === "waiting_input") {
           await this.ledger.refreshWaitingAgentExecution(this.domainId, request.id, {
@@ -177,7 +164,7 @@ export class AgentTaskWorker {
             request.id,
             inspection.error,
           );
-          if (failed) await this.tick(failed.runId);
+          if (failed) await this.engine.tick(failed.runId);
           continue;
         }
         const completed = await this.ledger.completeWaitingAgentExecution(
@@ -190,22 +177,13 @@ export class AgentTaskWorker {
           },
         );
         if (completed) {
-          await this.tick(completed.runId, undefined);
+          await this.engine.tick(completed.runId);
         }
       } catch {
         // Reading the conversation can fail transiently. The request remains
         // waiting_input and the next drain retries without failing the WorkItem.
       }
     }
-  }
-
-  private async tick(runId: string, credential?: Awaited<ReturnType<OntomatoProvider["runCredential"]>>): Promise<void> {
-    const run = await this.ledger.getRun(runId);
-    if (!run) return;
-    await this.engine.tick(runId, {
-      credential: credential ?? await this.provider.runCredential(run.requester),
-      principal: run.requester,
-    }).catch(() => undefined);
   }
 
   async answer(
@@ -231,8 +209,12 @@ export class AgentTaskWorker {
     const question = request.question !== null && typeof request.question === "object"
       ? request.question as Record<string, unknown>
       : {};
-    const executeAs = agentExecutionSubject(run, node, workItem.actor);
-    if (caller && (!executeAs || (executeAs !== caller.id && executeAs.toLowerCase() !== caller.loginCode.toLowerCase()))) {
+    const execution = await nodeExecutionCredential(this.provider, run, node, workItem, caller && {
+      credential: caller.credential,
+      principal: caller.loginCode,
+      userId: caller.id,
+    });
+    if (caller && execution.userId !== caller.id) {
       throw new Error("Agent task must be resumed by its execution subject");
     }
     try {
@@ -248,8 +230,8 @@ export class AgentTaskWorker {
         selectedOption: input.selectedOption,
         outputMode: node.agent.outputMode ?? "text",
         timeoutMs: node.agent.timeoutMs ?? 90_000,
-        executeAs,
-      }, caller?.credential ?? await this.provider.runCredential(executeAs ?? run.requester));
+        executeAs: execution.principal,
+      }, caller?.credential ?? execution.credential);
       if (result.status === "waiting_input") {
         await this.ledger.parkAgentExecution(this.domainId, request.id, {
           sessionId: result.sessionId,
@@ -257,12 +239,7 @@ export class AgentTaskWorker {
           question: result.question,
         });
         await this.ledger.parkWorkItem(run.id, workItem.id);
-        const waitingRun = await this.ledger.getRun(run.id);
-        const tickPrincipal = waitingRun?.requester ?? run.requester;
-        await this.engine.tick(run.id, {
-          credential: await this.provider.runCredential(tickPrincipal),
-          principal: tickPrincipal,
-        }).catch(() => undefined);
+
       } else {
         await this.ledger.completeAgentExecution(this.domainId, request.id, {
           sessionId: result.sessionId,
@@ -276,29 +253,6 @@ export class AgentTaskWorker {
       await this.ledger.failAgentExecution(this.domainId, request.id, message);
       await this.ledger.failWorkItem(runId, workItemId, message);
     }
-    const resumedRun = await this.ledger.getRun(runId);
-    const tickPrincipal = resumedRun?.requester ?? run.requester;
-    const tickCredential = await this.provider.runCredential(tickPrincipal);
-    await this.engine.tick(runId, {
-      credential: tickCredential,
-      principal: tickPrincipal,
-    }).catch(() => undefined);
+    await this.engine.tick(runId);
   }
-}
-
-function agentExecutionSubject(
-  run: RunRecord,
-  node: TaskNode,
-  workItemActor: string | null,
-): string | undefined {
-  const identity = node.executionIdentity;
-  if (identity === "actor") {
-    if (!workItemActor) throw new Error(`Agent task ${node.id} has no on-behalf actor`);
-    return workItemActor;
-  }
-  if (identity === "requester") return run.requester;
-  if (identity === "triggerExecutor") return run.executor ?? run.requester;
-  if (identity === "system") return undefined;
-  if (typeof identity === "object" && identity.kind === "principal") return identity.id;
-  throw new Error(`Agent task ${node.id} has unsupported execution identity`);
 }
