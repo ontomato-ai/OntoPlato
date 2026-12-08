@@ -108,31 +108,33 @@ const activeConversationId = computed(() => {
 const iframeUrl = computed(() => {
   const plugin = resolved.value?.plugin
   const token = localStorage.getItem('accessToken') || ''
+  // The sync page is part of this application: it has one fixed address and
+  // nothing about it comes from the hosted plugin manifest.
+  const syncAppPath = '/apps/app-datagov-workbench/sync/'
   try {
-    // A hosted deployment may omit the trailing slash or the entry entirely; the
-    // sync UI lives at one known path inside this application, so derive it
-    // instead of depending on the plugin manifest and rendering nothing.
-    const syncAppPath = '/apps/app-datagov-workbench/sync/'
-    const fallback = fusionSync && isDataSyncPluginRoute() ? syncAppPath : ''
-    const raw = resolved.value?.entry?.entry_url || plugin?.remote?.ui_entry || fallback
+    if (fusionSync && isDataSyncPluginRoute()) {
+      const syncUrl = new URL(syncAppPath, window.location.origin)
+      syncUrl.searchParams.set('projectId', projectId.value || '')
+      syncUrl.searchParams.set('fusionSyncRead', '1')
+      Object.entries(route.query || {}).forEach(([key, value]) => {
+        if (['token', 'access_token', 'hostOrigin', 'projectId', 'project_id'].includes(key)) return
+        if (syncUrl.searchParams.has(key) || value === undefined || value === null) return
+        if (Array.isArray(value)) value.filter(item => item !== undefined && item !== null).forEach(item => syncUrl.searchParams.append(key, String(item)))
+        else syncUrl.searchParams.set(key, String(value))
+      })
+      return syncUrl.toString()
+    }
+    const raw = resolved.value?.entry?.entry_url || plugin?.remote?.ui_entry || ''
     if (!raw) return ''
     const url = raw
       .replace(':projectId', encodeURIComponent(projectId.value || ''))
       .replace(':pluginKey', encodeURIComponent(pluginKey.value || ''))
-    const parsed = fusionSync && isDataSyncPluginRoute()
-      ? new URL(syncAppPath, window.location.origin)
-      : new URL(url, window.location.origin)
-    if (fusionSync && isDataSyncPluginRoute()) {
-      parsed.searchParams.delete('token')
-      parsed.searchParams.delete('access_token')
-      parsed.searchParams.set('fusionSyncRead', '1')
-    }
+    const parsed = new URL(url, window.location.origin)
     if (window.location.protocol === 'https:' && parsed.protocol === 'http:') parsed.protocol = 'https:'
     if (!parsed.searchParams.get('projectId')) parsed.searchParams.set('projectId', projectId.value || '')
-    if (!(fusionSync && isDataSyncPluginRoute()) && token && !parsed.searchParams.get('token')) parsed.searchParams.set('token', token)
+    if (token && !parsed.searchParams.get('token')) parsed.searchParams.set('token', token)
     if (!parsed.searchParams.get('hostOrigin')) parsed.searchParams.set('hostOrigin', window.location.origin)
     Object.entries(route.query || {}).forEach(([key, value]) => {
-      if (fusionSync && isDataSyncPluginRoute() && ['token', 'access_token', 'hostOrigin', 'projectId', 'project_id'].includes(key)) return
       if (parsed.searchParams.has(key)) return
       if (Array.isArray(value)) {
         value.filter(item => item !== undefined && item !== null).forEach(item => {
