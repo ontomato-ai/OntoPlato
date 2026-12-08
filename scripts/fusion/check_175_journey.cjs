@@ -16,23 +16,14 @@ const PLATFORM = process.env.JOURNEY_PLATFORM || 'http://127.0.0.1:3000';
 const WORKBENCH = process.env.JOURNEY_WORKBENCH || 'http://127.0.0.1:15175';
 const OUT = process.env.JOURNEY_OUT || '/out';
 
-async function dataGovToken() {
-  const response = await fetch(`${WORKBENCH}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `username=${encodeURIComponent(process.env.JOURNEY_DATAGOV_USER || 'admin')}`
-      + `&password=${encodeURIComponent(process.env.JOURNEY_DATAGOV_PASSWORD || 'admin123')}`,
-  });
-  if (!response.ok) throw new Error(`DataGov login failed: ${response.status}`);
-  return (await response.json()).access_token;
-}
+
 
 (async () => {
   const [session] = JSON.parse(fs.readFileSync('/fixture/sessions.json', 'utf8'));
   const { data: platformUser } = await (await fetch(`${PLATFORM}/api/auth/verify`, {
     method: 'POST', headers: { tk: session.tk },
   })).json();
-  const govToken = await dataGovToken();
+
 
   const browser = await chromium.launch({
     executablePath: '/usr/bin/chromium',
@@ -59,23 +50,20 @@ async function dataGovToken() {
       }
     });
 
-    // The workbench runs on its own origin; seed its session once so the panel
-    // opens straight into the three-pane shell instead of the sign-in page.
-    await page.goto(`${WORKBENCH}/apps/app-datagov-workbench/project/1/workbench`);
-    await page.evaluate(token => {
-      localStorage.setItem('accessToken', token);
-      localStorage.setItem('currentProjectId', '1');
-    }, govToken);
 
-    await page.goto(`${PLATFORM}/#/applications`);
-    await page.evaluate(({ tk, user }) => {
-      localStorage.setItem('data_agent_token', tk);
-      localStorage.setItem('data_agent_user', JSON.stringify({ ...user, userId: user.id }));
-      localStorage.setItem('app-locale', 'zh-CN');
-    }, { tk: session.tk, user: platformUser });
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    // Seed the platform session before any page script runs; navigating first
+    // would race the login redirect and destroy the evaluate context.
+    await page.addInitScript(({ origin, tk, user }) => {
+      if (location.origin !== origin) return;
+      try {
+        localStorage.setItem('data_agent_token', tk);
+        localStorage.setItem('data_agent_user', JSON.stringify({ ...user, userId: user.id }));
+        localStorage.setItem('app-locale', 'zh-CN');
+      } catch {}
+    }, { origin: PLATFORM, tk: session.tk, user: platformUser });
 
-    await page.getByText('数据治理', { exact: true }).filter({ visible: true }).last().click();
+    await page.goto(`${PLATFORM}/#/applications`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2500);    await page.getByText('数据治理', { exact: true }).filter({ visible: true }).last().click();
     const workbench = page.frameLocator('iframe[title="数据治理工作台"]');
     await workbench.locator('.project-shell').waitFor({ timeout: 30000 });
     const skip = workbench.getByText('本次跳过', { exact: true });
@@ -104,14 +92,26 @@ async function dataGovToken() {
     await workbench.locator('.shell-menu-label').getByText('资料库', { exact: true }).click();
     await page.waitForTimeout(2000);
     await page.waitForTimeout(1500);
-    const inner = page.frames().find(frame => frame.url().includes('15175'));
-    // The workbench may still be settling (startup recovery, lazy route load);
-    // one retry keeps the check about behaviour instead of load timing.
-    const dispatchKnowledge = () => inner.evaluate(() => {
-      const context = window.__DATAGOV_EMBED_CONTEXT__;
-      window.parent.postMessage({ type: 'datagov:knowledge-draft', action: 'document', token: context.token }, context.origin);
-    });
-    try { await dispatchKnowledge(); } catch { await page.waitForTimeout(2000); await dispatchKnowledge(); }
+    // The workbench may still navigate (sign-in bridge, startup recovery, lazy
+    // route). Dispatch from whichever frame currently hosts it, retrying when a
+    // navigation destroys the execution context mid-call.
+    async function dispatchKnowledge() {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const inner = page.frames().find(frame => frame.url().includes('15175'));
+        if (!inner) { await page.waitForTimeout(1500); continue; }
+        try {
+          await inner.evaluate(() => {
+            const context = window.__DATAGOV_EMBED_CONTEXT__;
+            window.parent.postMessage({ type: 'datagov:knowledge-draft', action: 'document', token: context.token }, context.origin);
+          });
+          return;
+        } catch {
+          await page.waitForTimeout(2000);
+        }
+      }
+      throw new Error('knowledge hand-off could not be dispatched');
+    }
+    await dispatchKnowledge();
     await page.waitForTimeout(6000);
     const prefill = await page.locator('textarea').first().inputValue();
     if (!prefill.trim()) failures.push('knowledge hand-off did not prefill the platform composer');
