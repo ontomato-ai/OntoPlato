@@ -2639,6 +2639,7 @@ async function write(
       saveContext(agentContext ?? override?.agentContext, evaluateSaveSubmission, paths, payloadValues),
     );
     await finishSave(saved);
+    if (!agentContext && !override?.agentContext) void panel.instance.cancelStaleActionConfirmations();
     return saved;
   } catch (reason) {
     if (reason instanceof PanelOperationDeferred) {
