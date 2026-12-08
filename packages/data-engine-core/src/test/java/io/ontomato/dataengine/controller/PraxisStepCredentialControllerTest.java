@@ -1,12 +1,16 @@
 package io.ontomato.dataengine.controller;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
@@ -14,6 +18,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.dao.WorkflowDao;
+import io.ontomato.dataengine.schedules.TaskDefinition;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
@@ -218,20 +223,12 @@ class PraxisStepCredentialControllerTest {
   }
 
   @Test
-  void usesMailboxIdentityFromTheAdmittedActivation() throws Exception {
-    var dispatch = mock(TaskStore.Run.class);
-    var snapshot = mock(TaskStore.Snapshot.class);
-    var definition = mock(io.ontomato.dataengine.schedules.TaskDefinition.class);
+  void signsOnlyForTheAdmittedMailboxExecutor() throws Exception {
+    recordMailboxDispatch("schedule-executor");
     var executor = mock(User.class);
-    when(triggers.praxisRun("d1", RUN, true)).thenReturn(java.util.Optional.of(dispatch));
-    when(dispatch.snapshot()).thenReturn(snapshot);
-    when(snapshot.definition()).thenReturn(definition);
-    when(snapshot.executorId()).thenReturn("schedule-executor");
-    when(definition.agentMailboxIdentity("schedule-executor")).thenReturn(
-        new io.ontomato.dataengine.schedules.TaskDefinition.AgentMailboxIdentity("mailbox-executor", "owner"));
-    when(executionIdentity.requireTarget("d1", "mailbox-executor")).thenReturn(executor);
-    when(executor.getId()).thenReturn("mailbox-executor");
-    when(credentials.forOwner("d1", "mailbox-executor")).thenReturn("mailbox-key");
+    when(executionIdentity.requireTarget("d1", "schedule-executor")).thenReturn(executor);
+    when(executor.getId()).thenReturn("schedule-executor");
+    when(credentials.forOwner("d1", "schedule-executor")).thenReturn("mailbox-key");
 
     mvc.perform(post(PraxisStepCredentialController.RUN_PATH)
             .header(PraxisServiceAuthentication.HEADER, "praxis-secret")
@@ -239,8 +236,37 @@ class PraxisStepCredentialControllerTest {
             .content("""
                 {"domainId":"d1","mailboxItemId":"%s"}""".formatted(RUN)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.executionUserId").value("mailbox-executor"));
+        .andExpect(jsonPath("$.executionUserId").value("schedule-executor"))
+        .andExpect(jsonPath("$.apiKey").value("mailbox-key"));
     verifyNoInteractions(registrations);
+  }
+
+  @Test
+  void refusesAMailboxActivationNamingAnotherMember() throws Exception {
+    recordMailboxDispatch("another-member");
+
+    mvc.perform(post(PraxisStepCredentialController.RUN_PATH)
+            .header(PraxisServiceAuthentication.HEADER, "praxis-secret")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"domainId":"d1","mailboxItemId":"%s"}""".formatted(RUN)))
+        .andExpect(status().isForbidden())
+        .andExpect(content().string(not(containsString("apiKey"))));
+    verifyNoInteractions(registrations, executionIdentity, credentials);
+  }
+
+  private void recordMailboxDispatch(String executeAs) throws Exception {
+    var activation = new ObjectMapper().readTree("""
+        {"activation":{"kind":"agentMailbox","id":"agent","executeAs":"%s","onBehalfOf":"schedule-executor"}}
+        """.formatted(executeAs));
+    var definition = new TaskDefinition("Mailbox", null, activation, null, null,
+        "UTC", null, null, "agentMailbox", "agent");
+    var dispatch = mock(TaskStore.Run.class);
+    var snapshot = mock(TaskStore.Snapshot.class);
+    when(triggers.praxisRun("d1", RUN, true)).thenReturn(java.util.Optional.of(dispatch));
+    when(dispatch.snapshot()).thenReturn(snapshot);
+    when(snapshot.definition()).thenReturn(definition);
+    when(snapshot.executorId()).thenReturn("schedule-executor");
   }
 
   private static Workflow activeWorkflow(int version, String mode, String principalId) {

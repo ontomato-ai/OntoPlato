@@ -111,12 +111,13 @@ public record TaskDefinition(
     return activation;
   }
 
-  public record AgentMailboxIdentity(String executeAs, String onBehalfOf) {}
-
-  public AgentMailboxIdentity agentMailboxIdentity(String executorId) {
+  public void requireAgentMailboxExecutor(String executorId) {
     JsonNode activation = activationConfig();
-    return new AgentMailboxIdentity(activation.path("executeAs").asText(executorId),
-        activation.path("onBehalfOf").asText(executorId));
+    if (!executorId.equals(activation.path("executeAs").asText(executorId))
+        || !executorId.equals(activation.path("onBehalfOf").asText(executorId))) {
+      throw new ScheduleException(403, "PERMISSION_DENIED",
+          "AgentMailbox delegation requires a scoped delegation grant");
+    }
   }
 
   public JsonNode applicationValues() {

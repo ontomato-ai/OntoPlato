@@ -150,9 +150,9 @@ public class PraxisStepCredentialController {
       var spawned = triggers.praxisRun(domain, mailbox ? coordinate.mailboxItemId() : coordinate.runId(), mailbox);
       if (spawned.isPresent()) {
         var snapshot = spawned.get().snapshot();
-        String member = mailbox ? snapshot.definition().agentMailboxIdentity(snapshot.executorId()).executeAs()
-            : snapshot.executorId();
-        return issue(domain, member);
+        String executorId = snapshot.executorId();
+        if (mailbox) snapshot.definition().requireAgentMailboxExecutor(executorId);
+        return issue(domain, executorId);
       }
       if ("triggerExecutor".equals(body.purpose())) {
         throw new AgentHttpException(403, "PRAXIS_TRIGGER_NOT_RECORDED", "The platform has no trigger dispatch for this Run");
@@ -169,7 +169,6 @@ public class PraxisStepCredentialController {
     if (caller == null || caller.getDomainId() == null) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A current domain member is required");
     }
-    identity.getCurrentCredentialExpiresAt();
     var member = executionIdentity.requireTarget(caller.getDomainId(), caller.getId());
     registrations.register(member, coordinate(body.runId(), body.workItemId(), body.mailboxItemId()));
   }

@@ -225,20 +225,16 @@ class TriggerCapabilities {
   HttpRequest agentMailboxRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) {
     var definition = execution.definition();
     var config = definition.activationConfig();
-    var mailboxIdentity = definition.agentMailboxIdentity(execution.executorId());
-    String executeAs = mailboxIdentity.executeAs();
-    String onBehalfOf = mailboxIdentity.onBehalfOf();
-    if (!actor.user().getId().equals(executeAs) || !actor.user().getId().equals(onBehalfOf))
-      throw new ScheduleException(403, "PERMISSION_DENIED",
-          "AgentMailbox delegation requires a scoped delegation grant");
+    String executorId = execution.executorId();
+    definition.requireAgentMailboxExecutor(executorId);
     var body = object("agentId", definition.activation().id(),
         "instruction", text(config, "instruction"),
         "outputMode", config.path("outputMode").asText("text"),
         "timeoutMs", config.path("timeoutMs").asInt(90_000),
         "sourceKind", execution.trigger(),
         "sourceRef", execution.taskId(),
-        "executeAs", executeAs,
-        "onBehalfOf", onBehalfOf,
+        "executeAs", executorId,
+        "onBehalfOf", executorId,
         "input", config.path("input").isObject() ? config.get("input") : object());
     return praxisDispatch(praxisMailbox, execution, praxisId)
         .header("Idempotency-Key", execution.runId().toString())
