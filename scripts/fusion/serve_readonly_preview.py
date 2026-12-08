@@ -86,6 +86,7 @@ def sync_asset(root, route, prefix=None):
 
 
 class PreviewServer(ThreadingHTTPServer):
+    disable_nagle_algorithm = True
     request_queue_size = 128
 
 
@@ -212,6 +213,9 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+        # Headers and body leave in two writes; without TCP_NODELAY each response
+        # waits for a delayed ACK, which costs ~200ms per asset.
+        disable_nagle_algorithm = True
 
         def log_message(self, *_):
             pass
