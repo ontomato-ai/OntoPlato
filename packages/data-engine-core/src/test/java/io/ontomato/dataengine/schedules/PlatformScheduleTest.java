@@ -131,6 +131,23 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     http = MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, mock(io.ontomato.dataengine.service.LangService.class))).build();
   }
 
+  @Test
+  void praxisCoordinateIsReservedOnceAndResolvesTheAdmittedExecutor() {
+    var taskId = UUID.randomUUID().toString();
+    var definition = TaskDefinition.input(workflowInput(), "Asia/Shanghai", true);
+    assertTrue(store.insert(taskId, "sales", "alice", "alice", List.of(), definition,
+        null, array(), "en", "PUBLISHED", "alice", null, false));
+    UUID eventId = UUID.randomUUID();
+    var admitted = store.admit(store.get(taskId, false), "bob", eventId, "manual", null);
+    UUID coordinate = store.reservePraxisHandle(admitted.execution());
+
+    assertNotEquals(eventId, coordinate);
+    assertEquals(coordinate, store.reservePraxisHandle(admitted.execution()));
+    assertEquals("bob", store.praxisRun("sales", coordinate, false).orElseThrow().snapshot().executorId());
+    assertTrue(store.praxisRun("sales", coordinate, true).isEmpty());
+    assertTrue(store.praxisRun("another-domain", coordinate, false).isEmpty());
+  }
+
   @AfterEach void stop() { scheduler.stop(); }
 
   private static UserDetail user(String id, String domain) {

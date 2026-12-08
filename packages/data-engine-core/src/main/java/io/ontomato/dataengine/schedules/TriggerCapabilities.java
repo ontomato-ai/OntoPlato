@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -147,7 +148,7 @@ class TriggerCapabilities {
     return new Names(actionNames, workflowNames);
   }
 
-  JsonNode start(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) throws Exception {
+  JsonNode start(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) throws Exception {
     var definition = execution.definition();
     if ("action".equals(definition.activation().kind())) {
       var action = action(definition, execution.domainId(), execution.locale());
@@ -164,48 +165,48 @@ class TriggerCapabilities {
       return state;
     }
     if ("agentMailbox".equals(definition.activation().kind())) {
-      var response = http.send(agentMailboxRequest(execution, actor), HttpResponse.BodyHandlers.ofString());
+      var response = http.send(agentMailboxRequest(execution, actor, praxisId), HttpResponse.BodyHandlers.ofString());
       var body = parse(response.body());
       if (response.statusCode() == 401)
         throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
       if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
       var running = ScheduleForms.execution("running");
-      String itemId = dispatchedPraxisId(execution, body);
+      String itemId = dispatchedPraxisId(praxisId, body);
       running.set("handle", object("agentMailboxItemId", itemId));
       running.set("executionDetails", object("agentMailboxItemId",
           itemId));
       return running;
     }
     authorize(definition, actor.user(), execution.locale());
-    var response = http.send(praxisRunRequest(execution, actor), HttpResponse.BodyHandlers.ofString());
+    var response = http.send(praxisRunRequest(execution, actor, praxisId), HttpResponse.BodyHandlers.ofString());
     var body = parse(response.body());
     if (response.statusCode() == 401)
       throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
     if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
-    String runId = dispatchedPraxisId(execution, body);
+    String runId = dispatchedPraxisId(praxisId, body);
     var running = ScheduleForms.execution("running");
     running.set("handle", object("workflowRunId", runId));
     running.set("executionDetails", object("workflowRunId", runId));
     return running;
   }
 
-  private static String dispatchedPraxisId(ScheduleApplication.Execution execution, JsonNode body) {
+  private static String dispatchedPraxisId(UUID expected, JsonNode body) {
     String id = text(body, "id");
-    if (!execution.runId().toString().equals(id)) {
+    if (!expected.toString().equals(id)) {
       throw new ScheduleException(502, "DEPENDENCY_UNAVAILABLE", "Praxis returned a different dispatch ID");
     }
     return id;
   }
 
-  private HttpRequest.Builder praxisDispatch(URI uri, ScheduleApplication.Execution execution) {
+  private HttpRequest.Builder praxisDispatch(URI uri, ScheduleApplication.Execution execution, UUID praxisId) {
     return HttpRequest.newBuilder(uri)
         .header("content-type", "application/json")
         .header("x-ontomato-domain-id", execution.domainId())
         .header(PraxisServiceAuthentication.HEADER, praxisToken)
-        .header("x-ontopraxis-trigger-run", execution.runId().toString());
+        .header("x-ontopraxis-trigger-run", praxisId.toString());
   }
 
-  HttpRequest praxisRunRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) {
+  HttpRequest praxisRunRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) {
     var definition = execution.definition();
     var content = definition.activationConfig();
     String requester = "manual".equals(execution.trigger()) ? actor.user().getLoginCode()
@@ -217,15 +218,16 @@ class TriggerCapabilities {
         "inputs", content.path("inputs").isObject() ? content.get("inputs") : object(),
         "variables", content.path("variables").isObject() ? content.get("variables") : object());
     if (content.path("goalText").isTextual()) body.set("goalText", content.get("goalText"));
-    return praxisDispatch(praxisRuns, execution).header("x-api-key", actor.apiKey())
+    return praxisDispatch(praxisRuns, execution, praxisId).header("x-api-key", actor.apiKey())
         .timeout(Duration.ofSeconds(60)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }
 
-  HttpRequest agentMailboxRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) {
+  HttpRequest agentMailboxRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) {
     var definition = execution.definition();
     var config = definition.activationConfig();
-    String executeAs = config.path("executeAs").asText(actor.user().getId());
-    String onBehalfOf = config.path("onBehalfOf").asText(actor.user().getId());
+    var mailboxIdentity = definition.agentMailboxIdentity(execution.executorId());
+    String executeAs = mailboxIdentity.executeAs();
+    String onBehalfOf = mailboxIdentity.onBehalfOf();
     if (!actor.user().getId().equals(executeAs) || !actor.user().getId().equals(onBehalfOf))
       throw new ScheduleException(403, "PERMISSION_DENIED",
           "AgentMailbox delegation requires a scoped delegation grant");
@@ -238,7 +240,7 @@ class TriggerCapabilities {
         "executeAs", executeAs,
         "onBehalfOf", onBehalfOf,
         "input", config.path("input").isObject() ? config.get("input") : object());
-    return praxisDispatch(praxisMailbox, execution)
+    return praxisDispatch(praxisMailbox, execution, praxisId)
         .header("Idempotency-Key", execution.runId().toString())
         .header("authorization", "Bearer " + actor.apiKey())
         .timeout(Duration.ofSeconds(30)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();

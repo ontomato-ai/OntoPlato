@@ -235,13 +235,20 @@ describe("v2 workflow API end-to-end combinations", () => {
       ]),
     });
 
-    let run = await harness.start("wf-trigger", {
+    const dispatch = {
       requester: "staff01",
       credential: "univadmin",
-      triggerDispatch: true,
+      triggerDispatch: crypto.randomUUID(),
       triggerRef: "trigger:nightly",
       triggerKey: "trigger:nightly:2026-11-30",
-    });
+    };
+    let run = await harness.start("wf-trigger", dispatch);
+    expect(run.id).toBe(dispatch.triggerDispatch);
+    const replay = await harness.start("wf-trigger", dispatch);
+    expect(replay.id).toBe(run.id);
+    expect(harness.executed).toHaveLength(1);
+    await expect(harness.start("wf-trigger", { ...dispatch, triggerKey: "different-dispatch" }))
+      .rejects.toThrow("409");
     expect(harness.executed[0]).toMatchObject({
       ref: "action:scheduled-sync",
       actor: "univadmin",
@@ -802,7 +809,7 @@ type StartInput = {
   variables?: Record<string, unknown>;
   items?: Array<{ id: string; owner?: string; [key: string]: unknown }>;
   triggerRef?: string;
-  triggerDispatch?: boolean;
+  triggerDispatch?: boolean | string;
   triggerKey?: string;
 };
 
@@ -1051,7 +1058,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     path: string,
     body: Record<string, unknown>,
     credential?: string,
-    triggerDispatch = false,
+    triggerDispatch: boolean | string = false,
   ) {
     const principal = body.requester ?? body.decider ?? body.assignedBy ?? body.actor;
     const token = credential ?? principal;
@@ -1062,7 +1069,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
         ...(typeof token === "string" ? { tk: token } : {}),
         ...(triggerDispatch ? {
           "x-ontopraxis-admin-token": "test-dispatch-token",
-          "x-ontopraxis-trigger-run": crypto.randomUUID(),
+          "x-ontopraxis-trigger-run": typeof triggerDispatch === "string" ? triggerDispatch : crypto.randomUUID(),
         } : {}),
       },
       body: JSON.stringify(body),

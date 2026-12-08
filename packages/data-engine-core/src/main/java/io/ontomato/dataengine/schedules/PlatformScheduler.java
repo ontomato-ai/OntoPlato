@@ -302,8 +302,8 @@ public class PlatformScheduler {
         statement.execute();
       }
       try {
-        if (provider == null) store.reservePraxisHandle(execution);
-        return provider == null ? capabilities.start(execution, actor) : provider.start(execution, actor);
+        if (provider != null) return provider.start(execution, actor);
+        return capabilities.start(execution, actor, store.reservePraxisHandle(execution));
       } finally {
         try (var statement =
             connection.prepareStatement("SELECT pg_advisory_unlock(hashtextextended(?,2))")) {

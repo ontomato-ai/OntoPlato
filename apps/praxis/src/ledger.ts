@@ -483,11 +483,13 @@ export class Ledger {
     );
   }
 
-  async getRun(runId: string): Promise<RunRecord | null> {
+  async getRun(runId: string, domainId?: string): Promise<RunRecord | null> {
     // Only an unknown run is "not found"; a database failure must surface, not look like a 404.
     let schema: string;
     try {
-      schema = await this.domains.schemaForRun(runId);
+      schema = domainId === undefined
+        ? await this.domains.schemaForRun(runId)
+        : await this.domains.schemaForDomain(domainId);
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("Run not found")) return null;
       throw error;

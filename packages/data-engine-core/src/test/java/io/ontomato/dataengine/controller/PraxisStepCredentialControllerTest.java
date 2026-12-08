@@ -217,6 +217,32 @@ class PraxisStepCredentialControllerTest {
     verifyNoInteractions(registrations);
   }
 
+  @Test
+  void usesMailboxIdentityFromTheAdmittedActivation() throws Exception {
+    var dispatch = mock(TaskStore.Run.class);
+    var snapshot = mock(TaskStore.Snapshot.class);
+    var definition = mock(io.ontomato.dataengine.schedules.TaskDefinition.class);
+    var executor = mock(User.class);
+    when(triggers.praxisRun("d1", RUN, true)).thenReturn(java.util.Optional.of(dispatch));
+    when(dispatch.snapshot()).thenReturn(snapshot);
+    when(snapshot.definition()).thenReturn(definition);
+    when(snapshot.executorId()).thenReturn("schedule-executor");
+    when(definition.agentMailboxIdentity("schedule-executor")).thenReturn(
+        new io.ontomato.dataengine.schedules.TaskDefinition.AgentMailboxIdentity("mailbox-executor", "owner"));
+    when(executionIdentity.requireTarget("d1", "mailbox-executor")).thenReturn(executor);
+    when(executor.getId()).thenReturn("mailbox-executor");
+    when(credentials.forOwner("d1", "mailbox-executor")).thenReturn("mailbox-key");
+
+    mvc.perform(post(PraxisStepCredentialController.RUN_PATH)
+            .header(PraxisServiceAuthentication.HEADER, "praxis-secret")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"domainId":"d1","mailboxItemId":"%s"}""".formatted(RUN)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.executionUserId").value("mailbox-executor"));
+    verifyNoInteractions(registrations);
+  }
+
   private static Workflow activeWorkflow(int version, String mode, String principalId) {
     var policy = new StepActorPolicy();
     policy.setMode(mode);

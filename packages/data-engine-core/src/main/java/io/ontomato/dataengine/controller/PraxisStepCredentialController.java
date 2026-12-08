@@ -148,7 +148,12 @@ public class PraxisStepCredentialController {
     }
     if (runOnly || mailbox) {
       var spawned = triggers.praxisRun(domain, mailbox ? coordinate.mailboxItemId() : coordinate.runId(), mailbox);
-      if (spawned.isPresent()) return issue(domain, spawned.get().snapshot().executorId());
+      if (spawned.isPresent()) {
+        var snapshot = spawned.get().snapshot();
+        String member = mailbox ? snapshot.definition().agentMailboxIdentity(snapshot.executorId()).executeAs()
+            : snapshot.executorId();
+        return issue(domain, member);
+      }
       if ("triggerExecutor".equals(body.purpose())) {
         throw new AgentHttpException(403, "PRAXIS_TRIGGER_NOT_RECORDED", "The platform has no trigger dispatch for this Run");
       }

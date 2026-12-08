@@ -110,6 +110,15 @@ public record TaskDefinition(
           "Trigger definition is not canonical; run the Trigger v2 migration");
     return activation;
   }
+
+  public record AgentMailboxIdentity(String executeAs, String onBehalfOf) {}
+
+  public AgentMailboxIdentity agentMailboxIdentity(String executorId) {
+    JsonNode activation = activationConfig();
+    return new AgentMailboxIdentity(activation.path("executeAs").asText(executorId),
+        activation.path("onBehalfOf").asText(executorId));
+  }
+
   public String mode() {
     String source = content.path("source").path("kind").asText("");
     if (source.isBlank())

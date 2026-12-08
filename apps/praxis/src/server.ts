@@ -444,46 +444,65 @@ export function createApp(
       }
       // A verified trigger dispatch preserves its business requester separately from its executor.
       if (!triggerRunId) input.requester = claimedSubject(caller, input.requester, "requester");
-      const workflow = await runtime.provider.workflow(
-        input.workflowId,
-        caller?.credential as PlatformCredential,
-      );
-      const template = await compileWorkflow(workflow, runtime.provider, {
-        schemaRef: input.schemaRef,
-        credential: caller?.credential,
-      });
-      applyInputs(template, input.inputs);
-      await applyAssignments(input, template, runtime, caller);
-      const actsOn = input.actsOn?.length
-        ? input.actsOn
-        : inferRunTarget(workflow, input.inputs);
-
       const runId = triggerRunId ?? crypto.randomUUID();
-      if (!triggerRunId) await runtime.provider.registerCaller({ runId }, caller.credential);
-      await ledger.createRun(
-        runtime.domainId,
-        {
-          templateRef: template.ref,
-          templateHash: template.hash,
-          schemaRef: input.schemaRef ?? null,
-          requester: input.requester,
-          executor: triggerRunId ? caller.loginCode : null,
-          goalText: input.goalText ?? null,
-          triggerRef: input.triggerRef ?? null,
-          triggerKey: input.triggerKey ?? null,
-          branchId: input.branchId ?? "main",
-          actsOn,
-          runtimeInputs: {
-            variables: input.variables ?? {},
-            nodeInputs: input.inputs ?? {},
-            items: input.items ?? [],
-            outcomes: input.outcomes ?? [],
-            assignments: input.assignments ?? {},
+      const admit = async () => {
+        if (triggerRunId) {
+          const existing = await ledger.getRun(runId, runtime.domainId);
+          if (existing) {
+            if (!existing.executor || existing.templateRef !== `workflow:${input.workflowId}`
+                || existing.triggerRef !== (input.triggerRef ?? null) || existing.triggerKey !== (input.triggerKey ?? null)) {
+              throw new PlatformHttpError(409, "Run coordinate already belongs to another execution");
+            }
+            return existing;
+          }
+        }
+        const workflow = await runtime.provider.workflow(
+          input.workflowId,
+          caller.credential,
+        );
+        const template = await compileWorkflow(workflow, runtime.provider, {
+          schemaRef: input.schemaRef,
+          credential: caller.credential,
+        });
+        applyInputs(template, input.inputs);
+        await applyAssignments(input, template, runtime, caller);
+        const actsOn = input.actsOn?.length
+          ? input.actsOn
+          : inferRunTarget(workflow, input.inputs);
+
+        if (!triggerRunId) await runtime.provider.registerCaller({ runId }, caller.credential);
+        await ledger.createRun(
+          runtime.domainId,
+          {
+            templateRef: template.ref,
+            templateHash: template.hash,
+            schemaRef: input.schemaRef ?? null,
+            requester: input.requester,
+            executor: triggerRunId ? caller.loginCode : null,
+            goalText: input.goalText ?? null,
+            triggerRef: input.triggerRef ?? null,
+            triggerKey: input.triggerKey ?? null,
+            branchId: input.branchId ?? "main",
+            actsOn,
+            runtimeInputs: {
+              variables: input.variables ?? {},
+              nodeInputs: input.inputs ?? {},
+              items: input.items ?? [],
+              outcomes: input.outcomes ?? [],
+              assignments: input.assignments ?? {},
+            },
           },
-        },
-        template,
-        runId,
-      );
+          template,
+          runId,
+        );
+        return null;
+      };
+
+      const existing = triggerRunId ? await ledger.withRunLock(runId, admit) : await admit();
+      if (existing) {
+        response.status(200).json(existing);
+        return;
+      }
 
       if (input.background) {
         await ledger.scheduleBackground(runId, sealJson(actorCredentialOf(caller), options.backgroundSecret!));

@@ -592,7 +592,7 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 |---|---|---|
 | 固定步骤、服务或 Agent 节点的声明主体 | 发布版本的执行主体 | 匹配的在线凭据或 `step-credential` |
 | Rule / Agent 选人 | 发布版本的选人主体；未声明时使用当前调用方或 Run 的执行身份 | 声明时使用 `step-credential`，后台按 Run 继续时使用 `run-credential` |
-| Trigger 创建 Run 或邮箱项 | 触发器运行入队时记录的执行人 | 平台派发前保存 Praxis 坐标；后续按该坐标换钥匙 |
+| Trigger 创建 Run 或邮箱项 | 触发器入队快照中的执行人或邮箱执行配置 | 平台派发前生成并保存独立的 Praxis 坐标，重发沿用原坐标；后续按该坐标换钥匙 |
 | 普通 Run 的 requester 与 Timer / Agent worker 推进 | 发起 Run 时登记的本人 | 匹配的在线凭据或 Run 坐标；触发 Run 使用平台派发记录 |
 | 人工决定及服务节点的动态主体 | 同一 WorkItem 或旧步骤的决定人 | 人工在线使用本人凭据，后台按决定登记换钥匙；缺少登记时相应工作项失败 |
 | 直接投递的 AgentMailbox | 创建邮箱项时登记的本人 | 邮箱项坐标 |
