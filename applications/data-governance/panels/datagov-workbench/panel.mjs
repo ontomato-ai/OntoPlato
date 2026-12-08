@@ -105,6 +105,7 @@ await mountPanel({
           openChat(new URLSearchParams({ prefill: prompt, agentKind: "knowledge-governance" }));
           break;
         }
+
         case "datagov:sync-read":
           void answerSyncRead(event);
           break;
