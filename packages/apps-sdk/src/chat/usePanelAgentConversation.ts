@@ -311,12 +311,6 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     return { status: "ready" as const };
   }
 
-  function codedError(message: string, outcome: unknown) {
-    const error = new Error(message) as Error & { code?: string };
-    if (outcome && typeof outcome === "object" && "code" in outcome && typeof outcome.code === "string") error.code = outcome.code;
-    return error;
-  }
-
   async function write(name: ChatOperation, objectType: string, primaryKey: string, input: Record<string, unknown>) {
     const binding = member.projection.operations?.[name];
     if (!binding) throw new Error(`The conversation member declares no '${name}' operation`);
@@ -326,10 +320,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     }, path.length > 1 || path[0].selection ? { memberPath: path } : undefined);
     if (receipt.decision === "cancel") return null;
     const response = receipt.response;
-    if (response.kind === "not-dispatched") throw codedError(response.message, response);
+    if (response.kind === "not-dispatched") throw new Error(response.message);
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
-    throw codedError(outcome && "message" in outcome ? outcome.message : options.loadFailed(), outcome);
+    throw new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed());
   }
 
   async function deliver(
@@ -410,9 +404,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       void reader.refreshTail(result.receipt);
       return delivery;
     } catch (reason) {
-      const closedAnswer = reply && reason && typeof reason === "object" && "code" in reason && reason.code === "INVALID_REPLY";
       if (sequence === sendSequence && stillInContext()) {
-        if (!closedAnswer) sendError.value = report(reason);
+        sendError.value = report(reason);
         restoreDraft?.();
       }
       return null;
