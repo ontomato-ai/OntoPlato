@@ -50,6 +50,7 @@ export function executionBusinessCallbacks(
   return {
     workbench,
     ontology,
+    knowledge: sealedCallback(`${base}/knowledge`, { purpose: "execution", capability: "knowledge" }, runId, initiatorCredentials),
     ...panelCallbacks,
     authoring,
     ...(options.retrieval ? {

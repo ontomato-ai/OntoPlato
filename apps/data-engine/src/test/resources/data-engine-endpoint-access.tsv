@@ -14,6 +14,7 @@ GET /businessConfig/dataAdapters	login-or-service-token	handler-owned
 GET /businessConfig/generalForm	login-or-service-token	handler-owned
 GET /businessConfig/getConfig	login-or-service-token	handler-owned
 GET /businessConfig/getConfigAndDesc	login-or-service-token	handler-owned
+GET /businessConfig/praxisLedgerConnection	login-or-service-token	handler-owned
 GET /businessConfig/vectorRebuildStatus	login-or-service-token	handler-owned
 GET /data-governance/sso-url	login-or-service-token	handler-owned
 GET /data/getclassandcount	login-or-service-token	handler-owned
@@ -23,6 +24,7 @@ GET /domain-config/snapshot	login-or-service-token	handler-owned
 GET /episteme/capabilities	login-or-service-token	handler-owned
 GET /episteme/configuration	login-or-service-token	handler-owned
 GET /episteme/files/{id}	login-or-service-token	handler-owned
+GET /episteme/images/{id}	login-or-service-token	handler-owned
 GET /function/explanation-backfill/readiness	login-or-service-token	super-admin
 GET /function/explanation-backfill/{jobId}	login-or-service-token	super-admin
 GET /function/reExplain/latest	login-or-service-token	handler-owned
@@ -202,10 +204,13 @@ POST /dsl/executeV1	login-or-service-token	handler-owned
 POST /dsl/getNodeIds	login-or-service-token	handler-owned
 POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
+POST /episteme/claim-current	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
 POST /episteme/index/rebuild	login-or-service-token	domain-operation:episteme.install
 POST /episteme/index/update	login-or-service-token	handler-owned
 POST /episteme/install	login-or-service-token	domain-operation:episteme.install
+POST /episteme/object-coverage	login-or-service-token	handler-owned
+POST /episteme/object-facts	login-or-service-token	handler-owned
 POST /episteme/object-knowledge	login-or-service-token	handler-owned
 POST /episteme/object-options	login-or-service-token	handler-owned
 POST /episteme/object-types	login-or-service-token	handler-owned
@@ -226,6 +231,7 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-credential	login-or-service-token	praxis-service-token
 POST /internal/workbench-management/require	login-or-service-token	service-token-and-user
 POST /internal/workbench-panel-reads	login-or-service-token	service-token
@@ -380,7 +386,10 @@ POST /platform/identity/principals	login-or-service-token	handler-owned
 POST /platform/site-appearance/save	login-or-service-token	handler-owned
 POST /platform/triggers	login-or-service-token	handler-owned
 POST /platform/triggers/applications/{appId}/form	login-or-service-token	handler-owned
+POST /platform/triggers/{id}/events	login-or-service-token	handler-owned
 POST /platform/triggers/{id}/runs	login-or-service-token	handler-owned
+POST /platform/triggers/{id}/runs/{runId}/cancel	login-or-service-token	handler-owned
+POST /platform/triggers/{id}/runs/{runId}/retry	login-or-service-token	handler-owned
 POST /post/deleteById	login-or-service-token	domain-operation:authorization.policies.change
 POST /post/getPostById	login-or-service-token	domain-operation:authorization.policies.read
 POST /post/getPostInfoPage	login-or-service-token	domain-operation:authorization.policies.read

@@ -1,6 +1,7 @@
 """Versioned, local document parser. Input paths are created by the server, never by a client."""
 
 import argparse
+import base64
 import csv
 import io
 import json
@@ -15,7 +16,7 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from zipfile import ZipFile
 
-VERSION = "episteme-parser/2"
+VERSION = "episteme-parser/4"
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PAGES = 1000
 MAX_EMBEDDED_IMAGE_OCR = 64
@@ -46,6 +47,14 @@ def block(text, location, path=None, kind="text"):
     return {"text": text, "kind": kind, "headingPath": list(path or []), "location": location}
 
 
+def table_block(rows, location, path=None, coordinates=None):
+    rows = [[str(cell) for cell in row] for row in rows]
+    value = block("\n".join("\t".join(row) for row in rows), location, path, "table")
+    value["structure"] = {"headers": rows[0] if rows else [], "rows": rows[1:],
+                          "rowLocations": coordinates or [dict(location, row=index + 1) for index in range(len(rows))]}
+    return value
+
+
 def ocr(path, page=1, kind="image"):
     language = os.environ.get("EPISTEME_OCR_LANGUAGES", "chi_sim+eng")
     result = run(["tesseract", str(Path(path).resolve()), "stdout", "-l", language, "--psm", "11", "-c", "tessedit_create_tsv=1"]).decode("utf-8")
@@ -64,12 +73,35 @@ def ocr(path, page=1, kind="image"):
         for group in groups.values()]
 
 
+def image_payload(source):
+    if not source.is_file() or source.stat().st_size > 1_572_864:
+        return None
+    raw = source.read_bytes()
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif raw.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    elif raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        return None
+    return {"mime": mime, "bytes": base64.b64encode(raw).decode("ascii")}
+
+
+def image_block(text, location, source=None):
+    value = block(text or "[Image]", location, kind="image")
+    media = image_payload(source) if source else None
+    if media:
+        value["image"] = media
+    return value
+
+
 def pdf_images(path, temporary, text_pages):
     if not text_pages:
         return {}
     prefix = Path(temporary).resolve() / "layout"
     layout = ET.fromstring(run(["pdftohtml", "-q", "-xml", "-stdout", "-zoom", "1", "-noroundcoord", str(path), str(prefix)]))
-    images, recognized, budget = {}, {}, MAX_EMBEDDED_IMAGE_OCR
+    images, recognized, budget, media_budget = {}, {}, MAX_EMBEDDED_IMAGE_OCR, 8
     for page in layout.findall("page"):
         number = int(page.attrib["number"])
         if number not in text_pages:
@@ -86,8 +118,56 @@ def pdf_images(path, temporary, text_pages):
                     recognized[source] = "\n".join(item["text"] for item in ocr(source))
                 text = recognized[source]
             location = {"kind": "pdf", "page": number, "bbox": [x, y, x + width, y + height], "unit": "point", "ocr": bool(text)}
-            images.setdefault(number, []).append(block(text or "[Image]", location, kind="image"))
+            item = image_block(text, location, source if media_budget and width >= 40 and height >= 12 else None)
+            if "image" in item:
+                media_budget -= 1
+            images.setdefault(number, []).append(item)
     return images
+
+
+def aligned_pdf_tables(page, page_number):
+    """Detect aligned multi-column regions with repeated column starts."""
+    word_rows = []
+    for line in (node for node in page.iter() if local_name(node) == "line"):
+        for word in (node for node in line if local_name(node) == "word"):
+            bounds = [float(word.attrib[key]) for key in ("xMin", "yMin", "xMax", "yMax")]
+            word_rows.append((bounds, node_text(word)))
+    lines = []
+    for bounds, text in sorted(word_rows, key=lambda item: item[0][1]):
+        if not lines or bounds[1] - lines[-1][0][0][1] > 3:
+            lines.append([])
+        lines[-1].append((bounds, text))
+    groups, current = [], []
+    for line in lines:
+        cells = []
+        for bounds, text in sorted(line, key=lambda item: item[0][0]):
+            if not cells or bounds[0] - cells[-1][0][2] > 18:
+                cells.append((list(bounds), text))
+            else:
+                prior, value = cells[-1]
+                prior[2] = bounds[2]
+                prior[3] = max(prior[3], bounds[3])
+                cells[-1] = (prior, value + " " + text)
+        row_box = [min(b[0] for b, _ in cells), min(b[1] for b, _ in cells),
+                   max(b[2] for b, _ in cells), max(b[3] for b, _ in cells)]
+        compatible = current and len(current[0][0]) == len(cells) and row_box[1] - current[-1][1][3] <= 28 and all(
+            abs(cell[0][0] - previous[0][0]) <= 5 for cell, previous in zip(cells, current[0][0]))
+        if len(cells) < 2 or not compatible:
+            if len(current) >= 3:
+                groups.append(current)
+            current = []
+        if len(cells) >= 2:
+            current.append((cells, row_box))
+    if len(current) >= 3:
+        groups.append(current)
+
+    def location(bounds):
+        return {"kind": "pdf", "page": page_number, "bbox": bounds, "unit": "point", "ocr": False}
+
+    return [table_block([[text for _, text in cells] for cells, _ in group],
+                        location([min(box[0] for _, box in group), group[0][1][1],
+                                  max(box[2] for _, box in group), group[-1][1][3]]),
+                        coordinates=[location(box) for _, box in group]) for group in groups]
 
 
 def pdf(path, temporary):
@@ -115,6 +195,14 @@ def pdf(path, temporary):
                     "unit": "point", "ocr": False}))
         if page_blocks:
             text_pages.add(page_number)
+            tables = aligned_pdf_tables(page, page_number)
+            for table in tables:
+                x1, y1, x2, y2 = table["location"]["bbox"]
+                page_blocks = [item for item in page_blocks if not (
+                    item["location"]["bbox"][0] >= x1 - 1 and item["location"]["bbox"][1] >= y1 - 1 and
+                    item["location"]["bbox"][2] <= x2 + 1 and item["location"]["bbox"][3] <= y2 + 1)]
+            page_blocks.extend(tables)
+            page_blocks.sort(key=lambda item: item["location"]["bbox"][1])
         else:
             prefix = Path(temporary) / ("page-" + str(page_number))
             run(["pdftoppm", "-f", str(page_number), "-l", str(page_number), "-r", "150",
@@ -126,6 +214,10 @@ def pdf(path, temporary):
                 page_blocks = [block("[Image]", {"kind": "pdf", "page": page_number,
                     "bbox": [0, 0, float(page.attrib["width"]), float(page.attrib["height"])],
                     "unit": "point", "ocr": False}, kind="image")]
+            if page_number <= 8:
+                page_blocks.append(image_block("", {"kind": "pdf", "page": page_number,
+                    "bbox": [0, 0, float(page.attrib["width"]), float(page.attrib["height"])],
+                    "unit": "point", "ocr": False}, Path(str(prefix) + ".png")))
         blocks.extend(page_blocks)
     images = pdf_images(path, temporary, text_pages)
     blocks.extend(item for page_items in images.values() for item in page_items)
@@ -150,6 +242,7 @@ class HTMLBlocks(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.blocks, self.parts, self.headings = [], [], []
         self.hidden, self.level, self.position, self.table = 0, 0, 0, 0
+        self.table_rows, self.table_cells, self.cell_parts = [], [], []
 
     def flush(self):
         text = re.sub(r"[ \t]+", " ", "".join(self.parts)).strip()
@@ -171,6 +264,11 @@ class HTMLBlocks(HTMLParser):
         if tag == "table":
             self.flush()
             self.table += 1
+            self.table_rows = []
+        if self.table:
+            if tag == "tr": self.table_cells = []
+            if tag in {"td", "th"}: self.cell_parts = []
+            return
         if tag == "img":
             self.flush()
             self.blocks.append(block(dict(attrs).get("alt") or "[Image]",
@@ -190,16 +288,23 @@ class HTMLBlocks(HTMLParser):
             return
         if self.hidden:
             return
-        if tag == "table":
-            self.flush()
-            self.table = max(0, self.table - 1)
+        if self.table:
+            if tag in {"td", "th"}: self.table_cells.append("".join(self.cell_parts).strip())
+            if tag == "tr" and self.table_cells: self.table_rows.append(list(self.table_cells))
+            if tag == "table":
+                if self.table_rows:
+                    self.blocks.append(table_block(self.table_rows, {"kind": "source", "path": "html/block/" + str(self.position)}, self.headings))
+                    self.position += 1
+                self.table = max(0, self.table - 1)
+            return
         if tag in {"p", "div", "section", "tr", "li"} or re.fullmatch(r"h[1-6]", tag):
             self.flush()
             self.level = 0
 
     def handle_data(self, data):
         if not self.hidden:
-            self.parts.append(data)
+            if self.table: self.cell_parts.append(data)
+            else: self.parts.append(data)
 
 
 def office(path, extension):
@@ -230,10 +335,10 @@ def office(path, extension):
                     if text:
                         blocks.append(block(text, {"kind": "source", "path": "word/body/" + str(index)}, headings))
                 elif local_name(node) == "tbl":
-                    rows = ["\t".join("".join(t.text or "" for t in cell.iter() if local_name(t) == "t")
-                        for cell in row if local_name(cell) == "tc") for row in node if local_name(row) == "tr"]
+                    rows = [["".join(t.text or "" for t in cell.iter() if local_name(t) == "t")
+                        for cell in row if local_name(cell) == "tc"] for row in node if local_name(row) == "tr"]
                     if rows:
-                        blocks.append(block("\n".join(rows), {"kind": "source", "path": "word/body/" + str(index)}, headings, "table"))
+                        blocks.append(table_block(rows, {"kind": "source", "path": "word/body/" + str(index)}, headings))
             return blocks, None
         if extension == ".pptx":
             slides = sorted((name for name in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
@@ -244,8 +349,9 @@ def office(path, extension):
                 for index, node in enumerate(n for n in root.iter() if local_name(n) in {"sp", "tbl"}):
                     table = local_name(node) == "tbl"
                     if table:
-                        texts = ["\t".join("".join(t.text or "" for t in cell.iter() if local_name(t) == "t")
-                            for cell in row if local_name(cell) == "tc") for row in node if local_name(row) == "tr"]
+                        rows = [["".join(t.text or "" for t in cell.iter() if local_name(t) == "t")
+                            for cell in row if local_name(cell) == "tc"] for row in node if local_name(row) == "tr"]
+                        texts = ["\t".join(row) for row in rows]
                     else:
                         texts = ["".join(t.text or "" for t in p.iter() if local_name(t) == "t")
                                  for p in node.iter() if local_name(p) == "p"]
@@ -253,23 +359,41 @@ def office(path, extension):
                     if text:
                         if any(local_name(child) == "ph" and child.get("type") in {"title", "ctrTitle"} for child in node.iter()):
                             headings = [text]
-                        blocks.append(block(text, {"kind": "source", "page": page, "path": name + "/shape/" + str(index)}, headings,
-                                            "table" if table else "text"))
+                        location = {"kind": "source", "page": page, "path": name + "/shape/" + str(index)}
+                        blocks.append(table_block(rows, location, headings) if table else block(text, location, headings))
             return blocks, len(slides)
         strings = []
         if "xl/sharedStrings.xml" in archive.namelist():
             strings = ["".join(t.text or "" for t in node.iter() if local_name(t) == "t") for node in xml("xl/sharedStrings.xml")]
         sheets = sorted(name for name in archive.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name))
         for name in sheets:
+            rows, locations = [], []
             for row in (node for node in xml(name).iter() if local_name(node) == "row"):
-                cells = []
+                cells = {}
                 for cell in row:
                     value = "".join(n.text or "" for n in cell.iter() if local_name(n) in {"v", "t"})
                     if cell.get("t") == "s" and value:
                         value = strings[int(value)]
-                    cells.append(cell.get("r", "") + ": " + value)
+                    column = re.match(r"[A-Z]+", cell.get("r", "A1"))[0]
+                    number = 0
+                    for letter in column:
+                        number = number * 26 + ord(letter) - 64
+                    if number > 16384:
+                        raise ValueError("PARSER_TABLE_LIMIT")
+                    cells[number - 1] = value
                 if cells:
-                    blocks.append(block("\t".join(cells), {"kind": "source", "path": name + "/row/" + row.get("r", "")}, [name], "table"))
+                    rows.append([cells.get(index, "") for index in range(max(cells) + 1)])
+                    locations.append({"kind": "source", "path": name + "/row/" + row.get("r", ""), "row": int(row.get("r", "1"))})
+            nonempty = [(row, location) for row, location in zip(rows, locations) if any(cell.strip() for cell in row)]
+            if nonempty:
+                first = next((index for index, (row, _) in enumerate(nonempty) if sum(bool(cell.strip()) for cell in row) > 1), 0)
+                for row, location in nonempty[:first]:
+                    blocks.append(block(" ".join(cell for cell in row if cell), location, [name]))
+                values, positions = zip(*nonempty[first:])
+                occupied = [index for row in values for index, cell in enumerate(row) if cell.strip()]
+                left, right = min(occupied), max(occupied) + 1
+                trimmed = [(row + [""] * right)[left:right] for row in values]
+                blocks.append(table_block(trimmed, {"kind": "source", "path": name}, [name], list(positions)))
         return blocks, len(sheets)
 
 
@@ -300,13 +424,21 @@ def parse(path, name):
             blocks, pages = pdf(path, temporary)
         elif extension in {".png", ".jpg", ".jpeg", ".tiff", ".tif", ".bmp", ".webp"}:
             blocks, pages = ocr(path), 1
+            blocks.append(image_block("", {"kind": "source", "path": "image/1", "page": 1}, path))
         elif extension in {".docx", ".pptx", ".xlsx"}:
             blocks, pages = office(path, extension)
             rendered, pages = pdf(office_pdf(path, temporary), temporary)
             attach_layout(blocks, rendered)
             blocks.extend(item for item in rendered if item["kind"] == "image")
         elif extension in {".doc", ".ppt", ".xls"}:
-            blocks, pages = pdf(office_pdf(path, temporary), temporary)
+            modern = {".doc": ".docx", ".ppt": ".pptx", ".xls": ".xlsx"}[extension]
+            run([os.environ.get("EPISTEME_OFFICE_COMMAND", "libreoffice"), "-env:UserInstallation=file://" + temporary + "/profile",
+                 "--headless", "--convert-to", modern[1:], "--outdir", temporary, str(path.resolve())])
+            converted = Path(temporary) / (path.stem + modern)
+            blocks, _ = office(converted, modern)
+            rendered, pages = pdf(office_pdf(path, temporary), temporary)
+            attach_layout(blocks, rendered)
+            blocks.extend(item for item in rendered if item["kind"] == "image")
         elif extension in {".html", ".htm"}:
             parser = HTMLBlocks()
             parser.feed(path.read_text(encoding="utf-8"))
@@ -317,6 +449,13 @@ def parse(path, name):
             blocks, pages = [block(text, {"kind": "source", "path": "text"})] if text.strip() else [], None
         else:
             raise ValueError("PARSER_FORMAT_UNSUPPORTED")
+    media_count = 0
+    for item in blocks:
+        if "image" not in item:
+            continue
+        media_count += 1
+        if media_count > 8:
+            del item["image"]
     return {"parser": VERSION, "blocks": blocks, "pageCount": pages}
 
 

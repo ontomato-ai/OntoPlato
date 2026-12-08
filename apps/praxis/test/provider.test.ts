@@ -4,6 +4,8 @@ import { loadConfig, type DomainConfig } from "../src/config.js";
 import { OntomatoProvider } from "../src/provider.js";
 import type {
   PlatformCredential,
+  RunRecord,
+  StepRecord,
   RuleActorContext,
   WorkflowStepExecution,
 } from "../src/types.js";
@@ -634,5 +636,26 @@ describe("Case execution assertion", () => {
 
     expect(headers["X-Ontomato-Case-Signature"]).toBe(signed("runtime-domain"));
     expect(headers["X-Ontomato-Case-Signature"]).not.toBe(signed("legacy-domain"));
+  });
+});
+
+describe("two-key business execution", () => {
+  it("refuses the business call until two different principals have approved", async () => {
+    const ontology = provider();
+    vi.spyOn(ontology, "describe").mockResolvedValue({ ref: "action:business", approvalMode: "twoKeys", deterministic: true });
+    const step = { id: "second", ordinal: 2, decider: "human", decision: { verdict: "approve", decider: "reviewer-a" } } as StepRecord;
+    const prior = { ...step, id: "first", ordinal: 1, status: "done" } as StepRecord;
+    const run = { steps: [prior, step] } as RunRecord;
+    await expect(ontology.requireApproval("action:business", run, step, { kind: "token", value: "caller" } as PlatformCredential)).rejects.toThrow();
+    prior.decision = { verdict: "approve", decider: "reviewer-b", comment: null };
+    await expect(ontology.requireApproval("action:business", run, step, { kind: "token", value: "caller" } as PlatformCredential)).resolves.toBe(true);
+  });
+
+  it("records a rejection without calling the execute step's business capability", async () => {
+    const ontology = provider();
+    vi.spyOn(ontology, "workflow").mockResolvedValue({ id: "workflow", steps: [{ stepNo: 1, actionId: "business", actionType: "execute" }] });
+    const step = { stepRef: "s1", decision: { verdict: "reject", decider: "reviewer" } } as StepRecord;
+    const run = { templateRef: "workflow:workflow" } as RunRecord;
+    await expect(ontology.requireApproval("action:business", run, step, { kind: "token", value: "caller" })).resolves.toBe(false);
   });
 });

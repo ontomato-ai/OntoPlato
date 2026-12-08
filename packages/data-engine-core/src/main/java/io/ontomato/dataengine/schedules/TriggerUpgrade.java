@@ -338,7 +338,7 @@ public final class TriggerUpgrade {
     }
     String notifyEmail = value(row, "notify_email");
     content = "application".equals(kind)
-        ? canonicalContent("application", app, object("formRevision", form))
+        ? canonicalContent("application", app, object("formRevision", form, "values", content))
         : canonicalContent(kind, target, content);
     var body = new TaskDefinition(value(row, "title"), app, content, form, parse(value(row, "frequency")),
         zone, notifyEmail == null || notifyEmail.isBlank() ? null : notifyEmail, null, kind, target);
@@ -349,7 +349,7 @@ public final class TriggerUpgrade {
         (Timestamp) row.get("created_at"), (Timestamp) row.get("updated_at"));
   }
 
-  private static ObjectNode canonicalContent(String kind, String id, JsonNode activationConfig) {
+  static ObjectNode canonicalContent(String kind, String id, JsonNode activationConfig) {
     var activation = object("kind", kind, "id", id).setAll((ObjectNode) activationConfig.deepCopy());
     return object("source", object("kind", "schedule"), "activation", activation);
   }
@@ -450,11 +450,17 @@ public final class TriggerUpgrade {
         : object("kind", config.path("mode").asText("schedule"));
     if (source.path("kind").asText().isBlank()) source.put("kind", "schedule");
     config.remove(List.of("source", "mode", "queueName", "activation"));
+    if ("application".equals(kind)) {
+      var activation = object(
+          "kind", kind,
+          "id", id,
+          "formRevision", definition.path("formRevision").asText(),
+          "values", config);
+      definition.set("content", object("source", source, "activation", activation));
+      return;
+    }
     config.put("kind", kind);
     config.put("id", id);
-    if ("application".equals(kind)) {
-      config.put("formRevision", definition.path("formRevision").asText());
-    }
     definition.set("content", object("source", source, "activation", config));
   }
 
