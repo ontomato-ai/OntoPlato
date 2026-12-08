@@ -36,3 +36,15 @@ frontend/        同步界面源码（随治理应用一起构建与发布）
 ## 与旧仓的关系
 
 `data-gov-fusion/data-sync-service` 不再接收改动；历史提交保留。迁移完成后旧仓 fusion 分支作废。
+## 镜像与编排（融合期，2026-12-08）
+
+隔离栈**不得**运行由旧产品仓库构建的镜像：
+
+```bash
+docker build --network none -f services/sync-engine/Dockerfile.fusion \
+  -t ontoplato/fusion-sync-engine:<tag> services/sync-engine
+```
+
+`Dockerfile.fusion` 以固定的镜像 id 作为离线基座（测试机没有可用仓库），只覆盖 `backend/app` 与 `backend/plugin_templates`；依赖、入口与 UI 资源沿用基座，避免在无网络环境里装包。`compose.fusion.yml` 用独立内网、独立数据库与环境变量描述同一套服务，**不引用旧产品的网络、卷或镜像**。
+
+运行前提：`SYNC_ENGINE_IMAGE`、`SYNC_ENGINE_DATABASE_URL`、`SYNC_ENGINE_TOKEN`、`SYNC_DB_*` 由部署环境提供，不写入仓库。
