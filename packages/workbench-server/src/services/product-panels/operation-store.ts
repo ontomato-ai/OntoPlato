@@ -54,34 +54,19 @@ export const panelOperationStore = {
     owner: AssistantOwner,
     questionId: string,
     reason: { code: string; message: string },
-  ): Promise<{ intentId: string; intent: PanelOperationIntent } | null> {
-    const row = (await db().query<{ id: string; intent: unknown }>(
+  ): Promise<{ intentId: string } | null> {
+    const row = (await db().query<{ id: string }>(
       `UPDATE ${t("panel_operation_intents")}
        SET intent=jsonb_set(intent,'{invalidated}',$4::jsonb)
        WHERE domain_id=$1 AND owner_id=$2 AND question_id=$3
          AND intent->'source'->>'kind'='agent-page'
          AND intent->>'dispatched'='false'
          AND intent->'invalidated' IS NULL
-       RETURNING id,intent`,
+       RETURNING id`,
       [owner.domainId, owner.userId, questionId, JSON.stringify(reason)],
     )).rows[0];
     if (row) panelSecretStore.remove(owner, row.id);
-    if (!row) return null;
-    const stored = readStoredPanelOperationIntent(row.intent);
-    if (stored.kind !== "current") throw new HttpError(409, "Operation confirmation is expired", "PANEL_CONFIRMATION_EXPIRED");
-    return { intentId: row.id, intent: stored.intent };
-  },
-  async findAgentPageQuestion(owner: AssistantOwner, questionId: string): Promise<{ intentId: string; intent: PanelOperationIntent } | null> {
-    const row = (await db().query<{ id: string; intent: unknown }>(
-      `SELECT id,intent FROM ${t("panel_operation_intents")}
-       WHERE domain_id=$1 AND owner_id=$2 AND question_id=$3
-         AND intent->'source'->>'kind'='agent-page'
-       LIMIT 1`,
-      [owner.domainId, owner.userId, questionId],
-    )).rows[0];
-    if (!row) return null;
-    const stored = readStoredPanelOperationIntent(row.intent);
-    return stored.kind === "current" ? { intentId: row.id, intent: stored.intent } : null;
+    return row ? { intentId: row.id } : null;
   },
   async invalidatePendingObjectWrites(
     owner: AssistantOwner,

@@ -78,7 +78,7 @@ export interface PanelHumanOperations {
   requestLocalConfirmation?(input: PanelLocalConfirmationRequest): Promise<PanelLocalConfirmationResponse>;
   /** Atomically claims a pending local confirmation question before running the local UI action. */
   claimLocalConfirmation?(questionId: string): Promise<PanelLocalConfirmationClaimResponse>;
-  /** Cancels a pending conversation confirmation question when the form changes, closes, or the user declines. */
+  /** Cancels a pending local confirmation question when the form changes, closes, or the user declines. */
   cancelLocalConfirmation?(questionId: string, reason: { code: string; message: string }): Promise<void>;
 }
 
