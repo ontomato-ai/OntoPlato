@@ -139,6 +139,18 @@
 /* Reply content: less indent, tighter paragraphs and bullets, and file cards
    line up with the text instead of sitting inside a deeper list indent. */
 .datagov-chat .response-text { padding-inline: 0; }
+/* The markdown body inherited a second size from its own stylesheet: 14px text
+   inside a 13px container. One scale for the whole reply. */
+.datagov-chat .response-text p,
+.datagov-chat .response-text li,
+.datagov-chat .response-text td,
+.datagov-chat .response-text th { font-size: 13px; line-height: 1.65; }
+.datagov-chat .response-text h1 { font-size: 16px; }
+.datagov-chat .response-text h2 { font-size: 15px; }
+.datagov-chat .response-text h3,
+.datagov-chat .response-text h4 { font-size: 14px; }
+.datagov-chat .response-text code,
+.datagov-chat .response-text pre { font-size: 12px; }
 .datagov-chat .response-text p { margin-block: 6px; }
 .datagov-chat .response-text ul,
 .datagov-chat .response-text ol { padding-left: 18px; margin-block: 6px; }
