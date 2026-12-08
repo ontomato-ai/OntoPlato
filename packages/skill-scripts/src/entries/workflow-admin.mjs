@@ -440,46 +440,20 @@ function redactConnectionSecrets(body) {
   return copy;
 }
 
-async function resolvePraxisLedgerSource(ledger) {
-  if (ledger?.builtin !== true) return ledger;
-  if (DRY) {
-    return {
-      id: 'ledger',
-      label: ledger.label || msg('Praxis 账本（内置只读）', 'Praxis Ledger (built-in read-only)'),
-      adapterType: 'postgresql',
-      readOnly: true,
-      connection: {
-        url: '<resolved by /businessConfig/praxisLedgerConnection>',
-        user: '<resolved reader role>',
-        password: '<resolved reader password>',
-      },
-    };
-  }
-  const resolved = await get('/businessConfig/praxisLedgerConnection');
-  const source = resolved?.ledger;
-  if (!source || source.id !== 'ledger' || !source.connection) {
-    die(msg(
-      '数据引擎未返回内置 Praxis 账本连接',
-      'The data engine did not return a built-in Praxis ledger connection',
-    ));
-  }
-  return source;
-}
-
-async function praxisMultiSourceDefinition(input) {
+function praxisMultiSourceDefinition(input) {
   const body = requireObject(input, 'praxis-multisource-save');
   const rawSources = Array.isArray(body.dataSources) ? body.dataSources : null;
   const business = body.business ?? rawSources?.find((source) => source.id === 'business');
-  const ledger = await resolvePraxisLedgerSource(
-    body.ledger ?? rawSources?.find((source) => source.id === 'ledger'),
-  );
+  const ledger = body.ledger ?? rawSources?.find((source) => source.id === 'ledger');
   if (!business || !ledger) {
     die(msg(
       'praxis-multisource-save 需要 business 和 ledger 两个源；也可直接提交含 id=business/ledger 的 dataSources',
       'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")',
     ));
   }
-  for (const [id, source] of [['business', business], ['ledger', ledger]]) {
+  const builtInLedger = ledger.builtin === true;
+  const validatedSources = builtInLedger ? [['business', business]] : [['business', business], ['ledger', ledger]];
+  for (const [id, source] of validatedSources) {
     if (!source.adapterType || String(source.adapterType).trim() === '' || source.adapterType === 'multi') {
       die(msg(`${id} 源必须指定已安装的非 multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
@@ -504,6 +478,19 @@ async function praxisMultiSourceDefinition(input) {
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
     die(msg('businessClasses 与 ledgerClasses 含重复类名；一个类只能路由到一个源', 'Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source'));
   }
+  const ledgerEntry = builtInLedger
+    ? {
+        id: 'ledger',
+        ...(ledger.label ? { label: ledger.label } : {}),
+        builtin: true,
+      }
+    : {
+        id: 'ledger',
+        label: ledger.label || msg('Praxis 账本（只读）', 'Praxis Ledger (Read-only)'),
+        adapterType: ledger.adapterType,
+        readOnly: true,
+        connection: ledger.connection,
+      };
   return {
     dataSources: [
       {
@@ -513,13 +500,7 @@ async function praxisMultiSourceDefinition(input) {
         readOnly: false,
         connection: business.connection,
       },
-      {
-        id: 'ledger',
-        label: ledger.label || msg('Praxis 账本（只读）', 'Praxis Ledger (Read-only)'),
-        adapterType: ledger.adapterType,
-        readOnly: true,
-        connection: ledger.connection,
-      },
+      ledgerEntry,
     ],
     classes,
     relationships: Array.isArray(body.relationships) ? body.relationships : [],
@@ -856,7 +837,7 @@ if (cmd === 'login') {
   await post('/businessConfig/useMultiDataSource', body);
   console.log(JSON.stringify({ ok: true, note: msg('multiSource 已保存；新查询会使用最新配置', 'multiSource saved; subsequent queries use the new configuration') }, null, 2));
 } else if (cmd === 'praxis-multisource-save') {
-  const definition = await praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg('praxis-multisource-save <json> 或 reference 示例', 'praxis-multisource-save <json>'))));
+  const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg('praxis-multisource-save <json> 或 reference 示例', 'praxis-multisource-save <json>'))));
   await post('/businessConfig/useMultiDataSource', definition);
   console.log(JSON.stringify({
     ok: true,

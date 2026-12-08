@@ -63,7 +63,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
 - `business`：`readOnly=false`，业务类都路由到它；
 - `ledger`：`readOnly=true`，默认路由到上文 13 个 Praxis 视图；
 - 一个类只路由到一个源；两个源不能嵌套 `multi`。
-- `ledger.builtin=true` 时，客户端先调用数据引擎的 `GET /businessConfig/praxisLedgerConnection`（要求 `settings.connections.change`），由数据引擎通过 Praxis 内部 admin 通道取得当前域的只读连接，再把完整连接写入 multiSource；密码不会出现在输入 JSON、日志或 skill 文件中。
+- `ledger.builtin=true` 时，客户端在 `POST /businessConfig/useMultiDataSource` 的 `ledger` 项中只提交 `{"id":"ledger","builtin":true}`（不带连接信息与口令），由数据引擎服务端在保存时通过 Praxis 内部 admin 通道解析当前域的只读连接并按平台方式加密持久化；读出配置时口令照常打码（`******`），明文口令绝不离开服务端，也不会出现在输入 JSON、响应、日志或 skill 文件中。
 
 如果现场还有第三个源或需要特定类集合，可直接使用底层命令：
 
@@ -92,7 +92,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 ## 运行注意
 
 - 保存时会先用新定义校验完整 ontomap；失败不落库。
-- **`ontopraxis_reader_<domainId>` 凭据来源**：多域模式下 Praxis 开通新域时会自动创建该只读角色并仅授予 `ledger_<domainId>` 视图的 `SELECT` 权限。内置账本使用 `ledger.builtin=true`，由数据引擎读取 Praxis 加密保存的 reader 连接；自定义账本才需要调用方自行提供连接凭据。
+- **`ontopraxis_reader_<domainId>` 凭据来源**：多域模式下 Praxis 开通新域时会自动创建该只读角色并仅授予 `ledger_<domainId>` 视图的 `SELECT` 权限。内置账本使用 `ledger.builtin=true`，由数据引擎服务端在保存时通过内部通道解析并加密保存 reader 连接（读出时打码）；自定义账本才需要调用方自行提供连接凭据。
 - 保存配置后不需要重启数据引擎。数据引擎每次查询都会从 `business_config` 读取当前 multiSource 并创建对应 adapter，下一条查询即使用最新连接。
 - `readOnly=true` 只跳过 namespace 写入尝试；真正的写保护来自 Praxis reader 角色只授予视图 `SELECT`。
 - 连接密码可以掩码回填，不要把真实密码写进技能、日志或报告。
