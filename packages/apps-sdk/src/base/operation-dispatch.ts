@@ -522,6 +522,8 @@ export function useOperationRunner(options: {
             operationId: preparation.operationId,
             label: preparation.label,
             isStillValid: deferred.isStillValid,
+            isEntryMounted: deferred.isEntryMounted,
+            hasLiveValueChanged: deferred.hasLiveValueChanged,
             cancel: deferred.cancelNow,
             async dispatchVerified(): Promise<PageActionConfirmedDispatchResult> {
               runningOperation.value = operationName;

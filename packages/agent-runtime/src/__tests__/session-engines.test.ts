@@ -359,4 +359,33 @@ describe("SessionEngines lifecycle orchestration", () => {
       await owner.close();
     }
   });
+
+  it("rebuilds with previousContext on next open after markContextOutdated is called (idle or during an active run)", async () => {
+    const { id, scope, harness, owner, options } = createHarnessFixture();
+    try {
+      const opened = await owner.open(scope, id, options);
+      const updatedContext: RuntimeMessage[] = [{ role: "user", content: "[Agent notification: session-notice]\nDone in drawer", timestamp: Date.now() }];
+
+      // Idle engine is released immediately so the next open rebuilds from previousContext.
+      await owner.markContextOutdated(scope, id);
+      expect(harness.closedRefs).toEqual([opened.handle.engineRef]);
+
+      const rebuilt = await owner.open(scope, id, {
+        ...options,
+        previousContext: async () => updatedContext,
+      });
+      expect(rebuilt.handle).not.toBe(opened.handle);
+      expect(harness.openRequests.at(-1)?.previousContext).toEqual(updatedContext);
+
+      // Active run is NOT interrupted while running, then released on settle so the next run rebuilds.
+      owner.beginRun(scope, id, "run-1");
+      await owner.markContextOutdated(scope, id);
+      expect(harness.closedRefs).toHaveLength(1);
+      owner.endRun(scope, id);
+      await owner.settled(scope, { sessionId: id, channel: undefined }, true);
+      expect(harness.closedRefs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef]);
+    } finally {
+      await owner.close();
+    }
+  });
 });

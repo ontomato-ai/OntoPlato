@@ -234,18 +234,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
   const pageSkill = computed(() => (page.value ? reportedSkill.value : null));
 
   const pendingConfirmations = new Map<string, BoundPageActionConfirmation>();
-
-  function cancelConfirmationsForPage(instance: string, instanceId?: string | null) {
-    for (const [questionId, bound] of pendingConfirmations.entries()) {
-      if (bound.pageInstance === instance && (instanceId === undefined || bound.pageInstanceId === instanceId)) {
-        pendingConfirmations.delete(questionId);
-        void bound.confirmation.cancel({
-          code: "FORM_CONFIRMATION_STALE",
-          message: "The page closed, remounted, or navigated away before confirmation.",
-        }).catch(() => undefined);
-      }
-    }
-  }
+  const seenServerQuestions = new Set<string>();
 
   function commit(next: Shown) {
     const current = shown.value.target;
@@ -264,9 +253,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       }
       for (const instance of pendingStates.keys()) {
         if (next.target?.kind !== "page" || instance !== next.target.instance) pendingStates.delete(instance);
-      }
-      if (current?.kind === "page") {
-        cancelConfirmationsForPage(current.instance, previousPageInstanceId);
       }
     }
     shown.value = next;
@@ -1012,9 +998,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     registerPageController(instance: string, controller: DisplayPageController): () => void {
       if (shown.value.target?.kind === "page" && shown.value.target.instance === instance) {
         if (controllerMountedForCurrentPage) {
-          const previousId = pageInstanceId.value;
           pageInstanceId.value = randomId();
-          cancelConfirmationsForPage(instance, previousId);
         }
         controllerMountedForCurrentPage = true;
       }
@@ -1058,8 +1042,31 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     /** Removes and returns the live-bound page confirmation for a conversation question, if this page instance holds it. */
     takePendingActionConfirmation(questionId: string): BoundPageActionConfirmation | null {
       const found = pendingConfirmations.get(questionId) ?? null;
-      if (found) pendingConfirmations.delete(questionId);
+      if (found) {
+        pendingConfirmations.delete(questionId);
+        seenServerQuestions.delete(questionId);
+      }
       return found;
+    },
+
+    /**
+     * Releases local UI confirmation tracking (e.g. non-blocking overlay count) once the server's pending-question
+     * list no longer includes a previously seen question, without calling `cancel()` on the server.
+     */
+    syncPendingQuestions(activeSessionId: string | null, activeQuestionIds: ReadonlySet<string>): void {
+      if (!activeSessionId) return;
+      for (const [questionId, bound] of pendingConfirmations.entries()) {
+        if (bound.sessionId !== activeSessionId) continue;
+        if (activeQuestionIds.has(questionId)) {
+          seenServerQuestions.add(questionId);
+          continue;
+        }
+        if (seenServerQuestions.has(questionId)) {
+          seenServerQuestions.delete(questionId);
+          pendingConfirmations.delete(questionId);
+          bound.confirmation.release?.();
+        }
+      }
     },
 
     /**
@@ -1071,6 +1078,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       const immediate = pendingConfirmations.get(questionId);
       if (immediate) {
         pendingConfirmations.delete(questionId);
+        seenServerQuestions.delete(questionId);
         return immediate;
       }
       while (inFlightPageActions.size > 0) {
@@ -1079,6 +1087,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         const found = pendingConfirmations.get(questionId);
         if (found) {
           pendingConfirmations.delete(questionId);
+          seenServerQuestions.delete(questionId);
           return found;
         }
         if ([...inFlightPageActions].every((promise) => batch.includes(promise))) break;

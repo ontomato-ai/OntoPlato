@@ -1,4 +1,4 @@
-import { agentUserQuestionRequestSchema } from "@ontomato/contracts/agent-user-questions";
+import { agentSessionNoticeRequestSchema, agentUserQuestionRequestSchema } from "@ontomato/contracts/agent-user-questions";
 import { presentationBindingSchema } from "@ontomato/contracts/agent-presentation";
 import { Readable } from "node:stream";
 import { agentInputSchema, agentRunContextSchema, agentRefSchema, agentActorRefSchema,agentChannelCommandSchema,agentAuthoritySchema,agentCredentialSchema } from "@ontomato/contracts/agent-channel";
@@ -555,6 +555,15 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   app.post("/v1/channel/user-questions", route(async (req,res) => {
     const ctx = scope(req), headers = runtimeAdmissionHeadersSchema.parse(req.headers);
     res.status(201).json(await runtime.channel.userQuestion(ctx.scope,headers["idempotency-key"],agentUserQuestionRequestSchema.parse(req.body)));
+  }));
+  app.post("/v1/channel/sessions/:sessionId/notices", route(async (req, res) => {
+    const ctx = scope(req), headers = runtimeAdmissionHeadersSchema.parse(req.headers);
+    res.status(201).json(await runtime.channel.sessionNotice(
+      ctx.scope,
+      runtimeIdSchema.parse(req.params.sessionId),
+      headers["idempotency-key"],
+      agentSessionNoticeRequestSchema.parse(req.body),
+    ));
   }));
   app.get("/v1/channel/user-questions/:questionId/answers/:answerId",route(async(req,res) => {
     res.json(await runtime.channel.facts.userAnswer(scope(req).scope,runtimeIdSchema.parse(req.params.questionId),runtimeIdSchema.parse(req.params.answerId)));

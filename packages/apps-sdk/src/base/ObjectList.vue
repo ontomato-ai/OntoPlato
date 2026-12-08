@@ -4166,6 +4166,8 @@ async function executeRowOperation(
           label: preparation.label,
           staleCode: "ROW_ACTION_CONFIRMATION_STALE",
           isStillValid: deferred.isStillValid,
+          isEntryMounted: deferred.isEntryMounted,
+          hasLiveValueChanged: deferred.hasLiveValueChanged,
           cancel: deferred.cancelNow,
           async dispatchVerified(): Promise<PageActionConfirmedDispatchResult> {
             if (writeRowOpRunning.value || isSharedWriteBusy()) {

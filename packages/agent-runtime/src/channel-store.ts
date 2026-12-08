@@ -26,8 +26,22 @@ export class ChannelStore {
       return record;
     });
   }
+  async recordNotice(scope: Scope, sessionId: string, message: AgentNotification, id: string): Promise<MessageRow & { message: AgentNotification }> {
+    return this.store.transaction(async c => {
+      const row = (await c.query(
+        `UPDATE ${this.store.table("sessions")} SET message_seq=message_seq+1,context_seq=context_seq+1,engine_ref=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 RETURNING message_seq,context_seq`,
+        [...this.key(scope), sessionId],
+      )).rows[0];
+      const record = { id, runId: null, messageSeq: Number(row.message_seq), contextSeq: Number(row.context_seq), message };
+      await c.query(
+        `INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,context_seq,message) VALUES($1,$2,$3,$4,NULL,$5,$6,$7)`,
+        [...this.key(scope), record.id, sessionId, record.messageSeq, record.contextSeq, message],
+      );
+      return record;
+    });
+  }
   async pending(scope: Scope, sessionId: string, mode?: "steer", runId?: string): Promise<Array<MessageRow & { intentId: string | null }>> {
-    const { rows } = await this.store.pool.query(`SELECT m.id,m.run_id,m.intent_id,m.seq,m.context_seq,m.message FROM ${this.store.table("messages")} m LEFT JOIN ${this.store.table("admissions")} a ON a.host_id=m.host_id AND a.domain_id=m.domain_id AND a.key=m.intent_id WHERE m.host_id=$1 AND m.domain_id=$2 AND m.session_id=$3 AND m.run_id IS NULL AND ($4::text IS NULL OR m.input_mode=$4) AND ($5::uuid IS NULL OR m.intent_id IS NULL OR m.intent_id=$5) AND (a.intent IS NULL OR a.intent->>'status' NOT IN ('failed','cancelled')) ORDER BY m.seq`, [...this.key(scope),sessionId,mode ?? null,runId ?? null]);
+    const { rows } = await this.store.pool.query(`SELECT m.id,m.run_id,m.intent_id,m.seq,m.context_seq,m.message FROM ${this.store.table("messages")} m LEFT JOIN ${this.store.table("admissions")} a ON a.host_id=m.host_id AND a.domain_id=m.domain_id AND a.key=m.intent_id WHERE m.host_id=$1 AND m.domain_id=$2 AND m.session_id=$3 AND m.run_id IS NULL AND m.context_seq IS NULL AND m.message->>'kind' IS DISTINCT FROM 'session-notice' AND ($4::text IS NULL OR m.input_mode=$4) AND ($5::uuid IS NULL OR m.intent_id IS NULL OR m.intent_id=$5) AND (a.intent IS NULL OR a.intent->>'status' NOT IN ('failed','cancelled')) ORDER BY m.seq`, [...this.key(scope),sessionId,mode ?? null,runId ?? null]);
     return rows.map(row => ({ id: row.id,runId: null,intentId: row.intent_id,messageSeq: Number(row.seq),contextSeq: null,message: row.message }));
   }
   async receipt(scope: Scope, id: string): Promise<(MessageRow & { sessionId: string; intentId: string | null }) | null> {
@@ -39,7 +53,7 @@ export class ChannelStore {
     const { rows } = await this.store.pool.query(`SELECT q.id,q.message FROM ${this.store.table("messages")} q
       WHERE q.host_id=$1 AND q.domain_id=$2 AND q.session_id=$3 AND q.message->>'kind'='agent-question'
       AND (q.message->>'recipient'='user' OR q.message->'source'->'session'->>'sessionId'=q.session_id::text)
-      AND NOT EXISTS(SELECT 1 FROM ${this.store.table("messages")} a WHERE a.host_id=q.host_id AND a.domain_id=q.domain_id AND a.session_id=q.session_id AND a.message->>'kind'='agent-answer' AND a.message->>'replyTo'=q.id::text AND (q.message->>'recipient' IS DISTINCT FROM 'user' OR a.message->'source'->>'kind'='user'))
+      AND NOT EXISTS(SELECT 1 FROM ${this.store.table("messages")} a WHERE a.host_id=q.host_id AND a.domain_id=q.domain_id AND a.session_id=q.session_id AND a.message->>'replyTo'=q.id::text AND ((a.message->>'kind'='agent-answer' AND (q.message->>'recipient' IS DISTINCT FROM 'user' OR a.message->'source'->>'kind'='user')) OR a.message->>'kind'='session-notice'))
       ORDER BY q.seq`,[...this.key(scope),sessionId]);
     return rows.map(row=>({requestId:row.id,source:row.message.source,message:row.message.content,defaultAssumption:row.message.defaultAssumption,...(row.message.options ? {options:row.message.options} : {})}));
   }
@@ -78,10 +92,13 @@ export class ChannelStore {
   }
   async questions(scope: Scope,execution: AgentExecutionRef) {
     const {rows}=await this.store.pool.query(`SELECT q.id,q.message,EXISTS(SELECT 1 FROM ${this.store.table("messages")} answer
-      WHERE answer.domain_id=$1 AND answer.message->>'replyTo'=q.id::text AND answer.message->>'kind'='agent-answer'
-      AND CASE WHEN q.message->>'recipient'='user'
-        THEN answer.host_id=q.host_id AND answer.session_id=q.session_id AND answer.message->'source'->>'kind'='user'
-        ELSE answer.host_id=$3 AND answer.session_id=$4 END) AS answered
+      WHERE answer.domain_id=$1 AND answer.message->>'replyTo'=q.id::text AND (
+        (answer.message->>'kind'='agent-answer'
+          AND CASE WHEN q.message->>'recipient'='user'
+            THEN answer.host_id=q.host_id AND answer.session_id=q.session_id AND answer.message->'source'->>'kind'='user'
+            ELSE answer.host_id=$3 AND answer.session_id=$4 END)
+        OR (answer.message->>'kind'='session-notice' AND answer.host_id=q.host_id AND answer.session_id=q.session_id)
+      )) AS answered
       FROM ${this.store.table("messages")} q WHERE q.domain_id=$1 AND q.message->>'role'='notification'
       AND q.message->>'kind'='agent-question' AND q.message->'source'=$2::jsonb ORDER BY q.seq`,[scope.domainId,JSON.stringify(execution),scope.hostId,execution.session.sessionId]);
     return rows.map(row=>({id:row.id,message:row.message.content as string,defaultAssumption:row.message.defaultAssumption as string,answered:row.answered as boolean,...(row.message.options ? {options:row.message.options} : {})}));
@@ -102,7 +119,7 @@ export class ChannelStore {
         const occupied = await c.query(`UPDATE ${this.store.table("sessions")} SET preparing_run_id=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND active_run_id IS NULL AND preparing_run_id IS NULL RETURNING id`, [...this.key(scope), sessionId, intent.cancelled ? null : runId]);
         if (!occupied.rowCount) throw new RuntimeError(409, "SESSION_BUSY", "Session already has an execution intent");
       }
-      await c.query(`UPDATE ${this.store.table("messages")} SET intent_id=$4 WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id IS NULL AND intent_id IS NULL`, [...this.key(scope),sessionId,runId]);
+      await c.query(`UPDATE ${this.store.table("messages")} SET intent_id=$4 WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id IS NULL AND context_seq IS NULL AND message->>'kind' IS DISTINCT FROM 'session-notice' AND intent_id IS NULL`, [...this.key(scope),sessionId,runId]);
       await this.store.lockOpenAdmission(c, scope, runId);
       await c.query(`INSERT INTO ${this.store.table("admissions")} (host_id,domain_id,key,operation,fingerprint,session_id,intent) VALUES($1,$2,$3,'run','',$4,$5)`, [...this.key(scope), runId, sessionId, intent]);
     });
@@ -209,6 +226,6 @@ export class ChannelStore {
     return rows.map(row => ({ scope: { hostId: row.host_id,domainId },intent: agentRunIntentSchema.parse(row.intent) }));
   }
   async closePending(scope:Scope,sessionId:string,runId:string) {
-    await this.store.pool.query(`UPDATE ${this.store.table("messages")} SET intent_id=$4 WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id IS NULL AND intent_id IS NULL`,[...this.key(scope),sessionId,runId]);
+    await this.store.pool.query(`UPDATE ${this.store.table("messages")} SET intent_id=$4 WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id IS NULL AND context_seq IS NULL AND message->>'kind' IS DISTINCT FROM 'session-notice' AND intent_id IS NULL`,[...this.key(scope),sessionId,runId]);
   }
 }

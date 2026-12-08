@@ -53,6 +53,7 @@ import type {
 } from "./human-operations";
 import {
   PanelSubmissionStaleError,
+  sameSubmissionValue,
   verifySubmissionUnchanged,
   type SubmissionCheckResult,
   type SubmissionEvaluator,
@@ -141,12 +142,16 @@ export class PanelOperationDeferred extends Error {
   readonly preparation: PanelHumanOperationPreparation;
   readonly named: PanelWriteResult["named"];
   readonly isStillValid: () => SubmissionCheckResult;
+  readonly isEntryMounted: () => boolean;
+  readonly hasLiveValueChanged: () => boolean;
   readonly dispatchNow: () => Promise<PanelOperationConfirmationResult>;
   readonly cancelNow: (reason: { readonly code: string; readonly message: string }) => Promise<void>;
   constructor(input: {
     preparation: PanelHumanOperationPreparation;
     named: PanelWriteResult["named"];
     isStillValid: () => SubmissionCheckResult;
+    isEntryMounted?: () => boolean;
+    hasLiveValueChanged?: () => boolean;
     dispatchNow: () => Promise<PanelOperationConfirmationResult>;
     cancelNow: (reason: { readonly code: string; readonly message: string }) => Promise<void>;
   }) {
@@ -155,6 +160,8 @@ export class PanelOperationDeferred extends Error {
     this.preparation = input.preparation;
     this.named = input.named;
     this.isStillValid = input.isStillValid;
+    this.isEntryMounted = input.isEntryMounted ?? (() => true);
+    this.hasLiveValueChanged = input.hasLiveValueChanged ?? (() => false);
     this.dispatchNow = input.dispatchNow;
     this.cancelNow = input.cancelNow;
   }
@@ -360,6 +367,7 @@ export interface NestedPublisher {
   formRevisions?(): Readonly<Record<string, string>>;
   checkedKeys?(): Readonly<Record<string, readonly string[]>>;
   isLoading?(): boolean;
+  readonly pendingActionConfirmationCount?: number;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
   executeAction?(request: PageActionRequestInput): Promise<PageActionOutcome>;
 }
@@ -398,6 +406,8 @@ export interface PanelInstance {
   readonly instanceId: string;
   /** True once this panel instance has been disposed/unmounted. */
   isDisposed(): boolean;
+  /** Reactive count of agent page-action confirmations currently pending on this panel (and its nested panels). */
+  readonly pendingActionConfirmationCount: ComputedRef<number>;
   /** Marks this panel instance as disposed so any pending confirmation or full-auto dispatch is invalidated. */
   markDisposed(): void;
   readonly manifest: PanelManifest;
@@ -647,6 +657,40 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return operations.value.find((operation) => operation.id === operationId)?.memberPath;
   }
   const actionHandlers = new Map<string, ReturnType<typeof createActionEntries>>();
+  const pendingConfirmations = reactive(new Set<string>());
+  const pendingActionConfirmationCount = computed(() => {
+    let total = pendingConfirmations.size;
+    for (const publisher of publishers.values()) {
+      total += publisher.value.pendingActionConfirmationCount ?? 0;
+    }
+    return total;
+  });
+
+  function trackConfirmation(confirmation: PendingPageActionConfirmation): PendingPageActionConfirmation {
+    const key = confirmation.questionId;
+    pendingConfirmations.add(key);
+    return {
+      ...confirmation,
+      release() {
+        pendingConfirmations.delete(key);
+        confirmation.release?.();
+      },
+      async dispatch() {
+        try {
+          return await confirmation.dispatch();
+        } finally {
+          pendingConfirmations.delete(key);
+        }
+      },
+      async cancel(reason) {
+        try {
+          await confirmation.cancel(reason);
+        } finally {
+          pendingConfirmations.delete(key);
+        }
+      },
+    };
+  }
 
   function registerActionHandler(
     id: string,
@@ -768,10 +812,29 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         const isStillValid: () => SubmissionCheckResult = frozen?.ok && evaluator
           ? () => verifySubmissionUnchanged(frozen, evaluator, "confirm")
           : () => ({ ok: true as const });
+        const isEntryMounted = (): boolean => {
+          if (disposed) return false;
+          if (!frozen?.ok || !evaluator) return true;
+          const current = evaluator("confirm");
+          return current.ok
+            && current.instanceId === frozen.instanceId
+            && current.operationId === frozen.operationId
+            && sameSubmissionValue(current.target, frozen.target);
+        };
+        const hasLiveValueChanged = (): boolean => {
+          if (disposed || !frozen?.ok || !evaluator) return false;
+          const current = evaluator("confirm");
+          if (!current.ok) return false;
+          if (current.instanceId !== frozen.instanceId || current.operationId !== frozen.operationId) return false;
+          if (!sameSubmissionValue(current.target, frozen.target)) return false;
+          return !sameSubmissionValue(current.payload, frozen.payload);
+        };
         throw new PanelOperationDeferred({
           preparation,
           named,
           isStillValid,
+          isEntryMounted,
+          hasLiveValueChanged,
           dispatchNow: async () => {
             if (writeKeys.some((key) => inFlightObjectWrites.has(key))) {
               return {
@@ -1121,14 +1184,15 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         };
       }
       if ("confirmation" in mountedResult) {
+        const confirmation = trackConfirmation(mountedResult.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
           operation: operation,
-          intentId: mountedResult.confirmation.intentId,
-          questionId: mountedResult.confirmation.questionId,
-          label: mountedResult.confirmation.label,
-          confirmation: mountedResult.confirmation,
+          intentId: confirmation.intentId,
+          questionId: confirmation.questionId,
+          label: confirmation.label,
+          confirmation,
         };
       }
       if (agentContext.completed) {
@@ -1147,7 +1211,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       return toPageActionOutcome(await execute(agentContext));
     } catch (error) {
       if (error instanceof PanelConfirmationDeferred) {
-        const { confirmation } = error;
+        const confirmation = trackConfirmation(error.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
@@ -1619,8 +1683,10 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     nested: prefix.length > 0,
     isOutputBound: name => boundOutputs.has(name),
     isDisposed: () => disposed,
+    pendingActionConfirmationCount,
     markDisposed() {
       disposed = true;
+      pendingConfirmations.clear();
       secretDeliveries.value = [];
     },
     secretDeliveries: computed(() => secretDeliveries.value),

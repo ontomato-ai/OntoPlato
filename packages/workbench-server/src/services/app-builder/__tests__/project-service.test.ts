@@ -22,8 +22,8 @@ import { applicationAssetsStore, type ApplicationAssetRecord } from "../../appli
 import { readApplicationPreviewDescriptor } from "../preview-service";
 import {
   authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft, ensureMaterializedWorkspace, getBuilderProject,
-  publishApplicationBuilderSource, publishApplicationSourceFiles, readBuilderSourceFiles, rollbackApplicationBuilderRelease,
-  syncApplicationBuilderSource, updateDraftProjectMeta,
+  prepareApplicationBuilderPublishCommit, publishApplicationBuilderSource, publishApplicationSourceFiles, readBuilderSourceFiles,
+  rollbackApplicationBuilderRelease, syncApplicationBuilderSource, updateDraftProjectMeta,
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
@@ -594,6 +594,18 @@ it("publishes the latest head or the chosen commit, committing first only for th
   expect(workspace.commits.get(release.commit)!.map(file => file.path)).toContain("notes/running.md");
   expect(projects.get("app-run")!.lastSyncedCommit).toBe(release.commit);
   expect(releases.map(item => item.commitId)).toEqual([finished, initialized, release.commit]);
+
+  // Freezing a publish commit during the active run commits current changes and later edits do not leak into that frozen commit.
+  addNote("frozen-snapshot");
+  const frozen = await prepareApplicationBuilderPublishCommit(owner, credentials, "app-run", undefined, holder);
+  expect(frozen).toBe(workspace.head);
+  expect(workspace.commits.get(frozen)!.map(file => file.path)).toContain("notes/frozen-snapshot.md");
+
+  addNote("later-uncommitted-edit");
+  const frozenRelease = await publishApplicationBuilderSource(owner, credentials, "app-run", { commit: frozen }, holder);
+  expect(frozenRelease.commit).toBe(frozen);
+  expect(workspace.head).toBe(frozen);
+  expect(workspace.commits.get(frozen)!.map(file => file.path)).not.toContain("notes/later-uncommitted-edit.md");
 });
 
 it("publishes a source tree from the CLI as a new commit of the builder project it creates from the live application", async () => {

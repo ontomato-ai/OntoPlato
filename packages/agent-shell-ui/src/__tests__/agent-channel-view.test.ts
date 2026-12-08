@@ -138,3 +138,27 @@ it("keeps user answers with their questions while questions wait only in the pan
     { kind: "steps", steps: [{ kind: "tool", toolName: "agent", status: "completed" }] },
   ]);
 });
+
+it("renders a display-only session-notice as a notification without a run", () => {
+  const questionId = "77777777-7777-4777-8777-777777777778";
+  const noticeId = "99999999-9999-4999-8999-999999999999";
+  const messages: AgentSessionMessageRecord[] = [
+    {
+      id: questionId, runId, messageSeq: 1, contextSeq: null,
+      message: {
+        role: "notification", kind: "agent-question", content: "是否发布示例应用？", defaultAssumption: "不执行", timestamp: 1,
+        source: { session: { providerId: "workbench", sessionId }, runId },
+      },
+    },
+    {
+      id: noticeId, runId: null, messageSeq: 2, contextSeq: 2,
+      message: {
+        role: "notification", kind: "session-notice", source: { kind: "user" }, replyTo: questionId,
+        content: "这次发布已经在抽屉里完成", timestamp: 2,
+      },
+    },
+  ];
+  expect(viewSnapshot(sessionId, { ...cut, messages })).toEqual([
+    { kind: "notification", key: noticeId, text: "这次发布已经在抽屉里完成" },
+  ]);
+});

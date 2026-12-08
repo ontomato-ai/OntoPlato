@@ -79,7 +79,7 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
   agentSessionAssistantMessageSchema,
   z.object({
     role: z.literal("notification"),
-    kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer"]),
+    kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer", "session-notice"]),
     source: messageSourceSchema,
     replyTo: runtimeIdSchema.optional(),
     selectedOption: z.number().int().nonnegative().optional(),

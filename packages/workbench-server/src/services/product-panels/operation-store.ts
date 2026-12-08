@@ -37,6 +37,16 @@ export const panelOperationStore = {
     )).rows[0];
     return row ? readStoredPanelOperationIntent(row.intent) : null;
   },
+  async findAgentPageQuestion(owner: AssistantOwner, questionId: string) {
+    const row = (await db().query(
+      `SELECT intent FROM ${t("panel_operation_intents")}
+       WHERE domain_id=$1 AND owner_id=$2 AND question_id=$3
+         AND intent->'source'->>'kind'='agent-page'
+       LIMIT 1`,
+      [owner.domainId, owner.userId, questionId],
+    )).rows[0];
+    return row ? readStoredPanelOperationIntent(row.intent) : null;
+  },
   async cancelIntent(owner: AssistantOwner, id: string, reason: { code: string; message: string }): Promise<boolean> {
     const result = await db().query(
       `UPDATE ${t("panel_operation_intents")}
@@ -54,19 +64,49 @@ export const panelOperationStore = {
     owner: AssistantOwner,
     questionId: string,
     reason: { code: string; message: string },
-  ): Promise<{ intentId: string } | null> {
-    const row = (await db().query<{ id: string }>(
+  ): Promise<{ intentId: string; intent?: PanelOperationIntent } | null> {
+    const row = (await db().query<{ id: string; intent?: unknown }>(
       `UPDATE ${t("panel_operation_intents")}
        SET intent=jsonb_set(intent,'{invalidated}',$4::jsonb)
        WHERE domain_id=$1 AND owner_id=$2 AND question_id=$3
          AND intent->'source'->>'kind'='agent-page'
          AND intent->>'dispatched'='false'
          AND intent->'invalidated' IS NULL
-       RETURNING id`,
+       RETURNING id, intent`,
       [owner.domainId, owner.userId, questionId, JSON.stringify(reason)],
     )).rows[0];
-    if (row) panelSecretStore.remove(owner, row.id);
-    return row ? { intentId: row.id } : null;
+    if (!row) return null;
+    panelSecretStore.remove(owner, row.id);
+    if (row.intent === undefined) return { intentId: row.id };
+    const parsed = readStoredPanelOperationIntent(row.intent);
+    return parsed.kind === "current" ? { intentId: row.id, intent: parsed.intent } : { intentId: row.id };
+  },
+  async invalidatePendingMatchingIntents(
+    owner: AssistantOwner,
+    excludeIntentId: string,
+    match: { handlerRef: string; matchInputValues: Readonly<Record<string, unknown>> },
+    reason: { code: string; message: string },
+  ): Promise<PanelOperationIntent[]> {
+    const { rows } = await db().query<{ id: string; intent: unknown }>(
+      `UPDATE ${t("panel_operation_intents")}
+       SET intent=jsonb_set(intent,'{invalidated}',$6::jsonb)
+       WHERE domain_id=$1 AND owner_id=$2 AND id<>$3
+         AND intent->'source'->>'kind'='agent-page'
+         AND question_id IS NOT NULL
+         AND intent->>'dispatched'='false'
+         AND intent->'invalidated' IS NULL
+         AND intent->'operation'->>'handlerRef'=$4
+         AND intent->'call'->'input'->'values' @> $5::jsonb
+       RETURNING id, intent`,
+      [owner.domainId, owner.userId, excludeIntentId, match.handlerRef, JSON.stringify(match.matchInputValues), JSON.stringify(reason)],
+    );
+    const settled: PanelOperationIntent[] = [];
+    for (const row of rows) {
+      panelSecretStore.remove(owner, row.id);
+      const parsed = readStoredPanelOperationIntent(row.intent);
+      if (parsed.kind === "current") settled.push(parsed.intent);
+    }
+    return settled;
   },
   async invalidatePendingObjectWrites(
     owner: AssistantOwner,

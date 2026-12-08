@@ -60,6 +60,7 @@ interface LiveSession {
   exited(): boolean;
   credential: Buffer;
   runId?: string;
+  contextOutdated?: boolean;
   idle?: ReturnType<typeof setTimeout>;
 }
 
@@ -82,6 +83,7 @@ const bashEnvironment = [
 export class SessionEngines {
   private callback?: ReturnType<typeof openSkillCallback>;
   private readonly live = new Map<string, LiveSession>();
+  private readonly rebuildPending = new Map<string, number>();
 
   constructor(
     private readonly store: RuntimeStore,
@@ -120,6 +122,7 @@ export class SessionEngines {
     if (
       existing
       && !this.needsOpen(scope, id)
+      && !existing.contextOutdated
       && canonical(existing.launchModel) === canonical(launchModel)
       && existing.toolSurface === toolSurface
     ) {
@@ -139,7 +142,9 @@ export class SessionEngines {
       request.signal.throwIfAborted();
       this.callback ??= openSkillCallback(this.callbackDispatcher);
       const { endpoint: callback } = await this.callback;
-      const { engineRef } = await this.locked(scope, id, () => this.store.sessionEngine(scope, id));
+      const rebuildVersion = this.rebuildPending.get(sessionKey);
+      const { engineRef: storedEngineRef } = await this.locked(scope, id, () => this.store.sessionEngine(scope, id));
+      const engineRef = rebuildVersion !== undefined ? null : storedEngineRef;
       const token = randomBytes(32).toString("base64url");
       const credential = Buffer.from(token);
       const openNative = async (engineRef: string | null) => {
@@ -227,6 +232,9 @@ export class SessionEngines {
       if (engineRef === null || rebuildReason !== null) {
         // A turn can use the new session only after its native reference is committed.
         await this.store.saveEngineRef(scope, id, handle.engineRef);
+        if (rebuildVersion !== undefined && this.rebuildPending.get(sessionKey) === rebuildVersion) {
+          this.rebuildPending.delete(sessionKey);
+        }
         if (rebuildReason === "missing") {
           runtimeLogger.warn(`NATIVE_SESSION_REBUILT ${request.plugin.id} ${engineRef} -> ${handle.engineRef}`);
         } else if (rebuildReason !== null) {
@@ -268,10 +276,26 @@ export class SessionEngines {
     return entry.runId;
   }
 
+  async markContextOutdated(scope: Scope, id: string) {
+    const sessionKey = key(scope, id);
+    this.rebuildPending.set(sessionKey, (this.rebuildPending.get(sessionKey) ?? 0) + 1);
+    const entry = this.live.get(sessionKey);
+    if (!entry) return;
+    if (entry.runId) {
+      entry.contextOutdated = true;
+      return;
+    }
+    await this.release(scope, id);
+  }
+
   async settled(scope: Scope, run: Pick<RuntimeRun, "sessionId" | "channel">, hasQueuedRun: boolean) {
     const { sessionId: id, channel } = run;
     const entry = this.live.get(key(scope, id));
     if (!entry) return;
+    if (entry.contextOutdated) {
+      await this.release(scope, id).catch(this.onCloseError);
+      return;
+    }
     if (!channel || !isDirectUserRun(channel, id)) {
       // Delegated results release through the delivery notification, after the parent can read the result.
       if (!channel?.requestedBy && !hasQueuedRun) await this.release(scope, id).catch(this.onCloseError);
@@ -304,6 +328,7 @@ export class SessionEngines {
   }
 
   async remove(scope: Scope, id: string) {
+    this.rebuildPending.delete(key(scope, id));
     await this.store.deleteSession(scope, id, () => this.release(scope, id));
     await removeWorkerFiles(sessionSandboxDirectory(this.root, scope, id));
   }

@@ -381,6 +381,21 @@ export const panelHumanOperationDispatchResponseSchema = z.discriminatedUnion("k
 ]);
 export type PanelHumanOperationDispatchResponse = z.infer<typeof panelHumanOperationDispatchResponseSchema>;
 
+export const panelQuestionDispatchResponseSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("not-panel-operation") }).strict(),
+  z.object({
+    kind: z.literal("already-settled"),
+    intentId: runtimeIdSchema,
+    code: key,
+    message: z.string(),
+  }).strict(),
+  z.object({
+    kind: z.literal("dispatched"),
+    response: panelHumanOperationDispatchResponseSchema,
+  }).strict(),
+]);
+export type PanelQuestionDispatchResponse = z.infer<typeof panelQuestionDispatchResponseSchema>;
+
 /** A person's decision about a prepared write, with the dispatch receipt when it proceeds. */
 export const panelOperationConfirmationResultSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("cancel") }).strict(),

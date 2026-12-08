@@ -890,9 +890,43 @@ async function applyPanelSourceToPlatform(
 }
 
 /**
+ * Resolves and freezes the concrete commit SHA for an agent-initiated publish confirmation: when no explicit commit
+ * was chosen, commits the active run's working-tree edits (if that run holds the workspace) and returns the resulting
+ * head commit SHA so confirming later always publishes the exact commit shown to the user.
+ */
+export async function prepareApplicationBuilderPublishCommit(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  requestedCommit: string | null | undefined,
+  runId?: string,
+): Promise<string> {
+  if (requestedCommit) return workspaceCommitSchema.parse(requestedCommit);
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  if (!ctx.project) {
+    throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
+  }
+  const workspacePath = `/v1/workspaces/${ctx.project.workspaceId}`;
+  const ws = workspaceSchema.parse(await ctx.runtime.request(workspacePath));
+  if (ws.activeRunId !== null && ws.activeRunId !== runId) {
+    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
+  }
+  const commit = ws.activeRunId === null
+    ? ws.headCommit
+    : z.object({ commit: workspaceCommitSchema }).parse(
+        await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
+      ).commit;
+  if (!commit) {
+    throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
+  }
+  return workspaceCommitSchema.parse(commit);
+}
+
+/**
  * Publishes a commit of the application's source repository to the live platform: the chosen commit, or the latest
  * head when none is chosen. `runId` is the conversation run that asked for the publish; when it is the run holding the
- * workspace, its current changes are committed first, the same way its end would commit them.
+ * workspace and no commit was pre-frozen, its current changes are committed first, the same way its end would commit
+ * them.
  * Enforces:
  * - No other active agent run (`WORKSPACE_BUSY`).
  * - No unresolved 3-way merge conflict markers (`SOURCE_MERGE_CONFLICTS`).
@@ -939,10 +973,11 @@ export async function publishApplicationBuilderSource(
     }
   }
 
-  const head = ws.activeRunId === null ? ws.headCommit : z.object({ commit: workspaceCommitSchema }).parse(
-    await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
-  ).commit;
-  const commit = input.commit ?? head;
+  const commit = input.commit ?? (
+    ws.activeRunId === null ? ws.headCommit : z.object({ commit: workspaceCommitSchema }).parse(
+      await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
+    ).commit
+  );
   const exported = workspaceExportSchema.parse(await ctx.runtime.request(`${workspacePath}/export`, "POST", { commit }));
   const conflicted = detectConflictMarkers(exported.files);
   if (conflicted.length > 0) {
