@@ -16,7 +16,7 @@ Here `<this-skill>` is the directory containing this `SKILL.md`:
 - **Cross-skill boundaries**:
   - Ontology structure, business knowledge search, and published metric lookup/execution belong to the `ontoplato-query` skill (`node <ontoplato-query>/scripts/ontomato.mjs <command>`); do not duplicate its query options or DSL rules here.
   - Charts belong to `ontoplato-chart`, and reports belong to `ontoplato-report`.
-  - Workflow pending work and action execution belong to `ontoplato-workflow-operator` (this skill's bundled CLI keeps thin `pending`/`actions`/`run` wrappers documented in [action command reference](references/actions.md)).
+  - To-do items and approvals use `ontoplato-workflow-operator` (standalone action wrappers are documented in [action command reference](references/actions.md)).
 
 ## Answering Business Data Questions
 
@@ -73,6 +73,6 @@ Outside the platform, orchestrate the retriever via `node <this-skill>/scripts/o
 | `agent send --session <providerId>/<sessionId>\|parent --message <text\|@file> [--reply-to <questionId>] [--steer] [--needs-input --default-assumption <text>]` | Answer a retriever question by stable question ID, or continue/steer that session |
 | `agent cancel <taskId>` | Cancel the task and its delegated descendants while keeping accepted results |
 
-For workflow pending items and action execution, prefer the `ontoplato-workflow-operator` skill; this skill's bundled CLI also retains thin `pending`, `actions`, and `run` commands documented in [action command reference](references/actions.md).
+To-do items and approvals use `ontoplato-workflow-operator`; this skill's bundled CLI retains only thin `actions` and `run` wrappers for standalone Actions, documented in [action command reference](references/actions.md).
 
 Outside the platform, OntoPlato also exposes analysis agents as a Streamable HTTP MCP server at `<envUrl>/mcp/analysis-agents` with four tools: `list_analysis_agents`, `run_analysis`, `get_analysis_task`, and `get_analysis_report_pdf`.

@@ -452,9 +452,8 @@ async function analystCommand(cfg, argv, headers = {}) {
   );
   if (command === "agent") return agentChannelCommand(cfg, args, headers);
   if (command === "run") return runAction(ontology, args, headers);
-  if (command === "pending") return pending(ontology, args, headers);
   if (command === "actions") return listActions(ontology, await commandHeaders(headers));
-  throw new Error("Commands: pending, actions, run, agent");
+  throw new Error("Commands: actions, run, agent");
 }
 function explainActionError(message) {
   const text2 = String(message ?? "");
@@ -514,38 +513,6 @@ async function runAction(ontology, args, headers) {
       2
     )
   );
-}
-async function pending(ontology, args, headers) {
-  const limit = Number(take(args, "--limit") ?? 20);
-  if (!Number.isInteger(limit) || limit < 1) throw new Error("--limit must be a positive integer");
-  const flow = take(args, "--flow");
-  headers = await commandHeaders(headers);
-  const metrics = [];
-  let cursor;
-  do {
-    const page = await json(`${ontology}/ontology/query/metrics/search`, headers, {
-      workflowPurpose: "pending",
-      limit: 100,
-      cursor
-    });
-    metrics.push(...page.items.filter((item) => item.workflowSource?.purpose === "pending" && (!flow || item.workflowSource.workflowId === flow || item.name.includes(flow))));
-    cursor = page.nextCursor;
-  } while (cursor);
-  if (!metrics.length) throw new Error("No published pending-items query is available" + (flow ? ` for ${flow}` : "") + ". Check the workflow's active revision and pending query.");
-  let remaining = limit;
-  const items = [];
-  for (const metric of metrics) {
-    const output = await json(`${ontology}/ontology/query/metrics/execute`, headers, {
-      id: metric.id,
-      revision: metric.revision
-    });
-    const rows = output.rows.slice(0, remaining);
-    items.push({ workflowId: metric.workflowSource.workflowId, metric: metric.name, revision: metric.revision, rows });
-    remaining -= rows.length;
-    if (!remaining) break;
-  }
-  const answer = items.length === 1 ? items[0] : { items };
-  console.log(JSON.stringify({ source: "metric", count: limit - remaining, ...answer }, null, 2));
 }
 async function listActions(ontology, headers) {
   const response = await json(`${ontology}/action/queryList`, headers, { purpose: "execute" });

@@ -809,3 +809,112 @@ test("inferDefaultLanguage follows the skill language directory and falls back t
     assert.equal(requests.at(-1).headers["accept-language"], "en");
   });
 });
+
+test("workflow-operator inbox enriches Praxis WorkItems over workbench callback and omits pending", async () => {
+  let inboxItems = [
+    {
+      kind: "workItem",
+      runId: "run-1",
+      workItemId: "wi-1",
+      nodeInstanceId: "ni-1",
+      nodeId: "admin-approval",
+      actor: "alice",
+      performer: "human",
+      input: { purpose: "demo-approval" },
+    },
+    {
+      kind: "workItem",
+      runId: "run-1",
+      workItemId: "wi-2",
+      nodeInstanceId: "ni-2",
+      nodeId: "post-check",
+      actor: "alice",
+      performer: "human",
+      input: {},
+    },
+  ];
+  await withServer((req, res) => {
+    if (req.url === "/business/ontology/user/getCur") {
+      return jsonReply(res, 200, { success: true, data: { id: "u1", loginCode: "alice", domainId: "d1" } });
+    }
+    if (req.url === "/business/workbench/api/praxis/inbox?assignee=alice") {
+      return jsonReply(res, 200, inboxItems);
+    }
+    if (req.url === "/business/workbench/api/praxis/runs/run-1") {
+      return jsonReply(res, 200, {
+        id: "run-1",
+        status: "waiting",
+        templateRef: "workflow:wf-1",
+        requester: "bob",
+        actsOn: [],
+        model: {
+          nodes: [
+            { id: "admin-approval", name: "Admin Approval" },
+            { id: "post-check", title: "Post Check" },
+          ],
+        },
+      });
+    }
+    if (req.url === "/business/ontology/workflow/query") {
+      return jsonReply(res, 200, { success: true, data: [{ id: "wf-1", name: "Demo Approval Flow" }] });
+    }
+    if (req.url === "/business/workbench/api/praxis/runs/run-1/work-items/wi-1/decide") {
+      return jsonReply(res, 200, { ok: true, received: req.body });
+    }
+    return jsonReply(res, 404, { success: false, error: `unexpected ${req.url}` });
+  }, async ({ base, requests }) => {
+    const callbackEnv = {
+      PATH: process.env.PATH,
+      ONTOMATO_URL: `${base}/business/workbench`,
+      ONTOMATO_WORKBENCH_URL: `${base}/business/workbench`,
+      ONTOMATO_ONTOLOGY_URL: `${base}/business/ontology`,
+      ONTOMATO_EXECUTION_CALLBACK: "cb-secret",
+      ONTOMATO_RUN_ID: "agent-run-1",
+    };
+
+    const zhClient = path.join(ONTOMATO_ROOT, "skills/zh/ontoplato-workflow-operator/scripts/client.mjs");
+    const enClient = path.join(ONTOMATO_ROOT, "skills/en/ontoplato-workflow-operator/scripts/client.mjs");
+
+    // Non-empty inbox: keeps items with actsOn=[], deduplicates run lookup, attaches workflow/node names, never queries metrics.
+    const inboxOut = await exec(process.execPath, [zhClient, "inbox"], { env: callbackEnv });
+    const parsedInbox = JSON.parse(inboxOut.stdout);
+    assert.equal(parsedInbox.length, 2);
+    assert.equal(parsedInbox[0].workflowId, "wf-1");
+    assert.equal(parsedInbox[0].workflowName, "Demo Approval Flow");
+    assert.equal(parsedInbox[0].nodeName, "Admin Approval");
+    assert.equal(parsedInbox[0].requester, "bob");
+    assert.deepEqual(parsedInbox[0].actsOn, []);
+    assert.equal(parsedInbox[0].runStatus, "waiting");
+    assert.equal(parsedInbox[1].nodeName, "Post Check");
+    assert.equal(requests.filter((r) => r.url === "/business/workbench/api/praxis/runs/run-1").length, 1);
+    assert.equal(requests.some((r) => r.url.includes("/metrics/")), false);
+    assert.ok(requests.every((r) => r.headers["x-ontomato-callback-credential"] === "cb-secret"));
+
+    // decide-item posts through workbench /api/praxis callback with caller loginCode.
+    const decideOut = await exec(
+      process.execPath,
+      [zhClient, "decide-item", "run-1", "wi-1", "approve", "looks good"],
+      { env: callbackEnv },
+    );
+    const parsedDecide = JSON.parse(decideOut.stdout);
+    assert.deepEqual(parsedDecide.received, { verdict: "approve", decider: "alice", comment: "looks good" });
+
+    // Empty inbox makes zero extra run/workflow calls.
+    const beforeEmpty = requests.length;
+    inboxItems = [];
+    const emptyOut = await exec(process.execPath, [enClient, "inbox"], { env: callbackEnv });
+    assert.deepEqual(JSON.parse(emptyOut.stdout), []);
+    const afterEmptyUrls = requests.slice(beforeEmpty).map((r) => r.url);
+    assert.deepEqual(afterEmptyUrls, [
+      "/business/ontology/user/getCur",
+      "/business/workbench/api/praxis/inbox?assignee=alice",
+    ]);
+
+    // Help output omits pending in both languages, and invoking pending fails.
+    for (const script of [zhClient, enClient]) {
+      const helpOut = await exec(process.execPath, [script, "--help"], { env: { PATH: process.env.PATH } });
+      assert.doesNotMatch(helpOut.stdout, /\bpending\b/);
+      await assert.rejects(exec(process.execPath, [script, "pending"], { env: callbackEnv }));
+    }
+  });
+});

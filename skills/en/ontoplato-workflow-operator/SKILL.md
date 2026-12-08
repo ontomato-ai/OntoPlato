@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-operator
-description: "Operate active tasks and approvals in OntoPlato and Praxis as the signed-in principal: inspect pending/inbox items and authorized Actions (my-actions/workflows/find/action), advance one NodeInstance/WorkItem via pull Action (run) or Praxis work-item decide/assign/answer/case, and manage temporary Case workflows."
+description: "Operate active to-do items and approvals in OntoPlato and Praxis as the signed-in principal: inspect Praxis inbox items (single source of to-do truth), advance one WorkItem via decide-item/assign-item/answer-item/case, discover and run standalone authorized Actions (my-actions/workflows/find/action/run), and manage temporary Case workflows."
 compatibility: Node.js 24+
 ---
 
@@ -54,8 +54,8 @@ The platform provides two distinct progression mechanisms:
 - **Never both `run` and handle the same WorkItem**: if it belongs to a Praxis Run, always use `inbox` → WorkItem handling; calling `run` directly bypasses the ledger or double-executes the Action.
 - **Execute one WorkItem per turn**: identify the single `workItemId` belonging to the current principal, execute it once, then stop, read back the business object or Run state, and report. **Never chain into subsequent nodes.**
 - **Default routing order**:
-  1. For business intents ("submit", "recommend", "approve", "confirm", "appoint", "promote", etc.), run `workflows "<user request>"` first; if handling existing tasks, also check `inbox` / `pending`.
-  2. Whenever an ACTIVE Workflow matches, treat it as a fixed workflow on Praxis: existing task → `inbox` / `pending` → `decide-item`; new initiation → `template` → `start` → handle the first returned WorkItem.
+  1. **Viewing to-dos or approving existing items**: run `inbox` first—Praxis WorkItems are the sole source of to-do truth, and `inbox` already attaches `workflowName`, `nodeName`, `requester`, and `actsOn`. Once you identify the target WorkItem, call `decide-item <runId> <workItemId> approve|reject [comment]` directly without querying "My Pending" MetricViews or running `workflows` first.
+  2. **Starting a new workflow**: for new-initiation intents ("submit", "recommend", "apply", "appoint", "promote", etc.), run `workflows "<user request>"` first; whenever an ACTIVE Workflow matches, treat it as a fixed workflow on Praxis (`template` → `start` → handle the first returned WorkItem).
   3. Use `run` only when `workflows` has no match or the user explicitly names a standalone Action outside any ACTIVE Workflow.
   4. **Never treat absence from `my-actions` as "no permission"**: `caseScoped` nodes intentionally write no role-level global grant; authorization is issued per Run to the current WorkItem actor at decision time.
   5. When multiple Workflows match, pick the most specific match by workflow/step/Action name and current role; if still ambiguous, inspect candidate `template`s rather than guessing.
@@ -66,18 +66,17 @@ The platform provides two distinct progression mechanisms:
 ## 2. Identity, discovery, and task lists
 
 ```bash
+node <this-skill>/scripts/client.mjs inbox                           # Praxis to-do items for me (sole to-do source, with workflow/node names & WorkItem coordinates)
 node <this-skill>/scripts/client.mjs my-actions                      # Published Actions the principal can invoke standalone + full parameter schemas
 node <this-skill>/scripts/client.mjs workflows "request 2-day leave" # Match ACTIVE Workflows, steps, roles, and Actions
 node <this-skill>/scripts/client.mjs template <workflowId>           # Inspect frozen v2 nodes, transitions, and compatibility steps
 node <this-skill>/scripts/client.mjs find "purchase" [className]     # Filter authorized Actions by keywords/class
 node <this-skill>/scripts/client.mjs action <actionId>               # Full Action definition (parameters, types, enums, logic)
-node <this-skill>/scripts/client.mjs pending [limit] [--flow <id>]   # Platform-generated "My Pending" business-object query
-node <this-skill>/scripts/client.mjs inbox                           # Praxis WorkItems / Agent questions / compatibility waits for me
 ```
 
+- `inbox` is the **sole source of truth** for "my to-do items", returning all Praxis items for the signed-in principal enriched with `workflowName`, `nodeName`, `requester`, `actsOn`, `runId`, and `workItemId`. Platform-generated "My Pending" MetricViews are for data Q&A and dashboards, not a to-do command source. `inbox` may return `kind="workItem"`, `kind="agentQuestion"`, and legacy fixed-step compatibility items; prefer every item containing `runId + workItemId`.
 - `my-actions` aggregates published Actions granted via active workflows or direct grants (`source=process|direct`, workflow ID, version, and parameter specs). If the user holds no role, it explicitly reports `This subject holds no role in this domain.`
 - **Never probe parameters by trial-running or `--dry-run`ing**: always read the real parameter schema from `my-actions` or `action <actionId>`.
-- `pending` and `inbox` are independent. `inbox` may return `kind="workItem"`, `kind="agentQuestion"`, and legacy fixed-step compatibility items. Prefer every item containing `runId + workItemId`.
 - `workItemId` is neither the business-object ID nor the NodeInstance ID. Approval Action `run_id` still means the business-object ID.
 
 ---
@@ -204,7 +203,6 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 | `ValueError at program.py line N` | Action business validation rejected (custom error text masked by platform) | Read Action `logic` and inspect live state with `dsl` for duplicates or invalid values; do not retry blindly |
 | 400 `Work item is X` / `Step is X, not waiting` | WorkItem is completed, cancelled, or not actionable | Check `run-status.workItems[]`; do not repeat the decision |
 | 409 `duplicate key` | Scheduled trigger fired twice for the same slot | Treat as already triggered and inspect existing Run |
-| `No published pending-items query` | Activation did not generate pending query | Ask admin to check `runContract` / `activationNotes` and reactivate |
 | `Cannot reach Praxis` | Product `/api/praxis` route unreachable | Check platform proxy and Praxis service; standalone pull Actions remain usable |
 
 ---
@@ -217,10 +215,9 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 | `org-graph / subjects / roles` | Organizational subtree & capabilities, domain subjects, roles |
 | `my-actions / workflows [need] / find <need> [className] / action <actionId>` | Discover authorized Actions, match ACTIVE Workflows, inspect parameter schemas |
 | `dsl <json\|@json>` | Run ontology graph DSL to inspect objects or verify row permissions |
-| `pending [limit] [--flow <id>]` | Platform-generated "My Pending" business-object query |
 | `run <actionId> <paramJson>` | Path A: pull-execute a standalone OntoPlato Action |
 | `template <workflowId> / start <workflowId> [inputsJson] [--no-auto] / bind <runId> <targetClass> <targetId> / tick <runId>` | Path B: inspect template, start Run, bind business object, tick manually |
-| `inbox / runs [status] / run-status <id> / item <runId> <workItemId>` | Praxis WorkItems, Run state, and one WorkItem detail |
+| `inbox / runs [status] / run-status <id> / item <runId> <workItemId>` | Praxis inbox (sole to-do entrypoint, with workflow/node names), Run state, and one WorkItem detail |
 | `decide-item <runId> <workItemId> approve\|reject [comment] / assign-item <runId> <workItemId> <principal>` | Canonical WorkItem decision and assignment |
 | `answer-item <runId> <workItemId> <message> [--option <n>]` | Answer Agent `waiting_input` |
 | `candidates <stepId> / decide <stepId> / assign <stepId>` | Legacy fixed-step compatibility only |
