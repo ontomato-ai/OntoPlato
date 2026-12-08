@@ -227,6 +227,53 @@ class TriggerExecutionTest {
     assertEquals(Instant.parse("2026-02-28T01:00:00Z"), def.next(now, now));
   }
 
+  @Test void applicationValuesAreRequiredOnlyForApplicationsAndUsedAcrossValidationAndExecution() {
+    var missingValues = object("title", "Ask agent", "notifyEmail", null,
+        "frequency", object("kind", "daily", "time", "09:00"),
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "agents-v1")));
+    assertThrows(ScheduleException.class, () -> TaskDefinition.input(missingValues, "UTC", false));
+
+    var valuesOnWorkflow = object("title", "Run flow", "notifyEmail", null,
+        "frequency", object("kind", "daily", "time", "09:00"),
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "wf-1", "inputs", object(), "values", object())));
+    assertThrows(ScheduleException.class, () -> TaskDefinition.input(valuesOnWorkflow, "UTC", false));
+
+    var valid = TaskDefinition.input(object("title", "Ask agent", "notifyEmail", null,
+        "frequency", object("kind", "daily", "time", "09:00"),
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "agents-v1",
+                "values", object("agentId", "agent-1", "instruction", "Summarize")))), "UTC", false);
+    assertEquals("agent-1", valid.applicationValues().path("agentId").asText());
+    assertEquals(object("agentId", "agent-1", "instruction", "Summarize"),
+        execution(valid, actor("u1", "u1"), "manual", null).wire().path("content"));
+
+    var form = ScheduleForms.form("agents", "agents-v1",
+        ScheduleJson.array().add(object("key", "agentId", "label", "Agent", "type", "text", "required", true))
+            .add(object("key", "instruction", "label", "Instruction", "type", "text", "required", true)),
+        object("agentId", "agent-1", "instruction", "Summarize"));
+    var validated = ScheduleForms.validate(valid, form);
+    var updated = valid.validated(validated);
+    assertEquals("schedule", updated.mode());
+    assertEquals("agents", updated.activation().id());
+    assertEquals("Summarize", updated.applicationValues().path("instruction").asText());
+
+    var blankInstruction = TaskDefinition.input(object("title", "Ask agent", "notifyEmail", null,
+        "frequency", object("kind", "daily", "time", "09:00"),
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "agents-v1",
+                "values", object("agentId", "agent-1", "instruction", "  ")))), "UTC", false);
+    var invalid = assertThrows(ScheduleException.class, () -> ScheduleForms.validate(blankInstruction, form));
+    assertEquals(422, invalid.getStatusCode().value());
+    var fields = ScheduleJson.JSON.valueToTree(invalid.details.get("fields"));
+    assertEquals("/content/activation/values/instruction", fields.at("/0/field").asText());
+  }
+
   private static Parameter date(String name) {
     var parameter = new Parameter();
     parameter.setName(name);

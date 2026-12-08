@@ -40,7 +40,7 @@ function button(label: string) { return wrapper!.findAll("button").find(item => 
 describe("Episteme user workflows", () => {
   it("opens deep-linked source passages and returns to the document library", async () => {
     const router = await render("/episteme?documentId=doc-1&passageId=p1");
-    expect(wrapper!.find("button.passage").attributes("aria-pressed")).toBe("true");
+    expect(wrapper!.get("button.passage-heading").attributes("aria-pressed")).toBe("true");
     expect(wrapper!.find(".original-pane").text()).toContain("Inspect the pump weekly.");
     await button("Back to documents").trigger("click"); await flushPromises();
     expect(router.currentRoute.value.query.documentId).toBeUndefined();
@@ -84,13 +84,16 @@ describe("Episteme user workflows", () => {
     expect(wrapper!.get(".review-item").findComponent(ObjectPicker).props("objectId")).toBe("P-1");
   });
 
-  it("searches and opens the result with its source passage preserved in the URL", async () => {
+  it("opens the cited passage in place and keeps search filters and results after closing", async () => {
     const router = await render("/episteme?view=search");
     await wrapper!.find(".search-line input").setValue("pump inspection");
     await wrapper!.find("form.search-form").trigger("submit"); await flushPromises();
     expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid" });
     await wrapper!.find("button.result-title").trigger("click"); await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({ documentId: "doc-1", passageId: "p1" });
-    expect(wrapper!.find("button.passage").attributes("aria-pressed")).toBe("true");
+    expect(router.currentRoute.value.fullPath).toBe("/episteme?view=search");
+    expect(wrapper!.get(".el-drawer .passage-heading").attributes("aria-pressed")).toBe("true");
+    await wrapper!.get(".el-drawer__close-btn").trigger("click"); await flushPromises();
+    expect((wrapper!.get(".search-line input").element as HTMLInputElement).value).toBe("pump inspection");
+    expect(wrapper!.get(".search-results").text()).toContain("Inspect the pump weekly.");
   });
 });

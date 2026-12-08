@@ -82,7 +82,8 @@ class TriggerPanelReadsTest {
         null, frequency, "UTC", null, null, "workflow", "wf"));
     when(recent.definition()).thenReturn(new TaskDefinition("recent", "agents",
         object("source", object("kind", "schedule"),
-            "activation", object("kind", "application", "id", "agents", "formRevision", "v1")),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "v1",
+                "values", object("agentId", "agent-a"))),
         "v1", frequency, "UTC", null, null, "application", null));
     when(paused.pause()).thenReturn(new TaskStore.Failure("creator_unavailable", "Disabled"));
     when(store.candidates("tenant", null, null, null)).thenReturn(List.of(paused, recent, hidden));
@@ -117,6 +118,13 @@ class TriggerPanelReadsTest {
         "scope", "agents", "workspace", "agent", "selectedTask", "recent", "workspaceAgent", "another-agent")));
     assertEquals(1, selected.size());
     assertEquals("recent", selected.at("/0/task/id").asText());
+    var byAgent = JSON.valueToTree(catalogue.read(subject, Map.of(
+        "scope", "agents", "workspace", "agent", "workspaceAgent", "agent-a")));
+    assertEquals(1, byAgent.size());
+    assertEquals("recent", byAgent.at("/0/task/id").asText());
+    var otherAgent = JSON.valueToTree(catalogue.read(subject, Map.of(
+        "scope", "agents", "workspace", "agent", "workspaceAgent", "agent-b")));
+    assertEquals(0, otherAgent.size());
     var lang = mock(LangService.class);
     when(lang.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     var counts = reads.triggerPanelCounts(lang).handler();
@@ -324,7 +332,7 @@ class TriggerPanelReadsTest {
     var task = trigger("editable");
     when(task.definition()).thenReturn(new TaskDefinition("Saved", "agents",
         object("source", object("kind", "schedule"),
-            "activation", object("kind", "application", "id", "agents", "formRevision", "v1")),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "v1", "values", object())),
         "v1", object("kind", "daily", "time", "09:00"), "UTC", null, null, "application", null));
     when(store.get("editable", false)).thenReturn(task);
     when(store.runViews(List.of("editable"), "admin")).thenReturn(
