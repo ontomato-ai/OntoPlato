@@ -561,6 +561,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 # Import and include routers
 from app.api import auth, projects, data_access, ontology, notifications, websocket, knowledge, quality, dashboard, platform_overview
+from app.api.platform_bridge import router as platform_bridge_router  # 平台身份桥
 from app.api.file_onboarding import router as file_onboarding_router  # 文件接入确定性流水线
 from app.api.data_access.global_cdc import router as global_cdc_router
 from app.api import ontology_validator
@@ -622,6 +623,7 @@ app.include_router(plugins_router, prefix=settings.API_V1_PREFIX)
 app.include_router(plugin_ui_proxy_router, prefix=settings.API_V1_PREFIX)
 app.include_router(plugin_runtime_context_router, prefix=settings.API_V1_PREFIX)
 app.include_router(sso_router, prefix=settings.API_V1_PREFIX)
+app.include_router(platform_bridge_router, prefix=settings.API_V1_PREFIX + "/platform")
 app.include_router(sso_ontology_modeling_router, prefix=settings.API_V1_PREFIX)
 app.include_router(smartqa_integration_router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_sync_runs_router, prefix=settings.API_V1_PREFIX)
