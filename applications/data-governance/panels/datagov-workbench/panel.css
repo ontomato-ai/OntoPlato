@@ -262,3 +262,7 @@
 .datagov-card strong { font-size: 13px; font-weight: 600; color: #0f172a; }
 .datagov-card span { font-size: 12px; color: #64748b; }
 .datagov-hint { margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
+/* File preview takes the right pane and fills it. */
+.datagov-preview-pane { display: flex; flex-direction: column; }
+.datagov-preview-body { flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid #eef1f5; border-radius: 10px; }
+.datagov-preview-body > * { height: 100%; }

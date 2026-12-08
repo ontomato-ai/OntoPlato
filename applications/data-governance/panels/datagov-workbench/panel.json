@@ -70,6 +70,15 @@
           "draft": { "state": "draft" }
         }
       },
+      "preview": {
+        "target": { "projectionId": "40c2cf9e-3fe7-46ac-8487-7a424402db30" },
+        "inputs": {
+          "artifact": { "state": "artifact" }
+        },
+        "outputs": {
+          "artifact": { "state": "artifact" }
+        }
+      },
       "syncRecords": {
         "target": { "projectionId": "78bed5a0-e5bb-40bf-b492-7160512135d0" }
       }

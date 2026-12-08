@@ -44,6 +44,8 @@ await mountPanel({
     const moduleKey = computed(() => String(values.value.moduleKey || MODULES[0].key));
     const moduleLabel = computed(() => (MODULES.find(item => item.key === moduleKey.value) || MODULES[0]).label);
     const legacyOpen = computed(() => values.value.legacyOpen === true);
+    const artifact = computed(() => values.value.artifact || null);
+    function closeArtifact() { void set({ artifact: null }); }
     const prompts = PROMPTS;
     const skills = ref([]);
     const sources = ref([]);
@@ -269,7 +271,7 @@ await mountPanel({
     });
 
     return {
-      frame, modules, moduleKey, moduleLabel, legacyOpen, prompts, usePrompt, emptyHint,
+      frame, modules, moduleKey, moduleLabel, legacyOpen, prompts, usePrompt, emptyHint, artifact, closeArtifact,
       syncRows, syncTotal, syncPage, syncLoading, syncError, PAGE_SIZE,
       switchModule, newSession, openSession, onRunComplete, formatTime, loadSync,
       openLegacy, toggleLegacy, start, skills, sources, skillsOpen, sourcesOpen, toggleSkills, toggleSources, useSkill, useSource,

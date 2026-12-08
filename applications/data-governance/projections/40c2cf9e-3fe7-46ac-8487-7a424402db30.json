@@ -1,0 +1,21 @@
+{
+  "visibility": "domain",
+  "outputs": {
+    "artifact": {
+      "kind": "json"
+    }
+  },
+  "name": "治理文件预览",
+  "componentId": "@ontomato/sdk:AgentArtifactPreview",
+  "inputs": {
+    "artifact": {
+      "kind": "json"
+    }
+  },
+  "data": {},
+  "description": "",
+  "config": {
+    "inline": true,
+    "showHeader": true
+  }
+}

@@ -67,7 +67,20 @@
     </projection>
   </section>
 
-  <section class="datagov-work" aria-label="模块工作区">
+  <section v-if="artifact" class="datagov-work datagov-preview-pane" aria-label="文件预览">
+    <header class="datagov-work-head">
+      <div>
+        <h2>文件预览</h2>
+        <p>可直接预览、下载；关闭后回到模块页面。</p>
+      </div>
+      <button type="button" @click="closeArtifact">关闭预览</button>
+    </header>
+    <div class="datagov-preview-body">
+      <projection slot="preview"></projection>
+    </div>
+  </section>
+
+  <section v-else class="datagov-work" aria-label="模块工作区">
     <template v-if="moduleKey === 'project-data-sync'">
       <header class="datagov-work-head">
         <div>
