@@ -789,18 +789,24 @@ async function trialAction(id, jsonArg) {
   console.log(JSON.stringify(data, null, 2));
   if (data && data.passed === false) process.exit(1);
 }
-async function setActionStatus(id, status) {
-  const res = await post("/action/setStatus", { ids: [id], status });
+async function setStatus(asset, id, status, extra = {}) {
+  const res = await post(`/${asset}/setStatus`, { ids: [id], status, ...extra });
   if (DRY) return;
   const item = res?.items?.[0];
   if (!item || item.outcome !== "success") {
     const reason = item?.error?.message || item?.message || item?.code || msg("\u672A\u77E5\u62D2\u7EDD\u539F\u56E0", "Unknown rejection reason");
-    die(msg(`action ${status} \u5931\u8D25 (${id}): ${reason}`, `action ${status} failed (${id}): ${reason}`), item);
+    die(msg(`${asset} ${status} \u5931\u8D25 (${id}): ${reason}`, `${asset} ${status} failed (${id}): ${reason}`), item);
   }
   const saved = item.data || {};
   const out = { id: saved.id || item.id || id, status: saved.status || status };
   if (saved.codeHash !== void 0) out.codeHash = saved.codeHash;
   console.log(JSON.stringify(out, null, 2));
+}
+function metricPublicationAccess(value) {
+  if (value === "domain") return { kind: "domain" };
+  const policyId = value.startsWith("policy:") ? value.slice("policy:".length) : "";
+  if (!policyId) die(msg("--access \u53EA\u63A5\u53D7 domain \u6216 policy:<policyId>", "--access requires domain or policy:<policyId>"));
+  return { kind: "policy", policyId };
 }
 function rowsOf(data) {
   if (Array.isArray(data)) return data;
@@ -1192,9 +1198,11 @@ if (cmd === "login") {
   const body = readJsonArg(requireArg(args, 0, "metric-save <json|@json>"));
   console.log(JSON.stringify(await post("/metricView/save", body), null, 2));
 } else if (cmd === "metric-set-status") {
-  const id = requireArg(args, 0, "metric-set-status <metricId> <status>");
-  const status = requireArg(args, 1, "metric-set-status <metricId> <status>");
-  console.log(JSON.stringify(await post("/metricView/setStatus", { ids: [id], status }), null, 2));
+  const usage = "metric-set-status <metricId> <status> [--access domain|policy:<policyId>]";
+  const accessIndex = args.indexOf("--access");
+  const extra = {};
+  if (accessIndex >= 0) extra.publicationAccess = metricPublicationAccess(requireArg(args.splice(accessIndex, 2), 1, usage));
+  await setStatus("metricView", requireArg(args, 0, usage), requireArg(args, 1, usage), extra);
 } else if (cmd === "metric-delete") {
   const id = requireArg(args, 0, "metric-delete <metricId>");
   console.log(JSON.stringify(await post("/metricView/delete", { id }), null, 2));
@@ -1238,9 +1246,9 @@ if (cmd === "login") {
   const body = readJsonArg(requireArg(args, 0, "action-reexplain <json>{ids:[...]}"));
   console.log(JSON.stringify(await post("/action/re-explain", { ...body, missingOnly: body.missingOnly ?? false }), null, 2));
 } else if (cmd === "action-publish") {
-  await setActionStatus(requireArg(args, 0, "action-publish <actionId>"), "PUBLISHED");
+  await setStatus("action", requireArg(args, 0, "action-publish <actionId>"), "PUBLISHED");
 } else if (cmd === "action-retire") {
-  await setActionStatus(requireArg(args, 0, "action-retire <actionId>"), "UNUSED");
+  await setStatus("action", requireArg(args, 0, "action-retire <actionId>"), "UNUSED");
 } else if (cmd === "wf-save") {
   const body = readJsonArg(requireArg(args, 0, "wf-save <json>{name,definition,steps,runClassName,runContract,temporary,caseFormSchema}"));
   const data = await post("/workflow/save", body);
@@ -1500,7 +1508,9 @@ if (cmd === "login") {
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          \u67E5\u4E1A\u52A1\u77E5\u8BC6
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   \u6539\u6307\u6807\u89C6\u56FE\u72B6\u6001\uFF1B\u9996\u6B21\u53D1\u5E03\uFF08PUBLISHED\uFF09\u987B\u5E26 --access\uFF0C\u53D7\u4F17\u7531\u7528\u6237\u51B3\u5B9A
   function-list|get|save|delete
   skills / skill-files <id>        \u6280\u80FD\u76EE\u5F55 / \u5305\u5185\u6587\u4EF6
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
@@ -1587,7 +1597,9 @@ Conceptual Components
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          Search business knowledge
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   Change MetricView status; first publication (PUBLISHED) requires --access, chosen by the user
   function-list|get|save|delete
   skills / skill-files <id>        Skill catalog / files in a skill package
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>

@@ -412,3 +412,48 @@ test("process admin verify checks actual generated workflow MetricViews instead 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("process admin metric-set-status sends the first-publication audience", async () => {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/user/getCur") {
+        res.end(JSON.stringify({ success: true, data: { id: "u-admin", loginCode: "admin", domainId: "d-1" } }));
+        return;
+      }
+      const request = JSON.parse(body);
+      requests.push({ path: req.url, body: request });
+      const item = request.publicationAccess
+        ? { id: "mv-1", outcome: "success", data: { id: "mv-1", status: "PUBLISHED" } }
+        : { id: "mv-1", outcome: "refusal", code: "FIRST_PUBLICATION_AUDIENCE_REQUIRED", error: { message: "Choose who can use this definition on first publication." } };
+      res.end(JSON.stringify({ success: true, data: { items: [item] } }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const env = { OA_BASE: `http://127.0.0.1:${server.address().port}`, ONTOMATO_TK: "test-token" };
+  const run = (...args) => runClientAsync(adminClient, ["metric-set-status", "mv-1", "PUBLISHED", ...args], env);
+
+  try {
+    const refused = await run();
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /FIRST_PUBLICATION_AUDIENCE_REQUIRED/);
+    const domain = await run("--access", "domain");
+    assert.equal(domain.status, 0, domain.stderr);
+    assert.equal(JSON.parse(domain.stdout).status, "PUBLISHED");
+    const policy = await run("--access", "policy:p-1");
+    assert.equal(policy.status, 0, policy.stderr);
+    const invalid = await run("--access", "private");
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /--access/);
+    assert.deepEqual(requests, [
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED" } },
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED", publicationAccess: { kind: "domain" } } },
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "p-1" } } },
+    ]);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
