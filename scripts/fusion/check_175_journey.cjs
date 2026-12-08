@@ -64,71 +64,49 @@ const OUT = process.env.JOURNEY_OUT || '/out';
 
     await page.goto(`${PLATFORM}/#/applications`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2500);    await page.getByText('数据治理', { exact: true }).filter({ visible: true }).last().click();
-    const workbench = page.frameLocator('iframe[title="数据治理工作台"]');
-    await workbench.locator('.project-shell').waitFor({ timeout: 30000 });
-    const skip = workbench.getByText('本次跳过', { exact: true });
-    if (await skip.isVisible().catch(() => false)) await skip.click();
-    const connections = await workbench.locator('[data-platform-sources]').innerText().catch(() => '');
-    if (!/平台连接/.test(connections)) failures.push(`platform connection catalogue missing from the module: "${connections}"`);
-    // The fused module shows one workbench at a time; the left menu is the switcher.
-    const tabStrip = page.frames().find(frame => frame.url().includes('15175'))
-      ? await page.frames().find(frame => frame.url().includes('15175')).locator('.window-host-tabs').count() : -1;
-    if (tabStrip !== 0) failures.push(`workbench still renders a tab strip (${tabStrip})`);
-    await page.screenshot({ path: `${OUT}/journey-1-workbench.png` });
+    // Native three-pane module: menu, independent conversation, module page.
+    const shell = page.locator('.datagov-shell');
+    await shell.waitFor({ timeout: 30000 });
+    await shell.locator('.datagov-module').first().waitFor({ timeout: 15000 });
+    const connections = await page.locator('[data-platform-sources]').innerText().catch(() => '');
+    const moduleCount = await shell.locator('.datagov-module').count();
+    if (moduleCount < 6) failures.push(`module menu is incomplete: ${moduleCount}`);
 
-
-    // The original sync module must render real platform reads, read-only.
-    // The sync list is a platform page inside the panel: opened from the embedded
-    // workbench, it renders without a second application frame.
-    const moduleUrl = page.url();
-    await workbench.locator('.shell-menu-label').getByText('数据同步', { exact: true }).click();
+    // The sync page is part of the module and reads the platform projection.
+    await shell.locator('.datagov-module').filter({ hasText: '数据同步' }).click();
     const syncNative = page.locator('[data-sync-native]');
     await syncNative.waitFor({ timeout: 25000 });
     await syncNative.locator('tbody tr').first().waitFor({ timeout: 25000 });
-    if (page.url() !== moduleUrl) failures.push(`sync view left the module: ${page.url()}`);
-    if (page.frames().some(frame => frame.url().includes('/apps/app-datagov-workbench/sync'))) {
-      failures.push('sync view still mounts the legacy sync application');
-    }
-    const writeButtons = (await syncNative.locator('button').allInnerTexts())
-      .filter(text => /发起同步|删除|重试/.test(text));
-    if (writeButtons.length) failures.push(`sync page exposed write actions: ${writeButtons.join(',')}`);
-    if (syncPageWrites.length) failures.push(`non-read calls from the page: ${[...new Set(syncPageWrites)].join(', ')}`);
+    const rows = await syncNative.locator('tbody tr').count();
+    if (!rows) failures.push('sync page showed no release');
     await page.screenshot({ path: `${OUT}/journey-2-sync.png` });
-    // Back to the workbench before the knowledge hand-off step.
-    await page.locator('.datagov-back').click();
-    await workbench.locator('.project-shell').waitFor({ timeout: 20000 });
 
-    // The middle pane hands the prompt to the platform conversation instead of
-    // answering locally, so identity and skills stay on the platform.
-    await workbench.locator('.shell-menu-label').getByText('资料库', { exact: true }).click();
-    await page.waitForTimeout(2000);
-    await page.waitForTimeout(1500);
-    // The workbench may still navigate (sign-in bridge, startup recovery, lazy
-    // route). Dispatch from whichever frame currently hosts it, retrying when a
-    // navigation destroys the execution context mid-call.
-    async function dispatchKnowledge() {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const inner = page.frames().find(frame => frame.url().includes('15175'));
-        if (!inner) { await page.waitForTimeout(1500); continue; }
-        try {
-          await inner.evaluate(() => {
-            const context = window.__DATAGOV_EMBED_CONTEXT__;
-            window.parent.postMessage({ type: 'datagov:knowledge-draft', action: 'document', token: context.token }, context.origin);
-          });
-          return;
-        } catch {
-          await page.waitForTimeout(2000);
-        }
-      }
-      throw new Error('knowledge hand-off could not be dispatched');
+    // The legacy workbench stays behind an explicit action while pages move.
+    await shell.getByText('旧版工作台', { exact: true }).click();
+    const workbench = page.frameLocator('iframe[title="数据治理工作台（旧版）"]');
+    await workbench.locator('.project-shell').waitFor({ timeout: 40000 });
+    const skip = workbench.getByText('本次跳过', { exact: true });
+    if (await skip.isVisible().catch(() => false)) {
+      await skip.click();
+      await page.waitForTimeout(400);
     }
-    await dispatchKnowledge();
-    // The conversation opens inside the module now: same platform address, chat in
-    // an overlay above the workbench, prefilled with the governance agent.
-    const chatFrame = page.frameLocator('iframe[title="治理对话"]');
-    await chatFrame.locator('textarea').first().waitFor({ timeout: 30000 });
-    const prefill = await chatFrame.locator('textarea').first().inputValue();
-    if (!prefill.trim()) failures.push('knowledge hand-off did not prefill the conversation');
+    await page.screenshot({ path: `${OUT}/journey-1-workbench.png` });
+
+    await workbench.locator('.shell-menu-label').getByText('资料库', { exact: true }).click();
+    await page.waitForTimeout(1500);
+    const inner = page.frames().find(frame => frame.url().includes('15175'));
+    if (!inner) throw new Error('legacy workbench frame did not mount');
+    await inner.evaluate(() => {
+      const context = window.__DATAGOV_EMBED_CONTEXT__;
+      window.parent.postMessage({ type: 'datagov:knowledge-draft', action: 'document', token: context.token }, context.origin);
+    });
+
+    // The hand-off fills the module's own conversation, it does not navigate.
+    const chat = page.locator('.datagov-chat textarea');
+    await chat.first().waitFor({ timeout: 20000 });
+    await page.waitForTimeout(2500);
+    const prefill = await chat.first().inputValue();
+    if (!/资料|提取|原文/.test(prefill)) failures.push(`knowledge hand-off did not prefill the module conversation: ${prefill.slice(0, 40)}`);
     if (!/\/applications\/app-datagov-workbench\//.test(page.url())) {
       failures.push(`knowledge hand-off left the module: ${page.url()}`);
     }

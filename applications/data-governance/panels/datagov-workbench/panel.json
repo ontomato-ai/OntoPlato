@@ -3,8 +3,73 @@
   "description": "域内治理功能入口",
   "visibility": "domain",
   "manifest": {
-    "state": {},
+    "state": {
+      "agentId": {
+        "type": { "kind": "scalar", "type": "string" },
+        "default": "2d8d0066-b9f4-578a-8799-ef10197f931f",
+        "deepLink": true
+      },
+      "sessionId": {
+        "type": { "kind": "scalar", "type": "string" },
+        "deepLink": true
+      },
+      "agent": {
+        "type": { "kind": "object", "objectType": "platform:AgentDefinition" }
+      },
+      "session": {
+        "type": { "kind": "object", "objectType": "platform:AgentSession" }
+      },
+      "draft": {
+        "type": { "kind": "scalar", "type": "string" },
+        "default": ""
+      },
+      "artifact": {
+        "type": { "kind": "json" }
+      },
+      "moduleKey": {
+        "type": { "kind": "scalar", "type": "string" },
+        "default": "ontology.model"
+      },
+      "legacyOpen": {
+        "type": { "kind": "scalar", "type": "boolean" },
+        "default": false
+      }
+    },
     "members": {
+      "agents": {
+        "target": { "projectionId": "ba41f083-3662-40ef-9614-595975cb1fe8" },
+        "outputs": {
+          "selected": { "state": "agent" }
+        }
+      },
+      "tasks": {
+        "target": { "projectionId": "af86424d-11d4-4d4e-894e-56d098e7b841" },
+        "inputs": {
+          "agentId": { "state": "agentId" }
+        },
+        "outputs": {
+          "selected": { "state": "session" }
+        }
+      },
+      "chat": {
+        "target": { "projectionId": "00ffd9e6-e2c4-4836-bee0-25fb75a965ba" },
+        "inputs": {
+          "agentTarget": { "state": "agent" },
+          "sessionTarget": { "state": "session" },
+          "agentId": { "state": "agentId" },
+          "sessionId": { "state": "sessionId" },
+          "artifact": { "state": "artifact" },
+          "draft": { "state": "draft" }
+        },
+        "outputs": {
+          "agentTarget": { "state": "agent" },
+          "sessionTarget": { "state": "session" },
+          "agentId": { "state": "agentId" },
+          "sessionId": { "state": "sessionId" },
+          "artifact": { "state": "artifact" },
+          "draft": { "state": "draft" }
+        }
+      },
       "syncRecords": {
         "target": { "projectionId": "78bed5a0-e5bb-40bf-b492-7160512135d0" }
       }

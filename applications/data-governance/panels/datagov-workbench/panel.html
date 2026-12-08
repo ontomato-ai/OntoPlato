@@ -1,81 +1,88 @@
-<section class="datagov-preview" :aria-busy="phase === 'loading'">
-
-  <section v-if="view === 'sync'" class="datagov-sync" data-sync-native>
-    <header class="datagov-sync-head">
-      <div>
-        <button type="button" class="datagov-back" @click="switchView('workbench')">← 返回工作台</button>
-        <h2>同步任务</h2>
-        <p>当前域已发布批次的执行记录，数据来自平台读取。</p>
-      </div>
-      <button type="button" :disabled="syncLoading" @click="loadSync(syncPage)">刷新</button>
+<section class="datagov-shell">
+  <aside class="datagov-rail">
+    <header class="datagov-rail-head">
+      <strong>数据治理</strong>
+      <button type="button" class="datagov-link" @click="toggleLegacy">{{ legacyOpen ? '返回新版' : '旧版工作台' }}</button>
     </header>
 
-    <p v-if="syncError" class="datagov-sync-error" role="alert">{{ syncError }}</p>
+    <nav class="datagov-modules" aria-label="治理模块">
+      <button
+        v-for="item in modules"
+        :key="item.key"
+        type="button"
+        :class="['datagov-module', { active: moduleKey === item.key }]"
+        @click="switchModule(item.key)"
+      >{{ item.label }}</button>
+    </nav>
 
-    <div v-if="syncLoading && !syncRows.length" class="datagov-sync-empty">正在读取同步批次…</div>
-    <div v-else-if="!syncRows.length" class="datagov-sync-empty">当前域还没有同步批次。</div>
-    <table v-else class="datagov-sync-table">
-      <thead>
-        <tr>
-          <th>批次</th>
-          <th>名称</th>
-          <th>状态</th>
-          <th>进度</th>
-          <th>更新时间</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in syncRows" :key="row.id">
-          <td><code>{{ row.batch_code }}</code></td>
-          <td>{{ row.name }}</td>
-          <td>{{ row.status }}</td>
-          <td>{{ row.progress_percent }}%</td>
-          <td>{{ formatTime(row.updated_at) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="datagov-sessions">
+      <div class="datagov-sessions-head">
+        <span>会话</span>
+        <button type="button" class="datagov-link" @click="newSession">新建</button>
+      </div>
+      <projection slot="tasks" @choose="openSession"></projection>
+    </div>
+  </aside>
 
-    <footer v-if="syncTotal > PAGE_SIZE" class="datagov-sync-foot">
-      <span>共 {{ syncTotal }} 条</span>
-      <span class="datagov-sync-pages">
-        <button type="button" :disabled="syncPage <= 1 || syncLoading" @click="loadSync(syncPage - 1)">上一页</button>
-        <span>第 {{ syncPage }} 页</span>
-        <button type="button" :disabled="syncPage * PAGE_SIZE >= syncTotal || syncLoading" @click="loadSync(syncPage + 1)">下一页</button>
-      </span>
-    </footer>
+  <section class="datagov-chat" aria-label="治理对话">
+    <projection slot="chat" @run-complete="onRunComplete"></projection>
   </section>
 
-  <div v-else-if="phase !== 'ready'" class="datagov-loading">
-    <div class="datagov-skeleton" aria-hidden="true">
-      <div class="datagov-skeleton-rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="datagov-skeleton-chat"><i></i><i></i><i></i></div>
-      <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
-    </div>
-    <div class="datagov-loading-message" role="status">
-      <span v-if="phase === 'loading'">正在加载数据治理工作台…</span>
-      <template v-else>
-        <span>工作台加载超时，请重试。</span>
-        <button type="button" @click="start">重新加载</button>
-      </template>
-    </div>
-  </div>
+  <section class="datagov-work" aria-label="模块工作区">
+    <template v-if="moduleKey === 'project-data-sync'">
+      <header class="datagov-work-head">
+        <div>
+          <h2>同步任务</h2>
+          <p>当前域已发布批次的执行记录，数据来自平台读取。</p>
+        </div>
+        <button type="button" :disabled="syncLoading" @click="loadSync(syncPage)">刷新</button>
+      </header>
 
-  <iframe
-    v-show="view === 'workbench'"
-    ref="frame"
-    :aria-hidden="phase !== 'ready' || view !== 'workbench'"
-    :tabindex="phase === 'ready' && view === 'workbench' ? 0 : -1"
-    title="数据治理工作台"
-    sandbox="allow-scripts allow-same-origin"
-    referrerpolicy="no-referrer"
-    data-workbench-url="__DATAGOV_WORKBENCH_URL__"
-  ></iframe>
+      <p v-if="syncError" class="datagov-work-error" role="alert">{{ syncError }}</p>
+      <div v-if="syncLoading && !syncRows.length" class="datagov-work-empty">正在读取同步批次…</div>
+      <div v-else-if="!syncRows.length" class="datagov-work-empty">当前域还没有同步批次。</div>
+      <table v-else class="datagov-sync-table" data-sync-native>
+        <thead>
+          <tr><th>批次</th><th>名称</th><th>状态</th><th>进度</th><th>更新时间</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in syncRows" :key="row.id">
+            <td><code>{{ row.batch_code }}</code></td>
+            <td>{{ row.name }}</td>
+            <td>{{ row.status }}</td>
+            <td>{{ row.progress_percent }}%</td>
+            <td>{{ formatTime(row.updated_at) }}</td>
+          </tr>
+        </tbody>
+      </table>
 
-  <section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
-    <header class="datagov-chat-head">
-      <strong>治理对话</strong>
-      <button type="button" @click="closeChat">返回工作台</button>
+      <footer v-if="syncTotal > PAGE_SIZE" class="datagov-work-foot">
+        <span>共 {{ syncTotal }} 条</span>
+        <span class="datagov-pages">
+          <button type="button" :disabled="syncPage <= 1 || syncLoading" @click="loadSync(syncPage - 1)">上一页</button>
+          <span>第 {{ syncPage }} 页</span>
+          <button type="button" :disabled="syncPage * PAGE_SIZE >= syncTotal || syncLoading" @click="loadSync(syncPage + 1)">下一页</button>
+        </span>
+      </footer>
+    </template>
+
+    <div v-else class="datagov-work-empty">
+      <p>{{ moduleLabel }} 的页面还在旧版工作台里。</p>
+      <button type="button" class="datagov-primary" @click="openLegacy">打开旧版工作台</button>
+    </div>
+  </section>
+
+  <section v-if="legacyOpen" class="datagov-legacy" role="dialog" aria-label="旧版工作台">
+    <header class="datagov-legacy-head">
+      <strong>旧版工作台</strong>
+      <button type="button" @click="toggleLegacy">返回新版</button>
     </header>
-    <iframe class="datagov-chat-frame" :src="chatUrl" title="治理对话"></iframe>
+    <iframe
+      ref="frame"
+      title="数据治理工作台（旧版）"
+      sandbox="allow-scripts allow-same-origin"
+      referrerpolicy="no-referrer"
+      data-workbench-url="__DATAGOV_WORKBENCH_URL__"
+    ></iframe>
   </section>
 </section>
