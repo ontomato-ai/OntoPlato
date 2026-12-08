@@ -1,0 +1,54 @@
+# Isolated execution stack for the fused governance module.
+#
+# Nothing here is provided by the legacy product stack: the image is built from
+# this repository, the database belongs to the isolated network, and the only way
+# in is the read bridge the workbench mounts (no host ports, no shared network).
+#
+# Build the image first:
+#   docker build --network none -f services/sync-engine/Dockerfile.fusion \
+#     -t ontoplato/fusion-sync-engine:<tag> services/sync-engine
+#
+# Run with an env file that supplies the database URL, the internal token and the
+# role for each service. Do not add the legacy product's network or volumes here.
+name: ontoplato-fusion-sync
+
+services:
+  api:
+    image: ${SYNC_ENGINE_IMAGE:?set SYNC_ENGINE_IMAGE to the image built from this repository}
+    environment:
+      DATA_SYNC_SERVICE_ROLE: api
+      DATA_SYNC_CONTEXT_MODE: offline
+      DATA_SYNC_DATABASE_URL: ${SYNC_ENGINE_DATABASE_URL:?set SYNC_ENGINE_DATABASE_URL}
+      DATA_SYNC_INTERNAL_TOKEN: ${SYNC_ENGINE_TOKEN:?set SYNC_ENGINE_TOKEN}
+    networks: [isolated]
+    restart: unless-stopped
+
+  worker:
+    image: ${SYNC_ENGINE_IMAGE:?set SYNC_ENGINE_IMAGE}
+    environment:
+      DATA_SYNC_SERVICE_ROLE: worker
+      DATA_SYNC_CONTEXT_MODE: offline
+      DATA_SYNC_DATABASE_URL: ${SYNC_ENGINE_DATABASE_URL:?set SYNC_ENGINE_DATABASE_URL}
+      DATA_SYNC_SOURCE_DATABASE_URL: ${SYNC_ENGINE_DATABASE_URL:?set SYNC_ENGINE_DATABASE_URL}
+      DATA_SYNC_INTERNAL_TOKEN: ${SYNC_ENGINE_TOKEN:?set SYNC_ENGINE_TOKEN}
+    depends_on: [api]
+    networks: [isolated]
+    restart: unless-stopped
+
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${SYNC_DB_USER:?set SYNC_DB_USER}
+      POSTGRES_PASSWORD: ${SYNC_DB_PASSWORD:?set SYNC_DB_PASSWORD}
+      POSTGRES_DB: ${SYNC_DB_NAME:?set SYNC_DB_NAME}
+    networks: [isolated]
+    volumes:
+      - sync-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+networks:
+  isolated:
+    internal: true
+
+volumes:
+  sync-data:

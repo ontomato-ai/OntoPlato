@@ -119,10 +119,15 @@ const OUT = process.env.JOURNEY_OUT || '/out';
       throw new Error('knowledge hand-off could not be dispatched');
     }
     await dispatchKnowledge();
-    await page.waitForTimeout(6000);
-    const prefill = await page.locator('textarea').first().inputValue();
-    if (!prefill.trim()) failures.push('knowledge hand-off did not prefill the platform composer');
-    if (!/agents\/chat/.test(page.url())) failures.push(`knowledge hand-off did not open the agent chat: ${page.url()}`);
+    // The conversation opens inside the module now: same platform address, chat in
+    // an overlay above the workbench, prefilled with the governance agent.
+    const chatFrame = page.frameLocator('iframe[title="治理对话"]');
+    await chatFrame.locator('textarea').first().waitFor({ timeout: 30000 });
+    const prefill = await chatFrame.locator('textarea').first().inputValue();
+    if (!prefill.trim()) failures.push('knowledge hand-off did not prefill the conversation');
+    if (!/\/applications\/app-datagov-workbench\//.test(page.url())) {
+      failures.push(`knowledge hand-off left the module: ${page.url()}`);
+    }
     await page.screenshot({ path: `${OUT}/journey-3-knowledge.png` });
 
     if (badResponses.length) failures.push(`server errors: ${[...new Set(badResponses)].join(', ')}`);
