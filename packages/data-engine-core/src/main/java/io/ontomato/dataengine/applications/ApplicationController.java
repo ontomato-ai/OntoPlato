@@ -303,6 +303,22 @@ public class ApplicationController {
             @RequestParam(defaultValue = "false") boolean create, Locale locale) {
         return R.of(catalog.putPanelUses(id, body, current(), create, locale));
     }
+
+    public record SourcePublication(PanelRegistration registration, PanelResources.ValidatedReferences validation) {}
+
+    @PostMapping("/internal/platform/applications/{id}/source-publication")
+    public R<JSONObject> prepareSourcePublication(@PathVariable String id, @RequestBody PanelRegistration body,
+            @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.preparePanelSource(id, body, current(), create));
+    }
+
+    @PutMapping("/internal/platform/applications/{id}/source-publication")
+    public R<JSONObject> publishValidatedSource(@PathVariable String id, @RequestBody SourcePublication body,
+            @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.publishValidatedPanelSource(id, body.registration(), current(), create, body.validation()));
+    }
     public record DomainOpening(JsonNode open) {}
 
     @PutMapping("/platform/applications/{id}/entries/{entryKey}/domain-opening")

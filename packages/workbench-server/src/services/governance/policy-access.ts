@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PoolClient } from "pg";
 import { runtimeJsonValueSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
@@ -165,9 +166,10 @@ const defaultActionGrantScope = { kind: "all" } as const;
 
 async function entryDependencyItems(
   domainId: string, entries: Array<{ entryId: string; panelIds: string[]; agentIds: string[] }>, entryPanels: Map<string, Set<string>>,
+  client: Pick<PoolClient, "query"> = getPostgresPool(),
 ) {
   const panelIds = [...new Set(entries.flatMap(entry => entry.panelIds))];
-  const dependencies = await readPanelDependencies(getPostgresPool(), domainId, panelIds);
+  const dependencies = await readPanelDependencies(client, domainId, panelIds);
   const direct = new Map<string, ItemKey>();
   const entryObjects = new Map<string, Map<string, ItemKey>>();
   const add = (item: ItemKey, owners: string[] = []) => {
@@ -254,12 +256,13 @@ function fixedByDistribution(item: ItemKey, objects: WorkbenchObjects) {
     || (item.kind === "AGENT" && (item.id.startsWith("preset:") || objects.presetAgentIds.has(item.id)));
 }
 
-export async function readInitialEntryCandidates(domainId: string, entries: InitialEntryRoot[], locale?: string) {
+export async function readInitialEntryCandidates(domainId: string, entries: InitialEntryRoot[], locale?: string, client?: PoolClient) {
   const { entryObjects } = await entryDependencyItems(
     domainId, entries.map(({ entryId, roots }) => ({ entryId, panelIds: roots.panelIds, agentIds: roots.agentIds })),
     new Map(entries.map(({ entryId, roots }) => [entryId, new Set(roots.panelIds)])),
+    client,
   );
-  const objects = await readPolicyWorkbenchObjects(domainId, locale, true);
+  const objects = await readPolicyWorkbenchObjects(domainId, locale, true, client);
   const label = labelFor(objects.catalog);
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,

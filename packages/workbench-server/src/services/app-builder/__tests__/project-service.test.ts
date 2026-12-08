@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contracts/product-panels";
+import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { en } from "../../../i18n/locales/en";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from "../../../infrastructure/product-current";
-import { backendDelete, backendGet, backendPut } from "../../../utils/backend-client";
+import { backendDelete, backendGet, backendPost, backendPut } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
-import { saveCurrentPanel, saveCurrentProjection } from "../../product-panels/current";
+import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../../product-panels/current";
+import { notifyProductDefinitionChanged } from "../../product-panels/definition-stream";
+import { deliverEntryDependencyPublications } from "../../product-panels/entry-dependency-publication";
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
 import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrations } from "../application-panel-reads";
@@ -28,12 +30,12 @@ import { decodeFileText, parseApplicationSource, serializeApplicationSource, typ
 vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../infrastructure/postgres", async original => ({
   ...await original<typeof import("../../../infrastructure/postgres")>(),
-  getPostgresPool: () => ({ connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) }),
+  getPostgresPool: () => ({ connect: async () => transactionClient(), query: async () => ({ rows: [] }) }),
 }));
 vi.mock("../access", () => ({ assertAppBuilderAccess: async () => {} }));
 vi.mock("../../../utils/backend-client", async importOriginal => ({
   ...await importOriginal<typeof import("../../../utils/backend-client")>(),
-  backendGet: vi.fn(), backendPut: vi.fn(), backendDelete: vi.fn(),
+  backendGet: vi.fn(), backendPost: vi.fn(), backendPut: vi.fn(), backendDelete: vi.fn(),
 }));
 vi.mock("../../../infrastructure/product-current", async importOriginal => ({
   ...await importOriginal<typeof import("../../../infrastructure/product-current")>(),
@@ -41,8 +43,10 @@ vi.mock("../../../infrastructure/product-current", async importOriginal => ({
 }));
 vi.mock("../../product-panels/current", async importOriginal => ({
   ...await importOriginal<typeof import("../../product-panels/current")>(),
-  saveCurrentPanel: vi.fn(), saveCurrentProjection: vi.fn(),
+  saveCurrentPanel: vi.fn(), saveCurrentProjection: vi.fn(), validateApplicationPanelReferences: vi.fn(),
 }));
+vi.mock("../../product-panels/definition-stream", () => ({ notifyProductDefinitionChanged: vi.fn() }));
+vi.mock("../../product-panels/entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceSessions: vi.fn() } }));
 
 
@@ -103,6 +107,34 @@ const workspaces = new Map<string, {
 const appAssets = new Map<string, ApplicationAssetRecord[]>();
 const releases: AppBuilderReleaseRow[] = [];
 const timeline: string[] = [];
+let activeClient: ReturnType<typeof transactionClient> | undefined;
+
+function snapshot<K, V>(map: Map<K, V>) {
+  const entries = [...map];
+  return () => {
+    map.clear();
+    for (const [key, value] of entries) map.set(key, value);
+  };
+}
+
+function transactionClient() {
+  const client = {
+    async query(sql: string) {
+      if (sql === "BEGIN") {
+        activeClient = client;
+        rollbacks = [snapshot(current.panel), snapshot(current.projection), snapshot(claims.panel),
+          snapshot(claims.projection), snapshot(appAssets)];
+      }
+      if (sql === "ROLLBACK") for (const restore of rollbacks) restore();
+      return { rows: [] };
+    },
+    release() { activeClient = undefined; },
+  };
+  let rollbacks: (() => void)[] = [];
+  return client;
+}
+
+afterEach(() => { vi.unstubAllEnvs(); });
 let commitSequence = 0;
 const nextCommit = () => (++commitSequence).toString(16).padStart(40, "0");
 const answer = (body: unknown) => ({ text: JSON.stringify(body), status: 200, statusText: "OK", headers: new Headers() });
@@ -171,6 +203,7 @@ const request = vi.fn(async function (
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service");
   for (const map of [apps, projects, claims.panel, claims.projection, current.panel, current.projection, workspaces, appAssets]) map.clear();
   timeline.length = 0;
   releases.length = 0;
@@ -285,16 +318,31 @@ beforeEach(() => {
     }
     return answer({ success: true, data: { ...summary(id, app), groups: app.declaration.groups, entry: app.entry, panelUses: app.panelUses } });
   });
-  vi.mocked(backendPut).mockImplementation(async (operation, raw, values) => {
+  vi.mocked(backendPost).mockImplementation(async (_operation, raw, values) => {
     const id = new URL(raw, "http://java.test").pathname.split("/").at(-2)!;
-    apps.set(id, values as ApplicationSourceManifest);
-    if (operation === "application-catalogue-create") {
-      const data: { openingAccess: OpeningAccess } = {
-        openingAccess: { granted: ["Current panel"], pending: ["Borrowed metric"] },
-      };
-      return answer({ success: true, data });
-    }
-    return answer({ success: true });
+    const registration = values as ApplicationSourceManifest;
+    const uses = registration.panelUses.filter(isApplicationPanelUse);
+    const initialOpenEntries = registration.initialOpenEntryIds?.map(entry => ({
+      entryId: `${id}/${entry}`, roots: { panelIds: [uses.find(use => use.id === entry)!.panelId], agentIds: [] },
+    }));
+    return answer({ success: true, data: { references: {
+      domainId: owner.domainId, applicationId: id, framePanelId: registration.framePanelId,
+      uses: uses.map(use => ({ id: use.id, panelId: use.panelId })),
+      delivery: { panels: registration.delivery?.panels ?? [], projections: registration.delivery?.projections ?? [] },
+      ...(initialOpenEntries?.length && { initialOpenEntries }),
+    } } });
+  });
+  vi.mocked(backendPut).mockImplementation(async (_operation, raw, values) => {
+    const id = new URL(raw, "http://java.test").pathname.split("/").at(-2)!;
+    const { registration } = values as { registration: ApplicationSourceManifest };
+    apps.set(id, registration);
+    const data: { openingAccess: OpeningAccess } = {
+      openingAccess: { granted: ["Current panel"], pending: ["Borrowed metric"] },
+    };
+    return answer({ success: true, data });
+  });
+  vi.mocked(validateApplicationPanelReferences).mockImplementation(async (_request, _locale, client) => {
+    expect(client).toBe(activeClient);
   });
   vi.mocked(backendDelete).mockImplementation(async (_operation, raw) => {
     timeline.push("application");
@@ -315,6 +363,128 @@ function editWorkingPanel(project: AppBuilderProjectRow, html: string) {
 function readWorkingPanel(project: AppBuilderProjectRow) {
   return decodeFileText(workspaces.get(project.workspaceId)!.working.find(file => file.path === panelPath)!);
 }
+
+function acceptCurrentProductSaves() {
+  vi.mocked(saveCurrentPanel).mockImplementation(async (_owner, _credentials, id, input, _revision, _access, client) => {
+    expect(client).toBe(activeClient);
+    setResource("panel", id, input);
+    return {
+      ...input, id, domainId: owner.domainId, ownerId: owner.userId, revision: current.panel.get(id)!.revision,
+      createdAt: date.toISOString(), updatedAt: date.toISOString(), editable: true,
+    };
+  });
+  vi.mocked(saveCurrentProjection).mockImplementation(async (_owner, _credentials, id, request, _solePanel, client) => {
+    expect(client).toBe(activeClient);
+    if (!("data" in request)) throw new Error("Expected an ordinary projection");
+    const { revision: _revision, ...input } = request;
+    setResource("projection", id, input);
+    return {
+      ...input, id, domainId: owner.domainId, ownerId: owner.userId, revision: current.projection.get(id)!.revision,
+      createdAt: date.toISOString(), updatedAt: date.toISOString(), editable: true,
+    };
+  });
+}
+
+it("rolls back a failed draft publication and allows the corrected source to be published", async () => {
+  acceptCurrentProductSaves();
+  const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
+  const manifest = application(draft.appId);
+  const firstPanel = "inventory-a-list";
+  const secondPanel = "inventory-b-detail";
+  const newProjection = "inventory-summary";
+  manifest.panelUses[0] = { ...manifest.panelUses.filter(isApplicationPanelUse)[0]!, panelId: firstPanel };
+  manifest.panelUses.push({
+    id: "detail", panelId: secondPanel, pageKey: "detail", path: `${manifest.entry.path}/detail`, names: { en: "Detail" },
+  });
+  manifest.delivery = { ...manifest.delivery!, panels: [firstPanel, secondPanel], projections: [newProjection] };
+  const newPanel = {
+    ...originalPanel,
+    manifest: { ...originalPanel.manifest, members: { summary: { target: { projectionId: newProjection } } } },
+  };
+  const files = serializeApplicationSource({
+    kind: "panel", appId: draft.appId, application: manifest,
+    panels: [{ id: firstPanel, revision: 0, input: newPanel }, { id: secondPanel, revision: 0, input: newPanel }],
+    projections: [{ id: newProjection, revision: 0, input: projection }],
+  });
+  const state = () => ({
+    panels: [...current.panel], projections: [...current.projection], assets: [...appAssets],
+    panelClaims: [...claims.panel], projectionClaims: [...claims.projection], applications: [...apps], releases: [...releases],
+  });
+  const original = state();
+  const savePanel = vi.mocked(saveCurrentPanel).getMockImplementation()!;
+  vi.mocked(saveCurrentPanel).mockImplementation(async (...args) => {
+    if (args[2] === secondPanel && args[3].content.html === newPanel.content.html)
+      throw new HttpError(400, "Invalid output connection", "PANEL_PORT_MISMATCH");
+    return savePanel(...args);
+  });
+
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, files))
+    .rejects.toMatchObject({ code: "PANEL_PORT_MISMATCH" });
+  expect(state()).toEqual(original);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+
+  const corrected = files.map(file => file.path === `panels/${secondPanel}/panel.html`
+    ? { ...file, content: "<section>Corrected</section>\n" }
+    : file);
+  vi.mocked(backendPut).mockRejectedValueOnce(new HttpError(409, "Catalogue refused publication", "CATALOGUE_CONFLICT"));
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, corrected))
+    .rejects.toMatchObject({ code: "CATALOGUE_CONFLICT" });
+  expect(state()).toEqual(original);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+
+  vi.mocked(notifyProductDefinitionChanged).mockImplementation(async () => {
+    expect(activeClient).toBeUndefined();
+    expect(apps.has(draft.appId)).toBe(true);
+  });
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, corrected))
+    .resolves.toMatchObject({ appId: draft.appId });
+  expect(current.panel.has(firstPanel)).toBe(true);
+  expect(current.panel.has(secondPanel)).toBe(true);
+  expect(current.projection.has(newProjection)).toBe(true);
+  expect(deliverEntryDependencyPublications).toHaveBeenCalledWith(owner.domainId);
+});
+
+it("preserves a published application's rows and assets when Java refuses the update", async () => {
+  acceptCurrentProductSaves();
+  const appId = "app-java-refusal";
+  const manifest = published(appId);
+  const changedPanel = { ...originalPanel, name: "Updated inventory" };
+  const changedProjection = { ...projection, name: "Updated summary" };
+  const bytes = Buffer.from("000001000100000000000000", "hex");
+  const previousAsset: ApplicationAssetRecord = {
+    path: "assets/old.png", bytes, size: bytes.length, digest: "a".repeat(64), mime: "image/png",
+  };
+  appAssets.set(appId, [previousAsset]);
+  const files = [
+    ...serializeApplicationSource({
+      kind: "panel", appId, application: manifest,
+      panels: [{ id: panelId, revision: 1, input: changedPanel }],
+      projections: [{ id: projectionId, revision: 1, input: changedProjection }],
+    }),
+    { path: "assets/new.png", encoding: "base64" as const, content: "iVBORw0KGgo=" },
+  ];
+  const oldPanel = current.panel.get(panelId);
+  const oldProjection = current.projection.get(projectionId);
+  vi.mocked(backendPut).mockImplementationOnce(async () => {
+    expect(current.panel.get(panelId)?.definition.name).toBe(changedPanel.name);
+    expect(current.projection.get(projectionId)?.definition.name).toBe(changedProjection.name);
+    expect(appAssets.get(appId)?.map(asset => asset.path)).toEqual(["assets/new.png"]);
+    throw new HttpError(409, "Catalogue refused publication", "CATALOGUE_CONFLICT");
+  });
+
+  await expect(publishApplicationSourceFiles(owner, credentials, appId, files))
+    .rejects.toMatchObject({ code: "CATALOGUE_CONFLICT" });
+  expect(current.panel.get(panelId)).toEqual(oldPanel);
+  expect(current.projection.get(projectionId)).toEqual(oldProjection);
+  expect(appAssets.get(appId)).toEqual([previousAsset]);
+  expect(apps.get(appId)).toEqual(manifest);
+  expect(releases).toEqual([]);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+});
+
 async function deletePublished(id: string) {
   const actor = { owner, credentials };
   const unused = async () => { throw new Error("Unexpected request"); };
@@ -444,7 +614,7 @@ it("publishes a source tree from the CLI as a new commit of the builder project 
   expect(workspace.commits.get(release.commit)).toEqual(files);
   expect(project.lastSyncedCommit).toBe(release.commit);
   expect(backendPut).toHaveBeenCalledWith(
-    "application-catalogue-publish-source", expect.stringContaining("/app-cli/panel-uses"), expect.anything(), expect.anything(),
+    "application-catalogue-publish-source", expect.stringContaining("/app-cli/source-publication"), expect.anything(), expect.anything(),
   );
 });
 
@@ -461,8 +631,8 @@ it("passes the selected entries to the application owner and returns its first o
   const receipt = await publishApplicationBuilderSource(owner, credentials, draft.appId, { commit: workspace.head });
 
   expect(backendPut).toHaveBeenCalledWith(
-    "application-catalogue-create", expect.stringContaining("/panel-uses?create=true"),
-    expect.objectContaining({ initialOpenEntryIds: ["main"] }), expect.anything(),
+    "application-catalogue-publish-source", expect.stringContaining("/source-publication?create=true"),
+    expect.objectContaining({ registration: expect.objectContaining({ initialOpenEntryIds: ["main"] }) }), expect.anything(),
   );
   expect(receipt.openingAccess).toEqual({ granted: ["Current panel"], pending: ["Borrowed metric"] });
 });
@@ -480,8 +650,8 @@ it("publishes a derived source with identical application payload, panel, projec
   });
   const republished = await publishApplicationBuilderSource(owner, credentials, "app-roundtrip", { commit: context.lastSyncedCommit! });
   expect(republished).not.toHaveProperty("openingAccess");
-  expect(backendPut).not.toHaveBeenCalledWith("application-catalogue-create", expect.anything(), expect.anything(), expect.anything());
-  expect(backendPut).toHaveBeenCalledWith("application-catalogue-publish-source", expect.stringContaining("/panel-uses"), storedApplication, expect.anything());
+  expect(backendPut).toHaveBeenCalledWith("application-catalogue-publish-source", expect.stringContaining("/source-publication?create=false"),
+    expect.objectContaining({ registration: storedApplication }), expect.anything());
   expect(apps.get("app-roundtrip")).toEqual(storedApplication);
   expect(context.lastSyncedFingerprint).toEqual(baseline);
   expect(saveCurrentPanel).not.toHaveBeenCalled();
@@ -551,19 +721,7 @@ it("deletes a draft directly and a published app through catalogue deletion befo
 });
 
 it("publishes, rejects missing/invalid assets, rolls back old assets, and previews binary assets losslessly", async () => {
-  vi.mocked(saveCurrentPanel).mockImplementation(async (_owner, _credentials, id, input) => {
-    setResource("panel", id, input);
-    return {
-      ...input,
-      id,
-      domainId: owner.domainId,
-      ownerId: owner.userId,
-      revision: current.panel.get(id)!.revision,
-      createdAt: date.toISOString(),
-      updatedAt: date.toISOString(),
-      editable: true,
-    };
-  });
+  acceptCurrentProductSaves();
   const pngV1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0xff, 0xfe]);
   const pngV2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x02, 0xaa, 0xbb]);
   published("app-assets");

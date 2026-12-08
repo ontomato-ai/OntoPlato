@@ -6,6 +6,7 @@ import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -54,6 +55,43 @@ class PanelApplicationsTest {
     }
     private static ApplicationCatalog.Declaration metadata() {
         return new ApplicationCatalog.Declaration(Map.of("en", "Example"), Map.of(), "calendar", List.of(), List.of());
+    }
+
+    @Test void sourcePublicationRechecksThePreparedReferencesBeforePersisting() throws Exception {
+        var id = "app-panel-a";
+        var path = "/internal/platform/applications/" + id + "/source-publication?create=true";
+        var identity = mock(SaTokenIdentityService.class);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(db.queryForObject(contains("pg_try_advisory_xact_lock"), eq(Boolean.class), eq("application-catalog")))
+            .thenReturn(true);
+        var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
+            new WorkbenchServiceAuthentication("test-service"))).build();
+        var registration = JSONObject.parseObject("""
+            {"entry":{"path":"/applications/app-panel-a","renderer":"panels"},"initialOpenEntryIds":["use-main"],
+             "declaration":{"names":{"en":"Example"},"descriptions":{},"icon":"calendar","groups":[]},
+             "panelUses":[{"id":"use-main","pageKey":"main","panelId":"panel-p","path":"/applications/app-panel-a/main",
+                 "inputs":{"record":{"literal":["sku",42]}},"names":{"en":"Main"}}]}
+            """);
+        var prepare = mvc.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+            .andExpect(status().isOk()).andReturn();
+        var references = JSONObject.parseObject(prepare.getResponse().getContentAsString())
+            .getJSONObject("data").getJSONObject("references");
+        assertEquals("app-panel-a/use-main", references.getJSONArray("initialOpenEntries").getJSONObject(0).getString("entryId"));
+
+        var payload = JSONObject.of("registration", registration, "validation", JSONObject.of("references", references, "candidates", List.of()));
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString()))
+            .andExpect(status().isForbidden());
+        references.put("applicationId", "app-other");
+        mvc.perform(put(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString())).andExpect(status().isConflict());
+        verify(db, never()).update(anyString(), any(Object[].class));
+
+        references.put("applicationId", id);
+        doReturn(app(id, "panels", List.of(use("main", null)))).when(catalog).require(id);
+        mvc.perform(put(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString())).andExpect(status().isOk());
+        verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-main")), eq(List.of()), any());
     }
     private static JSONObject app(String id, String renderer, List<ApplicationPanelUse> uses) {
         return JSONObject.of("id", id, "domainId", "domain", "ownerUserId", "author",

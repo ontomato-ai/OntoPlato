@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
 import { currentProductRows } from "../../infrastructure/product-current";
 import { assistantDescription, assistantName } from "../assistant/labels";
@@ -65,9 +66,10 @@ export async function loadPolicyWorkbenchCatalog(
 
 type ProductCatalogRow = { id: string; definition: Record<string, unknown>; owner_id: string | null };
 
-export async function readPolicyWorkbenchObjects(domainId: string, locale?: string, includeDistribution = false) {
-  const pool = getPostgresPool();
-  const productRows = (kind: "panel" | "projection") => pool.query<ProductCatalogRow & { fixed: boolean }>(
+export async function readPolicyWorkbenchObjects(domainId: string, locale?: string, includeDistribution = false,
+  client: Pick<PoolClient, "query"> = getPostgresPool(),
+) {
+  const productRows = (kind: "panel" | "projection") => client.query<ProductCatalogRow & { fixed: boolean }>(
     `SELECT id, definition, owner_id, domain_id IS NULL AS fixed
      FROM ${currentProductRows(kind, { domainWhere: "p.domain_id = $1", includeBuiltins: includeDistribution })} AS products
      ORDER BY id ASC`, [domainId],
@@ -75,13 +77,13 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
   const [panelRows, projectionRows, componentRows, agents] = await Promise.all([
     productRows("panel"),
     productRows("projection"),
-    pool.query<ProductCatalogRow>(
+    client.query<ProductCatalogRow>(
       `SELECT id, definition, owner_id FROM ${t("domain_components")}
        WHERE domain_id = $1
        ORDER BY id ASC`,
       [domainId],
     ),
-    assistantStore.channelAgents(domainId),
+    assistantStore.channelAgents(domainId, client),
   ]);
 
   const toOptions = (rows: { id: string; definition: Record<string, unknown> }[]): PolicyCatalogOption[] =>
