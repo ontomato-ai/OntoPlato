@@ -311,7 +311,8 @@ class DataEngineAccessBaselineTest {
             return "register".equals(method) ? "praxis-service-token-and-user" : "praxis-service-token";
         }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
-                || ("ApplicationController".equals(controller) && "registeredEntry".equals(method))
+                || ("ApplicationController".equals(controller)
+                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource").contains(method))
                 || ("AuthorizationPolicyGovernanceController".equals(controller)
                     && SERVICE_METHODS.get(controller).contains(method))) {
             return "service-token-and-user";
