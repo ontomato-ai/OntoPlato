@@ -149,7 +149,8 @@ const SETTLED_CONFIRMATION_CODES = new Set([
   "ALREADY_DISPATCHED",
 ]);
 
-const PAGE_VALUES_CHANGED_MESSAGE = "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起";
+/** Diagnostic only: the server owns the reader-facing text for this code and writes it in the reader's language. */
+const PAGE_VALUES_CHANGED_MESSAGE = "The reader changed the values on the page before confirming.";
 
 function formatLocalDispatchReceipt(dispatched: PageActionConfirmedDispatchResult): string {
   const codePrefix = !dispatched.ok && dispatched.code ? `${dispatched.code}: ` : "";

@@ -1393,10 +1393,7 @@ describe("live agent page control (requirement-64995244)", () => {
     expect(dispatchPendingQuestionIntent).not.toHaveBeenCalled();
     expect(cancelPendingQuestionIntent).toHaveBeenCalledWith(
       "q-edited",
-      expect.objectContaining({
-        code: "PAGE_VALUES_CHANGED",
-        message: "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
-      }),
+      expect.objectContaining({ code: "PAGE_VALUES_CHANGED" }),
     );
     expect(release).toHaveBeenCalledTimes(1);
     expect(onSettled).toHaveBeenCalledTimes(1);

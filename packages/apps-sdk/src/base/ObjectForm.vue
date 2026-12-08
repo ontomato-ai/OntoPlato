@@ -2670,13 +2670,6 @@ async function write(
         const liveSnap = panel.instance.forms.snapshot(slot.slot);
         if (!liveSnap || !liveSnap.dirty) return false;
         if (!sameSubmissionValue(liveSnap.target ?? null, frozenSnapshotTarget)) return false;
-        if (
-          frozenSnapshotTarget.kind === "draft"
-          && frozenRedactedValues.appId !== undefined
-          && liveSnap.values.appId !== frozenRedactedValues.appId
-        ) {
-          return false;
-        }
         return !sameSubmissionValue(liveSnap.values, frozenRedactedValues);
       };
       const confirmation = createDeferredConfirmation({
