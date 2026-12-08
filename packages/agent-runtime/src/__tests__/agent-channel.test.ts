@@ -290,6 +290,7 @@ it("refreshes and forwards page binding on human confirmation and question answe
   const confirmBinding = { viewId: "99999999-9999-4999-8999-999999999991", initialPage: answerInitialPage };
   const priorIntent: AgentRunIntent = {
     id: runId, session: source.session, channel: humanChannel, language: "en", inputId: runId,
+    context: { appId: "application-under-edit" },
     status: "completed", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
   };
   confirm.intents.set(runId, priorIntent);
@@ -330,6 +331,7 @@ it("refreshes and forwards page binding on human confirmation and question answe
     presentationBinding: confirmBinding,
     actor: freshActor,
     userRecipient: { session: source.session, actor: freshActor },
+    context: { appId: "application-under-edit" },
   });
   expect(confirm.starts.mock.calls[0]?.[5]).toMatchObject({ presentationCallback: callback });
 });
@@ -1722,6 +1724,12 @@ it("records a real option and forwards the ordinary user answer outside the rece
  const replay=await port.request(scope,sessionId,runId,{...context,actor:laterActor},input,"en",undefined,{token:"new-human-credential",apiKey:null});
  expect(replay.replayed).toBe(true);expect(replay.input.message).toMatchObject({respondent:context.actor});
  await expect(port.request(scope,sessionId,runId,{...context,actor:laterActor},{...input,selectedOption:0},"en",undefined,{token:"new-human-credential",apiKey:null})).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
+ vi.mocked(port.facts.receipt).mockResolvedValue(null);
+ vi.mocked(port.facts.pendingQuestions).mockResolvedValue([]);
+ const lateAnswerId="99999999-9999-4999-8999-999999999999";
+ const deliveriesBeforeLate=deliver.mock.calls.length;
+ await expect(port.request(scope,sessionId,lateAnswerId,context,{...input,content:"Too late"},"en",undefined,{token:"new-human-credential",apiKey:null})).rejects.toMatchObject({code:"INVALID_REPLY"});
+ expect(deliver).toHaveBeenCalledTimes(deliveriesBeforeLate);expect(prepare).not.toHaveBeenCalled();
 });
 
 it("wakes an idle questioning session for the ordinary user answer with the human's fresh actor",async()=>{

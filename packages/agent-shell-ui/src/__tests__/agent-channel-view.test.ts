@@ -98,6 +98,29 @@ it("hides a delegated agent's model-directed question across live, history, and 
   expect(viewSnapshot(sessionId, live.value)).toEqual([]);
 });
 
+it("shows a confirmation invalidation answer with its original question", () => {
+  const questionId = "99999999-9999-4999-8999-999999999998";
+  const answerId = "99999999-9999-4999-8999-999999999999";
+  const text = "This confirmation was invalidated: Publish. The publish form was closed.";
+  const messages: AgentSessionMessageRecord[] = [
+    {
+      id: questionId, runId, messageSeq: 1, contextSeq: null,
+      message: {
+        role: "notification", kind: "agent-question", content: "Run “Publish” on “Draft” as admin?", defaultAssumption: "Do not execute", timestamp: 1,
+        source: { session: { providerId: "workbench", sessionId }, runId },
+      },
+    },
+    {
+      id: answerId, runId: null, messageSeq: 2, contextSeq: null,
+      message: { role: "notification", kind: "agent-answer", source: { kind: "user" }, replyTo: questionId, content: text, timestamp: 2 },
+    },
+  ];
+
+  expect(viewSnapshot(sessionId, { ...cut, pendingQuestions: [], messages })).toEqual([
+    { kind: "user", key: answerId, text, answer: true, question: "Run “Publish” on “Draft” as admin?" },
+  ]);
+});
+
 it("keeps user answers with their questions while questions wait only in the panel, and keeps readable task processes", () => {
   const ownQuestionId = "77777777-7777-4777-8777-777777777777";
   const answerId = "88888888-8888-4888-8888-888888888888";
