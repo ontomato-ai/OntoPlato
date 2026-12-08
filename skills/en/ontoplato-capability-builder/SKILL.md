@@ -11,7 +11,7 @@ This skill is the single authoritative specification for OntoPlato capability fu
 ## Runtime modes and connection
 
 - **Platform generation session (sandbox mode)**: the bundled script `node <this-skill>/scripts/generation.mjs <command>` (where `<this-skill>` is the directory containing this `SKILL.md`) relies on host-injected `ONTOMATO_GENERATION_URL` and callback credential `ONTOMATO_EXECUTION_CALLBACK`, and is only available inside an active platform generation session.
-- **Outside generation sessions / general administration (including regular page assistants)**: when `ONTOMATO_GENERATION_URL` is not injected (outside a system generation session), do not invoke `generation.mjs`; use the live management page form or call public platform APIs via `ontoplato-app-builder` (`action` / `metric-view` commands) or `ontoplato-workflow-admin` (`action-save`, `action-trial`, `action-reexplain`, `action-publish`, `action-retire`), following the "Action 3-step release lifecycle" below.
+- **Outside generation sessions / general administration (including regular page assistants)**: when `ONTOMATO_GENERATION_URL` is not injected (outside a system generation session), do not invoke `generation.mjs`; use the live management page form or call public platform APIs via `ontoplato-app-builder` (`action` / `metric-view` commands) or `ontoplato-workflow-admin` (`action-save`, `action-trial`, `action-reexplain`, `action-publish`, `action-retire`), following the "Action 3-step release lifecycle" below. For MetricViews, follow [Saving and publishing MetricViews outside generation sessions](#saving-and-publishing-metricviews-outside-generation-sessions).
 - **Ontology exploration and DSL**: use `ontoplato-query` to explore permitted schema, relationships, and distinct values, and follow its DSL specification when writing read queries.
 - **Bundled contracts**: read [Function files](references/function-package.md) and [Query subgraph](references/query-subgraph.md) before authoring any package (both files are mirrored verbatim from the single-source English contracts in `@ontomato/contracts`). Java server paths are never workspace paths.
 
@@ -80,6 +80,107 @@ Whether creating and publishing Actions from the UI, `ontoplato-app-builder`, or
    - **Publish confirmation and write-scope freeze**: both the publish confirmation dialog and action detail display `"This action will only write: …"`. Publishing freezes both the code and that write list for live execution; re-explaining a published action later only flags drift in the UI and **never alters the frozen runtime write scope** (to adopt a new scope, create, trial, and publish a new action).
    - Reading an Action returns `effectiveWriteClasses`, `frozenWriteClasses`, `explainedWriteClasses`, `writeScopeDrift`, `writeScopeDriftDetail`, `trialStatus` (`passed` | `failed` | `notRun`), `trialStatusLabel`, `lastTrialAt`, `lastTrialError`, `publishBlockedCode`, `publishBlockedReason`, `explanationStatus`, and `explanationError` for diagnosing publish blocks.
    - To retire a published Action, transition it to `UNUSED` via `POST /action/setStatus` (retire rather than delete).
+
+## Saving and publishing MetricViews outside generation sessions
+
+Use the `ontoplato-app-builder` script `node <app-builder>/scripts/ontomato.mjs metric-view <command>` (where `<app-builder>` is the directory containing that skill's `SKILL.md`):
+
+1. **Test and save**: `metric-view generate --save @metric.json` first runs the package on live data with each parameter's `value`, and only when every run passes saves it as a draft and prints the definition with its `id`; without `--save` it only tests. To change a saved metric, keep its `id` and `function.id` in the definition (without `id` a second metric is created), then publish it again after saving.
+2. **Publish**: `metric-view publish <id> --access <audience>`. The first publication must choose who may use the metric, and the user decides: `domain` grants every member of the domain; `policy:<policyId>` grants only that authorization policy (when the caller may not change authorization policies, the grant waits for an administrator's approval). Later publications keep the existing grants and take no `--access`.
+3. **Verify**: `metric-view execute <id> '{"customer_id":"C001"}'`.
+
+Definition rules:
+
+- At the top level write `name`, `description`, and `function`. Do not write `status`, `publicationAccess`, or `sourceObjectTypes`: `publish` decides status and audience, and the platform derives source object types from the code explanation.
+- `function.operation` is always `OPERATION_READ`; write `function.files` as described in "Authoring function packages" above, with paths lacking the `outputs/` prefix; each `function.parameters` item has `name`, `type`, `description`, and `value` (the test value).
+- **Column labels go in `function.returnDef.columnLabels`**: `{outputKey: label}`, with exactly the function's output column keys, no more and no fewer. Result column headers come from here; when omitted, they show the keys.
+
+Complete example (one parameter; replace class and field names with the real names returned by `schema`):
+
+```json
+{
+  "name": "Customer order summary",
+  "description": "Order count and total order amount of one customer.",
+  "function": {
+    "name": "customer_order_summary",
+    "operation": "OPERATION_READ",
+    "parameters": [{"name": "customer_id", "type": "TYPE_STRING", "description": "Customer ID", "value": "C001"}],
+    "files": [
+      {
+        "path": "main.py",
+        "content": "# ontomato-python:2\nimport json\nfrom query_runtime import query, parameters\n\norder = {\"idx\": 0, \"variable\": \"o\", \"class\": \"sales_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [\n    {\"field\": \"customer_id\", \"operator\": \"=\", \"value\": parameters[\"customer_id\"]}]}}}\nfields = [{\"variable\": \"o\", \"field\": \"id\", \"function\": \"count\", \"as\": \"order_count\"},\n          {\"variable\": \"o\", \"field\": \"amount\", \"function\": \"sum\", \"as\": \"total_amount\"}]\ndsl = {\"problem\": \"Order count and amount of one customer\", \"answer\": {\"steps\": [\n    {\"graph\": {\"patterns\": [{\"objects\": [order]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": True, \"fields\": fields}}]}}\nprint(json.dumps({\"answer\": query(dsl)}, ensure_ascii=False))\n"
+      }
+    ],
+    "returnDef": {"columnLabels": {"order_count": "Orders", "total_amount": "Total order amount"}}
+  }
+}
+```
+
+## Saving, trialing, and publishing Actions outside generation sessions
+
+Use the `ontoplato-app-builder` script `node <app-builder>/scripts/ontomato.mjs action <command>` and follow the three-step lifecycle above:
+
+1. **Save the draft**: `action save @action.json`. Omit `id` to create; pass `id` to change an existing draft. Check the exact write helper signatures with `action context` first.
+2. **Sandbox trial**: `action trial <id> --sample @sample.json --parameters '{"org_id":"e2e-org-1","name":"New name"}'`; the command exits non-zero when `passed` is `false`.
+3. **Publish**: `action publish <id>`. A published Action has no role that may execute it until its execute right is granted to the roles that need it in a permission policy (`ontoplato-permission`).
+
+Definition: write `name`, `description`, and an embedded `function` at the top level. An Action that changes an existing object writes `target: {className, keyParameter}` (`keyParameter` names a `TYPE_STRING` parameter declared in `function.parameters`); an Action that creates objects omits `target`. `function.operation` is `OPERATION_WRITE`; write the package as in "Authoring function packages" above, with paths without the `outputs/` prefix, reading inputs from `query_runtime.parameters`. For an Action that drives a Praxis workflow, read `references/praxis-helpers.md` in the `ontoplato-workflow-admin` skill first; never put the platform-injected `ONTOMATO_CALLER_TK` into parameters, logs, ontology objects, or return values.
+
+Complete example (replace class and field names with the real names `schema` returns):
+
+```json
+{
+  "name": "update_org_name",
+  "description": "Rename an organization by key",
+  "target": {
+    "className": "org",
+    "keyParameter": "org_id"
+  },
+  "function": {
+    "name": "update_org_name_fn",
+    "description": "Update the organization name",
+    "operation": "OPERATION_WRITE",
+    "parameters": [
+      {
+        "name": "org_id",
+        "type": "TYPE_STRING",
+        "description": "Organization key"
+      },
+      {
+        "name": "name",
+        "type": "TYPE_STRING",
+        "description": "New organization name"
+      }
+    ],
+    "files": [
+      {
+        "path": "main.py",
+        "content": "# ontomato-python:2\nfrom query_runtime import parameters, update\n\nupdate(\"org\", {\"name\": parameters[\"name\"]}, {\"field\": \"id\", \"operator\": \"=\", \"value\": parameters[\"org_id\"]})\nprint(\"updated\", parameters[\"org_id\"])\n"
+      }
+    ]
+  }
+}
+```
+
+The trial sample (`--sample`) holds sample rows per class for the sandbox; a vector sample item is `{className, objectId, attrName, text}`:
+
+```json
+{
+  "objDatas": [
+    {
+      "className": "org",
+      "rows": [
+        {
+          "id": "e2e-org-1",
+          "name": "Sample org"
+        }
+      ]
+    }
+  ],
+  "relDatas": [],
+  "vectorDatas": []
+}
+```
 
 ## Code explanation (`explain`) and query quality (`quality`)
 

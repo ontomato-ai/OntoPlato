@@ -39,7 +39,7 @@ Organize user-facing pages under `docs/zh/` and `docs/en/` by product area:
 6. **Reference** — HTTP/MCP interface entrypoints, OpenAPI links, configuration reference (`reference/`, `deployment/configuration.md`).
 7. **Release notes** — one page per minor release (`release-notes/<major>.<minor>.md`).
 
-Keep file paths and anchor slugs stable. Do not move or rename an existing published page unless a redirect is added at the same time in the documentation site configuration.
+Keep file paths and anchor slugs stable. Do not move or rename an existing page: the READMEs, other pages, and readers outside the repository link to these paths.
 
 ## 4. One Page, One Type
 
@@ -68,7 +68,7 @@ When an existing page mixes multiple types, follow the current layout for increm
 
 ## 6. Agent-Friendly Writing Rules
 
-OntoPlato documentation is consumed directly by AI Agents (via `llms.txt`, raw `.md` files, and RAG/search) as well as human operators. Follow every rule below:
+OntoPlato documentation is consumed directly by AI Agents (as raw `.md` files and through RAG/search) as well as human operators. Follow every rule below:
 
 1. **Lead with the answer**: Open every page with one sentence stating who the page is for, what it does, or the core conclusion. Open major sections with a direct summary sentence before diving into details.
 2. **Make every section self-contained**: An Agent may retrieve a single H2/H3 section in isolation. Repeat the critical precondition, target file, service name, or role inside the section instead of writing "as noted above" or assuming linear reading.

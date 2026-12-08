@@ -1,8 +1,10 @@
 # Bind read parameters and listen to component events
 
 Inspect each component's Data and Events sections in its single page (`sdk read docs/components/<ComponentId>.md`, listed in `sdk read docs/components.md`) and read parameter signatures in
-`panel type <type-id> --read <name>`. Explicit `data.<name>.params` map read parameters to `{ state: "fieldName" }`,
-`{ literal: value }`, or `{ fromSlot: true }`, or bind a same-named read parameter via the member's `state` map.
+`panel type <type-id> --read <name>`. In the projection file, map a read parameter in `data.<name>.params` to
+`{ "literal": value }` or `{ "input": "<port>" }` for a port declared in the projection's `inputs`; a read parameter left
+out of `params` is an input of the same name. The placement's `inputs` supply each port from `{ "state" }`,
+`{ "state", "field" }`, `{ "literal" }` or another member's `{ "output" }` (see [FIELDS.md](../FIELDS.md)).
 Components supply their own runtime parameters (such as search/page/cursor) automatically when unbound.
 
 Listen to component events directly on `<projection>` (`@choose`, `@navigate`, `@saved`, `@discarded`, `@done`).
@@ -18,9 +20,12 @@ Customer ontology `query` reads
     `"notnull"` (`"null"` and `"notnull"` forbid `value`; all other operators require scalar `string | number | boolean`
     `value`).
   - `sort`: JSON object `{ field, order: "asc" | "desc" }` (the class primary key is appended as a stable tie-breaker).
-  - Declare `filters` and/or `sort` in `manifest.state` as `{ "type": { "kind": "json" }, "default": null }` (`null`
-    omits the parameter), bind them under `data.rows.params`, and put filter/sort controls in `<template #filters>` (clear
+  - Declare `filters` and `sort` in `manifest.state` as `{ "type": { "kind": "json" }, "default": null }` (`null`
+    omits the parameter), declare matching `json` inputs on the list projection and map the read parameters to them,
+    wire the placement's `inputs` to the state, and put filter/sort controls in `<template #filters>` (clear
     both in `@clear-filters` as well). `ObjectList` automatically resets to page 1 when `filters` or `sort` changes.
+
+`panels/<panelId>/panel.json` excerpt:
 
 ```json
 {
@@ -33,22 +38,51 @@ Customer ontology `query` reads
     },
     "members": {
       "list": {
-        "component": "ObjectList",
-        "type": "WorkItem",
-        "data": {
-          "rows": {
-            "read": "query",
-            "params": {
-              "filters": { "state": "listFilters" },
-              "sort": { "state": "listSort" }
-            }
-          }
+        "target": { "projectionId": "<list-projection-id>" },
+        "inputs": {
+          "search": { "state": "search" },
+          "filters": { "state": "listFilters" },
+          "sort": { "state": "listSort" }
         },
-        "state": { "selected": "selected", "search": "search" },
-        "config": { "layout": "table", "pagination": "pages", "pageSize": 20 }
+        "outputs": {
+          "selected": { "state": "selected" },
+          "search": { "state": "search" }
+        }
       }
     }
   }
+}
+```
+
+`projections/<list-projection-id>.json`:
+
+```json
+{
+  "name": "Work items",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "search": { "kind": "scalar", "type": "string" },
+    "filters": { "kind": "json" },
+    "sort": { "kind": "json" }
+  },
+  "outputs": {
+    "selected": { "kind": "object", "objectType": "WorkItem" },
+    "search": { "kind": "scalar", "type": "string" }
+  },
+  "data": {
+    "rows": {
+      "source": { "type": { "kind": "ObjectType", "id": "WorkItem" } },
+      "read": "query",
+      "params": {
+        "search": { "input": "search" },
+        "filters": { "input": "filters" },
+        "sort": { "input": "sort" }
+      }
+    }
+  },
+  "config": { "layout": "table", "pagination": "pages", "pageSize": 20 }
 }
 ```
 

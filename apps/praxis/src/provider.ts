@@ -8,6 +8,7 @@ import type {
   RuleActorContext,
   RunRecord,
   StepActorPolicy,
+  StepRecord,
   StepCandidate,
   StepCandidatesResult,
   VerifiedCaller,
@@ -1126,6 +1127,22 @@ export class OntomatoProvider {
       "X-Ontomato-Case-Run": proof,
       "X-Ontomato-Case-Signature": signature,
     };
+  }
+
+  /** A two-key capability must have distinct approving principals before its business call. */
+  async requireApproval(ref: string, run: RunRecord, step: StepRecord, credential?: PlatformCredential): Promise<boolean> {
+    if (step.decision?.verdict === "reject" && credential && run.templateRef.startsWith("workflow:")) {
+      const workflow = await this.workflow(run.templateRef.slice("workflow:".length), credential);
+      if (workflow.steps?.find(item => `s${item.stepNo}` === step.stepRef)?.actionType === "execute") return false;
+    }
+    const capability = await this.describe(ref, undefined, credential);
+    if (capability.approvalMode !== "twoKeys") return true;
+    const reviewers = new Set(run.steps.filter(candidate => candidate.ordinal <= step.ordinal
+      && candidate.decider === "human" && (candidate.id === step.id || candidate.status === "done")
+      && candidate.decision?.verdict === "approve")
+      .map(candidate => candidate.decision!.decider.trim().toLocaleLowerCase()));
+    if (reviewers.size < 2) throw new Error("This Action requires two distinct human approvers before execution");
+    return true;
   }
 
   async execute(

@@ -15,7 +15,9 @@ export const documentParseResultSchema = z.object({
   blocks: z.array(z.object({
     text: z.string(),
     kind: z.enum(["text", "table", "image"]),
+    image: z.object({ mime: z.enum(["image/png", "image/jpeg", "image/webp"]), bytes: z.string().max(2_097_152) }).optional(),
     headingPath: z.array(z.string()),
+    structure: z.object({ headers: z.array(z.string()), rows: z.array(z.array(z.string())), rowLocations: z.array(z.record(z.unknown())) }).optional(),
     location: z.union([
       z.object({ kind: z.enum(["pdf", "image"]), page: z.number().int().positive(),
         bbox: z.array(z.number()).length(4), unit: z.enum(["point", "pixel"]), ocr: z.boolean() }),

@@ -116,8 +116,9 @@ function openForm({ platform = false, auxiliary = false, campus, actions, create
     members: { form: { target: { projectionId: projection.id }, inputs: { target: { state: "selected" }, campus: { state: "campus" } } } },
   });
   const selectedRead = deferred<PanelFormDescription>();
+  const readSelected = vi.fn(() => selectedRead.promise);
   const read: PanelMemberContext["data"]["read"] = async name => ({
-    status: "ready", value: name === "createForm" ? createForm : await selectedRead.promise,
+    status: "ready", value: name === "createForm" ? createForm : await readSelected(),
   });
   const write = vi.fn<Parameters<PanelInstance["writeOperation"]>, ReturnType<PanelInstance["writeOperation"]>>()
     .mockResolvedValue(receipt());
@@ -169,7 +170,7 @@ function openForm({ platform = false, auxiliary = false, campus, actions, create
       },
     },
   });
-  return { wrapper, state, write, selectedRead, notify, operations, forms, panel, member, form: forms.handle("form")! };
+  return { wrapper, state, write, selectedRead, readSelected, notify, operations, forms, panel, member, form: forms.handle("form")! };
 }
 
 const affectedKeys = [[], ["existing-customer"], ["existing-customer", "another-customer"]];
@@ -429,8 +430,8 @@ describe("ObjectForm save", () => {
     wrapper.unmount();
   });
 
-  it("keeps the submitted values and clears dirty state after an edit", async () => {
-    const { wrapper, form, state, selectedRead } = openForm({
+  it("shows the owner's form read again after an edit, not the values sent, before reporting the save", async () => {
+    const { wrapper, form, state, selectedRead, readSelected } = openForm({
       actions: {
         declared: { save: updateCustomer },
         admitted: { save: customerAction({ source: "input", ...editTarget }) },
@@ -442,10 +443,16 @@ describe("ObjectForm save", () => {
     await flushPromises();
     form.set("/name", "Ada");
     expect(form.dirty.value).toBe(true);
+    // The owner normalizes what it was sent and derives another field from it, which only a read shows.
+    const reread = { ...description("Ada Lovelace"), values: { name: "Ada Lovelace", campus: "Derived from Ada", note: "" } };
+    readSelected.mockResolvedValueOnce(reread);
+    let valuesWhenSaved: unknown = null;
+    await wrapper.setProps({ onSaved: () => { valuesWhenSaved = form.values.value; } });
 
     await expect(form.submit()).resolves.toMatchObject({ primaryKey: "existing-customer" });
     expect(state.values.value.selected).toEqual(selected);
-    expect(form.values.value.name).toBe("Ada");
+    expect(valuesWhenSaved).toEqual(reread.values);
+    expect(form.values.value).toEqual(reread.values);
     expect(form.dirty.value).toBe(false);
     expect(wrapper.emitted("saved")).toEqual([[selected, expect.objectContaining({ data: { savedName: "Customer" } })]]);
     wrapper.unmount();
