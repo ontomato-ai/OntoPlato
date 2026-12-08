@@ -63,20 +63,65 @@ function presetLayout(nodes, transitions, startNode = null) {
 function normalizeGraph(raw) {
   const field = raw?.fields?.graph ?? raw?.graph ?? raw;
   const graph = field?.kind === "json" ? field.value : field;
+  const rawDescription = raw?.fields?.viewDescription ?? graph?.description ?? null;
+  const description = typeof rawDescription === "string" && rawDescription.trim()
+    ? rawDescription
+    : null;
+  const rawVersion = raw?.fields?.viewVersion ?? graph?.viewVersion ?? null;
+  const viewVersion = typeof rawVersion === "number" && Number.isFinite(rawVersion) && rawVersion > 0
+    ? rawVersion
+    : (typeof rawVersion === "string" && /^[1-9]\d*$/.test(rawVersion.trim()) ? Number(rawVersion.trim()) : null);
+  const rawStatus = raw?.fields?.viewStatus ?? graph?.viewStatus ?? null;
+  const viewStatus = typeof rawStatus === "string" && rawStatus.trim() ? rawStatus.trim() : null;
+  const rawRevision = raw?.fields?.viewRevision ?? graph?.viewRevision ?? null;
+  const viewRevision = typeof rawRevision === "string" && rawRevision.trim() ? rawRevision.trim() : null;
+  const schema = typeof graph?.schema === "string" && graph.schema.trim() ? graph.schema.trim() : null;
+  const startNode = typeof graph?.startNode === "string" && graph.startNode.trim() ? graph.startNode.trim() : null;
+  const nodes = Array.isArray(graph?.nodes)
+    ? graph.nodes.filter(node => node && typeof node === "object" && typeof node.id === "string" && node.id.trim())
+    : [];
+  const transitions = Array.isArray(graph?.transitions)
+    ? graph.transitions
+    : Array.isArray(graph?.edges) ? graph.edges : [];
   return {
-    ...graph,
-    label: raw?.label ?? graph?.label ?? null,
-    description: raw?.fields?.viewDescription ?? graph?.description ?? null,
-    viewRevision: raw?.fields?.viewRevision ?? graph?.viewRevision ?? null,
-    viewStatus: raw?.fields?.viewStatus ?? graph?.viewStatus ?? null,
-    viewVersion: raw?.fields?.viewVersion ?? graph?.viewVersion ?? null,
-    schema: graph?.schema ?? null,
-    startNode: graph?.startNode ?? null,
-    nodes: Array.isArray(graph?.nodes) ? graph.nodes : [],
-    transitions: Array.isArray(graph?.transitions)
-      ? graph.transitions
-      : Array.isArray(graph?.edges) ? graph.edges : [],
+    ...(graph && typeof graph === "object" ? graph : {}),
+    label: typeof raw?.label === "string" && raw.label.trim()
+      ? raw.label
+      : (typeof graph?.label === "string" && graph.label.trim() ? graph.label : null),
+    description,
+    viewRevision,
+    viewStatus,
+    viewVersion,
+    schema,
+    startNode,
+    nodes,
+    transitions,
   };
+}
+
+function isReadableV2Graph(graph) {
+  return Boolean(
+    graph
+    && graph.schema === "ontomato.workflow.v2"
+    && Array.isArray(graph.nodes)
+    && graph.nodes.length > 0,
+  );
+}
+
+function looksLikeStructuredValidationError(message) {
+  if (typeof message !== "string") return true;
+  const trimmed = message.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") return true;
+    } catch {
+      // Fall through to validator token matching for truncated or multiline payloads.
+    }
+  }
+  return /\b(invalid_union|invalid_type|unrecognized_keys|zoderror|unionErrors|invalid_literal)\b/i.test(trimmed)
+    || /"code"\s*:\s*"invalid_/.test(trimmed);
 }
 
 function edgeList(transitions) {
@@ -188,11 +233,12 @@ await mountPanel({
     });
     const viewSourceText = computed(() => {
       if (viewRevision.value === "draft") return t("view.sourceDraft");
-      const version = workflowGraph.value?.viewVersion ?? "—";
-      return t(
-        workflowGraph.value?.viewStatus === "INACTIVE" ? "view.sourceInactive" : "view.sourceActive",
-        { version },
-      );
+      const inactive = workflowGraph.value?.viewStatus === "INACTIVE";
+      const version = workflowGraph.value?.viewVersion;
+      if (typeof version === "number" && Number.isFinite(version) && version > 0) {
+        return t(inactive ? "view.sourceInactive" : "view.sourceActive", { version });
+      }
+      return t(inactive ? "view.sourceInactiveUnknownVersion" : "view.sourceActiveUnknownVersion");
     });
     const grantsDialogTitle = computed(() => {
       const ref = inspectingGrants.value;
@@ -241,6 +287,19 @@ await mountPanel({
       || grantStates.value.superseded.count > 0);
     const grantsEmpty = computed(() => !grantsLoading.value && !grantsError.value && !grantsHasWorkflowAuthority.value);
 
+    function readableGraphError(answer) {
+      if (!answer) return t("graph.loadFailed");
+      if (answer.status === "forbidden") return t("graph.forbidden");
+      if (answer.code === "WORKFLOW_NOT_FOUND") return t("graph.notFound");
+      if (answer.code === "PANEL_READ_OWNER_RESPONSE_INVALID" || answer.code === "PANEL_READ_INPUT_INVALID") {
+        return t("graph.invalidDefinition");
+      }
+      const raw = typeof answer.message === "string" ? answer.message.trim() : "";
+      if (!raw) return t("graph.loadFailed");
+      if (looksLikeStructuredValidationError(raw)) return t("graph.invalidDefinition");
+      return raw;
+    }
+
     async function loadWorkflowGraph(ref, revision = viewRevision.value) {
       instance.state.setState({
         workflowGraph: null,
@@ -258,15 +317,25 @@ await mountPanel({
         if (answer.status !== "ready") {
           instance.state.setState({
             graphLoading: false,
-            graphError: answer.status === "forbidden" ? t("graph.unavailable") : answer.message || t("graph.unavailable"),
+            graphError: readableGraphError(answer),
           });
           return;
         }
-        instance.state.setState({ workflowGraph: normalizeGraph(answer.value), graphLoading: false, graphError: "" });
+        const normalized = normalizeGraph(answer.value);
+        instance.state.setState({
+          workflowGraph: normalized,
+          graphLoading: false,
+          graphError: isReadableV2Graph(normalized) ? "" : t("graph.unavailable"),
+        });
       } catch (error) {
+        const message = error instanceof Error ? error.message.trim() : "";
         instance.state.setState({
           graphLoading: false,
-          graphError: error instanceof Error ? error.message : t("graph.unavailable"),
+          graphError: !message
+            ? t("graph.loadFailed")
+            : looksLikeStructuredValidationError(message)
+              ? t("graph.invalidDefinition")
+              : message,
         });
       }
     }
@@ -301,11 +370,13 @@ await mountPanel({
       notify({ kind: "success", text: t("notify.published") });
     }
 
+    const hasReadableGraph = computed(() => isReadableV2Graph(workflowGraph.value));
     const graphNodes = computed(() => {
       const graph = workflowGraph.value;
-      return graph ? presetLayout(graph.nodes, graph.transitions, graph.startNode) : [];
+      return isReadableV2Graph(graph) ? presetLayout(graph.nodes, graph.transitions, graph.startNode) : [];
     });
-    const graphEdges = computed(() => workflowGraph.value ? edgeList(workflowGraph.value.transitions) : []);
+    const graphEdges = computed(() =>
+      isReadableV2Graph(workflowGraph.value) ? edgeList(workflowGraph.value.transitions) : []);
     const graphLines = computed(() =>
       placedLines(graphNodes.value, graphEdges.value).map(line => ({
         ...line,
@@ -459,6 +530,7 @@ await mountPanel({
       onRowAction,
       refresh: () => instance.refreshObjects(),
       workflowGraph,
+      hasReadableGraph,
       graphNodes,
       graphEdges,
       graphLines,
