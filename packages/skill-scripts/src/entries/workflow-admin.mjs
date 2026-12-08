@@ -548,18 +548,26 @@ async function trialAction(id, jsonArg) {
   if (data && data.passed === false) process.exit(1);
 }
 
-async function setActionStatus(id, status) {
-  const res = await post('/action/setStatus', { ids: [id], status });
+async function setStatus(asset, id, status, extra = {}) {
+  const res = await post(`/${asset}/setStatus`, { ids: [id], status, ...extra });
   if (DRY) return;
   const item = res?.items?.[0];
   if (!item || item.outcome !== 'success') {
     const reason = item?.error?.message || item?.message || item?.code || msg('未知拒绝原因', 'Unknown rejection reason');
-    die(msg(`action ${status} 失败 (${id}): ${reason}`, `action ${status} failed (${id}): ${reason}`), item);
+    die(msg(`${asset} ${status} 失败 (${id}): ${reason}`, `${asset} ${status} failed (${id}): ${reason}`), item);
   }
   const saved = item.data || {};
   const out = { id: saved.id || item.id || id, status: saved.status || status };
   if (saved.codeHash !== undefined) out.codeHash = saved.codeHash;
   console.log(JSON.stringify(out, null, 2));
+}
+
+// Who may use a MetricView after its first publication: the whole domain, or one authorization policy.
+function metricPublicationAccess(value) {
+  if (value === 'domain') return { kind: 'domain' };
+  const policyId = value.startsWith('policy:') ? value.slice('policy:'.length) : '';
+  if (!policyId) die(msg('--access 只接受 domain 或 policy:<policyId>', '--access requires domain or policy:<policyId>'));
+  return { kind: 'policy', policyId };
 }
 
 function rowsOf(data) {
@@ -967,9 +975,11 @@ if (cmd === 'login') {
   const body = readJsonArg(requireArg(args, 0, 'metric-save <json|@json>'));
   console.log(JSON.stringify(await post('/metricView/save', body), null, 2));
 } else if (cmd === 'metric-set-status') {
-  const id = requireArg(args, 0, 'metric-set-status <metricId> <status>');
-  const status = requireArg(args, 1, 'metric-set-status <metricId> <status>');
-  console.log(JSON.stringify(await post('/metricView/setStatus', { ids: [id], status }), null, 2));
+  const usage = 'metric-set-status <metricId> <status> [--access domain|policy:<policyId>]';
+  const accessIndex = args.indexOf('--access');
+  const extra = {};
+  if (accessIndex >= 0) extra.publicationAccess = metricPublicationAccess(requireArg(args.splice(accessIndex, 2), 1, usage));
+  await setStatus('metricView', requireArg(args, 0, usage), requireArg(args, 1, usage), extra);
 } else if (cmd === 'metric-delete') {
   const id = requireArg(args, 0, 'metric-delete <metricId>');
   console.log(JSON.stringify(await post('/metricView/delete', { id }), null, 2));
@@ -1013,9 +1023,9 @@ if (cmd === 'login') {
   const body = readJsonArg(requireArg(args, 0, 'action-reexplain <json>{ids:[...]}'));
   console.log(JSON.stringify(await post('/action/re-explain', { ...body, missingOnly: body.missingOnly ?? false }), null, 2));
 } else if (cmd === 'action-publish') {
-  await setActionStatus(requireArg(args, 0, 'action-publish <actionId>'), 'PUBLISHED');
+  await setStatus('action', requireArg(args, 0, 'action-publish <actionId>'), 'PUBLISHED');
 } else if (cmd === 'action-retire') {
-  await setActionStatus(requireArg(args, 0, 'action-retire <actionId>'), 'UNUSED');
+  await setStatus('action', requireArg(args, 0, 'action-retire <actionId>'), 'UNUSED');
 } else if (cmd === 'wf-save') {
   const body = readJsonArg(requireArg(args, 0, 'wf-save <json>{name,definition,steps,runClassName,runContract,temporary,caseFormSchema}'));
   const data = await post('/workflow/save', body);
@@ -1277,7 +1287,9 @@ if (cmd === 'login') {
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          查业务知识
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   改指标视图状态；首次发布（PUBLISHED）须带 --access，受众由用户决定
   function-list|get|save|delete
   skills / skill-files <id>        技能目录 / 包内文件
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
@@ -1364,7 +1376,9 @@ Conceptual Components
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          Search business knowledge
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   Change MetricView status; first publication (PUBLISHED) requires --access, chosen by the user
   function-list|get|save|delete
   skills / skill-files <id>        Skill catalog / files in a skill package
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
