@@ -66,9 +66,9 @@ export class MemoryWorkflowLedger {
       runtimeInputs?: Record<string, unknown>;
     },
     template: RunTemplate,
+    id: string = crypto.randomUUID(),
   ): Promise<string> {
     if (!template.model) throw new Error("Memory workflow runtime requires a canonical model");
-    const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const start = template.model.nodes.find((node) => node.id === template.model!.startNode);
     if (!start) throw new Error("Workflow has no start node");
@@ -571,14 +571,17 @@ export class MemoryWorkflowLedger {
       onBehalfOf?: string | null;
       input?: Record<string, unknown>;
     },
+    id: string = crypto.randomUUID(),
+    register?: (id: string) => Promise<void>,
   ): Promise<AgentMailboxItem> {
     const existing = [...this.mailboxItems.values()].find(
       (item) => item.idempotencyKey === input.idempotencyKey,
     );
     if (existing) return structuredClone(existing);
+    await register?.(id);
     const now = new Date().toISOString();
     const item: AgentMailboxItem = {
-      id: crypto.randomUUID(),
+      id,
       idempotencyKey: input.idempotencyKey,
       agentId: input.agentId,
       instruction: input.instruction,

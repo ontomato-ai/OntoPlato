@@ -640,8 +640,7 @@ public class PlatformTasks {
       if (!List.of("workflow", "agentMailbox").contains(definition.activation().kind()))
         throw new ScheduleException(409, "CANCEL_UNSUPPORTED",
             "This running activation cannot be cancelled remotely");
-      for (int attempt = 0; attempt < 20
-          && (run.handle() == null || run.handle().isEmpty()); attempt++) {
+      for (int attempt = 0; attempt < 20 && !run.hasAcceptedPraxisHandle(); attempt++) {
         try {
           Thread.sleep(100);
         } catch (InterruptedException interrupted) {
@@ -650,7 +649,7 @@ public class PlatformTasks {
         }
         run = store.run(runId);
       }
-      if (run.handle() == null || run.handle().isEmpty())
+      if (!run.hasAcceptedPraxisHandle())
         throw new ScheduleException(409, "RUN_HANDLE_PENDING",
             "The activation is starting; retry cancellation");
       var executor = identity.creator(run.snapshot().domainId(), run.snapshot().executorId());

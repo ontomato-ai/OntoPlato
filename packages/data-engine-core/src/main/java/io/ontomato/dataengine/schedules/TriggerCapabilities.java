@@ -13,6 +13,7 @@ import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.PythonProgramProtocol;
+import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
@@ -41,10 +42,12 @@ class TriggerCapabilities {
   private final URI praxisBase;
   private final URI praxisRuns;
   private final URI praxisMailbox;
+  private final String praxisToken;
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
   TriggerCapabilities(ActionService actions, ActionAuthorization actionAccess, WorkflowService workflows,
-      CapabilityDefinitions definitions, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis) {
+      CapabilityDefinitions definitions, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis,
+      @Value("${ONTOPRAXIS_ADMIN_TOKEN:}") String praxisToken) {
     this.actions = actions;
     this.actionAccess = actionAccess;
     this.workflows = workflows;
@@ -52,6 +55,7 @@ class TriggerCapabilities {
     this.praxisBase = URI.create(praxis.replaceAll("/+$", ""));
     this.praxisRuns = praxisBase.resolve("/runs");
     this.praxisMailbox = praxisBase.resolve("/agent-mailbox/items");
+    this.praxisToken = praxisToken;
   }
 
   private static ScheduleException missing() {
@@ -166,10 +170,10 @@ class TriggerCapabilities {
         throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
       if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
       var running = ScheduleForms.execution("running");
-      String itemId = body.path("id").asText(execution.runId().toString());
+      String itemId = dispatchedPraxisId(execution, body);
       running.set("handle", object("agentMailboxItemId", itemId));
       running.set("executionDetails", object("agentMailboxItemId",
-          body.path("id").asText(execution.runId().toString())));
+          itemId));
       return running;
     }
     authorize(definition, actor.user(), execution.locale());
@@ -178,11 +182,27 @@ class TriggerCapabilities {
     if (response.statusCode() == 401)
       throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
     if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
-    String runId = text(body, "id");
+    String runId = dispatchedPraxisId(execution, body);
     var running = ScheduleForms.execution("running");
     running.set("handle", object("workflowRunId", runId));
     running.set("executionDetails", object("workflowRunId", runId));
     return running;
+  }
+
+  private static String dispatchedPraxisId(ScheduleApplication.Execution execution, JsonNode body) {
+    String id = text(body, "id");
+    if (!execution.runId().toString().equals(id)) {
+      throw new ScheduleException(502, "DEPENDENCY_UNAVAILABLE", "Praxis returned a different dispatch ID");
+    }
+    return id;
+  }
+
+  private HttpRequest.Builder praxisDispatch(URI uri, ScheduleApplication.Execution execution) {
+    return HttpRequest.newBuilder(uri)
+        .header("content-type", "application/json")
+        .header("x-ontomato-domain-id", execution.domainId())
+        .header(PraxisServiceAuthentication.HEADER, praxisToken)
+        .header("x-ontopraxis-trigger-run", execution.runId().toString());
   }
 
   HttpRequest praxisRunRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) {
@@ -197,8 +217,7 @@ class TriggerCapabilities {
         "inputs", content.path("inputs").isObject() ? content.get("inputs") : object(),
         "variables", content.path("variables").isObject() ? content.get("variables") : object());
     if (content.path("goalText").isTextual()) body.set("goalText", content.get("goalText"));
-    return HttpRequest.newBuilder(praxisRuns).header("content-type", "application/json")
-        .header("x-ontomato-domain-id", execution.domainId()).header("x-api-key", actor.apiKey())
+    return praxisDispatch(praxisRuns, execution).header("x-api-key", actor.apiKey())
         .timeout(Duration.ofSeconds(60)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }
 
@@ -219,9 +238,8 @@ class TriggerCapabilities {
         "executeAs", executeAs,
         "onBehalfOf", onBehalfOf,
         "input", config.path("input").isObject() ? config.get("input") : object());
-    return HttpRequest.newBuilder(praxisMailbox).header("content-type", "application/json")
+    return praxisDispatch(praxisMailbox, execution)
         .header("Idempotency-Key", execution.runId().toString())
-        .header("x-ontomato-domain-id", execution.domainId())
         .header("authorization", "Bearer " + actor.apiKey())
         .timeout(Duration.ofSeconds(30)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }

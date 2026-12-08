@@ -24,8 +24,18 @@ const dynamicSchema = `ledger_${dynamicDomain.replace(/[^A-Za-z0-9_]/g, "_")}`;
 const pool = url ? createPool(url) : null;
 const ledger = pool ? new Ledger(pool) : null;
 const executed: Array<{ ref: string; input: Record<string, unknown>; as: string }> = [];
+const credentialFixture = {
+  async runCredential() {
+    return { principal: "alice", userId: "alice", credential: { kind: "token" as const, value: "alice" } };
+  },
+  async workflowExecutionCredential(_workflow: string, _version: number, step: number | string) {
+    throw new Error(`No execution principal configured for step ${step}`);
+  },
+  async closeRegistration() {},
+};
 const engine = ledger
   ? new Engine(ledger, {
+      ...credentialFixture,
       async execute(ref, input, as) {
         executed.push({ ref, input, as });
         return { ok: true, ref };
@@ -131,20 +141,14 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
     await ledger!.decide(waiting.id, "bob", "approve", "ok");
     run = await engine!.tick(runId, bobCred);
 
-    // s3 is a fixed step owned by requester alice; Bob's approval executes s2 and pauses s3 for alice.
-    expect(run.status).toBe("waiting");
-    expect(run.steps.map((step) => step.status)).toEqual(["done", "done", "waiting"]);
-    expect(run.steps[2]?.assignedTo).toBe("alice");
-    expect(executed.map((call) => call.ref)).toEqual(["action:a1", "action:a2"]);
+    // Bob's verified decision executes s2. The registration supplies Alice's credential for s3.
+    expect(run.status).toBe("completed");
+    expect(run.steps.map((step) => step.status)).toEqual(["done", "done", "done"]);
+    expect(executed.map((call) => call.ref)).toEqual(["action:a1", "action:a2", "action:a3"]);
     expect(executed[1]?.input).toMatchObject({ decision: "approved", comment: "ok" });
     expect(executed[1]?.as).toBe("bob");
     expect(run.events.filter((event) => event.kind === "step.approved")).toHaveLength(1);
 
-    // Alice resumes with her own credential and s3 completes.
-    run = await engine!.tick(runId, aliceCred);
-    expect(run.status).toBe("completed");
-    expect(run.steps.map((step) => step.status)).toEqual(["done", "done", "done"]);
-    expect(executed.map((call) => call.ref)).toEqual(["action:a1", "action:a2", "action:a3"]);
     expect(executed[2]?.as).toBe("alice");
     expect(run.endedAt).not.toBeNull();
   });
@@ -222,14 +226,13 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
     await ledger!.decide(waiting.id, "bob", "approve", "ok");
 
     run = await engine!.tick(runId, bobCred);
-    expect(run.status).toBe("waiting");
-    run = await engine!.tick(runId, aliceCred);
     expect(run.status).toBe("completed");
     expect(executed.find((call) => call.ref === "action:a2")?.as).toBe("bob");
   });
 
   it("binds an unbound Run from the target returned by a creating Action", async () => {
     const creatingEngine = new Engine(ledger!, {
+      ...credentialFixture,
       async execute() {
         return {
           targetClass: "tech_gwdj_apply",
@@ -656,6 +659,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       ),
     };
     const ruleEngine = new Engine(ledger!, {
+      ...credentialFixture,
       async execute(ref, input, as) {
         executed.push({ ref, input, as });
         return { ok: true, ref };

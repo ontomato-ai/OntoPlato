@@ -302,6 +302,7 @@ public class PlatformScheduler {
         statement.execute();
       }
       try {
+        if (provider == null) store.reservePraxisHandle(execution);
         return provider == null ? capabilities.start(execution, actor) : provider.start(execution, actor);
       } finally {
         try (var statement =
@@ -396,7 +397,7 @@ public class PlatformScheduler {
     if (run == null || !"running".equals(run.status())) return;
     var definition = run.snapshot().definition();
     if ("workflow".equals(definition.activation().kind())) {
-      if (run.handle() == null || !run.handle().path("workflowRunId").isTextual()) {
+      if (!run.hasAcceptedPraxisHandle()) {
         if (run.dispatchedAt() != null && run.dispatchedAt().isBefore(now.minusSeconds(30)))
           failure(run, "workflow_run_handle_missing",
               "Workflow started but its Praxis run handle was not persisted", false);
@@ -424,7 +425,7 @@ public class PlatformScheduler {
       return;
     }
     if ("agentMailbox".equals(definition.activation().kind())) {
-      if (run.handle() == null || !run.handle().path("agentMailboxItemId").isTextual()) {
+      if (!run.hasAcceptedPraxisHandle()) {
         if (run.dispatchedAt() != null && run.dispatchedAt().isBefore(now.minusSeconds(30)))
           failure(run, "agent_mailbox_handle_missing",
               "AgentMailbox was created but its item handle was not persisted", false);

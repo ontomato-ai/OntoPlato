@@ -65,6 +65,7 @@ public enum DomainDataTable {
     WORKFLOW,
     TRIGGER_RUN,
     TRIGGER_DEF,
+    PRAXIS_CALLER_REGISTRATION,
     PLATFORM_TASK_CREDENTIAL,
     PLATFORM_TASK_RUN,
     PLATFORM_TASK,
@@ -136,6 +137,7 @@ public enum DomainDataTable {
             PLATFORM_TASK,
             PLATFORM_TASK_CREDENTIAL,
             // Workflows
+            PRAXIS_CALLER_REGISTRATION,
             WORKFLOW_STEP_GRANT,
             WORKFLOW_LEGACY_ACTION_GATE,
             WORKFLOW_EVENT,

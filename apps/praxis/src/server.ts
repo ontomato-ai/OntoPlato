@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { sealJson } from "./secret-box.js";
 import express from "express";
 import { z } from "zod";
@@ -28,6 +29,7 @@ import {
   type DomainLookup,
   type DomainRuntime,
 } from "./domains.js";
+import { sameSecret } from "./domain-admin.js";
 import { modelStepCoordinates } from "./engine.js";
 import type { Ledger } from "./ledger.js";
 import type { EligibleSource, TaskNode } from "./workflow-model.js";
@@ -128,6 +130,7 @@ export interface AppOptions {
   /** Whether business endpoints require the caller's platform credential. Defaults to true. */
   requireCredential?: boolean;
   backgroundSecret?: string;
+  adminToken?: string;
 }
 
 /**
@@ -306,7 +309,22 @@ export function createApp(
   }
 
   function actorCredentialOf(caller: VerifiedCaller | null) {
-    return caller ? { credential: caller.credential, principal: caller.loginCode } : undefined;
+    return caller ? { credential: caller.credential, principal: caller.loginCode, userId: caller.id } : undefined;
+  }
+
+  function triggerDispatchId(request: express.Request): string | undefined {
+    const coordinate = request.header("x-ontopraxis-trigger-run");
+    if (!coordinate) return undefined;
+    const token = request.header("x-ontopraxis-admin-token") ?? "";
+    if (!options.adminToken || !sameSecret(token, options.adminToken)) {
+      throw new IdentityMismatch("Praxis service authentication is required for a trigger dispatch");
+    }
+    return z.string().uuid().parse(coordinate);
+  }
+
+  function requireMember(caller: VerifiedCaller | null): VerifiedCaller {
+    if (!caller) throw new CredentialRequired("A current domain member is required");
+    return caller;
   }
 
   async function stepDirectory(
@@ -418,17 +436,14 @@ export function createApp(
     try {
       const input = createRunSchema.parse(request.body);
       const runtime = await runtimeOf(request);
-      const caller = await requireCaller(request, runtime.provider);
-      if (input.background && (!options.backgroundSecret || !caller || input.auto === false)) {
+      const caller = requireMember(await requireCaller(request, runtime.provider));
+      const triggerRunId = triggerDispatchId(request);
+      if (input.background && (!options.backgroundSecret || input.auto === false)) {
         response.status(422).json({ error: "Background execution requires configured encryption and a verified caller" });
         return;
       }
-      const triggered = Boolean(input.triggerRef || input.triggerKey);
-      // A Trigger starts as its executor while preserving the configured business requester.
-      // Ordinary calls still require the credential to match the claimed requester.
-      input.requester = triggered && caller
-        ? input.requester
-        : claimedSubject(caller, input.requester, "requester");
+      // A verified trigger dispatch preserves its business requester separately from its executor.
+      if (!triggerRunId) input.requester = claimedSubject(caller, input.requester, "requester");
       const workflow = await runtime.provider.workflow(
         input.workflowId,
         caller?.credential as PlatformCredential,
@@ -443,17 +458,16 @@ export function createApp(
         ? input.actsOn
         : inferRunTarget(workflow, input.inputs);
 
-      const runId = await ledger.createRun(
+      const runId = triggerRunId ?? crypto.randomUUID();
+      if (!triggerRunId) await runtime.provider.registerCaller({ runId }, caller.credential);
+      await ledger.createRun(
         runtime.domainId,
         {
           templateRef: template.ref,
           templateHash: template.hash,
           schemaRef: input.schemaRef ?? null,
           requester: input.requester,
-          executor:
-            input.triggerRef || input.triggerKey
-              ? caller?.loginCode ?? input.requester
-              : null,
+          executor: triggerRunId ? caller.loginCode : null,
           goalText: input.goalText ?? null,
           triggerRef: input.triggerRef ?? null,
           triggerKey: input.triggerKey ?? null,
@@ -468,6 +482,7 @@ export function createApp(
           },
         },
         template,
+        runId,
       );
 
       if (input.background) {
@@ -579,7 +594,9 @@ export function createApp(
       if (caller && !samePrincipalLoose(actor, run.requester) && caller.id !== run.requester) {
         throw new IdentityMismatch("Only the requester may cancel this run");
       }
-      response.json(await ledger.cancelRun(run.id, input.reason ?? null));
+      const cancelled = await ledger.cancelRun(run.id, input.reason ?? null);
+      await runtime.provider.closeRegistration({ runId: run.id });
+      response.json(cancelled);
     } catch (error) {
       sendError(response, error);
     }
@@ -607,7 +624,7 @@ export function createApp(
     try {
       const runtime = await runtimeOf(request, { stepId: request.params.id });
       const input = decideSchema.parse(request.body);
-      const caller = await requireCaller(request, runtime.provider);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
       input.decider = claimedSubject(caller, input.decider, "decider");
       const step = await ledger.getStep(request.params.id);
       if (!step) return response.status(404).json({ error: "Step not found" });
@@ -621,19 +638,23 @@ export function createApp(
             caller,
           )
         : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
-      const { runId } = await ledger.decide(
-        request.params.id,
-        input.decider,
-        input.verdict,
-        input.comment ?? null,
-        (subject) => {
-          const check = assertEligible(subject, input.decider, {
-            requester: subject.requester,
-            directory: loaded,
-          });
-          return { ok: check.ok, reason: check.reason, mode: check.mode };
-        },
-      );
+      const runId = step.runId;
+      await ledger.withRunLock(runId, async () => {
+        await ledger.decide(
+          step.id,
+          input.decider,
+          input.verdict,
+          input.comment ?? null,
+          (subject) => {
+            const check = assertEligible(subject, input.decider, {
+              requester: subject.requester,
+              directory: loaded,
+            });
+            return { ok: check.ok, reason: check.reason, mode: check.mode };
+          },
+        );
+        await runtime.provider.registerCaller({ runId, workItemId: step.id }, caller.credential);
+      });
       response.json(await runtime.engine.tick(runId, actorCredentialOf(caller)));
     } catch (error) {
       sendError(response, error);
@@ -644,7 +665,7 @@ export function createApp(
     try {
       const runtime = await runtimeOf(request, { runId: request.params.id });
       const input = decideSchema.parse(request.body);
-      const caller = await requireCaller(request, runtime.provider);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
       input.decider = claimedSubject(caller, input.decider, "decider");
       const run = await ledger.getRun(request.params.id);
       if (!run) return response.status(404).json({ error: "Run not found" });
@@ -653,15 +674,18 @@ export function createApp(
       const node = run.model?.nodes.find((candidate) => candidate.id === item.nodeId);
       if (!node) return response.status(400).json({ error: "Work item has no canonical task node" });
       const loaded = await workItemDirectory(runtime, run, node, item.actor, caller);
-      await ledger.recordWorkItemDecision(
-        run.id,
-        item.id,
-        input.decider,
-        input.verdict,
-        input.comment ?? null,
-        (subject) =>
-          workItemEligibility(node, subject.actor, input.decider, subject.requester, loaded),
-      );
+      await ledger.withRunLock(run.id, async () => {
+        await ledger.recordWorkItemDecision(
+          run.id,
+          item.id,
+          input.decider,
+          input.verdict,
+          input.comment ?? null,
+          (subject) =>
+            workItemEligibility(node, subject.actor, input.decider, subject.requester, loaded),
+        );
+        await runtime.provider.registerCaller({ runId: run.id, workItemId: item.id }, caller.credential);
+      });
       response.json(await runtime.engine.tick(run.id, actorCredentialOf(caller)));
     } catch (error) {
       sendError(response, error);
@@ -1063,13 +1087,14 @@ export function createApp(
       const key = request.header("Idempotency-Key");
       if (!key) return response.status(400).json({ error: "Idempotency-Key is required" });
       const input = agentMailboxCreateSchema.parse(request.body);
-      const caller = await requireCaller(request, runtime.provider);
-      if (input.executeAs && caller
+      const caller = requireMember(await requireCaller(request, runtime.provider));
+      const triggerRunId = triggerDispatchId(request);
+      if (input.executeAs
         && !samePrincipalLoose(input.executeAs, caller.loginCode)
         && input.executeAs !== caller.id) {
         return response.status(403).json({ error: "A mailbox item cannot execute as another subject" });
       }
-      if (input.onBehalfOf && caller && !samePrincipalLoose(input.onBehalfOf, caller.loginCode)
+      if (input.onBehalfOf && !samePrincipalLoose(input.onBehalfOf, caller.loginCode)
         && input.onBehalfOf !== caller.id) {
         return response.status(403).json({ error: "A mailbox item cannot act for another subject" });
       }
@@ -1082,9 +1107,14 @@ export function createApp(
         sourceKind: input.sourceKind,
         sourceRef: input.sourceRef,
         executeAs: input.executeAs,
-        onBehalfOf: input.onBehalfOf ?? caller?.loginCode,
+        onBehalfOf: input.onBehalfOf ?? caller.loginCode,
         input: input.input,
-      });
+      }, triggerRunId, triggerRunId
+        ? undefined
+        : (id) => runtime.provider.registerCaller({ mailboxItemId: id }, caller.credential));
+      if (triggerRunId && item.id !== triggerRunId) {
+        throw new IdentityMismatch("Mailbox item does not match the trigger dispatch");
+      }
       assertMailboxOwner(caller, item);
       response.status(202).json(item);
     } catch (error) {

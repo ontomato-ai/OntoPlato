@@ -22,6 +22,9 @@ import io.ontomato.dataengine.dao.sys.impl.SysRolePostRltDaoJdbcImpl;
 import io.ontomato.dataengine.service.ActionTrialStore;
 import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.PraxisDomainProvisioner;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.identity.PraxisCallerRegistrations;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.SandboxPermissionService;
 import io.ontomato.dataengine.service.agent.OntologyAgentModelSettings;
@@ -60,6 +63,7 @@ class DomainDeletionPostgresTest {
     private TransactionTemplate transactions;
     private PlatformEvents platformEvents;
     private DomainDeletionCleanupRecovery recovery;
+    private PraxisCallerRegistrations praxisCallers;
 
     @BeforeEach
     void open() throws Exception {
@@ -87,6 +91,8 @@ class DomainDeletionPostgresTest {
         platformEvents.initialize();
         recovery = new DomainDeletionCleanupRecovery(jdbc, null, null);
         recovery.initialize();
+        praxisCallers = new PraxisCallerRegistrations(jdbc, mock(UserCredentials.class));
+        ReflectionTestUtils.invokeMethod(praxisCallers, "initialize");
 
         var businessConfigDao = new BusinessConfigDao();
         ReflectionTestUtils.setField(businessConfigDao, "jdbcTemplate", jdbc);
@@ -151,6 +157,13 @@ class DomainDeletionPostgresTest {
                 """);
     }
 
+    private static io.ontomato.dataengine.core.bean.User registrationMember(String domain, String id) {
+        var member = mock(io.ontomato.dataengine.core.bean.User.class);
+        when(member.getDomainId()).thenReturn(domain);
+        when(member.getId()).thenReturn(id);
+        return member;
+    }
+
     @AfterEach
     void close() {
         database.close();
@@ -179,6 +192,12 @@ class DomainDeletionPostgresTest {
 
         seedDomain(victim);
         seedDomain(survivor);
+        var coordinate = new PraxisCallerRegistrations.Coordinate(UUID.randomUUID(), null, null);
+        var first = registrationMember(victim, "u1");
+        praxisCallers.register(first, coordinate);
+        assertThrows(AgentHttpException.class, () -> praxisCallers.register(registrationMember(victim, "u2"), coordinate));
+        assertEquals("u1", praxisCallers.requireOwner(victim, coordinate));
+        praxisCallers.register(registrationMember(survivor, "u2"), coordinate);
         String victimLongTable = VectorResourceNaming.physicalTable("/VeryLongEnterpriseClassNameExceedingSixtyThreeBytesLimit", "attachments", victim);
         String survivorLongTable = VectorResourceNaming.physicalTable("/VeryLongEnterpriseClassNameExceedingSixtyThreeBytesLimit", "attachments", survivor);
         String victimHShortTable = VectorResourceNaming.physicalTable("h_case", "docs", victim);
@@ -220,6 +239,8 @@ class DomainDeletionPostgresTest {
         assertEquals(0, count("SELECT count(*) FROM trigger_def WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM trigger_run WHERE task_id = ?", "tr-" + victim));
         assertEquals(0, count("SELECT count(*) FROM workflow WHERE domain_id = ?", victim));
+        assertEquals(0, count("SELECT count(*) FROM praxis_caller_registration WHERE domain_id = ?", victim));
+        assertEquals("u2", praxisCallers.requireOwner(survivor, coordinate));
         assertEquals(0, count("SELECT count(*) FROM workflow_step_grant WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM ontology_agent_sessions WHERE domain_id = ?", victim));
         assertEquals(0, count("SELECT count(*) FROM ontology_agent_runs WHERE session_id = ?::uuid", sessionUuid(victim)));

@@ -410,9 +410,6 @@ export function validateTask(task: TaskNode): void {
   if (task.performer === "agent" && task.executionIdentity === "actor" && !task.actor) {
     throw new WorkflowModelError(`Agent task ${task.id} needs an actor requirement to execute as actor`);
   }
-  if (task.performer === "service" && task.executionIdentity === "actor") {
-    throw new WorkflowModelError(`Task ${task.id} cannot execute as actor without a human actor`);
-  }
   if (!task.actor) return;
 
   const { expansion, multiplicity, dispatch, selector, eligible } = task.actor;

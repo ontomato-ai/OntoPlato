@@ -81,6 +81,10 @@ public class TaskStore {
           snapshot.definition(), snapshot.locale(), trigger, scheduledAt, startedAt);
     }
 
+    boolean hasAcceptedPraxisHandle() {
+      return handle != null && !handle.isEmpty() && executionDetails != null;
+    }
+
     public JsonNode summaryView(String member) {
       boolean owner = member.equals(snapshot.executorId());
       return object(
@@ -254,6 +258,27 @@ public class TaskStore {
 
   public Run run(UUID id) {
     return db.query("SELECT * FROM trigger_run WHERE id=?", TaskStore::mapRun, id).stream().findFirst().orElse(null);
+  }
+
+  void reservePraxisHandle(ScheduleApplication.Execution execution) {
+    String handle = switch (execution.definition().activation().kind()) {
+      case "workflow" -> "workflowRunId";
+      case "agentMailbox" -> "agentMailboxItemId";
+      default -> null;
+    };
+    if (handle != null) {
+      db.update("UPDATE trigger_run SET handle = ?::jsonb WHERE id = ?",
+          object(handle, execution.runId()).toString(), execution.runId());
+    }
+  }
+
+  public java.util.Optional<Run> praxisRun(String domain, UUID praxisId, boolean mailbox) {
+    return db.query("""
+        SELECT r.* FROM trigger_run r JOIN trigger_def d ON d.id = r.task_id
+        WHERE r.id = ? AND d.domain_id = ? AND r.definition_snapshot->>'domainId' = d.domain_id
+          AND r.handle->>(?::text) = ?
+        """, TaskStore::mapRun, praxisId, domain, mailbox ? "agentMailboxItemId" : "workflowRunId",
+        praxisId.toString()).stream().findFirst();
   }
 
   public List<Run> history(Trigger task, String owner, Instant before, UUID beforeId, int limit) {

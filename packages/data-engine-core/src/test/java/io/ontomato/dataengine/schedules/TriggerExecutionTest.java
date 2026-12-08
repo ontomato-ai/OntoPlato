@@ -30,17 +30,20 @@ import org.mockito.ArgumentCaptor;
 class TriggerExecutionTest {
   private final ActionService actions = mock(ActionService.class);
   private final TriggerCapabilities capabilities = new TriggerCapabilities(actions, mock(ActionAuthorization.class),
-      mock(WorkflowService.class), mock(CapabilityDefinitions.class), "http://praxis:18600/");
+      mock(WorkflowService.class), mock(CapabilityDefinitions.class), "http://praxis:18600/", "praxis-test-token");
 
   @Test void workflowUsesExecutorCredentialAndPreservesPraxisRequesterRules() {
     var def = definition("Review", "workflow", "review-case",
         object("requester", "requesting-member", "inputs", object("step", object("key", 1))));
     var actor = actor("actual-executor", "executor-login");
     var scheduledAt = Instant.parse("2026-11-26T10:00:00Z");
-    var request = capabilities.praxisRunRequest(execution(def, actor, "schedule", scheduledAt), actor);
+    var dispatch = execution(def, actor, "schedule", scheduledAt);
+    var request = capabilities.praxisRunRequest(dispatch, actor);
     assertEquals("http://praxis:18600/runs", request.uri().toString());
     assertEquals("domain", request.headers().firstValue("x-ontomato-domain-id").orElseThrow());
     assertEquals("owner-key", request.headers().firstValue("x-api-key").orElseThrow());
+    assertEquals("praxis-test-token", request.headers().firstValue("x-ontopraxis-admin-token").orElseThrow());
+    assertEquals(dispatch.runId().toString(), request.headers().firstValue("x-ontopraxis-trigger-run").orElseThrow());
     var scheduled = parse(requestBody(request));
     assertEquals("requesting-member", scheduled.path("requester").asText());
     assertEquals("review-case", scheduled.path("workflowId").asText());

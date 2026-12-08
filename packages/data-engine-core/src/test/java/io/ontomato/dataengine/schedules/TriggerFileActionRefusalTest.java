@@ -42,7 +42,7 @@ class TriggerFileActionRefusalTest {
     var actionAccess = mock(ActionAuthorization.class);
     var workflows = mock(WorkflowService.class);
     var definitions = mock(CapabilityDefinitions.class);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, workflows, definitions, "http://127.0.0.1:18600");
+    var capabilities = new TriggerCapabilities(actions, actionAccess, workflows, definitions, "http://127.0.0.1:18600", "praxis-test-token");
 
     var fileParam = new Parameter();
     fileParam.setName("doc");
