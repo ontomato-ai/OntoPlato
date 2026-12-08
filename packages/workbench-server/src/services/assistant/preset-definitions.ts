@@ -9,10 +9,16 @@ import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
 export const RETRIEVER_AGENT_REF: AgentRef = { providerId: "ontology", agentId: RETRIEVAL_AGENT_ID };
 
 const DEFAULT_PAGE_OPERATOR_SKILL = platformSkillRef("ontoplato-page-operator");
+const DEFAULT_WORKFLOW_OPERATOR_SKILL = platformSkillRef("ontoplato-workflow-operator");
 
 const withPageOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillRef[] => [
   ...skills.filter(skill => skill.name !== DEFAULT_PAGE_OPERATOR_SKILL.name),
   DEFAULT_PAGE_OPERATOR_SKILL,
+];
+
+const withWorkflowOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillRef[] => [
+  ...skills.filter(skill => skill.name !== DEFAULT_WORKFLOW_OPERATOR_SKILL.name),
+  DEFAULT_WORKFLOW_OPERATOR_SKILL,
 ];
 
 export const presetAgentDefinitions = {
@@ -21,7 +27,7 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Assistant",
     description: "Ask questions about your data",
-    skills: defaultAssistantSkills,
+    skills: withWorkflowOperator(defaultAssistantSkills),
     delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
   },
   analysis: {

@@ -24,6 +24,7 @@ import { PAGE_OPERATOR_SKILL_NAME, PAGE_OPERATOR_SKILL_VERSION, migratePageOpera
 import { SKILL_PRELOAD_NAME, SKILL_PRELOAD_VERSION, migrateSkillPreload } from "./20261127-skill-preload-backfill/migration";
 import { ONTOLOGY_QUERY_SKILL_NAME, ONTOLOGY_QUERY_SKILL_VERSION, migrateOntologyQuerySkill } from "./20261127-ontology-query-skill-backfill/migration";
 import { KNOWLEDGE_SUBMIT_SKILL_NAME, KNOWLEDGE_SUBMIT_SKILL_VERSION, migrateKnowledgeSubmitSkill } from "./20261127-knowledge-submit-skill-backfill/migration";
+import { WORKFLOW_OPERATOR_SKILL_NAME, WORKFLOW_OPERATOR_SKILL_VERSION, migrateWorkflowOperatorSkill } from "./20261209-workflow-operator-skill-backfill/migration";
 import { GOVERNANCE_REPORT_SKILL_NAME, GOVERNANCE_REPORT_SKILL_VERSION, migrateGovernanceReportSkill } from "./20261121-governance-report-skill/migration";
 import {
   ASSISTANT_DEFAULT_PROMPTS_NAME,
@@ -197,6 +198,23 @@ export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
           return migrated;
         });
         logger.info("Knowledge submit skill backfill migrated", { version: migration.version, ...result });
+      },
+    },
+  },
+  {
+    directory: "20261209-workflow-operator-skill-backfill",
+    ensureSchema: () => Promise.resolve(),
+    migration: {
+      version: WORKFLOW_OPERATOR_SKILL_VERSION,
+      name: WORKFLOW_OPERATOR_SKILL_NAME,
+      run: async (client, migration) => {
+        if (await isMigrationApplied(client, migration.version)) return;
+        const result = await inMigrationTransaction(client, async () => {
+          const migrated = await migrateWorkflowOperatorSkill(client);
+          await recordMigration(client, migration.version, migration.name);
+          return migrated;
+        });
+        logger.info("Workflow operator skill backfill migrated", { version: migration.version, ...result });
       },
     },
   },

@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-operator
-description: "以当前登录主体身份在 OntoPlato 与 Praxis 上办理当前待办：查询 pending/inbox 待办与已授权动作（my-actions/workflows/find/action），按单个 NodeInstance/WorkItem 推进执行拉式 Action（run）或 Praxis 办理（start/work-item decide/assign/answer/case），以及在需要时创建并清理临时 Workflow。"
+description: "以当前登录主体身份在 OntoPlato 与 Praxis 上办理待办与审批：通过 inbox 查询 Praxis 待办（唯一待办来源），用 decide-item/assign-item/answer-item/case 推进单个 WorkItem，或查询已授权动作（my-actions/workflows/find/action）执行拉式 Action（run），以及在需要时创建并清理临时 Workflow。"
 compatibility: Node.js 24+
 ---
 
@@ -52,10 +52,10 @@ node <this-skill>/scripts/client.mjs my-actions
 **核心铁律：**
 
 - **绝不对同一件事既 `run` 又办理 WorkItem**：只要事情已在 Praxis Run 中，必须走 `inbox` → WorkItem 办理，直接 `run` 会绕过账本或重复执行审批动作。
-- **一次只执行当前 WorkItem**：确定当前 `pending` / `inbox` 中属于本主体的那一个 `workItemId` 并执行一次；成功后立刻停止，回读业务对象或 Run 状态，**绝不连带执行后续节点**。
+- **一次只执行当前 WorkItem**：确定当前 `inbox` 中属于本主体的那一个 `workItemId` 并执行一次；成功后立刻停止，回读业务对象或 Run 状态，**绝不连带执行后续节点**。
 - **通用路由顺序**：
-  1. 收到“提交、推荐、审批、确认、任命、离职、晋升”等业务意图时，先运行 `workflows "<用户原话>"`；若需处理已有待办，同时查看 `inbox` / `pending`。
-  2. 只要有匹配的 ACTIVE Workflow，就属于固定流程，必须走 Praxis：已有待办走 `inbox` / `pending` → WorkItem `decide-item`；新发起走 `template` → `start` → 对返回的首个 WorkItem 办理。
+  1. **查看待办或审批已有待办**：第一步直接运行 `inbox`（Praxis WorkItem 是“我的待办”的唯一来源，且已附带 `workflowName`、`nodeName`、`requester`、`actsOn`）；找到目标 WorkItem 后直接运行 `decide-item <runId> <workItemId> approve|reject [comment]`，不要先查“我的待办”指标视图、也不要先绕 `workflows`。
+  2. **新发起业务流程**：收到“提交、推荐、申请、任命、离职、晋升”等新发起意图时，先运行 `workflows "<用户原话>"`；只要有匹配的 ACTIVE Workflow，就必须走 Praxis：`template` → `start` → 对返回的首个 WorkItem 办理。
   3. 仅当 `workflows` 无匹配项，或用户明确点名执行不属于任何 ACTIVE Workflow 的独立 Action 时，才走 `run`。
   4. **不要因 Action 未出现在 `my-actions` 就误判“无权限”**：`caseScoped` 节点按设计不会写入角色级全局授权，其执行权限只在具体 Run 的当前 WorkItem 上由 Praxis 签发。
   5. 命中多个 Workflow 时，按流程名、步骤名、Action 名与当前角色选最具体的一项；仍有歧义先读候选流程的 `template`，不要猜。
@@ -66,18 +66,17 @@ node <this-skill>/scripts/client.mjs my-actions
 ## 2. 身份、发现与待办查询
 
 ```bash
+node <this-skill>/scripts/client.mjs inbox                         # Praxis 账本中属于我的全部待办（唯一待办来源，含流程名/节点名/WorkItem 坐标）
 node <this-skill>/scripts/client.mjs my-actions                    # 当前主体可独立执行的已发布 Action 及完整参数
 node <this-skill>/scripts/client.mjs workflows "我要请假两天"        # 匹配 ACTIVE Workflow、步骤、角色与 Action
 node <this-skill>/scripts/client.mjs template <workflowId>         # 查看冻结 v2 节点、迁移和兼容步骤
 node <this-skill>/scripts/client.mjs find "采购审批" [className]    # 在已授权动作中按语义/关键词筛选
 node <this-skill>/scripts/client.mjs action <actionId>             # 查看动作完整参数（类型/枚举/说明/logic）
-node <this-skill>/scripts/client.mjs pending [limit] [--flow <id>] # 平台生成的“我的待办”业务对象查询
-node <this-skill>/scripts/client.mjs inbox                         # Praxis 账本中属于我的 WorkItem / 兼容等待项
 ```
 
+- `inbox` 是“我的待办”的**唯一来源**，直接返回当前登录主体在 Praxis 中的全部待办（含 `workflowName`、`nodeName`、`requester`、`actsOn`、`runId`、`workItemId`）。平台生成的“我的待办”指标视图仅供问数与仪表盘使用，不是待办命令来源。`inbox` 可能包含 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
 - `my-actions` 返回当前主体的有效角色、`ACTIVE` 流程授权与直接授权中 `status=PUBLISHED` 的动作（含来源 `source=process|direct`、流程 ID、版本与参数定义）。若无角色会明确提示 `This subject holds no role in this domain.`。
 - **严禁靠反复试跑或 `--dry-run` 探测参数**：先从 `my-actions` 或 `action <actionId>` 读取真实参数定义。
-- `pending`（OntoPlato 业务对象视图）与 `inbox`（Praxis 账本视图）是两套独立视图，以业务对象 ID 做交叉对照，不要假设条数完全一致。`inbox` 同时可能返回 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
 - `workItemId` 不是业务对象 ID，也不是 NodeInstance ID。`run_id` Action 参数仍是业务对象 ID。
 
 ---
@@ -204,7 +203,6 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 | `ValueError at program.py line N` | 动作脚本业务校验拒绝（平台遮蔽自定义异常文本） | 读动作 `logic` 并用 `dsl` 核对是否已有进行中记录、重复单或非法字段，勿盲目重试 |
 | 400 `Work item is X` / `Step is X, not waiting` | WorkItem 已完成、已取消或不是 `available/assigned/waiting_input` | 查 `run-status.workItems[]`，勿重复办理 |
 | 409 `duplicate key` | 定时触发同一时刻重复发起 | 视为已点火，查已有 Run |
-| `No published pending-items query` | 流程激活未生成待办查询 | 请管理员检查 `runContract` / `activationNotes` 并重激活 |
 | `Praxis 连不上` | 产品 `/api/praxis` 入口不可达 | 排查平台代理与 Praxis 服务；独立拉式 Action 仍可用 |
 
 ---
@@ -217,10 +215,9 @@ node <this-skill>/scripts/client.mjs temp-clean <workflowId>
 | `org-graph / subjects / roles` | 组织子树与能力图、域主体、角色列表 |
 | `my-actions / workflows [需求] / find <需求> [className] / action <actionId>` | 发现已授权动作、匹配 ACTIVE 流程、查看完整参数定义 |
 | `dsl <json\|@json>` | 执行本体图谱 DSL 读取业务对象或验证行权限 |
-| `pending [limit] [--flow <id>]` | 平台生成的“我的待办”业务对象查询 |
 | `run <actionId> <paramJson>` | 路径 A：OntoPlato 拉式执行独立动作 |
 | `template <workflowId> / start <workflowId> [inputsJson] [--no-auto] / bind <runId> <targetClass> <targetId> / tick <runId>` | 路径 B：查看模板、创建 Run、绑定业务对象、手动推进 |
-| `inbox / runs [status] / run-status <id> / item <runId> <workItemId>` | Praxis WorkItem 待办、Run 状态与单项详情 |
+| `inbox / runs [status] / run-status <id> / item <runId> <workItemId>` | Praxis 我的待办（唯一待办入口，带流程/节点名）、Run 状态与单项详情 |
 | `decide-item <runId> <workItemId> approve\|reject [comment] / assign-item <runId> <workItemId> <principal>` | canonical v2 WorkItem 决定与指派 |
 | `answer-item <runId> <workItemId> <message> [--option <n>]` | 回答 Agent 的 `waiting_input` 问题 |
 | `candidates <stepId> / decide <stepId> / assign <stepId>` | 仅旧固定步骤兼容接口，不应优先使用 |

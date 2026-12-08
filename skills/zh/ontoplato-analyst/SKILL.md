@@ -16,7 +16,7 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 - **跨技能分工**：
   - 本体结构、业务知识检索与已发布指标查询/执行，统一遵循 `ontoplato-query` 技能（`node <ontoplato-query>/scripts/ontomato.mjs <command>`），本技能不重复其参数与 DSL 细节；
   - 图表制作使用 `ontoplato-chart`，分析报告撰写使用 `ontoplato-report`；
-  - 流程待办办理与动作执行统一遵循 `ontoplato-workflow-operator` 技能（本技能随包 CLI 仅保留轻量 `pending`/`actions`/`run` 入口，见[动作命令速查](references/actions.md)）。
+  - 待办和审批用 `ontoplato-workflow-operator`（独立动作轻量命令见[动作命令速查](references/actions.md)）。
 
 ## 回答业务数据问题
 
@@ -73,6 +73,6 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 | `agent send --session <providerId>/<sessionId>\|parent --message <text\|@file> [--reply-to <questionId>] [--steer] [--needs-input --default-assumption <text>]` | 按稳定问题 ID 回复取数员提问，或续接/引导同一会话 |
 | `agent cancel <taskId>` | 取消当前任务及其派生的子任务，保留已接受结果 |
 
-涉及流程待办与动作办理请优先使用 `ontoplato-workflow-operator` 技能；本技能随包 CLI 同时保留了 `pending`、`actions`、`run` 三个轻量命令，详见[动作命令速查](references/actions.md)。
+待办和审批用 `ontoplato-workflow-operator`；本技能随包 CLI 仅保留 `actions` 与 `run` 两个独立动作轻量命令，详见[动作命令速查](references/actions.md)。
 
 平台外也可直接接入 OntoPlato 分析智能体 MCP 服务（Streamable HTTP，地址 `<envUrl>/mcp/analysis-agents`），提供 `list_analysis_agents`、`run_analysis`、`get_analysis_task`、`get_analysis_report_pdf` 四个工具。
