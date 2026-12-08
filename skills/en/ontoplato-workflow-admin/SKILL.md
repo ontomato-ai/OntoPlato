@@ -43,7 +43,7 @@ The workflow management UI currently offers **read-only view for existing workfl
 - Node.js 24+ (the bundled script uses Node built-ins only), a deployed OntoPlato instance, and a **domain administrator** account.
 - **Object `CREATE` grant prerequisite**: saving new Actions and Workflows requires `ACTION` and `WORKFLOW` `CREATE` object grants on the caller's role (if `403 CREATE_FORBIDDEN` occurs, follow `ontoplato-permission` to grant them through `/permissions/policies` `postType=3` panel operations, paired with `ontoplato-page-operator` for user confirmation inside platform conversations).
 - **Business store type & class naming prerequisite**: object class names must follow the naming rules of the domain's configured business database adapter (for example, when the domain's business store is `m3`, class names must conform to its `/...` path format; SQL-style table/class names require a relational business datasource).
-- **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, restart the running `data-engine` so new adapter connections take effect; the read-only ledger role password for `ontopraxis_reader_<domainId>` comes from deployment administration and is not created by this CLI.
+- **`multiSource` reload boundary**: after saving `praxis-multisource-save` / `datasource-multi`, subsequent queries read the latest configuration; no data-engine restart is required. Use `ledger.builtin=true` for the built-in Praxis ledger so the data engine resolves and encrypts the `ontopraxis_reader_<domainId>` connection on the server on save (and masks it on read); custom ledgers still provide their own connection.
 - Below, `<this-skill>` is the directory containing this `SKILL.md`. JSON arguments accept inline JSON (`{...}`), a file path (`file.json`), or `@file.json`. Every write command supports `--dry-run` (prints the request locally without logging in, hitting the network, or mutating state).
 - Endpoint configuration (based on frontend base URL `ONTOMATO_URL` / `<envUrl>`, e.g., `http://host:3000`, falling back to `application.yml` in the current working directory or this skill directory):
   - `ONTOMATO_ONTOLOGY_URL` (or `OA_BASE`): data-engine endpoint, defaulting to `<envUrl>/api/data-query`;
@@ -94,9 +94,10 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 See [Business DB and Praxis Ledger `multiSource`](references/praxis-multisource.md) for full payloads, all 13 read-only views, connection constraints, and cross-source verification. Key points:
 
 - `business` is writable (`readOnly=false`); `ledger` must be `readOnly=true` and use the read-only database `reader` role.
+- For the built-in Praxis ledger, declare only `{"builtin":true}`. The data engine resolves, encrypts, and stores the real JDBC URL, reader role, and password on the server on save (and masks secrets on read); never put them in the skill payload.
 - The current Praxis ledger exposes **13 read-only views**: `workflow_run`, `workflow_case`, `step_run`, `node_instance`, `node_transition`, `work_item`, `artifact`, `approval_decision`, `model_decision`, `context_assembly`, `assignment_request`, `agent_execution_request`, and `agent_mailbox_item` (Workflow v2 execution chain: `node_instance/node_transition/work_item/artifact`; Agent execution & mailbox: `agent_execution_request/agent_mailbox_item`; do not use the legacy 5/7-view list).
 - Each ontology class routes to exactly one source; no duplicate class names or nested `multi` sources. Cross-source JOINs are unsupported—query `workflow_run` by `acts_on_class` / `acts_on_id` first, then query the business object in a second step.
-- Restart `data-engine` after saving `multiSource` so live adapter connections reload.
+- No restart is required: subsequent queries, Actions, and DSL runs use the saved routing.
 
 ---
 
@@ -391,4 +392,4 @@ All write commands support `--dry-run`. This client intentionally omits `run`; e
 - Published `Action` code is frozen; `Workflow` drafts carry no grants until activated; active workflows must be deactivated before deletion.
 - `domain-create` requires an explicit `adminPassword` (encrypted via the instance's login public key); the platform no longer ships a default password.
 - Never bypass `caseScoped` or Case-only Action protection by adding direct role-level grants; execute only through `decide-item` on the current WorkItem as its assigned principal.
-- Cross-source JOINs are unsupported; restart `data-engine` after saving `multiSource` and verify all 13 ledger views and 21 Praxis ontology relationships (Workflow v2 execution chain: `node_instance/node_transition/work_item/artifact`; Agent execution: `agent_execution_request/agent_mailbox_item`; do not use the legacy 5/7-view list).
+- Cross-source JOINs are unsupported; after saving `multiSource`, verify all 13 ledger views and 21 Praxis ontology relationships directly. Subsequent queries use the saved routing without a data-engine restart (Workflow v2 execution chain: `node_instance/node_transition/work_item/artifact`; Agent execution: `agent_execution_request/agent_mailbox_item`; do not use the legacy 5/7-view list).

@@ -59,4 +59,20 @@ class EpistemeReadSecurityTest {
             reads.reasoningTerms(access, "What is the flow?", List.of("Pump"), 10));
         assertTrue(reads.reasoningTerms(access, "What is the flow?", List.of("Site"), 10).isEmpty());
     }
+    @Test void feedbackCannotExposeAHiddenSourcePassage() {
+        var ontology = mock(OntologyQueryService.class);
+        var access = mock(QueryAccessService.Access.class);
+        when(ontology.execute(any(), eq(access))).thenAnswer(invocation -> {
+            JSONObject input = invocation.getArgument(0);
+            var object = input.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")
+                .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0);
+            var rows = "episteme_feedback".equals(object.getString("class"))
+                ? List.of(JSONObject.of("id", "feedback", "passage_id", "hidden", "document_id", "doc", "comment", "Restricted source text"))
+                : List.of();
+            return Map.of("data", List.of(Map.of("answer", rows)));
+        });
+        var reads = new EpistemeReadService(ontology, null, null, false, "public");
+        assertTrue(reads.query(access, "feedback", null, 100).isEmpty());
+    }
+
 }

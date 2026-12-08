@@ -4,6 +4,7 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.object;
 import static io.ontomato.dataengine.schedules.ScheduleJson.parse;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
 import java.util.UUID;
@@ -139,22 +140,25 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     assertEquals("2030-08-16T08:30:00Z", ((java.sql.Timestamp) original.get("next_run_at")).toInstant().toString());
     assertEquals("2030-08-15T08:30:00Z", ((java.sql.Timestamp) original.get("last_fired_at")).toInstant().toString());
     assertEquals("coauthor", parse(original.get("coauthor_ids").toString()).get(0).textValue());
-    assertEquals(2, parse(original.get("content").toString()).at("/inputs/quantity").intValue());
+    assertEquals(2, parse(original.get("content").toString()).at("/activation/inputs/quantity").intValue());
     var action = loadDefinition(actionTask.toString());
     assertEquals("wrap", action.get("target_id"));
     assertEquals(7L, action.get("revision"));
     assertEquals("task-owner", action.get("executor_id"));
     var actionContent = parse(action.get("content").toString());
-    assertEquals("start", actionContent.at("/runStartParameters/0").textValue());
-    assertFalse(actionContent.path("parameters").has("start"));
-    assertEquals("2026-11-26T01:30:00Z", actionContent.at("/parameters/day").textValue());
-    assertEquals(2.5, actionContent.at("/parameters/numbers/1").doubleValue());
+    assertEquals("start", actionContent.at("/activation/runStartParameters/0").textValue());
+    assertFalse(actionContent.at("/activation/parameters").has("start"));
+    assertEquals("2026-11-26T01:30:00Z", actionContent.at("/activation/parameters/day").textValue());
+    assertEquals(2.5, actionContent.at("/activation/parameters/numbers/1").doubleValue());
     var agent = loadDefinition(agentTask.toString());
     assertEquals("credential_invalid", agent.get("pause_code"));
     assertEquals("owner@example.test", agent.get("notify_email"));
     assertEquals("task-owner", agent.get("notify_email_set_by"));
     assertEquals("application", agent.get("target_kind"));
     assertEquals("form-a", agent.get("form_revision"));
+    var agentContent = parse(agent.get("content").toString());
+    assertEquals("agent-1", agentContent.at("/activation/values/agentId").textValue());
+    assertEquals("Write report", agentContent.at("/activation/values/instruction").textValue());
     assertEquals("ciphertext", jdbc.queryForObject("SELECT sealed_key FROM platform_task_credential WHERE domain_id=? AND NOT valid", String.class, D2));
     var history = jdbc.queryForMap("SELECT * FROM trigger_run WHERE id=?", run);
     assertEquals("flow-trigger", history.get("task_id"));
@@ -166,12 +170,19 @@ class TriggerUpgradePostgresTest extends PostgresTestDatabase {
     assertTrue(snapshot.path("notifyEmailSetBy").isNull());
     assertEquals("owner@example.test", snapshot.at("/definition/notifyEmail").textValue());
     assertEquals("Old failed execution", snapshot.at("/definition/title").textValue());
-    assertEquals(before.at("/definition/content"), snapshot.at("/definition/content"));
+    var expectedSnapshotContent = object(
+        "source", object("kind", "schedule"),
+        "activation", object(
+            "kind", "application",
+            "id", "ontology",
+            "formRevision", "former-form",
+            "values", before.at("/definition/content").deepCopy()));
+    assertEquals(expectedSnapshotContent, snapshot.at("/definition/content"));
     var restored = new TaskStore(jdbc, dataSource).run(run);
     assertEquals("flow-trigger", restored.taskId());
     assertNull(restored.snapshot().executorId());
     assertNull(restored.snapshot().notifyEmailSetBy());
-    assertEquals(before.at("/definition/content"), restored.snapshot().definition().content());
+    assertEquals(expectedSnapshotContent, restored.snapshot().definition().content());
     assertEquals("/schedules?taskId=flow-trigger&runId=" + run, parse(history.get("result_link").toString()).path("path").textValue());
     var app = parse(jdbc.queryForObject("SELECT panel_uses::text FROM sys_application", String.class));
     assertEquals(PANEL, app.at("/0/panelId").textValue());

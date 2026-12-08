@@ -1,13 +1,21 @@
+import { knowledgeAnswerRequestSchema } from "@ontomato/contracts/episteme";
+import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/answer";
+import { generateKnowledgeProposals } from "../../services/episteme/proposals";
+import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
+import { knowledgeCapabilities } from "../../services/episteme/capabilities";
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { context, wrap } from "../utils/agent-host";
 import { HttpError } from "../../utils/errors";
-import { callerHeaders, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
+import { configuration, callerHeaders, praxisRequest, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
 import { epistemeSearchSchema, epistemeMetadataSchema } from "../../services/episteme/schemas";
 import { config } from "../../config/application";
 import { previewKnowledgePage } from "../../services/episteme/document-parser";
 import { compareKnowledgeVersions, type DiffPassage } from "../../services/episteme/version-diff";
+
+import { readKnowledgeHealth, sourcePassageIds } from "../../services/episteme/governance";
+import { listPublishedDefinitions } from "../../services/business-definitions/definitions";
 
 export const epistemeRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 48 * 1024 * 1024, files: 10 } });
@@ -87,13 +95,30 @@ epistemeRouter.get("/documents/:id/diff", wrap(async (req, res) => {
   res.json(compareKnowledgeVersions(rows(from), rows(to)));
 }));
 epistemeRouter.get("/object-types", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "object-types", {})); }));
+epistemeRouter.get("/definition-options", wrap(async (req, res) => {
+  const current = caller(req);
+  const types: Array<{ name: string }> = await epistemePost(current, "object-types", {});
+  const visible = new Set(types.map(type => type.name));
+  const definitions = await listPublishedDefinitions(current);
+  res.json(definitions.filter(definition => visible.has(definition.objectType))
+    .map(({ id, name, objectType, parameters }) => ({ id, name, objectType, parameters })));
+}));
 epistemeRouter.post("/object-options", wrap(async (req, res) => {
   const input = z.object({ class_name: z.string().min(1), query: z.string().max(200).default(""), limit: z.number().int().min(1).max(50).default(30) }).strict().parse(req.body);
   res.json(await epistemePost(caller(req), "object-options", input));
 }));
 epistemeRouter.post("/object-knowledge", wrap(async (req, res) => {
   const input = z.object({ space_id: z.string().min(1), class_name: z.string().min(1), object_id: z.string().min(1) }).strict().parse(req.body);
-  res.json(await epistemePost(caller(req), "object-knowledge", input));
+  const current = caller(req);
+  const knowledge = await epistemePost(current, "object-knowledge", input);
+  const visible = await epistemePost(current, "read-capabilities", {});
+  const articles = visible.article ? await queryKnowledge(current, "article", { operator: "logic", and: [
+    eq("space_id", input.space_id), eq("subject_class", input.class_name), eq("subject_id", input.object_id),
+  ] }) : [];
+  const currentArticles = articles.filter(article => article.state === "current");
+  const summary = currentArticles.sort((a, b) => Number(b.human_edited === "true") - Number(a.human_edited === "true") ||
+    String(b.created_at).localeCompare(String(a.created_at)))[0];
+  res.json({ ...knowledge, ...(summary ? { summary } : {}) });
 }));
 epistemeRouter.post("/actions/:operation", wrap(async (req, res) => {
   const payload = object.parse(req.body);
@@ -116,4 +141,135 @@ epistemeRouter.post("/upload", upload.array("files", 10), wrap(async (req, res) 
 }));
 epistemeRouter.post("/search", wrap(async (req, res) => {
   res.json(await searchKnowledgeService(caller(req), epistemeSearchSchema.parse(req.body)));
+}));
+
+epistemeRouter.get("/health", wrap(async (req, res) => {
+  res.json(await readKnowledgeHealth(caller(req), z.string().min(1).parse(req.query.space_id)));
+}));
+epistemeRouter.get("/records/:kind", wrap(async (req, res) => {
+  const kind = z.enum(["qa", "article", "evaluation", "evaluation_run", "feedback", "proposal"]).parse(req.params.kind);
+  res.json(await queryKnowledge(caller(req), kind, eq("space_id", z.string().min(1).parse(req.query.space_id))));
+}));
+
+epistemeRouter.post("/answer", wrap(async (req, res) => {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once("close", cancel);
+  try {
+    res.json(await answerKnowledge(caller(req), knowledgeAnswerRequestSchema.parse(req.body), "ui", controller.signal));
+  } finally {
+    res.off("close", cancel);
+  }
+}));
+epistemeRouter.get("/facts/:retrievalId/:datasetId", wrap(async (req, res) => {
+  const uuid = z.string().uuid();
+  res.json(await readKnowledgeDataset(caller(req), uuid.parse(req.params.retrievalId), uuid.parse(req.params.datasetId)));
+}));
+
+epistemeRouter.post("/evaluation/:id/run", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1) }).strict().parse(req.body);
+  res.json(await evaluateKnowledge(caller(req), input.space_id, z.string().uuid().parse(req.params.id)));
+}));
+epistemeRouter.post("/articles/generate", wrap(async (req, res) => {
+  const input = z.object({
+    space_id: z.string().min(1), title: z.string().trim().min(1).max(200), query: z.string().trim().min(1).max(4000),
+    object: z.object({ class_name: z.string().min(1), object_id: z.string().min(1) }).strict().optional(),
+  }).strict().parse(req.body);
+  res.json(await generateKnowledgeArticle(caller(req), input));
+}));
+
+epistemeRouter.post("/reviewed-answers", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1), query: z.string().trim().min(1).max(4000) }).strict().parse(req.body);
+  const current = caller(req);
+  const visible = await epistemePost(current, "read-capabilities", {});
+  if (!visible.qa) { res.json([]); return; }
+  const rows = await queryKnowledge(current, "qa", { operator: "logic", and: [eq("space_id", input.space_id), eq("state", "confirmed")] });
+  const query = input.query.toLocaleLowerCase();
+  const matching = rows.filter(row => [row.question, row.answer].some(value => String(value).toLocaleLowerCase().includes(query))).slice(0, 20);
+  const evidence = matching.map(row => ({ row, ids: sourcePassageIds(row) }));
+  const ids = [...new Set(evidence.flatMap(record => record.ids))];
+  const readable = new Set<string>();
+  for (let offset = 0; offset < ids.length; offset += 250) {
+    const current = await epistemePost(caller(req), "revalidate", { space_id: input.space_id, passage_ids: ids.slice(offset, offset + 250) });
+    for (const row of current) readable.add(String(row.id));
+  }
+  res.json(evidence.filter(record => record.ids.length && record.ids.every(id => readable.has(id))).map(record => record.row));
+}));
+
+epistemeRouter.post("/object-facts", wrap(async (req, res) => {
+  const input = z.object({ class_name: z.string().min(1), object_id: z.string().min(1), include_relationships: z.boolean().optional() }).strict().parse(req.body);
+  res.json(await epistemePost(caller(req), "object-facts", input));
+}));
+
+epistemeRouter.get("/object-coverage", wrap(async (req, res) => {
+  const space = z.string().min(1).parse(req.query.space_id);
+  res.json(await epistemePost(caller(req), "object-coverage", { space_id: space }));
+}));
+
+epistemeRouter.get("/images/:id", wrap(async (req, res) => {
+  const id = z.string().regex(/^passage_[a-f0-9]+$/).parse(req.params.id);
+  const response = await fetch(`${config.dataQuery.baseUrl}/episteme/images/${id}`, { headers: callerHeaders(caller(req)) });
+  if (!response.ok) throw new HttpError(response.status, "Image unavailable");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.type(response.headers.get("Content-Type") ?? "application/octet-stream").send(Buffer.from(await response.arrayBuffer()));
+}));
+
+epistemeRouter.post("/articles/:id/edit", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1), title: z.string().trim().min(1).max(200),
+    sentences: z.array(z.string().trim().min(1).max(1600)).min(1).max(24),
+  }).strict().parse(req.body);
+  res.json(await editKnowledgeArticle(caller(req), input.space_id, z.string().uuid().parse(req.params.id), input.title, input.sentences));
+}));
+
+epistemeRouter.get("/extensions", wrap(async (req, res) => {
+  const { actions } = await configuration(caller(req));
+  res.json({ proposals: !!actions["save-proposal"], schema: !!actions["apply-schema-proposal"], instances: !!actions["adopt-proposal"] });
+}));
+epistemeRouter.post("/proposals/generate", wrap(async (req, res) => {
+  const input = z.object({
+    space_id: z.string().min(1), kind: z.enum(["schema", "instance"]), query: z.string().trim().min(1).max(4000), backfill_id: z.string().uuid().optional(), class_name: z.string().min(1).optional(), document_id: z.string().min(1).optional(),
+  }).strict().parse(req.body);
+  res.json(await generateKnowledgeProposals(caller(req), input));
+}));
+
+epistemeRouter.post("/approvals", wrap(async (req, res) => {
+  const input = z.object({ operation: z.enum(["adopt-claim", "adopt-proposal", "apply-schema-proposal"]),
+    space_id: z.string().min(1), id: z.string().min(1), expected_value: z.unknown().optional(),
+  }).strict().parse(req.body);
+  const current = caller(req);
+  const installed = await configuration(current);
+  const workflowId = installed.extensionWorkflows?.[input.operation];
+  if (!workflowId || !installed.actions[input.operation]) throw new HttpError(403, "Knowledge extension is unavailable");
+  const { operation, ...payload } = input;
+  const run = await praxisRequest(current, "/runs", {
+    workflowId, requester: current.userId, auto: true,
+    inputs: { s1: { document_id: "", payload: JSON.stringify(payload), idempotency_key: z.string().min(1).parse(req.header("Idempotency-Key")) } },
+    goalText: operation, actsOn: [{ targetClass: operation === "adopt-claim" ? "episteme_assertion" : "episteme_proposal", targetId: input.id }],
+  });
+  res.status(202).json({ id: run.id, state: run.status });
+}));
+
+epistemeRouter.get("/claims", wrap(async (req, res) => {
+  const current = caller(req), space = z.string().min(1).parse(req.query.space_id);
+  const documents = await queryKnowledge(current, "document", eq("space_id", space));
+  if (!documents.length) { res.json([]); return; }
+  const visible = new Set(documents.map(row => row.id));
+  res.json((await queryKnowledge(current, "assertion", { field: "document_id", operator: "in", value: [...visible] }))
+    .map(row => ({ ...row, documentTitle: documents.find(document => document.id === row.document_id)?.title })));
+}));
+
+epistemeRouter.post("/capabilities/:name", wrap(async (req, res) => {
+  const current = caller(req);
+  const [visible, installed] = await Promise.all([
+    epistemePost(current, "read-capabilities", {}), configuration(current),
+  ]);
+  const capability = knowledgeCapabilities(current, visible, installed.actions, "ui").find(item => item.name === req.params.name);
+  if (!capability) throw new HttpError(404, "Knowledge capability is unavailable");
+  res.json(await capability.execute(capability.input.parse(req.body)));
+}));
+
+epistemeRouter.post("/claim-current", wrap(async (req, res) => {
+  const input = z.object({ id: z.string().min(1) }).strict().parse(req.body);
+  res.json(await epistemePost(caller(req), "claim-current", input));
 }));

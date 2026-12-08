@@ -226,7 +226,20 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
       preferLowestReasoning: z.boolean().optional(),
       systemPrompt: z.string().nullish(),
       prompt: z.string().min(1),
+      image: z.object({
+        mime: z.enum(["image/png", "image/jpeg", "image/webp"]),
+        bytes: z.string().max(2_097_152).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+      }).strict().optional(),
     }).strict().parse(req.body);
+    if (body.image) {
+      const bytes = Buffer.from(body.image.bytes, "base64");
+      const mime = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? "image/png"
+        : bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? "image/jpeg"
+          : bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" ? "image/webp" : null;
+      if (mime !== body.image.mime || bytes.toString("base64") !== body.image.bytes) {
+        throw new RuntimeError(400, "INVALID_MODEL_IMAGE", "Image bytes do not match the declared format");
+      }
+    }
     const config = await runtime.models.resolveChat(
       ctx.scope.domainId,
       body.model ?? null,
@@ -236,10 +249,12 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const lease = await runtime.gateway.lease({ [config.name]: litellmEntry(config) });
-    const messages: Array<{ role: "system" | "user"; content: string }> = [];
+    const messages: Parameters<typeof runtime.gateway.chatMessages>[2] = [];
     if (body.systemPrompt && body.systemPrompt.trim())
       messages.push({ role: "system", content: body.systemPrompt });
-    messages.push({ role: "user", content: body.prompt });
+    messages.push({ role: "user", content: body.image
+      ? [{ type: "text", text: body.prompt }, { type: "image_url", image_url: { url: `data:${body.image.mime};base64,${body.image.bytes}` } }]
+      : body.prompt });
     try {
       const result = await runtime.gateway.chatMessages(lease, config.name, messages, ctx.correlationId, controller.signal);
       if (!controller.signal.aborted) res.json(result);

@@ -565,6 +565,8 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   const shown = new Set<{
     data: DirectProjectionData;
     inputs: () => MemberInputs;
+    /** The types whose lists this datum shows: the type it is read from, and the type of the rows its read lists. */
+    listedTypes: readonly string[];
     rereadsFor(changedTypes: ReadonlySet<string>): boolean;
     reread(): Promise<void>;
     pauseReread(): void;
@@ -1093,6 +1095,10 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
           const entry = {
             data: entryData,
             inputs,
+            listedTypes: [
+              ...("type" in entryData.source ? [entryData.source.type.id] : []),
+              ...(declaration?.rowType ? [declaration.rowType] : []),
+            ],
             rereadsFor(changedTypes: ReadonlySet<string>) {
               return !!declaration?.rereadOnObjectTypes && changedTypes.size > 0
                 && (refresh.sourceTypes === undefined || refresh.sourceTypes.some(type => changedTypes.has(type)));
@@ -1273,11 +1279,12 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         ...affected.objects.map((changed) => changed.objectType),
         ...(affected.removed?.map((removed) => removed.objectType) ?? []),
       ]);
-      for (const { data, inputs, rereadsFor, reread } of shown) {
+      for (const { data, inputs, listedTypes, rereadsFor, reread } of shown) {
         const object = stateObject(sourceObject(data, inputs()));
         if (object && affected.objects.some((changed) => changed.objectType === object.className && changed.primaryKey === object.primaryKey)) {
           reread();
-        } else if ("type" in data.source && affected.objectTypes.includes(data.source.type.id)) {
+        } else if (listedTypes.some((type) => affected.objectTypes.includes(type))) {
+          // A list follows the types the write names, whether read from the type or from an object (its children).
           reread();
         } else if (rereadsFor(affectedTypes)) {
           reread();

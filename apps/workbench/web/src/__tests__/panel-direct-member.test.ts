@@ -145,12 +145,13 @@ it("saves through the owner's operation, marks the fields the owner refused, and
   const before = reads.filter((read) => read.dataName === "form").length;
   await instance.invoke("form.save");
   await nextTick();
-  // The receipt rereads nothing itself; what it changed reaches the instance through the host's refresh port, once.
-  expect(reads.filter((read) => read.dataName === "form").length).toBe(before);
-  instance.refresh({ objects: [{ objectType: TRIGGER, primaryKey: "t-1" }], objectTypes: [TRIGGER] });
-  await vi.waitFor(() => expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 1));
-  await nextTick();
+  // The form reads what it saved from the owner again before the save is reported; what the save changed also reaches
+  // the instance through the host's refresh port, which reads it once more.
   expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 1);
+  instance.refresh({ objects: [{ objectType: TRIGGER, primaryKey: "t-1" }], objectTypes: [TRIGGER] });
+  await vi.waitFor(() => expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 2));
+  await nextTick();
+  expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 2);
 });
 
 it("runs run-now through the owner's operation for the selected task, and says what the owner said of it", async () => {

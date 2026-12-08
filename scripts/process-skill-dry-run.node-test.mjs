@@ -170,6 +170,98 @@ test("process admin Praxis multiSource save expands the latest ledger views with
   assert.doesNotMatch(result.stderr, /连不上|登录失败/);
 });
 
+test("process admin Praxis multiSource save with builtin ledger submits builtin=true without credentials", async () => {
+  const dryRun = spawnSync(
+    process.execPath,
+    [
+      adminClient,
+      "praxis-multisource-save",
+      JSON.stringify({
+        business: {
+          adapterType: "postgresql",
+          connection: { url: "jdbc:postgresql://127.0.0.1:5432/business", user: "business", password: "business-secret" },
+        },
+        ledger: {
+          builtin: true,
+        },
+        businessClasses: ["leave_request"],
+      }),
+      "--dry-run",
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 5_000,
+      env: {
+        ...process.env,
+        OA_BASE: "http://127.0.0.1:1/api/data-query",
+        OA_AUTH: "http://127.0.0.1:1",
+      },
+    },
+  );
+
+  assert.equal(dryRun.status, 0, dryRun.stderr);
+  const firstJsonEnd = dryRun.stdout.indexOf("\n}\n{");
+  assert.notEqual(firstJsonEnd, -1, dryRun.stdout);
+  const dryPayload = JSON.parse(dryRun.stdout.slice(0, firstJsonEnd + 2));
+  assert.equal(dryPayload.path, "/businessConfig/useMultiDataSource");
+  const dryLedger = dryPayload.body.dataSources.find((source) => source.id === "ledger");
+  assert.deepEqual(dryLedger, { id: "ledger", builtin: true });
+  assert.doesNotMatch(dryRun.stdout, /praxisLedgerConnection|business-secret/);
+
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.setHeader("content-type", "application/json");
+      if (req.method === "GET" && req.url === "/user/getCur") {
+        res.end(JSON.stringify({ success: true, data: { id: "u-admin", loginCode: "admin", domainId: "d-1" } }));
+      } else if (req.method === "POST" && req.url === "/businessConfig/useMultiDataSource") {
+        res.end(JSON.stringify({ success: true, data: {} }));
+      } else {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ success: false, message: `Unexpected ${req.method} ${req.url}` }));
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const live = await runClientAsync(
+      adminClient,
+      [
+        "praxis-multisource-save",
+        JSON.stringify({
+          business: {
+            adapterType: "postgresql",
+            connection: { url: "jdbc:postgresql://127.0.0.1:5432/business", user: "business", password: "business-secret" },
+          },
+          ledger: {
+            builtin: true,
+          },
+          businessClasses: ["leave_request"],
+        }),
+      ],
+      {
+        OA_BASE: `http://127.0.0.1:${port}`,
+        ONTOMATO_TK: "test-token",
+      },
+    );
+
+    assert.equal(live.status, 0, live.stderr);
+    const saveRequests = requests.filter((req) => req.url === "/businessConfig/useMultiDataSource");
+    assert.equal(saveRequests.length, 1);
+    assert.equal(saveRequests[0].method, "POST");
+    const sentLedger = saveRequests[0].body.dataSources.find((source) => source.id === "ledger");
+    assert.deepEqual(sentLedger, { id: "ledger", builtin: true });
+    assert.equal(requests.some((req) => req.url.includes("praxisLedgerConnection")), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("process operator temp-clean --dry-run never authenticates or deletes", () => {
   const result = spawnSync(
     process.execPath,

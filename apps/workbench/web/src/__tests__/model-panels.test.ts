@@ -31,6 +31,7 @@ import usageSource from "../../../../../packages/platform-admin/resources/builti
 import usageHtml from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.html?raw";
 import usageModule from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.mjs?raw";
 import {
+  humanIntents,
   installPlatform,
   leaveFrame,
   mountPlatformPage,
@@ -169,6 +170,8 @@ async function openBuiltPanel(
   handlers: {
     read: (request: ProductPanelReadRequest) => Response;
     readOperation?: (body: Record<string, unknown>) => Response;
+    /** Node's coordinator for the reader's writes (`humanIntents`). */
+    intents?: (sent: Sent) => Response | undefined;
   },
 ) {
   const router = createRouter({
@@ -238,7 +241,7 @@ async function openBuiltPanel(
     if (path === "/api/product-panels/page-skill") {
       return Response.json({ pageKey: use.pageKey, applicationId: appId, useId: use.id, panelId: use.panelId, skills: [] });
     }
-    return nothingAt(sent);
+    return handlers.intents?.(sent) ?? nothingAt(sent);
   }, router);
 
   useApplicationCatalog().applications.value = [{
@@ -553,6 +556,80 @@ describe("built-in model panels", () => {
       expect(document.querySelector('[data-field="/capabilities"]')?.textContent).toContain("Reasoning");
       expect(restoreDirectory()).toBeUndefined();
     });
+  });
+
+  /*
+   * The provider's models are a list read from the selected provider (`models`, rows of `platform:ModelEntry`). Deleting
+   * one from its row, the owner names that type among the ones whose lists follow the write; the list is then read again
+   * from the owner and the deleted row leaves without the page being refreshed (reported 2026-12-08: the row stayed).
+   */
+  it("reads the provider's model list again once a row's delete returns, so the deleted model leaves", async () => {
+    const model = (primaryKey: string) => ({
+      primaryKey, className: MODEL_ENTRY, label: primaryKey,
+      fields: { nameParts: [primaryKey], type: "chat", typeLabel: "Chat", specs: { kind: "json", value: { text: "128K", capabilities: [] } } },
+    });
+    let models = ["gpt-4o", "gpt-4.1"];
+    let modelReads = 0;
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          return Response.json({
+            status: "ready",
+            value: slot === "modelsList"
+              ? {
+                  deleteModel: {
+                    kind: "action", handlerRef: DELETE_MODEL_ENTRY, label: "Delete", effect: "write",
+                    target: { source: "row" }, inputSchema: {}, resultSchema: {}, batch: false,
+                  },
+                }
+              : {},
+          });
+        }
+        if (slot === "connections") {
+          return Response.json({ status: "ready", value: [{ primaryKey: "openai-main", label: "openai-main", fields: {} }] });
+        }
+        if (slot === "modelsList") {
+          modelReads += 1;
+          return Response.json({
+            status: "ready",
+            value: models.map(model),
+            rowOperations: Object.fromEntries(models.map((name) => [`${MODEL_ENTRY}:${name}`, { deleteModel: { available: true } }])),
+          });
+        }
+        return Response.json({ status: "empty" });
+      },
+      // The owner's delete as `modelEntries.delete` answers it: the entry removed, and the types whose lists follow.
+      intents: humanIntents((_operationId, { target }) => {
+        if (target?.kind !== "object") throw new Error("A model's delete names the model it deletes");
+        const removed = { objectType: MODEL_ENTRY, primaryKey: target.primaryKey };
+        models = models.filter((name) => name !== removed.primaryKey);
+        return {
+          kind: "success", data: {},
+          affected: { objects: [removed], objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE], removed: [removed] },
+        };
+      }),
+    });
+
+    const rowNames = () => [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+      .map((row) => row.textContent ?? "");
+    const deleteButton = await vi.waitFor(() => {
+      const row = [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+        .find((item) => item.textContent?.includes("gpt-4o"));
+      const button = row?.querySelector<HTMLButtonElement>('[data-operation="deleteModel"]');
+      if (!button || button.disabled) throw new Error("The row's delete is not ready");
+      return button;
+    });
+    expect(rowNames()).toHaveLength(2);
+    const readsBefore = modelReads;
+    deleteButton.click();
+
+    await vi.waitFor(() => expect(models).toEqual(["gpt-4.1"]));
+    await vi.waitFor(() => {
+      expect(modelReads).toBeGreaterThan(readsBefore);
+      expect(rowNames()).toHaveLength(1);
+    });
+    expect(rowNames()[0]).toContain("gpt-4.1");
   });
 
   it("mounts model-usage panel, shows domain defaults, vector rebuild banner/button from owner outputs, and agent usages", async () => {

@@ -2447,29 +2447,37 @@ async function settleFieldSave(into: PanelFormTarget, payload: PanelFormValues, 
     syncLocalDraft();
   }
 
-  // A subsequent partial save must read the owner's new revision even when other draft fields are still dirty.
-  const rereadSavedForm = async () => {
-    const reading = ++latestRead;
-    try {
-      const answer = await describeBaseline(into, reading);
-      if (reading !== latestRead || unmounted || target.value !== into) return;
-      accept(answer);
-      ownerShown.value = answer;
-      description.value = fixDescription(answer);
-      pendingRefresh = false;
-      failure.value = null;
-    } catch (reason) {
-      if (reading === latestRead && !unmounted) fail(reason, () => void rereadSavedForm());
-    }
-  };
   const baseline = ownerOpened.value!;
   const redacted = splitPanelSecrets(payload, formSecretPaths(fields.value, payload)).redacted;
   accept({
     ...baseline,
     values: paths.reduce((next, path) => assignFormValue(next, path, valueAt(redacted, path)), baseline.values),
   });
-  await rereadSavedForm();
+  // A subsequent partial save must read the owner's new revision even when other draft fields are still dirty.
+  await rereadSaved(into, (answer) => {
+    accept(answer);
+    ownerShown.value = answer;
+    description.value = fixDescription(answer);
+  });
   emit("saved", { className: objectType, primaryKey: saved.primaryKey }, saved);
+}
+
+/**
+ * Reads the form a save wrote from its owner again and takes the owner's answer before the save is reported: what the
+ * form shows after a save is the owner's reading, never the values sent, as the owner normalizes them and derives other
+ * fields from them. Only the latest read of the target still shown is taken; a failed read is shown with its retry.
+ */
+async function rereadSaved(into: PanelFormTarget, take: (answer: PanelFormDescription) => void) {
+  const reading = ++latestRead;
+  try {
+    const answer = await describeBaseline(into, reading);
+    if (reading !== latestRead || unmounted || target.value !== into) return;
+    take(answer);
+    pendingRefresh = false;
+    failure.value = null;
+  } catch (reason) {
+    if (reading === latestRead && !unmounted) fail(reason, () => void rereadSaved(into, take));
+  }
 }
 
 /** Finish the save for the target it started with, whether the page button or the agent requested it. */
@@ -2481,13 +2489,14 @@ function settleSave(into: PanelFormTarget, payloadValues: PanelFormValues, optio
     const stillShowingTarget = !unmounted && target.value === into && fixedValues.value === fixed;
     if (stillShowingTarget) {
       restoredDraftState.value = null;
-      if (createdWithoutKey) {
-        adopt(ownerOpened.value!);
+      if (into.kind === "object" || createdWithoutKey) {
+        // The saved object, or a create that names no object, after which the owner's create form is shown afresh.
+        await rereadSaved(into, adopt);
       } else {
+        // A create that names the new object: the form settles on what it sent, then the panel state it edits moves to
+        // the new object, which the form reads as any target. A switch waiting on this save reads where it goes instead.
         adopt({ ...ownerShown.value!, values: splitPanelSecrets(payloadValues, formSecretPaths(fields.value, payloadValues)).redacted, errors: [] });
-        if (into.kind === "draft" && !options?.allowPendingSwitch) {
-          moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
-        }
+        if (!options?.allowPendingSwitch) moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
       }
     }
     if (!stillShowingTarget || createdWithoutKey) {

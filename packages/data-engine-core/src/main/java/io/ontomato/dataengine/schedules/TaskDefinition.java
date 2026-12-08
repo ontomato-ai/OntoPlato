@@ -110,6 +110,13 @@ public record TaskDefinition(
           "Trigger definition is not canonical; run the Trigger v2 migration");
     return activation;
   }
+  public JsonNode applicationValues() {
+    JsonNode values = activationConfig().path("values");
+    if (!values.isObject())
+      throw new IllegalStateException(
+          "Application trigger activation is missing canonical values object");
+    return values;
+  }
   public String mode() {
     String source = content.path("source").path("kind").asText("");
     if (source.isBlank())
@@ -164,7 +171,7 @@ public record TaskDefinition(
     JsonNode activation = content.path("activation");
     if (!activation.isObject())
       throw bad("A canonical activation target is required; run the Trigger v2 migration");
-    ScheduleJson.keys(activation, "kind", "id", "formRevision", "inputs", "variables", "requester",
+    ScheduleJson.keys(activation, "kind", "id", "formRevision", "values", "inputs", "variables", "requester",
         "goalText", "parameters", "runStartParameters", "instruction", "outputMode", "timeoutMs",
         "input", "executeAs", "onBehalfOf");
     String targetKind = ScheduleJson.text(activation, "kind");
@@ -178,8 +185,11 @@ public record TaskDefinition(
       appId = canonicalId;
       formRevision = ScheduleJson.optionalText(activation, "formRevision");
       targetId = null;
-    } else if (activation.has("formRevision")) {
-      throw bad("Activation targets other than application do not use formRevision");
+    } else {
+      if (activation.has("formRevision"))
+        throw bad("Activation targets other than application do not use formRevision");
+      if (activation.has("values"))
+        throw bad("Activation targets other than application do not use values");
     }
     String mode = value.path("content").path("source").path("kind").asText(
         value.path("content").path("mode").asText("schedule"));
@@ -204,10 +214,15 @@ public record TaskDefinition(
   }
 
   TaskDefinition validated(ScheduleApplication.Validation validation) {
+    ObjectNode nextContent = (ObjectNode) content.deepCopy();
+    ObjectNode activation = (ObjectNode) nextContent.path("activation").deepCopy();
+    activation.put("formRevision", validation.formRevision());
+    activation.set("values", validation.content().deepCopy());
+    nextContent.set("activation", activation);
     return new TaskDefinition(
         title,
         appId,
-        validation.content(),
+        nextContent,
         validation.formRevision(),
         frequency,
         timeZone,
@@ -251,9 +266,13 @@ public record TaskDefinition(
           || formRevision.isBlank() || targetId != null)
         throw bad("An application target requires an application ID and form revision");
       ScheduleJson.keys(content, "source", "activation");
+      if (!activationConfig().path("values").isObject())
+        throw bad("An application target requires a values object");
     } else {
       if (appId != null || formRevision != null || targetId == null || targetId.isBlank())
         throw bad("A capability target requires its ID and no application fields");
+      if (activationConfig().has("values"))
+        throw bad("Activation targets other than application do not use values");
       if (eventDriven() && !List.of("workflow", "agentMailbox").contains(targetKind))
         throw bad("Event triggers require a workflow or agentMailbox target");
       switch (targetKind) {
