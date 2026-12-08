@@ -583,6 +583,7 @@
 
   /* ---- Right workspace pane (Preview / Files / Changes / History) ---- */
   .ab-pane {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex: 1.25 1 0;
@@ -871,6 +872,12 @@
   }
 
   /* ---- Publish drawer ---- */
+  .ab-publish-drawer-overlay {
+    position: absolute !important;
+    inset: 0;
+    overflow: hidden;
+  }
+
   .ab-drawer-body {
     display: flex;
     flex-direction: column;
@@ -1111,6 +1118,7 @@
       <!-- Right column: Preview / Files / Changes / History -->
       <section
         v-if="paneMode !== 'closed'"
+        ref="paneElement"
         class="ab-pane"
         :class="{ 'is-full': paneMode === 'full' }"
       >
@@ -1387,6 +1395,8 @@
     v-model="publishDrawerOpen"
     :title="t('drawer.publishTitle')"
     size="460px"
+    modal-class="ab-publish-drawer-overlay"
+    :append-to="paneElement"
     destroy-on-close
   >
     <div v-if="currentAppId" class="ab-drawer-body">
