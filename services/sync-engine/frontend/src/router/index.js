@@ -24,7 +24,7 @@ const routes = [
     path: '/',
     component: () => import('@/views/v2/SyncV2Layout.vue'),
     children: [
-      { path: '', redirect: { name: 'sync-v2-start' } },
+      // The fused module opens on the platform-backed list: starting a release needs\n      // the platform publication object, which the legacy wizard cannot provide.\n      {\n        path: '',\n        redirect: to => ({\n          name: import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato' ? 'sync-v2-runs' : 'sync-v2-start',\n          query: to.query,\n        }),\n      },
       {
         path: 'start',
         name: 'sync-v2-start',
