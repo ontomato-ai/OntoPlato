@@ -197,4 +197,4 @@ EPISTEME_BASE_URL=http://localhost:3002 node scripts/episteme-acceptance.mjs
 ## 相关资料
 
 - [致知知识库接口](../reference/episteme-kernel.md)
-- [既往 P0 实现与验收记录](https://github.com/ontomato-ai/OntoPlato/blob/develop/docs/design/EPISTEME-P0.md)
+- [既往 P0 实现与验收记录](../../design/EPISTEME-P0.md)
