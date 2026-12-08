@@ -306,7 +306,7 @@ const routes = [
       {
         path: 'plugins/:pluginKey',
         name: 'project-remote-plugin',
-        component: () => import('@/views/plugins/RemotePluginPage.vue'),
+        component: () => import('@/views/plugins/DataSyncPage.vue'),
         meta: { requiresAuth: true, title: t('插件') }
       },
 
@@ -587,6 +587,7 @@ router.afterEach((to, from, failure) => {
 })
 
 export default router
+
 
 
 
