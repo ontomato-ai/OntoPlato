@@ -1,6 +1,3 @@
-# What the assistant receives
+# 助手能拿到什么
 
-The platform generates the entry's page description from its declared reads, state, forms, operations, and `recipes.md`;
-the page operator skill supplies the shared methods. The platform passes current entry metadata, live public state, declared selections, and open form contents in `pageContext` and
-`observe_display`. Keep page-specific guidance in `recipes.md` and verify via the
-[page input box](../guide.md#check-the-assistant-from-the-page).
+平台根据入口已声明的读法、状态、表单、操作与 `recipes.md` 生成该入口的页面说明，通用操作方法由页面操作技能提供。当前入口元数据、实时公开状态、已声明的选中项与打开中的表单内容经 `pageContext` 与 `observe_display` 交给助手。页面专用的指引写在 `recipes.md` 里，并在[页面输入框](../guide.md#在页面中验收智能体可控性)中验收。

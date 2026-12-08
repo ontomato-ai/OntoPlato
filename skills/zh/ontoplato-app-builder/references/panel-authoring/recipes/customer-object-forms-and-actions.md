@@ -1,143 +1,103 @@
-# Customer `ObjectType` forms and targetless Actions
+# 客户 `ObjectType` 表单与无目标动作
 
-Customer ontology classes (such as `Student`, `Course`, `Order`) support standard `ObjectForm` editing and creation
-through the platform's generic `form` / `createForm` reads paired with published `Action`s.
+客户本体类（如 `Student`、`Course`、`Order`）通过平台通用读法 `form` / `createForm` 搭配已发布的 `Action`，支持标准的 `ObjectForm` 编辑与新建。下面每个示例都是 `projections/<projectionId>.json` 中的投影文件，由 `panel.json` 放置（见 [FIELDS.md](../FIELDS.md)）。
 
-### 1. Edit an existing customer object (`ObjectForm` + object-targeted `Action`)
+### 1. 编辑已有客户对象（`ObjectForm` + 有目标 `Action`）
 
-- Bind `type: "<Class>"`, `target: "<selectedState>"`, `data: { form: "form" }`, and bind a write `Action` under
-  `operations.save` (or `operation` + `operationParams`).
-- **Editable fields are strictly governed by the bound save `Action` and its parameter wiring:**
-  - Any Action parameter not explicitly listed in `params` connects directly by the same name to form field `/<param>`.
-  - Use `{ "formField": "/pointer" }` to map a differently named or nested form attribute to an Action parameter.
-  - Use `{ "formFields": { "key": "/pointer", ... } }` to pack multiple form fields into a JSON object Action parameter.
-  - Use `{ "literal": value }` or `{ "input": "portName" }` for fixed or input-sourced parameters.
-  - **Attributes not accepted by the bound Action are automatically rendered read-only.** Make sure your save Action's
-    parameters cover every attribute you want users and agents to edit.
-  - **Clearing nullable fields:** Clearing a previously populated nullable field explicitly submits `""` (or `"null"` for
-    JSON parameters) so intentional clears are never dropped.
+- 声明一个对象输入 `target`，从 `source: { "object": { "input": "target" } }` 读取 `form`，并在 `operations.save` 下绑定写 `Action`，其 `target` 为 `{ "input": "target" }`。放置时把 `inputs.target` 接到选中对象状态。
+- **可编辑字段严格由所绑定的保存 `Action` 及其参数接线决定：**
+  - 未在 `params` 中显式列出的 Action 参数，按同名直接对应表单字段 `/<param>`。
+  - 名称不同或嵌套的表单属性，用 `{ "formField": "/pointer" }` 映射到 Action 参数。
+  - 用 `{ "formFields": { "key": "/pointer", ... } }` 把多个表单字段打包成一个 JSON 对象参数。
+  - 固定值或来自输入的参数用 `{ "literal": value }` 或 `{ "input": "portName" }`。
+  - **所绑定 Action 不接收的属性自动显示为只读。** 保存 Action 的参数要覆盖用户与智能体需要编辑的每个属性。
+  - **清空可空字段：** 清空原本有值的可空字段时会显式提交 `""`（JSON 参数为 `"null"`），确保有意的清空不会被丢弃。文本属性目前还无法区分数据库 `NULL` 与 `""`。
 
 ```json
 {
-  "studentForm": {
-    "component": "ObjectForm",
-    "type": "Student",
-    "target": "selected",
-    "data": { "form": "form" },
-    "operations": {
-      "save": {
-        "operation": "action-update-student",
-        "params": {
-          "student_name": { "formField": "/name" },
-          "profile": { "formFields": { "grade": "/grade", "note": "/remark" } }
-        }
-      }
-    },
-    "config": { "actions": "none" }
-  }
-}
-```
-
-### 2. Create a customer object or run a global Action (targetless `Action`, `target: null`)
-
-- Targetless customer Actions (creating a new object, importing, batch generation, etc.) do **not** invent a new `kind`.
-  In the author type table, they live once at the top level under `operations` keyed uniquely by Action ID, with
-  `target: { source: "none" }` and `affects: ["Order", ...]` for discovery and automatic post-write refresh.
-  - `panel type <ObjectType>` directly lists top-level targetless Actions whose `affects` include `<ObjectType>` under
-    `targetlessOperations` (annotated with `targetless: true` and `callTarget: null`); run `panel type --all` to inspect
-    every top-level targetless Action (including ones that did not declare `affects`).
-  - When an agent invokes one via `/operate`, it sends `call.target: null`.
-- **Example A — `ObjectForm` in create mode bound to a targetless `Action`:**
-
-```json
-{
-  "orderCreateForm": {
-    "component": "ObjectForm",
-    "type": "Order",
-    "data": { "createForm": "createForm" },
-    "operations": {
-      "save": {
-        "operation": "action-create-order",
-        "params": {
-          "customer_name": { "formField": "/customer" }
-        }
-      }
-    },
-    "config": { "actions": "create-only" }
-  }
-}
-```
-
-- **Example B — `OperationButton` bound to a targetless `Action` (inline member):**
-  Omit `target`. When the Action declares `values` parameters, clicking the button automatically opens the parameter
-  collection dialog, validates inputs, confirms, and dispatches with `target: null`:
-
-```json
-{
-  "createOrderBtn": {
-    "component": "OperationButton",
-    "operation": "action-create-order",
-    "config": { "label": "New Order", "type": "primary", "icon": "plus" }
-  }
-}
-```
-
-- **Example C — `OperationButton` bound to an object-targeted `Action` (standalone projection file):**
-  Declare the target input, bind `operations.<localName>.operation` to
-  `{ "kind": "Action", "id": "<action-id>" }`, and reference `"<localName>"` in `config.operation` (`"data"` is optional when a projection declares no data reads):
-
-```json
-{
-  "componentId": "@ontomato/sdk:OperationButton",
-  "inputs": {
-    "target": { "kind": "object", "objectType": "Order" }
-  },
+  "name": "Student form",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectForm",
+  "inputs": { "target": { "kind": "object", "objectType": "Student" } },
   "outputs": {},
+  "data": {
+    "form": { "source": { "object": { "input": "target" } }, "read": "form", "params": {} }
+  },
   "operations": {
-    "approve": {
-      "operation": { "kind": "Action", "id": "action-approve-order" },
-      "target": { "input": "target" }
+    "save": {
+      "operation": { "kind": "Action", "id": "action-update-student" },
+      "target": { "input": "target" },
+      "params": {
+        "student_name": { "formField": "/name" },
+        "profile": { "formFields": { "grade": "/grade", "note": "/remark" } }
+      }
     }
   },
-  "config": {
-    "operation": "approve",
-    "type": "primary",
-    "hideWhenUnavailable": true
-  },
-  "name": "approve-order",
-  "description": "Approve the selected order",
-  "visibility": "domain"
+  "config": { "actions": "none" }
 }
 ```
 
-### 3. Two valid ways to wrap up after creation (`@saved`)
+对应的放置：`"studentForm": { "target": { "projectionId": "<student-form-projection-id>" }, "inputs": { "target": { "state": "selected" } } }`。
 
-1. **Action owner returns the new object identity (`saved?.primaryKey`):** You may close the create dialog and select
-   or navigate to the newly created object's detail view (`panelAddress(DETAIL_PATH, { selected: saved.primaryKey })`).
-2. **Action owner returns no new identity (`saved.primaryKey === null`):** Close/reset the create form or
-   dialog and let `affected.objectTypes` (`affects`)
-   auto-refresh sibling lists and metrics (both humans and agents follow the same behavior). If your flow requires
-   "jump straight to the newly created record's detail page", have the Action owner return the created object identity in
-   the capability layer.
+### 2. 新建客户对象或执行全局动作（无目标 `Action`）
 
-### 4. Current capability boundaries (customer forms & targetless Actions)
+- 无目标的客户 Action（新建对象、导入、批量生成等）**不另造新的 `kind`**。在作者类型表中，它们以 Action ID 为唯一键、只出现一次，位于顶层 `operations` 下，带 `target: { source: "none" }` 与 `affects: ["Order", ...]`，用于发现与写后自动刷新。
+  - `panel type <ObjectType>` 会在 `targetlessOperations` 下直接列出 `affects` 含 `<ObjectType>` 的顶层无目标 Action（标注 `targetless: true` 与 `callTarget: null`）；运行 `panel type --all` 可查看全部顶层无目标 Action（含未声明 `affects` 的）。
+- **示例 A —— 新建模式的 `ObjectForm` 绑定无目标 `Action`**（不声明目标输入，操作也不写 `target`）：
 
-Design your Actions and panel UX around these four current runtime boundaries:
+```json
+{
+  "name": "New order",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectForm",
+  "inputs": {},
+  "outputs": {},
+  "data": {
+    "createForm": { "source": { "type": { "kind": "ObjectType", "id": "Order" } }, "read": "createForm", "params": {} }
+  },
+  "operations": {
+    "save": {
+      "operation": { "kind": "Action", "id": "action-create-order" },
+      "params": { "customer_name": { "formField": "/customer" } }
+    }
+  },
+  "config": { "actions": "create-only" }
+}
+```
 
-1. **Restricted data-scope grants reject targetless creates (`ACTION_TARGET_OUT_OF_SCOPE`):** If a role is granted a
-   targetless create Action only under a restricted data scope (rather than unrestricted scope), the owner rejects
-   execution with `ACTION_TARGET_OUT_OF_SCOPE` for both humans and agents alike.
-2. **Missing `affects` skips post-create auto-refresh:** If a create Action omits `affects` (the affected object types),
-   lists and metrics for that class will **not** auto-refresh after creation. Always declare `affects` on create Actions.
-3. **New identity comes from `created`:** A create owner returns `{ kind: "success", created: { objectType, primaryKey }, ... }`
-   to identify the new object. The platform carries it in `operation.created`. `ObjectForm` emits `saved` with the
-   corresponding `{ className, primaryKey }`, where `primaryKey` is `null` for success without a reported identity.
-   Use that key for navigation. Plain result text and `affected.objects` carry no create identity contract.
-4. **Clearing text fields sends `""` (not SQL `NULL`):** Current nullable text clearing submits `""` (empty string) and
-   cannot yet distinguish database `NULL` from `""` on text attributes.
+- **示例 B —— `OperationButton` 绑定无目标 `Action`：** 不声明目标输入，操作也不写 `target`。Action 声明了 `values` 参数时，点击按钮会自动打开参数收集弹窗、校验输入、确认，并以 `target: null` 派发：
 
-### 5. Cross-member write submitting a form draft (`draft`)
+```json
+{
+  "name": "New order button",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:OperationButton",
+  "inputs": {},
+  "outputs": {},
+  "operations": {
+    "create": { "operation": { "kind": "Action", "id": "action-create-order" } }
+  },
+  "config": { "operation": "create", "label": "New Order", "type": "primary", "icon": "plus" }
+}
+```
 
-When a button or operation declared on **another** member submits a form member's current draft, explicitly specify
-`draft: "<formMemberKey>"` in that member's operation binding (either top-level `draft` on `OperationButton` or inside
-`operations.<name>.draft`), so the platform and agents know which form draft is being submitted.
+有目标的 `OperationButton` 见[调用属主操作](invoke-owner-operations.md)。
+
+### 3. 新建之后（`@saved`）
+
+`saved` 携带 `{ className, primaryKey }`。其中的键来自新建属主回报的 `created` 标识（`{ kind: "success", created: { objectType, primaryKey } }`，平台以 `operation.created` 传递）；属主未回报时为 `null`。普通结果文本与 `affected.objects` 都不承载新建标识。
+
+1. **有键时：** 关闭新建弹窗，选中或打开新对象的详情（`panelAddress(DETAIL_PATH, { selected: saved.primaryKey })`）。
+2. **无键时：** 关闭或重置新建表单/弹窗，由 `affected.objectTypes`（`affects`）刷新同类列表与指标（人与智能体行为一致）。需要直接跳到新记录时，由 Action 拥有者在能力层返回新建对象的标识。
+
+### 4. 当前能力边界（客户表单与无目标 Action）
+
+1. **受限数据范围的授权会拒绝无目标新建（`ACTION_TARGET_OUT_OF_SCOPE`）：** 某角色若只在受限数据范围（而非不限范围）下被授予无目标新建 Action，属主会以 `ACTION_TARGET_OUT_OF_SCOPE` 拒绝执行，人与智能体一样。
+2. **缺少 `affects` 时新建后不自动刷新：** 新建 Action 若省略 `affects`（受影响的对象类型），该类的列表与指标在新建后**不会**自动刷新。新建 Action 一律声明 `affects`。
+
+### 5. 跨成员写入提交表单草稿
+
+由**另一个**成员上声明的操作提交某个表单成员当前草稿时，在该成员的放置中把操作本地名映射到表单成员：`"operationDrafts": { "<operation>": { "slot": "<formMemberKey>" } }`，让平台与智能体知道提交的是哪份表单草稿。

@@ -8,7 +8,7 @@
 
 ## 用 `panelAddress` 构造扁平地址
 
-先运行 `node <this-skill>/scripts/ontomato.mjs panel uses <app-id>` 确认目标入口已登记的 `path`，再通过 `@ontomato/sdk/panel` 的 `panelAddress(path, state)` 生成跳转地址：
+目标入口的 `path` 以本应用 `application.json` 的 `panelUses` 为准（见[应用源码结构](../../../GUIDE.md#应用源码结构)）；`panel uses <app-id>` 只返回调用者能进入的入口。通过 `@ontomato/sdk/panel` 的 `panelAddress(path, state)` 生成跳转地址：
 
 ```js
 import { panelAddress, usePanelContext } from "@ontomato/sdk/panel";
@@ -23,13 +23,4 @@ await navigate(panelAddress("/ontology/map", {
 }));
 ```
 
-| 状态类型 / 作用域 | 扁平查询参数编码 | 示例 |
-| --- | --- | --- |
-| 标量（`string`、`number`、`boolean`） | `<name>=<value>`（空值或默认值时省略） | `?tab=entries&sort=updated` |
-| 单类型 `object` | `<name>=<primaryKey>` | `?selected=my-app` |
-| 多类型 `object-union` | `<name>=<className>~<primaryKey>` | `?selected=platform:ObjectType~Student` |
-| `child-object` | `<name>=<parentPk>~<childPk>`（或 `<parentType>~<parentPk>~<childPk>`） | `?field=Student~name` |
-| `list` | 重复 `<name>` 参数 | `?tag=a&tag=b` |
-| 应用外框 `deepLink` 字段 | `frame.<name>=<value>` | `?frame.term=2026-fall` |
-
-外壳保留参数（`standalone`、`from`）以及 `frame.*` 参数会由 `panelAddress` 自动保留，不要把它们用作面板状态名。详见[地址中的状态](../RUNTIME.md#state-in-an-address)与[对象引用格式速查表](../RUNTIME.md#object-reference-shapes-quick-reference)。
+每个 `deepLink: true` 字段各占一个扁平查询参数；各状态类型的编码见[地址中的状态](../RUNTIME.md#state-in-an-address)。外壳保留参数（`standalone`、`from`）以及 `frame.*` 参数会由 `panelAddress` 自动保留，不要把它们用作面板状态名。

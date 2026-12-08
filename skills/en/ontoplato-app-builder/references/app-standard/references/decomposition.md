@@ -7,7 +7,7 @@ Fill one sheet per page: "Understand" first, then "Decompose".
 | Question | Answer |
 | --- | --- |
 | Path and menu label | |
-| Who can enter (all domain members, or which permission code) | |
+| Who can enter (all domain members, or which roles) | |
 | Which objects are shown and operated on (ontology classes) | |
 | What counts as "selected" on this page | |
 | Available actions | List form-based (edit then save) and click-based (run immediately) separately |

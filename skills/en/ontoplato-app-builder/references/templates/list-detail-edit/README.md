@@ -14,7 +14,7 @@ only at an opening without a selection.
 
 ```sh
 template="<this-skill>/references/templates/list-detail-edit"
-node <this-skill>/scripts/ontomato.mjs" panel check "$template"
+node <this-skill>/scripts/ontomato.mjs panel check "$template"
 ```
 
 After publishing through Application Builder, open `/applications/app-student-directory/students`.
