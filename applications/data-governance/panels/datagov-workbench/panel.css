@@ -155,6 +155,20 @@
 }
 .datagov-sessions .sdk-object-list-item-btn::before,
 .datagov-sessions .sdk-object-list-item-btn::after { content: none !important; }
-/* The selected row also drew a 3px inset accent bar of its own. */
+/* One layer per row: the row carries the fill and the radius, the button stays
+   transparent. The platform otherwise stacks a row fill under a button fill. */
 .datagov-sessions .sdk-object-list-row,
-.datagov-sessions .sdk-object-list-row.chosen { box-shadow: none !important; }
+.datagov-sessions .sdk-object-list-row.chosen {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+}
+.datagov-sessions .sdk-object-list-item-btn,
+.datagov-sessions .sdk-object-list-item-btn.chosen {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.datagov-sessions .sdk-object-list-row:hover { background: #f1f5f9 !important; }
+.datagov-sessions .sdk-object-list-row.chosen { background: #eff5ff !important; }
