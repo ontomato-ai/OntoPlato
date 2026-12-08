@@ -18,8 +18,6 @@ const EXPLANATION_POLL_MS = 3000;
 const publishBlockedMessages = {
   ACTION_TRIAL_REQUIRED: "publishBlockedNotRun",
   ACTION_TRIAL_FAILED: "publishBlockedFailed",
-  ACTION_EXPLANATION_REQUIRED: "publishBlockedExplanation",
-  ACTION_EXPLANATION_FAILED: "publishBlockedExplanationFailed",
 };
 
 const TABS = [
@@ -62,17 +60,9 @@ const ActionDetail = {
     const writeScopeDrift = usePanelOutput("trialSummary", "writeScopeDrift");
     const writeScopeDriftDetail = usePanelOutput("trialSummary", "writeScopeDriftDetail");
     const trialSummaryReady = computed(() => trialStatus.value != null);
-    const trialWaitingForExplanation = computed(
-      () => actionStatus.value !== "PUBLISHED" && explanationStatus.value != null && explanationStatus.value !== "ready",
-    );
-    const trialDisabled = computed(() => draftDirty.value || trialWaitingForExplanation.value);
-    const trialDisabledReason = computed(() => {
-      if (draftDirty.value) return t("trialSaveFirst");
-      if (!trialWaitingForExplanation.value) return "";
-      if (explanationStatus.value === "running") return t("trialWaitExplanation");
-      if (explanationStatus.value === "failed") return t("trialExplanationFailed");
-      return t("trialExplanationRequired");
-    });
+    // A saved draft can always be trialed: the trial prepares the code explanation itself.
+    const trialDisabled = computed(() => draftDirty.value);
+    const trialDisabledReason = computed(() => (draftDirty.value ? t("trialSaveFirst") : ""));
     const showPublish = computed(() => detailReady.value && trialSummaryReady.value && actionStatus.value !== "PUBLISHED");
     const publishDisabled = computed(() => !trialSummaryReady.value || draftDirty.value || Boolean(publishBlockedCode.value));
     const publishDisabledReason = computed(() => {

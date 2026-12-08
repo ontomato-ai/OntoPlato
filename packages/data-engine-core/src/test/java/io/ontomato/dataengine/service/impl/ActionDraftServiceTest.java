@@ -123,7 +123,7 @@ class ActionDraftServiceTest {
 
     assertNull(saved.getCodeSegments());
     verify(actions, never()).explainForDraft(any(), any());
-    verify(actions).completeDraftInBackground(eq(saved), any(), eq("en"));
+    verify(actions).completeDraftInBackground(eq(saved), eq("en"));
   }
 
   @Test

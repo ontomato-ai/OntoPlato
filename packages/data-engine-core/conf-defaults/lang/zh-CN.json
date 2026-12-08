@@ -1144,10 +1144,6 @@
     "value": "解读未生成"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "请先为当前动作代码生成解读，再发布。"
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "正在后台生成代码解读…"
   },
@@ -2766,14 +2762,6 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "未知触发"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "正在等待代码解读完成，解读就绪后再执行沙箱试跑。"
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "当前代码的解读尚未就绪，请先点击「重新解读」后再试跑。"
   },
   {
     "key": "Action.writeClassNotInExplanation",

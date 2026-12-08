@@ -13,6 +13,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import java.util.List;
@@ -29,8 +30,8 @@ public class ActionTrialService {
   @org.springframework.beans.factory.annotation.Autowired
   private OntologyQueryService queries;
 
-  @org.springframework.beans.factory.annotation.Autowired(required = false)
-  private FunctionExplanationStatus explanationStatus;
+  @org.springframework.beans.factory.annotation.Autowired
+  private FunctionExplanations explanations;
 
   private final ActionTrialStore trials;
   private final LangService messages;
@@ -88,24 +89,13 @@ public class ActionTrialService {
     var subject = authorization.subject(user);
     authorization.requireEdit(subject, action);
 
-    // Saved-action trials enforce the frozen write scope for published actions and the current
-    // ready code explanation for unpublished drafts.
+    // Saved-action trials enforce the frozen write scope for published actions and the explained
+    // write scope of the current files for unpublished drafts.
     boolean published = Action.STATUS_PUBLISHED.equals(action.getStatus());
     if (published && function.getFrozenWriteClasses() == null) {
       throw new OwnerRefusal("ACTION_NOT_EXECUTABLE", "Published action write scope is not frozen");
     }
-    if (!published && !FunctionPackage.isExplanationReady(function)) {
-      String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
-      if (FunctionExplanationStatus.RUNNING.equals(status)) {
-        throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialWaitExplanation"));
-      }
-      String error = FunctionExplanationStatus.visibleError(explanationStatus, function);
-      if (error != null) {
-        throw new OwnerRefusal("ACTION_EXPLANATION_FAILED",
-            messages.get(lang, "Action.explanationFailed") + ": " + error);
-      }
-      throw new OwnerRefusal("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.trialExplanationRequired"));
-    }
+    if (!published) explanations.ensure(function, lang);
 
     JSONObject sample;
     try {

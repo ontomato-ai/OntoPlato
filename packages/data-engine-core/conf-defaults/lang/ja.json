@@ -1144,10 +1144,6 @@
     "value": "解説は未生成です"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "公開する前に、現在のアクションコードの解説を生成してください。"
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "バックグラウンドでコード解説を生成しています…"
   },
@@ -2766,14 +2762,6 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "不明なトリガー"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "コード説明の完了を待ってからサンドボックス試走を実行してください。"
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "現在のファイルのコード説明が準備できていません。試走前に「再説明」を実行してください。"
   },
   {
     "key": "Action.writeClassNotInExplanation",

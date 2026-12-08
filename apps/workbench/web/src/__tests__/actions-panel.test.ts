@@ -1280,8 +1280,8 @@ describe("builtin action-detail panel (action-detail)", () => {
       trialSummaryOutputs: {
         explanationStatus: "failed",
         explanationError: "Gateway timeout after retries",
-        publishBlockedCode: "ACTION_EXPLANATION_FAILED",
-        publishBlockedReason: "Code explanation failed: Gateway timeout after retries",
+        publishBlockedCode: "ACTION_TRIAL_REQUIRED",
+        publishBlockedReason: "Sandbox trial required.",
       },
     });
     await vi.waitFor(() => {
@@ -1296,15 +1296,16 @@ describe("builtin action-detail panel (action-detail)", () => {
       trialSummaryOutputs: {
         explanationStatus: "running",
         explanationError: null,
-        publishBlockedCode: "ACTION_EXPLANATION_REQUIRED",
-        publishBlockedReason: "Code explanation is still running. Wait for it to finish before publishing.",
+        publishBlockedCode: "ACTION_TRIAL_REQUIRED",
+        publishBlockedReason: "Sandbox trial required.",
       },
     });
     await vi.waitFor(() => {
       expect(runningMount.element.querySelector('.ac-trial-bar [role="status"]')?.textContent)
         .toContain("Generating code explanation in the background");
+      // A saved draft can be trialed while its explanation runs: the trial prepares the explanation itself.
       const trialButton = runningMount.element.querySelector('[data-member="trial"] button') as HTMLButtonElement | null;
-      expect(trialButton?.disabled).toBe(true);
+      expect(trialButton?.disabled).toBe(false);
     });
 
     const driftMount = await mountDetailPanel({

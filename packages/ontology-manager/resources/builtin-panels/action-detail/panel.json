@@ -403,13 +403,8 @@
         "trialPassed": "Sandbox trial passed.",
         "trialFailed": "Sandbox trial failed.",
         "trialSaveFirst": "Save your changes before running a trial.",
-        "trialWaitExplanation": "Wait for the code explanation to finish before running a trial.",
-        "trialExplanationFailed": "Code explanation failed. Click Re-explain before running a trial.",
-        "trialExplanationRequired": "Generate the code explanation before running a trial.",
         "publishBlockedNotRun": "Run a sandbox trial before publishing.",
         "publishBlockedFailed": "The latest sandbox trial failed. Run a successful trial before publishing.",
-        "publishBlockedExplanation": "Wait for the current code explanation before publishing.",
-        "publishBlockedExplanationFailed": "Code explanation failed. Click Re-explain to retry.",
         "publishBlockedDirty": "Save your changes before publishing.",
         "publishedSuccess": "Action published."
       },
@@ -455,13 +450,8 @@
         "trialPassed": "沙箱试跑通过。",
         "trialFailed": "沙箱试跑失败。",
         "trialSaveFirst": "请先保存改动，再试跑。",
-        "trialWaitExplanation": "正在生成代码解读，请稍候完成后再试跑。",
-        "trialExplanationFailed": "代码解读失败，请先点击「重新解读」再试跑。",
-        "trialExplanationRequired": "当前代码的解读尚未就绪，请先点击「重新解读」后再试跑。",
         "publishBlockedNotRun": "尚未试跑，试跑通过后才能发布。",
         "publishBlockedFailed": "最近一次试跑失败，试跑通过后才能发布。",
-        "publishBlockedExplanation": "当前代码的解读尚未生成。",
-        "publishBlockedExplanationFailed": "代码解读失败，请点击「重新解读」重试。",
         "publishBlockedDirty": "有未保存的改动，请先保存再发布。",
         "publishedSuccess": "动作已发布。"
       }

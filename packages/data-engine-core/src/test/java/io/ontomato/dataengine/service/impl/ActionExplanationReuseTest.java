@@ -12,8 +12,6 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
-import io.ontomato.dataengine.service.FunctionCodeExplanationService;
-import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
 import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
@@ -27,14 +25,8 @@ import io.ontomato.dataengine.util.SystemUtils;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -51,6 +43,7 @@ class ActionExplanationReuseTest {
   private final ActionServiceImpl service = new ActionServiceImpl();
   private final Owner owner = new Owner("user-a", "domain-a");
   private final JSONArray segments = JSONArray.of(JSONObject.of("id", "s1"));
+  private final FunctionExplanations explanations = mock(FunctionExplanations.class);
 
   @BeforeEach
   void setup() {
@@ -69,6 +62,7 @@ class ActionExplanationReuseTest {
     ReflectionTestUtils.setField(service, "generationService", generation);
     ReflectionTestUtils.setField(service, "scheduledReferences", mock(OntologyScheduleReferences.class));
     ReflectionTestUtils.setField(service, "langService", mock(LangService.class));
+    ReflectionTestUtils.setField(service, "explanations", explanations);
   }
 
   private static String hash(String code) {
@@ -141,87 +135,32 @@ class ActionExplanationReuseTest {
     assertEquals(previous.getBusinessMeaning(), saved.getBusinessMeaning());
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void backgroundExplanationUsesATransactionAndWritesOnlyForMatchingCode(boolean changedAgain) throws Exception {
+  @Test
+  void saveClearsTheOldExplanationAndSchedulesTheExplanationOfTheSavedFunction() throws Exception {
     Action previous = draft();
     previous.setId("a1");
     previous.getFunction().setId("f1");
     previous.setCodeSegments(segments);
     previous.setCodeHash(hash(CODE));
     previous.setExplanationVersion(Function.EXPLANATION_VERSION);
-    var current = new AtomicReference<>(previous);
     var functions = mock(FunctionDao.class);
     ReflectionTestUtils.setField(service, "functionDao", functions);
-    doAnswer(call -> {
-      assertTrue(inTransaction.get());
-      return null;
-    }).when(actions).lock("a1", "domain-a");
-    when(actions.queryById("a1")).thenAnswer(call -> {
-      assertTrue(inTransaction.get());
-      return new Object[] {current.get(), "f1"};
-    });
-    doAnswer(call -> {
-      assertTrue(inTransaction.get());
-      return null;
-    }).when(actions).updateExplanation(any());
-    when(functions.queryById("f1")).thenAnswer(call -> current.get().getFunction());
-    when(actions.saveDraft(any(), anyString())).thenAnswer(call -> {
-      Action saved = call.getArgument(0);
-      current.set(saved);
-      return saved;
-    });
-
-    var completed = new CompletableFuture<Boolean>();
-    var store = (OntologyAgentStore) ReflectionTestUtils.getField(service, "store");
-    doAnswer(call -> {
-      inTransaction.set(true);
-      try {
-        Object result = call.<Supplier<?>>getArgument(0).get();
-        if (result instanceof FunctionPackage.ExplanationWrite written) completed.complete(written.saved());
-        return result;
-      } catch (AssertionError error) {
-        completed.completeExceptionally(error);
-        throw error;
-      } finally {
-        inTransaction.remove();
-      }
-    }).when(store).transaction(any());
-    var finish = new CountDownLatch(1);
-    var explanations = mock(FunctionCodeExplanationService.class);
-    ReflectionTestUtils.setField(service, "explanationService", explanations);
-    when(explanations.explainFunction(any(), eq("en"))).thenAnswer(call -> {
-      assertTrue(finish.await(5, TimeUnit.SECONDS));
-      Function function = call.getArgument(0);
-      return new FunctionCodeExplanationService.ExplainedFunction(null, segments, null, null,
-          FunctionPackage.hash(function.getFiles()), Function.EXPLANATION_VERSION);
-    });
-
+    when(actions.queryById("a1")).thenReturn(new Object[] {previous, "f1"});
+    when(functions.queryById("f1")).thenReturn(previous.getFunction());
+    when(actions.saveDraft(any(), anyString())).thenAnswer(call -> call.getArgument(0));
     Action edited = draft();
     edited.setId("a1");
     edited.getFunction().setId("f1");
     edited.getFunction().setFiles(List.of(new FunctionFile(FunctionPackage.ENTRY_PATH, "# ontomato-python:2\nprint('edited')")));
     edited.setCodeSegments(segments);
-    try {
-      Action saved = service.save(edited, null, owner, "en");
-      assertTrue(saved.isAdopted());
-      assertNull(saved.getCodeSegments());
-      assertNull(saved.getBusinessMeaning());
-      assertNull(saved.getCodeHash());
-      assertNull(saved.getExplanationVersion());
-      if (changedAgain) {
-        Action newer = draft();
-        newer.getFunction().setFiles(List.of(new FunctionFile(FunctionPackage.ENTRY_PATH, "# ontomato-python:2\nprint('newer')")));
-        current.set(newer);
-      }
-    } finally {
-      finish.countDown();
-    }
-    assertEquals(!changedAgain, completed.get(5, TimeUnit.SECONDS));
+
+    Action saved = service.save(edited, null, owner, "en");
+
+    assertTrue(saved.isAdopted());
+    assertNull(saved.getCodeSegments());
+    assertNull(saved.getCodeHash());
+    verify(explanations).schedule(saved.getFunction(), "en");
     verifyNoInteractions(generation);
-    if (changedAgain) verify(actions, never()).updateExplanation(any());
-    else verify(actions).updateExplanation(argThat(item -> FunctionPackage.hash(
-        item.getFunction().getFiles()).equals(item.getCodeHash())));
   }
 
   @Test
@@ -265,45 +204,6 @@ class ActionExplanationReuseTest {
     Action updated = service.save(edited, null, new Owner("coauthor", "domain-a"), "en");
     assertEquals("original-author", updated.getCreatedBy());
     assertEquals("original-author", updated.getFunction().getCreatedBy());
-  }
-
-  @Test
-  void backgroundExplanationFailurePersistsErrorAndClearsRunningStatus() throws Exception {
-    Action saved = draft();
-    saved.setId("a1");
-    saved.getFunction().setId("f1");
-    var functions = mock(FunctionDao.class);
-    var status = new FunctionExplanationStatus();
-    var explanations = mock(FunctionCodeExplanationService.class);
-    ReflectionTestUtils.setField(service, "functionDao", functions);
-    ReflectionTestUtils.setField(service, "explanationStatus", status);
-    ReflectionTestUtils.setField(service, "explanationService", explanations);
-    when(actions.queryById("a1")).thenReturn(new Object[] {saved, "f1"});
-    when(functions.queryById("f1")).thenReturn(saved.getFunction());
-    var recorded = new CountDownLatch(1);
-    when(functions.updateExplanationError(eq("f1"), eq("domain-a"), anyString())).thenAnswer(call -> {
-      recorded.countDown();
-      return 1;
-    });
-    var started = new CountDownLatch(1);
-    var release = new CountDownLatch(1);
-    when(explanations.explainFunction(any(), eq("en"))).thenAnswer(call -> {
-      started.countDown();
-      assertTrue(release.await(5, TimeUnit.SECONDS));
-      throw new IllegalStateException("Upstream gateway returned 504");
-    });
-
-    service.completeDraftInBackground(saved, owner, "en");
-    assertTrue(started.await(5, TimeUnit.SECONDS));
-    assertTrue(status.isRunning(saved.getFunction()));
-    release.countDown();
-    assertTrue(recorded.await(5, TimeUnit.SECONDS));
-    verify(functions).updateExplanationError("f1", "domain-a", "Upstream gateway returned 504");
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (status.isRunning(saved.getFunction()) && System.nanoTime() < deadline) {
-      Thread.sleep(10);
-    }
-    assertFalse(status.isRunning(saved.getFunction()));
   }
 
   @Test

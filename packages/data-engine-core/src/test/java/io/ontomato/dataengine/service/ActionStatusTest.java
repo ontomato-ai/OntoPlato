@@ -23,7 +23,9 @@ import org.springframework.jdbc.core.RowMapper;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import java.util.function.Supplier;
+import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
 import io.ontomato.dataengine.service.impl.ActionServiceImpl;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.util.CodeHashUtil;
 import java.util.ArrayList;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** A batch status change keeps its business refusals apart from execution failures. */
 class ActionStatusTest {
@@ -49,6 +52,7 @@ class ActionStatusTest {
   private ActionTrialStore trials;
   private final Map<String, Action> actions = new LinkedHashMap<>();
   private final JSONArray segments = JSONArray.of(JSONObject.of("id", "s1"));
+  private final FunctionCodeExplanationService explainer = mock(FunctionCodeExplanationService.class);
 
   @BeforeEach
   void setup() {
@@ -66,6 +70,8 @@ class ActionStatusTest {
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "generationService", generationService);
     ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
+    ReflectionTestUtils.setField(service, "explanations", new FunctionExplanations(functionDao, explainer,
+        new FunctionExplanationStatus(), mock(PlatformTransactionManager.class)));
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     when(scheduledReferences.referencesAction(anyString())).thenReturn(false);
     when(actionDao.queryById(anyString())).thenAnswer(call -> {
@@ -236,23 +242,63 @@ class ActionStatusTest {
   }
 
   @Test
-  void publicationRefusesMissingOrStaleExplanationsWithoutChangingStatus() {
+  void publicationExplainsAMissingOrStaleExplanationBeforeCheckingTheTrial() throws Exception {
     Action missing = action("missing-explanation");
     missing.setCodeSegments(null);
-    put(missing);
     Action stale = action("stale-explanation");
     stale.setCodeHash(CodeHashUtil.sha256("old code"));
-    put(stale);
     Action oldVersion = action("old-version");
     oldVersion.setExplanationVersion(Action.EXPLANATION_VERSION - 1);
-    put(oldVersion);
+    for (Action action : List.of(missing, stale, oldVersion)) {
+      put(action);
+      seedTrial(action, "PASSED");
+    }
+    when(explainer.explainFunction(any(), eq("en"))).thenAnswer(call -> new ExplainedFunction(null, segments, null,
+        null, FunctionPackage.hash(call.<Function>getArgument(0).getFiles()), Function.EXPLANATION_VERSION));
+    when(functionDao.updateExplanation(anyString(), anyString(), any(), any(), any(), any(), anyString(), any()))
+        .thenAnswer(call -> {
+          Function stored = actions.values().stream().map(Action::getFunction)
+              .filter(function -> function.getId().equals(call.getArgument(0))).findFirst().orElseThrow();
+          stored.setCodeSegments(call.getArgument(2));
+          stored.setCodeHash(call.getArgument(6));
+          stored.setExplanationVersion(call.getArgument(7));
+          return 1;
+        });
 
     var results = service.setStatus("domain-a", "reviewer",
         List.of(missing.getId(), stale.getId(), oldVersion.getId()), Action.STATUS_PUBLISHED, "en");
 
-    for (var result : results) assertEquals("ACTION_EXPLANATION_REQUIRED", result.refusal().code());
-    verify(actionDao, never()).updateStatus(any());
+    for (var result : results) {
+      assertNull(result.refusal());
+      assertEquals(Action.STATUS_PUBLISHED, result.data().getStatus());
+      assertEquals(segments, result.data().getCodeSegments());
+    }
+    verify(explainer, times(3)).explainFunction(any(), eq("en"));
+    // The model runs before the publish transaction locks the action.
+    var order = inOrder(explainer, actionDao);
+    order.verify(explainer).explainFunction(any(), eq("en"));
+    order.verify(actionDao).lock(missing.getId(), "domain-a");
     verifyNoInteractions(generationService);
+  }
+
+  @Test
+  void publicationThatCannotExplainTheCodeRefusesWithTheReasonWithoutChangingStatus() throws Exception {
+    Action missing = action("missing-explanation");
+    missing.setCodeSegments(null);
+    put(missing);
+    seedTrial(missing, "PASSED");
+    when(explainer.explainFunction(any(), eq("en"))).thenThrow(new OwnerRefusal(
+        "FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID", "segs[0].class: unknown object class 'Ghost' in domain schema"));
+
+    var result = publish(missing);
+
+    assertEquals("FUNCTION_EXPLANATION_FAILED", result.refusal().code());
+    assertEquals("Code explanation failed: segs[0].class: unknown object class 'Ghost' in domain schema",
+        result.refusal().getMessage());
+    verify(functionDao).updateExplanationError("f-missing-explanation", "domain-a",
+        "segs[0].class: unknown object class 'Ghost' in domain schema");
+    verify(actionDao, never()).lock(anyString(), anyString());
+    verify(actionDao, never()).updateStatus(any());
   }
 
   @Test

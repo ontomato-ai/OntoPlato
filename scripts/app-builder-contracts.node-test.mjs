@@ -1048,7 +1048,7 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
     } else if (request.url === "/ontology/action/setStatus") {
       publishAttempt += 1;
       const refusals = [
-        { id: "saved", outcome: "refusal", code: "ACTION_EXPLANATION_REQUIRED", error: { message: "Explanation missing" } },
+        { id: "saved", outcome: "refusal", code: "FUNCTION_EXPLANATION_FAILED", error: { message: "Code explanation failed: Model request timed out" } },
         { id: "saved", outcome: "refusal", code: "ACTION_TRIAL_REQUIRED", error: { message: "Trial required" } },
         { id: "saved", outcome: "success", data: { id: "saved", status: "PUBLISHED" } },
       ];
@@ -1067,7 +1067,7 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
     const saved = await run("save", JSON.stringify(definition));
     assert.equal(JSON.parse(saved.stdout).status, "PENDING_REVIEW");
     await assert.rejects(run("generate", "--save", JSON.stringify(definition)), /usage: scripts\/ontomato\.mjs/);
-    await assert.rejects(run("publish", "saved"), /ACTION_EXPLANATION_REQUIRED/);
+    await assert.rejects(run("publish", "saved"), /FUNCTION_EXPLANATION_FAILED/);
     await assert.rejects(run("publish", "saved"), /ACTION_TRIAL_REQUIRED/);
 
     const pureTrial = await run("trial", "saved");
