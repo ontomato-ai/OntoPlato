@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +38,7 @@ public class PraxisLedgerConnectionService {
   private final String postgresPort;
   private final HttpClient http;
 
+  @Autowired
   public PraxisLedgerConnectionService(
       @Value("${ONTOPRAXIS_BASE_URL:}") String baseUrl,
       @Value("${ONTOPRAXIS_ADMIN_TOKEN:}") String adminToken,
