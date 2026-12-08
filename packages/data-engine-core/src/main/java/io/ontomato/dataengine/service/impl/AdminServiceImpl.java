@@ -677,6 +677,11 @@ public class AdminServiceImpl implements AdminService {
 				relationshipDefJson.put("desc", relationshipDef.get("desc"));
 				relationshipDefJson.put("fromField", relationshipDef.get("fromField"));
 				relationshipDefJson.put("toField", relationshipDef.get("toField"));
+				for (String field : List.of("type", "linkTable", "linkTableFromField", "linkTableToField")) {
+					if (relationshipDef.get(field) != null) {
+						relationshipDefJson.put(field, relationshipDef.get(field));
+					}
+				}
 				relationshipDefs.put(key, relationshipDefJson);
 			}
 		}
@@ -743,6 +748,11 @@ public class AdminServiceImpl implements AdminService {
 				relationshipDef.put("desc", rd.get("desc"));
 				relationshipDef.put("fromField", rd.get("fromField"));
 				relationshipDef.put("toField", rd.get("toField"));
+				for (String field : List.of("type", "linkTable", "linkTableFromField", "linkTableToField")) {
+					if (rd.get(field) != null) {
+						relationshipDef.put(field, rd.get(field));
+					}
+				}
 				relationshipDef.put("fromdesc", "");
 				relationshipDef.put("todesc", "");
 				relationshipDefs.put(key, relationshipDef);
