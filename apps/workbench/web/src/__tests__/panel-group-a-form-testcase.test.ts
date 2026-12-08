@@ -301,6 +301,7 @@ function mountObjectForm(options: MountObjectFormOptions) {
         throw new Error("Form reads on demand");
       },
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
+      follow: () => {},
       async read(_name, _params, readInputs = {}) {
         const primaryKey = (readInputs.connector as { primaryKey: string }).primaryKey;
         const record = options.records[primaryKey];
@@ -466,6 +467,7 @@ function mountTestcaseWorkbench(options: MountTestcaseWorkbenchOptions) {
         throw new Error("Workbench reads form on demand");
       },
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
+      follow: () => {},
       async read(_name, _params, readInputs = {}) {
         const primaryKey = (readInputs.caseSet as { primaryKey: string }).primaryKey;
         const record = options.records[primaryKey];

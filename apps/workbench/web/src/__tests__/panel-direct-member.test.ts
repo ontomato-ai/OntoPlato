@@ -250,6 +250,38 @@ it("keeps what the reader types when the first read of the form is answered afte
   expect(instance.dirty()).toBe(true);
 });
 
+/*
+ * A write elsewhere that names the form's object type among those that follow it (another task saved, a list's row
+ * deleted) may change what the form shows of its own task — the choices its fields offer, a value derived from the
+ * others. The form reads again while the reader has changed nothing, and leaves an edit in progress as it is.
+ */
+it("reads the form again when a write names its object type, and keeps an unsaved edit when one does", async () => {
+  let name = "t-1";
+  let formReads = 0;
+  const { instance, element } = open((request) => {
+    if (request.operations) return admitted(request);
+    formReads += 1;
+    return ready(form(name));
+  }, { selectedTask: task("t-1") });
+  await vi.waitFor(() => expect(input(element, "/name")?.value).toBe("t-1"));
+
+  name = "t-1 as another write left it";
+  const elsewhere = { objects: [{ objectType: TRIGGER, primaryKey: "t-2" }], objectTypes: [TRIGGER] };
+  instance.refresh(elsewhere);
+  await vi.waitFor(() => expect(input(element, "/name").value).toBe("t-1 as another write left it"));
+
+  const note = input(element, "/note");
+  note.value = "Typed before the write";
+  note.dispatchEvent(new Event("input"));
+  await nextTick();
+  const before = formReads;
+  instance.refresh(elsewhere);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(formReads).toBe(before);
+  expect(input(element, "/note").value).toBe("Typed before the write");
+  expect(instance.dirty()).toBe(true);
+});
+
 it("tells the page's code the form was saved, with the object, and that it was discarded", async () => {
   const saved = vi.fn();
   const discarded = vi.fn();

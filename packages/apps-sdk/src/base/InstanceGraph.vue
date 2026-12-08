@@ -2109,16 +2109,15 @@ async function downloadPng() {
   });
 }
 
-const stopRefresh = panel.instance.onObjectChanged((target) => {
-  if (target === null) reload();
-});
+// The graph reads its own data, and is read again as a shown datum is: when the page is refreshed, when a write concerns
+// the data it reads, and when a write names a node it shows or the type of one (the nodes it shows are a list of them).
+member.data.follow(Object.keys(member.projection.data), reload, (affected) =>
+  [...overviewNodes.value.values(), ...instanceNodes.value.values()].some((node) =>
+    affected.objectTypes.includes(node.className)
+    || affected.objects.some((object) => object.objectType === node.className && object.primaryKey === node.primaryKey)));
 
 onMounted(() => {
   if (rootEl.value) paletteSize.value = readGraphPalette(rootEl.value).length;
-});
-
-onBeforeUnmount(() => {
-  stopRefresh();
 });
 </script>
 

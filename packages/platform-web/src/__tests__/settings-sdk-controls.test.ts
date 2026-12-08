@@ -164,7 +164,7 @@ function mountObjectForm({
     scoped: true,
     operations: computed(() => operations.value),
     inputs: computed(() => ({})),
-    data: { read, observe: () => () => {}, use: () => computed(() => ({ status: "awaiting" })) },
+    data: { read, observe: () => () => {}, use: () => computed(() => ({ status: "awaiting" })), follow: () => {} },
   };
 
   const wrapper = mount(ObjectForm, {

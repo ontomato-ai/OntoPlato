@@ -16,7 +16,7 @@ import {
 } from "@ontomato/contracts/panel-projection";
 import { randomId } from "@ontomato/contracts/random-id";
 import { panelSecretValuePresent, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
-import { slotInputState, usePanelContext, useProjectionForm, useProjectionObjectRefresh, useProjectionSlot } from "../panel/context";
+import { slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
 import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "../panel/forms";
 import { jsonValuesEqual, valueAt, withValueAt } from "../panel/form-values";
 import {
@@ -32,7 +32,7 @@ import {
   typeDraftKey,
   useLocalDraftStore,
 } from "../panel/local-drafts";
-import { useMember, useMemberOutput } from "../panel/member";
+import { useMember, useMemberObjectRefresh, useMemberOutput } from "../panel/member";
 import {
   editedInput,
   formSave,
@@ -874,7 +874,7 @@ watch(effectivePersistDraft, (enabled) => {
   if (enabled) syncLocalDraft();
 });
 
-useProjectionObjectRefresh((id) => id === key.value, () => {
+useMemberObjectRefresh((id) => id === key.value, () => {
   pendingRefresh = true;
   refreshWhenClean();
 });
