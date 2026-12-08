@@ -411,7 +411,7 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
         if (body.memberPath[0]?.member === "graph" && body.dataName === "nodes" && failGraph) {
           return Response.json({
             status: "error",
-            message: "Error: ECONNREFUSED 10.0.0.12:8080\n    at fetch (http://internal-service:8080/api)",
+            message: "Error: ECONNREFUSED 192.0.2.12:8080\n    at fetch (http://internal-service:8080/api)",
           });
         }
         return undefined;
@@ -425,7 +425,7 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
         expect(banner).not.toBeNull();
         expect(banner!.textContent).toContain("Unable to read the ontology graph right now");
         expect(banner!.textContent).not.toContain("ECONNREFUSED");
-        expect(banner!.textContent).not.toContain("10.0.0.12");
+        expect(banner!.textContent).not.toContain("192.0.2.12");
       });
       expect(element.querySelector<HTMLElement>(".og-grid")?.style.display).toBe("none");
 

@@ -1,5 +1,5 @@
 """应用配置管理"""
-from pydantic import ConfigDict, field_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from pydantic_settings import BaseSettings
 from typing import Optional, Literal
 
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     # Security
-    SECRET_KEY: str = "your-secret-key-change-in-production"
+    SECRET_KEY: str = ""
     ENCRYPTION_KEY: Optional[str] = None
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
@@ -302,6 +302,14 @@ class Settings(BaseSettings):
     SSO_CLOCK_SKEW_SECONDS: int = 300
     SSO_FRONTEND_BASE_URL: Optional[str] = None
 
+    @model_validator(mode="after")
+    def _require_explicit_secret_key(self):
+        """A published build must not sign tokens with a guessable key."""
+
+        value = str(self.SECRET_KEY or "").strip()
+        if not self.DEBUG and (not value or value in {"your-secret-key-change-in-production", "change-me", "secret"}):
+            raise ValueError("SECRET_KEY must be set explicitly outside DEBUG (SECRET_KEY=...)")
+        return self
     @field_validator("SSO_WENSHU_CLIENT_SECRET", mode="after")
     @classmethod
     def normalize_sso_wenshu_client_secret(cls, value: str) -> str:

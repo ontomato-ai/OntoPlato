@@ -236,7 +236,7 @@ async def test_m3_get_json_resilient_retries_only_transport_errors(monkeypatch):
         calls["n"] += 1
         if calls["n"] < 3:
             raise RuntimeError(
-                "https://dataagent-demo-test001.uino.cn:8080: 无法连接 M3 服务（请检查地址、端口和网络）"
+                "https://smartqa-test.example.com:8080: 无法连接 M3 服务（请检查地址、端口和网络）"
             )
         return {"status": "ok", "message": []}
 

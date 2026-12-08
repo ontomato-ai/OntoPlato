@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """M3/ONN 目标「结构增删改」能力矩阵探测脚本（自包含，仅依赖 httpx）。
 
-固化 2026-09-07 对 `dataagent-demo-test001.uino.cn:8080` 的实测结论，
+固化 2026-09-07 对 `smartqa-test.example.com:8080` 的实测结论，
 防止后续重复手测 M3 的 rename / drop column / 类型变更 / drop class 等边界。
 
 结论事实源见 `docs/integration/m3-capability-matrix.md`。
@@ -21,7 +21,7 @@ import sys
 
 import httpx
 
-ENDPOINT = os.environ.get("M3_ENDPOINT", "https://dataagent-demo-test001.uino.cn:8080").rstrip("/")
+ENDPOINT = os.environ.get("M3_ENDPOINT", "https://smartqa-test.example.com:8080").rstrip("/")
 COMPANY = os.environ.get("M3_COMPANY", "wecise")
 USER = os.environ.get("M3_USER", "admin")
 PASSWORD = os.environ.get("M3_PASSWORD", "admin")

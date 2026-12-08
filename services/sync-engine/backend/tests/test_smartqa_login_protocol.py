@@ -170,7 +170,7 @@ async def test_legacy_version_login_still_returns_token_without_domain():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         token = await get_smartqa_token(
-            "https://dataagent-demo.uino.cn",
+            "https://smartqa.example.com",
             {"username": "admin", "password": "admin"},
             client,
         )
@@ -365,7 +365,7 @@ async def test_domain_options_use_login_user_domain_on_legacy_version():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         result = await list_smartqa_login_domains(
-            "https://dataagent-demo.uino.cn",
+            "https://smartqa.example.com",
             {"username": "admin", "password": "admin"},
             client,
         )
@@ -389,7 +389,7 @@ async def test_connection_probe_keeps_legacy_term_list_when_available():
         return httpx.Response(404, text=f"Cannot POST {request.url.path}")
 
     ok, message, resolution = await check_smartqa_target(
-        "https://dataagent-demo.uino.cn",
+        "https://smartqa.example.com",
         {"username": "admin", "password": "admin"},
         {"business_access_mode": "auto"},
         transport=httpx.MockTransport(handler),

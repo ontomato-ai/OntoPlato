@@ -150,9 +150,9 @@ beforeEach(() => {
       label: "M3 Graph",
       requiresJoinFields: false,
       fields: ["url", "company", "user", "password"],
-      examples: { url: "10.0.0.1:8080" },
+      examples: { url: "192.0.2.1:8080" },
       fieldInfos: [
-        { name: "url", label: null, required: true, secret: false, example: "10.0.0.1:8080", fullWidth: true },
+        { name: "url", label: null, required: true, secret: false, example: "192.0.2.1:8080", fullWidth: true },
         { name: "company", label: null, required: true, secret: false, example: "acme", fullWidth: false },
         { name: "user", label: null, required: true, secret: false, example: "admin", fullWidth: false },
         { name: "password", label: null, required: true, secret: true, example: null, fullWidth: false },
