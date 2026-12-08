@@ -27,4 +27,5 @@ const escapedUrl = workbench.href.replaceAll("&", "&amp;").replaceAll('"', "&quo
 await mkdir(output);
 await cp(resolve(source, "application.json"), resolve(output, "application.json"));
 await cp(resolve(source, "panels"), resolve(output, "panels"), { recursive: true });
+await cp(resolve(source, "projections"), resolve(output, "projections"), { recursive: true });
 await writeFile(resolve(output, templatePath), template.replace(placeholder, escapedUrl));

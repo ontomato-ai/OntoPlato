@@ -1,8 +1,25 @@
-<section class="datagov-preview">
+<section class="datagov-preview" :aria-busy="phase === 'loading'">
+  <div v-if="phase !== 'ready'" class="datagov-loading">
+    <div class="datagov-skeleton" aria-hidden="true">
+      <div class="datagov-skeleton-rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-chat"><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
+    </div>
+    <div class="datagov-loading-message" role="status">
+      <span v-if="phase === 'loading'">正在加载数据治理工作台…</span>
+      <template v-else>
+        <span>工作台加载超时，请重试。</span>
+        <button type="button" @click="start">重新加载</button>
+      </template>
+    </div>
+  </div>
   <iframe
+    ref="frame"
+    :aria-hidden="phase !== 'ready'"
+    :tabindex="phase === 'ready' ? 0 : -1"
     title="数据治理工作台"
     sandbox="allow-scripts allow-same-origin"
     referrerpolicy="no-referrer"
-    src="__DATAGOV_WORKBENCH_URL__"
+    data-workbench-url="__DATAGOV_WORKBENCH_URL__"
   ></iframe>
 </section>

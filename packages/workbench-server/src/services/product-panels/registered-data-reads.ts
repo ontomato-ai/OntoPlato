@@ -32,10 +32,12 @@ import { customerDataReadRegistrations } from "./customer-data-read-plan";
 import { favoriteDataReadRegistrations } from "../platform-home/panel-reads";
 import { objectDetailDataReadRegistrations } from "../ontology-model/object-detail-reads";
 import { recentVisitDataReadRegistrations } from "../personal-workspace/recent-visits";
+import { datagovSyncRead } from "./datagov-sync-read";
 import type { RegisteredDataReadRegistration } from "./registered-data-read";
 
 /** Each feature module contributes its own entries; this file only lists them. */
 export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
+  datagovSyncRead,
   ...customerDataReadRegistrations,
   ...applicationCatalogueDataReadRegistrations,
   applicationGalleryDataReadRegistration,

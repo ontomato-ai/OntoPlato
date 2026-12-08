@@ -1,0 +1,16 @@
+{
+  "name": "数据治理同步批次读取",
+  "description": "通过平台授权提供原三栏同步模块的只读列表与详情。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:PanelData",
+  "inputs": { "request": { "kind": "scalar", "type": "string" } },
+  "outputs": {},
+  "config": {},
+  "data": {
+    "records": {
+      "source": { "type": { "kind": "PlatformObjectType", "id": "platform:Application" } },
+      "read": "datagovSyncRecords",
+      "params": { "request": { "input": "request" } }
+    }
+  }
+}
