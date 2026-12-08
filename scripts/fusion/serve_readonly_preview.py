@@ -383,6 +383,10 @@ def main():
             parser.error('--api-origin applies to a complete build, not a captured cache')
         api_origin = args.api_origin
     session = UpstreamSession(api_origin or '', os.environ.get('DATAGOV_PREVIEW_USER'), os.environ.get('DATAGOV_PREVIEW_PASSWORD'))
+    if session.enabled:
+        # Sign in once at start-up: otherwise the first reader's HTML request pays
+        # the upstream login round trip before a single byte of the app is sent.
+        session.get()
     serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, session)
 
 

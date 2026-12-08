@@ -263,8 +263,44 @@ if (typeof window !== 'undefined') {
   window.addEventListener('datagov:project-data-refresh', clearGetResponseCache)
 }
 
+// The fused module boots a whole application before the first menu appears.
+// Reads that no first screen needs wait for idle instead of competing with the
+// render; they still run, just after the shell is on screen.
+const FUSION_SHELL = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const BOOT_DEFERRED_PATTERNS = [
+  /\/v1\/notification-center\//,
+  /\/v1\/notifications\/unread-count/,
+  /\/v1\/notifications\/preferences/,
+  /\/v1\/task-center\/panel/,
+  /\/v1\/quality\/findings\/summary/,
+  /\/v1\/knowledge\/(?:objects|terms|rules|relations|flows|questions|canonical-entities|extraction-jobs)/,
+  /\/v1\/ontology\/workbench-check-activity/,
+  /\/v1\/file-onboarding\/jobs/,
+  /\/v1\/data-access\/changes/,
+  /\/system\/browser-diagnostics/,
+]
+const bootStartedAt = typeof performance !== 'undefined' ? performance.now() : 0
+
+function deferDuringBoot(config: AppAxiosRequestConfig): boolean {
+  if (!FUSION_SHELL || (config as any).__bootDeferred) return false
+  if (String(config?.method || 'get').toLowerCase() !== 'get') return false
+  if (performance.now() - bootStartedAt > 3000) return false
+  const url = String(config?.url || '')
+  return BOOT_DEFERRED_PATTERNS.some(pattern => pattern.test(url))
+}
+
+function whenIdle(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const idle = (window as any).requestIdleCallback
+    if (typeof idle === 'function') idle(() => resolve(), { timeout: 900 })
+    else window.setTimeout(resolve, 300)
+  })
+}
 const rawAxiosRequest = service.request.bind(service)
 function cachedServiceRequest(config: AppAxiosRequestConfig): Promise<any> {
+  if (deferDuringBoot(config)) {
+    return whenIdle().then(() => cachedServiceRequest({ ...config, __bootDeferred: true } as AppAxiosRequestConfig))
+  }
   const method = String(config?.method || 'get').toLowerCase()
   if (method !== 'get') {
     // 写成功即失效读缓存；失败也失效一次，避免写失败后仍返回旧读缓存造成"看起来成功了"。
