@@ -366,6 +366,7 @@ export interface NestedPublisher {
   entryInstances?(): Readonly<Record<string, string>>;
   formRevisions?(): Readonly<Record<string, string>>;
   checkedKeys?(): Readonly<Record<string, readonly string[]>>;
+  sessionStateKeys?(): ReadonlySet<string>;
   isLoading?(): boolean;
   readonly pendingActionConfirmationCount?: number;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
@@ -468,7 +469,14 @@ export interface PanelInstance {
     patch: Readonly<Record<string, PanelFieldValue>>,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }>;
   /** Applies an already-authorized host state patch directly without invoking human confirmation dialogs. */
-  applyAuthorizedState(patch: Readonly<Record<string, PanelFieldValue>>): void;
+  applyAuthorizedState(
+    patch: Readonly<Record<string, PanelFieldValue>>,
+    options?: { readonly preserveSessionBinding?: boolean },
+  ): void;
+  /** Declares state fields holding the user's viewed conversation binding (registered by mounted AgentChat members). */
+  registerSessionStateKeys(keys: readonly string[]): () => void;
+  /** State fields on this panel instance bound to an embedded conversation's active session (including nested panels). */
+  sessionStateKeys(): ReadonlySet<string>;
   /** Internal recursion helper for nested panel dependency checks. */
   findAffectedDirtyForms(
     changedKeys: ReadonlySet<string>,
@@ -1544,11 +1552,58 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return { sync: false, promise };
   }
 
+  const sessionRegistrations = new Set<readonly string[]>();
+  function registerSessionStateKeys(keys: readonly string[]): () => void {
+    const valid = keys.filter((key) => Object.hasOwn(manifest.state, key));
+    sessionRegistrations.add(valid);
+    return () => {
+      sessionRegistrations.delete(valid);
+    };
+  }
+  function sessionStateKeys(): ReadonlySet<string> {
+    const keys = new Set<string>();
+    for (const group of sessionRegistrations) {
+      for (const key of group) keys.add(key);
+    }
+    for (const [member, publisher] of publishers.entries()) {
+      const childKeys = publisher.value.sessionStateKeys?.();
+      if (!childKeys?.size) continue;
+      const declaration = manifest.members[member];
+      if (!declaration) continue;
+      for (const [childKey, inputBinding] of Object.entries(declaration.inputs ?? {})) {
+        if (!childKeys.has(childKey)) continue;
+        if ("state" in inputBinding) keys.add(inputBinding.state);
+        else if ("output" in inputBinding) {
+          const sourceOutput = manifest.members[inputBinding.output.member]?.outputs?.[inputBinding.output.name];
+          if (sourceOutput) keys.add(sourceOutput.state);
+        }
+      }
+      for (const [childKey, outputBinding] of Object.entries(declaration.outputs ?? {})) {
+        if (childKeys.has(childKey) && outputBinding?.state) keys.add(outputBinding.state);
+      }
+    }
+    return keys;
+  }
+
+  let preservingSessionDepth = 0;
+
   function applyGuardedWrite(
     patch: Readonly<Record<string, PanelFieldValue>>,
     source: PanelStateChangeSource,
   ): PanelStateWriteResult {
-    const step = guardAndCommit(patch, source);
+    let effective = patch;
+    if (preservingSessionDepth > 0) {
+      const protectedKeys = sessionStateKeys();
+      if (protectedKeys.size > 0) {
+        const kept: Record<string, PanelFieldValue> = {};
+        for (const [name, value] of Object.entries(patch)) {
+          if (!protectedKeys.has(name)) kept[name] = value;
+        }
+        if (!Object.keys(kept).length) return true;
+        effective = kept;
+      }
+    }
+    const step = guardAndCommit(effective, source);
     if (step.sync) return step.result.ok;
     return step.promise.then((res) => res.ok);
   }
@@ -1561,9 +1616,33 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return step.sync ? Promise.resolve(step.result) : step.promise;
   }
 
-  function applyAuthorizedState(patch: Readonly<Record<string, PanelFieldValue>>): void {
+  function applyAuthorizedState(
+    patch: Readonly<Record<string, PanelFieldValue>>,
+    applyOptions?: { readonly preserveSessionBinding?: boolean },
+  ): void {
     const { checkedAll } = validateAndDiffPatch(patch);
-    if (Object.keys(checkedAll).length) rawState.setState(checkedAll);
+    if (!Object.keys(checkedAll).length) return;
+    if (!applyOptions?.preserveSessionBinding) {
+      rawState.setState(checkedAll);
+      return;
+    }
+    const protectedKeys = sessionStateKeys();
+    const filtered: Record<string, PanelFieldValue> = {};
+    for (const [name, value] of Object.entries(checkedAll)) {
+      if (!protectedKeys.has(name)) filtered[name] = value;
+    }
+    if (!Object.keys(filtered).length) return;
+    // Keep existing references for session-binding fields so lastPatchedKeys records them as explicitly preserved
+    // without triggering value-change watchers on the conversation binding.
+    for (const key of protectedKeys) {
+      if (Object.hasOwn(manifest.state, key)) filtered[key] = rawState.values.value[key]!;
+    }
+    preservingSessionDepth += 1;
+    try {
+      rawState.setState(filtered);
+    } finally {
+      preservingSessionDepth -= 1;
+    }
   }
 
   const state: PanelStateStore = {
@@ -1804,6 +1883,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     findBlockedForms,
     checkAgentStateChange,
     applyAuthorizedState,
+    registerSessionStateKeys,
+    sessionStateKeys,
     findAffectedDirtyForms,
     allDirtyForms,
     formRegistries,

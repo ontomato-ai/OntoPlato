@@ -104,7 +104,7 @@ watch(host, (nextHost) => {
   if (!nextHost || !pendingControllerState.length) return;
   const patches = pendingControllerState.splice(0);
   try {
-    for (const patch of patches) nextHost.applyState(patch);
+    for (const patch of patches) nextHost.applyState(patch, { preserveSessionBinding: true });
   } catch (error) {
     emit("display-loaded", panelUnavailable(error));
   }
@@ -123,7 +123,7 @@ const pageController: DisplayPageController = {
     return host.value?.guardAgentPresentation?.(next) ?? Promise.resolve({ ok: true });
   },
   presentationAddress(address, patch) {
-    return host.value?.presentationAddress(address, patch) ?? address;
+    return host.value?.presentationAddress(address, patch ?? {}) ?? address;
   },
   validateState(patch, address) {
     return host.value?.validateState(patch, address) ?? { ...patch };
@@ -133,7 +133,7 @@ const pageController: DisplayPageController = {
       pendingControllerState.push({ ...patch });
       return;
     }
-    host.value.applyState(patch);
+    host.value.applyState(patch, { preserveSessionBinding: true });
   },
   fillForm(request) {
     if (!host.value) {
@@ -790,6 +790,7 @@ const embeddedDisplay = props.navigate ? null : usePanelConversationDisplay({
   contains: path => path === openedPath.value || path === entryPath.value,
   panel: displayedPanel,
   refresh: changed,
+  preserveAddress: (address) => host.value?.presentationAddress(address, {}) ?? address,
 });
 const feed = outerFrame?.feed ?? (props.navigate ? undefined : usePanelSessionRuns(() => Boolean(use.value), refreshContent));
 

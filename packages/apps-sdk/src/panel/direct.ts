@@ -725,6 +725,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         entryInstances: () => placed.entryInstances(),
         formRevisions: () => placed.formRevisions(),
         checkedKeys: () => placed.checkedKeys(),
+        sessionStateKeys: () => placed.sessionStateKeys(),
         isLoading: () => mount.isLoading?.() ?? false,
         pendingActionConfirmationCount: placed.pendingActionConfirmationCount.value,
         fillForm: (request) => placed.fillForm(request),

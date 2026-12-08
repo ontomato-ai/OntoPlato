@@ -230,6 +230,29 @@ function writeOutput(name: string, value: RuntimeJsonValue) {
   if (panel && member && !member.scoped) void panel.instance.output(member.key, name, value);
 }
 
+// Declare which panel state fields bind this conversation's active session so agent navigation never alters them.
+if (panel && member && !member.scoped) {
+  const declaration = panel.manifest.members[member.key];
+  if (declaration) {
+    const keys = new Set<string>();
+    for (const param of ["sessionId", "sessionTarget"] as const) {
+      const input = declaration.inputs?.[param];
+      if (input && "state" in input) {
+        keys.add(input.state);
+      } else if (input && "output" in input) {
+        const sourceOutput = panel.manifest.members[input.output.member]?.outputs?.[input.output.name];
+        if (sourceOutput) keys.add(sourceOutput.state);
+      }
+      const output = declaration.outputs?.[param];
+      if (output?.state) keys.add(output.state);
+    }
+    if (keys.size > 0) {
+      const releaseSessionBinding = panel.instance.registerSessionStateKeys?.([...keys]);
+      if (releaseSessionBinding) onBeforeUnmount(releaseSessionBinding);
+    }
+  }
+}
+
 const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? usePanelAgentConversation({
   agentId: () => activeAgent.value?.id ?? null,
   createInput: () => props.sessionContext ? { context: props.sessionContext } : {},

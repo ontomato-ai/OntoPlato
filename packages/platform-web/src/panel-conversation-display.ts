@@ -21,6 +21,7 @@ export function usePanelConversationDisplay(options: {
   contains: (path: string) => boolean;
   panel: () => DisplayedPanel | null;
   refresh: (change: DisplayObjectChange) => void;
+  preserveAddress?: (address: string) => string;
 }) {
   const { router } = options;
   const leave = useLeaveConfirmation();
@@ -35,6 +36,7 @@ export function usePanelConversationDisplay(options: {
     features: () => [],
     embedded: true,
     resolve,
+    preserveAddress: options.preserveAddress,
     admit: async (address) => {
       if (!resolve(address)) return { ok: false, reason: "outside_embedded_host" };
       return admitPage ? admitPage(address) : { ok: true };

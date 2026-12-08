@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { createPresentationBatchController, createPresentationTools } from "../platform-tools";
 
 const callback = {
@@ -322,6 +323,52 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
       status: "not_executed",
       reason: "previous_step_failed",
       operation: "form.save",
+    });
+  });
+
+  it.each<{
+    name: "present" | "observe_display" | "fill_form" | "page_action";
+    args: RuntimeJsonObject;
+    body: Record<string, unknown>;
+  }>([
+    {
+      name: "present",
+      args: { target: "/applications/crm/contacts" },
+      body: { status: "not_opened", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
+    },
+    {
+      name: "observe_display",
+      args: {},
+      body: { status: "observed", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
+    },
+    {
+      name: "fill_form",
+      args: { member: "form", values: { "/name": "Alice" } },
+      body: { status: "not_filled", reason: "not_viewing_session", member: "form", current: { known: false, reason: "not_viewing_session" } },
+    },
+    {
+      name: "page_action",
+      args: { operation: "form.save" },
+      body: { status: "not_executed", reason: "not_viewing_session", operation: "form.save", current: { known: false, reason: "not_viewing_session" } },
+    },
+  ])("notifies onNotViewingSession and stops the batch when $name returns not_viewing_session", async ({ name, args, body }) => {
+    const fetchMock = vi.fn(async () => jsonResponse(body));
+    const onNotViewingSession = vi.fn();
+    const batch = createPresentationBatchController();
+    const tools = createPresentationTools("r1", callback, batch, fetchMock as unknown as typeof fetch, onNotViewingSession);
+    const tool = tools.find((t) => t.declaration.name === name)!;
+    const observe = tools.find((t) => t.declaration.name === "observe_display")!;
+    const signal = new AbortController().signal;
+
+    await tool.execute({ toolCallId: "n1", toolName: name, args, signal });
+    const followUp = await observe.execute({ toolCallId: "n2", toolName: "observe_display", args: {}, signal });
+
+    expect(onNotViewingSession).toHaveBeenCalledTimes(1);
+    expect(onNotViewingSession).toHaveBeenCalledWith(name, expect.objectContaining({ reason: "not_viewing_session" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((followUp.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "observed",
+      reason: "previous_step_failed",
     });
   });
 });

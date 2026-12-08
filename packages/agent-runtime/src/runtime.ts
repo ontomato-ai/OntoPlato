@@ -1,5 +1,5 @@
 import { AgentChannel, type AgentProvider } from "./channel";
-import { processLanguageInstruction } from "./process-language";
+import { notViewingSessionMessage, processLanguageInstruction } from "./process-language";
 import { agentChannelCommandSchema, type AgentDeliveredFile, type AgentRunContext } from "@ontomato/contracts/agent-channel";
 import type { RuntimePresentationCallback } from "@ontomato/contracts/agent-presentation";
 import { Workspaces, workspaceDirectory } from "./workspaces";
@@ -94,8 +94,14 @@ interface Active {
   toolArgs: Map<string, unknown>;
   sealed: boolean;
 }
-/** Aborts a run on its own behalf with the reason the stop notice reports. */
-class RunStop extends Error {}
+/** Aborts a run on its own behalf with the stop reason and notice message to record. */
+class RunStop extends Error {
+  constructor(message: string, readonly stopReason: "aborted" | "error" = "aborted") {
+    super(message);
+  }
+}
+const stopReason = (signal: AbortSignal): "aborted" | "error" =>
+  signal.reason instanceof RunStop ? signal.reason.stopReason : "aborted";
 const stopMessage = (signal: AbortSignal) =>
   signal.reason instanceof RunStop ? signal.reason.message : "Run cancelled";
 
@@ -791,6 +797,11 @@ export class AgentRuntime {
         mcpTools: mcp.tools,
         channelTool: run.channel ? this.channel.tool(scope, run) : undefined,
         presentationCallback,
+        onNotViewingSession: () => {
+          if (!controller.signal.aborted) {
+            controller.abort(new RunStop(notViewingSessionMessage(run.language), "error"));
+          }
+        },
         authorize: () => signal.throwIfAborted(),
         onClose: mcp.close,
       });
@@ -841,12 +852,12 @@ export class AgentRuntime {
       active.engine = engine.handle;
       if (run.channel) this.pushInputs(active);
       const result = await pending;
-      reason = active.inputError ? "error" : signal.aborted ? "aborted" : result.stopReason;
+      reason = active.inputError ? "error" : signal.aborted ? stopReason(signal) : result.stopReason;
       failure = active.inputError?.message ?? (signal.aborted ? stopMessage(signal) : result.errorMessage);
     } catch (error) {
       if (!signal.aborted) runtimeLogger.error("run execution failed", runtimeDiagnostic(error));
-      reason = signal.aborted ? "aborted" : "error";
-      failure = signal.aborted ? stopMessage(signal) : safeMessage(error);
+      reason = active.inputError ? "error" : signal.aborted ? stopReason(signal) : "error";
+      failure = active.inputError?.message ?? (signal.aborted ? stopMessage(signal) : safeMessage(error));
     } finally {
       active.sealed = true;
       active.steering.abort();

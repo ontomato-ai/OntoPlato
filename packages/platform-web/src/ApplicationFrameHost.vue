@@ -115,6 +115,7 @@ type FrameHostInstance = {
     affected?: PanelObjectChange["affected"],
     operation?: PanelObjectChange["operation"],
   ): void;
+  framePresentationAddress?(address: string): string;
 };
 const frameHost = ref<FrameHostInstance | null>(null);
 
@@ -337,6 +338,7 @@ const display = usePanelConversationDisplay({
   },
   panel: () => matchingPanelEntry.value?.panel ?? null,
   refresh: handleFrameObjectChange,
+  preserveAddress: (address) => frameHost.value?.framePresentationAddress?.(address) ?? address,
 });
 const frameComposer = ref<{ key: string; declared: boolean } | null>(null);
 const composerClaims = ref(0);
