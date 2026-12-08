@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AffectedEntryRoot } from "@ontomato/contracts/entry-dependencies";
+import { workbenchLogging } from "../../../logging/logger";
 import { HttpError } from "../../../utils/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   saveBoundEntryDependencies: vi.fn(),
   deleteBoundEntryDependencies: vi.fn(),
   compileBound: vi.fn(),
-  warn: vi.fn(),
 }));
 
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -23,9 +23,6 @@ vi.mock("../../../infrastructure/postgres-transaction", () => ({
 }));
 vi.mock("../../../infrastructure/product-write-lock", () => ({
   lockProducts: mocks.lockProducts,
-}));
-vi.mock("../../../logging/logger", () => ({
-  createLogger: () => ({ warn: mocks.warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock("../entry-dependency-compiler", async original => ({
   ...await original<typeof import("../entry-dependency-compiler")>(),
@@ -55,9 +52,28 @@ function seedStartupQueries(domains: Array<{ domain_id: string; panel_ids: strin
 }
 
 describe("installRegisteredPanelDependencies", () => {
+  const warnRecords: Array<{ domainId: string | null; errorName: string | null; errorCode: string | null; message: string; line: string }> = [];
+  let unsubscribe = () => {};
+
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.deliverPendingEntryDependencyPublications.mockResolvedValue(undefined);
+    warnRecords.length = 0;
+    unsubscribe = workbenchLogging.subscribe(record => {
+      if (record.level === "WARN" && record.module === "builtin-products") {
+        warnRecords.push({
+          domainId: record.domainId ?? null,
+          errorName: record.errorName ?? null,
+          errorCode: record.errorCode ?? null,
+          message: record.message,
+          line: record.line,
+        });
+      }
+    });
+  });
+
+  afterEach(() => {
+    unsubscribe();
   });
 
   it("isolates a broken domain panel in a savepoint, clears old dependencies, logs a warning, and compiles sibling panels", async () => {
@@ -93,17 +109,15 @@ describe("installRegisteredPanelDependencies", () => {
 
     expect(mocks.removePanelDependencies).toHaveBeenCalledTimes(1);
     expect(mocks.removePanelDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "system:workbench-startup", brokenId);
-    expect(mocks.warn).toHaveBeenCalledTimes(1);
-    expect(mocks.warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        domainId: "domain-a",
-        panelId: brokenId,
-        code: "PRODUCT_UNAVAILABLE",
-        status: 404,
-        reason,
-      }),
-    );
+    expect(warnRecords).toHaveLength(1);
+    expect(warnRecords[0]).toMatchObject({
+      domainId: "domain-a",
+      errorName: "Error",
+      errorCode: "PRODUCT_UNAVAILABLE",
+    });
+    expect(warnRecords[0]!.line).toContain('domainId="domain-a"');
+    expect(warnRecords[0]!.line).toContain(brokenId);
+    expect(warnRecords[0]!.line).toContain(reason);
     expect(mocks.deliverPendingEntryDependencyPublications).toHaveBeenCalledTimes(1);
   });
 
@@ -150,10 +164,11 @@ describe("installRegisteredPanelDependencies", () => {
       expect.objectContaining({ panelId: "healthy-bound" }),
       expect.anything(),
     );
-    expect(mocks.warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ domainId: "domain-a", entryId: "app/broken-bound", panelId: "bound-panel", reason }),
-    );
+    expect(warnRecords).toHaveLength(1);
+    expect(warnRecords[0]!.line).toContain('domainId="domain-a"');
+    expect(warnRecords[0]!.line).toContain("app/broken-bound");
+    expect(warnRecords[0]!.line).toContain("bound-panel");
+    expect(warnRecords[0]!.line).toContain(reason);
   });
 
   it("isolates a domain entry binding a builtin panel whose stored inputs no longer compile", async () => {
@@ -189,17 +204,16 @@ describe("installRegisteredPanelDependencies", () => {
     expect(savepointSql).toContain("ROLLBACK TO SAVEPOINT compile_bound_panel");
     expect(mocks.deleteBoundEntryDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "app/legacy-builtin-bound");
     expect(mocks.compileRegisteredPanelRoots).toHaveBeenCalledWith(expect.anything(), "domain-a", ["healthy-panel"]);
-    expect(mocks.warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        domainId: "domain-a",
-        entryId: "app/legacy-builtin-bound",
-        panelId: builtinId,
-        code: "PRODUCT_UNAVAILABLE",
-        status: 404,
-        reason,
-      }),
-    );
+    expect(warnRecords).toHaveLength(1);
+    expect(warnRecords[0]).toMatchObject({
+      domainId: "domain-a",
+      errorName: "Error",
+      errorCode: "PRODUCT_UNAVAILABLE",
+    });
+    expect(warnRecords[0]!.line).toContain('domainId="domain-a"');
+    expect(warnRecords[0]!.line).toContain("app/legacy-builtin-bound");
+    expect(warnRecords[0]!.line).toContain(builtinId);
+    expect(warnRecords[0]!.line).toContain(reason);
   });
 
   it("still fails startup on non-HttpError failures such as database connection errors", async () => {
@@ -212,7 +226,7 @@ describe("installRegisteredPanelDependencies", () => {
 
     await expect(installRegisteredPanelDependencies()).rejects.toBe(dbError);
     expect(mocks.removePanelDependencies).not.toHaveBeenCalled();
-    expect(mocks.warn).not.toHaveBeenCalled();
+    expect(warnRecords).toHaveLength(0);
   });
 
   it("still fails startup when a builtin bound panel fails to compile", async () => {
@@ -233,6 +247,6 @@ describe("installRegisteredPanelDependencies", () => {
 
     await expect(installRegisteredPanelDependencies()).rejects.toBe(err);
     expect(mocks.deleteBoundEntryDependencies).not.toHaveBeenCalled();
-    expect(mocks.warn).not.toHaveBeenCalled();
+    expect(warnRecords).toHaveLength(0);
   });
 });
