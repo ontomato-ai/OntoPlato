@@ -244,9 +244,24 @@ const downloadingPackage = ref(null)
 const pluginNavItems = ref([])
 /** 插件清单是否已解析（用户 2026-09-25）：它决定「数据同步 / 本体查看」这两行是否已到位。
  *  未就绪时菜单先渲染一个等高占位行，避免插件项晚到把菜单撑高 → 上部分内容位移/被滚动。 */
-const pluginNavResolved = ref(false)
+// Fused module declares its own entries, so the menu must not wait for the plugin directory.
+const pluginNavResolved = ref(import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato')
 
+// The fused module declares its own synchronization entry: it must not depend on
+// the legacy remote-plugin directory, otherwise the menu row disappears whenever
+// that plugin is unhealthy or stopped.
+const LOCAL_DATA_SYNC_ITEM = Object.freeze({
+  key: 'project-data-sync',
+  label: '数据同步',
+  pluginName: 'remote.data_sync_service',
+  route: '/project/:projectId/plugins/project-data-sync',
+  entry: Object.freeze({
+    type: 'project_menu', key: 'project-data-sync', label: '数据同步',
+    route: '/project/:projectId/plugins/project-data-sync',
+  }),
+})
 const remoteDataSyncNavItem = computed(() => {
+  if (fusionSinglePanel) return LOCAL_DATA_SYNC_ITEM
   return pluginNavItems.value.find(item => (
     item.key === 'project-data-sync'
     || item.pluginName === 'remote.data_sync_service'
@@ -300,7 +315,11 @@ const navItems = computed(() => {
   const builtinItems = buildProjectModuleNavItems({
     knowledgeLabel: KNOWLEDGE_MODULE_LABEL,
   })
-  const pluginItems = pluginNavItems.value.filter(item => !builtinItems.some(existing => existing.key === item.key))
+  const declared = fusionSinglePanel ? [LOCAL_DATA_SYNC_ITEM, ...pluginNavItems.value] : pluginNavItems.value
+  const pluginItems = declared.filter((item, index) => (
+    declared.findIndex(other => other.key === item.key) === index
+    && !builtinItems.some(existing => existing.key === item.key)
+  ))
   // 注意：下面的 `.map()` 会产生**新对象**，所以排除"其它插件项"必须按**原始对象**做 identity 比对
   // （`dataSyncSourceItems`）。直接用 map 后的数组 `includes` 会匹配不上，
   // 数据同步会在左栏出现**两行**（一行带胶囊、一行不带）—— 2026-10-11 真机踩到过。
