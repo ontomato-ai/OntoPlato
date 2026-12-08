@@ -1,0 +1,238 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AffectedEntryRoot } from "@ontomato/contracts/entry-dependencies";
+import { HttpError } from "../../../utils/errors";
+
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  readAffectedEntryRoots: vi.fn(),
+  deliverPendingEntryDependencyPublications: vi.fn(),
+  lockProducts: vi.fn(),
+  compileRegisteredPanelRoots: vi.fn(),
+  removePanelDependencies: vi.fn(),
+  saveBoundEntryDependencies: vi.fn(),
+  deleteBoundEntryDependencies: vi.fn(),
+  compileBound: vi.fn(),
+  warn: vi.fn(),
+}));
+
+vi.mock("../../../infrastructure/postgres", () => ({
+  qualifiedTable: (name: string) => name,
+}));
+vi.mock("../../../infrastructure/postgres-transaction", () => ({
+  transaction: (action: (client: { query: typeof mocks.query }) => unknown) => action({ query: mocks.query }),
+}));
+vi.mock("../../../infrastructure/product-write-lock", () => ({
+  lockProducts: mocks.lockProducts,
+}));
+vi.mock("../../../logging/logger", () => ({
+  createLogger: () => ({ warn: mocks.warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}));
+vi.mock("../entry-dependency-compiler", async original => ({
+  ...await original<typeof import("../entry-dependency-compiler")>(),
+  entryDependencyCompiler: () => mocks.compileBound,
+}));
+vi.mock("../entry-dependency-store", async original => ({
+  ...await original<typeof import("../entry-dependency-store")>(),
+  compileRegisteredPanelRoots: mocks.compileRegisteredPanelRoots,
+  removePanelDependencies: mocks.removePanelDependencies,
+  saveBoundEntryDependencies: mocks.saveBoundEntryDependencies,
+  deleteBoundEntryDependencies: mocks.deleteBoundEntryDependencies,
+}));
+vi.mock("../entry-dependency-publication", () => ({
+  readAffectedEntryRoots: mocks.readAffectedEntryRoots,
+  deliverPendingEntryDependencyPublications: mocks.deliverPendingEntryDependencyPublications,
+}));
+
+const { installRegisteredPanelDependencies } = await import("../builtin-products");
+
+function seedStartupQueries(domains: Array<{ domain_id: string; panel_ids: string[]; detail_panel_ids: string[] }>, entries: AffectedEntryRoot[]) {
+  mocks.query.mockImplementation(async (sql: string) => {
+    if (sql.includes("builtin_product_panels")) return { rows: [{ id: "builtin-product-home" }] };
+    if (sql.includes("detail_panel_ids")) return { rows: domains };
+    return { rows: [] };
+  });
+  mocks.readAffectedEntryRoots.mockResolvedValue(entries);
+}
+
+describe("installRegisteredPanelDependencies", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.deliverPendingEntryDependencyPublications.mockResolvedValue(undefined);
+  });
+
+  it("isolates a broken domain panel in a savepoint, clears old dependencies, logs a warning, and compiles sibling panels", async () => {
+    const brokenId = "broken-assistant";
+    const healthyId = "healthy-panel";
+    const reason = `Panel '${brokenId}' manifest members.newWorkflow.target references unavailable projection 'builtin-product-missing-form'`;
+    seedStartupQueries(
+      [{ domain_id: "domain-a", panel_ids: [brokenId, healthyId], detail_panel_ids: [] }],
+      [
+        { entryId: "app/broken", domainId: "domain-a", roots: { panelIds: [brokenId, "builtin-product-home"], agentIds: [] } },
+        { entryId: "app/healthy", domainId: "domain-a", roots: { panelIds: [healthyId], agentIds: [] } },
+      ],
+    );
+    mocks.compileRegisteredPanelRoots.mockImplementation(async (_client, _domainId, panelIds: Iterable<string>) => {
+      const [id] = [...panelIds];
+      if (id === brokenId) throw new HttpError(404, reason, "PRODUCT_UNAVAILABLE");
+    });
+
+    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
+
+    expect(mocks.compileRegisteredPanelRoots).toHaveBeenCalledTimes(2);
+    expect(mocks.compileRegisteredPanelRoots).toHaveBeenNthCalledWith(1, expect.anything(), "domain-a", [brokenId]);
+    expect(mocks.compileRegisteredPanelRoots).toHaveBeenNthCalledWith(2, expect.anything(), "domain-a", [healthyId]);
+
+    const savepointSql = mocks.query.mock.calls.map(([sql]) => String(sql)).filter(sql => sql.includes("SAVEPOINT"));
+    expect(savepointSql).toEqual([
+      "SAVEPOINT compile_registered_panel",
+      "ROLLBACK TO SAVEPOINT compile_registered_panel",
+      "RELEASE SAVEPOINT compile_registered_panel",
+      "SAVEPOINT compile_registered_panel",
+      "RELEASE SAVEPOINT compile_registered_panel",
+    ]);
+
+    expect(mocks.removePanelDependencies).toHaveBeenCalledTimes(1);
+    expect(mocks.removePanelDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "system:workbench-startup", brokenId);
+    expect(mocks.warn).toHaveBeenCalledTimes(1);
+    expect(mocks.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        domainId: "domain-a",
+        panelId: brokenId,
+        code: "PRODUCT_UNAVAILABLE",
+        status: 404,
+        reason,
+      }),
+    );
+    expect(mocks.deliverPendingEntryDependencyPublications).toHaveBeenCalledTimes(1);
+  });
+
+  it("isolates a broken bound domain panel root and clears its stale bound dependency row", async () => {
+    const boundInputs = { item: { literal: { id: "p1", target: { projectionId: "missing-proj" } } } };
+    const reason = "Panel 'bound-panel' bound state.item references unavailable projection 'missing-proj'";
+    seedStartupQueries(
+      [{ domain_id: "domain-a", panel_ids: ["bound-panel", "healthy-bound"], detail_panel_ids: [] }],
+      [
+        {
+          entryId: "app/broken-bound",
+          domainId: "domain-a",
+          roots: {
+            panelIds: ["bound-panel"],
+            agentIds: [],
+            boundPanelRoot: { panelId: "bound-panel", inputs: boundInputs, alsoUnbound: false },
+          },
+        },
+        {
+          entryId: "app/healthy-bound",
+          domainId: "domain-a",
+          roots: {
+            panelIds: ["healthy-bound"],
+            agentIds: [],
+            boundPanelRoot: { panelId: "healthy-bound", inputs: { tab: { literal: "a" } }, alsoUnbound: false },
+          },
+        },
+      ],
+    );
+    mocks.compileRegisteredPanelRoots.mockResolvedValue(undefined);
+    mocks.compileBound.mockImplementation(async (panelId: string) => {
+      if (panelId === "bound-panel") throw new HttpError(404, reason, "PRODUCT_UNAVAILABLE");
+      return { dependencies: [{ objectType: "PANEL", objectKey: panelId, verb: "USE" }] };
+    });
+
+    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
+
+    expect(mocks.deleteBoundEntryDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "app/broken-bound");
+    expect(mocks.saveBoundEntryDependencies).toHaveBeenCalledTimes(1);
+    expect(mocks.saveBoundEntryDependencies).toHaveBeenCalledWith(
+      expect.anything(),
+      "domain-a",
+      "app/healthy-bound",
+      expect.objectContaining({ panelId: "healthy-bound" }),
+      expect.anything(),
+    );
+    expect(mocks.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ domainId: "domain-a", entryId: "app/broken-bound", panelId: "bound-panel", reason }),
+    );
+  });
+
+  it("isolates a domain entry binding a builtin panel whose stored inputs no longer compile", async () => {
+    const builtinId = "builtin-product-ontology-workflows";
+    const boundInputs = { view: { literal: { id: "p1", target: { projectionId: "builtin-product-deleted-form" } } } };
+    const reason = `Panel '${builtinId}' bound state.view references unavailable projection 'builtin-product-deleted-form'`;
+    seedStartupQueries(
+      [{ domain_id: "domain-a", panel_ids: ["healthy-panel"], detail_panel_ids: [] }],
+      [
+        {
+          entryId: "app/legacy-builtin-bound",
+          domainId: "domain-a",
+          roots: {
+            panelIds: [builtinId],
+            agentIds: [],
+            boundPanelRoot: { panelId: builtinId, inputs: boundInputs, alsoUnbound: false },
+          },
+        },
+        {
+          entryId: "app/healthy",
+          domainId: "domain-a",
+          roots: { panelIds: ["healthy-panel"], agentIds: [] },
+        },
+      ],
+    );
+    mocks.compileRegisteredPanelRoots.mockResolvedValue(undefined);
+    mocks.compileBound.mockRejectedValue(new HttpError(404, reason, "PRODUCT_UNAVAILABLE"));
+
+    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
+
+    const savepointSql = mocks.query.mock.calls.map(([sql]) => String(sql)).filter(sql => sql.includes("SAVEPOINT"));
+    expect(savepointSql).toContain("SAVEPOINT compile_bound_panel");
+    expect(savepointSql).toContain("ROLLBACK TO SAVEPOINT compile_bound_panel");
+    expect(mocks.deleteBoundEntryDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "app/legacy-builtin-bound");
+    expect(mocks.compileRegisteredPanelRoots).toHaveBeenCalledWith(expect.anything(), "domain-a", ["healthy-panel"]);
+    expect(mocks.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        domainId: "domain-a",
+        entryId: "app/legacy-builtin-bound",
+        panelId: builtinId,
+        code: "PRODUCT_UNAVAILABLE",
+        status: 404,
+        reason,
+      }),
+    );
+  });
+
+  it("still fails startup on non-HttpError failures such as database connection errors", async () => {
+    seedStartupQueries(
+      [{ domain_id: "domain-a", panel_ids: ["panel-a"], detail_panel_ids: [] }],
+      [{ entryId: "app/a", domainId: "domain-a", roots: { panelIds: ["panel-a"], agentIds: [] } }],
+    );
+    const dbError = new Error("Connection terminated unexpectedly");
+    mocks.compileRegisteredPanelRoots.mockRejectedValue(dbError);
+
+    await expect(installRegisteredPanelDependencies()).rejects.toBe(dbError);
+    expect(mocks.removePanelDependencies).not.toHaveBeenCalled();
+    expect(mocks.warn).not.toHaveBeenCalled();
+  });
+
+  it("still fails startup when a builtin bound panel fails to compile", async () => {
+    seedStartupQueries(
+      [],
+      [{
+        entryId: "platform/broken",
+        domainId: null,
+        roots: {
+          panelIds: ["builtin-product-home"],
+          agentIds: [],
+          boundPanelRoot: { panelId: "builtin-product-home", inputs: { tab: { literal: "x" } }, alsoUnbound: false },
+        },
+      }],
+    );
+    const err = new HttpError(404, "Panel 'builtin-product-home' references unavailable projection 'builtin-product-missing'", "PRODUCT_UNAVAILABLE");
+    mocks.compileBound.mockRejectedValue(err);
+
+    await expect(installRegisteredPanelDependencies()).rejects.toBe(err);
+    expect(mocks.deleteBoundEntryDependencies).not.toHaveBeenCalled();
+    expect(mocks.warn).not.toHaveBeenCalled();
+  });
+});

@@ -6,7 +6,7 @@ import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-
 import { panelAuthoringInlineMemberSchema, panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { panelModuleImports } from "@ontomato/contracts/panel-module";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
-import { BUILTIN_PRODUCT_ID_PREFIX, builtinProductIdSchema } from "@ontomato/contracts/product-record-id";
+import { BUILTIN_PRODUCT_ID_PREFIX, builtinProductIdSchema, isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import {
   builtinProductPanelInputSchema, builtinProductProjectionInputSchema,
   productPanelInputSchema,
@@ -17,12 +17,20 @@ import { qualifiedTable } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { builtinProductTables, currentProductTables, type CurrentProductKind } from "../../infrastructure/product-current";
 import { lockProducts } from "../../infrastructure/product-write-lock";
+import { createLogger } from "../../logging/logger";
+import { HttpError } from "../../utils/errors";
 import { readPanelComponentCatalogue, validateProjectionComponent } from "./component-catalogue";
 import { validateBuiltinProductReferences } from "./references";
 import { platformTypeEntries } from "./type-table";
 import { declaredProjectionAgents, entryDependencyCompiler } from "./entry-dependency-compiler";
-import { compileRegisteredPanelRoots, installBuiltinPanelDependencies, saveBoundEntryDependencies } from "./entry-dependency-store";
+import {
+  compileRegisteredPanelRoots, deleteBoundEntryDependencies, installBuiltinPanelDependencies,
+  removePanelDependencies, saveBoundEntryDependencies,
+} from "./entry-dependency-store";
 import { deliverPendingEntryDependencyPublications, readAffectedEntryRoots } from "./entry-dependency-publication";
+
+const logger = createLogger("builtin-products");
+const STARTUP_DEPENDENCY_ACTOR_ID = "system:workbench-startup";
 
 const workspaceIdentity = z.object({
   panels: z.array(z.object({
@@ -174,14 +182,60 @@ export async function installRegisteredPanelDependencies() {
       const domainId = scope || null;
       await lockProducts(client, { domainId: scope });
       const roots = new Set([...(detailPanels.get(scope) ?? []), ...registeredRoots.flatMap(({ roots }) => roots.panelIds)]);
-      if (domainId !== null) await compileRegisteredPanelRoots(client, domainId, roots);
+      const failedPanels = new Set<string>();
+      if (domainId !== null) {
+        for (const panelId of roots) {
+          if (isBuiltinProductId(panelId)) continue;
+          await client.query("SAVEPOINT compile_registered_panel");
+          try {
+            await compileRegisteredPanelRoots(client, domainId, [panelId]);
+            await client.query("RELEASE SAVEPOINT compile_registered_panel");
+          } catch (error) {
+            if (!(error instanceof HttpError)) throw error;
+            await client.query("ROLLBACK TO SAVEPOINT compile_registered_panel");
+            await client.query("RELEASE SAVEPOINT compile_registered_panel");
+            failedPanels.add(panelId);
+            await removePanelDependencies(client, domainId, STARTUP_DEPENDENCY_ACTOR_ID, panelId);
+            logger.warn("Skipped registered panel during startup dependency compilation", {
+              domainId,
+              panelId,
+              errorName: error.name,
+              code: error.code,
+              status: error.status,
+              reason: error.message,
+            });
+          }
+        }
+      }
       const compile = entryDependencyCompiler(client, domainId);
       for (const { entryId, roots: { boundPanelRoot } } of registeredRoots) {
-        if (boundPanelRoot)
+        if (!boundPanelRoot || failedPanels.has(boundPanelRoot.panelId)) continue;
+        if (domainId === null) {
           await saveBoundEntryDependencies(client, scope, entryId, boundPanelRoot,
             await compile(boundPanelRoot.panelId, boundPanelRoot.inputs));
+          continue;
+        }
+        await client.query("SAVEPOINT compile_bound_panel");
+        try {
+          await saveBoundEntryDependencies(client, scope, entryId, boundPanelRoot,
+            await compile(boundPanelRoot.panelId, boundPanelRoot.inputs));
+          await client.query("RELEASE SAVEPOINT compile_bound_panel");
+        } catch (error) {
+          if (!(error instanceof HttpError)) throw error;
+          await client.query("ROLLBACK TO SAVEPOINT compile_bound_panel");
+          await client.query("RELEASE SAVEPOINT compile_bound_panel");
+          await deleteBoundEntryDependencies(client, scope, entryId);
+          logger.warn("Skipped bound registered panel during startup dependency compilation", {
+            domainId,
+            entryId,
+            panelId: boundPanelRoot.panelId,
+            errorName: error.name,
+            code: error.code,
+            status: error.status,
+            reason: error.message,
+          });
+        }
       }
-
     }
   });
   await deliverPendingEntryDependencyPublications();

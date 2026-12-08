@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -32,6 +33,7 @@ vi.mock("../../app-builder/sdk", () => ({
 
 
 const { readBuiltinProducts, registerBuiltinProducts } = await import("../builtin-products");
+const { compileRegisteredPanelRoots } = await import("../entry-dependency-store");
 
 describe("readBuiltinProducts", () => {
   it("accepts the conversation workbench bindings to the shipped schedules panel", async () => {
@@ -200,6 +202,38 @@ describe("readBuiltinProducts", () => {
 
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
+
+      // Compile every shipped builtin panel through the startup dependency compiler so CI
+      // catches broken builtin references before startup can fail on them.
+      const compiledDependencies = new Map<string, unknown[]>();
+      const now = new Date();
+      const builtinClient = {
+        query: async (sql: string, params?: unknown[]) => {
+          if (sql.includes("builtin_product_panels")) {
+            const id = params?.[0] as string;
+            const definition = panels.get(id);
+            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
+          }
+          if (sql.includes("builtin_product_projections")) {
+            const id = params?.[0] as string;
+            const definition = projections.get(id);
+            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
+          }
+          if (sql.includes("product_panel_entry_dependencies")) {
+            const [, panelId, serialized] = params as [string, string, string];
+            compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);
+            return { rows: [] };
+          }
+          throw new Error(`Unexpected query in builtin panel compilation check: ${sql}`);
+        },
+      } as unknown as PoolClient;
+      await compileRegisteredPanelRoots(builtinClient, null, [...panels.keys()]);
+      expect(compiledDependencies.size).toBe(panels.size);
+      for (const panelId of panels.keys()) {
+        expect(compiledDependencies.get(panelId)).toContainEqual({ objectType: "PANEL", objectKey: panelId, verb: "USE" });
+      }
+      await expect(compileRegisteredPanelRoots(builtinClient, null, ["builtin-product-missing-panel"]))
+        .rejects.toMatchObject({ status: 404, code: "PRODUCT_UNAVAILABLE" });
       expect(panels.has("builtin-product-ontology-actions")).toBe(true);
       expect(panels.has("builtin-product-ontology-action-detail")).toBe(true);
       expect(panels.has("builtin-product-ontology-metric-views")).toBe(true);
