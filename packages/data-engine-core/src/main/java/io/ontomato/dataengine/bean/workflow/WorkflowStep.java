@@ -48,7 +48,7 @@ public class WorkflowStep {
 
     @com.fasterxml.jackson.annotation.JsonIgnore
     @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
-    private boolean agentUsesActorIdentity;
+    private boolean unsupportedBackgroundIdentity;
 
     /** manual (current implementation) or automatic (reserved for the next iteration). */
     private String invocationMode;

@@ -205,15 +205,16 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(harness.executed).toHaveLength(0);
   });
 
-  it("fails a dynamic service item without borrowing the requester credential", async () => {
+  it("rejects starting a workflow with a dynamic service execution identity", async () => {
     const harness = await runtimeHarness({
       "wf-service": workflow([{
         ...task("write-back", "service", "action:write-back"),
         executionIdentity: "itemOwner",
       }]),
     });
-    const run = await harness.start("wf-service", { requester: "staff01" });
-    expect(run.workItems[0]).toMatchObject({ status: "failed", error: "No member registered this execution" });
+    await expect(harness.start("wf-service", { requester: "staff01" })).rejects.toThrow(
+      "To write back as the approver, put the write-back action on the approval node.",
+    );
     expect(harness.executed).toHaveLength(0);
   });
 

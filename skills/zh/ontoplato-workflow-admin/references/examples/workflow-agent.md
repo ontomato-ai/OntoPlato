@@ -1,12 +1,11 @@
 # Workflow 与 Agent 配合场景
 
-先区分 Agent 在流程中的三个不同角色：
+Agent 在流程里可以选人或承办：
 
 | 场景 | Agent 做什么 | Workflow 中的 `performer` | 最终工作项由谁完成 |
 | --- | --- | --- | --- |
 | Agent 选人 | 从候选主体中提出 `assignedTo` | `human` | 被选中的真人 |
 | Agent 执行工作项 | 真正完成节点并产出结果 | `agent` | Agent |
-| Agent 代办 | 以员工主体执行，缺信息时等待员工回答 | `agent` | Agent，`executionIdentity="actor"` |
 
 不要把“Agent 选人”和“Agent 执行”混成一个节点。选择器只解决“谁办理”，不会替被选中的人完成工作项。
 
@@ -166,32 +165,32 @@ Agent 必须只返回：
 }
 ```
 
-## Agent 代办并等待员工补充
+## Agent 承办并等待发起人补充
 
-`executionIdentity: "actor"` 表示 Agent 代表工作项 `actor` 执行。Agent 需要信息时，工作项进入 `waiting_input`；员工通过 `answer-item` 回答后，同一 Agent Session 恢复。
+这个节点使用发起人的身份。Agent 需要信息时，工作项进入 `waiting_input`，发起人通过 `answer-item` 回答后，同一 Agent 会话恢复。
 
 ```json
 {
   "kind": "task",
-  "id": "agent-proxy-check",
-  "name": "Agent 代办员工核对",
+  "id": "agent-requester-check",
+  "name": "Agent 核对发起人信息",
   "capability": "action:act_employee_check",
   "performer": "agent",
   "actor": {
     "expansion": { "kind": "none" },
     "multiplicity": "single",
-    "eligible": { "kind": "principal", "id": "staff01" },
+    "eligible": { "kind": "requester" },
     "dispatch": "preset",
     "selector": { "kind": "none" },
     "timing": "onRunCreate"
   },
   "agent": {
     "id": "agent-employee-assistant",
-    "instruction": "缺少地址时向 actor 发起问题，得到回答后只返回 JSON。",
+    "instruction": "缺少地址时询问发起人，得到回答后只返回 JSON。",
     "outputMode": "json"
   },
   "invocationMode": "automatic",
-  "executionIdentity": "actor",
+  "executionIdentity": "requester",
   "startPolicy": "onEnter",
   "completionPolicy": "singleImmediate",
   "authorization": { "roleCode": "STAFF", "scope": "assigned_to_self" },

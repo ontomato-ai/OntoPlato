@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compileWorkflow, deriveDecider } from "../src/compiler.js";
+import { Engine } from "../src/engine.js";
 import type { ActorRequirement, TaskNode, WorkflowModel } from "../src/workflow-model.js";
 import type { CapabilityDescription, WorkflowDefinition } from "../src/types.js";
+import { MemoryWorkflowLedger } from "./support/memory-workflow-ledger.js";
 
 const describeCapability = (modes: Record<string, CapabilityDescription["approvalMode"]>) => ({
   async describe(ref: string): Promise<CapabilityDescription> {
@@ -126,7 +128,7 @@ describe("compileWorkflow v2", () => {
     expect(template.steps.map((step) => step.capability)).toEqual(["wait:timer", "action:a2"]);
   });
 
-  it.each(["itemOwner", "outcomeOwner", "actor", "triggerExecutor", "system"] as const)(
+  it.each(["triggerExecutor", "system"] as const)(
     "keeps the %s identity in the canonical model",
     async (executionIdentity) => {
       const definition = model([task("write-back", "service", "action:write-back", { executionIdentity })]);
@@ -135,6 +137,19 @@ describe("compileWorkflow v2", () => {
       expect(template.steps[0]?.executor).toBeUndefined();
     },
   );
+
+  describe.each(["service", "agent"] as const)("%s execution", (performer) => {
+    it.each(["actor", "itemOwner", "outcomeOwner"] as const)(
+      "refuses to compile a node with %s identity",
+      async (executionIdentity) => {
+        const agent = performer === "agent" ? { id: "agent-1", instruction: "Draft a reply." } : undefined;
+        const definition = model([task("write-back", performer, "action:write-back", { executionIdentity, agent })]);
+        await expect(compileWorkflow(workflow(definition), describeCapability({}))).rejects.toThrow(
+          "To write back as the approver, put the write-back action on the approval node.",
+        );
+      },
+    );
+  });
 
   it("rejects legacy definitions that have not been migrated", async () => {
     await expect(
@@ -230,6 +245,42 @@ describe("compileWorkflow v2", () => {
 });
 
 describe("executor identity", () => {
+  it("writes back an offline decision with the approver credential registered for that WorkItem", async () => {
+    const definition = model([task("review", "human", "action:review", {
+      actor: actor({ eligible: { kind: "principal", id: "bob" } }),
+    })]);
+    const template = await compileWorkflow(workflow(definition), describeCapability({}));
+    const ledger = new MemoryWorkflowLedger();
+    const credential = { kind: "apiKey", value: "bob-key" } as const;
+    const provider = {
+      execute: vi.fn().mockResolvedValue({ written: true }),
+      runCredential: vi.fn().mockResolvedValue({ principal: "bob", userId: "u-bob", credential }),
+      workflowExecutionCredential: vi.fn(),
+      closeRegistration: vi.fn(),
+    };
+    const engine = new Engine(ledger as never, provider);
+    const runId = await ledger.createRun("domain-1", {
+      templateRef: template.ref,
+      templateHash: template.hash,
+      requester: "alice",
+    }, template);
+    const run = await engine.tick(runId, { principal: "alice", credential: { kind: "token", value: "alice-token" } });
+    const item = run.workItems[0]!;
+    await ledger.recordWorkItemDecision(runId, item.id, "bob", "approve", null);
+
+    const afterDecision = await engine.tick(runId);
+
+    expect(afterDecision.status).toBe("completed");
+    expect(provider.runCredential.mock.calls).toEqual([[{ runId, workItemId: item.id }]]);
+    expect(provider.execute).toHaveBeenCalledWith(
+      "action:review",
+      expect.objectContaining({ decision: "approved" }),
+      "bob",
+      expect.objectContaining({ actor: "bob", workItemId: item.id }),
+      credential,
+    );
+  });
+
   it("passes the step executor and matching caller credential to the provider", async () => {
     const seen: Array<{ ref: string; as: string; cred: unknown }> = [];
     let finished = false;

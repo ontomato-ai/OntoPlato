@@ -15,6 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.RunContract;
 import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
@@ -37,6 +39,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Activation is the moment a process becomes able to convey authority, so these cases fix what may and
@@ -81,15 +86,26 @@ class WorkflowServiceImplTest {
         .thenReturn(classRule("workflow_instance", "id", "current_node", "status", "assignee_id"));
   }
 
-  @Test
-  void activationRefusesAnAgentActingAsAnAssignedActor() {
-    WorkflowStep agent = step(1, "LEADER", "approve");
-    agent.setAgentUsesActorIdentity(true);
-    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow(agent));
+  @ParameterizedTest
+  @CsvSource({
+      "service,actor", "service,itemOwner", "service,outcomeOwner",
+      "agent,actor", "agent,itemOwner", "agent,outcomeOwner"
+  })
+  void activationRefusesUnsupportedBackgroundIdentities(String performer, String identity) {
+    var definition = JSONObject.of("nodes", JSONArray.of(JSONObject.of(
+        "id", "write-back", "name", "Write back", "capability", "action:approve",
+        "performer", performer, "executionIdentity", identity,
+        "authorization", JSONObject.of("roleCode", "LEADER", "scope", "all"))));
+    var draft = workflow();
+    draft.setDefinition(definition);
+    draft.setSteps(ReflectionTestUtils.invokeMethod(WorkflowDao.class, "parseDefinitionSteps", definition));
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
 
     var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
 
-    assertTrue(refused.getMessage().contains("Agent execution must use requester, triggerExecutor, or a declared principal"));
+    assertEquals("step 1: To write back as the approver, put the write-back action on the approval node. "
+        + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
+        refused.getMessage());
     verify(workflows, never()).publishVersion(any());
   }
 

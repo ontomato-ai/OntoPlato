@@ -38,13 +38,13 @@ describe("local workflow Agent scenarios", () => {
     expect(model.nodes.find((candidate) => candidate.id === "agent-publish")?.performer).toBe("human");
   });
 
-  it("covers Agent proxy execution that asks the human and resumes", () => {
+  it("covers Agent execution that asks the requester and resumes", () => {
     const model = workflow("praxis_scenario_agent_proxy");
     const node = model.nodes.find((candidate) => candidate.id === "agent-proxy");
     expect(node).toMatchObject({
       performer: "agent",
-      executionIdentity: "actor",
-      actor: { eligible: { kind: "principal", id: "staff01" } },
+      executionIdentity: "requester",
+      actor: { eligible: { kind: "requester" } },
     });
     expect(node?.agent?.instruction).toContain("needsInput");
     expect(node?.agent?.instruction).toContain("请提供当前住址");

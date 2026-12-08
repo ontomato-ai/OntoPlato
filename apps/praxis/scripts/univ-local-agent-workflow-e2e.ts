@@ -104,8 +104,8 @@ performerRun = await decide(performerRun.id, publish.id, publish.actor);
 assert.equal((await waitForRun(performerRun.id, (run) => run.status === "completed")).status, "completed");
 cases.push({ name: "agent-performs-work-item", runId: performerRun.id, status: performerRun.status });
 
-// 3. Agent acts for staff01, asks for the missing address, and resumes the same work item.
-let proxyRun = await createRun(proxyWorkflow, "hr01", "agent-proxy");
+// 3. Agent runs as the requester, asks for the missing address, and resumes the same work item.
+let proxyRun = await createRun(proxyWorkflow, "staff01", "agent-proxy");
 proxyRun = await waitForRun(proxyRun.id, (run) => itemAt(run, "agent-proxy")?.status === "waiting_input");
 const proxyItem = itemAt(proxyRun, "agent-proxy");
 assert.ok(proxyItem);
@@ -134,7 +134,7 @@ assert.equal(itemAt(proxyRun, "agent-proxy")?.status, "completed");
 cases.push({ name: "agent-proxy-waits-and-resumes", runId: proxyRun.id, status: proxyRun.status });
 
 // 4. The same question answered from the ordinary Agent conversation advances the Workflow.
-let conversationRun = await createRun(proxyWorkflow, "hr01", "agent-conversation-answer");
+let conversationRun = await createRun(proxyWorkflow, "staff01", "agent-conversation-answer");
 conversationRun = await waitForRun(
   conversationRun.id,
   (run) => itemAt(run, "agent-proxy")?.status === "waiting_input",
