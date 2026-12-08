@@ -50,12 +50,17 @@ public class EpistemeSchema {
         result.put("episteme_space", fields("title", "owner_id", "labels", "state"));
         result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int"));
         result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "processing_state", "state", "run_ref", "created_by", "created_at"));
-        result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "labels"));
+        result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "labels"));
         result.put("episteme_mention", fields("document_id", "passage_id", "target_domain", "target_class", "target_id", "property_name", "start_offset:int", "end_offset:int", "confidence:double", "state", "confirmed_by", "labels"));
-        result.put("episteme_assertion", fields("document_id", "passage_id", "subject_class", "subject_id", "predicate", "value_json", "object_class", "object_id", "confidence:double", "state", "confirmed_by", "run_ref", "labels"));
+        result.put("episteme_assertion", fields("document_id", "passage_id", "subject_class", "subject_id", "predicate", "value_json", "object_class", "object_id", "confidence:double", "state", "confirmed_by", "run_ref", "origin_assertion_id", "applied_action_ref", "evidence_state", "labels"));
         result.put("episteme_extraction", fields("document_id", "version_id", "passage_id", "run_ref", "input_json", "output_json", "labels"));
         result.put("episteme_term", fields("space_id", "text", "language", "target_kind", "target_class", "target_id", "source"));
-        result.put("episteme_feedback", fields("space_id", "passage_id", "query", "helpful", "comment", "created_by", "created_at"));
+        result.put("episteme_feedback", fields("space_id", "document_id", "labels", "passage_id", "qa_id", "query", "helpful", "comment", "state", "reviewed_by", "created_by", "created_at"));
+        result.put("episteme_qa", fields("space_id", "question", "answer", "route", "context_json", "fact_sources_json", "sources_json", "labels", "state", "reviewed_by", "created_by", "created_at"));
+        result.put("episteme_article", fields("space_id", "title", "text", "context_json", "subject_class", "subject_id", "sources_json", "labels", "state", "human_edited", "run_ref", "created_by", "created_at"));
+        result.put("episteme_evaluation", fields("space_id", "title", "question", "sources_json", "labels", "state", "created_by", "created_at"));
+        result.put("episteme_evaluation_run", fields("space_id", "evaluation_id", "result_json", "configuration_json", "sources_json", "labels", "state", "created_by", "created_at"));
+        result.put("episteme_proposal", fields("space_id", "title", "kind", "details_json", "sources_json", "labels", "state", "reviewed_by", "created_by", "created_at", "applied_ref"));
         return Map.copyOf(result);
     }
 
@@ -143,6 +148,8 @@ public class EpistemeSchema {
             connection.put("user", database.getUsername()); connection.put("password", database.getPassword());
             source.setConnection(connection); sourceConfig.getDataSources().add(source);
         }
+        jdbc.update("UPDATE " + table(domain, "episteme_feedback") + " f SET document_id=p.document_id,labels=p.labels FROM "
+            + table(domain, "episteme_passage") + " p WHERE f.passage_id=p.id");
         addRelationships(domain, existing, definitions);
         sourceConfig.source("episteme").setLabel("致知知识库");
         existing.put("classDefs", definitions);
@@ -151,6 +158,34 @@ public class EpistemeSchema {
         config.setDataAdapter("multi"); config.setMultiDataSource(sourceConfig);
         configurations.set(config, domain);
     }
+    /** Approved new types use the existing managed PostgreSQL source in this domain. */
+    public void provisionProposedType(String domain, String name) {
+        if (!name.matches("[a-z][a-z0-9_]{2,62}") || name.startsWith("episteme_"))
+            throw new IllegalArgumentException("Use a new lower-case model name of 3 to 63 characters");
+        var config = configurations.get(domain);
+        var sources = config.getMultiDataSource();
+        if (sources == null || sources.source("episteme") == null || sources.getClasses().stream().anyMatch(route -> name.equals(route.getForOntoMap())))
+            throw new IllegalArgumentException("A new model type requires an available managed source");
+        jdbc.execute("CREATE TABLE \"" + schema(domain) + "\".\"" + name + "\" (id text PRIMARY KEY)");
+        var route = new ClassRoute();
+        route.setForOntoMap(name); route.setSourceId("episteme"); sources.getClasses().add(route);
+        configurations.set(config, domain);
+    }
+
+    public void provisionProposedProperty(String domain, String owner, String name, String type) {
+        if (!owner.matches("[a-z][a-z0-9_]{2,62}") || owner.startsWith("episteme_") ||
+            !name.matches("[a-z][a-z0-9_]{0,62}") || "id".equals(name))
+            throw new IllegalArgumentException("Property storage requires a managed model type and a valid column name");
+        var sources = configurations.get(domain).getMultiDataSource();
+        if (sources == null || sources.getClasses().stream().noneMatch(route -> owner.equals(route.getForOntoMap()) && "episteme".equals(route.getSourceId())))
+            throw new IllegalArgumentException("Add the column through its owning data source before applying the model change");
+        String sqlType = switch (type) {
+            case "int" -> "integer"; case "double" -> "double precision"; case "boolean" -> "boolean";
+            case "date" -> "date"; case "text", "varchar" -> "text"; default -> throw new IllegalArgumentException("Invalid property type");
+        };
+        jdbc.execute("ALTER TABLE \"" + schema(domain) + "\".\"" + owner + "\" ADD COLUMN \"" + name + "\" " + sqlType);
+    }
+
     public static String referenceField(String type) {
         try { return "ref_" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(type.getBytes(StandardCharsets.UTF_8))).substring(0, 16); }
         catch (Exception error) { throw new IllegalStateException(error); }

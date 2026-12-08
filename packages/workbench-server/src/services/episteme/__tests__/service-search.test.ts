@@ -9,6 +9,7 @@ vi.mock("../../../utils/backend-client", () => ({
 }));
 vi.mock("../definition-scope", () => ({ resolveKnowledgeDefinitionScope: mocks.scope }));
 import { searchKnowledgeService } from "../service";
+import { HttpError } from "../../../utils/errors";
 
 const caller = { domainId: "domain1", userId: "reader", credentials: { token: "test-session" } };
 const request = { query: "inspection", space_id: "space1", mode: "hybrid" };
@@ -56,14 +57,14 @@ describe("knowledge search reranking", () => {
     expect((await searchKnowledgeService(caller, request)).map(hit => hit.id)).toEqual(["passage-a", "passage-c"]);
   });
 
-  it("checks document egress before sending evidence to the model", async () => {
-    setup('{"order":[0,1,2]}');
+  it("returns revalidated fused results when a source cannot be sent to the model", async () => {
+    setup('{"order":[0,1,2]}', [hits[0], hits[2]]);
     const post = mocks.post.getMockImplementation()!;
     mocks.post.mockImplementation((name: string, ...args: unknown[]) => {
-      if (name === "episteme-egress") throw new Error("egress forbidden");
+      if (name === "episteme-egress") throw new HttpError(403, "Egress forbidden");
       return post(name, ...args);
     });
-    await expect(searchKnowledgeService(caller, request)).rejects.toThrow("egress forbidden");
+    expect((await searchKnowledgeService(caller, request)).map(hit => hit.id)).toEqual(["passage-a", "passage-c"]);
     expect(mocks.runtime).not.toHaveBeenCalled();
   });
 

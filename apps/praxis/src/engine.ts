@@ -31,7 +31,7 @@ export class Engine {
         Pick<
           OntomatoProvider,
           "resolveRuleActor" | "actorCandidates" | "resolveAgentActor" | "stepCredential"
-          | "runCredential"
+          | "runCredential" | "requireApproval"
         >
       >,
   ) {}
@@ -960,12 +960,19 @@ export class Engine {
       }
       const input = await this.bindCaseInput(run, step, extra);
       const execution = this.stepExecution(run, step, decision.decider);
+      const matchingCredential = await this.executionCredential(run, decision.decider, actorCredential);
+      if (await this.provider.requireApproval?.(step.capabilityRef, run, step, matchingCredential) === false) {
+        const reason = `Rejected by ${decision.decider}${decision.comment ? `: ${decision.comment}` : ""}`;
+        await this.ledger.rejectStep(step.id, null, reason);
+        await this.ledger.failRun(run.id, reason);
+        return;
+      }
       const output = await this.provider.execute(
         step.capabilityRef,
         input,
         decision.decider,
         execution,
-        await this.executionCredential(run, decision.decider, actorCredential),
+        matchingCredential,
       );
       await this.bindActionTarget(run, output);
       if (decision.verdict === "approve") {
@@ -1008,6 +1015,7 @@ export class Engine {
       await this.requireCaseActor(run, step, actor);
       const input = await this.bindCaseInput(run, step, {});
       const execution = this.stepExecution(run, step, actor);
+      await this.provider.requireApproval?.(step.capabilityRef, run, step, matchingCredential);
       const output = await this.provider.execute(
         step.capabilityRef,
         input,

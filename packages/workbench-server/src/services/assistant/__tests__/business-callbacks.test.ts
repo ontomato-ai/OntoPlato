@@ -149,6 +149,7 @@ async function assertNarrowedCallbacks(callbacks: RuntimeBusinessCallbacks) {
     retrieval: "",
     governance: "",
     knowledgeSubmit: "",
+    knowledge: "",
   };
   for (const [key, entry] of Object.entries(callbacks) as [keyof RuntimeBusinessCallbacks, NonNullable<RuntimeBusinessCallbacks[keyof RuntimeBusinessCallbacks]>][]) {
     const declaredPrefix = new URL(entry.baseUrl).pathname;
@@ -170,6 +171,7 @@ it("declares narrowed businessCallbacks and strips addresses/credentials for use
   expect(run).not.toHaveProperty("environment");
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
+    "knowledge",
     "ontology",
     "panelOperations",
     "retrieval",
@@ -184,6 +186,7 @@ it("uses initiator credentials inside businessCallbacks for execution-user runs 
   expect(run).not.toHaveProperty("environment");
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
+    "knowledge",
     "ontology",
     "panelOperations",
     "retrieval",
@@ -206,6 +209,7 @@ it("adds the governance callback only when a loaded skill declares governance, a
   expect(Object.keys(run.businessCallbacks ?? {}).sort()).toEqual([
     "authoring",
     "governance",
+    "knowledge",
     "ontology",
     "panelOperations",
     "retrieval",

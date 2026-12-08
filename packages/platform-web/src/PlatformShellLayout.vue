@@ -14,6 +14,7 @@ import {
   providePageActions,
   providePageHeading,
   provideUnsavedChanges,
+  type PilotPageRegistry,
 } from "@ontomato/platform-shell";
 import { usePlatformHost, type PlatformPage } from "@ontomato/platform-admin";
 import PlatformLayout from "./PlatformLayout.vue";
@@ -49,6 +50,8 @@ const props = defineProps<{
   renderers?: Record<string, NativeLayout>;
   /** The edition's mark; its name defaults to the platform's service name. */
   brand?: Omit<PlatformBrand, "name"> & { name?: string };
+  /** Edition-owned native readers that can open beside a conversation. */
+  conversationPages?: PilotPageRegistry;
 }>();
 
 const host = usePlatformHost();
@@ -264,7 +267,11 @@ const appTheme = provideApplicationTheme();
  * The pages the platform's assembly can mount beside a conversation: the conversation application asks for one by
  * address and hands over its own navigation, so it never imports another application's page.
  */
-provide(pilotPageKey, resolvePilotPages);
+provide(pilotPageKey, navigate => {
+  const native = props.conversationPages?.(navigate);
+  const panels = resolvePilotPages(navigate);
+  return address => native?.(address) ?? panels(address);
+});
 
 
 /** The one counter a page at its own address sends its message to. */
