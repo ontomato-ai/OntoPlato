@@ -201,7 +201,11 @@ public class WorkflowDao {
 	}
 
 	private String stepsJson(Workflow workflow) {
-		return JSON.toJSONString(workflow.getSteps() == null ? List.of() : workflow.getSteps());
+		List<WorkflowStep> steps = workflow.getSteps();
+		if (steps == null && workflow.getDefinition() != null) {
+			steps = parseDefinitionSteps(workflow.getDefinition());
+		}
+		return JSON.toJSONString(steps == null ? List.of() : steps);
 	}
 
 	private String definitionJson(Workflow workflow) {
@@ -485,7 +489,7 @@ public class WorkflowDao {
 	}
 
 	/** Internal read projection derived from the canonical v2 graph, never from legacy steps. */
-	static List<WorkflowStep> parseDefinitionSteps(JSONObject definition) {
+	public static List<WorkflowStep> parseDefinitionSteps(JSONObject definition) {
 		if (definition == null) return List.of();
 		JSONArray nodes = definition.getJSONArray("nodes");
 		if (nodes == null) return List.of();

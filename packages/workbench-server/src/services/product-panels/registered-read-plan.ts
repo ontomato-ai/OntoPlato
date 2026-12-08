@@ -186,8 +186,10 @@ export async function prepareRegisteredDataReads(
 
 function presentationFailure(error: unknown): ProductPanelReadResponse {
   if (error instanceof RegisteredDataReadFailure) return error.response;
-  if (error instanceof ZodError)
-    return { status: "error", message: error.message, code: "PANEL_READ_OWNER_RESPONSE_INVALID" };
+  if (error instanceof ZodError) {
+    logger.warn("Panel read owner response failed schema validation", { issues: error.issues });
+    return { status: "error", message: "Invalid response from the panel read owner", code: "PANEL_READ_OWNER_RESPONSE_INVALID" };
+  }
   if (error instanceof SyntaxError) return panelMemberReadRefusal(error)!;
   if (error instanceof HttpError) return refusal(error);
   throw error;

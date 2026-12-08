@@ -344,6 +344,28 @@ class WorkflowCountBoundaryTest {
         });
     }
 
+    @Test
+    void graphOmitsNullOptionalFieldsSoPanelRecordValidationSucceeds() {
+        var controller = controller();
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        var published = workflow("episteme-ingest", "ACTIVE", false);
+        published.setDescription(null);
+        published.setDefinition(null);
+        when(workflows.queryRevisionById("episteme-ingest", "domain")).thenReturn(published);
+
+        var handler = controller.workflowPanelGraph().handler();
+        var record = (JSONObject) handler.read(subject, Map.of("primaryKey", "episteme-ingest", "revision", "published"));
+        var fields = record.getJSONObject("fields");
+
+        assertFalse(fields.containsKey("viewDescription"));
+        assertTrue(fields.values().stream().noneMatch(java.util.Objects::isNull));
+        assertEquals("published", fields.getString("viewRevision"));
+        assertEquals("ACTIVE", fields.getString("viewStatus"));
+        assertEquals(2, fields.getInteger("viewVersion"));
+        assertTrue(fields.getJSONObject("graph").getJSONObject("value").getJSONArray("nodes").isEmpty());
+    }
+
     private static Workflow workflow(String id, String status, boolean hasDraft) {
         var workflow = new Workflow();
         workflow.setId(id);
