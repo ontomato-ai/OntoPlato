@@ -35,6 +35,7 @@ await mountPanel({
     const sourceFileRef = ref(null);
     const sourceDiffRef = ref(null);
     const sourceCommitsRef = ref(null);
+    const paneElement = ref(null);
     const publishFormRef = ref(null);
     const publishFormReloadKey = ref(0);
     const publishAccessMessage = ref("");
@@ -97,6 +98,14 @@ await mountPanel({
 
     const publishFormKey = computed(
       () => `${currentAppId.value ?? ""}:${values.value.publishCommit ?? ""}:${publishFormReloadKey.value}`,
+    );
+
+    watch(
+      [publishDrawerOpen, paneMode],
+      ([open, mode]) => {
+        if (open && mode === "closed") instance.state.set("pane", "side");
+      },
+      { immediate: true, flush: "sync" },
     );
 
     const activePreviewEntryId = computed({
@@ -409,10 +418,12 @@ await mountPanel({
 
     function openPublishDrawer(commitSha = null) {
       publishAccessMessage.value = "";
-      instance.state.setState({
+      const patch = {
         publishCommit: commitSha || null,
         publishDrawerOpen: true,
-      });
+      };
+      if (paneMode.value === "closed") patch.pane = "side";
+      instance.state.setState(patch);
       projectRef.value?.refresh?.();
     }
 
@@ -500,6 +511,7 @@ await mountPanel({
       sourceFileRef,
       sourceDiffRef,
       sourceCommitsRef,
+      paneElement,
       publishFormRef,
       publishFormKey,
       publishAccessMessage,
