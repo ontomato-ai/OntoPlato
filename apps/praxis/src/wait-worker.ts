@@ -1,6 +1,5 @@
 import type { Engine } from "./engine.js";
 import type { Ledger } from "./ledger.js";
-import type { OntomatoProvider } from "./provider.js";
 
 export interface WaitWorkerOptions {
   intervalMs?: number;
@@ -13,9 +12,8 @@ export class WaitWorker {
   private stopped = false;
 
   constructor(
-    private readonly ledger: Pick<Ledger, "dueWaitRuns" | "getRun">,
+    private readonly ledger: Pick<Ledger, "dueWaitRuns">,
     private readonly engine: Pick<Engine, "tick">,
-    private readonly provider: Pick<OntomatoProvider, "runCredential">,
     private readonly domainId: string,
     private readonly options: WaitWorkerOptions = {},
   ) {}
@@ -38,13 +36,7 @@ export class WaitWorker {
     this.draining = true;
     try {
       for (const runId of await this.ledger.dueWaitRuns(this.domainId, now)) {
-        const run = await this.ledger.getRun(runId);
-        if (!run) continue;
-        const credential = await this.provider.runCredential(run.requester);
-        await this.engine.tick(runId, {
-          credential,
-          principal: run.requester,
-        }).catch(() => undefined);
+        await this.engine.tick(runId);
       }
     } finally {
       this.draining = false;

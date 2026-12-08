@@ -48,6 +48,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS trigger_run_ordering_active
  ON trigger_run(task_id,ordering_key) WHERE status='running' AND ordering_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS trigger_run_history ON trigger_run(task_id,started_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS trigger_run_queue ON trigger_run(task_id,started_at,id) WHERE status='queued';
+CREATE UNIQUE INDEX IF NOT EXISTS trigger_run_praxis_coordinate ON trigger_run
+ ((COALESCE(handle->>'workflowRunId', handle->>'agentMailboxItemId')))
+ WHERE definition_snapshot#>>'{definition,targetKind}' IN ('workflow', 'agentMailbox');
 CREATE TABLE IF NOT EXISTS platform_task_credential (
  domain_id text NOT NULL, creator_id text NOT NULL, sealed_key text, valid boolean NOT NULL,
  PRIMARY KEY(domain_id,creator_id)

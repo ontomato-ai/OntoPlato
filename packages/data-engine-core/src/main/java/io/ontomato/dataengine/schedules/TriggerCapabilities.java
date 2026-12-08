@@ -13,6 +13,7 @@ import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.PythonProgramProtocol;
+import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -41,10 +43,12 @@ class TriggerCapabilities {
   private final URI praxisBase;
   private final URI praxisRuns;
   private final URI praxisMailbox;
+  private final String praxisToken;
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
   TriggerCapabilities(ActionService actions, ActionAuthorization actionAccess, WorkflowService workflows,
-      CapabilityDefinitions definitions, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis) {
+      CapabilityDefinitions definitions, @Value("${ONTOPRAXIS_BASE_URL:http://127.0.0.1:18600}") String praxis,
+      @Value("${ONTOPRAXIS_ADMIN_TOKEN:}") String praxisToken) {
     this.actions = actions;
     this.actionAccess = actionAccess;
     this.workflows = workflows;
@@ -52,6 +56,7 @@ class TriggerCapabilities {
     this.praxisBase = URI.create(praxis.replaceAll("/+$", ""));
     this.praxisRuns = praxisBase.resolve("/runs");
     this.praxisMailbox = praxisBase.resolve("/agent-mailbox/items");
+    this.praxisToken = praxisToken;
   }
 
   private static ScheduleException missing() {
@@ -143,7 +148,7 @@ class TriggerCapabilities {
     return new Names(actionNames, workflowNames);
   }
 
-  JsonNode start(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) throws Exception {
+  JsonNode start(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) throws Exception {
     var definition = execution.definition();
     if ("action".equals(definition.activation().kind())) {
       var action = action(definition, execution.domainId(), execution.locale());
@@ -160,32 +165,48 @@ class TriggerCapabilities {
       return state;
     }
     if ("agentMailbox".equals(definition.activation().kind())) {
-      var response = http.send(agentMailboxRequest(execution, actor), HttpResponse.BodyHandlers.ofString());
+      var response = http.send(agentMailboxRequest(execution, actor, praxisId), HttpResponse.BodyHandlers.ofString());
       var body = parse(response.body());
       if (response.statusCode() == 401)
         throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
       if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
       var running = ScheduleForms.execution("running");
-      String itemId = body.path("id").asText(execution.runId().toString());
+      String itemId = dispatchedPraxisId(praxisId, body);
       running.set("handle", object("agentMailboxItemId", itemId));
       running.set("executionDetails", object("agentMailboxItemId",
-          body.path("id").asText(execution.runId().toString())));
+          itemId));
       return running;
     }
     authorize(definition, actor.user(), execution.locale());
-    var response = http.send(praxisRunRequest(execution, actor), HttpResponse.BodyHandlers.ofString());
+    var response = http.send(praxisRunRequest(execution, actor, praxisId), HttpResponse.BodyHandlers.ofString());
     var body = parse(response.body());
     if (response.statusCode() == 401)
       throw new ScheduleException(401, "UNAUTHENTICATED", text(body, "error"));
     if (response.statusCode() >= 300) return failed("start_failed", text(body, "error"));
-    String runId = text(body, "id");
+    String runId = dispatchedPraxisId(praxisId, body);
     var running = ScheduleForms.execution("running");
     running.set("handle", object("workflowRunId", runId));
     running.set("executionDetails", object("workflowRunId", runId));
     return running;
   }
 
-  HttpRequest praxisRunRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) {
+  private static String dispatchedPraxisId(UUID expected, JsonNode body) {
+    String id = text(body, "id");
+    if (!expected.toString().equals(id)) {
+      throw new ScheduleException(502, "DEPENDENCY_UNAVAILABLE", "Praxis returned a different dispatch ID");
+    }
+    return id;
+  }
+
+  private HttpRequest.Builder praxisDispatch(URI uri, ScheduleApplication.Execution execution, UUID praxisId) {
+    return HttpRequest.newBuilder(uri)
+        .header("content-type", "application/json")
+        .header("x-ontomato-domain-id", execution.domainId())
+        .header(PraxisServiceAuthentication.HEADER, praxisToken)
+        .header("x-ontopraxis-trigger-run", praxisId.toString());
+  }
+
+  HttpRequest praxisRunRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) {
     var definition = execution.definition();
     var content = definition.activationConfig();
     String requester = "manual".equals(execution.trigger()) ? actor.user().getLoginCode()
@@ -197,31 +218,26 @@ class TriggerCapabilities {
         "inputs", content.path("inputs").isObject() ? content.get("inputs") : object(),
         "variables", content.path("variables").isObject() ? content.get("variables") : object());
     if (content.path("goalText").isTextual()) body.set("goalText", content.get("goalText"));
-    return HttpRequest.newBuilder(praxisRuns).header("content-type", "application/json")
-        .header("x-ontomato-domain-id", execution.domainId()).header("x-api-key", actor.apiKey())
+    return praxisDispatch(praxisRuns, execution, praxisId).header("x-api-key", actor.apiKey())
         .timeout(Duration.ofSeconds(60)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }
 
-  HttpRequest agentMailboxRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor) {
+  HttpRequest agentMailboxRequest(ScheduleApplication.Execution execution, ScheduleApplication.Actor actor, UUID praxisId) {
     var definition = execution.definition();
     var config = definition.activationConfig();
-    String executeAs = config.path("executeAs").asText(actor.user().getId());
-    String onBehalfOf = config.path("onBehalfOf").asText(actor.user().getId());
-    if (!actor.user().getId().equals(executeAs) || !actor.user().getId().equals(onBehalfOf))
-      throw new ScheduleException(403, "PERMISSION_DENIED",
-          "AgentMailbox delegation requires a scoped delegation grant");
+    String executorId = execution.executorId();
+    definition.requireAgentMailboxExecutor(executorId);
     var body = object("agentId", definition.activation().id(),
         "instruction", text(config, "instruction"),
         "outputMode", config.path("outputMode").asText("text"),
         "timeoutMs", config.path("timeoutMs").asInt(90_000),
         "sourceKind", execution.trigger(),
         "sourceRef", execution.taskId(),
-        "executeAs", executeAs,
-        "onBehalfOf", onBehalfOf,
+        "executeAs", executorId,
+        "onBehalfOf", executorId,
         "input", config.path("input").isObject() ? config.get("input") : object());
-    return HttpRequest.newBuilder(praxisMailbox).header("content-type", "application/json")
+    return praxisDispatch(praxisMailbox, execution, praxisId)
         .header("Idempotency-Key", execution.runId().toString())
-        .header("x-ontomato-domain-id", execution.domainId())
         .header("authorization", "Bearer " + actor.apiKey())
         .timeout(Duration.ofSeconds(30)).POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
   }

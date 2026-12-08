@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.panel;
 
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.applyDraftOrSubmitted;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.changedIds;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.describe;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.field;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.fieldError;
@@ -1264,7 +1265,10 @@ public class RoleGovernancePanelSvc {
             roleSvc.replaceRolePostRlt(roleId, postIds, domainId);
             return roleId;
         });
-        return JSONObject.of("id", savedId);
+        // The members and policies the role gained or lost: their records (roles, role counts) change with the save.
+        return JSONObject.of("id", savedId,
+                "changedUserIds", changedIds(stringList(baseValues.get("userIds")), userIds),
+                "changedPolicyIds", changedIds(stringList(baseValues.get("postIds")), postIds));
     }
 
     private Set<String> orgGrantedRoles(String domainId, Collection<String> roleIds) {

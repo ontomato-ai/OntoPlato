@@ -110,6 +110,16 @@ public record TaskDefinition(
           "Trigger definition is not canonical; run the Trigger v2 migration");
     return activation;
   }
+
+  public void requireAgentMailboxExecutor(String executorId) {
+    JsonNode activation = activationConfig();
+    if (!executorId.equals(activation.path("executeAs").asText(executorId))
+        || !executorId.equals(activation.path("onBehalfOf").asText(executorId))) {
+      throw new ScheduleException(403, "PERMISSION_DENIED",
+          "AgentMailbox delegation requires a scoped delegation grant");
+    }
+  }
+
   public JsonNode applicationValues() {
     JsonNode values = activationConfig().path("values");
     if (!values.isObject())

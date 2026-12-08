@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.panel;
 
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.applyDraftOrSubmitted;
+import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.changedIds;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.csvCell;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.csvSafeCell;
 import static io.ontomato.dataengine.service.sys.panel.GovernancePanelFormHelper.describe;
@@ -404,7 +405,9 @@ public class UserGovernancePanelSvc {
             }
             throw e;
         }
-        return JSONObject.of("id", savedId);
+        // The roles the user joined or left: their member counts and members change with the save.
+        return JSONObject.of("id", savedId, "changedRoleIds",
+                changedIds(stringList(baseValues.get("roleIds")), roles.stream().map(SysRole::getId).toList()));
     }
 
     private static String deleteRefusalReason(Integer isAdmin, GovernancePanelCopy copy) {

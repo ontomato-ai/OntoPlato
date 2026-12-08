@@ -220,7 +220,7 @@ it("completes the run with a final reply when the model deletes workspace/output
   await execute.call(runtime, active, { id: "pi" } as HarnessPlugin, undefined, "input-1", request, []);
 
   expect(finish).toHaveBeenCalledTimes(1);
-  expect(finish).toHaveBeenCalledWith(scope, runId, "stop", null, null, expect.any(Function));
+  expect(finish).toHaveBeenCalledWith(scope, runId, "stop", null, undefined, expect.any(Function));
   const toolEnd = persisted.find((entry) => entry.event.type === "tool_execution_end");
   expect(toolEnd?.event).toMatchObject({
     type: "tool_execution_end",

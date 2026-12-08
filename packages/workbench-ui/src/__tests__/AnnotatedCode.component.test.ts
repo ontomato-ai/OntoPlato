@@ -44,6 +44,7 @@ function mountAnnotatedCode(options: {
     projection,
     inputs: computed(() => inputsRef.value),
     data: {
+      follow: () => {},
       use(name: string) {
         if (name !== "content") throw new Error(`Unexpected datum '${name}'`);
         return computed(() => dataState.value);

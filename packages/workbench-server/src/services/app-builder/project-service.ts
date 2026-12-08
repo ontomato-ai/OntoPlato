@@ -81,8 +81,8 @@ export interface BuilderProjectDetail extends BuilderProjectSummary {
   currentReleaseId: string | null;
 }
 
+/** Why the publish form cannot submit; a running conversation is judged on submit, where its own run may publish. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
-  if (detail.busy) return "busy";
   if (!detail.materialized) return "notMaterialized";
   if (detail.drift.hasDrift) return "driftBlocking";
   if (detail.hasConflicts) return "conflictsBlocking";
@@ -865,9 +865,11 @@ async function applyPanelSourceToPlatform(
 }
 
 /**
- * Publishes a specific git commit of the application's source repository to the live platform.
+ * Publishes a commit of the application's source repository to the live platform: the chosen commit, or the latest
+ * head when none is chosen. `runId` is the conversation run that asked for the publish; when it is the run holding the
+ * workspace, its current changes are committed first, the same way its end would commit them.
  * Enforces:
- * - No active agent run (`WORKSPACE_BUSY`).
+ * - No other active agent run (`WORKSPACE_BUSY`).
  * - No unresolved 3-way merge conflict markers (`SOURCE_MERGE_CONFLICTS`).
  * - Server-side drift gate for published apps (`409 APPLICATION_SOURCE_DRIFT` with `driftItems`).
  * - Single-application resource ownership (`409 RESOURCE_OWNED_BY_ANOTHER_APP`).
@@ -876,14 +878,16 @@ export async function publishApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { commit: string; name?: string; icon?: string },
+  input: { commit?: string | null; name?: string; icon?: string },
+  runId?: string,
 ): Promise<BuilderPublication> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId);
   if (!ctx.project) {
     throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
   }
-  const ws = workspaceSchema.parse(await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`));
-  if (ws.activeRunId) {
+  const workspacePath = `/v1/workspaces/${ctx.project.workspaceId}`;
+  const ws = workspaceSchema.parse(await ctx.runtime.request(workspacePath));
+  if (ws.activeRunId !== null && ws.activeRunId !== runId) {
     throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
   }
 
@@ -910,9 +914,11 @@ export async function publishApplicationBuilderSource(
     }
   }
 
-  const exported = workspaceExportSchema.parse(
-    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/export`, "POST", { commit: input.commit }),
-  );
+  const head = ws.activeRunId === null ? ws.headCommit : z.object({ commit: workspaceCommitSchema }).parse(
+    await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
+  ).commit;
+  const commit = input.commit ?? head;
+  const exported = workspaceExportSchema.parse(await ctx.runtime.request(`${workspacePath}/export`, "POST", { commit }));
   const conflicted = detectConflictMarkers(exported.files);
   if (conflicted.length > 0) {
     throw new HttpError(
@@ -989,16 +995,36 @@ export async function publishApplicationBuilderSource(
   const freshLive = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { ownedOnly: true });
   const freshFingerprint = computeLiveFingerprint(freshLive.snapshot);
   const release = await transaction(async client => {
-    await appBuilderProjectStore.markSynced(owner.domainId, appId, freshFingerprint, input.commit, true, client);
+    await appBuilderProjectStore.markSynced(owner.domainId, appId, freshFingerprint, commit, true, client);
     return appBuilderProjectStore.recordRelease({
       domainId: owner.domainId,
       appId,
-      commitId: input.commit,
+      commitId: commit,
       publishedBy: owner.userId,
     }, client);
   });
 
-  return { appId, releaseId: release.id, commit: input.commit, ...(openingAccess && { openingAccess }) };
+  return { appId, releaseId: release.id, commit, ...(openingAccess && { openingAccess }) };
+}
+
+/**
+ * Publishes a source tree from outside the platform through the application's builder project: the tree becomes a new
+ * commit of that project (created from the live application when missing) and the commit is published.
+ */
+export async function publishApplicationSourceFiles(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  files: WorkspaceFile[],
+): Promise<BuilderPublication> {
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const { commit } = z.object({ commit: workspaceCommitSchema }).parse(
+    await appRuntimeClient(owner, appId).request(`/v1/workspaces/${project.workspaceId}/import`, "POST", {
+      files,
+      message: "Import application source",
+    }),
+  );
+  return publishApplicationBuilderSource(owner, credentials, appId, { commit });
 }
 
 /**

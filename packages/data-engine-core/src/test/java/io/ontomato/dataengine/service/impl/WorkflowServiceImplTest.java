@@ -82,6 +82,18 @@ class WorkflowServiceImplTest {
   }
 
   @Test
+  void activationRefusesAnAgentActingAsAnAssignedActor() {
+    WorkflowStep agent = step(1, "LEADER", "approve");
+    agent.setAgentUsesActorIdentity(true);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow(agent));
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
+
+    assertTrue(refused.getMessage().contains("Agent execution must use requester, triggerExecutor, or a declared principal"));
+    verify(workflows, never()).publishVersion(any());
+  }
+
+  @Test
   void activationFreezesANewVersionAndGrantsEveryStep() {
     Workflow workflow = workflow(step(1, "LEADER", "approve"), step(2, "FINANCE", "pay"));
     when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);

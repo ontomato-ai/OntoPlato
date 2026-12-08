@@ -106,10 +106,10 @@ assets/
 
 运行 `panel check <应用根目录>` 校验源码、绑定与静态资源（`--sdk-dir` 支持离线校验并用 `unchecked` 报告未解析引用；`--type-table` 同时核对属主操作声明）。组件页与 `components.json` 中的驼峰 `config` 键与 `panel check` 完全同源，若报未公开键请按报错里的 `documented config keys` 修正。
 
-在应用构建器中预览候选版本，经用户同意后通过页面已登记的**发布（Publish）**操作上线；若平台报告存在漂移（drift），先执行**同步（Sync）**并在源码中解决冲突后再发布。发布后打开已声明入口验收实际页面。
+在应用构建器中预览候选版本，经用户同意后通过页面已登记的**发布（Publish）**操作上线（默认在对话里确认，全自动会话免确认）；若平台报告存在漂移（drift），先执行**同步（Sync）**并在源码中解决冲突后再发布。发布后打开已声明入口验收实际页面。
 
-- **平台内运行**：本轮对 `work/` 的改动在本轮结束时才生成提交，而有对话正在运行时平台拒绝发布；改完后请用户在应用构建器中选该提交发布。
-- **平台外运行**：`panel check` 零报错后，按[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)把源码交给应用构建器发布。
+- **平台内运行**：发布表单不选提交即发布最新内容；由本轮请求发布时，平台先把本轮对 `work/` 的改动提交，再发布该提交。其他对话正在修改该应用时不能发布。
+- **平台外运行**：`panel check` 零报错后运行 `panel register <应用目录>`，源码作为该应用的应用构建器项目的新提交按同一规则发布，见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。
 
 兼容旧单面板根目录（`panel.json` + `panel.html` + `registration.json`）的约束（每份材料仅限一个面板、子面板先登记、更新带当前 `revision` 等）见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。内置面板校验见[平台页面改造](references/platform-development.md#检查内置面板)。
 

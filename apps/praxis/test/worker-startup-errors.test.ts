@@ -10,7 +10,6 @@ describe("background workers", () => {
     const wait = new WaitWorker(
       { dueWaitRuns: async () => { throw new Error("wait unavailable"); } } as never,
       {} as never,
-      {} as never,
       "domain-1",
       { intervalMs: 60_000 },
     );

@@ -318,6 +318,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const applicationPath = "/owner/platform/applications/app-acceptance";
   const usesPath = applicationPath + "/panel-uses";
   const applicationRecordPath = "/owner/platform/applications/catalogue/app-acceptance";
+  const builderPublishPath = "/api/app-builder/projects/app-template-two-entry/publish-source";
   const identityPath = "/owner/platform/applications/app-acceptance/identity";
   let identity = { names: { en: "Original" }, descriptions: { en: "Keep the description" }, icon: "settings" };
   const inlinePanelPath = "/api/product-panels/inline-panel";
@@ -422,7 +423,9 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       identity = body;
       response.end(JSON.stringify({ success: true, data: identity }));
     } else if (request.url === usesPath) response.end(JSON.stringify({ success: true, data: { panelUses: [] } }));
-    else {
+    else if (request.url === builderPublishPath && request.method === "POST") {
+      response.end(JSON.stringify({ appId: "app-template-two-entry", releaseId: "release-1", commit: "c".repeat(40) }));
+    } else {
       response.statusCode = 404;
       response.end(JSON.stringify({ error: "Unexpected request" }));
     }
@@ -625,9 +628,13 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     assert.equal(JSON.parse(scaffold.stdout).entry, scaffoldApp.entry.path);
     assert.equal(requests.some(([method]) => method !== "GET"), false);
     assert.equal(JSON.parse((await run("panel", "check", draft)).stdout).status, "valid");
-    await assert.rejects(run("panel", "register", draft), error =>
-      error.stderr.includes("Publish application source through the Application Builder page"));
-    assert.equal(requests.some(([method]) => method !== "GET"), false);
+    // An application directory is published only through its Application Builder project.
+    assert.equal((await run("panel", "register", draft)).stdout, "application app-template-two-entry\n");
+    const handedOff = requests.splice(0).filter(([method]) => method !== "GET");
+    assert.deepEqual(handedOff.map(([method, url]) => [method, url]), [["POST", builderPublishPath]]);
+    const { files } = handedOff[0][2];
+    assert.ok(files.some(file => file.path === "application.json") && files.some(file => file.path.startsWith("panels/")));
+    for (const file of files) assert.deepEqual(Buffer.from(file.content, "base64"), await readFile(join(draft, file.path)));
     const draftAppFile = join(draft, "application.json");
     await writeFile(draftAppFile, JSON.stringify({ ...scaffoldApp, initialOpenEntryIds: [...scaffoldApp.initialOpenEntryIds, "missing-use"] }));
     await assert.rejects(run("panel", "check", draft), error =>

@@ -20,7 +20,7 @@ import {
   type PanelFormField,
   type PanelFormValues,
 } from "@ontomato/contracts/panel-projection";
-import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionObjectRefresh, useProjectionSlot } from "../panel/context";
+import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
 import {
   computeDraftBaselineHash,
   objectDraftKey,
@@ -33,7 +33,7 @@ import type { PanelFieldValue } from "../panel/state";
 import { PlatformObjectRefusal, selectedKey } from "../panel/platform-objects";
 import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "../panel/form-values";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { useMember, useMemberOutput } from "../panel/member";
+import { useMember, useMemberObjectRefresh, useMemberOutput } from "../panel/member";
 import { missingOperationDescriptorResult } from "../panel/member-operations";
 import {
   classifyDispatchResponseForAction,
@@ -1186,7 +1186,7 @@ onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   });
 }));
 
-useProjectionObjectRefresh((id) => id === key.value, () => {
+useMemberObjectRefresh((id) => id === key.value, () => {
   pendingRefresh = true;
   refreshWhenClean();
 });

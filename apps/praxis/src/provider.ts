@@ -17,6 +17,21 @@ import type {
   WorkflowStepExecution,
 } from "./types.js";
 
+export type CallerCoordinate =
+  | { runId: string; workItemId?: string }
+  | { mailboxItemId: string };
+
+export type RunCredentialCoordinate =
+  | { runId: string; purpose: "requester" | "triggerExecutor" | "system" }
+  | { runId: string; workItemId: string }
+  | { mailboxItemId: string };
+
+export interface PraxisIssuedCredential {
+  credential: PlatformCredential;
+  principal: string;
+  userId: string;
+}
+
 export interface AgentTaskRunInput {
   requestId: string;
   agentId: string;
@@ -328,98 +343,77 @@ export class OntomatoProvider {
     }
   }
 
-  /**
-   * Fetch the background API key for a workflow step that declares an explicit execution principal.
-   *
-   * Calls data-engine's internal endpoint with workflow coordinates only; the returned key is used
-   * only for this single policy resolution and is never persisted or cached.
-   */
   async stepCredential(
     workflowId: string,
     version: number,
-    stepNo: number,
+    step: number | string,
   ): Promise<PlatformCredential> {
-    const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
-    const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
-    if (!internalBase || !adminToken) {
-      throw new Error(
-        "DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required to resolve a step execution principal",
-      );
-    }
-    const response = await fetch(`${internalBase}/internal/praxis/step-credential`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-ontopraxis-admin-token": adminToken,
-      },
-      body: JSON.stringify({
-        domainId: this.domain.domainId,
-        workflowId,
-        version,
-        stepNo,
-      }),
-    });
-    const text = await response.text();
-    let body: { apiKey?: string; error?: { message?: string }; message?: string };
-    try {
-      body = JSON.parse(text);
-    } catch {
-      throw new PlatformHttpError(
-        response.status,
-        `step-credential returned ${response.status}: ${text.slice(0, 300)}`,
-      );
-    }
-    if (!response.ok || !body.apiKey) {
-      throw new PlatformHttpError(
-        response.status,
-        body.error?.message ?? body.message ?? `step-credential failed (${response.status})`,
-      );
-    }
-    return { kind: "apiKey", value: body.apiKey };
+    const coordinates = typeof step === "number" ? { stepNo: step } : { nodeId: step };
+    return (await this.issuePraxisCredential("step-credential", { workflowId, version, ...coordinates })).credential;
   }
 
-  /**
-   * Fetch the internal Key for the subject an offline worker must act as.
-   *
-   * <p>Praxis supplies the run's persisted requester or execution subject, never an inbound
-   * caller claim. Data-engine verifies that subject is still an enabled domain member.</p>
-   */
-  async runCredential(principal: string): Promise<PlatformCredential> {
+  async workflowExecutionCredential(
+    workflowId: string,
+    version: number,
+    step: number | string,
+  ): Promise<PraxisIssuedCredential> {
+    const coordinates = typeof step === "number" ? { stepNo: step } : { nodeId: step };
+    return this.issuePraxisCredential("step-credential", { workflowId, version, ...coordinates, purpose: "execution" });
+  }
+
+  async runCredential(coordinate: RunCredentialCoordinate): Promise<PraxisIssuedCredential> {
+    return this.issuePraxisCredential("run-credential", coordinate);
+  }
+
+  async registerCaller(coordinate: CallerCoordinate, credential: PlatformCredential): Promise<void> {
+    const response = await this.praxisPost("caller-registration", coordinate, credential);
+    if (!response.ok) await this.jsonResponse(response, "caller-registration");
+  }
+
+  async closeRegistration(coordinate: { runId: string } | { mailboxItemId: string }): Promise<void> {
+    const response = await this.praxisPost("caller-registration", { domainId: this.domain.domainId, ...coordinate },
+      undefined, "DELETE");
+    if (!response.ok) await this.jsonResponse(response, "close caller registration");
+  }
+
+  private async issuePraxisCredential(
+    operation: string,
+    coordinate: Record<string, unknown>,
+  ): Promise<PraxisIssuedCredential> {
+    const response = await this.praxisPost(operation, { domainId: this.domain.domainId, ...coordinate });
+    const issued = await this.jsonResponse<{
+      apiKey: string;
+      loginCode: string;
+      executionUserId: string;
+    }>(response, operation);
+    if (!issued.apiKey) throw new PlatformHttpError(response.status, `${operation} returned no API key`);
+    return {
+      credential: { kind: "apiKey", value: issued.apiKey },
+      principal: issued.loginCode,
+      userId: issued.executionUserId,
+    };
+  }
+
+  private async praxisPost(
+    operation: string,
+    body: Record<string, unknown>,
+    credential?: PlatformCredential,
+    method = "POST",
+  ): Promise<Response> {
     const internalBase = this.config.DATA_QUERY_BASE_URL?.replace(/\/+$/, "");
     const adminToken = this.config.ONTOPRAXIS_ADMIN_TOKEN;
     if (!internalBase || !adminToken) {
-      throw new Error(
-        "DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required to resolve an offline run credential",
-      );
+      throw new Error("DATA_QUERY_BASE_URL and ONTOPRAXIS_ADMIN_TOKEN are required for Praxis credentials");
     }
-    const response = await fetch(`${internalBase}/internal/praxis/run-credential`, {
-      method: "POST",
+    return fetch(`${internalBase}/internal/praxis/${operation}`, {
+      method,
       headers: {
         "content-type": "application/json",
         "x-ontopraxis-admin-token": adminToken,
+        ...(credential ? credentialHeaders(credential) : {}),
       },
-      body: JSON.stringify({
-        domainId: this.domain.domainId,
-        principal,
-      }),
+      body: JSON.stringify(body),
     });
-    const text = await response.text();
-    let body: { apiKey?: string; error?: { message?: string }; message?: string };
-    try {
-      body = JSON.parse(text);
-    } catch {
-      throw new PlatformHttpError(
-        response.status,
-        `run-credential returned ${response.status}: ${text.slice(0, 300)}`,
-      );
-    }
-    if (!response.ok || !body.apiKey) {
-      throw new PlatformHttpError(
-        response.status,
-        body.error?.message ?? body.message ?? `run-credential failed (${response.status})`,
-      );
-    }
-    return { kind: "apiKey", value: body.apiKey };
   }
 
   /**
@@ -438,7 +432,7 @@ export class OntomatoProvider {
       throw new Error("Rule actorPolicy is incomplete");
     }
     const credential = policy.executionPrincipalId?.trim()
-      ? await this.stepCredential(context.workflowId, context.version, context.stepNo)
+      ? await this.stepCredential(context.workflowId, context.version, context.nodeId ?? context.stepNo)
       : callerCredential;
     if (!credential) {
       throw new Error(

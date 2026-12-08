@@ -253,6 +253,7 @@ describe("credential enforcement across reads, writes, inbox and paused fixed st
       expect(aliceTick.status).toBe(200);
       expect(tick).toHaveBeenCalledWith("run-1", {
         principal: "alice",
+        userId: "u-alice",
         credential: { kind: "apiKey", value: "alice-key" },
       });
 
@@ -281,7 +282,12 @@ describe("preview", () => {
     const runtime = {
       domainId: "domain-a",
       singleSubject: null,
-      provider: new Proxy({}, { get: (_target, name) => record(String(name)) }),
+      provider: new Proxy({
+        whoami: async ([credential]: Array<{ kind: string; value: string }>) => {
+          touched.push("whoami");
+          return { id: "u-alice", loginCode: "alice", credential };
+        },
+      }, { get: (target, name) => Reflect.get(target, name) ?? record(String(name)) }),
       engine: new Proxy({}, { get: (_target, name) => record(`engine.${String(name)}`) }),
       assignmentWorker: {},
       revision: 1,
@@ -321,8 +327,8 @@ describe("preview", () => {
 
       // A live start goes on to resolve its workflow.
       touched.length = 0;
-      expect((await send("/runs", "POST")).status).toBe(404);
-      expect(touched).toEqual(["resolve", "workflow"]);
+      expect((await send("/runs", "POST", { tk: "alice-token" })).status).toBe(404);
+      expect(touched).toEqual(["resolve", "whoami", "workflow"]);
     } finally {
       await new Promise<void>((done, reject) => server.close((error) => (error ? reject(error) : done())));
       server.closeAllConnections?.();
@@ -335,12 +341,16 @@ describe("background run admission", () => {
     const { openJson } = await import("../src/secret-box.js");
     const secret = "test-background-secret-key";
     const caller = { id: "user-1", loginCode: "reader", credential: { kind: "token", value: "test-session" } };
-    const run = { id: "run-1", status: "pending" };
-    const ledger = { createRun: vi.fn().mockResolvedValue("run-1"), getRun: vi.fn().mockResolvedValue(run), scheduleBackground: vi.fn().mockResolvedValue(undefined) };
+    const ledger = {
+      createRun: vi.fn(async (_domain: string, _input: unknown, _template: unknown, id: string) => id),
+      getRun: vi.fn(async (id: string) => ({ id, status: "pending" })),
+      scheduleBackground: vi.fn().mockResolvedValue(undefined),
+    };
     const runtime = {
       domainId: "domain-1",
       provider: {
         whoami: vi.fn().mockResolvedValue(caller),
+        registerCaller: vi.fn().mockResolvedValue(undefined),
         describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }),
         workflow: vi.fn().mockResolvedValue({
           id: "wf",
@@ -379,11 +389,14 @@ describe("background run admission", () => {
     try {
       const response = await fetch(`http://127.0.0.1:${address.port}/runs`, { method: "POST", headers: { tk: "test-session", "Content-Type": "application/json" }, body: JSON.stringify({ workflowId: "wf", requester: "reader", background: true }) });
       expect(response.status, await response.clone().text()).toBe(202);
-      expect(await response.json()).toMatchObject(run);
+      const run = (await response.json()) as { id: string; status: string };
+      expect(run).toMatchObject({ id: expect.any(String), status: "pending" });
+      expect(runtime.provider.registerCaller).toHaveBeenCalledWith({ runId: run.id }, caller.credential);
+      expect(ledger.scheduleBackground.mock.calls[0]?.[0]).toBe(run.id);
       expect(runtime.engine.tick).not.toHaveBeenCalled();
       const sealed = ledger.scheduleBackground.mock.calls[0]?.[1];
       expect(sealed).not.toContain("test-session");
-      expect(openJson(sealed, secret)).toEqual({ credential: caller.credential, principal: "reader" });
+      expect(openJson(sealed, secret)).toEqual({ credential: caller.credential, principal: "reader", userId: caller.id });
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });
 });

@@ -318,15 +318,6 @@ export function formFieldAt(instance: PanelInstance, formSlot: string, path: () 
   };
 }
 
-/** Refresh this projection when a local or server operation changed an object it shows. */
-export function useProjectionObjectRefresh(shows: (id: string) => boolean, refresh: () => unknown): void {
-  const { instance } = usePanelContext();
-  const slot = useProjectionSlot();
-  onBeforeUnmount(instance.onObjectChanged(object => {
-    if (!object || (projectionElement(slot.projection).id === object.objectType && shows(object.primaryKey))) return refresh();
-  }));
-}
-
 export interface ProjectionObjects extends Required<Pick<PlatformObjectAdapter, "list" | "read">> {
   query(query?: PlatformObjectQuery): Promise<PlatformObjectQueryResult>;
 }

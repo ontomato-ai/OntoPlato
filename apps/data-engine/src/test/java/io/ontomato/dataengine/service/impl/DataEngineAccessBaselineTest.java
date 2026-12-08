@@ -308,7 +308,7 @@ class DataEngineAccessBaselineTest {
             };
         }
         if ("PraxisStepCredentialController".equals(controller)) {
-            return "praxis-service-token";
+            return "register".equals(method) ? "praxis-service-token-and-user" : "praxis-service-token";
         }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || ("ApplicationController".equals(controller) && "registeredEntry".equals(method))

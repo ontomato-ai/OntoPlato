@@ -23,6 +23,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
+import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.service.UserDefinitionProvenance;
 import io.ontomato.dataengine.bean.workflow.WorkflowDirectoryEntry;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
@@ -264,6 +265,17 @@ public class WorkflowDao {
 		return queryOne(REVISION + " WHERE w.id = ? AND w.domain_id = ?", id, domainId);
 	}
 
+	public List<WorkflowStep> queryPublishedSteps(String id, String domainId, int version) {
+		return jdbcTemplate.query("""
+				SELECT definition, steps FROM workflow_version
+				WHERE workflow_id = ? AND domain_id = ? AND version = ?
+				""", rs -> {
+			if (!rs.next()) return List.of();
+			String definition = rs.getString("definition");
+			return definition == null ? parseSteps(rs.getString("steps")) : parseDefinitionSteps(definition);
+		}, id, domainId, version);
+	}
+
 	private Workflow queryOne(String sql, Object... params) {
 		List<Workflow> found = jdbcTemplate.query(sql, (rs, rowNum) -> map(rs), params);
 		return found.isEmpty() ? null : found.getFirst();
@@ -459,7 +471,12 @@ public class WorkflowDao {
 		if (json == null || json.isBlank()) return List.of();
 		JSONArray array = JSON.parseArray(json);
 		List<WorkflowStep> steps = new ArrayList<>(array.size());
-		for (Object value : array) steps.add(JSONObject.from(value).to(WorkflowStep.class));
+		for (Object value : array) {
+			JSONObject stored = JSONObject.from(value);
+			WorkflowStep step = stored.to(WorkflowStep.class);
+			step.setExecutor(stored.getString("executor"));
+			steps.add(step);
+		}
 		return steps;
 	}
 
@@ -477,8 +494,24 @@ public class WorkflowDao {
 		for (Object value : nodes) {
 			JSONObject node = JSONObject.from(value);
 			JSONObject authorization = node.getJSONObject("authorization");
+			JSONObject actor = node.getJSONObject("actor");
 			WorkflowStep step = new WorkflowStep();
 			step.setStepNo(++stepNo);
+			step.setNodeId(node.getString("id"));
+			Object execution = node.get("executionIdentity");
+			if (execution instanceof JSONObject identity && "principal".equals(identity.getString("kind"))) {
+				step.setExecutor(identity.getString("id"));
+			}
+			step.setAgentUsesActorIdentity("agent".equals(node.getString("performer")) && "actor".equals(execution));
+			if (actor != null) {
+				JSONObject selector = actor.getJSONObject("selector");
+				if (selector != null) {
+					String kind = selector.getString("kind");
+					if (StepActorPolicy.MODE_RULE.equals(kind) || StepActorPolicy.MODE_AGENT.equals(kind)) {
+						step.setSelectorExecutionPrincipal(selector.getString("executionPrincipalId"));
+					}
+				}
+			}
 			step.setName(node.getString("name"));
 			step.setActionId(String.valueOf(node.getString("capability")).replaceFirst("^action:", ""));
 			step.setActionType("human".equals(node.getString("performer"))

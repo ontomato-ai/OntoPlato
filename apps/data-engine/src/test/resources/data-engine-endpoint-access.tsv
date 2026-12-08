@@ -1,4 +1,5 @@
 Mapping	SSO gate	Handler gate
+DELETE /internal/praxis/caller-registration	login-or-service-token	praxis-service-token
 DELETE /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
 DELETE /ontology/retrievals/{id}	login-or-service-token	handler-owned
 DELETE /platform/applications/entry-cookie	public	handler-owned
@@ -230,6 +231,7 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
 POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
 POST /internal/praxis/step-credential	login-or-service-token	praxis-service-token
 POST /internal/workbench-management/require	login-or-service-token	service-token-and-user

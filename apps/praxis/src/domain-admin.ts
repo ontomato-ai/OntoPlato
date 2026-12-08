@@ -118,7 +118,7 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
   return router;
 }
 
-function sameSecret(presented: string, expected: string): boolean {
+export function sameSecret(presented: string, expected: string): boolean {
   const left = Buffer.from(presented);
   const right = Buffer.from(expected);
   return left.length === right.length && crypto.timingSafeEqual(left, right);

@@ -19,6 +19,7 @@ import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { applicationCatalogueClient, formatApplicationOpeningAccess } from "../product-panels/application-catalogue";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
+import { panelOperationStore } from "../product-panels/operation-store";
 import type {
   PanelOperationAvailability,
   PanelOperationAvailabilityTarget,
@@ -31,7 +32,6 @@ import type {
 } from "../product-panels/server-operations";
 import {
   authorizeBuilderProject,
-  builderPublishBlock,
   builderRestoreBlock,
   builderRollbackBlock,
   prepareBuilderProjectFacts,
@@ -376,23 +376,15 @@ export const applicationBuilderServerOperations = [
     binding: binding(APPLICATION_PUBLISH_BUILDER_SOURCE),
     labelKey: "panels.appBuilder.publish",
     resultSchema: publicationResult,
-    async execute({ executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
+    async execute({ initiator, executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>, intentId: string) {
       return execute(async () => {
-        const draft = draftInput(input);
-        const parsed = builderPublishFieldsSchema.safeParse(draft);
-        if (!parsed.success) {
-          const rawAppId = builderPublishFieldsSchema.shape.appId.safeParse(draft.appId);
-          if (rawAppId.success) {
-            const detail = await getBuilderProject(executor.owner, executor.credentials, rawAppId.data);
-            const block = builderPublishBlock(detail);
-            if (block) return { kind: "refusal", code: "PUBLISH_BLOCKED", message: text(executor.credentials.locale, block) };
-          }
-          throw parsed.error;
-        }
-        const { appId, ...body } = parsed.data;
+        const { appId, ...body } = builderPublishFieldsSchema.parse(draftInput(input));
+        // A conversation's page request carries its run, which may publish the workspace it is changing.
+        const record = await panelOperationStore.get(initiator.owner, intentId);
+        const runId = record.kind === "current" && record.intent.source.kind === "agent-page" ? record.intent.source.runId : undefined;
         let release;
         try {
-          release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body);
+          release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body, runId);
         } catch (error) {
           if (error instanceof HttpError && error.code) {
             const blockKey = PUBLISH_BLOCK_BY_CODE[error.code];

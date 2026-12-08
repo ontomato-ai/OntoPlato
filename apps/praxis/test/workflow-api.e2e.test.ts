@@ -6,7 +6,7 @@ import { AgentMailboxWorker } from "../src/agent-mailbox-worker.js";
 import { WaitWorker } from "../src/wait-worker.js";
 import { Engine } from "../src/engine.js";
 import { createApp } from "../src/server.js";
-import type { AgentTaskInspection } from "../src/provider.js";
+import type { AgentTaskInspection, CallerCoordinate, RunCredentialCoordinate } from "../src/provider.js";
 import type {
   CapabilityDescription,
   DomainSubject,
@@ -193,6 +193,30 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(run.status).toBe("completed");
   });
 
+  it("fails a submitted WorkItem when nobody registered the decision", async () => {
+    const harness = await runtimeHarness({
+      "wf-human": workflow([task("review", "human", "action:review", actor({
+        eligible: { kind: "principal", id: "staff01" },
+      }))]),
+    });
+    const waiting = await harness.start("wf-human", { requester: "staff01" });
+    const run = await harness.decideInLedger(waiting.id, waiting.workItems[0]!.id, "staff01");
+    expect(run.workItems[0]).toMatchObject({ status: "failed", error: "No member registered this execution" });
+    expect(harness.executed).toHaveLength(0);
+  });
+
+  it("fails a dynamic service item without borrowing the requester credential", async () => {
+    const harness = await runtimeHarness({
+      "wf-service": workflow([{
+        ...task("write-back", "service", "action:write-back"),
+        executionIdentity: "itemOwner",
+      }]),
+    });
+    const run = await harness.start("wf-service", { requester: "staff01" });
+    expect(run.workItems[0]).toMatchObject({ status: "failed", error: "No member registered this execution" });
+    expect(harness.executed).toHaveLength(0);
+  });
+
   it("runs a fixed Trigger service task as Trigger.executor before the human task", async () => {
     const harness = await runtimeHarness({
       "wf-trigger": workflow([
@@ -211,12 +235,20 @@ describe("v2 workflow API end-to-end combinations", () => {
       ]),
     });
 
-    let run = await harness.start("wf-trigger", {
+    const dispatch = {
       requester: "staff01",
       credential: "univadmin",
+      triggerDispatch: crypto.randomUUID(),
       triggerRef: "trigger:nightly",
       triggerKey: "trigger:nightly:2026-11-30",
-    });
+    };
+    let run = await harness.start("wf-trigger", dispatch);
+    expect(run.id).toBe(dispatch.triggerDispatch);
+    const replay = await harness.start("wf-trigger", dispatch);
+    expect(replay.id).toBe(run.id);
+    expect(harness.executed).toHaveLength(1);
+    await expect(harness.start("wf-trigger", { ...dispatch, triggerKey: "different-dispatch" }))
+      .rejects.toThrow("409");
     expect(harness.executed[0]).toMatchObject({
       ref: "action:scheduled-sync",
       actor: "univadmin",
@@ -325,6 +357,7 @@ describe("v2 workflow API end-to-end combinations", () => {
 
     let run = await harness.start("wf-scheduled-agent", {
       requester: "hr01",
+      triggerDispatch: true,
       triggerRef: "trigger:duty-scan",
       triggerKey: "trigger:duty-scan:2026-11-30T08:00",
     });
@@ -338,7 +371,7 @@ describe("v2 workflow API end-to-end combinations", () => {
     });
   });
 
-  it("lets an Agent act on behalf of a human actor and resume after asking for input", async () => {
+  it("lets an Agent run for the requester and resume after asking for input", async () => {
     const harness = await runtimeHarness({
       "wf-agent-proxy": workflow([
         {
@@ -355,12 +388,12 @@ describe("v2 workflow API end-to-end combinations", () => {
             instruction: "Complete the employee's self-service task.",
             outputMode: "json",
           },
-          executionIdentity: "actor",
+          executionIdentity: "requester",
         },
       ]),
     });
 
-    let run = await harness.start("wf-agent-proxy", { requester: "hr01" });
+    let run = await harness.start("wf-agent-proxy", { requester: "staff01" });
     expect(run.workItems[0]).toMatchObject({ actor: "staff01", performer: "agent" });
     await harness.drainAgent();
     run = await harness.get(run.id);
@@ -380,7 +413,6 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(harness.agentExecuted[0]).toMatchObject({
       agentId: "agent-ask",
       executeAs: "staff01",
-      onBehalfOf: "staff01",
     });
 
     run = await harness.answer(run.id, run.workItems[0]!.id, "staff01", "Use the current address");
@@ -409,7 +441,7 @@ describe("v2 workflow API end-to-end combinations", () => {
             instruction: "Complete the employee's self-service task.",
             outputMode: "json",
           },
-          executionIdentity: "actor",
+          executionIdentity: "requester",
         },
       ]),
     });
@@ -777,6 +809,7 @@ type StartInput = {
   variables?: Record<string, unknown>;
   items?: Array<{ id: string; owner?: string; [key: string]: unknown }>;
   triggerRef?: string;
+  triggerDispatch?: boolean | string;
   triggerKey?: string;
 };
 
@@ -822,6 +855,16 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     sessionId: "agent-session",
     agentRunId: "agent-run",
   };
+  const ledger = new MemoryWorkflowLedger();
+  const registrations = new Map<string, string>();
+  const registrationKey = (coordinate: CallerCoordinate) => "mailboxItemId" in coordinate
+    ? `mailbox:${coordinate.mailboxItemId}`
+    : `run:${coordinate.runId}:${coordinate.workItemId ?? ""}`;
+  const issued = (principal: string) => ({
+    credential: { kind: "apiKey" as const, value: principal },
+    principal,
+    userId: principal,
+  });
   const provider = {
     async workflow(id: string) {
       const found = workflows[id];
@@ -943,14 +986,28 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
         candidates: roleCode ? await provider.actorCandidates(`role:${roleCode}`) : [],
       };
     },
-    async runCredential(principal: string) {
-      return { kind: "apiKey" as const, value: principal };
+    async runCredential(coordinate: RunCredentialCoordinate) {
+      const executor = "purpose" in coordinate ? (await ledger.getRun(coordinate.runId))?.executor : null;
+      const owner = executor ?? registrations.get(registrationKey(coordinate));
+      if (!owner) throw new Error("No member registered this execution");
+      return issued(owner);
     },
+    async workflowExecutionCredential(workflowId: string, _version: number, nodeId: string | number) {
+      const identity = workflows[workflowId]?.definition?.nodes.find((node) => node.id === nodeId)?.executionIdentity;
+      if (!identity || typeof identity !== "object") throw new Error("No declared execution member");
+      return issued(identity.id);
+    },
+    async registerCaller(coordinate: CallerCoordinate, credential: PlatformCredential) {
+      const key = registrationKey(coordinate);
+      const owner = registrations.get(key);
+      if (owner && owner !== credential.value) throw new Error("Execution already belongs to another caller");
+      registrations.set(key, credential.value);
+    },
+    async closeRegistration() {},
     async whoami([credential]: PlatformCredential[]) {
       return credential ? { id: credential.value, loginCode: credential.value, credential } : null;
     },
   };
-  const ledger = new MemoryWorkflowLedger();
   const engine = new Engine(ledger as never, provider);
   const agentWorker = new AgentTaskWorker(
     ledger as never,
@@ -968,7 +1025,6 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
   const waitWorker = new WaitWorker(
     ledger as never,
     engine,
-    provider,
     "test-domain",
     { intervalMs: 60_000 },
   );
@@ -991,7 +1047,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     forStep: async () => "test-domain",
     resolve: async () => runtime,
   };
-  const server = createApp(ledger as never, lookup, { requireCredential: false }).listen(0, "127.0.0.1");
+  const server = createApp(ledger as never, lookup, { requireCredential: false, adminToken: "test-dispatch-token" }).listen(0, "127.0.0.1");
   servers.push(server);
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -1002,6 +1058,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
     path: string,
     body: Record<string, unknown>,
     credential?: string,
+    triggerDispatch: boolean | string = false,
   ) {
     const principal = body.requester ?? body.decider ?? body.assignedBy ?? body.actor;
     const token = credential ?? principal;
@@ -1010,6 +1067,10 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
       headers: {
         "content-type": "application/json",
         ...(typeof token === "string" ? { tk: token } : {}),
+        ...(triggerDispatch ? {
+          "x-ontopraxis-admin-token": "test-dispatch-token",
+          "x-ontopraxis-trigger-run": typeof triggerDispatch === "string" ? triggerDispatch : crypto.randomUUID(),
+        } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -1038,13 +1099,17 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
       agentInspection = inspection;
     },
     async start(workflowId: string, input: StartInput = {}) {
-      const { credential, ...rest } = input;
+      const { credential, triggerDispatch, ...rest } = input;
       return request("/runs", {
         workflowId,
         requester: input.requester ?? "requester",
         ...rest,
         auto: true,
-      }, credential);
+      }, credential, triggerDispatch);
+    },
+    async decideInLedger(runId: string, workItemId: string, decider: string) {
+      await ledger.recordWorkItemDecision(runId, workItemId, decider, "approve", null);
+      return engine.tick(runId);
     },
     async get(runId: string) {
       const response = await fetch(`${base}/runs/${runId}`, {
@@ -1075,6 +1140,7 @@ async function runtimeHarness(workflows: Record<string, WorkflowDefinition>) {
           "content-type": "application/json",
           "x-ontomato-domain-id": "test-domain",
           "Idempotency-Key": idempotencyKey,
+          tk: "staff01",
         },
         body: JSON.stringify(input),
       });

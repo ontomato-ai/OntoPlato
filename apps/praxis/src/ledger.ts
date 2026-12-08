@@ -222,9 +222,13 @@ export class Ledger {
     return id;
   }
 
-  async createRun(domainId: string, input: RunInput, template: RunTemplate): Promise<string> {
+  async createRun(
+    domainId: string,
+    input: RunInput,
+    template: RunTemplate,
+    runId: string = crypto.randomUUID(),
+  ): Promise<string> {
     const schema = await this.domains.schemaForDomain(domainId);
-    const runId = crypto.randomUUID();
     const model = template.model ?? null;
     const steps: StepInput[] = template.steps.map((step, index) => ({
       id: crypto.randomUUID(),
@@ -479,11 +483,13 @@ export class Ledger {
     );
   }
 
-  async getRun(runId: string): Promise<RunRecord | null> {
+  async getRun(runId: string, domainId?: string): Promise<RunRecord | null> {
     // Only an unknown run is "not found"; a database failure must surface, not look like a 404.
     let schema: string;
     try {
-      schema = await this.domains.schemaForRun(runId);
+      schema = domainId === undefined
+        ? await this.domains.schemaForRun(runId)
+        : await this.domains.schemaForDomain(domainId);
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("Run not found")) return null;
       throw error;
@@ -1552,9 +1558,16 @@ export class Ledger {
       onBehalfOf?: string | null;
       input?: Record<string, unknown>;
     },
+    id: string = crypto.randomUUID(),
+    register?: (id: string) => Promise<void>,
   ): Promise<AgentMailboxItem> {
     const schema = await this.domains.schemaForDomain(domainId);
-    const id = crypto.randomUUID();
+    const byKey = `SELECT * FROM ${this.t(schema, "_agent_mailbox_item")} WHERE idempotency_key = $1`;
+    if (register) {
+      const found = await this.db.query(byKey, [input.idempotencyKey]);
+      if (found.rowCount) return mapAgentMailboxItem(found.rows[0]);
+      await register(id);
+    }
     await this.db.query(
       `INSERT INTO ${this.t(schema, "_agent_mailbox_item")}
          (id, idempotency_key, agent_id, instruction, output_mode, timeout_ms,
@@ -1575,11 +1588,7 @@ export class Ledger {
         JSON.stringify(input.input ?? {}),
       ],
     );
-    const found = await this.db.query(
-      `SELECT * FROM ${this.t(schema, "_agent_mailbox_item")}
-        WHERE idempotency_key = $1`,
-      [input.idempotencyKey],
-    );
+    const found = await this.db.query(byKey, [input.idempotencyKey]);
     return mapAgentMailboxItem(found.rows[0]);
   }
 
