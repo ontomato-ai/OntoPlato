@@ -376,7 +376,8 @@ describe("Customer ObjectForm editability, wiring, and submit completeness", () 
       },
     ]);
 
-    // Clearing string explicitly to "" is also sent verbatim.
+    // Clearing string explicitly to "" is also sent verbatim. After the save the form shows the owner's reading, and
+    // this owner keeps the values it was opened with.
     form.set("/remark", "restored");
     await nextTick();
     form.set("/remark", "");
@@ -392,8 +393,8 @@ describe("Customer ObjectForm editability, wiring, and submit completeness", () 
           input: {
             values: {
               remark: "",
-              credits: "null",
-              tags: "null",
+              credits: "5",
+              tags: "[\"vip\"]",
             },
           },
         },
