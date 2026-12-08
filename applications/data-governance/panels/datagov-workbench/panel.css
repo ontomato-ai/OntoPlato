@@ -94,3 +94,28 @@
   .datagov-shell { grid-template-columns: 208px minmax(0, 1fr); }
   .datagov-work { display: none; }
 }
+/* Center pane adopts the governance look: our welcome block, our typography,
+   our composer radius. The conversation itself stays the platform component so
+   identity, tools and context management remain on the platform. */
+.datagov-chat { background: #fff; }
+.datagov-chat > * { height: 100%; }
+/* The module's own header is the rail; the platform chat header would repeat it. */
+.datagov-chat .sdk-agent-chat-header { display: none; }
+.datagov-welcome { padding: 32px 28px 12px; text-align: center; }
+.datagov-welcome h2 { margin: 0 0 6px; font-size: 18px; color: #0f172a; }
+.datagov-welcome p { margin: 0 0 18px; font-size: 12px; color: #64748b; }
+.datagov-prompts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.datagov-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+.datagov-prompt:hover { border-color: #c1d4fb; background: #f7faff; }
+.datagov-prompt strong { font-size: 13px; color: #0f172a; font-weight: 600; }
+.datagov-prompt span { font-size: 12px; color: #64748b; }

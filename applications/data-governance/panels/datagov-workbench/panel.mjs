@@ -19,6 +19,11 @@ const KNOWLEDGE_DRAFTS = new Map([
   ['interview', '请逐题访谈梳理业务需求。只生成带依据的候选知识，先供我审阅，不要自动导入或发布。'],
 ]);
 
+const PROMPTS = Object.freeze([
+  { key: "interview", label: "需求访谈", hint: "先聊清业务再建模", draft: "请逐题访谈梳理这个域的业务需求，只生成带依据的候选知识，先供我审阅。" },
+  { key: "question", label: "问题驱动", hint: "从业务问题出发", draft: "我想从业务问题出发，请先问清目标，再给出带依据的治理建议。" },
+  { key: "data", label: "数据驱动", hint: "从数据源结构出发", draft: "请按当前域已授权的数据源结构，提出本体建模的候选对象与关系，先供我审阅。" },
+]);
 await mountPanel({
   setup() {
     const panel = usePanelContext();
@@ -39,6 +44,9 @@ await mountPanel({
     const moduleKey = computed(() => String(values.value.moduleKey || MODULES[0].key));
     const moduleLabel = computed(() => (MODULES.find(item => item.key === moduleKey.value) || MODULES[0]).label);
     const legacyOpen = computed(() => values.value.legacyOpen === true);
+    const prompts = PROMPTS;
+    const domainLabel = computed(() => panel.instance.domain?.name || panel.instance.domainId || "当前域");
+    function usePrompt(prompt) { void set({ draft: prompt.draft }); }
 
     if (values.value.agentId && !values.value.agent) {
       void state.setState({ agent: { className: "platform:AgentDefinition", primaryKey: values.value.agentId } });
@@ -196,7 +204,7 @@ await mountPanel({
     });
 
     return {
-      frame, modules, moduleKey, moduleLabel, legacyOpen,
+      frame, modules, moduleKey, moduleLabel, legacyOpen, prompts, domainLabel, usePrompt,
       syncRows, syncTotal, syncPage, syncLoading, syncError, PAGE_SIZE,
       switchModule, newSession, openSession, onRunComplete, formatTime, loadSync,
       openLegacy, toggleLegacy, start,

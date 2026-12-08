@@ -25,7 +25,25 @@
   </aside>
 
   <section class="datagov-chat" aria-label="治理对话">
-    <projection slot="chat" @run-complete="onRunComplete"></projection>
+    <projection slot="chat" @run-complete="onRunComplete">
+      <template #welcome>
+        <div class="datagov-welcome">
+          <h2>可以这样开始</h2>
+          <div class="datagov-prompts">
+            <button
+              v-for="prompt in prompts"
+              :key="prompt.key"
+              type="button"
+              class="datagov-prompt"
+              @click="usePrompt(prompt)"
+            >
+              <strong>{{ prompt.label }}</strong>
+              <span>{{ prompt.hint }}</span>
+            </button>
+          </div>
+        </div>
+      </template>
+    </projection>
   </section>
 
   <section class="datagov-work" aria-label="模块工作区">
