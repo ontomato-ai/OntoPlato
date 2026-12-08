@@ -30,7 +30,7 @@ Build an application in three stages:
 
 ## Publishing and synchronization
 
-A full application (with `application.json`) is previewed and published in Application Builder, and publishing needs the user's agreement; `panel register` serves only legacy single-panel material and does not publish a full application directory. Steps inside and outside the platform: [GUIDE.md Check, preview, and publish](GUIDE.md#check-preview-and-publish).
+A full application (with `application.json`) is published only through Application Builder and needs the user's agreement: inside the platform the user clicks the page's **Publish**, or the agent requests that operation after the user agrees in the conversation (confirmed in the conversation by default, without confirmation in full-auto sessions); outside the platform `panel register <app dir>` hands it to Application Builder to publish. Steps: [GUIDE.md Check, preview, and publish](GUIDE.md#check-preview-and-publish).
 
 ## Essential commands
 

@@ -106,10 +106,10 @@ Place owned images or videos under `assets/` at the application root (no separat
 
 Run `panel check <application-root>` to validate source, bindings, and static assets (pass `--sdk-dir` for offline checks with `unchecked` reporting, and `--type-table` to verify owner operations). The camelCase `config` keys in component docs and `components.json` match `panel check`; fix any unpublished key using `documented config keys` in the diagnostic.
 
-Preview the candidate in Application Builder and, with the user's agreement, release it through the page's registered **Publish** operation; if the platform reports drift, run **Sync**, resolve conflicts in source, and then publish. Open the declared entry afterward to verify.
+Preview the candidate in Application Builder and, with the user's agreement, release it through the page's registered **Publish** operation (confirmed in the conversation by default, without confirmation in full-auto sessions); if the platform reports drift, run **Sync**, resolve conflicts in source, and then publish. Open the declared entry afterward to verify.
 
-- **Inside the platform**: this run's changes in `work/` become a commit only when the run ends, and the platform refuses to publish while a conversation is running; after the changes, ask the user to publish that commit in Application Builder.
-- **Outside the platform**: once `panel check` reports zero errors, hand the source to Application Builder as described in [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md).
+- **Inside the platform**: leaving the commit empty publishes the latest content; when this run requests the publish, the platform first commits this run's changes in `work/` and then publishes that commit. Publishing is not possible while another conversation is changing the application.
+- **Outside the platform**: once `panel check` reports zero errors, run `panel register <app dir>`; the source becomes a new commit of the application's Application Builder project and is published under the same rules, as described in [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md).
 
 Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `registration.json` — one panel per material, register nested child panels first, supply current positive `revision` on updates) are documented in [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md). Built-in panel checks are covered in [Platform development](references/platform-development.md#check-built-in-panels).
 

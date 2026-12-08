@@ -9,6 +9,8 @@ export const workspaceNameSchema = z.object({ name: z.string().trim().min(1).max
 export const workspaceFileSchema = z.object({ path: workspacePathSchema, content: z.string(), encoding: z.enum(["utf8", "base64"]) }).strict();
 export const workspaceImportSchema = z.object({ files: z.array(workspaceFileSchema), baseline: z.array(workspaceFileSchema).optional(), message: z.string().trim().min(1).max(200) }).strict();
 export const workspaceRestoreSchema = z.object({ commit: workspaceCommitSchema }).strict();
+/** Commits the working tree on behalf of the run that currently holds the workspace. */
+export const workspaceRunCommitSchema = z.object({ runId: workspaceIdSchema }).strict();
 export const workspaceReadSchema = z.object({ commit: workspaceCommitSchema.optional() }).strict();
 export const workspaceContentSchema = workspaceReadSchema.extend({ path: workspacePathSchema });
 export const workspaceDiffSchema = z.object({ from: workspaceCommitSchema, to: z.union([workspaceCommitSchema, z.literal("working")]) }).strict();

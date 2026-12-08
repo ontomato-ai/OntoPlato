@@ -100,14 +100,26 @@ export class Workspaces {
     const after = await git.commit(message);
     return after === before ? null : after;
   }
+  /** Commits the working tree for the run holding the workspace, as its end would, and returns the head to publish. */
+  async commitRun(scope: Scope, owner: string, id: string, runId: string) {
+    const row = await this.row(scope, owner, id);
+    if (row.active_run_id !== runId) throw new RuntimeError(409, "WORKSPACE_BUSY", "Workspace is not held by this run");
+    const { run } = await this.store.run(scope, runId);
+    const commit = await this.saveSession(scope, run.sessionId, runId);
+    if (commit) await this.recordRunCommit(scope, runId, commit);
+    return { commit: await this.git(scope, id).head() };
+  }
+  private recordRunCommit(scope: Scope, runId: string, commit: string) {
+    return this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{workspaceCommit}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+      [scope.hostId, scope.domainId, runId, JSON.stringify(commit)]);
+  }
   async recover() {
     const rows = (await this.store.pool.query(`SELECT * FROM ${this.store.table("workspaces")} WHERE active_run_id IS NOT NULL`)).rows;
     for (const row of rows) {
       const scope = { hostId: row.host_id, domainId: row.domain_id };
       const { run } = await this.store.run(scope, row.active_run_id);
       const commit = await this.saveSession(scope, run.sessionId, run.id);
-      await this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{workspaceCommit}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-        [scope.hostId, scope.domainId, run.id, JSON.stringify(commit)]);
+      if (commit) await this.recordRunCommit(scope, run.id, commit);
     }
   }
 }

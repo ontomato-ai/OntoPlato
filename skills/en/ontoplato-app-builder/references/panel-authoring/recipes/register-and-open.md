@@ -1,6 +1,6 @@
 # Check and open an application
 
-## Preview and publish a local application tree
+## Check and publish a local application tree
 
 Use this flow for a directory with `application.json`, `panels/`, and any owned `projections/`. Connect the CLI to the
 same deployment and domain as your browser using the [connection guide](../../../GUIDE.md#connection-and-workspace).
@@ -19,15 +19,17 @@ You need access to Application Builder and permission to publish the application
 
    Set `APP_DIR` to the directory containing `application.json`. The component single page, `components.json`, and
    this check share the camelCase `config` names. Use the keys listed in the error to correct an unpublished key.
-3. In the selected draft's Application Builder conversation, provide the local files with their relative paths and
-   ask the agent to copy them into the mounted `work/` directory and run `panel check` on that tree. The runtime
-   records a source commit after the run. Use **Files** to inspect the copied tree and **History** to identify the commit.
-   The CLI's `workspace create` and `workspace import` operate on personal workspaces. Application Builder's draft
-   source is stored in the application's workspace.
-4. Open the workspace pane and select **Preview**. Choose the entry to review. After user confirmation, use
-   **Publish** for the checked commit. If the page reports drift for an existing app, follow the
+3. Publish with the user's agreement.
+
+   ```sh
+   node <this-skill>/scripts/ontomato.mjs panel register "$APP_DIR"
+   ```
+
+   The CLI hands the whole directory, as a new commit, to the Application Builder project of the application ID in
+   `entry.path` (a published application without a project first gets one from its current definition) and publishes
+   that commit under the same rules as the page's **Publish**. If drift is reported for an existing app, follow the
    [Sync and Publish instructions](../../../GUIDE.md#check-preview-and-publish).
-5. Open the published app from Application Builder or navigate to its resolved entry path / `entry.path` from
+4. Open the published app from Application Builder or navigate to its resolved entry path / `entry.path` from
    `application.json` on the deployment. Check that the entry opens with the intended access.
 
 ## Register an existing single-panel source
