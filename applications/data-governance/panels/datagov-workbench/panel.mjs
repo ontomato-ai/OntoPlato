@@ -17,6 +17,7 @@ await mountPanel({
     const panel = usePanelContext();
     const frame = ref(null);
     const phase = ref("loading");
+    const chatUrl = ref("");
     let timer;
     let token;
     let origin;
@@ -42,15 +43,12 @@ await mountPanel({
       timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
     }
 
-    // The conversation must not replace the governance module. Hand the chat
-    // address to the frame, which shows it in place over the workbench.
+    // The conversation must not replace the governance module: show the
+    // platform chat in place, same origin as this panel, over the workbench.
     function openChat(query) {
-      if (!frame.value || !token || !origin) return;
-      frame.value.contentWindow?.postMessage(
-        { type: "datagov:chat-embed", token, url: `/agents/chat?${query}` },
-        origin,
-      );
+      chatUrl.value = `/agents/chat?${query}`;
     }
+    function closeChat() { chatUrl.value = ""; }
 
     async function answerSyncRead(event) {
       const { operation, requestId: id, page, batchId } = event.data;
@@ -124,6 +122,6 @@ await mountPanel({
       clearTimeout(timer);
       window.removeEventListener("message", onMessage);
     });
-    return { frame, phase, start };
+    return { frame, phase, start, chatUrl, closeChat };
   },
 });

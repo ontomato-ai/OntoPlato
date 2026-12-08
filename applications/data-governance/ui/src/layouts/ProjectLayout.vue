@@ -2127,16 +2127,6 @@ async function reloadPluginNavItems(force = false) {
  * AI Runtime / 对话 / 工具编排属于主服务；插件只把同步开发请求和上下文交回主服务，
  * 不在插件内复制第二套 AI。
  */
-/** The platform chat shown in place over the module instead of navigating away. */
-const embeddedChatUrl = ref('')
-function handleEmbeddedChatMessage(event) {
-  const payload = event?.data
-  if (!payload || payload.type !== 'datagov:chat-embed' || typeof payload.url !== 'string') return
-  // Only the host page may open it, and only a platform chat address is accepted.
-  if (event.source !== window.parent || !/^\/agents\/chat(\?|$)/.test(payload.url)) return
-  embeddedChatUrl.value = payload.url
-}
-function closeEmbeddedChat() { embeddedChatUrl.value = '' }
 function handleDataSyncPluginMessage(event) {
   const payload = event?.data
   if (!payload || payload.type !== 'datagov:open-ai-sync-development') return
@@ -2156,7 +2146,6 @@ onMounted(async () => {
     appNotificationSocketAttached = true
   }
   window.addEventListener('message', handleDataSyncPluginMessage)
-  window.addEventListener('message', handleEmbeddedChatMessage)
   window.addEventListener(PLUGIN_MANIFEST_INVALIDATED_EVENT, reloadPluginNavItems)
   if (fusionSinglePanel) {
     // The module owns its entries: the legacy plugin directory only adds a slow
@@ -2175,7 +2164,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('message', handleDataSyncPluginMessage)
-  window.removeEventListener('message', handleEmbeddedChatMessage)
   ++navRequest
   window.removeEventListener(PLUGIN_MANIFEST_INVALIDATED_EVENT, reloadPluginNavItems)
   if (syncRunsTimer) {
@@ -3320,14 +3308,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       @created="handleProjectCreatedFromLayout"
     />
 
-    <!-- Platform chat in place: the module keeps its three panes and address. -->
-    <section v-if="embeddedChatUrl" class="embedded-chat" role="dialog" aria-label="治理对话">
-      <header class="embedded-chat-head">
-        <strong>治理对话</strong>
-        <button type="button" @click="closeEmbeddedChat">返回工作台</button>
-      </header>
-      <iframe class="embedded-chat-frame" :src="embeddedChatUrl" title="治理对话"></iframe>
-    </section>
   </div>
 </template>
 
@@ -3343,7 +3323,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
    A 左栏（项目切换 + 菜单 + 会话列表 + 底部）/ B 中栏 AI 对话 / C 右栏工作台。
    腾空间靠"折叠左栏 + 压窄中栏"，不设最大化开关。项目内不再有顶栏。 */
 .project-shell {
-  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -4413,29 +4392,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .guide-completion-tip-close:hover { background: rgba(255,255,255,0.2); }
 .guide-tip-enter-active, .guide-tip-leave-active { transition: opacity 0.25s ease, transform 0.25s ease; }
 .guide-tip-enter-from, .guide-tip-leave-to { opacity: 0; transform: translateY(-6px); }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <!-- 「更多」下拉（数据源行）等 teleport 浮层的样式：必须放在**非 scoped** 的 style 里，
@@ -4501,29 +4457,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .shell-left.collapsed .user-menu-chevron {
   display: none;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -4544,29 +4477,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .shell-left.collapsed .rail-collapse-btn {
   margin: 0 auto;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -4580,29 +4490,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   line-height: 13px;
 }
 
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4641,29 +4528,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   padding: 0 4px;
   font-size: 10px;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4681,29 +4545,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   height: 48px;
   min-height: 48px;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4730,29 +4571,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   height: 18px;
   border-radius: 6px;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4765,29 +4583,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   flex: 0 0 auto;
   overflow: visible;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4798,29 +4593,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 
 <style scoped>
 /* 用户 2026-09-29：菜单行标题后的统计徽章（极简、低对比，不与治理徽章抢视线）。 */
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4829,29 +4601,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 <style scoped>
 /* 用户 2026-09-29：统计徽章配色优化（原来灰底灰字"灰扑扑"）——
    数量用轻靛蓝、版本号用轻绿；低饱和底 + 同色系文字，保持极简但不再发灰。 */
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -4866,29 +4615,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   flex-direction: column;
 }
 .rail-foot .notification-menu > :not(.notification-menu-list) { flex-shrink: 0; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4900,29 +4626,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .rail-foot .menu-item--stacked { align-items: flex-start; }
 .rail-foot .menu-item-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .rail-foot .menu-item-copy small { font-size: 11px; line-height: 14px; color: #94a3b8; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -4936,29 +4639,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   letter-spacing: .04em;
   color: #94a3b8;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -4967,29 +4647,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
    2026-09-25 那次收紧到了 `gap: 2px` + 行内边距 `5px`，现在看偏挤，这里各加一点。 */
 .shell-menu { gap: 4px; }
 .shell-menu-row { padding: 6px 10px; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5013,29 +4670,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   background: #fff;
   z-index: 1;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5070,29 +4704,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 /* 箭头不参与伸缩，永远贴在按钮右端 */
 .header-left .project-btn-chevron { flex: 0 0 auto; margin-left: auto; color: #94a3b8; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5106,29 +4717,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 /* 分隔条本身保持 1px；颜色再淡一档，读起来就是一条 hairline（拖动热区由 ::after 承担，不占视觉宽度） */
 .shell-resizer { background: #eef2f7 !important; }
 .shell-resizer:hover, .shell-resizer:active { background: #c7d2fe !important; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5136,29 +4724,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 /* 用户 2026-09-30："不选择项目"时左栏模块菜单**不可点**的视觉反馈（点击会弹一句提示）。 */
 .shell-menu-row.is-disabled { opacity: .5; cursor: not-allowed; }
 .shell-menu-row.is-disabled:hover { background: transparent; color: #334155; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5172,29 +4737,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .shell-left + .shell-resizer:active {
   background: #c7d2fe !important;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5209,29 +4751,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
    而该按钮带的是**子组件**的 scope id，规则永远匹配不上（实测一直不生效）。 */
 .rail-foot :deep(.language-switcher.is-icon) { order: 2; margin-left: 6px; margin-right: 2px; }
 .rail-foot .rail-foot-actions { order: 3; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5243,29 +4762,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .conv-item-time { font-size: 11px; }
 .rail-foot .user-menu .menu-item { font-size: 13px; }
 .rail-foot .menu-group-title { font-size: 11px; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5281,29 +4777,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .header-left .project-selector { width: 100%; }
 /* 收起按钮不再需要 auto 外边距（左侧已占满） */
 .rail-collapse-btn { margin-left: 0; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5315,29 +4788,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .header-left .project-btn { width: 100% !important; }
 .header-left .rail-collapse-btn,
 .rail-collapse-btn { flex: 0 0 auto !important; margin-left: 8px !important; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5361,29 +4811,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 .header-left .project-btn { width: 100% !important; }
 .header-left .rail-collapse-btn { flex: 0 0 auto !important; margin-left: 0 !important; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5402,29 +4829,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   max-width: none !important;
   box-sizing: border-box !important;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5449,29 +4853,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 /* 第一组标题本该有的上边距已由上面的 padding-top 提供；分隔线也只横跨内容区即可 */
 .rail-foot .user-menu .menu-divider { margin-left: 0; margin-right: 0; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5487,58 +4868,12 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   top: 0;
   box-shadow: 0 -8px 0 0 #fff;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
 /* 用户 2026-09-30 补：搜索框上的白影由 8px 加到 **12px** —— 实测吸附后间距是 9px（菜单 8px 内边距 + 搜索框自身 -2px 外边距），
    8px 阴影会留 1px 缝；加厚后完全覆盖（阴影只是视觉遮盖，不影响命中测试，故验证以截图为准）。 */
 .project-menu-search { box-shadow: 0 -12px 0 0 #fff; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5550,29 +4885,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .shell-left.collapsed .header-left .rail-collapse-btn {
   margin: 0 !important;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5599,29 +4911,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   border-radius: 10px !important;
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12) !important;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5665,29 +4954,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   padding: 0;
   justify-content: center;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5713,29 +4979,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   padding: 0;
   justify-content: center;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5765,29 +5008,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 .project-menu-actions .menu-action-item .anticon,
 .project-menu-actions .menu-action-item svg { font-size: 15px; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5846,29 +5066,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 .project-menu-actions .menu-action-item--primary:hover { background: #f8fafc; }
 .project-menu-actions .menu-action-item--primary .anticon { color: #4f46e5; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -5894,29 +5091,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   flex: 0 0 auto;
   white-space: nowrap;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 <style scoped>
@@ -5936,29 +5110,6 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   flex: 0 0 auto;
   white-space: nowrap;
 }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>
 
 
@@ -6107,27 +5258,4 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   cursor: pointer;
 }
 .project-menu-empty-clear:hover { background: #eef2ff; }
-.embedded-chat {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-}
-.embedded-chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--color-border, #e5e7eb);
-}
-.embedded-chat-head button {
-  border: 1px solid var(--color-border, #e5e7eb);
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.embedded-chat-frame { flex: 1; border: 0; width: 100%; }
 </style>

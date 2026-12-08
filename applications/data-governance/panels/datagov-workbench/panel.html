@@ -22,4 +22,11 @@
     referrerpolicy="no-referrer"
     data-workbench-url="__DATAGOV_WORKBENCH_URL__"
   ></iframe>
+<section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
+    <header class="datagov-chat-head">
+      <strong>治理对话</strong>
+      <button type="button" @click="closeChat">返回工作台</button>
+    </header>
+    <iframe class="datagov-chat-frame" :src="chatUrl" title="治理对话"></iframe>
+  </section>
 </section>

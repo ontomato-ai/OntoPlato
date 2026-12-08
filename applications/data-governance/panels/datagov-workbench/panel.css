@@ -27,3 +27,26 @@
 .datagov-loading-message button { padding: 5px 10px; border: 0; border-radius: 6px; background: #eff5ff; color: #254dbd; cursor: pointer; }
 @keyframes datagov-skeleton-pulse { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .datagov-skeleton i { animation: none; } }
+.datagov-chat {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+.datagov-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.datagov-chat-head button {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.datagov-chat-frame { flex: 1; width: 100%; border: 0; }
