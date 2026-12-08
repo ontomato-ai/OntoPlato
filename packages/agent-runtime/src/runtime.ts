@@ -452,6 +452,10 @@ export class AgentRuntime {
     await this.trackSkillCommand(active, forward(target, active.run.id, active.controller.signal));
   };
 
+  async sessionContextChanged(scope: Scope, sessionId: string) {
+    await this.sessionEngines.markContextOutdated(scope, sessionId);
+  }
+
   async questionsChanged(scope: Scope, sessionId: string) {
     await this.locked(scope,sessionId,async()=>{
       const session=await this.store.session(scope,sessionId);
@@ -692,14 +696,50 @@ export class AgentRuntime {
        WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 ORDER BY covered_seq DESC LIMIT 1`,
       [scope.hostId, scope.domainId, sessionId],
     );
-    const messages = await Promise.all(rows
-      .filter(row => row.contextSeq! > Number(summary?.covered_seq ?? 0) && row.message.role !== "system")
-      .map(({ message }): Promise<RuntimeMessage> => {
-        if (message.role === "assistant" && message.origin === "runtime") return Promise.resolve({
-          role: "user", content: `Runtime notice: ${message.errorMessage ?? message.stopReason}`, timestamp: message.timestamp,
-        });
-        return this.channel.modelMessage(scope.domainId, message);
-      }));
+    const filtered = rows.filter(
+      row => row.contextSeq! > Number(summary?.covered_seq ?? 0) && row.message.role !== "system",
+    );
+    const converted = await Promise.all(filtered.map(({ message }): Promise<RuntimeMessage> => {
+      if (message.role === "assistant" && message.origin === "runtime") return Promise.resolve({
+        role: "user", content: `Runtime notice: ${message.errorMessage ?? message.stopReason}`, timestamp: message.timestamp,
+      });
+      return this.channel.modelMessage(scope.domainId, message);
+    }));
+    // Keep display-only session notices outside any assistant toolCall -> toolResult sequence.
+    const messages: RuntimeMessage[] = [];
+    const pendingToolCalls = new Set<string>();
+    const deferredNotices: RuntimeMessage[] = [];
+    for (let i = 0; i < filtered.length; i++) {
+      const raw = filtered[i]!.message;
+      const msg = converted[i]!;
+      if (raw.role === "notification" && raw.kind === "session-notice" && pendingToolCalls.size > 0) {
+        deferredNotices.push(msg);
+        continue;
+      }
+      if (raw.role === "assistant") {
+        if (pendingToolCalls.size === 0 && deferredNotices.length > 0) {
+          messages.push(...deferredNotices.splice(0));
+        }
+        for (const part of raw.content) {
+          if (part.type === "toolCall" && part.id) pendingToolCalls.add(part.id);
+        }
+        messages.push(msg);
+        continue;
+      }
+      if (raw.role === "toolResult") {
+        messages.push(msg);
+        pendingToolCalls.delete(raw.toolCallId);
+        if (pendingToolCalls.size === 0 && deferredNotices.length > 0) {
+          messages.push(...deferredNotices.splice(0));
+        }
+        continue;
+      }
+      if (pendingToolCalls.size === 0 && deferredNotices.length > 0) {
+        messages.push(...deferredNotices.splice(0));
+      }
+      messages.push(msg);
+    }
+    if (deferredNotices.length > 0) messages.push(...deferredNotices);
     if (summary) messages.unshift({
       role: "user", timestamp: Date.now(), content: `Previous conversation summary:\n${summary.summary}`,
     });

@@ -7,6 +7,7 @@ import {
   type PageActionOutcome,
   type PresentationFrame,
 } from "@ontomato/contracts/agent-presentation";
+import { displayQuestions, shellQuestions } from "../context";
 import { pageContextLine, writtenText } from "../page-context";
 import { useConversationDisplay, type DisplayPage, type DisplayView } from "../conversation-display";
 
@@ -508,10 +509,10 @@ describe("live agent page control (requirement-64995244)", () => {
       questionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     });
 
-    // Navigating away cancels the pending confirmation and drops it from memory.
+    // Navigating away does NOT auto-cancel the pending confirmation; server-side frozen intent remains executable.
     await display.present(frame({ kind: "page", address: "/graph" }));
-    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ code: "FORM_CONFIRMATION_STALE" }));
-    expect(display.takePendingActionConfirmation("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(display.takePendingActionConfirmation("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).not.toBeNull();
     unregister();
   });
 
@@ -1256,6 +1257,219 @@ describe("live agent page control (requirement-64995244)", () => {
       expect(observed.current.target.forms?.[0]?.values).toMatchObject({ name: "Manual User Edit" });
     }
 
+    unregister();
+  });
+
+  it("executes the frozen server intent when answering after navigating away or closing the page", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const cancel = vi.fn(async () => undefined);
+    const localDispatch = vi.fn(async () => ({ ok: true as const, intentId: "intent-1", outcome: {}, summary: "Local" }));
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-1",
+          questionId: "q-closed",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-1",
+            questionId: "q-closed",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: false, reason: "stale", message: "Closed" }),
+            isEntryMounted: () => false,
+            hasLiveValueChanged: () => false,
+            dispatch: localDispatch,
+            cancel,
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+    // Navigating away must not auto-cancel.
+    await display.present(frame({ kind: "page", address: "/graph" }));
+    expect(cancel).not.toHaveBeenCalled();
+
+    const baseAnswer = vi.fn(async () => true);
+    const dispatchPendingQuestionIntent = vi.fn(async () => ({
+      kind: "dispatched" as const,
+      response: {
+        kind: "dispatched" as const,
+        intentId: "intent-1",
+        outcome: {
+          kind: "success" as const,
+          data: { appId: "app-demo" },
+          message: "Published",
+          affected: { objects: [{ objectType: "platform:Application", primaryKey: "app-demo" }], objectTypes: ["platform:Application"] },
+        },
+      },
+    }));
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent,
+        cancelPendingQuestionIntent: vi.fn(async () => ({ stale: false })),
+      },
+    );
+
+    const delivered = await questions.answer("q-closed", "执行这项操作", 1);
+    expect(delivered).toBe(true);
+    expect(localDispatch).not.toHaveBeenCalled();
+    expect(dispatchPendingQuestionIntent).toHaveBeenCalledWith("q-closed");
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(baseAnswer).toHaveBeenCalledWith("q-closed", expect.stringContaining("[intent=intent-1: executed"), 1);
+    expect(display.objectRefresh.value?.affected?.objects).toEqual([{ objectType: "platform:Application", primaryKey: "app-demo" }]);
+    unregister();
+  });
+
+  it("refuses execution with PAGE_VALUES_CHANGED display-only notice and skips agent wakeup when live page values changed", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const localDispatch = vi.fn(async () => ({ ok: true as const, intentId: "intent-2", outcome: {}, summary: "Local" }));
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-2",
+          questionId: "q-edited",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-2",
+            questionId: "q-edited",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: false, reason: "stale", message: "Changed" }),
+            isEntryMounted: () => true,
+            hasLiveValueChanged: () => true,
+            dispatch: localDispatch,
+            cancel: vi.fn(async () => undefined),
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+
+    const baseAnswer = vi.fn(async () => true);
+    const onSettled = vi.fn();
+    const dispatchPendingQuestionIntent = vi.fn();
+    const cancelPendingQuestionIntent = vi.fn(async () => ({
+      kind: "settled-notice" as const,
+      stale: true,
+      intentId: "intent-2",
+      code: "PAGE_VALUES_CHANGED",
+      message: "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
+    }));
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent,
+        cancelPendingQuestionIntent,
+      },
+      { onSettled },
+    );
+
+    const handled = await questions.answer("q-edited", "执行这项操作", 1);
+    expect(handled).toBe(true);
+    expect(localDispatch).not.toHaveBeenCalled();
+    expect(dispatchPendingQuestionIntent).not.toHaveBeenCalled();
+    expect(cancelPendingQuestionIntent).toHaveBeenCalledWith(
+      "q-edited",
+      expect.objectContaining({
+        code: "PAGE_VALUES_CHANGED",
+        message: "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
+      }),
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(baseAnswer).not.toHaveBeenCalled();
+    unregister();
+  });
+
+  it("releases local confirmation without calling cancel when server settles it, and handles late already-settled replies cleanly", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const cancel = vi.fn(async () => undefined);
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-3",
+          questionId: "q-drawer-done",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-3",
+            questionId: "q-drawer-done",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: true }),
+            isEntryMounted: () => true,
+            hasLiveValueChanged: () => false,
+            dispatch: vi.fn(async () => ({ ok: true as const, intentId: "intent-3", outcome: {}, summary: "ok" })),
+            cancel,
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+
+    // Before server lists q-drawer-done, syncPendingQuestions must not drop it prematurely.
+    display.syncPendingQuestions(SESSION, new Set());
+    expect(release).not.toHaveBeenCalled();
+    // Server lists q-drawer-done as pending.
+    display.syncPendingQuestions(SESSION, new Set(["q-drawer-done"]));
+    expect(release).not.toHaveBeenCalled();
+    // Server closes q-drawer-done (user completed publish in drawer) -> release without cancel.
+    display.syncPendingQuestions(SESSION, new Set());
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+
+    // Late answer against already-settled question does not wake the agent or throw.
+    const baseAnswer = vi.fn(async () => true);
+    const onSettled = vi.fn();
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent: vi.fn(async () => ({
+          kind: "already-settled" as const,
+          intentId: "intent-3",
+          code: "COMPLETED_IN_DRAWER",
+          message: "这次发布已经在抽屉里完成",
+        })),
+        cancelPendingQuestionIntent: vi.fn(async () => ({ stale: false })),
+      },
+      { onSettled },
+    );
+    expect(await questions.answer("q-drawer-done", "执行这项操作", 1)).toBe(true);
+    expect(onSettled).toHaveBeenCalledWith("这次发布已经在抽屉里完成");
+    expect(baseAnswer).not.toHaveBeenCalled();
     unregister();
   });
 });

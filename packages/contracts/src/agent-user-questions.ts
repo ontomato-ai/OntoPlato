@@ -49,3 +49,10 @@ export const agentQuestionAnswerReceiptSchema = z.object({
   text: z.string(),
 }).strict();
 export type AgentQuestionAnswerReceipt = z.infer<typeof agentQuestionAnswerReceiptSchema>;
+
+/** Display-only session notice: persisted in history and model context, optionally closes a pending question, never starts a run. */
+export const agentSessionNoticeRequestSchema = z.object({
+  content: z.string().min(1),
+  replyTo: runtimeIdSchema.optional(),
+}).strict();
+export type AgentSessionNoticeRequest = z.infer<typeof agentSessionNoticeRequestSchema>;

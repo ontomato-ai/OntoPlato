@@ -43,6 +43,7 @@ import {
   getBuilderProject,
   getBuilderProjectStatus,
   listApplicationBuilderReleases,
+  prepareApplicationBuilderPublishCommit,
   publishApplicationBuilderSource,
   restoreApplicationSourceCommit,
   rollbackApplicationBuilderRelease,
@@ -376,6 +377,59 @@ export const applicationBuilderServerOperations = [
     binding: binding(APPLICATION_PUBLISH_BUILDER_SOURCE),
     labelKey: "panels.appBuilder.publish",
     resultSchema: publicationResult,
+    async prepareCall({ executor, locale }: PanelOperationHost, call, { agentRun }) {
+      if (!agentRun || executor.credentials.executionKind === "preview") return call;
+      const raw = panelFormSaveInputSchema.parse(call.input);
+      const { appId, commit } = builderPublishFieldsSchema.parse(raw.values);
+      let frozenCommit: string;
+      try {
+        frozenCommit = await prepareApplicationBuilderPublishCommit(
+          executor.owner,
+          executor.credentials,
+          appId,
+          commit ?? undefined,
+          agentRun.runId,
+        );
+      } catch (error) {
+        if (error instanceof HttpError && error.code) {
+          const blockKey = PUBLISH_BLOCK_BY_CODE[error.code];
+          if (blockKey) {
+            throw new HttpError(error.status, text(locale ?? executor.credentials.locale, blockKey), error.code, error.details);
+          }
+        }
+        throw error;
+      }
+      return {
+        ...call,
+        input: {
+          ...call.input,
+          values: {
+            ...raw.values,
+            commit: frozenCommit,
+          },
+        },
+      };
+    },
+    async describeConfirmation({ initiator, locale }: PanelOperationHost, call) {
+      const { appId, name, commit } = builderPublishFieldsSchema.parse(draftInput(call.input));
+      const loc = locale ?? initiator.credentials.locale;
+      const appName = name?.trim()
+        || (await getBuilderProjectStatus(initiator.owner, initiator.credentials, appId)).name;
+      return {
+        target: appName,
+        ...(commit ? { summary: text(loc, "publishConfirmationSummary", { name: appName, commit: commit.slice(0, 7) }) } : {}),
+      };
+    },
+    supersedesPending({ executor, locale }: PanelOperationHost, call, outcome, source) {
+      if (outcome.kind !== "success" || source.kind !== "human") return null;
+      const { appId } = builderPublishFieldsSchema.parse(draftInput(call.input));
+      return {
+        handlerRef: APPLICATION_PUBLISH_BUILDER_SOURCE,
+        matchInputValues: { appId },
+        code: "COMPLETED_IN_DRAWER",
+        message: tForLocale(locale ?? executor.credentials.locale, "panels.confirmation.completedInDrawer"),
+      };
+    },
     async execute({ initiator, executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>, intentId: string) {
       return execute(async () => {
         const { appId, ...body } = builderPublishFieldsSchema.parse(draftInput(input));

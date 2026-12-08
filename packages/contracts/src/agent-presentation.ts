@@ -435,6 +435,14 @@ export interface PendingPageActionConfirmation {
   readonly questionId: string;
   readonly operationId: string;
   readonly label: string;
+  /** True for browser-only local UI actions (such as dirty-form discard) that have no server-side frozen intent to dispatch. */
+  readonly localOnly?: boolean;
+  /** Whether the live page entry is still open and its submission values differ from the frozen input. */
+  hasLiveValueChanged?(): boolean;
+  /** Whether the original mounted entry that prepared this confirmation is still mounted on the page. */
+  isEntryMounted?(): boolean;
+  /** Releases local UI tracking (e.g. overlay suppression counter) without cancelling the server intent. */
+  release?(): void;
   isStillValid(): { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly message: string };
   dispatch(): Promise<PageActionConfirmedDispatchResult>;
   cancel(reason: { readonly code: string; readonly message: string }): Promise<void>;

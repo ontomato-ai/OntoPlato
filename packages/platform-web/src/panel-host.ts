@@ -58,7 +58,12 @@ import {
   type DisplayObjectChange, type PageCounter, type PanelChatHost, type ServePageComposer,
 } from "@ontomato/agent-shell-ui";
 import type { PanelSessionFeed } from "./panel-session-runs";
-import { createAssistantClient, createAssistantFeedback, createPreviewAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import {
+  createAssistantClient,
+  createAssistantFeedback,
+  createPanelOperationSettings,
+  createPreviewAssistantClient,
+} from "@ontomato/workbench-ui/features/workbench/assistant-host";
 import { createPanelPreviewHost } from "./panel-preview";
 
 /*
@@ -1261,6 +1266,7 @@ export function createPanelChatHost(
   options?: Pick<PanelChatHost, "claimComposer" | "display" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions">,
   newClient: (applicationId?: string) => ReturnType<typeof createAssistantClient> = (applicationId) => createAssistantClient(undefined, { applicationId }),
   feedback: PanelChatHost["feedback"] | null = createAssistantFeedback(),
+  panelOperations: PanelChatHost["panelOperations"] | null = createPanelOperationSettings(),
 ): PanelChatHost {
   const { resolveArtifact, readArtifact } = newClient(applicationId);
   return {
@@ -1269,7 +1275,7 @@ export function createPanelChatHost(
     ...(defaultAgent ? { defaultAgent } : {}),
     claimComposer: options?.claimComposer,
     display: options?.display,
-    panelOperations: options?.panelOperations,
+    panelOperations: options?.panelOperations ?? panelOperations ?? undefined,
     pageLinks: options?.pageLinks,
     artifactRenderers: options?.artifactRenderers,
     artifactActions: options?.artifactActions,
@@ -1278,7 +1284,7 @@ export function createPanelChatHost(
 
 /** The conversations a candidate preview opens are the preview's: every run in them runs as the preview. */
 export function previewPanelChatHost(): PanelChatHost {
-  return createPanelChatHost(undefined, undefined, undefined, () => createPreviewAssistantClient(), null);
+  return createPanelChatHost(undefined, undefined, undefined, () => createPreviewAssistantClient(), null, null);
 }
 
 /**
