@@ -1,0 +1,49 @@
+/**
+ * 应用入口引导。
+ *
+ * 顺序很关键：**先加载当前语言的语言包，再动态载入 main.js**。
+ * 原因：仓库里有大量模块级常量会直接调用 `t()`（例如 `workbenchConfig.js`、
+ * `glossary.js` 里的标签表），它们在模块被求值的那一刻就固化了字符串。
+ * 只有让语言包先就绪，这些常量才能拿到正确语言；否则非中文用户会看到一批
+ * 永远停在中文的标签，且刷新也不会变。
+ */
+import { setupI18n } from './i18n'
+import { applyUiLocale } from './i18n/ui'
+import { getActiveLocale } from './i18n'
+import { t } from '@/i18n'
+
+
+async function boot() {
+  const compatibility = window.__APP_BROWSER_COMPATIBILITY__
+
+  if (!compatibility || !compatibility.compatible) return
+
+  // 语言初始化失败不应阻塞应用启动：最差情况是回落简体中文原文
+  try {
+    await setupI18n()
+  } catch (error) {
+    console.error(t('[i18n] 语言包初始化失败，回落简体中文'), error)
+  }
+
+  try {
+    await applyUiLocale(getActiveLocale())
+  } catch (error) {
+    console.error(t('[i18n] 组件库语言包初始化失败'), error)
+  }
+
+  const { mountApp } = await import('./main.js')
+  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
+    document.documentElement.dataset.datagovShell = 'ontoplato'
+  }
+  mountApp()
+  window.__APP_STARTUP_RECOVERY__?.markMounted()
+}
+
+boot().catch((error) => {
+  const compatibility = window.__APP_BROWSER_COMPATIBILITY__
+  if (compatibility && compatibility.showStartupFailure) {
+    compatibility.showStartupFailure(error)
+  } else {
+    console.error(t('[bootstrap] 应用启动失败'), error)
+  }
+})

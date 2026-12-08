@@ -1,0 +1,19 @@
+{
+  "，或在部署配置中提供插件前端地址 （": ", or provide the plugin frontend address in the deployment config (",
+  "本体管理器插件": "Ontology manager plugin",
+  "本体管理器插件不可用": "Ontology manager plugin unavailable",
+  "插件入口不存在或未启用": "Plugin entry does not exist or is not enabled",
+  "插件页面": "Plugin page",
+  "当前部署未配置本体管理器插件地址，或插件已被停用。请在「系统设置 → 插件管理」启用": "No ontology manager plugin address is configured for this deployment, or the plugin is disabled. Enable it in Settings → Plugin Management.",
+  "当前位于「{0}」插件页面，主服务右侧 AI 用于和该插件交互。": "You are on the \"{0}\" plugin page; the AI panel on the right of the main service is used to interact with this plugin.",
+  "当前位于「{0}」插件页面。": "You are on the \"{0}\" plugin page.",
+  "加载插件入口失败": "Failed to load plugin entry",
+  "平台不再内置第二套本体管理器界面。": "The platform no longer ships a second built-in ontology manager UI.",
+  "数据同步会话": "Data sync conversation",
+  "项目 AI 会话": "Project AI conversation",
+  "项目工作台会话": "Project workbench conversation",
+  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）": "Returned to the modeling workbench: click \"Manual modeling\" to open the manual modeling canvas, or open \"Build ontology from data source\" on a data source (it can't be opened from the plugin page).",
+  "正在加载本体管理器插件…": "Loading ontology manager plugin…",
+  "治理建模会话": "Governance modeling conversation",
+  "AI 会话": "AI conversation"
+}

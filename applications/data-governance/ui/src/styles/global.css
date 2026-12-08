@@ -1,0 +1,820 @@
+/* 全局样式 - B2B 企业级应用 */
+
+:root[data-datagov-shell='ontoplato'] {
+  --color-accent: #315fdb;
+  --color-accent-hover: #254dbd;
+  --color-accent-active: #1f419e;
+  --color-accent-soft: #eff5ff;
+  --color-accent-soft-hover: #e3eeff;
+  --color-accent-border: #c1d4fb;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  /* 配色系统 - 靛青紫蓝主题 */
+  --color-primary: #0F172A;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #334155;
+  --color-accent: #4F46E5;
+  --color-accent-hover: #4338CA;
+  --color-accent-active: #3730A3;
+  --color-accent-soft: #EEF2FF;
+  --color-accent-soft-hover: #E0E7FF;
+  --color-accent-border: #C7D2FE;
+  --color-info: var(--color-accent, #4f46e5);
+  --color-background: #F8FAFC;
+  --color-foreground: #020617;
+  --color-muted: #E8ECF1;
+  --color-border: #E2E8F0;
+  --color-destructive: #DC2626;
+  --color-success: #059669;
+  --color-warning: #D97706;
+  /* 状态色的浅底/深字（标签、状态点用；用户 2026-10-19：「蓝色标签和本系统颜色不搭」⇒ 统一到这一套变量，
+     业务组件里不要再写死 #eef2ff / #1677ff 这类色值） */
+  --color-success-soft: #ECFDF5;
+  --color-success-strong: #047857;
+  --color-warning-soft: #FFFBEB;
+  --color-warning-strong: #B45309;
+  --color-destructive-soft: #FEF2F2;
+  --color-destructive-strong: #B91C1C;
+  --color-neutral-soft: #F1F5F9;
+  --color-neutral-strong: #475569;
+
+  /* 文字颜色 */
+  --text-primary: #020617;
+  --text-secondary: #475569;
+  --text-tertiary: #94A3B8;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+
+  /* 圆角 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* 间距 */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+
+  /* 过渡 */
+  --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+body {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--color-background);
+  color: var(--text-primary);
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+/* 滚动条（用户 2026-09-25）：全站统一成"对话区滚动条"那一套——
+   6px 宽、无轨道底色、**默认不显示滑块，鼠标移到该区域才浮现**。
+   与 .chat-scroll 的规格保持一致（width/height 6px、thumb rgba(148,163,184,.36)、
+   圆角 999px、160ms 过渡），改一处两边都变。 */
+::-webkit-scrollbar {
+  /* 用户 2026-10-09：滚动条再细一点（6px → 5px）；overlay 型不占布局宽度。 */
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+
+/* 轨道 / 轨道分段 / 角落一律透明：只剩中间的滑块 */
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 默认透明＝不显示；hover 该滚动容器（或它的任意子元素）时才浮现。
+   :hover 会向上匹配祖先，所以鼠标在内容上也算"移到滚动区域"。 */
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  transition: background-color 160ms ease-out;
+}
+
+:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.36);
+}
+
+/* Firefox：同一套语义（thumb 透明、track 透明、细条），hover 时给 thumb 上色。
+   组件自己的 scrollbar-color/scrollbar-width 仍然优先。 */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html:hover {
+  scrollbar-color: rgba(148, 163, 184, 0.36) transparent;
+}
+
+/* 卡片 */
+.card {
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-lg);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition);
+}
+
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* 按钮 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  color: white;
+  border-color: var(--color-accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.btn-secondary {
+  background: white;
+  color: var(--text-primary);
+  border-color: var(--color-border);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-muted);
+}
+
+.btn-danger {
+  background: var(--color-destructive);
+  color: white;
+  border-color: var(--color-destructive);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #B91C1C;
+}
+
+/* 输入框 */
+.input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  color: var(--text-primary);
+  background: white;
+  transition: border-color var(--transition);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.input:disabled {
+  background: var(--color-muted);
+  cursor: not-allowed;
+}
+
+/* 标签 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid;
+}
+
+.tag-default {
+  background: var(--color-muted);
+  border-color: var(--color-border);
+  color: var(--text-secondary);
+}
+
+.tag-primary {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent-hover);
+}
+
+.tag-success {
+  background: #D1FAE5;
+  border-color: #6EE7B7;
+  color: #065F46;
+}
+
+.tag-warning {
+  background: #FEF3C7;
+  border-color: #FCD34D;
+  color: #92400E;
+}
+
+.tag-danger {
+  background: #FEE2E2;
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+/* 表格 */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+
+.table th {
+  background: var(--color-muted);
+  padding: 12px 16px;
+  text-align: left;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.table tr:hover {
+  background: var(--color-background);
+}
+
+/* 分隔线 */
+.divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: var(--spacing-md) 0;
+}
+
+/* 加载动画 */
+.loading {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 空状态 */
+.empty-state {
+  text-align: center;
+  padding: var(--spacing-xl) var(--spacing-lg);
+  color: var(--text-tertiary);
+}
+
+.empty-state-icon {
+  font-size: 48px;
+  margin-bottom: var(--spacing-md);
+  opacity: 0.5;
+}
+
+.empty-state-text {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* 工具类 */
+.text-primary { color: var(--text-primary); }
+.text-secondary { color: var(--text-secondary); }
+.text-tertiary { color: var(--text-tertiary); }
+.text-accent { color: var(--color-accent); }
+.text-success { color: var(--color-success); }
+.text-warning { color: var(--color-warning); }
+.text-danger { color: var(--color-destructive); }
+
+/* Ant Design Vue 主题兜底覆盖 */
+.ant-btn-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+.ant-btn-primary:hover,
+.ant-btn-primary:focus {
+  background: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-hover) !important;
+}
+
+.ant-btn-default:hover,
+.ant-btn-default:focus {
+  color: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-border) !important;
+}
+
+.ant-btn-link {
+  color: var(--color-accent-hover);
+}
+
+.ant-btn-link:hover,
+.ant-btn-link:focus {
+  color: var(--color-accent-active) !important;
+}
+
+.ant-input:hover,
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-affix-wrapper:hover,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper-focused,
+.ant-select-focused .ant-select-selector,
+.ant-select:hover .ant-select-selector,
+.ant-picker:hover,
+.ant-picker-focused {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.08) !important;
+}
+
+.ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--color-accent-soft) !important;
+  color: var(--color-accent-hover) !important;
+  font-weight: 500;
+}
+
+/**
+ * 下拉项的**鼠标 hover / 键盘高亮**配色（用户一百零八次反馈："范围筛选框的鼠标挪上去后的颜色、
+ * 下拉框的颜色都不太对，都不符合本系统的颜色规范"）。
+ *
+ * 上面那条只覆盖了「已选中」，**漏了 hover** ⇒ 鼠标挪上去仍是 antd 默认的灰/蓝，与产品靛蓝主色
+ * （`--color-accent: #4F46E5`）不一致。这里补上，并且**只引用同一套变量**（一处出口：改主色只改 `--color-accent-*`）。
+ */
+.ant-select-item-option-active:not(.ant-select-item-option-disabled),
+.ant-select-item-option:hover:not(.ant-select-item-option-disabled) {
+  background: var(--color-accent-soft) !important;
+  color: var(--color-accent-hover) !important;
+}
+
+/* 下拉浮层与输入框保持同一套描边/圆角，避免"控件是靛蓝、浮层是默认蓝灰"的割裂 */
+.ant-select-dropdown {
+  border: 1px solid #e6eaf2;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+
+.ant-select-dropdown .ant-select-item-option-content {
+  font-size: 12.5px;
+}
+
+.ant-checkbox-checked .ant-checkbox-inner,
+.ant-radio-checked .ant-radio-inner {
+  background-color: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+}
+
+.ant-checkbox-wrapper:hover .ant-checkbox-inner,
+.ant-checkbox:hover .ant-checkbox-inner,
+.ant-radio-wrapper:hover .ant-radio-inner,
+.ant-radio:hover .ant-radio-inner {
+  border-color: var(--color-accent) !important;
+}
+
+.ant-switch-checked {
+  background: var(--color-accent) !important;
+}
+
+.ant-tabs .ant-tabs-ink-bar {
+  background: var(--color-accent) !important;
+}
+
+/**
+ * ── Tag 预设色收敛到系统色板（用户 2026-10-19）────────────────────────────────
+ * 现象：同一个页面里既有 antd 预设蓝 `#1677ff`、预设绿 `#52c41a`，又有系统靛蓝 `#4f46e5`；
+ *       而且带描边的彩色小方块**看着像按钮**，用户分不清"哪个能点、哪个只是状态"。
+ * 口径：
+ *   ① 语义全部映射到系统变量（主色/成功/警告/危险/中性各一家），不再出现 antd 预设色；
+ *   ② **去掉描边**（`border-color: transparent`，尺寸不变）：无边框浅底 = 标签/状态；
+ *      有边框/主色底 = 按钮（`a-tag checkable` 这类真可点的保持原样，见最后两条）；
+ *   ③ 业务组件里不要再写 `color="blue"` 依赖的色值，也不要在组件内重复这套覆盖。
+ *
+ * ⚠️ 选择器写法：每条都带 `:not(.ant-tag-has-color)`（保持同权重 0,2,0，靠**先后顺序**决胜），
+ *    这样既能排掉 `a-tag color="#xxxxxx"`（内联色的自定义标签，不能被覆盖），
+ *    又能让后面的语义色压过前面的中性兜底。**顺序不能调**：中性兜底必须写在最前。
+ */
+.ant-tag:not(.ant-tag-has-color) {
+  background: var(--color-neutral-soft) !important;
+  border-color: transparent !important;
+  color: var(--color-neutral-strong) !important;
+}
+
+.ant-tag-blue:not(.ant-tag-has-color),
+.ant-tag-processing:not(.ant-tag-has-color),
+.ant-tag-geekblue:not(.ant-tag-has-color),
+.ant-tag-purple:not(.ant-tag-has-color),
+.ant-tag-cyan:not(.ant-tag-has-color),
+.ant-tag-magenta:not(.ant-tag-has-color),
+.ant-tag-pink:not(.ant-tag-has-color) {
+  background: var(--color-accent-soft) !important;
+  border-color: transparent !important;
+  color: var(--color-accent-hover) !important;
+}
+
+.ant-tag-green:not(.ant-tag-has-color),
+.ant-tag-success:not(.ant-tag-has-color) {
+  background: var(--color-success-soft) !important;
+  border-color: transparent !important;
+  color: var(--color-success-strong) !important;
+}
+
+.ant-tag-gold:not(.ant-tag-has-color),
+.ant-tag-orange:not(.ant-tag-has-color),
+.ant-tag-yellow:not(.ant-tag-has-color),
+.ant-tag-volcano:not(.ant-tag-has-color),
+.ant-tag-warning:not(.ant-tag-has-color) {
+  background: var(--color-warning-soft) !important;
+  border-color: transparent !important;
+  color: var(--color-warning-strong) !important;
+}
+
+.ant-tag-red:not(.ant-tag-has-color),
+.ant-tag-error:not(.ant-tag-has-color) {
+  background: var(--color-destructive-soft) !important;
+  border-color: transparent !important;
+  color: var(--color-destructive-strong) !important;
+}
+
+/* 真可点的筛选标签（`a-tag checkable`）：未选是一颗可点的描边胶囊，选中是主色底 + 白字 ——
+   与"状态标签"区分开，用户一眼知道这个能点。 */
+.ant-tag-checkable:not(.ant-tag-checkable-checked) {
+  background: transparent !important;
+  border-color: var(--color-border) !important;
+  color: var(--color-neutral-strong) !important;
+  cursor: pointer;
+}
+
+.ant-tag-checkable.ant-tag-checkable-checked {
+  background: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+  color: #fff !important;
+  cursor: pointer;
+}
+
+/* Global feedback stays clear of the application header and can always be dismissed. */
+.ant-message {
+  top: 76px !important;
+  right: 24px;
+  left: auto;
+  width: min(420px, calc(100vw - 48px));
+  transform: none;
+  pointer-events: auto;
+}
+
+.ant-notification-notice.global-feedback-notification {
+  width: max-content;
+  min-width: 240px;
+  max-width: min(480px, calc(100vw - 48px));
+  padding: 10px 40px 10px 14px;
+  border-radius: var(--radius-md);
+}
+
+/* ── 全局提示改成**深色**（用户 2026-10-13："希望改成黑色底，更显眼一些；否则和页面融在一起，看不出来东西"）
+   并且**图标 / 关闭按钮贴顶**（原来 flex 里垂直居中，长一点的通知里它们浮在中间，看着别扭）。 */
+.ant-notification-notice {
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, .28);
+  box-shadow: 0 14px 32px rgba(2, 6, 23, .38);
+}
+
+.ant-notification-notice-message {
+  color: #f8fafc !important;
+}
+
+.ant-notification-notice-description {
+  color: #cbd5e1 !important;
+}
+
+.ant-notification-notice-description a,
+.ant-notification-notice-message a {
+  color: #93c5fd !important;
+}
+
+/* 类型色在深底上提亮一档（不然 info 的深蓝、error 的深红会糊在背景里） */
+.ant-notification-notice-icon-info { color: #60a5fa !important; }
+.ant-notification-notice-icon-success { color: #4ade80 !important; }
+.ant-notification-notice-icon-warning { color: #fbbf24 !important; }
+.ant-notification-notice-icon-error { color: #f87171 !important; }
+
+.ant-notification-notice-close {
+  top: 12px !important;
+  color: #94a3b8 !important;
+  transform: none !important;
+}
+
+.ant-notification-notice-close:hover {
+  color: #f8fafc !important;
+}
+
+.global-feedback-notification .ant-notification-notice-with-icon {
+  display: flex;
+  /* 贴顶：图标跟着标题首行走，不再垂直居中（用户 2026-10-13） */
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.global-feedback-notification .ant-notification-notice-icon {
+  position: static;
+  flex: 0 0 auto;
+  margin-top: 3px;
+  margin-inline-end: 8px;
+  /* 用户 2026-10-13："图标小一点，显得精致一些" —— 原来继承 antd 的 24px，比 14px 的标题还抢眼 */
+  font-size: 16px;
+  line-height: 1;
+}
+
+.global-feedback-notification .ant-notification-notice-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.global-feedback-notification .ant-notification-notice-message {
+  min-width: 0;
+  flex: 1;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 10em;
+  overflow-y: auto;
+  /* 长通知保留细滑块，避免系统滚动按钮出现在正文旁。 */
+  scrollbar-width: thin;
+  scrollbar-color: #64748b transparent;
+}
+
+.global-feedback-notification .ant-notification-notice-message::-webkit-scrollbar-button {
+  display: none;
+}
+
+.global-feedback-notification .ant-notification-notice-close {
+  /* 贴顶（原来 `top:50%` + translateY 居中，长通知里飘在中间）—— 用户 2026-10-13 */
+  top: 10px;
+  right: 12px;
+  transform: none;
+}
+
+.ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
+.ant-pagination .ant-pagination-item-active a,
+.ant-pagination .ant-pagination-item-active {
+  color: var(--color-accent-hover) !important;
+  border-color: var(--color-accent-border) !important;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  background: var(--color-accent-soft) !important;
+}
+
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+
+.text-xs { font-size: 12px; }
+.text-sm { font-size: 13px; }
+.text-base { font-size: 14px; }
+.text-lg { font-size: 16px; }
+.text-xl { font-size: 18px; }
+.text-2xl { font-size: 24px; }
+
+/* ═══════════════════════════════════════════════
+   设计系统标准组件样式 (与 design-system.html 同步)
+   所有新页面和重构页面统一使用以下类名
+   ═══════════════════════════════════════════════ */
+
+/* ── Page Header（9.1） ── */
+.page-header-std {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 12px;
+}
+.page-header-std h2 { font-size: 18px; font-weight: 650; color: var(--text-primary); margin: 0; line-height: 1.4; }
+.page-header-std p  { margin-top: 4px; font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+/* ── Stats Bar（9.2） ── */
+.stats-bar {
+  display: flex; align-items: center;
+  padding: 6px 14px; margin-bottom: 12px;
+  background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+}
+.stats-bar .stat {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 4px 14px; border-right: 1px solid var(--color-muted);
+}
+.stats-bar .stat:last-child { border-right: none; }
+.stats-bar .stat span   { font-size: 12px; color: var(--text-tertiary); }
+.stats-bar .stat strong { font-size: 16px; color: var(--text-primary); font-weight: 700; }
+.stats-bar .stat-note   { margin-left: auto; font-size: 12px; color: var(--text-tertiary); }
+
+/* ── Filter Row（9.3） ── */
+.filter-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
+}
+.filter-row .filter-label { font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+
+/* ── Data Table Wrap（§7） ── */
+.data-table-wrap {
+  background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden;
+}
+.data-table-wrap table {
+  width: 100%; border-collapse: collapse; font-size: 14px;
+}
+.data-table-wrap thead th {
+  padding: 12px 16px; text-align: left; font-weight: 600; font-size: 13px;
+  color: var(--text-secondary); background: #FAFAFA;
+  border-bottom: 1px solid var(--color-border); white-space: nowrap;
+}
+.data-table-wrap tbody td {
+  padding: 12px 16px; font-size: 14px; color: var(--text-primary);
+  border-bottom: 1px solid var(--color-muted);
+}
+.data-table-wrap tbody tr:last-child td { border-bottom: none; }
+.data-table-wrap tbody tr:hover td { background: #FAFBFF; }
+
+/* ── Status Dot（§7） ── */
+.status-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.status-dot::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+}
+.status-dot.green::before  { background: #22C55E; }
+.status-dot.orange::before { background: #F59E0B; }
+.status-dot.red::before    { background: #EF4444; }
+.status-dot.blue::before   { background: var(--color-accent, #4f46e5); }
+.status-dot.gray::before   { background: #94A3B8; }
+
+/* ── Mono ID Badge（§7） ── */
+.mono-id {
+  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', 'Menlo', 'Courier New', monospace;
+  font-size: 12px; color: var(--text-secondary);
+  background: #F1F5F9; border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); padding: 1px 8px;
+}
+
+/* ── Ant Design 提示区块全局收敛（ant-alert） ──
+   统一为本系统紧凑规格：小间距、12px 字体、系统配色，覆盖所有 a-alert 使用场景。 */
+.ant-alert.ant-alert {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ant-alert.ant-alert .ant-alert-icon {
+  font-size: 13px;
+  line-height: 1;
+  margin-right: 7px;
+}
+
+.ant-alert.ant-alert .ant-alert-message {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.ant-alert.ant-alert .ant-alert-description {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.ant-alert.ant-alert-with-description {
+  padding: 8px 12px;
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-message {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-icon {
+  font-size: 14px;
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-description {
+  margin-top: 3px;
+}
+
+.ant-alert.ant-alert .ant-alert-close-icon {
+  font-size: 11px;
+}
+
+/* 分色：中性蓝 info */
+.ant-alert.ant-alert-info {
+  background: var(--color-accent-soft, #eef2ff);
+  border: 1px solid #bfdbfe;
+}
+
+.ant-alert.ant-alert-info .ant-alert-message { color: #1e3a8a; }
+.ant-alert.ant-alert-info .ant-alert-icon { color: var(--color-accent, #4f46e5); }
+
+/* 成功 */
+.ant-alert.ant-alert-success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.ant-alert.ant-alert-success .ant-alert-message { color: #14532d; }
+.ant-alert.ant-alert-success .ant-alert-icon { color: #15803d; }
+
+/* 警告 */
+.ant-alert.ant-alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.ant-alert.ant-alert-warning .ant-alert-message { color: #92400e; }
+.ant-alert.ant-alert-warning .ant-alert-icon { color: #b45309; }
+
+/* 错误 */
+.ant-alert.ant-alert-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.ant-alert.ant-alert-error .ant-alert-message { color: #b91c1c; }
+.ant-alert.ant-alert-error .ant-alert-icon { color: #dc2626; }
+
+/* 无图标时保持紧凑、文字用次级色 */
+.ant-alert.ant-alert:not(.ant-alert-with-icon) .ant-alert-message {
+  color: var(--text-secondary);
+}
+
+.ant-alert.ant-alert-with-description .ant-alert-description {
+  color: var(--text-secondary);
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+  body {
+    font-size: 13px;
+  }
+
+  .card {
+    padding: var(--spacing-md);
+  }
+
+  .ant-message {
+    right: 12px;
+    width: calc(100vw - 24px);
+  }
+
+  .ant-notification-notice.global-feedback-notification {
+    width: calc(100vw - 24px);
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+

@@ -1,0 +1,19 @@
+{
+  "，或在部署配置中提供插件前端地址 （": ", ou fournir l'adresse du front-end du plugin dans la configuration de déploiement (",
+  "本体管理器插件": "Plugin gestionnaire d'ontologie",
+  "本体管理器插件不可用": "Plugin gestionnaire d'ontologie indisponible",
+  "插件入口不存在或未启用": "L'entrée du plugin est absente ou désactivée",
+  "插件页面": "Page du plugin",
+  "当前部署未配置本体管理器插件地址，或插件已被停用。请在「系统设置 → 插件管理」启用": "L'adresse du plugin gestionnaire d'ontologie n'est pas configurée dans le déploiement actuel, ou le plugin a été désactivé. Veuillez l'activer dans « Paramètres système → Gestion des plugins ».",
+  "当前位于「{0}」插件页面，主服务右侧 AI 用于和该插件交互。": "Vous êtes actuellement sur la page du plugin « {0} » ; l'IA à droite du service principal sert à interagir avec ce plugin.",
+  "当前位于「{0}」插件页面。": "Vous êtes actuellement sur la page du plugin « {0} ».",
+  "加载插件入口失败": "Échec du chargement de l'entrée du plugin",
+  "平台不再内置第二套本体管理器界面。": "La plateforme n'intègre plus une seconde interface de gestionnaire d'ontologie.",
+  "数据同步会话": "Conversation de synchronisation des données",
+  "项目 AI 会话": "Conversation IA du projet",
+  "项目工作台会话": "Conversation de l'espace de travail du projet",
+  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）": "Retour à l'espace de travail de modélisation : cliquez sur « Modélisation manuelle » pour ouvrir le canevas de modélisation manuelle, ou ouvrez « Pré-remplir l'ontologie depuis la source de données » sur une source de données (impossible à ouvrir depuis la page du plugin).",
+  "正在加载本体管理器插件…": "Chargement du plugin gestionnaire d'ontologie…",
+  "治理建模会话": "Conversation de modélisation de la gouvernance",
+  "AI 会话": "Conversation IA"
+}

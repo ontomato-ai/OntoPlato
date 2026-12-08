@@ -1,0 +1,12 @@
+{
+  "分片 {0} 上传失败": "Échec du téléversement du fragment {0}",
+  "分片上传初始化失败": "Échec de l'initialisation du téléversement par fragments",
+  "没显式建出来的外键关系": "Relation implicite",
+  "推断关系": "Relation inférée",
+  "外键关系": "Relation de clé étrangère",
+  "未命名术语": "Terme sans nom",
+  "显式关系": "Relation explicite",
+  "业务关系": "Relation métier",
+  "语义关系": "Relation sémantique",
+  "知识增强任务": "Tâche d'enrichissement des connaissances"
+}

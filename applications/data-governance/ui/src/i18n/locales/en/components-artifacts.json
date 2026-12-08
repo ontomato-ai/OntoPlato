@@ -1,0 +1,15 @@
+{
+  "{0}预览": "{0} preview",
+  "产物文件地址不属于当前平台，已拒绝加载": "Artifact file URL does not belong to this platform; loading was rejected",
+  "产物文件读取失败": "Failed to read artifact file",
+  "产物预览": "Artifact preview",
+  "当前格式暂不支持在线预览": "Online preview is not supported for this format",
+  "该产物没有可读取的文件地址": "This artifact has no readable file URL",
+  "可以下载原文件，使用本地应用打开。": "You can download the original file and open it with a local application.",
+  "文件渲染失败，请下载原文件后查看": "Failed to render the file; download the original file to view it",
+  "文件预览加载失败": "Failed to load file preview",
+  "下载原文件": "Download original file",
+  "暂无可预览内容": "No previewable content",
+  "正在读取文件...": "Reading file...",
+  "正在渲染文件...": "Rendering file..."
+}

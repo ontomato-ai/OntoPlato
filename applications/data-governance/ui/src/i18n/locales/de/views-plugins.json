@@ -1,0 +1,19 @@
+{
+  "，或在部署配置中提供插件前端地址 （": ", oder geben Sie die Frontend-Adresse des Plugins in der Bereitstellungskonfiguration an (",
+  "本体管理器插件": "Ontologie-Manager-Plugin",
+  "本体管理器插件不可用": "Ontologie-Manager-Plugin nicht verfügbar",
+  "插件入口不存在或未启用": "Plugin-Einstieg fehlt oder ist nicht aktiviert",
+  "插件页面": "Plugin-Seite",
+  "当前部署未配置本体管理器插件地址，或插件已被停用。请在「系统设置 → 插件管理」启用": "Für diese Bereitstellung ist keine Adresse für das Ontologie-Manager-Plugin konfiguriert, oder das Plugin wurde deaktiviert. Bitte unter „Systemeinstellungen → Plugin-Verwaltung“ aktivieren",
+  "当前位于「{0}」插件页面，主服务右侧 AI 用于和该插件交互。": "Sie befinden sich auf der Plugin-Seite „{0}“. Die KI rechts im Hauptdienst dient der Interaktion mit diesem Plugin.",
+  "当前位于「{0}」插件页面。": "Sie befinden sich auf der Plugin-Seite „{0}“.",
+  "加载插件入口失败": "Laden des Plugin-Einstiegs fehlgeschlagen",
+  "平台不再内置第二套本体管理器界面。": "Die Plattform enthält keine zweite integrierte Oberfläche für den Ontologie-Manager mehr.",
+  "数据同步会话": "Datensynchronisierungs-Konversation",
+  "项目 AI 会话": "Projekt-KI-Konversation",
+  "项目工作台会话": "Projekt-Workbench-Konversation",
+  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）": "Zurück im Modellierungs-Workbench: Auf „Manuelle Modellierung“ klicken, um die manuelle Modellierungs-Canvas zu öffnen, oder in der Datenquelle „Ontologie aus Datenquelle aufbauen“ öffnen (auf der Plugin-Seite lässt sich das nicht öffnen)",
+  "正在加载本体管理器插件…": "Ontologie-Manager-Plugin wird geladen…",
+  "治理建模会话": "Governance-Modellierungs-Konversation",
+  "AI 会话": "KI-Konversation"
+}
