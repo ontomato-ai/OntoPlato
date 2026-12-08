@@ -12,6 +12,11 @@
       {{ content.title }}
     </h3>
 
+    <!-- Migration note: the domain connections are the platform's, not DataGov's. -->
+    <p v-if="platformSources.length" class="empty-platform-sources" data-platform-sources>
+      {{ t('平台连接') }}：{{ platformSources.map(source => source.adapterType).join(' / ') }}
+    </p>
+
     <nav
       v-if="variant === 'modeling' && openGettingStartedDoc"
       class="getting-started"
@@ -252,6 +257,7 @@ import { t } from '@/i18n'
 import { gettingStartedDocs } from '@/content/getting-started'
 import { buildOntologyAdvanceOptions } from '@/utils/ontologyAdvancePlan'
 import { ontologyRollbackState } from '@/views/project-workbench/ontologyRollbackState.js'
+import { requestOntoPlatoSources } from '@/utils/ontoplatoSourcesHandoff.js'
 import { railCounts, railOntologyRollbacks, railOntologyVersions } from '@/views/project-workbench/railCountsState'
 
 const openGettingStartedDoc = inject<((path: string) => void) | null>('openGettingStartedDoc', null)
@@ -266,6 +272,15 @@ const props = withDefaults(defineProps<{
 
 /** 用户 2026-09-30：无项目（"不选择项目"）时，依赖项目的动作要置灰 —— 判断依据就是 projectId。 */
 const projectReady = computed(() => Number(props.projectId || 0) > 0)
+const platformSources = ref([])
+onMounted(async () => {
+  try {
+    const result = await requestOntoPlatoSources()
+    platformSources.value = Array.isArray(result) ? result : []
+  } catch {
+    platformSources.value = []
+  }
+})
 
 const emit = defineEmits<{
   (event: 'selectPrompt', action: Record<string, any>): void
@@ -519,6 +534,11 @@ function revealSuggestionDelay(index: number) {
 }
 
 /* 空态那句标题：只保留标题，不加副标题（用户 2026-10-16）。语气克制：小一号、灰一点。 */
+.empty-platform-sources {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #4b5563);
+}
 .empty-title {
   width: 100%;
   max-width: 620px;
