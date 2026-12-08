@@ -14,7 +14,6 @@ GET /businessConfig/dataAdapters	login-or-service-token	handler-owned
 GET /businessConfig/generalForm	login-or-service-token	handler-owned
 GET /businessConfig/getConfig	login-or-service-token	handler-owned
 GET /businessConfig/getConfigAndDesc	login-or-service-token	handler-owned
-GET /businessConfig/praxisLedgerConnection	login-or-service-token	handler-owned
 GET /businessConfig/vectorRebuildStatus	login-or-service-token	handler-owned
 GET /data-governance/sso-url	login-or-service-token	handler-owned
 GET /data/getclassandcount	login-or-service-token	handler-owned

@@ -86,6 +86,7 @@ public class BusinessConfigController {
 	private ManagementRequestAccess management;
 
 	private static final String MULTI = "multi";
+	private static final String BUILTIN_PRAXIS_LEDGER_SOURCE_ID = "ledger";
 
 	@Autowired
 	private BusinessConfigService businessConfigService;
@@ -276,7 +277,10 @@ public class BusinessConfigController {
     	JSONObject ret = new JSONObject();
     	try {
     		MultiDataSourceDefinition definition = input.to(MultiDataSourceDefinition.class);
-    		List<ConfigurationProblem> problems = MultiDataSourceValidator.problems(definition, dataAdapterRegistry);
+    		List<ConfigurationProblem> problems = resolveBuiltInSources(definition, user.getDomainId());
+    		if (problems.isEmpty()) {
+    			problems = MultiDataSourceValidator.problems(definition, dataAdapterRegistry);
+    		}
     		if (problems.isEmpty()) {
     			for (DataSourceEntry source : definition.getDataSources()) {
     				DataAdapterConnection given = source.getConnection();
@@ -309,6 +313,59 @@ public class BusinessConfigController {
     		ret.put("message", e.getMessage());
     	}
 		return ret;
+	}
+
+	private List<ConfigurationProblem> resolveBuiltInSources(MultiDataSourceDefinition definition, String domainId) {
+		List<ConfigurationProblem> problems = new ArrayList<>();
+		if (definition == null || definition.getDataSources() == null
+				|| definition.getClasses() == null || definition.getRelationships() == null) {
+			return problems;
+		}
+		List<DataSourceEntry> builtInLedgerSources = new ArrayList<>();
+		for (DataSourceEntry source : definition.getDataSources()) {
+			if (source == null || !source.isBuiltin()) {
+				continue;
+			}
+			String id = source.getId();
+			if (id == null || id.isBlank()) {
+				continue;
+			}
+			if (!BUILTIN_PRAXIS_LEDGER_SOURCE_ID.equals(id)) {
+				problems.add(new ConfigurationProblem("dataSources[" + id + "]",
+						"data source " + id + " cannot use builtin=true; only the built-in '"
+								+ BUILTIN_PRAXIS_LEDGER_SOURCE_ID + "' source is supported"));
+				continue;
+			}
+			builtInLedgerSources.add(source);
+		}
+		if (!problems.isEmpty() || builtInLedgerSources.isEmpty()) {
+			return problems;
+		}
+		if (praxisLedgerConnectionService == null) {
+			throw new IllegalStateException("Built-in Praxis ledger resolution is not configured");
+		}
+		JSONObject resolved = praxisLedgerConnectionService.connection(domainId);
+		String adapterType = resolved.getString("adapterType");
+		String defaultLabel = resolved.getString("label");
+		JSONObject resolvedConnection = resolved.getJSONObject("connection");
+		for (DataSourceEntry source : builtInLedgerSources) {
+			source.setAdapterType(adapterType);
+			source.setReadOnly(true);
+			if (source.getLabel() == null || source.getLabel().isBlank()) {
+				source.setLabel(defaultLabel);
+			}
+			DataAdapterConnection connection = new DataAdapterConnection();
+			if (resolvedConnection != null) {
+				for (String key : resolvedConnection.keySet()) {
+					String value = resolvedConnection.getString(key);
+					if (value != null) {
+						connection.put(key, value);
+					}
+				}
+			}
+			source.setConnection(connection);
+		}
+		return problems;
 	}
 
 	@PostMapping("/businessConfig/testDataAdapter")
@@ -665,24 +722,6 @@ public class BusinessConfigController {
     		ret.put("success", false);
     		ret.put("message", e.getMessage());
     	}
-		return ret;
-	}
-
-	@GetMapping("/businessConfig/praxisLedgerConnection")
-	@ResponseBody
-	@Owned
-	public JSONObject praxisLedgerConnection() {
-		User user = management.require(CONNECTIONS_CHANGE);
-		JSONObject ret = new JSONObject();
-		try {
-			ret.put("data", JSONObject.of("ledger",
-					praxisLedgerConnectionService.connection(user.getDomainId())));
-			ret.put("success", true);
-		} catch (Exception error) {
-			log.error("Unable to resolve the built-in Praxis ledger connection for {}", user.getDomainId(), error);
-			ret.put("success", false);
-			ret.put("message", error.getMessage());
-		}
 		return ret;
 	}
 
