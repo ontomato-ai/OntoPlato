@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+/**
+ * Repeatable 175 acceptance journey for the fused DataGov workbench.
+ *
+ * Run inside a browser image on the isolated host with host networking.
+ *   docker run --rm --network host -v "$PWD:/fixture:ro" -v "$PWD/out:/out" \
+ *     --entrypoint node datagov-fusion/workbench-candidate:rBPhYM /fixture/check_175_journey.cjs
+ *
+ * It uses the isolated test-domain session in /fixture/sessions.json and the
+ * DataGov login in the environment; it never prints either credential.
+ */
+const fs = require('fs');
+const { chromium } = require('/app/packages/workbench-server/node_modules/playwright');
+
+const PLATFORM = process.env.JOURNEY_PLATFORM || 'http://127.0.0.1:3000';
+const WORKBENCH = process.env.JOURNEY_WORKBENCH || 'http://127.0.0.1:15175';
+const OUT = process.env.JOURNEY_OUT || '/out';
+
+async function dataGovToken() {
+  const response = await fetch(`${WORKBENCH}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `username=${encodeURIComponent(process.env.JOURNEY_DATAGOV_USER || 'admin')}`
+      + `&password=${encodeURIComponent(process.env.JOURNEY_DATAGOV_PASSWORD || 'admin123')}`,
+  });
+  if (!response.ok) throw new Error(`DataGov login failed: ${response.status}`);
+  return (await response.json()).access_token;
+}
+
+(async () => {
+  const [session] = JSON.parse(fs.readFileSync('/fixture/sessions.json', 'utf8'));
+  const { data: platformUser } = await (await fetch(`${PLATFORM}/api/auth/verify`, {
+    method: 'POST', headers: { tk: session.tk },
+  })).json();
+  const govToken = await dataGovToken();
+
+  const browser = await chromium.launch({
+    executablePath: '/usr/bin/chromium',
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--single-process'],
+  });
+  const failures = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1680, height: 960 }, locale: 'zh-CN' });
+    const badResponses = [];
+    page.on('response', response => {
+      if (response.url().includes('/api/') && response.status() >= 500) {
+        badResponses.push(`${response.status()} ${new URL(response.url()).pathname}`);
+      }
+    });
+
+    // The workbench runs on its own origin; seed its session once so the panel
+    // opens straight into the three-pane shell instead of the sign-in page.
+    await page.goto(`${WORKBENCH}/apps/app-datagov-workbench/project/1/workbench`);
+    await page.evaluate(token => {
+      localStorage.setItem('accessToken', token);
+      localStorage.setItem('currentProjectId', '1');
+    }, govToken);
+
+    await page.goto(`${PLATFORM}/#/applications`);
+    await page.evaluate(({ tk, user }) => {
+      localStorage.setItem('data_agent_token', tk);
+      localStorage.setItem('data_agent_user', JSON.stringify({ ...user, userId: user.id }));
+      localStorage.setItem('app-locale', 'zh-CN');
+    }, { tk: session.tk, user: platformUser });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await page.getByText('数据治理', { exact: true }).filter({ visible: true }).last().click();
+    const workbench = page.frameLocator('iframe[title="数据治理工作台"]');
+    await workbench.locator('.project-shell').waitFor({ timeout: 30000 });
+    const skip = workbench.getByText('本次跳过', { exact: true });
+    if (await skip.isVisible().catch(() => false)) await skip.click();
+    await page.screenshot({ path: `${OUT}/journey-1-workbench.png` });
+
+    // The original sync module must render real platform reads, read-only.
+    await workbench.locator('.shell-menu-label').getByText('数据同步', { exact: true }).click();
+    let syncFrame = null;
+    for (let attempt = 0; attempt < 40 && !syncFrame; attempt += 1) {
+      await page.waitForTimeout(1000);
+      syncFrame = page.frames().find(frame => frame.url().includes('/apps/app-datagov-workbench/sync'))
+    }
+    if (!syncFrame) throw new Error('sync frame did not mount');
+    await syncFrame.locator('.sync-v2-nav').waitFor({ timeout: 20000 });
+    await syncFrame.locator('.sync-v2-nav button').filter({ hasText: '同步任务' }).click();
+    await syncFrame.locator('.sync-run-card').first().waitFor({ timeout: 25000 });
+    const writeButtons = (await syncFrame.locator('button').allInnerTexts())
+      .filter(text => /发起同步|删除|重试/.test(text));
+    if (writeButtons.length) failures.push(`sync page exposed write actions: ${writeButtons.join(',')}`);
+    await page.screenshot({ path: `${OUT}/journey-2-sync.png` });
+
+    // The middle pane hands the prompt to the platform conversation instead of
+    // answering locally, so identity and skills stay on the platform.
+    await workbench.locator('.shell-menu-label').getByText('资料库', { exact: true }).click();
+    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1500);
+    const inner = page.frames().find(frame => frame.url().includes('15175'));
+    // The workbench may still be settling (startup recovery, lazy route load);
+    // one retry keeps the check about behaviour instead of load timing.
+    const dispatchKnowledge = () => inner.evaluate(() => {
+      const context = window.__DATAGOV_EMBED_CONTEXT__;
+      window.parent.postMessage({ type: 'datagov:knowledge-draft', action: 'document', token: context.token }, context.origin);
+    });
+    try { await dispatchKnowledge(); } catch { await page.waitForTimeout(2000); await dispatchKnowledge(); }
+    await page.waitForTimeout(6000);
+    const prefill = await page.locator('textarea').first().inputValue();
+    if (!prefill.trim()) failures.push('knowledge hand-off did not prefill the platform composer');
+    if (!/agents\/chat/.test(page.url())) failures.push(`knowledge hand-off did not open the agent chat: ${page.url()}`);
+    await page.screenshot({ path: `${OUT}/journey-3-knowledge.png` });
+
+    if (badResponses.length) failures.push(`server errors: ${[...new Set(badResponses)].join(', ')}`);
+  } finally {
+    await browser.close();
+  }
+  if (failures.length) {
+    console.log(`FAIL\n- ${failures.join('\n- ')}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('PASS fused workbench journey: shell, platform-authorized sync (read-only), knowledge hand-off');
+})().catch(error => {
+  console.error(`FAIL ${String(error.message).slice(0, 200)}`);
+  process.exitCode = 1;
+});
+
+
