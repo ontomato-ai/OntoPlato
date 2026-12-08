@@ -110,20 +110,19 @@ const iframeUrl = computed(() => {
   const token = localStorage.getItem('accessToken') || ''
   try {
     // A hosted deployment may omit the trailing slash or the entry entirely; the
-    // sync UI lives at one known path, so derive it instead of rendering nothing.
-    const fallback = fusionSync && isDataSyncPluginRoute()
-      ? '/api/v1/plugins/remote-ui/remote.data_sync_service/ui/?projectId=:projectId'
-      : ''
+    // sync UI lives at one known path inside this application, so derive it
+    // instead of depending on the plugin manifest and rendering nothing.
+    const syncAppPath = '/apps/app-datagov-workbench/sync/'
+    const fallback = fusionSync && isDataSyncPluginRoute() ? syncAppPath : ''
     const raw = resolved.value?.entry?.entry_url || plugin?.remote?.ui_entry || fallback
     if (!raw) return ''
     const url = raw
       .replace(':projectId', encodeURIComponent(projectId.value || ''))
       .replace(':pluginKey', encodeURIComponent(pluginKey.value || ''))
-    const parsed = new URL(url, window.location.origin)
+    const parsed = fusionSync && isDataSyncPluginRoute()
+      ? new URL(syncAppPath, window.location.origin)
+      : new URL(url, window.location.origin)
     if (fusionSync && isDataSyncPluginRoute()) {
-      const syncPath = '/api/v1/plugins/remote-ui/remote.data_sync_service/ui'
-      if (parsed.origin !== window.location.origin || parsed.pathname.replace(/\/$/, '') !== syncPath) return ''
-      parsed.pathname = syncPath + '/'
       parsed.searchParams.delete('token')
       parsed.searchParams.delete('access_token')
       parsed.searchParams.set('fusionSyncRead', '1')
