@@ -1,0 +1,21 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: asset-center
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: asset_center.generate_pack
+  domain: asset_center
+  path: generate_pack.md
+  renderer: plain-system/v1
+  content_digest: sha256:a99e87f31ff17fae7e2436b74eccf0328bdece88fb6df4cc63027d810f087755
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: asset_center
+    scene: skill_prompt
+    node_name: generate_pack
+  name: asset_center.generate_pack

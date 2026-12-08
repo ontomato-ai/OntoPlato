@@ -1,0 +1,20 @@
+{
+  "tool_key": "preview_ontology_change_impact",
+  "name": "预览本体变更影响",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_audit",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

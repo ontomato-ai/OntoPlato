@@ -1,0 +1,19 @@
+{
+  "tool_key": "validate_ontology_generation_contract",
+  "name": "校验本体生成契约",
+  "category": "ontology_synthetic_data_generation",
+  "tool_layer": "utility",
+  "capability_domain": "ontology_validate",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_synthetic_data_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

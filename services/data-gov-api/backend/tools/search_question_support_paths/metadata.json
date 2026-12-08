@@ -1,0 +1,22 @@
+{
+  "tool_key": "search_question_support_paths",
+  "name": "查询业务问题支撑路径",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_question_validation",
+    "ontology_modeling",
+    "business_question_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

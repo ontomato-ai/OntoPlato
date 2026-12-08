@@ -1,0 +1,722 @@
+{
+  "type": "object",
+  "properties": {
+    "ontology_id": {
+      "type": "integer"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "change_type": {
+      "type": "string"
+    },
+    "validate_only": {
+      "type": "boolean"
+    },
+    "plan_file_path": {
+      "type": "string",
+      "description": "可选。完整建模计划较大时，先写入当前 DeepAgents 工作区内的 JSON 文件，再传相对路径，例如 outputs/ontology-modeling/plan.json。文件内容必须是 JSON 对象。"
+    },
+    "schema_change_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "plan": {
+      "type": "object",
+      "description": "完整本体建模提交计划。也可以不包 plan，直接在顶层传 entities、attributes、relationships 等字段。必须传结构化对象，不要把对象手写成字符串。"
+    },
+    "entities": {
+      "type": "array",
+      "description": "本体对象数组；传真实数组，不要手写成字符串。",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "entity_key",
+          "name_zh",
+          "name_en"
+        ],
+        "properties": {
+          "entity_key": {
+            "type": "string"
+          },
+          "entity_type": {
+            "type": "string",
+            "description": "显式对象分类：business_entity=业务实体；association_entity=有业务属性或独立生命周期的业务关联实体。开放字符串兼容历史分类。省略时已有对象保留、新增默认business_entity。纯技术桥表不是对象类型，使用关系relationship_mapping.kind=junction。"
+          },
+          "name_zh": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "identity_rule": {
+            "type": "object"
+          },
+          "quality_status": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "attributes": {
+      "type": "array",
+      "description": "本体属性数组；传真实数组，不要手写成字符串。",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "entity_key",
+          "attr_key",
+          "name_zh",
+          "name_en"
+        ],
+        "properties": {
+          "entity_key": {
+            "type": "string"
+          },
+          "attr_key": {
+            "type": "string"
+          },
+          "name_zh": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source_field_refs": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          },
+          "evidence_refs": {
+            "type": "array"
+          },
+          "measure_contract": {
+            "type": "object",
+            "description": "业务度量口径（度量类属性强烈建议给出）：{expression, grain, unit, additive_dimensions, numerator, denominator, time_basis, empty_behavior, periodic}。grain/unit 缺失会被发布检查提示“口径不完整”。",
+            "additionalProperties": true
+          },
+          "derivation": {
+            "type": "object",
+            "description": "派生定义：{source_fields, expression, derivation_type: aggregate|ratio|periodic_rollup|formula}；按日/周/月汇总用它声明周期与聚合方式。",
+            "additionalProperties": true
+          },
+          "sensitivity_label": {
+            "type": "string",
+            "enum": [
+              "pii",
+              "sensitive",
+              "confidential",
+              "internal"
+            ],
+            "description": "字段级敏感标签；心理/健康/证件/联系方式类字段必须打标，标签会进入映射与发布链路做脱敏。"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "human",
+              "import",
+              "unknown"
+            ],
+            "description": "内容来源：AI/编译写入默认 ai，人工编辑传 human。"
+          },
+          "review_status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "accepted",
+              "rejected",
+              "unreviewed"
+            ],
+            "description": "评审状态：AI 写入默认 suggested；只有人工确认才能写 accepted。"
+          }
+        }
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "description": "本体关系数组；传真实数组，不要手写成字符串。每条 relationship_key 在本体范围内稳定唯一，且本次 payload 中按 M3 标识归一化后不得碰撞；关系端点必须引用已有或本计划新增的对象。",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "relationship_key",
+          "source_entity_key",
+          "target_entity_key",
+          "predicate_zh",
+          "cardinality"
+        ],
+        "properties": {
+          "relationship_key": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+            "description": "本体范围内稳定唯一的关系身份。不得带命名空间或手工拼接 M3 技术名；同步服务会用发布命名空间与此 key 生成 M3 关系技术名。"
+          },
+          "source_entity_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "起点对象稳定 key；必须引用已有或本计划新增的对象。"
+          },
+          "target_entity_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "终点对象稳定 key；必须引用已有或本计划新增的对象。"
+          },
+          "predicate_zh": {
+            "type": "string",
+            "description": "中文业务谓词或短动词语义。"
+          },
+          "predicate_en": {
+            "type": "string",
+            "description": "英文业务谓词，不承担技术唯一性；不同关系可以复用同一谓词。"
+          },
+          "description": {
+            "type": "string"
+          },
+          "cardinality": {
+            "type": "string",
+            "enum": [
+              "one_to_one",
+              "one_to_many",
+              "many_to_one",
+              "many_to_many"
+            ],
+            "description": "业务基数使用 canonical one_to_one / one_to_many / many_to_one / many_to_many；纯桥表的多对多关系用独立 relationship_mapping 绑定，不创建对象、不手写 SQL。"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "relationship_rule": {
+            "type": "object"
+          },
+          "source_field_refs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "relationship_mapping": {
+            "type": "object",
+            "description": "独立桥表执行绑定。省略保留既有绑定；显式 {} 清空。物理来源只写此处，不塞业务 definition；平台编译角色与 SQL。",
+            "anyOf": [
+              {
+                "maxProperties": 0
+              },
+              {
+                "required": [
+                  "version",
+                  "kind",
+                  "datasource_id",
+                  "table_name",
+                  "source_conditions",
+                  "target_conditions"
+                ]
+              }
+            ],
+            "properties": {
+              "version": {
+                "type": "string",
+                "const": "object-relationship-mapping/v1"
+              },
+              "kind": {
+                "type": "string",
+                "const": "junction"
+              },
+              "datasource_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "table_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "schema_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "table_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_conditions": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "relationship_field",
+                    "object_attribute"
+                  ],
+                  "properties": {
+                    "relationship_field": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "object_attribute": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "target_conditions": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "relationship_field",
+                    "object_attribute"
+                  ],
+                  "properties": {
+                    "relationship_field": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "object_attribute": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "relationship_definition": {
+            "type": "object",
+            "description": "独立对象级关系定义；新关系使用本字段，不要求物理来源、身份规则或映射。条件引用两端对象稳定 attr_key（不是显示名或物理字段）。空对象仅代表 legacy，不自动反推新定义。",
+            "anyOf": [
+              {
+                "maxProperties": 0
+              },
+              {
+                "required": [
+                  "version",
+                  "realization"
+                ]
+              }
+            ],
+            "properties": {
+              "version": {
+                "type": "string",
+                "const": "object-relationship/v1"
+              },
+              "realization": {
+                "type": "string",
+                "enum": [
+                  "deferred",
+                  "materialize",
+                  "semantic_only"
+                ],
+                "description": "deferred=后续决定/绑定；materialize=计划生成实例；semantic_only=明确不生成实例。缺映射不能自动改变意图。"
+              },
+              "match": {
+                "type": "object",
+                "description": "可省略或为空对象；semantic_only 也可保留业务匹配条件。attribute_match 用于属性等值或复合条件，same_row 用于同一物理来源行直接承载两端身份（conditions 传空数组）。不接受 SQL。",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["attribute_match", "same_row"]
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "source_attribute",
+                        "target_attribute",
+                        "operator"
+                      ],
+                      "properties": {
+                        "source_attribute": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "target_attribute": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operator": {
+                          "type": "string",
+                          "const": "eq"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "dependentRequired": {
+                  "kind": [
+                    "conditions"
+                  ],
+                  "conditions": [
+                    "kind"
+                  ]
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "description": "业务域数组；传真实数组，不要手写成字符串。",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "domain_key",
+          "name_zh"
+        ],
+        "properties": {
+          "domain_key": {
+            "type": "string"
+          },
+          "name_zh": {
+            "type": "string"
+          },
+          "name_en": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "merge_signature": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "domain_assignments": {
+      "type": "array",
+      "description": "业务域分配数组；传真实数组，不要手写成字符串。",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "entity_key",
+          "domain_key"
+        ],
+        "properties": {
+          "entity_key": {
+            "type": "string"
+          },
+          "domain_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "field_mappings": {
+      "type": "array",
+      "description": "规范字段映射数组；传真实数组。每项只使用 source/target/semantic_mapping，禁止顶层 source_table、source_field、target_entity、target_attribute、mapping_type 等旧字段。",
+      "maxItems": 300,
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "semantic_mapping"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "datasource_id",
+              "table_name",
+              "field_name"
+            ],
+            "properties": {
+              "datasource_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "datasource_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "table_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field_comment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "source_fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "datasource_id",
+                "table_name",
+                "field_name"
+              ],
+              "properties": {
+                "datasource_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "datasource_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "table_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "field_comment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "target": {
+            "type": "object",
+            "required": [
+              "class_name",
+              "attribute_name"
+            ],
+            "properties": {
+              "domain_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "class_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "class_alias": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "attribute_name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attribute_alias": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target_type_draft": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target_type_final": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "semantic_mapping": {
+            "type": "object",
+            "required": [
+              "mapping_type"
+            ],
+            "properties": {
+              "mapping_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "is_manual": {
+                "type": "boolean"
+              },
+              "reasoning_summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_lineage_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "transform_description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "semantic_extraction_profile": {
+            "type": "object"
+          },
+          "review": {
+            "type": "object"
+          },
+          "evidence_refs": {
+            "type": "array"
+          },
+          "audit": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "quality_findings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "质量发现数组；传真实数组，不要手写成字符串。"
+    },
+    "object_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_table",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "source_table": {
+            "type": "string"
+          },
+          "source_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "core_object",
+              "event_or_fact_object",
+              "enum_dictionary_merge",
+              "attribute_extension",
+              "relationship_evidence_only",
+              "technical_ignore"
+            ],
+            "description": "core_object=核心对象；event_or_fact_object=事件/事实对象；enum_dictionary_merge=枚举字典合并；attribute_extension=属性扩展；relationship_evidence_only=仅关系依据；technical_ignore=技术性忽略"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "target_entity": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "对象边界决策表。对象数接近来源表数时必须提供，说明每张表为什么独立成对象、并入枚举、作为扩展、仅作关系依据或忽略。"
+    },
+    "modeling_report": {
+      "type": "object",
+      "description": "建模分析报告对象；传真实对象，不要手写成字符串。"
+    }
+  },
+  "additionalProperties": true
+}

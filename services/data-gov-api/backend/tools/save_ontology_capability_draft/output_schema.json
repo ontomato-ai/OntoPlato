@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "saved": {"type": "boolean"},
+    "kind": {"type": "string"},
+    "capability": {"type": "object"},
+    "confirmed": {"type": "boolean"}
+  }
+}

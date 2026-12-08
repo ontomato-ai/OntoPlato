@@ -1,0 +1,89 @@
+{
+  "type": "object",
+  "required": [
+    "datasource_id"
+  ],
+  "properties": {
+    "datasource_id": {
+      "type": "integer",
+      "description": "当前项目内要读取 Schema 的数据源 ID。页面或会话上下文中已有选中数据源时，优先使用该 ID。"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "columns",
+        "index",
+        "extraction_dependencies"
+      ],
+      "default": "columns",
+      "description": "columns 默认读字段明细。index 一次拿全库紧凑结构索引，含主键与外键计数和目标，不含列明细。extraction_dependencies 指定单张表，查依赖它的联合抽取版本；指定冻结结果表还可查来源变化、实际发布计划和工作稿字段映射。"
+    },
+    "verify_inputs": {"type":"boolean","default":false,"description":"抽取依赖模式下对结果表核对全部受控投影字段与冻结业务范围，可扫描多张完整表；不调用模型。默认只检查修订信号。"},
+    "dependency_offset": {"type":"integer","minimum":0,"description":"依赖或下游引用列表的分页偏移。"},
+    "dependency_limit": {"type":"integer","minimum":1,"maximum":100,"description":"每类依赖列表返回条数，默认 25。"},
+    "table_name": {
+      "type": "string",
+      "description": "只读取单张表结构时填写的表名。"
+    },
+    "table_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "只读取多张指定表结构时填写的表名列表。为空时读取该数据源的全部表结构。"
+    },
+    "max_tables": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "可选的显式表数量上限。通常无需设置；工具会优先依据实际序列化响应大小按完整表切批。"
+    },
+    "field_offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "宽表按列分批读取的起始列偏移（0 开始）。上一批返回 columns_truncated=true 时，用其 next_field_offset 继续读取后续列，直到返回记录带 column_page_complete=true（或不再带 columns_truncated / next_field_offset）。"
+    },
+    "field_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 800,
+      "description": "单批最多返回的列数（≤800），配合 field_offset 按列精读宽表。不传时由工具按响应预算自动决定每批列数。"
+    },
+    "detail": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "summary",
+        "fields",
+        "full"
+      ],
+      "default": "auto",
+      "description": "Schema 返回粒度，默认 auto。auto 根据实际序列化响应大小选择表级目录或完整字段依据（**首选**，不要一上来就 full）；summary 始终返回表级目录；fields 返回每张表的字段名目录（字段名/类型/主键，不含语义注释），**每次最多返回 8 张表**，超出的表通过 remaining_table_names 返回，需按簇继续读取——它**不是**「一次读全」；full 返回字段名、类型、注释和来源依据，**按会话模型窗口与真实响应预算自动切批**（单页预算按模型窗口自适应（约 5% tokens，下限 18K、上限 60K 字符），按真实响应预算切表/切列，并返回 pagination.next_call），超出的表通过 remaining_requested_table_names 继续读取。因此 full/fields 都应配合 table_names 限定范围使用，不要对全部表直接发起。宽表字段过多时还会按列切片（columns_truncated + next_field_offset）。"
+    },
+    "scope_filter": {
+      "type": "string",
+      "enum": [
+        "all",
+        "included"
+      ],
+      "default": "all",
+      "description": "建模范围过滤。all=返回全部表/字段（通用读取）；included=只返回参与建模的表/字段（已排除范围内排除项），并附带 scope_revision、scope_hash（仅作参考/诊断：写入时平台自行解析当前范围，不需要原样携带）。"
+    },
+    "include_readiness": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否附带「类型/身份就绪」信号（默认附带）。返回 `type_decisions_pending_ai`（依据不足、需要你按字段说明+样本值给出语义类型的列）、`type_reviews_pending_user`（依据冲突、需要人复核的列）、`type_readiness_summary`，以及 `identity_readiness`（哪张表有全量唯一的候选主键 / 哪张表没有稳定身份）。据此再调用 `apply_datasource_operations` 的 correct_field_type / set_primary_key 落地，不要凭列名猜。"
+    },
+    "scan_identity": {
+      "type": "boolean",
+      "default": false,
+      "description": "是否在本次读取时**全量扫描**行数据来判定主键候选（默认 false 只回传声明与已知结论）。列多、表大时按需开启；扫描结果会标明依据（行数/去重数）。"
+    },
+    "include_governance_evidence": {
+      "type": "boolean",
+      "default": false,
+      "description": "detail=full 是否回**完整治理追溯元数据**（每列的 source_ref 全量定位键、type_evidence 全量盘点字段与完整样本、value_tags 完整枚举）。默认 false 只回「能支撑判断」的精简依据（裁决字段 + 数值边界 + 少量样本），单表体量约缩小到 1/4——**建模/映射/日常精读都不需要开**；只有做结构识别溯源、结构变更融入、跨源列级追溯这类工作时才显式开启。"
+    }
+  },
+  "additionalProperties": true
+}

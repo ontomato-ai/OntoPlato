@@ -1,0 +1,40 @@
+name: ai-schema-recognition
+skill_key: ai_schema_recognition
+module: data_access
+stage: schema_recognition
+entry_actions:
+- ai_recognize_schema
+- ai_semantic_recognition
+- ingest_uploaded_file_datasources
+- ingest_datasources
+output_contract:
+  required_fields:
+  - datasource_id
+  - project_id
+  - tables_total
+  - tables
+  - storage_mode
+  - schema_recognition_report
+  success_ids:
+  - datasource_id
+  failure_fields:
+  - error
+  - failure_stage
+  - retry_suggestion
+refresh_events:
+- data_source_schema_recognized
+- data_access_refreshed
+artifact_types:
+- schema_recognition_report
+- datasource_schema
+- file_layout_summary
+- ai_schema_recognition.evidence_strategy
+rule_refs:
+- ai_schema_recognition
+compatibility: data-gov-harness
+display_name: AI 表结构识别
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

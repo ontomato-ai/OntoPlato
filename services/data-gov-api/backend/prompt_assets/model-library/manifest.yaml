@@ -1,0 +1,24 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: model-library
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: model_library.generate
+  domain: model_library
+  path: model_library_generate.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:348208921782ba0892bfc1aa79a94076889fb05b71f8c7ac6c5861b6604f1f76
+  variables:
+    required:
+    - industry_name
+    optional: []
+  legacy_selection:
+    module: model_library
+    scene: generate
+    node_name: generate_model_library
+  name: 行业模型库生成
+  scene: generate
+  node_name: generate_model_library

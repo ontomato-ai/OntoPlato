@@ -1,0 +1,29 @@
+{
+  "tool_key": "align_ontology_knowledge_evidence",
+  "name": "自动对齐本体知识依据",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": false,
+  "langchain_compatible": false,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": true,
+  "governed_model_task": true,
+  "model_scene": "lightweight",
+  "governed_model_operations": [
+    "resolve_knowledge_references"
+  ],
+  "governed_model_output_contract": "ontology_knowledge_alignment/v1",
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "knowledge_references_updated",
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

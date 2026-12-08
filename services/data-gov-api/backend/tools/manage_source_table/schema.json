@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "required": [
+    "project_id",
+    "datasource_id",
+    "op"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer"
+    },
+    "datasource_id": {
+      "type": "integer"
+    },
+    "op": {
+      "type": "string",
+      "enum": [
+        "remove_table",
+        "set_comment"
+      ]
+    },
+    "table_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "物理 table_name（fetch_schemas 返回的 table_name）；不要用中文业务名或 ID。"
+    },
+    "reason": {
+      "type": "string",
+      "description": "remove_table 专用：移除理由"
+    },
+    "table_comment": {
+      "type": "string",
+      "description": "set_comment：表的中文业务名（短名，建议 ≤ 30 字，不要写长段说明）。"
+    },
+    "table_display_name": {
+      "type": "string",
+      "description": "table_comment 的别名，语义相同。"
+    }
+  },
+  "additionalProperties": false
+}

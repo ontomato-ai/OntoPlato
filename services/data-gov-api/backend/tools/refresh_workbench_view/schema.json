@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "description": "要刷新的前端工作台部分，可多选。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "resources",
+          "ontology",
+          "quality",
+          "coverage",
+          "questions",
+          "governance",
+          "sync"
+        ]
+      }
+    },
+    "reason": {
+      "type": "string",
+      "description": "刷新原因（便于审计与向用户解释）。"
+    }
+  },
+  "required": ["targets"]
+}

@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "next_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+name: ontology-capability-design
+skill_key: ontology_capability_design
+module: ontology_capability_design
+stage: capability_design
+compatibility: data-gov-harness
+display_name: 本体能力设计
+entry_actions:
+- design_ontology_capabilities
+- draft_ontology_capability
+source_scope: builtin
+schema_version: '1'
+provider_id: builtin

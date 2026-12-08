@@ -1,0 +1,13 @@
+name: ontology-synthetic-data-generation
+skill_key: ontology_synthetic_data_generation
+module: ontology_modeling
+stage: synthetic_generation
+compatibility: data-gov-harness
+display_name: 本体样例数据生成
+entry_actions:
+- sample_data_generation
+- sample_data_preview
+- ontology_attribute_contract_suggestion
+source_scope: builtin
+schema_version: '1'
+provider_id: builtin

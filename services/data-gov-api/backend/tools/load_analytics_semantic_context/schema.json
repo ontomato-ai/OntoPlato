@@ -1,0 +1,1 @@
+{"type":"object","required":["project_id"],"properties":{"project_id":{"type":"integer"},"limit":{"type":"integer","minimum":1,"maximum":200},"include_modeling_evidence":{"type":"boolean","default":true},"include_schema":{"type":"boolean","default":true},"include_questions":{"type":"boolean","default":true}},"additionalProperties":true}

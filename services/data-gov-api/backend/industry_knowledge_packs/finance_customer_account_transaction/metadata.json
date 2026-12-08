@@ -1,0 +1,14 @@
+{
+  "pack_key": "finance_customer_account_transaction",
+  "industry_id": "finance",
+  "name": "金融客户账户交易基础知识素材包",
+  "version": "1.0",
+  "description": "覆盖金融客户、账户、交易、产品、风险等级等基础语义。",
+  "license_type": "builtin-package",
+  "license_summary": "平台内置金融行业素材包，仅作为候选语义参考。",
+  "tags": ["金融", "客户", "账户", "交易"],
+  "source_summary": {
+    "source_type": "builtin_package",
+    "source_package": "finance_customer_account_transaction"
+  }
+}

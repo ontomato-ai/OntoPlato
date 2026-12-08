@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "当前会话的文件路径。聊天附件可直接传 file_context.readable_files[].read_path，例如 /inputs/turn_attachments/<轮次>/电商数据.xlsx。也支持 uploads/ 和 outputs/ 下的工作区文件。省略时不解析文件。"
+    },
+    "template_kind": {
+      "type": "string",
+      "enum": ["standard", "simple", "two_row_header"],
+      "description": "可选：把对应格式的参考模板生成到工作区 outputs/（返回 reference_template_path）供你照着填。standard=三行表头（英文名/类型/中文注释）；simple=单行表头（Navicat 兼容）；two_row_header=两行表头（英文名/中文注释）。传了它就不解析文件。"
+    }
+  },
+  "additionalProperties": false
+}

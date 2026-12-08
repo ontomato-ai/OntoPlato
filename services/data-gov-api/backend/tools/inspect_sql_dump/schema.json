@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "工作区里的 .sql dump 路径（uploads/... 或 outputs/...）"
+    },
+    "table_names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "只回读这些表（可选）。表很多时用它缩小返回体积"
+    },
+    "sample_rows": {
+      "type": "integer",
+      "description": "每张表返回的样本行数，默认 5，最多 20；0 表示不要样本"
+    },
+    "max_tables": {
+      "type": "integer",
+      "description": "最多返回多少张表，默认 200"
+    },
+    "max_columns_per_table": {
+      "type": "integer",
+      "description": "每张表最多返回多少个字段，默认 200"
+    },
+    "include_columns": {
+      "type": "boolean",
+      "description": "是否返回字段明细，默认 true；只要表级汇总时设 false"
+    }
+  },
+  "required": ["file_path"],
+  "additionalProperties": false
+}

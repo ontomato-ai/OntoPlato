@@ -1,0 +1,26 @@
+{
+  "tool_key": "finalize_knowledge_extraction",
+  "name": "完成知识提取",
+  "category": "knowledge_extraction",
+  "toolset": "knowledge",
+  "module": "knowledge_extraction",
+  "adapter_name": "finalize_knowledge_extraction",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "knowledge_extraction_updated",
+    "project_knowledge_indexed"
+  ],
+  "source_scope": "business"
+}

@@ -1,0 +1,23 @@
+{
+  "pack_key": "government_service_case_baseline",
+  "industry_id": "government",
+  "name": "政务事项办理基础知识素材包",
+  "version": "1.0",
+  "description": "AI 辅助生成并人工固化的政务事项办理基础候选知识素材，覆盖对象、关系、规则、术语、流程、指标、码表、质量约束和应用场景。",
+  "license_type": "builtin-ai-assisted-curated",
+  "license_summary": "平台内置 AI 辅助生成素材包，仅保存结构化候选语义，不包含外部资料原文；启用和项目采纳前仍需结合项目事实确认。",
+  "tags": [
+    "政务",
+    "事项办理",
+    "AI辅助生成",
+    "基础包"
+  ],
+  "source_summary": {
+    "source_type": "builtin_curated",
+    "source_package": "government_service_case_baseline",
+    "generation_method": "ai_assisted_baseline",
+    "review_status": "admin_confirmed",
+    "human_confirmed": true,
+    "usage_note": "行业素材只作为候选参考，最终以项目资料、数据源、样本和业务问题为准。"
+  }
+}

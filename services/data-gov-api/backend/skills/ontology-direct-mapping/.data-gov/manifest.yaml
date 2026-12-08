@@ -1,0 +1,22 @@
+skill_key: ontology_direct_mapping
+name: ontology-direct-mapping
+module: ontology_modeling
+stage: direct_mapping
+category: ontology
+skill_type: business
+entry_actions:
+- direct_mapping
+- model_ontology_direct_mapping
+dependencies:
+- ontology_modeling
+memory_profiles:
+- project
+- case
+refresh_events:
+- ontology_model_updated
+- ontology_modeling_draft_updated
+compatibility: data-gov-harness
+display_name: 本体直接映射建模
+provider_id: builtin
+source_scope: builtin
+schema_version: '1'

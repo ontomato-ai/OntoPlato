@@ -1,0 +1,16 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: ontology-function-codegen
+provenance:
+  source: governed_function_codegen
+prompts:
+- prompt_key: ontology_function_codegen.generate
+  domain: ontology_function_codegen
+  path: generate.md
+  renderer: plain-system/v1
+  content_digest: sha256:17e090dba8f8ca31b1a1ea2099e8d5fa6047f81584ab53d9bfec344c4e1e5091
+  variables:
+    required: []
+    optional: []
+  name: 本体 Function 代码生成

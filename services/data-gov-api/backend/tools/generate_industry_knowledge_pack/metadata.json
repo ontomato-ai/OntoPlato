@@ -1,0 +1,22 @@
+{
+  "tool_key": "generate_industry_knowledge_pack",
+  "name": "生成行业知识素材包草稿",
+  "category": "industry_knowledge",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "industry_knowledge_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "industry_knowledge_updated"
+  ],
+  "source_scope": "business"
+}

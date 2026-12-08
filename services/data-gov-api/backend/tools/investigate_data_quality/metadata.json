@@ -1,0 +1,23 @@
+{
+  "tool_key": "investigate_data_quality",
+  "name": "调查质量问题",
+  "category": "data_access_quality",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_quality_assessment"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business",
+  "required_connector_capabilities_any": [
+    "preview"
+  ]
+}

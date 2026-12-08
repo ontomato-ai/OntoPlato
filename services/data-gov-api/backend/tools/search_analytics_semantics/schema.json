@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "required": [
+    "project_id"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer"
+    },
+    "query": {
+      "type": "string"
+    },
+    "asset_type": {
+      "type": "string",
+      "enum": [
+        "",
+        "term",
+        "rule"
+      ],
+      "description": "term=问数术语；rule=问数规则"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  },
+  "additionalProperties": true
+}

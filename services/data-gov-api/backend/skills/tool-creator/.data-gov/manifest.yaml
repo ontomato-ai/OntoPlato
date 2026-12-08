@@ -1,0 +1,35 @@
+skill_key: tool_creator
+name: tool-creator
+skill_type: system
+category: tool_governance
+module: ai_governance
+stage: tool_authoring
+tags:
+- tool
+- adapter
+- integration
+runtime_requirements:
+- ai_workbench
+- tool_registry
+- connection_center
+- sandbox
+dependencies:
+- tool_registry
+- credential_governance
+platform_support:
+  tool_registry: ready
+  tool_assets: ready
+  credential_center: partial
+  adapter_tests: ready
+workbench_support:
+  tool_call_cards: ready
+  natural_language_tool_design: ready
+  credential_binding_ui: partial
+output_contract: {}
+compatibility: data-gov-harness
+display_name: 工具创建
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

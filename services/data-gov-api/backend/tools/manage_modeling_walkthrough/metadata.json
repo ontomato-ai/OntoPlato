@@ -1,0 +1,24 @@
+{
+  "tool_key": "manage_modeling_walkthrough",
+  "name": "管理逐批建模",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_incremental_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "ontology_model_updated",
+    "ontology_modeling_draft_updated"
+  ],
+  "source_scope": "business",
+  "description": "逐批建模状态与逐项确认入口：start/state/batch/stage_items/resolve/commit_batch/advance/close；不自动写本体。"
+}

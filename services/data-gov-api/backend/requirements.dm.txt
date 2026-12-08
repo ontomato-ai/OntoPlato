@@ -1,0 +1,4 @@
+# Compatibility input for isolated DM connector checks and environments that
+# install the driver separately. The production backend installs the same pin
+# from requirements.txt.
+dmPython==2.5.38

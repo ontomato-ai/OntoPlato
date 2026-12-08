@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "change_ids": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "可选。需要读取的结构变更 ID 列表。"
+    },
+    "status": {
+      "type": "string",
+      "description": "可选。默认 detected；传 all 读取所有状态。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "可选。限制单个数据源。"
+    },
+    "datasource_ids": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "可选。限制多个数据源。"
+    },
+    "table_names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选。限制源表范围。"
+    },
+    "limit": {
+      "type": "integer",
+      "description": "可选。返回条数上限，默认 100，最大 300。"
+    }
+  },
+  "additionalProperties": true
+}

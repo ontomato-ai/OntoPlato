@@ -1,0 +1,1 @@
+{"type":"object","required":["ontology_id","ontology_revision_id"],"properties":{"ontology_id":{"type":"integer"},"ontology_revision_id":{"type":"integer"},"ontology_release_id":{"type":"integer"}}}

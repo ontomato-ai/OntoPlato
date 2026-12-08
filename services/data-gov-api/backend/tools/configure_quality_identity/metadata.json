@@ -1,0 +1,24 @@
+{
+  "tool_key": "configure_quality_identity",
+  "name": "配置质量身份键",
+  "category": "data_quality",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_quality_assessment",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "governed_model_task": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "data_access_quality_refreshed"
+  ],
+  "source_scope": "business"
+}

@@ -1,0 +1,12 @@
+name: harness-runtime-utilities
+skill_key: harness_runtime_utilities
+skill_type: system
+category: agent_governance
+module: ai_governance
+compatibility: data-gov-harness
+display_name: 运行时工具
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

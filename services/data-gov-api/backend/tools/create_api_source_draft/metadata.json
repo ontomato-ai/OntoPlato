@@ -1,0 +1,16 @@
+{
+  "tool_key": "create_api_source_draft",
+  "name": "创建 API 接入草稿",
+  "category": "api_source_onboarding",
+  "tool_layer": "draft",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "mutates_business_state": true,
+  "business_refresh_events": ["api_source_onboarding_updated"]
+}

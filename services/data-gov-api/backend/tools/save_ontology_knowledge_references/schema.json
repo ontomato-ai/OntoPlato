@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "required": ["project_id", "ontology_id", "references"],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "本体模型 ID"
+    },
+    "references": {
+      "type": "array",
+      "description": "Harness Agent 已判断好的知识资产与本体目标引用关系。",
+      "items": {
+        "type": "object",
+        "required": [
+          "knowledge_type",
+          "knowledge_id",
+          "target_type",
+          "target_key",
+          "reference_role",
+          "reason"
+        ],
+        "properties": {
+          "knowledge_type": {
+            "type": "string",
+            "enum": ["object", "term", "rule", "relation", "flow"],
+            "description": "知识资产类型。"
+          },
+          "knowledge_id": {
+            "type": "integer",
+            "description": "知识资产 ID。"
+          },
+          "target_type": {
+            "type": "string",
+            "enum": ["object", "attribute", "relation", "domain", "mapping_rule"],
+            "description": "被支撑的本体目标类型。"
+          },
+          "target_key": {
+            "type": "string",
+            "description": "被支撑目标的稳定技术标识，如 Customer、Customer.level、Customer.placesOrder.Order 或已生成规则版本的 mapping_definition_id；不要填写虚构的业务 rule_key。"
+          },
+          "reference_role": {
+            "type": "string",
+            "description": "引用角色，如 object_definition、attribute_semantics、relationship_evidence、domain_boundary。"
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Agent 对引用关系的置信度。"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "用户可读的依据理由。"
+          },
+          "source": {
+            "type": "string",
+            "description": "引用来源，通常为 agent、user 或 system。"
+          },
+          "metadata": {
+            "type": "object",
+            "description": "附加审计信息。"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

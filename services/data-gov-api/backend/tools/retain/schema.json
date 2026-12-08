@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "content": {
+      "type": "string",
+      "description": "概括后的可复用事实。不要原样保存大段上下文、文件内容、工具输出、源数据样本、敏感信息或临时推理。"
+    },
+    "dimension": {
+      "type": "string",
+      "enum": ["system", "project", "user", "session", "case"],
+      "description": "记忆维度：session 当前会话；project 项目长期事实/决策；user 用户长期偏好；system 平台级规范；case 可复用成功/失败经验。"
+    },
+    "memory_type": {
+      "type": "string",
+      "enum": ["episodic", "semantic", "procedural"],
+      "description": "记忆类型：semantic 稳定事实/术语/规则；procedural 流程/方法/偏好做法；episodic 任务经验/决策记录/案例摘要。"
+    },
+    "tags": {"type": "array", "items": {"type": "string"}},
+    "metadata": {"type": "object"},
+    "context": {"type": "object"},
+    "confidence": {"type": "number"}
+  },
+  "required": ["content"]
+}

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": ["finding_id", "status"],
+  "properties": {
+    "finding_id": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "质量发现标识（来自质量报告 / 质量发现列表）。"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["acknowledged", "ignored", "reopen"],
+      "description": "acknowledged=标记为已处理；ignored=标记为误报/忽略；reopen=重新打开为待处理。"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "处置说明，写入发现 source_ref.resolution_note 留痕。"
+    }
+  },
+  "additionalProperties": false
+}

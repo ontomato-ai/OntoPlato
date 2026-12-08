@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "required": [
+    "ontology_id",
+    "ontology_version_id",
+    "capability_kind",
+    "capability_key"
+  ],
+  "properties": {
+    "ontology_id": {
+      "type": "integer",
+      "description": "当前项目本体模型 ID"
+    },
+    "ontology_version_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "明确的已发布本体版本 ID；不得省略或隐式选择版本"
+    },
+    "entity_key": {
+      "type": "string",
+      "description": "可选，用于校验能力所属本体对象"
+    },
+    "capability_kind": {
+      "type": "string",
+      "enum": [
+        "function",
+        "action"
+      ],
+      "description": "function=函数；action=动作"
+    },
+    "capability_key": {
+      "type": "string",
+      "description": "已发布 Function 或 Action 的稳定技术标识"
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "按能力 input_schema 传入的业务参数"
+    },
+    "confirmed": {
+      "type": "boolean",
+      "description": "Action 确认标志；只有用户明确确认后才传 true"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "description": "Action 可选幂等键；不传时由 Harness execution_id 稳定生成"
+    }
+  },
+  "additionalProperties": false
+}

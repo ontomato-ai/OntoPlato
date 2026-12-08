@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id"
+  ],
+  "properties": {
+    "view": {"type":"string","enum":["context","work_estimate"],"description":"work_estimate 按目标读取本次正式发布计划的抽取和写入工作量。"},
+    "target_id": {"type":"integer","minimum":1,"description":"当前项目可用的数据同步目标。不传时返回供选择的目标。"},
+    "selected_classes": {"type":"array","items":{"type":"string","minLength":1},"uniqueItems":true,"description":"本体对象技术名，省略时沿用向导的全部可选对象。"},
+    "sync_mode": {"type":"string","enum":["auto","full"],"description":"自动判断全量或增量，或估算指定的全量同步。"},
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    }
+  },
+  "allOf":[{"if":{"anyOf":[{"required":["target_id"]},{"required":["selected_classes"]},{"required":["sync_mode"]}]},
+            "then":{"required":["view"],"properties":{"view":{"const":"work_estimate"}}}}]
+}

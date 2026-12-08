@@ -1,0 +1,18 @@
+{
+  "tool_key": "search_conversations",
+  "name": "跨会话检索",
+  "category": "harness_tools",
+  "tool_layer": "evidence",
+  "capability_domain": "search",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "platform"
+}

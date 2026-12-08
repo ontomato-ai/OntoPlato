@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID；通常由运行上下文注入。"
+    },
+    "query": {
+      "type": "string",
+      "description": "本次要检索的建模或知识提取意图/关键词（如“客服对话长文本结构化”）；优先于 intent。"
+    },
+    "intent": {
+      "type": "string",
+      "description": "含义同 query（兼容旧调用）；两者都给时以 query 为准。"
+    },
+    "asset_types": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "object",
+          "relation",
+          "term",
+          "rule",
+          "flow"
+        ],
+        "description": "object=对象；relation=关系；term=问数术语；rule=问数规则；flow=流程"
+      },
+      "description": "可选素材类型过滤。"
+    },
+    "pack_ids": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "可选。只在其中几个**已绑定**的包内检索。"
+    },
+    "asset_ids": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "可选。按素材 ID 精确点读（必须属于已绑定且启用的包）；与关键词检索二选一。"
+    },
+    "asset_keys": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选。按素材 asset_key 精确点读（同上限制）。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "可选。分页起始偏移，默认 0；配合 limit 与返回的 next_offset 使用。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "返回候选素材数量上限，默认 30。"
+    },
+    "include_payload": {
+      "type": "boolean",
+      "description": "可选。是否返回素材完整 payload（属性/别名/公式等），默认 true；只扫标题时可传 false。"
+    }
+  },
+  "additionalProperties": true
+}

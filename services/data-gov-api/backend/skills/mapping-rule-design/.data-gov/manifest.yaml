@@ -1,0 +1,41 @@
+name: mapping-rule-design
+skill_key: mapping_rule_design
+workflow:
+- read_mapping_evidence
+- design_mapping_rule_canvas
+- persist_mapping_rule_canvas
+- report_validation_next_steps
+entry_actions:
+- generate_mapping_rules
+- generate_mapping_rule_canvas
+- optimize_mapping_rule_canvas
+- bulk_generate_mapping_rules
+module: mapping_rule_design
+stage: mapping
+response_format:
+  type: json_schema
+  json_schema:
+    name: mapping_rule_design_result
+    schema:
+      type: object
+      additionalProperties: true
+      properties:
+        generation_scope:
+          type: string
+        saved_rule_count:
+          type: integer
+        affected_targets:
+          type: array
+          items:
+            type: object
+        validation_summary:
+          type: object
+        final_summary:
+          type: string
+refresh_events:
+- mapping_rule_canvas_updated
+compatibility: data-gov-harness
+display_name: 映射规则设计
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "检索问题或关键词。应描述要确认的偏好、项目约定、历史决策、成功/失败经验或系统边界。"
+    },
+    "dimensions": {
+      "type": "array",
+      "description": "可选维度过滤：session 当前会话；project 项目约定；user 用户偏好；system 平台级规范；case 经验案例。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "system",
+          "project",
+          "user",
+          "session",
+          "case"
+        ],
+        "description": "system=系统级；project=项目级；user=用户级；session=会话级；case=案例级"
+      }
+    },
+    "memory_types": {
+      "type": "array",
+      "description": "可选类型过滤：semantic 稳定事实；procedural 流程方法；episodic 历史任务经验。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "episodic",
+          "semantic",
+          "procedural"
+        ],
+        "description": "episodic=情景记忆；semantic=语义记忆；procedural=过程记忆"
+      }
+    },
+    "domain": {
+      "type": "string"
+    },
+    "limit": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "query"
+  ]
+}

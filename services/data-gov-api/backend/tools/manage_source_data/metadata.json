@@ -1,0 +1,25 @@
+{
+  "tool_key": "manage_source_data",
+  "name": "修复源数据",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_quality_assessment",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "governed_model_task": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "source_data_updated",
+    "data_access_refreshed"
+  ],
+  "source_scope": "business"
+}

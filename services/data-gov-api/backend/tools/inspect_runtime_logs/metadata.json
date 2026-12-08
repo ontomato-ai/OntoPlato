@@ -1,0 +1,20 @@
+{
+  "tool_key": "inspect_runtime_logs",
+  "name": "读取运行日志",
+  "category": "runtime_diagnostics",
+  "tool_layer": "evidence",
+  "capability_domain": "runtime",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "high",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "system-log-triage"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "system"
+}

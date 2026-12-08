@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id",
+    "flow_id"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    },
+    "flow_id": {
+      "type": "string"
+    },
+    "inputs": {
+      "type": "object",
+      "description": "可选输入。"
+    }
+  }
+}

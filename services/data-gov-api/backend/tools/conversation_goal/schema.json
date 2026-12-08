@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["get", "set", "pause", "resume", "complete", "blocked", "clear"],
+      "description": "目标操作：get 读取 / set 创建或替换 / pause 暂停 / resume 恢复 / complete 完成 / blocked 受阻 / clear 清除。"
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1,
+      "description": "action=set 时必填，面向用户的中文目标文本。"
+    },
+    "stage": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "可选，建模方法论当前阶段（如「2 核心对象」「5 填充属性」）。阶段推进时经 action=set 附带最新阶段，前端阶段条随之更新。"
+    },
+    "max_goal_rounds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "目标续跑轮次上限，默认 30。"
+    },
+    "blocked_reason": {
+      "type": "string",
+      "description": "action=blocked 时的受阻原因。"
+    }
+  },
+  "required": ["action"],
+  "additionalProperties": false
+}

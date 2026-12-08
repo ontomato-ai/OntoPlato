@@ -1,0 +1,1156 @@
+{
+  "type": "object",
+  "$defs": {
+    "EvidenceSource": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Role",
+          "description": "此项是附加证据来源的唯一角色名。主表已自动命名为 anchor，只在 sources 中列出附加来源。",
+          "type": "string"
+        },
+        "datasource_id": {
+          "exclusiveMinimum": 0,
+          "title": "Datasource Id",
+          "type": "integer"
+        },
+        "table_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Table Name",
+          "type": "string"
+        },
+        "row_key_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Row Key Fields",
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "parent_role": {
+          "default": "anchor",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Parent Role",
+          "description": "直接关联主表使用 anchor；经过中间表时填写前面已声明的中间表角色。",
+          "type": "string"
+        },
+        "driver_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Driver Fields",
+          "type": "array"
+        },
+        "match_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Match Fields",
+          "type": "array"
+        },
+        "time_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "expected_rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Rows"
+        }
+      },
+      "required": [
+        "role",
+        "datasource_id",
+        "table_name",
+        "row_key_fields",
+        "fields",
+        "driver_fields",
+        "match_fields"
+      ],
+      "title": "EvidenceSource",
+      "type": "object"
+    },
+    "EvidenceWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date-time",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "start",
+        "end"
+      ],
+      "title": "EvidenceWindow",
+      "type": "object"
+    },
+    "JointExtraction": {
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/EvidenceSource"
+          },
+          "maxItems": 16,
+          "title": "Sources",
+          "type": "array"
+        },
+        "group_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Group Fields",
+          "type": "array"
+        },
+        "group_window": {"$ref": "#/$defs/EvidenceWindow", "description":"以主表活动时间选择业务组，保留入选组的完整主表历史。"},
+        "key_matching": {"enum":["trimmed","exact"],"description":"默认 trimmed 忽略键两端空白；exact 按原值匹配，支持已登记的源端精确键过滤。"},
+        "group_keys": {
+          "type": "array", "minItems": 1, "maxItems": 10000,
+          "items": {"type":"array","items":{"type":["string","number"]},"minItems":1},
+          "description": "本次独立冻结的业务键列表，各分量顺序与 group_fields 一致。每个声明键均需完整可读。"
+        },
+        "instructions": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "cardinality": {
+          "description": "每个业务分组输出几行。每个分组一行且其中有数组时选 one；数组长度与结果行数独立。many 只用于直接产出多条结果行。",
+          "default": "one",
+          "enum": [
+            "one",
+            "many"
+          ],
+          "title": "Cardinality",
+          "type": "string"
+        },
+        "member_key_fields": {
+          "description": "仅在 cardinality=many 时填写区分结果行的顶层标量输出列。对象数组内部的键在后续 expand 的 member_field 中填写。",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Member Key Fields",
+          "type": "array"
+        },
+        "evidence_roles": {
+          "type": "object",
+          "maxProperties": 32,
+          "description": "按输出列名限定允许支持该值的来源角色。",
+          "additionalProperties": {"type":"array","minItems":1,"maxItems":50,"items":{"type":"string","minLength":1}}
+        }
+      },
+      "title": "JointExtraction",
+      "type": "object"
+    },
+    "ExtractionBinding": {
+      "additionalProperties": false,
+      "oneOf": [{"required":["rule_version_id"],"not":{"anyOf":[{"required":["fields"]},{"required":["input_fields"]}]}},{"required":["fields","input_fields"],"not":{"required":["rule_version_id"]}}],
+      "properties": {
+        "input_fields": {"type":"array","minItems":1,"items":{"type":"string"},"description":"联合计划的主表输入字段"},
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "独立联合输出契约，与 rule_version_id 二选一。每个字段至少声明一种抽取依据。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "attribute"
+            ],
+            "properties": {
+              "attribute": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "default": "string"
+              },
+              "value_schema": {
+                "type": "object",
+                "description": "原生 JSON 类型结构，数组声明 items，对象声明 properties 和 required，可用 nullable、enum、minItems、maxItems。"
+              },
+              "required": {
+                "type": "boolean",
+                "default": true
+              },
+              "evidence_required": {
+                "type": "boolean",
+                "default": true
+              },
+              "extraction_instruction": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_criteria": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value_scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "enum_values": {
+                "type": "array"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "extraction_instruction"
+                ]
+              },
+              {
+                "required": [
+                  "evidence_criteria"
+                ]
+              },
+              {
+                "required": [
+                  "value_scope"
+                ]
+              },
+              {
+                "required": [
+                  "enum_values"
+                ],
+                "properties": {
+                  "enum_values": {
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "rule_version_id": {
+          "exclusiveMinimum": 0,
+          "title": "Rule Version Id",
+          "type": "integer"
+        },
+        "outputs": {
+          "description": "模型生成的结果列名 → fields 的 attribute。生成列在此声明一次，不能同时放在 columns。",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 32,
+          "minProperties": 1,
+          "title": "Outputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "outputs"
+      ],
+      "title": "ExtractionBinding",
+      "type": "object"
+    },
+    "typeSemantics": {
+      "type": "object",
+      "required": [
+        "family",
+        "reason",
+        "evidence"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "enum": [
+            "identifier",
+            "numeric",
+            "date",
+            "timestamp",
+            "boolean",
+            "text"
+          ],
+          "description": "字段业务语义类型。数字 ID/编码使用 identifier；可计算金额、数量、比例等使用 numeric。"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "基于字段说明、单位、样本值和上下文得出的判断理由。"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "支撑该语义类型的字段说明、样本值、单位、表上下文或用户说明。"
+        }
+      },
+      "additionalProperties": true
+    },
+    "semanticEvidenceRef": {
+      "type": "object",
+      "required": [
+        "sheet_name"
+      ],
+      "properties": {
+        "sheet_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cell": {
+          "type": "string",
+          "pattern": "^[A-Za-z]+[1-9][0-9]*$"
+        },
+        "range": {
+          "type": "string",
+          "pattern": "^[A-Za-z]+[1-9][0-9]*:[A-Za-z]+[1-9][0-9]*$"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "cell"
+          ],
+          "not": {
+            "required": [
+              "range"
+            ]
+          }
+        },
+        {
+          "required": [
+            "range"
+          ],
+          "not": {
+            "required": [
+              "cell"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "semanticEvidenceClaim": {
+      "type": "object",
+      "required": [
+        "value",
+        "evidence_refs"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/semanticEvidenceRef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "semanticEvidenceTarget": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "physical_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "table_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "table_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sheet_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "relation_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_table": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_table": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_column": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "semanticEvidenceBinding": {
+      "type": "object",
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/semanticEvidenceTarget"
+        },
+        "display_name": {
+          "$ref": "#/$defs/semanticEvidenceClaim"
+        },
+        "semantic_description": {
+          "$ref": "#/$defs/semanticEvidenceClaim"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "display_name"
+          ]
+        },
+        {
+          "required": [
+            "semantic_description"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "semanticEvidenceBindings": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/semanticEvidenceBinding"
+          }
+        },
+        "table": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/semanticEvidenceBinding"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/semanticEvidenceBinding"
+          }
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "semanticEvidenceRegion": {
+      "type": "object",
+      "required": [
+        "range"
+      ],
+      "properties": {
+        "range": {
+          "type": "string",
+          "pattern": "^[A-Za-z]+[1-9][0-9]*:[A-Za-z]+[1-9][0-9]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "semanticEvidencePlanItem": {
+      "type": "object",
+      "required": [
+        "sheet_name",
+        "region",
+        "kind",
+        "mapping"
+      ],
+      "properties": {
+        "sheet_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_sheet_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "$ref": "#/$defs/semanticEvidenceRegion"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "column_display_names",
+            "column_semantic_descriptions"
+          ],
+          "description": "column_display_names=列展示名；column_semantic_descriptions=列语义描述"
+        },
+        "mapping": {
+          "type": "string",
+          "const": "aligned_columns"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourceRelationshipEndpoint": {
+      "type": "object",
+      "required": [
+        "datasource_id",
+        "table_name",
+        "field_name"
+      ],
+      "properties": {
+        "datasource_id": {
+          "type": "integer"
+        },
+        "table_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "field_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "description": "test_connection=只测试连接或文件可读性；analyze_structure=**仅用于结构化数据源（数据库/API）**保存结构识别结果（文件型 Excel/CSV/JSON/Parquet 已收敛到「导入归一化工作簿」：先把文件整理成模板格式再导入，对本操作提交文件结构方案会被拒绝）；update_semantics=定点修正表中文释义与字段中文名/业务说明（只改语义，不动物理结构与业务行，见 updates）；materialize_file_rows=提交文件全量行物化；数据源登记/改名/删除用 manage_datasource；表操作用 manage_source_table；字段操作用 manage_source_field；源关系用 manage_source_relationship；读取用 fetch_datasources/fetch_schemas/preview_data；文件型结构接入用 检查工作簿结构 → 导入归一化工作簿；create_sql_dataset=把一条受控只读 SELECT 物化成项目内的可建模来源（用于源库不给建视图权限、跨表/跨库 join、按时间或地域分片的同构表 union all、需要先 distinct 再建对象等形态）：执行后该来源与表/视图完全一样——可建模、可写身份规则、可映射、可发布同步；同一 name 再调即整表刷新；materialize_merge_dataset=把 multi_table_merge（跨表身份）一键物化成可建模数据集（同源在源库 join、跨源由平台读多源按本地键匹配）。；materialize_object_composition=把手动画布或 AI 结构化合并计划保存为逻辑血缘；不创建持久化中间表数据源，数据同步时按来源分支直接生成对象。",
+      "enum": [
+        "test_connection",
+        "analyze_structure",
+        "update_semantics",
+        "materialize_file_rows",
+        "create_sql_dataset",
+        "start_joint_preparation",
+        "retry_joint_preparation",
+        "materialize_merge_dataset",
+        "materialize_object_composition"
+      ]
+    },
+    "updates": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "description": "update_semantics 的定点语义修正列表（批量提交）：一次最多 100 张表；每张表的 columns 数组另有其自身的条数上限。**应尽量一次提交本轮全部修改，不要逐表试探。** 只允许修改表中文释义（table_display_name/table_comment）和字段中文名（display_name）/业务说明（semantic_description）。**整批校验通过才写入**：任一条不合法则全部不写，并在 validation_issues 里一次返回所有问题（不会写一半）；返回 changes 可逐条核对 before/after。人工改过的项会标记 human_edit，后续自动语义不会覆盖。 **表中文名只传 `table_display_name`**：不要把 fetch_schemas 读回的 `table_comment` 一起回传（两者都传且不一致会被整批拒绝，报错只说「冲突」，模型会白改几轮）；`table_comment` 只是读回时的展示字段，需要同时传时必须与 `table_display_name` 完全一致。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "table_id": {
+            "type": "integer",
+            "description": "TableSchema 数据库 ID；与 table_name/table_ref 三选一。"
+          },
+          "table_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "table_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "table_display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "表中文业务名（写入口径：改表中文名就传这个字段）"
+          },
+          "table_comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "兼容别名：仅在**没有**传 table_display_name 时生效；两个都传且不一致会被整批拒绝，所以不要把读回里的旧 table_comment 一起回传。"
+          },
+          "columns": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "required": [
+                "field_name"
+              ],
+              "properties": {
+                "field_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "display_name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "semantic_description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "comment": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "description": "semantic_description 的兼容别名。"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "table_id"
+            ]
+          },
+          {
+            "required": [
+              "table_name"
+            ]
+          },
+          {
+            "required": [
+              "table_ref"
+            ]
+          }
+        ]
+      }
+    },
+    "datasource_id": {
+      "type": "integer"
+    },
+    "admission_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "文件行准入确认记录 ID。仅用于 resolve_file_import_admission，必须来自 analyze_structure 或 materialize_file_rows 返回的 admission_id。"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "exclude_problem_rows",
+        "use_physical_row_identity",
+        "cancel_import"
+      ],
+      "description": "文件行准入的用户确认结果。exclude_problem_rows 仅写入无问题行；use_physical_row_identity 明确允许没有业务主键的表使用物理行号并仍隔离问题行；cancel_import 停止本次业务行写入。"
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "relationships": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "已通过受控核验的项目级源关系端点。",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "relationship_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "relationship_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "source": {
+            "$ref": "#/$defs/sourceRelationshipEndpoint"
+          },
+          "target": {
+            "$ref": "#/$defs/sourceRelationshipEndpoint"
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "semantic_reason": {
+            "type": "string"
+          },
+          "validation_evidence": {
+            "type": "object"
+          },
+          "relationship_evidence": {
+            "type": "object"
+          },
+          "origin_metadata": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "materialize_rows": {
+      "type": "boolean",
+      "description": "analyze_structure 时显式要求在当前调用中全量持久化文件业务行；默认大文件会自动投递到独立文件物化队列。"
+    },
+    "source_datasource_id": {
+      "type": "integer",
+      "description": "create_sql_dataset 用：在哪个**关系型**数据源上执行这条查询（源库账号需只读）。"
+    },
+    "sql": {
+      "type": "string",
+      "description": "create_sql_dataset 用：**单条只读** SELECT/WITH 查询（禁分号多语句、禁注释、禁一切写操作/DDL 关键字；不支持 UNION 之外的 DDL）。跨表 join、分片 union all、先 distinct 再建模都在这里表达。"
+    },
+    "key_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "合并中间表必须提供非空的业务键；按行合并另外自动加入 composition_source，不能用行号作对象身份。普通 SQL 数据集另按其契约处理。"
+    },
+    "row_limit": {
+      "type": "integer",
+      "description": "SQL 数据集或合并快照的行数上限。合并完整快照超过上限则拒绝生成，不截断。"
+    },
+    "defer_row_import": {
+      "type": "boolean",
+      "description": "analyze_structure 时显式覆盖文件行物化策略。true 仅保存代表性样本并自动排队全量物化；false 保留当前调用中的全量物化。"
+    },
+    "name": {
+      "type": "string",
+      "description": "新建数据源名称。"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "mysql",
+        "polardb",
+        "postgresql",
+        "oracle",
+        "sqlserver"
+      ],
+      "description": "关系型数据库类型。"
+    },
+    "host": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer"
+    },
+    "database": {
+      "type": "string",
+      "description": "要分析的 database/schema；如果用户只提供实例级连接信息，可以省略，工具会登记为待选择库状态。"
+    },
+    "schema": {
+      "type": "string"
+    },
+    "username": {
+      "type": "string"
+    },
+    "password": {
+      "type": "string"
+    },
+    "charset": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "domain_tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "connection": {
+      "type": "object",
+      "description": "关系型数据库连接信息；可包含 host、port、database、username、password 等字段。"
+    },
+    "config": {
+      "type": "object"
+    },
+    "table_name": {
+      "type": "string"
+    },
+    "field_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "correct_field_type 专用：待修正类型的字段名。"
+    },
+    "family": {
+      "type": "string",
+      "enum": [
+        "identifier",
+        "numeric",
+        "date",
+        "timestamp",
+        "boolean",
+        "text"
+      ],
+      "description": "correct_field_type 专用：字段目标业务语义类型。数字 ID/编码用 identifier；可计算金额、数量、比例等用 numeric。"
+    },
+    "reason": {
+      "type": "string",
+      "description": "correct_field_type 专用：修正理由（基于字段说明、样本值与上下文）。"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "correct_field_type 专用：支撑该语义类型的样本值/字段说明依据。"
+    },
+    "repairs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "description": "correct_field_type 批量修复列表。每项含 table_name、field_name、family（reason/evidence 可选）。服务端对每张表流式单次扫描全量已持久化行、常量内存重算值域依据，任一项无法由全量值域确认时整批拒绝；全部 confirmed 才落库。关系型数据源不支持。",
+      "items": {
+        "type": "object",
+        "required": [
+          "table_name",
+          "field_name",
+          "family"
+        ],
+        "properties": {
+          "table_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "identifier",
+              "numeric",
+              "date",
+              "timestamp",
+              "boolean",
+              "text"
+            ],
+            "description": "identifier=标识符（数字 ID/编码）；numeric=数值（可计算金额/数量/比例）；date=日期；timestamp=时间戳；boolean=布尔；text=文本"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "table_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "layout_plan": {
+      "type": "array",
+      "description": "**仅结构化数据源（数据库/API）**；文件型请改用「检查工作簿结构」+「导入归一化工作簿」（结构归一化）。analyze_structure 的物理布局决策。只描述业务 Sheet、表头行、数据起始行和物理列，不承载中文释义或其他语义值。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sheet_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_as_table": {
+            "type": "boolean"
+          },
+          "header_row": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "data_start_row": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "const": "from_source"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          },
+          "table_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sheet_role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "column_name_mappings": {
+            "type": "object"
+          },
+          "column_type_semantics": {
+            "type": "object"
+          },
+          "foreign_keys": {
+            "type": "array"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "semantic_evidence_plan": {
+      "type": "array",
+      "minItems": 1,
+      "description": "**仅结构化数据源（数据库/API）**；文件型请改用「检查工作簿结构」+「导入归一化工作簿」（结构归一化）。analyze_structure 的来源语义区域计划。独立于物理布局，Tool 会回读声明区域并确定性绑定；常规双层表头使用 aligned_columns，无需逐字段绑定。",
+      "items": {
+        "$ref": "#/$defs/semanticEvidencePlanItem"
+      }
+    },
+    "structure_plan": {
+      "type": "array",
+      "description": "**仅结构化数据源（数据库/API）**；文件型请改用「检查工作簿结构」+「导入归一化工作簿」（结构归一化）。analyze_structure 的结构决策数组。多 Sheet 紧凑写法中每个业务 Sheet 各一项，提供精确 sheet_name、该 Sheet 依据中的 header_row、data_start_row 和 columns='from_source'。table_name、display_name 和字段英文名可省略，平台批量翻译技术名；来源已提供的字段、表和关系语义通过 evidence_bindings 绑定并由 Tool 回读原文件校验，只有缺失语义才由轻量模型补全。source_ref 保持稳定物理身份和原始名称；column_name_mappings 仅用于显式覆盖翻译结果。column_type_semantics 只补充会影响后续映射判断的字段，不要求覆盖全部来源字段。Excel 完整字段数组中，唯一且非空的原始表头只需提供 source_ref.original_name；空白或重复表头才提供从文件依据确认的 1-based source_ref.column_index 并保留真实 original_name。不得猜测 physical_key，只有确定性工具已返回 canonical physical_key 时才原样回传。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "description": "可为 'from_source'，或完整字段数组。字段技术名可省略或使用来源原名，平台会批量翻译短语并规范化英文名；type_semantics 按需提供，不要求逐字段覆盖。",
+            "anyOf": [
+              {
+                "const": "from_source"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type_semantics": {
+                      "$ref": "#/$defs/typeSemantics"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            ]
+          },
+          "column_type_semantics": {
+            "type": "object",
+            "description": "columns='from_source' 时可选的增量字段语义。键可为来源字段名、中文语义名或已确认技术名；未匹配字段保留确定性值域画像。",
+            "additionalProperties": {
+              "$ref": "#/$defs/typeSemantics"
+            }
+          },
+          "column_name_mappings": {
+            "type": "object",
+            "description": "columns='from_source' 时可选的技术名覆盖。键使用 fetch_schemas 返回的真实来源字段名或 canonical physical_key，值为合法英文技术名；未提交时由平台批量翻译，物理身份不依赖翻译结果。",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+            }
+          },
+          "evidence_bindings": {
+            "$ref": "#/$defs/semanticEvidenceBindings",
+            "description": "Agent 从原工作簿任意单元格或区域识别出的字段、表和关系语义依据。Tool 会重新读取并校验来源值，再按 canonical 目标固化；不假设固定行或固定 Sheet。"
+          },
+          "foreign_keys": {
+            "type": "array",
+            "description": "表间关系。再次分析已识别的文件数据源时采用 PATCH 语义：省略即保留该表已有关系，显式空数组才清空，非空数组替换已有关系。",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "structure_plan_file": {
+      "type": "string",
+      "description": "**仅结构化数据源（数据库/API）**；文件型请改用「检查工作簿结构」+「导入归一化工作簿」（结构归一化）。完整结构识别方案 JSON 文件的当前项目工作区路径。优先使用会话唯一的 /work/schema-recognition/structure-plan-<conversation_id>.json；仅用于 analyze_structure。"
+    },
+    "records": {
+      "type": "object"
+    },
+    "dry_run": {"type":"boolean","description":"联合抽取有限试抽使用只读工具 inspect_joint_extraction 的 trial 模式；create_sql_dataset 的 dry_run 对完整声明范围做确认预览。start_joint_preparation 和 retry_joint_preparation 是后台提交操作；传 true 会拒绝本次提交并提示试跑或查询参数。"},
+    "refresh_from_table": {"type":"string","description":"create_sql_dataset 用，指定 source_datasource_id 中已冻结的联合抽取表，按已保存规则重新读取证据。"},
+    "issue_offset": {"type":"integer","minimum":0,"description":"联合抽取问题组的分页起点，来自 next_issue_offset。"},
+    "expected_result": {"type":"string","description":"实例或组合数据集预览返回的 result_fingerprint。"},
+    "canvas_composition": {"type":"object","description":"画布组合数据集定义，与组合预览工具的请求一致。"},
+    "instance_derivation": {
+      "type": "object",
+      "description": "create_sql_dataset 的声明式实例数据集。指定 kind=project/expand/group、table_name、source_key_fields、columns（输出列到源字段）。column_rules 可为输出列指定 {target_type,steps:[{type,params}]}，可用于生成身份输入列。展开另传 array_field、member_key、可选 member_field 和 empty_array=skip。分组可传 count_field。逐行处理可通过 extraction={rule_version_id,outputs:{结果列:抽取属性键}} 引用已保存的同表抽取规则版本。用 key_fields 定义输出键。 联合抽取使用 joint_extract、joint_extraction、extraction；字段与来源可跨表，多结果需成员稳定键。",
+      "additionalProperties": true,
+      "properties": {
+        "array_field": {"type":"string","description":"父表中保存整个数组的列名，例如 products。"},
+        "member_key": {"type":"string","description":"成员键在结果表中的列名，例如 product_code。加入顶层 key_fields。"},
+        "member_field": {"type":"string","description":"对象数组单个成员内部的业务键，例如 code。标量数组省略，直接使用成员值。"},
+        "member_columns": {"type":"object","additionalProperties":{"type":"string"},"description":"其他结果列名 → 数组成员属性，例如 {\"product_name\":\"name\",\"progress\":\"progress\"}。成员键已由 member_field 和 member_key 投影。"},
+        "empty_array": {"enum":["skip","error"],"description":"skip 表示已确认的空数组产生零条成员；空值仍表示未知。"},
+        "count_field": {"type":"string","description":"group 方式的计数输出列。"},
+        "kind": {
+          "enum": [
+            "project",
+            "expand",
+            "group",
+            "joint_extract"
+          ]
+        },
+        "table_name": {
+          "type": "string"
+        },
+        "source_key_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {
+          "description": "直接复制列：结果列名 → 父表已有字段。联合抽取时复制业务分组键，抽取生成列只写在 extraction.outputs。展开时 source_key_fields 仅填父表键，顶层 key_fields 填投影后的父键和 member_key。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expected_source_rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "extraction": {
+          "$ref": "#/$defs/ExtractionBinding"
+        },
+        "joint_extraction": {
+          "$ref": "#/$defs/JointExtraction"
+        }
+      }
+    },
+    "entity_key": {
+      "type": "string",
+      "description": "materialize_merge_dataset 用：直接给对象键，由平台读出其身份规则（与 ontology_id 搭配）。"
+    },
+    "identity_rule": {
+      "type": "object",
+      "description": "materialize_merge_dataset 用：直接给身份规则（strategy=multi_table_merge + source_key_mappings）。"
+    },
+    "ontology_id": {
+      "type": "integer"
+    },
+    "composition_target": {
+      "type": "string",
+      "description": "当前本体的目标对象英文技术键。"
+    },
+    "replace_existing_mappings": {
+      "type": "boolean",
+      "description": "materialize_object_composition 用：true 时由逻辑中间表接管目标属性，旧直连映射标记失效并生成各来源分支映射；默认 false 在已有旧映射时返回 stale_mapping_keys，等待确认。"
+    },
+    "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128, "description": "对象合并或启动联合抽取作业的请求键，同一次提交的重试保持不变。"},
+    "joint_preparation_id": {"type":"integer","minimum":1,"description":"重试部分完成的联合抽取作业时使用受理回执的 run_id。"},
+    "expected_effect_hash": {"type": "string", "minLength": 64, "maxLength": 64, "description": "物化反馈中的 effect_hash；绑定业务键及将被替换的映射，不代表用户同意。"},
+    "expected_composition_digest": {
+      "type": "string",
+      "description": "只用于确认后的计划修正：上一次返回的 plan_digest。不传不允许覆盖不同草稿。"
+    },
+    "expected_preview_plan_digest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "提交逻辑 JOIN 时必传，从只读预览的 feedback.preview_plan_digest 原样复制。回执绑定同一项目、本体及规范化计划（含业务键）。覆盖已有草稿仍需用 expected_composition_digest 核对原草稿。"
+    },
+    "composition_plan": {
+      "type": "object",
+      "description": "逻辑组合计划，格式与预览一致。可省略以读取已保存草稿。JOIN 每列使用 projection={table:来源键,field:字段} 或按来源顺序排列且仅一个非空字段的 inputs；同时给出时两者必须一致。提交逻辑 JOIN 必须对应同一个已预览计划。"
+    }
+  },
+  "additionalProperties": true
+}

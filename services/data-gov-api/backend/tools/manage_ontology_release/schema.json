@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "check",
+        "list",
+        "identity_rebuild_scope",
+        "identity_alias_review",
+        "identity_rebuild_sync_scope",
+        "identity_rebuild_sync_status"
+      ],
+      "description": "check=检查工作稿或指定候选；已有候选必须带 candidate_id。list=列候选。identity_rebuild_scope=预览已保存工作稿的全量重建范围，须传 ontology_id。"
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "ontology_id": {
+      "type": "integer"
+    },
+    "migration_id": {
+      "type": "integer", "minimum": 1,
+      "description": "identity_alias_review 使用身份迁移分析的任务 ID。"
+    },
+    "target_id": {"type": "integer", "minimum": 1, "description": "identity_rebuild_sync_scope 使用待核验的独立同步目标 ID。"},
+    "batch_id": {"type": "integer", "minimum": 1, "description": "identity_rebuild_sync_status 使用数据同步批次 ID。"},
+    "after": {
+      "type": "integer", "minimum": 0,
+      "description": "identity_alias_review 使用上一页返回的 next_cursor。"
+    },
+    "include_details": {
+      "type": "boolean"
+    },
+    "candidate_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "check：带此 ID 查指定候选的真实发布门禁；不传只查工作稿。"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,424 @@
+{
+  "type": "object",
+  "required": [
+    "extracted_knowledge"
+  ],
+  "properties": {
+    "extracted_knowledge": {
+      "type": "object",
+      "description": "本批待保存的结构化知识候选。",
+      "properties": {
+        "candidate_entities": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "type": "object",
+            "properties": {
+              "knowledge_id": {
+                "type": "integer",
+                "description": "编辑或删除已有对象/属性时填写；取自 read_knowledge(detail) 的对象 ID。"
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "update",
+                  "delete"
+                ],
+                "description": "仅用于按 knowledge_id 编辑或删除已有对象；新建或按规范名幂等合并时不要填写。"
+              },
+              "attribute_mode": {
+                "type": "string",
+                "enum": [
+                  "replace"
+                ],
+                "description": "仅当 attributes 是该已有对象的完整权威集合时使用；未传时增量合并。"
+              },
+              "attributes": {
+                "type": "array",
+                "description": "对象属性。每个属性必须按属性契约补齐结构信息（name、display_name、type/data_type、required/is_required、is_pk/is_identifier、description/definition）；已有属性可用属性 knowledge_id + operation=update/delete 精确编辑或删除；否则按名称增量合并。",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "knowledge_id": {
+                      "type": "integer",
+                      "description": "属性 ID，取自对象 detail 回读。"
+                    },
+                    "operation": {
+                      "type": "string",
+                      "enum": [
+                        "update",
+                        "delete"
+                      ],
+                      "description": "update=更新；delete=删除"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "属性英文名/字段名；结构化来源取真实字段名。"
+                    },
+                    "display_name": {
+                      "type": "string",
+                      "description": "业务可见的属性中文名。"
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "属性类型：string/integer/decimal/boolean/date/datetime/text/json，优先采用来源 Schema 声明的字段类型。"
+                    },
+                    "data_type": {
+                      "type": "string",
+                      "description": "与 type 同义的类型字段。"
+                    },
+                    "is_required": {
+                      "type": "boolean",
+                      "description": "是否必填，以 NOT NULL 约束或明确必填语义为依据。"
+                    },
+                    "required": {
+                      "type": "boolean",
+                      "description": "与 is_required 同义。"
+                    },
+                    "is_pk": {
+                      "type": "boolean",
+                      "description": "是否主键/业务身份，仅在有主键约束或身份依据时为 true。"
+                    },
+                    "is_identifier": {
+                      "type": "boolean",
+                      "description": "与 is_pk 同义。"
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "属性含义备注，优先采用字段注释、字段释义表或原文表述。"
+                    },
+                    "definition": {
+                      "type": "string",
+                      "description": "与 description 同义的备注字段。"
+                    },
+                    "evidence_refs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "description": "可定位依据：文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片；字段清单见工具说明。",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object"
+                          },
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              },
+              "actions": {
+                "type": "array",
+                "description": "对象的动作/函数候选（业务流程活动/事件节点沉淀）：对象不止有属性，还有「能做什么」。按名称幂等合并。",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "knowledge_id": {
+                      "type": "integer",
+                      "description": "动作 ID，取自对象 detail 回读的 actions。"
+                    },
+                    "operation": {
+                      "type": "string",
+                      "enum": [
+                        "update",
+                        "delete"
+                      ],
+                      "description": "update=更新；delete=删除"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "动作/函数名（活动或事件节点名）。"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "function",
+                        "event"
+                      ],
+                      "description": "function=业务活动动作，event=业务事件。"
+                    },
+                    "definition": {
+                      "type": "string",
+                      "description": "该动作做什么、什么时候发生。"
+                    },
+                    "evidence_refs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "description": "可定位依据：文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片；字段清单见工具说明。",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object"
+                          },
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "业务对象；使用 name、definition、attributes、actions、evidence_refs。已有对象可用 knowledge_id + operation=update 精确编辑，或 knowledge_id + operation=delete 删除（会级联删除属性、动作和关系）；属性/动作用空集合模拟删除无效。"
+        },
+        "candidate_relations": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "oneOf": [
+              {
+                "required": [
+                  "knowledge_id",
+                  "operation",
+                  "evidence_refs"
+                ],
+                "properties": {
+                  "operation": {
+                    "enum": [
+                      "update",
+                      "delete"
+                    ],
+                    "description": "update=更新；delete=删除"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "subject",
+                  "predicate",
+                  "object",
+                  "evidence_refs"
+                ],
+                "not": {
+                  "required": [
+                    "operation"
+                  ]
+                }
+              }
+            ],
+            "properties": {
+              "knowledge_id": {
+                "type": "integer",
+                "description": "仅删除已有错误关系时填写；取自 read_knowledge(detail) 的关系 ID。"
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "update",
+                  "delete"
+                ],
+                "description": "按 knowledge_id 编辑或删除已回读确认的关系；普通新增或按端点幂等合并时不要填写。"
+              },
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "关系来源业务对象的规范名，必须能解析到当前项目对象。"
+              },
+              "predicate": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "主动方向的简短纯谓词；不得泛化、被动、重复端点或带关系/信息/记录/明细/数据等名词尾巴。"
+              },
+              "object": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "关系目标业务对象的规范名，必须能解析到当前项目对象。"
+              },
+              "evidence_refs": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  ]
+                },
+                "description": "支撑端点、方向和具体业务谓词的可定位依据。文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片。"
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "业务关系；新增或按端点幂等合并时使用 subject、predicate、object、evidence_refs。已有关系使用 knowledge_id + operation=update/delete，避免按端点猜测。"
+        },
+        "candidate_terms": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "knowledge_id": {
+                "type": "integer",
+                "description": "编辑或删除已有术语时填写，取自 detail 回读。"
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "update",
+                  "delete"
+                ],
+                "description": "update=更新；delete=删除"
+              },
+              "evidence_refs": {
+                "type": "array",
+                "minItems": 1,
+                "description": "可定位依据：文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片；字段清单见工具说明。",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "业务术语；新建/合并使用 term、definition、evidence_refs；已有术语使用 knowledge_id + operation=update/delete。"
+        },
+        "candidate_rules": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "knowledge_id": {
+                "type": "integer",
+                "description": "编辑或删除已有规则时填写，取自 detail 回读。"
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "update",
+                  "delete"
+                ],
+                "description": "update=更新；delete=删除"
+              },
+              "evidence_refs": {
+                "type": "array",
+                "minItems": 1,
+                "description": "可定位依据：文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片；字段清单见工具说明。",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "业务规则；新建/合并使用 name、description、evidence_refs；已有规则使用 knowledge_id + operation=update/delete。"
+        },
+        "candidate_flows": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "knowledge_id": {
+                "type": "integer",
+                "description": "编辑或删除已有流程时填写，取自 detail 回读。"
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "update",
+                  "delete"
+                ],
+                "description": "update=更新；delete=删除"
+              },
+              "name": {
+                "type": "string",
+                "description": "流程名称。"
+              },
+              "flow_type": {
+                "type": "string",
+                "description": "流程类型：business_process/data_flow/operation 等。"
+              },
+              "description": {
+                "type": "string",
+                "description": "流程整体说明。"
+              },
+              "participants": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "参与者名称（泳道），尽量可解析到当前项目对象。"
+              },
+              "nodes": {
+                "type": "array",
+                "description": "流程节点，可图形化契约：每个节点 {id, name, kind, actor, description}；kind 取 activity/state/event/gateway/participant（participant 是对象节点：对象在流程中的出场），state 命名成“对象+状态”（如“订单.已支付”）；任务/事件/对象节点沉淀为候选业务对象；actor 是执行该任务或承载该状态的参与者名称（泳道）。",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "edges": {
+                "type": "array",
+                "description": "节点流转：{source, target, label, type}；source/target 引用节点 id；label 是触发迁移的动作或条件；type 取 sequence/decision/trigger。不传时按节点顺序生成 sequence 流转。",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "evidence_refs": {
+                "type": "array",
+                "minItems": 1,
+                "description": "可定位依据：文档来源必须带分片定位（knowledge_source_id/source_id + chunk_index 或 chunk_key）与原文逐字引文（snippet/quote），概述或改写无法落到分片；字段清单见工具说明。",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "description": "业务流程；新建/合并使用 name、nodes、edges、participants、evidence_refs；已有流程使用 knowledge_id + operation=update/delete。流程是本体对象、状态属性和关系的密集依据源，状态属于对象状态而不是独立对象。"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

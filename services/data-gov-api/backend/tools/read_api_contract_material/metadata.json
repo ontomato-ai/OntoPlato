@@ -1,0 +1,15 @@
+{
+  "tool_key": "read_api_contract_material",
+  "name": "解析 API 契约材料",
+  "category": "api_source_onboarding",
+  "tool_layer": "evidence",
+  "capability_domain": "context",
+  "operation_type": "analysis",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "mutates_business_state": false
+}

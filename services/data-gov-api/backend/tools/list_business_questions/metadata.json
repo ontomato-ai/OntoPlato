@@ -1,0 +1,22 @@
+{
+  "tool_key": "list_business_questions",
+  "name": "读取业务问题",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction",
+    "business_question_generation",
+    "ontology_modeling",
+    "ontology_question_validation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business"
+}

@@ -1,0 +1,25 @@
+{
+  "tool_key": "draft_ontology_capability",
+  "name": "生成本体能力候选",
+  "category": "ontology_capability_design",
+  "toolset": "ontology_capability_design",
+  "module": "ontology_capability_design",
+  "stage": "capability_design",
+  "tool_layer": "draft",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "risk_level": "medium",
+  "safety": "mutating",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_capability_design"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "ontology_capability_draft_updated"
+  ],
+  "source_scope": "business"
+}

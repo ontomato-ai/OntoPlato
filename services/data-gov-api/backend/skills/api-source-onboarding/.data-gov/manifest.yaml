@@ -1,0 +1,22 @@
+name: api-source-onboarding
+schema_version: '1'
+skill_key: api_source_onboarding
+provider_id: builtin
+source_scope: builtin
+display_name: API 接入配置
+module: data_access
+stage: api_source_onboarding
+entry_actions:
+- onboard_api_source
+- configure_api_source_with_ai
+output_contract:
+  required_fields:
+  - draft_id
+  - status
+  success_ids:
+  - provider_definition_id
+  - datasource_id
+refresh_events:
+- data_source_registered
+- api_source_onboarding_updated
+compatibility: data-gov-harness

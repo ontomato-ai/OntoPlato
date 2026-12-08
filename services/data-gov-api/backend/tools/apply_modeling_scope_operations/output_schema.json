@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {"type": "integer"},
+    "revision": {"type": "integer"},
+    "scope_hash": {"type": "string"},
+    "items": {"type": "array"},
+    "conflicts": {"type": "array"},
+    "conflict_summary": {"type": "object"},
+    "suppressed_mappings": {"type": "array"},
+    "stale_rules": {"type": "array"},
+    "impact_hash": {"type": "string"},
+    "invalidations": {"type": "array"},
+    "business_refresh_events": {"type": "array"}
+  },
+  "additionalProperties": true
+}

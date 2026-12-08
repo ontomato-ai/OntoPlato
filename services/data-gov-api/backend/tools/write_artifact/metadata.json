@@ -1,0 +1,16 @@
+{
+  "tool_key": "write_artifact",
+  "name": "写入产物",
+  "category": "artifact_io",
+  "tool_layer": "commit",
+  "capability_domain": "db_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "source_scope": "platform"
+}

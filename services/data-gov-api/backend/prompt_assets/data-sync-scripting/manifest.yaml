@@ -1,0 +1,16 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: data-sync-scripting
+provenance:
+  source: governed_data_sync_script_generation
+prompts:
+- prompt_key: data_sync_scripting.generate
+  domain: data_sync_scripting
+  path: generate.md
+  renderer: plain-system/v1
+  content_digest: sha256:2f2006f1f3903f834f6d20388c1263d10c5f33d3e53c0d897e27e42c70a3365a
+  variables:
+    required: []
+    optional: []
+  name: 数据同步脚本草稿生成

@@ -1,0 +1,53 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+skill_key: knowledge_extraction
+name: knowledge-extraction
+display_name: 知识提取
+author: AI System
+module: knowledge_extraction
+stage: extraction
+dimension: system
+strategy: agentic
+knowledge_scope:
+  default: source_incremental
+  historical_curation: explicit_project_curation
+entry_actions: []
+intent_policies:
+- key: knowledge_read_only_inspection
+  description: 用户明确要求只检查或说明知识、不保存且不修改知识时，本轮只开放读取与分析能力。
+  require_any:
+  - 知识
+  - 业务对象
+  - 业务关系
+  - 业务术语
+  - 业务规则
+  - 业务流程
+  when_any:
+  - 只做检查
+  - 只检查
+  - 只读检查
+  - 只读查看
+  - 不保存
+  - 不要保存
+  - 不修改任何知识
+  - 不修改知识
+  - 不要修改知识
+  mutation_denied_by_user: true
+  # 不再声明 remove_tool_keys：只读意图的写门禁由 mutation_denied_by_user 在
+  # ToolGateway 调用时统一把关，工具键不进入 Skill manifest（Skill-Tool 解耦）。
+  unless_any:
+  - 保存修正
+  - 应用修正
+  - 提取并保存
+  - 保存到知识库
+  - 持久化
+  - 落库
+  - 写入知识
+refresh_events:
+- knowledge_extraction_updated
+- project_knowledge_indexed
+memory_profiles:
+- project
+- user
+compatibility: data-gov-harness

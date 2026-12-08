@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "required": [
+    "name",
+    "description"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Skill 展示名（中文友好名）。"
+    },
+    "skill_id": {
+      "type": "string",
+      "description": "Skill 标识，小写 kebab-case；缺省由 name 归一化。"
+    },
+    "description": {
+      "type": "string",
+      "description": "一句话能力说明，进入 frontmatter description。"
+    },
+    "body": {
+      "type": "string",
+      "description": "主 SKILL.md 正文（何时使用/何时不用、执行原则、边界、输出契约）。"
+    },
+    "category": {
+      "type": "string",
+      "description": "分类标签，缺省 general。"
+    },
+    "when_to_use": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "「什么时候该用这个 Skill」的路由提示，写进标准卡片的 when_to_use。平台会把它注入模型的 Skill 目录（渲染成「（适用：…）」），与内置技能同等可发现。建议 2–4 条，以用户会怎么说为准（如「用户要求按固定本体版本生成样例数据」）。"
+    },
+    "not_when_to_use": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "「什么时候不该用」的排除提示，写进标准卡片的 not_when_to_use，避免被误触发。"
+    }
+  },
+  "additionalProperties": false
+}

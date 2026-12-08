@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "query_structured_facts",
+  "description": "对机器结构化文件（SLCL/XML 等）做确定性事实查询：按屏柜/装置/端子/连接定位，不切分片、不走向量检索、不调用模型。",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID；省略时从会话上下文取。"
+    },
+    "source_id": {
+      "type": "integer",
+      "description": "知识来源 ID（必填）。"
+    },
+    "fact_type": {
+      "type": "string",
+      "enum": ["all", "region", "cubicle", "unit", "board", "terminal", "terminal_block", "cterminal", "connection"],
+      "description": "要查询的事实类型，默认 all。"
+    },
+    "query": {
+      "type": "string",
+      "description": "名称/描述/路径/对侧端子的模糊匹配。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "description": "返回事实数上限，默认 20。"
+    },
+    "include_connections": {
+      "type": "boolean",
+      "description": "是否返回连接事实（端子对侧/电缆连接）。"
+    }
+  },
+  "required": ["source_id"],
+  "additionalProperties": true
+}

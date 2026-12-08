@@ -1,0 +1,23 @@
+{
+  "tool_key": "conversation_goal",
+  "name": "管理会话目标",
+  "category": "harness_tools",
+  "tool_layer": "utility",
+  "capability_domain": "agent_ops",
+  "operation_type": "write",
+  "availability_scope": "global",
+  "suspends_run": false,
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "goal_updated",
+    "stage_updated"
+  ],
+  "source_scope": "system"
+}

@@ -1,0 +1,42 @@
+# Isolated deployment of the DataGov business backend.
+#
+# The service keeps its own database and its own identity records; keeping them
+# here rather than in the platform's database is deliberate — this service is a
+# domain system of record, not a platform capability. The platform reaches it
+# only through an authorized proxy route, never from the browser directly.
+#
+# Build the image first:
+#   docker build --network none -f services/data-gov-api/Dockerfile.fusion \
+#     -t ontoplato/data-gov-api:<tag> services/data-gov-api
+name: ontoplato-data-gov-api
+
+services:
+  api:
+    image: ${DATAGOV_API_IMAGE:?set DATAGOV_API_IMAGE to the image built from this repository}
+    environment:
+      DATABASE_URL: ${DATAGOV_DATABASE_URL:?set DATAGOV_DATABASE_URL}
+      REDIS_URL: ${DATAGOV_REDIS_URL:-}
+      LICENSE_DEV_MODE: ${DATAGOV_LICENSE_DEV_MODE:-false}
+    networks: [internal]
+    volumes:
+      - api-data:/app/uploads
+    restart: unless-stopped
+
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: ${DATAGOV_DB_USER:?set DATAGOV_DB_USER}
+      POSTGRES_PASSWORD: ${DATAGOV_DB_PASSWORD:?set DATAGOV_DB_PASSWORD}
+      POSTGRES_DB: ${DATAGOV_DB_NAME:?set DATAGOV_DB_NAME}
+    networks: [internal]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  api-data:
+  db-data:

@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "start",
+        "state",
+        "batch",
+        "stage_items",
+        "suggest",
+        "resolve",
+        "commit_batch",
+        "advance",
+        "close"
+      ],
+      "description": "操作：start 创建；state/batch 读取；stage_items 写 pending 候选；suggest 写 AI 建议到 proposal.ai_suggestion；resolve 保存逐项裁决；commit_batch 落库；advance 下一批；close 暂停/关闭。"
+    },
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID；省略时从会话上下文取。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "start：可选本体 ID；省略时按项目最近一版/草稿解析。"
+    },
+    "walkthrough_id": {
+      "type": "string",
+      "description": "walkthrough 全局 ID；start 返回，后续 op 必填（state 可省略并取项目 active 的）。"
+    },
+    "dimension": {
+      "type": "string",
+      "enum": [
+        "source",
+        "object",
+        "field_mapping",
+        "relation"
+      ],
+      "description": "start：批次维度；支持 source/object/field_mapping/relation。"
+    },
+    "batch_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "start：每批条目数，默认 4。"
+    },
+    "scope": {
+      "type": "object",
+      "description": "start：范围 {datasource_ids?: number[], max_tables?: number}。",
+      "additionalProperties": true
+    },
+    "batch_no": {
+      "type": "integer",
+      "description": "state/batch：指定批次号；省略取当前批。"
+    },
+    "items": {
+      "type": "array",
+      "description": "stage_items：待确认项数组。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "description": "resolve：逐项裁决数组。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "paused",
+        "completed"
+      ],
+      "description": "close：关闭状态。"
+    },
+    "suggestions": {
+      "type": "array",
+      "description": "suggest：AI 建议数组，每项含 item_id/item_key、action、boundary、target、excluded_fields、reason、confidence、evidence；只写建议，不改变状态。",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,21 @@
+{
+  "tool_key": "save_ontology_capability_draft",
+  "name": "保存本体能力草稿",
+  "category": "ontology_capability_design",
+  "toolset": "ontology_capability_design",
+  "module": "ontology_capability_design",
+  "stage": "capability_design",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "risk_level": "medium",
+  "safety": "mutating",
+  "requires_confirmation": true,
+  "suspends_run": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ontology_capability_design"],
+  "source_scope": "business",
+  "mutates_business_state": true,
+  "business_refresh_events": ["refresh_ontology", "ontology_capability_updated"]
+}

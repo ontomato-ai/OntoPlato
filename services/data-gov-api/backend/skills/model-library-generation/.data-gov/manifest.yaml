@@ -1,0 +1,17 @@
+skill_key: model_library_generation
+name: model-library-generation
+module: model_library
+stage: template_generation
+category: ontology
+skill_type: business
+entry_actions:
+- generate_model_library
+memory_profiles:
+- project
+compatibility: data-gov-harness
+display_name: 行业模型库生成
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

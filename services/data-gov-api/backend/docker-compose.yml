@@ -1,0 +1,588 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}", "-c", "timezone=Asia/Shanghai", "-c", "max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}", "-c", "checkpoint_timeout=${POSTGRES_CHECKPOINT_TIMEOUT:-10min}"]
+    environment:
+      POSTGRES_DB: datagov
+      POSTGRES_USER: datagov
+      POSTGRES_PASSWORD: datagov
+      # 官方 PostgreSQL 18 镜像默认 PGDATA=/var/lib/postgresql/18/docker，且拒绝在
+      # 挂载了 /var/lib/postgresql/data 的容器里启动（docker-library/postgres#1259）。
+      # 钉住 PGDATA 才能让数据真正落在 postgres_data 命名卷里（2026-10-15 实测）。
+      PGDATA: /var/lib/postgresql/data
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/initdb/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datagov"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - datagov-network
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - datagov-network
+
+  mlflow:
+    build:
+      context: ./docker/mlflow
+      dockerfile: Dockerfile
+    image: datagov/mlflow-postgres:3.14.0
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://datagov:datagov@postgres:5432/mlflow
+      # 平台只写 span / 读 trace，不使用 MLflow 的异步作业子系统；它的 huey
+      # 消费者实测占 ~1.6GB RSS，默认关掉。MLflow UI 内发起的异步作业（如手工
+      # 删除 trace）会不可用，需要时把它改回 true 再重启。
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_SERVER_WORKERS: "${MLFLOW_SERVER_WORKERS:-1}"
+    command:
+      - >-
+        exec mlflow server --host 0.0.0.0 --port 5000
+        --backend-store-uri "$$MLFLOW_BACKEND_STORE_URI"
+        --serve-artifacts
+        --workers ${MLFLOW_SERVER_WORKERS:-1}
+        --artifacts-destination /mlflow/artifacts
+        --default-artifact-root mlflow-artifacts:/
+        --allowed-hosts mlflow,mlflow:5000,localhost,127.0.0.1
+    volumes:
+      - mlflow_data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - datagov-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Keep the local runtime stable so an application restart cannot tear down an active SSE.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "${BACKEND_WORKERS:-2}"]
+    ports:
+      - "9082:8080"
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./services:/app/services
+      - ./scripts:/app/scripts
+      - ./utils:/app/utils
+      - ./plugins:/app/plugins
+      - ./skills:/app/skills
+      - ./skill_catalog.yaml:/app/skill_catalog.yaml:ro
+      - ./prompt_assets:/app/prompt_assets:ro
+      - ./release_validation_policies:/app/release_validation_policies:ro
+      - ./asset_schemas:/app/asset_schemas:ro
+      - ./tools:/app/tools
+      - ../IndustryTemplate:/IndustryTemplate:ro
+      - ./tests:/app/tests
+      - uploads:/app/uploads
+      - ./storage:/app/storage
+    environment:
+      # Timezone
+      TZ: Asia/Shanghai
+      APP_TIMEZONE: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+      SERVICE_ROLE: backend
+      AI_RUNTIME_EXECUTION_BACKEND: celery
+      AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS: "${AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS:-20}"
+      AI_RUNTIME_QUEUE_TIMEOUT_SECONDS: "${AI_RUNTIME_QUEUE_TIMEOUT_SECONDS:-1800}"
+      AI_RUNTIME_RUN_TIMEOUT_SECONDS: "${AI_RUNTIME_RUN_TIMEOUT_SECONDS:-3600}"
+      AI_RUNTIME_RUN_LEASE_SECONDS: "${AI_RUNTIME_RUN_LEASE_SECONDS:-360}"
+      AI_RUNTIME_WORKER_HEARTBEAT_INTERVAL_SECONDS: "${AI_RUNTIME_WORKER_HEARTBEAT_INTERVAL_SECONDS:-10}"
+      AI_RUNTIME_WORKER_HEARTBEAT_TTL_SECONDS: "${AI_RUNTIME_WORKER_HEARTBEAT_TTL_SECONDS:-30}"
+      AI_RUNTIME_SCHEMA_BOOTSTRAP_TIMEOUT_SECONDS: "${AI_RUNTIME_SCHEMA_BOOTSTRAP_TIMEOUT_SECONDS:-180}"
+      AI_RUNTIME_MODEL_WAIT_LOG_INTERVAL_SECONDS: "${AI_RUNTIME_MODEL_WAIT_LOG_INTERVAL_SECONDS:-15}"
+      LITELLM_LOCAL_MODEL_COST_MAP: "${LITELLM_LOCAL_MODEL_COST_MAP:-True}"
+      # Database
+      DATABASE_URL: postgresql+asyncpg://datagov:datagov@postgres:5432/datagov
+      TEST_DATABASE_URL: postgresql+asyncpg://datagov:datagov@postgres:5432/datagov_test
+      DATABASE_ECHO: "${DATABASE_ECHO:-false}"
+      EXTERNAL_SOURCE_MAX_CONCURRENT_READS: ${EXTERNAL_SOURCE_MAX_CONCURRENT_READS:-2}
+      # 后端与 Celery Worker 必须使用同一项目文件根目录。
+      FILE_STORAGE_PATH: /app/storage
+      STORAGE_ROOT: /app/storage
+      SYSTEM_LOG_ANALYSIS_TRUSTED_MODEL_URL: ${SYSTEM_LOG_ANALYSIS_TRUSTED_MODEL_URL:-}
+      # Redis
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERY_TASK_DEFAULT_QUEUE: datagov-heavy
+      FILE_ROW_MATERIALIZATION_QUEUE: datagov-file-materialization
+      CDC_STREAM_NAME: cdc:events
+      CDC_STREAM_MAXLEN: 10000
+      CDC_STREAM_CONSUMER_GROUP: cdc-workers
+      # Security
+      SECRET_KEY: ${SECRET_KEY:-your-secret-key-change-in-production}
+      # Debug
+      DEBUG: ${DEBUG:-true}
+      APP_HEALTH_PORT: ${APP_HEALTH_PORT:-8080}
+      AI_OBSERVABILITY_ENABLED: "${AI_OBSERVABILITY_ENABLED:-true}"
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_EXPERIMENT_NAME: ${MLFLOW_EXPERIMENT_NAME:-data-gov-ai-runtime}
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      # CORS
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-["http://localhost:5173","http://localhost:3000"]}
+      PASSWORD_RESET_FRONTEND_BASE_URL: ${PASSWORD_RESET_FRONTEND_BASE_URL:-}
+      # Remote data-sync plugin service runs in Docker during local development.
+      DATA_SYNC_SERVICE_PUBLIC_BASE_URL: ${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      DATA_SYNC_SERVICE_PUBLIC_UI_URL: ${DATA_SYNC_SERVICE_PUBLIC_UI_URL:-http://data-sync-frontend:8080}
+      DATA_SYNC_SERVICE_AUTO_ENABLE: "${DATA_SYNC_SERVICE_AUTO_ENABLE:-true}"
+      PLUGIN_RUNTIME_CONTEXT_BASE_URL: ${PLUGIN_RUNTIME_CONTEXT_BASE_URL:-http://backend:8080}
+      DATA_SYNC_INTERNAL_TOKEN: ${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      API_SOURCE_ALLOWED_HOSTS: ${API_SOURCE_ALLOWED_HOSTS:-}
+      API_SOURCE_PRIVATE_HOSTS: ${API_SOURCE_PRIVATE_HOSTS:-}
+      API_SOURCE_ALLOW_INSECURE_HTTP: ${API_SOURCE_ALLOW_INSECURE_HTTP:-false}
+      # Product License
+      LICENSE_ENABLED: ${LICENSE_ENABLED:-false}
+      LICENSE_DEV_MODE: ${LICENSE_DEV_MODE:-true}
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f \"http://localhost:$${APP_HEALTH_PORT:-8080}/health\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - datagov-network
+
+  data-sync-service:
+    build:
+      context: ../data-sync-service/backend
+      dockerfile: Dockerfile
+    image: datagov/data-sync-backend:dev
+    container_name: data-sync-service-e2e
+    working_dir: /workspace/data-sync-service/backend
+    command: >
+      python -m uvicorn app.main:app
+      --host 0.0.0.0
+      --port 19081
+    ports:
+      - "19081:19081"
+    volumes:
+      - ..:/workspace
+      - data_sync_exports:/var/lib/data-sync/exports
+      # 用户 2026-10-21：目标插件必须落在**持久卷**上，且 env 显式指向卷挂载点。
+      # 之前只靠入口脚本默认 /app/storage；一旦 working_dir 被 bind mount 改到 /workspace，
+      # 应用会去写宿主机 root:root 的源码目录 → PermissionError → target-plugins 500。
+      - target_plugins_data:/app/storage/target_plugins
+    environment:
+      TZ: Asia/Shanghai
+      APP_TIMEZONE: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+      APP_HEALTH_PORT: 19081
+      DATA_SYNC_DATABASE_URL: postgresql://datagov:datagov@postgres:5432/datagov
+      DATA_SYNC_DB_SCHEMA: data_sync
+      DATA_SYNC_SOURCE_DATABASE_URL: postgresql://datagov_sync_reader:datagov_sync_reader@postgres:5432/datagov
+      DATA_SYNC_EXPORT_ROOT: /var/lib/data-sync/exports
+      DATA_SYNC_SOURCE_READ_MAX_RETRIES: ${DATA_SYNC_SOURCE_READ_MAX_RETRIES:-12}
+      DATA_SYNC_SOURCE_READ_RETRY_BACKOFF_SECONDS: ${DATA_SYNC_SOURCE_READ_RETRY_BACKOFF_SECONDS:-2.0}
+      TARGET_PLUGIN_STATE_PATH: /app/storage/target_plugins/state.json
+      TARGET_PLUGIN_EXTERNAL_ROOT: /app/storage/target_plugins/external
+      MANUAL_EXPORT_CONCURRENCY: ${DATA_SYNC_MANUAL_EXPORT_CONCURRENCY:-4}
+      MAIN_BACKEND_API_BASE: ${MAIN_BACKEND_API_BASE:-http://backend:8080/api/v1}
+      DATA_SYNC_INTERNAL_TOKEN: ${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      API_SOURCE_ALLOWED_HOSTS: ${API_SOURCE_ALLOWED_HOSTS:-}
+      API_SOURCE_PRIVATE_HOSTS: ${API_SOURCE_PRIVATE_HOSTS:-}
+      API_SOURCE_ALLOW_INSECURE_HTTP: ${API_SOURCE_ALLOW_INSECURE_HTTP:-false}
+      API_SOURCE_MAX_PAGES_PER_SCAN: ${API_SOURCE_MAX_PAGES_PER_SCAN:-10000}
+      REDIS_URL: redis://redis:6379/0
+      HOST_PLATFORM_API_BASE: ${HOST_PLATFORM_API_BASE:-http://backend:8080/api}
+      PUBLIC_BASE_URL: ${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      PUBLIC_UI_URL: ${DATA_SYNC_SERVICE_PUBLIC_UI_URL:-http://data-sync-frontend:8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:19081/health', timeout=3).read()"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      datagov-network:
+        aliases:
+          - data-sync-backend
+
+  data-sync-frontend:
+    build:
+      context: ../data-sync-service/frontend
+      dockerfile: Dockerfile
+    image: datagov/data-sync-frontend:current
+    ports:
+      - "${DATA_SYNC_FRONTEND_HOST_PORT:-13281}:8080"
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      data-sync-service:
+        condition: service_healthy
+    networks:
+      - datagov-network
+
+  # Frontend (static Nginx image; source changes require an image rebuild)
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: datagov/frontend-local:current
+    ports:
+      - "${FRONTEND_HOST_PORT:-3410}:8080"
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - datagov-network
+
+  # Celery Worker（重型任务执行层）
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - celery
+      - -A
+      - services.tasks.celery_app.celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues
+      - datagov-heavy
+      - --pool=${CELERY_WORKER_POOL:-prefork}
+      - --concurrency=${CELERY_WORKER_CONCURRENCY:-24}
+      - --max-tasks-per-child=${CELERY_WORKER_MAX_TASKS_PER_CHILD:-50}
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./services:/app/services
+      - ./scripts:/app/scripts
+      - ./utils:/app/utils
+      - ./plugins:/app/plugins
+      - ./skills:/app/skills
+      - ./skill_catalog.yaml:/app/skill_catalog.yaml:ro
+      - ./prompt_assets:/app/prompt_assets:ro
+      - ./release_validation_policies:/app/release_validation_policies:ro
+      - ./asset_schemas:/app/asset_schemas:ro
+      - ./tools:/app/tools
+      # 兼容仍使用 UPLOAD_DIR 的旧入口；主文件存储仍以 /app/storage 为准。
+      - uploads:/app/uploads
+      - ./storage:/app/storage
+    environment:
+      - TZ=Asia/Shanghai
+      - APP_TIMEZONE=Asia/Shanghai
+      - PGTZ=Asia/Shanghai
+      - SERVICE_ROLE=ai-worker
+      - SYSTEM_LOG_ANALYSIS_TRUSTED_MODEL_URL=${SYSTEM_LOG_ANALYSIS_TRUSTED_MODEL_URL:-}
+      - AI_RUNTIME_EXECUTION_BACKEND=celery
+      - DATABASE_URL=postgresql+asyncpg://datagov:datagov@postgres:5432/datagov
+      - DATABASE_POOL_SIZE=${AI_WORKER_DATABASE_POOL_SIZE:-2}
+      - DATABASE_MAX_OVERFLOW=${AI_WORKER_DATABASE_MAX_OVERFLOW:-4}
+      - DATABASE_ECHO=${DATABASE_ECHO:-false}
+      # 与 backend 共享同一存储根，否则 Worker 看不到上传附件和数据源。
+      - FILE_STORAGE_PATH=/app/storage
+      - STORAGE_ROOT=/app/storage
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+      - DATA_SYNC_SERVICE_PUBLIC_BASE_URL=${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      - DATA_SYNC_INTERNAL_TOKEN=${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      - API_SOURCE_ALLOWED_HOSTS=${API_SOURCE_ALLOWED_HOSTS:-}
+      - API_SOURCE_PRIVATE_HOSTS=${API_SOURCE_PRIVATE_HOSTS:-}
+      - API_SOURCE_ALLOW_INSECURE_HTTP=${API_SOURCE_ALLOW_INSECURE_HTTP:-false}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - CELERY_TASK_DEFAULT_QUEUE=datagov-heavy
+      - FILE_ROW_MATERIALIZATION_QUEUE=datagov-file-materialization
+      - CELERY_WORKER_POOL=${CELERY_WORKER_POOL:-prefork}
+      - CELERY_WORKER_CONCURRENCY=${CELERY_WORKER_CONCURRENCY:-24}
+      - CELERY_WORKER_MAX_TASKS_PER_CHILD=${CELERY_WORKER_MAX_TASKS_PER_CHILD:-50}
+      - CELERY_TASK_TERMINATION_GRACE_SECONDS=${CELERY_TASK_TERMINATION_GRACE_SECONDS:-60}
+      - AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS=${AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS:-20}
+      - AI_RUNTIME_RUN_TIMEOUT_SECONDS=${AI_RUNTIME_RUN_TIMEOUT_SECONDS:-3600}
+      - AI_RUNTIME_RUN_LEASE_SECONDS=${AI_RUNTIME_RUN_LEASE_SECONDS:-360}
+      - AI_RUNTIME_MODEL_FIRST_TOKEN_TIMEOUT_SECONDS=${AI_RUNTIME_MODEL_FIRST_TOKEN_TIMEOUT_SECONDS:-300}
+      - AI_RUNTIME_MODEL_IDLE_TIMEOUT_SECONDS=${AI_RUNTIME_MODEL_IDLE_TIMEOUT_SECONDS:-180}
+      - AI_RUNTIME_TOOL_IDLE_TIMEOUT_SECONDS=${AI_RUNTIME_TOOL_IDLE_TIMEOUT_SECONDS:-300}
+      - AI_RUNTIME_WATCHDOG_INTERVAL_SECONDS=${AI_RUNTIME_WATCHDOG_INTERVAL_SECONDS:-15}
+      - AI_RUNTIME_SCHEMA_BOOTSTRAP_TIMEOUT_SECONDS=${AI_RUNTIME_SCHEMA_BOOTSTRAP_TIMEOUT_SECONDS:-180}
+      - AI_RUNTIME_MODEL_WAIT_LOG_INTERVAL_SECONDS=${AI_RUNTIME_MODEL_WAIT_LOG_INTERVAL_SECONDS:-15}
+      - LITELLM_LOCAL_MODEL_COST_MAP=${LITELLM_LOCAL_MODEL_COST_MAP:-True}
+      - AI_OBSERVABILITY_ENABLED=${AI_OBSERVABILITY_ENABLED:-true}
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_EXPERIMENT_NAME=${MLFLOW_EXPERIMENT_NAME:-data-gov-ai-runtime}
+      - MLFLOW_DISABLE_TELEMETRY=true
+      - CDC_STREAM_NAME=cdc:events
+      - CDC_STREAM_MAXLEN=10000
+      - CDC_STREAM_CONSUMER_GROUP=cdc-workers
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from services.tasks.celery_app import is_celery_worker_ready; import sys; sys.exit(0 if is_celery_worker_ready() else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - datagov-network
+
+  # 数据管道 Worker（文件接入 / 大文件行物化 / 质量画像共用一个进程池）：
+  # 三个队列仍各自独立路由与心跳，只合并消费者常驻进程；该角色不依赖
+  # AI Runtime schema 与托管模型加密密钥。
+  data-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - celery
+      - -A
+      - services.tasks.celery_app.celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues
+      - ${FILE_ONBOARDING_QUEUE:-datagov-file-onboarding},${FILE_ROW_MATERIALIZATION_QUEUE:-datagov-file-materialization},${QUALITY_PROFILE_QUEUE:-datagov-quality-profile}
+      - --pool=${DATA_WORKER_POOL:-prefork}
+      - --concurrency=${DATA_WORKER_CONCURRENCY:-6}
+      - --max-tasks-per-child=${CELERY_WORKER_MAX_TASKS_PER_CHILD:-50}
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./services:/app/services
+      - ./scripts:/app/scripts
+      - ./utils:/app/utils
+      - ./plugins:/app/plugins
+      - ./skills:/app/skills
+      - ./skill_catalog.yaml:/app/skill_catalog.yaml:ro
+      - ./prompt_assets:/app/prompt_assets:ro
+      - ./release_validation_policies:/app/release_validation_policies:ro
+      - ./asset_schemas:/app/asset_schemas:ro
+      - ./tools:/app/tools
+      - uploads:/app/uploads
+      - ./storage:/app/storage
+    environment:
+      - TZ=Asia/Shanghai
+      - APP_TIMEZONE=Asia/Shanghai
+      - PGTZ=Asia/Shanghai
+      - SERVICE_ROLE=data-worker
+      - DATABASE_URL=postgresql+asyncpg://datagov:datagov@postgres:5432/datagov
+      - DATABASE_POOL_SIZE=${DATA_WORKER_DATABASE_POOL_SIZE:-2}
+      - DATABASE_MAX_OVERFLOW=${DATA_WORKER_DATABASE_MAX_OVERFLOW:-4}
+      - FILE_STORAGE_PATH=/app/storage
+      - STORAGE_ROOT=/app/storage
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - CELERY_TASK_DEFAULT_QUEUE=${FILE_ONBOARDING_QUEUE:-datagov-file-onboarding}
+      - DATA_WORKER_QUEUES=${FILE_ONBOARDING_QUEUE:-datagov-file-onboarding},${FILE_ROW_MATERIALIZATION_QUEUE:-datagov-file-materialization},${QUALITY_PROFILE_QUEUE:-datagov-quality-profile}
+      - DATA_WORKER_POOL=${DATA_WORKER_POOL:-prefork}
+      - DATA_WORKER_CONCURRENCY=${DATA_WORKER_CONCURRENCY:-6}
+      - DATA_WORKER_FILE_ROW_MAX_CONCURRENT=${DATA_WORKER_FILE_ROW_MAX_CONCURRENT:-2}
+      - DATA_WORKER_QUALITY_MAX_CONCURRENT=${DATA_WORKER_QUALITY_MAX_CONCURRENT:-1}
+      - FILE_ROW_MATERIALIZATION_QUEUE=${FILE_ROW_MATERIALIZATION_QUEUE:-datagov-file-materialization}
+      - QUALITY_PROFILE_QUEUE=${QUALITY_PROFILE_QUEUE:-datagov-quality-profile}
+      - FILE_ONBOARDING_QUEUE=${FILE_ONBOARDING_QUEUE:-datagov-file-onboarding}
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+      - DATA_SYNC_SERVICE_PUBLIC_BASE_URL=${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      - DATA_SYNC_INTERNAL_TOKEN=${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      - AI_OBSERVABILITY_ENABLED=${AI_OBSERVABILITY_ENABLED:-true}
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_EXPERIMENT_NAME=${MLFLOW_EXPERIMENT_NAME:-data-gov-ai-runtime}
+      - MLFLOW_DISABLE_TELEMETRY=true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from services.tasks.celery_app import is_celery_worker_ready; import sys; sys.exit(0 if is_celery_worker_ready() else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - datagov-network
+
+  # Celery Beat（只负责周期唤醒，策略事实仍保存在 PostgreSQL）
+  scheduled-control-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - celery
+      - -A
+      - services.tasks.celery_app.celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues=datagov-control
+      - --pool=prefork
+      - --concurrency=2
+      - --max-tasks-per-child=100
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic:ro
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./services:/app/services
+      - ./scripts:/app/scripts
+      - ./utils:/app/utils
+      - ./plugins:/app/plugins
+      - ./storage:/app/storage
+    environment:
+      - TZ=Asia/Shanghai
+      - APP_TIMEZONE=Asia/Shanghai
+      - PGTZ=Asia/Shanghai
+      - SERVICE_ROLE=scheduled-control-worker
+      - DATABASE_URL=postgresql+asyncpg://datagov:datagov@postgres:5432/datagov
+      - DATABASE_POOL_SIZE=${SCHEDULED_CONTROL_DATABASE_POOL_SIZE:-2}
+      - DATABASE_MAX_OVERFLOW=${SCHEDULED_CONTROL_DATABASE_MAX_OVERFLOW:-2}
+      - DATABASE_ECHO=${DATABASE_ECHO:-false}
+      - FILE_STORAGE_PATH=/app/storage
+      - STORAGE_ROOT=/app/storage
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - DATA_SYNC_SERVICE_PUBLIC_BASE_URL=${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      - DATA_SYNC_INTERNAL_TOKEN=${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - CELERY_TASK_DEFAULT_QUEUE=datagov-control
+      - SCHEDULED_TASK_CONTROL_QUEUE=datagov-control
+      - SCHEDULED_TASK_EXECUTION_QUEUE=datagov-heavy
+      - SCHEDULED_TASK_GLOBAL_SLOTS=${SCHEDULED_TASK_GLOBAL_SLOTS:-4}
+      - SCHEDULED_TASK_PROJECT_SLOTS=${SCHEDULED_TASK_PROJECT_SLOTS:-1}
+      - SCHEDULED_TASK_USER_SLOTS=${SCHEDULED_TASK_USER_SLOTS:-1}
+      - SCHEDULED_TASK_LEASE_SECONDS=${SCHEDULED_TASK_LEASE_SECONDS:-180}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from services.tasks.celery_app import is_celery_runtime_available; import sys; sys.exit(0 if is_celery_runtime_available('datagov-control') else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - datagov-network
+
+  # Celery Beat（只负责周期唤醒，策略事实仍保存在 PostgreSQL）
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - celery
+      - -A
+      - services.tasks.celery_app.celery_app
+      - beat
+      - --loglevel=INFO
+      - --schedule=/tmp/celerybeat-schedule
+    volumes:
+      - ./app:/app/app
+      - ./services:/app/services
+      - ./plugins:/app/plugins
+      - ./tools:/app/tools
+      - ./storage:/app/storage
+    environment:
+      - TZ=Asia/Shanghai
+      - APP_TIMEZONE=Asia/Shanghai
+      - PGTZ=Asia/Shanghai
+      - SERVICE_ROLE=scheduler
+      - DATABASE_URL=postgresql+asyncpg://datagov:datagov@postgres:5432/datagov
+      - DATABASE_ECHO=${DATABASE_ECHO:-false}
+      - FILE_STORAGE_PATH=/app/storage
+      - STORAGE_ROOT=/app/storage
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+      - DATA_SYNC_SERVICE_PUBLIC_BASE_URL=${DATA_SYNC_SERVICE_PUBLIC_BASE_URL:-http://data-sync-service:19081}
+      - DATA_SYNC_INTERNAL_TOKEN=${DATA_SYNC_INTERNAL_TOKEN:-local-data-sync-internal-token}
+      - API_SOURCE_ALLOWED_HOSTS=${API_SOURCE_ALLOWED_HOSTS:-}
+      - API_SOURCE_PRIVATE_HOSTS=${API_SOURCE_PRIVATE_HOSTS:-}
+      - API_SOURCE_ALLOW_INSECURE_HTTP=${API_SOURCE_ALLOW_INSECURE_HTTP:-false}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - CELERY_TASK_DEFAULT_QUEUE=datagov-heavy
+      - SCHEDULED_TASK_CONTROL_QUEUE=datagov-control
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import sys; from pathlib import Path; argv=Path("/proc/1/cmdline").read_bytes().split(b"\x00"); sys.exit(0 if any(arg.endswith(b"celery") for arg in argv) and b"beat" in argv else 1)'
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - datagov-network
+
+networks:
+  datagov-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  mlflow_data:
+  uploads:
+  storage:
+  data_sync_exports:
+  target_plugins_data:

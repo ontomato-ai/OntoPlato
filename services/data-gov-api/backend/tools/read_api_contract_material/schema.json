@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "project_id": {"type": "integer"},
+    "draft_id": {"type": "string"},
+    "content": {"type": "string"},
+    "source_name": {"type": "string"}
+  },
+  "anyOf": [{"required": ["content"]}, {"required": ["draft_id", "project_id"]}],
+  "additionalProperties": false
+}

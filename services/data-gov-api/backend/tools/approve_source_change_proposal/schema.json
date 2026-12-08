@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认该结构变更提案。必须先用 ask 说明提案内容与影响，得到明确同意后再带 true 重试。"},
+
+    "project_id": {"type": "integer", "minimum": 1},
+    "change_id": {"type": "integer", "minimum": 1},
+    "expected_snapshot_id": {"type": "integer", "minimum": 1},
+    "confirmation_reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+  },
+  "required": ["project_id", "change_id", "expected_snapshot_id", "confirmation_reason"],
+  "additionalProperties": false
+}

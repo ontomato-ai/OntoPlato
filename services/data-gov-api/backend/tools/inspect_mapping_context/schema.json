@@ -1,0 +1,85 @@
+{
+  "type": "object",
+  "properties": {
+    "view": {
+      "type": "string", "enum": ["context", "capabilities", "trial_results"], "default": "context",
+      "description": "capabilities 在建模前或建模中查询可行映射、抽取、组合路径和同步条件；trial_results 读取已经执行的抽取样例；context 读取现有映射。"
+    },
+    "run_id": {"type":"string","description":"已执行的规则试跑编号，用于 trial_results；也可用单个 mapping_definition_ids 定位最近一次运行。"},
+    "workspace": {"type": "boolean", "description":"trial_results 可将可见样本写入会话工作区 JSONL，返回路径和摘要；相同样本文件复用。"},
+    "scenario": {
+      "type": "object", "additionalProperties": false,
+      "description": "可选。只填已知的业务粒度、是否需要语义理解、结果形态和实际来源。不填返回全部路径。",
+      "properties": {
+        "path": {"type":"string","enum":["field_rule","row_extraction","union","join","relationship","expand","group","joint_extraction"],"description":"精确筛选目录中的路径。"},
+        "input_grain": {"type":"string","enum":["same_row","equivalent_tables","related_rows","business_key"],"description":"同一行、同类表拼接、关联记录、按业务键汇集材料。"},
+        "output_shape": {"type":"string","enum":["attributes","instances","relations"]},
+        "semantic": {"type":"boolean","description":"是否需要模型理解材料。区间分级、查表、拼接等确定性规则为 false。"},
+        "operator": {"type":"string","description":"查询一个映射类型是否受当前编译器支持，如 classify、json_extract 或 compound。"},
+        "target_type": {"type":"string","maxLength":80,"description":"可选的目标插件类型，如 postgresql 或 dm；返回已安装插件能力。"},
+        "source_tables":{"type":"array","maxItems":16,"uniqueItems":true,"items":{"type":"object","additionalProperties":false,"required":["datasource_id","table"],"properties":{"datasource_id":{"type":"integer","minimum":1},"table":{"type":"string","minLength":1,"maxLength":200}}}}
+      }
+    },
+    "project_id": {
+      "type": "integer",
+      "description": "当前项目 ID；Harness 通常从会话上下文注入。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "目标本体 ID。缺省时读取项目最新本体。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "可选数据源范围。"
+    },
+    "entity_keys": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选本体对象技术名范围。"
+    },
+    "mapping_definition_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选稳定映射定义 ID 范围。"
+    },
+    "table_names": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "可选源表技术名范围。"
+    },
+    "needs_rule_generation_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "仅返回缺少规则、最新规则未就绪或缺少已就绪可执行映射规则的映射定义。"
+    },
+    "detail_level": {
+      "type": "string",
+      "enum": ["summary", "full"],
+      "default": "summary",
+      "description": "summary 返回画像存在标记、输出字段数量/名称、Schema 字段类型依据摘要和引用；full 返回所选映射的画像详情。重复画像和共同输出契约分别通过 semantic_extraction_profile_ref、semantic_output_contract_ref 去重返回。"
+    },
+    "include_evidence_items": {
+      "type": "boolean",
+      "default": false,
+      "description": "是否在 evidence 中重复返回逐字段依据；默认仅返回计数，因为 context.schemas 已包含同一字段信息。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "字段映射分页偏移。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 40,
+      "description": "单页字段映射数量。"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {"if": {"required": ["scenario"]}, "then": {"required": ["view"], "properties": {"view": {"const": "capabilities"}}}},
+    {"if": {"anyOf":[{"required":["run_id"]},{"required":["workspace"]}]}, "then": {"required": ["view"], "properties": {"view": {"const": "trial_results"}}}}
+  ]
+}

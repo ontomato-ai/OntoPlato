@@ -1,0 +1,70 @@
+skill_key: project_fact_query
+name: project-fact-query
+module: global_ai_workbench
+stage: query
+category: project
+skill_type: business
+intent_policies:
+- key: explicit_read_only_project_fact_query
+  description: 用户明确要求只读查询项目名称、数量或状态时，以项目事实查询作为主 Skill。
+  selected_skill_any:
+  - project_fact_query
+  require_any:
+  - 只读
+  - 只回答
+  - 不要修改
+  - 不修改
+  - 不要生成
+  - 不要提交
+  when_any:
+  - 项目上下文
+  - 当前项目
+  - 项目名称
+  - 项目状态
+  - 数量
+  - 多少
+  - 名称
+  - 数据源
+  - 本体对象
+  - 属性
+  - 关系
+  - 业务域
+  - 字段映射
+  mutation_denied_by_user: true
+  unless_any:
+  - 知识
+  - 生成
+  - 持久化
+  - 保存
+  - 写入
+  - 提交
+  - 创建
+  - 更新
+  - 修复
+  - 映射阶段完成度
+  - mapping_ready
+  - 可执行映射规则
+  - dry run
+  - dry-run
+  - 规则版本
+  - 完成门禁
+  - 在哪里
+  - 入口
+  - 哪个入口
+  - 入口在哪
+  - 怎么点
+  - 如何进入
+  - 如何查看
+  - 带我去
+  - 点击左侧
+  - 点击右侧
+memory_profiles:
+- session
+- project
+compatibility: data-gov-harness
+display_name: 项目事实查询
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

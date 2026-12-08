@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "required": ["ontology_id", "summary", "change_payload"],
+  "properties": {
+    "ontology_id": {
+      "type": "integer"
+    },
+    "change_type": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "change_payload": {
+      "type": "object"
+    },
+    "schema_change_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "本轮本体融合已处理的源端结构变更 ID 列表。"
+    },
+    "change_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "schema_change_ids 的兼容别名。"
+    },
+    "resolve_schema_changes": {
+      "type": "boolean",
+      "description": "结构变更融合完成后，将传入的 schema_change_ids 标记为已处理。"
+    },
+    "processed_by_name": {
+      "type": "string",
+      "description": "处理人展示名；默认 Harness Agent。"
+    }
+  },
+  "additionalProperties": true
+}

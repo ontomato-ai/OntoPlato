@@ -1,0 +1,23 @@
+{
+  "tool_key": "apply_mapping_operations",
+  "name": "执行映射规则样例试跑",
+  "category": "data_mapping",
+  "tool_layer": "utility",
+  "capability_domain": "validation",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "side_effect": "validation_audit",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "mapping_rule_design"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [
+    "mapping_rules_updated"
+  ],
+  "source_scope": "business"
+}

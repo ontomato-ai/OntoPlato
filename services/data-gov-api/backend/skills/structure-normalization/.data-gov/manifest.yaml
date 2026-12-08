@@ -1,0 +1,27 @@
+name: structure-normalization
+skill_key: structure_normalization
+enabled_for_harness: true
+author: AI System
+module: data_access
+stage: structure_normalization
+entry_actions:
+- ingest_uploaded_file_datasources
+- ai_recognize_schema
+output_contract:
+  required_fields:
+  - datasource_id
+  - layout
+  - verification
+  success_ids:
+  - datasource_id
+refresh_events:
+- data_access_refreshed
+memory_profiles:
+- project
+rule_refs:
+- structure_normalization
+compatibility: data-gov-harness
+display_name: 结构归一化接入
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin

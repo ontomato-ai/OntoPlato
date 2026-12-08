@@ -1,0 +1,299 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: ai-workbench-runtime
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: ai_workbench_runtime.context_envelope
+  domain: ai_workbench_runtime
+  path: context_envelope.md
+  renderer: plain-system/v1
+  content_digest: sha256:5900ac3c124846520e05ec80fc892eca0f390ac2884818b53e7163fdadbb2604
+  variables:
+    required:
+    - context_json
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_context
+    node_name: context_envelope
+  name: Harness 运行上下文信封
+  scene: runtime_context
+  node_name: context_envelope
+- prompt_key: ai_workbench_runtime.profile_constraints
+  domain: ai_workbench_runtime
+  path: runtime_profile_constraints.md
+  renderer: plain-system/v1
+  content_digest: sha256:58c30c98875706a540eda64dea76d5bb288d786de0a03f84ff0ce271e8462cd1
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_profile
+    node_name: profile_constraints
+  name: AI 工作台 DeepAgents Profile 约束
+  scene: runtime_profile
+  node_name: profile_constraints
+- prompt_key: ai_workbench_runtime.rubric_reviewer
+  domain: ai_workbench_runtime
+  path: rubric_reviewer.md
+  renderer: plain-system/v1
+  content_digest: sha256:2325d64c0f008437acf9c529a0acbe83b9d2ccf272361531f854d0d13f229e22
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_rubric
+    node_name: rubric_reviewer
+  name: Rubric 内部评审
+  scene: runtime_rubric
+- prompt_key: ai_workbench_runtime.rubric_process_narration
+  domain: ai_workbench_runtime
+  path: rubric_process_narration.md
+  renderer: plain-system/v1
+  content_digest: sha256:a5227374ae046557383d693877a7c1f6cae0deeb280940a795c7fb6398e9c4eb
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_rubric_process_narration
+    node_name: rubric_process_narration
+  name: 质检过程开场叙事
+  scene: runtime_rubric_process_narration
+- prompt_key: ai_workbench_runtime.skill_reranker
+  domain: ai_workbench_runtime
+  path: skill_reranker.md
+  renderer: plain-system/v1
+  content_digest: sha256:599723e2d7d5321a9ec5141c1b125e22067fe233e9f52dfb51edd8c719a21164
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: skill_rerank
+    node_name: skill_reranker
+  name: Skill 候选重排
+  scene: skill_rerank
+  node_name: skill_reranker
+- prompt_key: ai_workbench_runtime.system.artifact_policy
+  domain: ai_workbench_runtime
+  path: system_parts/artifact_policy.md
+  renderer: plain-system/v1
+  content_digest: sha256:76606958024ee15c2f7eae56e46cf2c7b78f5549a9b316629ba46eeda085fc83
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: artifact_policy
+  name: 产物与平台边界
+  scene: runtime_system
+  node_name: artifact_policy
+- prompt_key: ai_workbench_runtime.system.communication
+  domain: ai_workbench_runtime
+  path: system_parts/communication.md
+  renderer: plain-system/v1
+  content_digest: sha256:3cb943559316d0db500b67700b179d2654efe316ac9269e6f7f87893ab6051b0
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: communication
+  name: 沟通与安全表达
+  scene: runtime_system
+  node_name: communication
+- prompt_key: ai_workbench_runtime.system.core
+  domain: ai_workbench_runtime
+  path: system_parts/core.md
+  renderer: plain-system/v1
+  content_digest: sha256:58aee5ab264f5e868241a5078711f04a58ce70cfe87aa986eaf180e02c880e1f
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: core
+  name: 通用 Agent 基座
+  scene: runtime_system
+  node_name: core
+- prompt_key: ai_workbench_runtime.system.file_workspace
+  domain: ai_workbench_runtime
+  path: system_parts/file_workspace.md
+  renderer: plain-system/v1
+  content_digest: sha256:ee44129cf5c22d428ee9a43ad2424b0e239489aad322d246385fba0e4dda887e
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: file_workspace
+  name: DeepAgents 文件工作区规范
+  scene: runtime_system
+  node_name: file_workspace
+- prompt_key: ai_workbench_runtime.system.memory
+  domain: ai_workbench_runtime
+  path: system_parts/memory.md
+  renderer: plain-system/v1
+  content_digest: sha256:b97bdb796569e7e1d7416c288b06947c33b2f3a745a45b71c59f4c4d42d87edf
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: memory
+  name: 记忆使用策略
+  scene: runtime_system
+  node_name: memory
+- prompt_key: ai_workbench_runtime.system.skill_protocol
+  domain: ai_workbench_runtime
+  path: system_parts/skill_protocol.md
+  renderer: plain-system/v1
+  content_digest: sha256:88c29cab46c683c10cb3d528457ecb0cf93decf5aba5d0b8142788fe09db1079
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_system
+    node_name: skill_protocol
+  name: Skill 与 Tool 使用协议
+  scene: runtime_system
+  node_name: skill_protocol
+- prompt_key: ai_workbench_runtime.domain.ontology_modeling
+  domain: ai_workbench_runtime
+  path: domains/ontology_modeling.md
+  renderer: plain-system/v1
+  content_digest: sha256:fa3b9deca59f42340dbf1ee4746fe78682225c8167eeb962dbe8fd7241a2d3c6
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_domain
+    node_name: ontology_modeling
+  name: 本体建模领域包
+  scene: runtime_domain
+  node_name: ontology_modeling
+- prompt_key: ai_workbench_runtime.domain.data_governance
+  domain: ai_workbench_runtime
+  path: domains/data_governance.md
+  renderer: plain-system/v1
+  content_digest: sha256:38756aeeb988b0bf65b53dad08ba74d5777d7d2e6e026bd42fc3a8357efd9373
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_domain
+    node_name: data_governance
+  name: 数据治理领域包
+  scene: runtime_domain
+  node_name: data_governance
+- prompt_key: ai_workbench_runtime.domain.general_office
+  domain: ai_workbench_runtime
+  path: domains/general_office.md
+  renderer: plain-system/v1
+  content_digest: sha256:ca10fe8c3a281571aa57a43c3a9d4e7c96ee709f5b96592835e035f1695c3959
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ai_workbench_runtime
+    scene: runtime_domain
+    node_name: general_office
+  name: 通用办公领域包
+  scene: runtime_domain
+  node_name: general_office
+- prompt_key: attachment.document_parse_summary
+  domain: data_access
+  path: attachment_document_parse_summary.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:22ed6c3b5d4c7b9378ac30678ad2549fe0fe958007246e8e6cacb252fe7bbb63
+  variables:
+    required:
+    - parse_result
+    optional: []
+  legacy_selection:
+    module: data_access
+    scene: document_parse_summary
+    node_name: parse_document_text
+  name: 文档解析结果摘要
+  scene: document_parse_summary
+  node_name: parse_document_text
+- prompt_key: runtime.final_summary
+  domain: global_ai_workbench
+  path: runtime_final_summary.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:a81eda7e58cdd720d14da4ea9b1d14508571d17d7ff7d3d4488df1ea17c41f5e
+  variables:
+    required:
+    - summary_context
+    optional: []
+  legacy_selection:
+    module: global_ai_workbench
+    scene: final_summary
+    node_name: final_summary_agent
+  name: AI 工作台最终总结
+  scene: final_summary
+  node_name: final_summary_agent
+- prompt_key: runtime.ontology_open_harness
+  domain: ontology_modeling
+  path: runtime_ontology_open_harness.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:842d82eeec01db203116346da38f4e9c4294b879d926c79125485742f5a9fae2
+  variables:
+    required:
+    - execution_context
+    - knowledge_context
+    - model_context
+    - previous_run_context
+    - prior_model_context
+    optional: []
+  legacy_selection:
+    module: ontology_modeling
+    scene: open_harness
+    node_name: ontology_modeling_agent
+    stage: open_harness
+  name: 本体建模开放式 Harness
+  scene: open_harness
+  node_name: ontology_modeling_agent
+  stage: open_harness
+- prompt_key: runtime.tool_narrative
+  domain: global_ai_workbench
+  path: runtime_tool_narrative.md
+  renderer: sectioned-markdown/v1
+  content_digest: sha256:73b9e4e772fd2c36da88116a975d1afa8fad31de37e89d93b5e77c3def710d87
+  variables:
+    required:
+    - prompt_context
+    optional: []
+  legacy_selection:
+    module: global_ai_workbench
+    scene: tool_narrative
+    node_name: runtime_narrator_agent
+  name: AI 工作台工具执行叙事
+  scene: tool_narrative
+  node_name: runtime_narrator_agent
+- prompt_key: ai_workbench_runtime.compaction_resume
+  domain: ai_workbench_runtime
+  path: compaction_resume.md
+  renderer: plain-system/v1
+  content_digest: sha256:cab018ada858d02b4ecfd8c350c976f676922b3511ed5bc5d7392216c953ae02
+  variables:
+    required:
+    - messages
+    optional: []
+  name: 上下文压缩承接卡
+  scene: runtime_compaction
+  node_name: compaction_resume

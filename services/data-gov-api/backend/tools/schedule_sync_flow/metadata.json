@@ -1,0 +1,23 @@
+{
+  "tool_key": "schedule_sync_flow",
+  "name": "给同步流程创建定时计划",
+  "category": "data_sync",
+  "tool_layer": "commit",
+  "capability_domain": "db_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "data_sync_script_development",
+    "data_sync_flow_orchestration"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "sync_flow_schedule_created"
+  ],
+  "source_scope": "business"
+}

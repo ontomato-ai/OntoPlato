@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["mode"],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["completed", "no_change"],
+      "description": "保存过候选时使用 completed；完整比较后确实无变化时使用 no_change。"
+    },
+    "reason": {
+      "type": "string",
+      "description": "完成说明；mode=no_change 时必填。"
+    }
+  },
+  "additionalProperties": false
+}

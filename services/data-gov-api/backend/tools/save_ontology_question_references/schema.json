@@ -1,0 +1,88 @@
+{
+  "type": "object",
+  "required": ["project_id", "ontology_id", "references"],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "本体模型 ID"
+    },
+    "references": {
+      "type": "array",
+      "description": "业务问题与本体对象、属性、关系、规则或字段映射的结构化支撑关系。",
+      "items": {
+        "type": "object",
+        "required": [
+          "question_id",
+          "target_type",
+          "target_key",
+          "support_role",
+          "validation_status"
+        ],
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "description": "业务问题公开编号，必须使用 list_business_questions 返回的 questions[].question_id。"
+          },
+          "target_type": {
+            "type": "string",
+            "enum": ["object", "attribute", "relation", "relationship", "domain", "mapping_rule", "field_mapping", "rule"],
+            "description": "支撑该问题的本体目标类型。"
+          },
+          "target_key": {
+            "type": "string",
+            "description": "目标稳定技术标识，如 Customer、Customer.level、Customer.placesOrder.Order、mapping_definition_id 或字段映射 key。"
+          },
+          "support_role": {
+            "type": "string",
+            "description": "支撑角色，如 required_object、required_attribute、relationship_path、metric_rule、source_field_mapping。"
+          },
+          "validation_status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "partial",
+              "missing",
+              "ambiguous",
+              "unverified"
+            ],
+            "description": "该目标对业务问题的实际支持结果。"
+          },
+          "missing_reason": {
+            "type": "string",
+            "description": "目标缺失、部分支持或口径不清时的原因。"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "description": "相关依据引用，例如知识资产、字段、文档段落或规则节点引用。",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Agent 对支撑关系判断的置信度。"
+          },
+          "source": {
+            "type": "string",
+            "description": "引用来源，通常为 agent、user 或 system。"
+          },
+          "reason": {
+            "type": "string",
+            "description": "给用户和审计看的支撑说明。"
+          },
+          "metadata": {
+            "type": "object",
+            "description": "附加审计信息。"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,1171 @@
+{
+  "type": "object",
+  "required": [
+    "action"
+  ],
+  "properties": {
+    "change_file": {"type":"string","description":"相对当前会话的 outputs/modeling/ 变更 JSON 文件，包含 ontology_id、source_stamp、action、payload。"},
+    "expected_file_sha256": {"type":"string","description":"同一变更文件预览返回的摘要。"},
+    "expected_effect": {"type":"string","description":"使用 change_file 提交 remapping 时传入影响预览返回的 effect。"},
+    "action": {
+      "type": "string",
+      "enum": [
+        "batch_write",
+        "entities",
+        "attributes",
+        "relationships",
+        "domains",
+        "apply_operations",
+        "modeling_draft",
+        "field_mappings",
+        "apply_keyed_lookup",
+        "phase_artifact",
+        "commit_revision",
+        "question_validation"
+      ],
+      "description": "写入动作：**batch_write=AI 已判断好的一批对象图（objects/attributes/relationships）批量落库，本工具不替 AI 选表、不自动生成对象**；entities/attributes/relationships/domains=小批原子 upsert；apply_operations=更新/删除已有本体结构（删除关系用 operations[].op=delete_relationship）；modeling_draft=可选草稿兼容（不推荐作为主路径）；field_mappings=显式复杂映射；phase_artifact=阶段产物；commit_revision=修订。"
+    },
+    "payload": {
+      "type": "object",
+      "description": "该动作的入参。**同一对象簇应尽量一次批量提交，不要每个对象调用一次**；身份规则变更和受影响关系必须在同一批 entities 里提交。",
+      "properties": {
+        "keyed_lookup": {
+          "type": "object",
+          "description": "apply_keyed_lookup 参数。使用预览时的 entity_key、attribute_key、driver_fields、datasource_id、table_name、match_fields、return_field、cardinality，并将预览的 fingerprint 作为 expected_fingerprint。"
+        },
+        "project_id": {
+          "type": "integer"
+        },
+        "ontology_id": {
+          "type": "integer"
+        },
+        "remapping": {
+          "type": "object",
+          "description": "局部重映射清单，包含 entities、attributes、relationships、field_mappings 或 remove_mapping_keys。与影响预览使用同一份清单。"
+        },
+        "expected_effect": {
+          "type": "string",
+          "description": "影响预览返回的 effect，用于保护工作稿及本次改动。"
+        },
+        "scope_hash": {
+          "type": "string",
+          "description": "可选。平台在写入时自行解析当前建模范围并逐条校验来源引用，调用方不需要搬运版本号；即使传了旧哈希也不会阻断（仅记录）。"
+        },
+        "validation_items": {
+          "type": "array",
+          "maxItems": 200,
+          "description": "action=question_validation 必填：逐题可回答性验证结果（单批 ≤200 条）。每项至少给 question_id（list_business_questions 返回的公开 ID）+ validation_status（answerable / partially_answerable / not_answerable / ambiguous）+ answerability_score（0-100）。标记 answerable 的项**必须**给 evidence_path（对象 / 属性 / 关系的真实 key，平台会做存在性、归属、连通性与方向校验，不通过整批拒写）；给不出依据路径时只能标 partially_answerable / not_answerable / ambiguous。这是唯一会写入验证记录（业务问题列表状态、发布检查、同步预检都读它）的入口 —— 建模报告里的 question_support 只是报告叙述，不产生验证记录。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_id": {
+                "type": "string",
+                "description": "业务问题公开 ID（如 Q-...)；不要用数据库自增 id。"
+              },
+              "validation_status": {
+                "type": "string",
+                "enum": [
+                  "answerable",
+                  "partially_answerable",
+                  "not_answerable",
+                  "ambiguous"
+                ]
+              },
+              "answerability_score": {
+                "type": "number",
+                "description": "0-100 的可回答性评分。"
+              },
+              "coverage_score": {
+                "type": "number",
+                "description": "可选，覆盖度评分（缺省取 answerability_score）。"
+              },
+              "evidence_path": {
+                "type": "array",
+                "description": "支撑路径。answerable 必填；关系必须按 source→target 有序、逐跳衔接。",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "entity",
+                        "attribute",
+                        "relation"
+                      ]
+                    },
+                    "entity": {
+                      "type": "string"
+                    },
+                    "attribute": {
+                      "type": "string"
+                    },
+                    "relation": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "missing_entities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "missing_relations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "missing_attributes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ambiguity_notes": {
+                "type": "string"
+              },
+              "suggested_repairs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "question_id",
+              "validation_status",
+              "answerability_score"
+            ]
+          }
+        },
+        "target_question_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "action=question_validation 可选：本批要验证的问题公开 ID 清单；给了之后 validation_items 含范围外问题会被拒绝。"
+        },
+        "question_set_id": {
+          "type": "integer",
+          "description": "action=question_validation 可选：限定问题集。"
+        },
+        "entities": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "批量对象（最多 50 个）。每项必须给中文业务名 name_zh；技术键 entity_key/class_name 可省，由程序从中文名/英文名归一化。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entity_key": {
+                "type": "string",
+                "description": "对象技术键，小写 snake_case；可省。"
+              },
+              "class_name": {
+                "type": "string",
+                "description": "同 entity_key，兼容画布词。"
+              },
+              "class_key": {
+                "type": "string",
+                "description": "同 entity_key，兼容画布词。"
+              },
+              "name_zh": {
+                "type": "string",
+                "description": "对象中文业务名，**不要填英文 CamelCase**。"
+              },
+              "name": {
+                "type": "string",
+                "description": "name_zh 的别名。"
+              },
+              "display_name": {
+                "type": "string",
+                "description": "name_zh 的别名。"
+              },
+              "name_en": {
+                "type": "string",
+                "description": "英文语义名；可省，程序会翻译/归一化。"
+              },
+              "description": {
+                "type": "string"
+              },
+              "source_refs": {
+                "type": "array",
+                "description": "来源依据；每项至少 datasource_id/table_name，某条可带 identity_rule。文档证据引用可带 source_type=document/file/document_chunk/knowledge_source（这类引用不参与数据源范围校验）；不要为过门禁编造 datasource_id/table_name。"
+              },
+              "source_tables": {
+                "type": "array",
+                "description": "来源表简写；每项至少 datasource_id/table_name。"
+              },
+              "identity_rule": {
+                "type": "object",
+                "description": "对象身份规则。id_expression 必须写成 {namespace}_Class:{physical_table.field} 或 hash_v1({table.f1},{table.f2})；表名用物理 table_name（table_<hash> 或英文名），不要用中文 sheet 名，不要用裸 table.field。文档/业务概念对象（无物理表可定位）写 rule_type=document_concept 或省略 identity_rule；不要为了过门禁编造 primary_source_table/source_key_fields。",
+                "properties": {
+                  "rule_type": {
+                    "type": "string",
+                    "enum": [
+                      "single_table",
+                      "composite",
+                      "hash_v1",
+                      "multi_table_merge",
+                      "document_concept"
+                    ]
+                  },
+                  "strategy": {
+                    "type": "string",
+                    "description": "兼容字段，等同 rule_type。"
+                  },
+                  "id_expression": {
+                    "type": "string",
+                    "description": "示例：{namespace}_Uom:{md_uom.uom_code} 或 hash_v1({table_a.a_id},{table_b.b_id})。"
+                  },
+                  "source_columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "身份业务键字段（物理列名）。"
+                  },
+                  "source_key_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "同 source_columns，兼容字段。"
+                  },
+                  "primary_source_table": {
+                    "type": "string",
+                    "description": "主来源物理 table_name。"
+                  },
+                  "datasource_id": {
+                    "type": "integer",
+                    "description": "主来源数据源 ID；跨源同名表时必带。"
+                  },
+                  "source_key_mappings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "multi_table_merge 的本地键映射。"
+                  },
+                  "execution_mode": {
+                    "type": "string",
+                    "enum": [
+                      "materialized",
+                      "virtual",
+                      "derived"
+                    ]
+                  },
+                  "absence_if_all_blank": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "当前来源的业务存在性字段。仅当这些字段全部为空才跳过尚未产生的对象及其关系。有业务值但身份缺失仍记录质量问题。"},
+                  "row_policy": {
+                    "type": "string",
+                    "enum": [
+                      "per_row",
+                      "distinct_by_identity"
+                    ],
+                    "description": "对象行物化口径：per_row=每行一个对象（事实对象，身份必须逐行唯一）；distinct_by_identity=去重维对象（客户/坐席/商品/仓库等被事实表外键引用的维度，来源表里同一身份多行是正常形态，物化时按身份收敛为一行）。维对象请用自然键做身份并声明本字段，不要为满足唯一性把行主键拼进 id_expression。"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "description_source": {
+                "type": "string"
+              },
+              "entity_type": {
+                "type": "string",
+                "description": "显式对象分类：business_entity=业务实体；association_entity=有业务属性或独立生命周期的业务关联实体。开放字符串兼容历史分类。省略时已有对象保留、新增默认business_entity。纯技术桥表不是对象类型，使用关系relationship_mapping.kind=junction。"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "object_decisions": {
+          "type": "array",
+          "description": "批量新增对象接近一表一对象时必填：source_table/decision/target_object/reason。"
+        },
+        "boundary_decisions": {
+          "type": "array",
+          "description": "同 object_decisions 的兼容别名。"
+        },
+        "attributes": {
+          "type": "array",
+          "maxItems": 200,
+          "description": "批量属性（最多 200 条）；可把 entity_key 放在 payload 顶层统一指定对象，也可每条属性自带 entity_key/entity_id。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "attr_key": {
+                "type": "string"
+              },
+              "name_zh": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "description": "name_zh 的别名。"
+              },
+              "name_en": {
+                "type": "string"
+              },
+              "data_type": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "source_field_refs": {
+                "oneOf": [
+                  {"type": "array", "items": {"type": "object", "additionalProperties": true}},
+                  {"type": "object", "additionalProperties": true}
+                ],
+                "description": "来源字段引用 [{datasource_id,table_name,field_name}]。不来自数据源字段的属性（文档概念/纯语义）请省略本键，不要留空对象或编造 table_name/field_name。"
+              },
+              "entity_key": {
+                "type": "string"
+              },
+              "entity_id": {
+                "type": "integer"
+              },
+              "constraint_spec": {
+                "type": "object",
+                "description": "目标属性约束。enum 保存实际允许值，enum_dictionary 保存实际存储值及含义，例如 {completeness:'confirmed',items:[{value:'08',label:'低压'}]}。observed 表示观察范围，null 清除字典。转换另用 mapping_intent。",
+                "additionalProperties": true
+              },
+              "generation_spec": {
+                "type": "object",
+                "description": "属性的生成约定。业务字段的来源与转换通过映射表达。"
+              },
+              "mapping_intent": {
+                "type": "object",
+                "description": "可选：属性写入时一并声明映射意图，例如 {mapping_type:'date_format', output_format:'YYYY-MM-DD'} 或 {mapping_type:'enum_map', enum_mappings:{...}}；会合并进自动生成的字段映射 semantic_mapping，再触发自动规则编译。",
+                "additionalProperties": true
+              },
+              "measure_contract": {
+                "type": "object",
+                "description": "业务度量口径（度量类属性强烈建议给出）：{expression, grain, unit, additive_dimensions, numerator, denominator, time_basis, empty_behavior, periodic}。grain/unit 缺失会被发布检查提示“口径不完整”；比率类要写清分子分母与“先汇总再相除”。",
+                "additionalProperties": true
+              },
+              "derivation": {
+                "type": "object",
+                "description": "派生定义：{source_fields, expression, derivation_type: aggregate|ratio|periodic_rollup|formula}。按日/周/月汇总的属性用它声明周期与聚合方式，不要用“每天跑一次全量”代替口径。",
+                "additionalProperties": true
+              },
+              "sensitivity_label": {
+                "type": "string",
+                "enum": [
+                  "pii",
+                  "sensitive",
+                  "confidential",
+                  "internal"
+                ],
+                "description": "字段级敏感标签。心理/健康/证件/联系方式类字段必须打标；标签进入映射与发布链路做脱敏——用字段级标签表达敏感，不要用“敏感数据必须独立建对象”这种结构判断。"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "ai",
+                  "human",
+                  "import",
+                  "unknown"
+                ],
+                "description": "内容来源：AI/编译写入默认 ai，人工编辑传 human。"
+              },
+              "review_status": {
+                "type": "string",
+                "enum": [
+                  "suggested",
+                  "accepted",
+                  "rejected",
+                  "unreviewed"
+                ],
+                "description": "评审状态：AI 写入默认 suggested；只有人工确认才能写 accepted（发布侧据此区分“建议”与“已认证”）。"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "entity_key": {
+          "type": "string",
+          "description": "action=attributes 时统一对象上下文。"
+        },
+        "entity_id": {
+          "type": "integer",
+          "description": "action=attributes 时统一对象上下文。"
+        },
+        "relationships": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "batch_write 可选：AI 判断好的关系，单次最多 50 条；源/目标对象必须在本批或已有本体中。",
+          "items": {
+            "type": "object",
+            "required": [
+              "relationship_key",
+              "source_entity_key",
+              "target_entity_key",
+              "predicate_zh",
+              "predicate_en",
+              "boundary_decision",
+              "cardinality"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "relationship_definition"
+                ],
+                "properties": {
+                  "relationship_definition": {
+                    "minProperties": 1
+                  }
+                }
+              },
+              {
+                "required": [
+                  "materialization_mode"
+                ]
+              }
+            ],
+            "properties": {
+              "relationship_key": {
+                "type": "string",
+                "description": "本体范围内稳定唯一 key，小写 snake_case。"
+              },
+              "source_entity_key": {
+                "type": "string",
+                "description": "起点对象 entity_key（不是中文名）。"
+              },
+              "target_entity_key": {
+                "type": "string",
+                "description": "终点对象 entity_key（不是中文名）。"
+              },
+              "predicate_zh": {
+                "type": "string",
+                "maxLength": 12,
+                "description": "AI 新建关系：让起点发出动作，如人员→负责→工单、班组→包含→人员。明确反向时重审端点、基数与绑定，不能只把“由…负责”改名。"
+              },
+              "predicate_en": {
+                "type": "string",
+                "description": "英文 lowerCamelCase 纯业务谓词。"
+              },
+              "cardinality": {
+                "type": "string",
+                "enum": [
+                  "one_to_one",
+                  "one_to_many",
+                  "many_to_one",
+                  "many_to_many"
+                ],
+                "description": "业务基数使用 canonical one_to_one / one_to_many / many_to_one / many_to_many；纯桥表的多对多关系用独立 relationship_mapping 绑定，不创建对象、不手写 SQL。"
+              },
+              "relationship_definition": {
+                "type": "object",
+                "description": "独立对象级关系定义；新关系使用本字段，不要求物理来源、身份规则或映射。条件引用两端对象稳定 attr_key（不是显示名或物理字段）。空对象仅代表 legacy，不自动反推新定义。",
+                "anyOf": [
+                  {
+                    "maxProperties": 0
+                  },
+                  {
+                    "required": [
+                      "version",
+                      "realization"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "const": "object-relationship/v1"
+                  },
+                  "realization": {
+                    "type": "string",
+                    "enum": [
+                      "deferred",
+                      "materialize",
+                      "semantic_only"
+                    ],
+                    "description": "deferred=后续决定/绑定；materialize=计划生成实例（仅当用户明确要关系数据、同步或连线实例时）；semantic_only=明确不生成实例。数据源存在不是 materialize 的依据；缺映射不能自动改变意图。materialize 缺来源事实时按返回的 next_actions 选择 semantic_only/deferred 或确认来源关系依据，不要改业务映射/身份或重写全部关系。"
+                  },
+                  "match": {
+                    "type": "object",
+                    "description": "可省略或为空对象；semantic_only 也可保留业务匹配条件。attribute_match 用于属性等值或复合条件，same_row 用于同一物理来源行直接承载两端身份（conditions 传空数组）。不接受 SQL。",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["attribute_match", "same_row"]
+                      },
+                      "conditions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "source_attribute",
+                            "target_attribute",
+                            "operator"
+                          ],
+                          "properties": {
+                            "source_attribute": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "target_attribute": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "operator": {
+                              "type": "string",
+                              "const": "eq"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "dependentRequired": {
+                      "kind": [
+                        "conditions"
+                      ],
+                      "conditions": [
+                        "kind"
+                      ]
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "materialization_mode": {
+                "type": "string",
+                "enum": [
+                  "source_backed",
+                  "semantic_only"
+                ],
+                "description": "legacy 来源执行契约：source_backed 必须带 relationship_rule；semantic_only 不物化。新 relationship_definition 非空时由 realization 表达意图，不要求提交本字段。"
+              },
+              "relationship_rule": {
+                "type": "object",
+                "description": "source_backed 关系物化规则；join_condition 用物理表/列。from/to_id_expression 可由工具按两端对象当前唯一标识自动生成/纠正，不需要手写；对象缺唯一标识时工具会提示先给对象定标识。",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "description": "固定 relationship_rule/v2。"
+                  },
+                  "join_condition": {
+                    "description": "等值连接条件：字符串 tableA.fk = tableB.pk（多个用 AND），或结构化数组；字段名用物理列名。",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      }
+                    ]
+                  },
+                  "value_bindings": {
+                    "type": "object",
+                    "description": "连接/端点身份取值契约，键为物理表.字段；从原始 JSON 对象、数组或 JSON 文本确定性提取键，不依赖属性 regex/映射运行顺序，也不接受 LLM 任意映射结果作为连接键。列级 value_binding 优先于此处同名定义，其他显式定义保留。姓名等展示值不默认是稳定键，需范围内唯一性及稳定性证据。身份必须单值；关系仅按执行契约对驱动侧展开并限制组合数，非驱动连接仍要求单值，不代表任意多值 fanout。",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "key_path": {
+                          "type": "string",
+                          "description": "已有 JSON 路径提取：$.a.b、items[0].id、[*].sid；用于 join 和 identity 的原始字段取值，不改原始属性。通配路径可能产生多值，须满足对应连接/身份的单值或受限展开契约。"
+                        },
+                        "key_priority": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "未指定路径时对象键的确定性候选优先序；不能替代键唯一性和稳定性证据。"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  },
+                  "from_id_expression": {
+                    "type": "string",
+                    "description": "可选：起点对象 RID 表达式，工具会按起点对象当前 identity_rule.id_expression 自动生成/纠正；不要手写猜测。"
+                  },
+                  "to_id_expression": {
+                    "type": "string",
+                    "description": "可选：终点对象 RID 表达式，工具会按终点对象当前 identity_rule.id_expression 自动生成/纠正；不要手写猜测。"
+                  },
+                  "materialization_driver": {
+                    "type": "object",
+                    "properties": {
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "from",
+                          "to"
+                        ]
+                      },
+                      "table": {
+                        "type": "string",
+                        "description": "驱动侧物理 table_name"
+                      },
+                      "datasource_id": {
+                        "type": "integer"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
+                  },
+                  "null_handling": {
+                    "type": "string"
+                  },
+                  "orphan_handling": {
+                    "type": "string",
+                    "enum": [
+                      "report",
+                      "block"
+                    ]
+                  },
+                  "source_table": {
+                    "type": "string",
+                    "description": "起点角色对应的真实物理表名。"
+                  },
+                  "target_table": {
+                    "type": "string",
+                    "description": "终点角色对应的真实物理表名；自关联时可与source_table相同。"
+                  },
+                  "source_table_alias": {
+                    "type": "string",
+                    "description": "可选起点行角色名；join_condition中的角色须显式绑定真实source_table。"
+                  },
+                  "target_table_alias": {
+                    "type": "string",
+                    "description": "可选终点行角色名；父子自关联声明target_table及不同alias，join使用alias.物理列，端点表达式按角色自动派生。"
+                  },
+                  "table_sources": {
+                    "type": "object",
+                    "description": "角色名到真实来源的绑定：{ASSET_PARENT:{datasource_id:1,table_name:ASSET}}。跨源/同名表还须schema_name或table_ref。",
+                    "additionalProperties": {
+                      "type": "object"
+                    }
+                  },
+                  "edge_generation_strategy": {
+                    "type": "string",
+                    "description": "direct_fk用于真实行之间的关系，包括同表父子self-join（需显式角色alias）；same_table_split仅用于同一来源行拆成两个对象，不适用于父子两行自关联。"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "source_refs": {
+                "type": "array",
+                "description": "关系来源依据：datasource_id/table_name/field_name。"
+              },
+              "decision_reason": {
+                "type": "string"
+              },
+              "from_entity_key": {
+                "type": "string",
+                "description": "source_entity_key 的兼容别名。"
+              },
+              "to_entity_key": {
+                "type": "string",
+                "description": "target_entity_key 的兼容别名。"
+              },
+              "display_name": {
+                "type": "string",
+                "description": "predicate_zh 的兼容别名。"
+              },
+              "boundary_decision": {
+                "type": "string",
+                "enum": [
+                  "keep_as_relationship"
+                ],
+                "description": "两个端点都是独立对象时必填 keep_as_relationship。"
+              },
+              "relationship_mapping": {
+                "type": "object",
+                "description": "独立桥表执行绑定。省略保留既有绑定；显式 {} 清空。物理来源只写此处，不塞业务 definition；平台编译角色与 SQL。",
+                "anyOf": [
+                  {
+                    "maxProperties": 0
+                  },
+                  {
+                    "required": [
+                      "version",
+                      "kind",
+                      "datasource_id",
+                      "table_name",
+                      "source_conditions",
+                      "target_conditions"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "const": "object-relationship-mapping/v1"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "junction"
+                  },
+                  "datasource_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "table_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "schema_name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "table_ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source_conditions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "relationship_field",
+                        "object_attribute"
+                      ],
+                      "properties": {
+                        "relationship_field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "object_attribute": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "target_conditions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "relationship_field",
+                        "object_attribute"
+                      ],
+                      "properties": {
+                        "relationship_field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "object_attribute": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "domains": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "业务域批量 upsert；每项至少 name_zh/domain_key。",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "operations": {
+          "type": "array",
+          "description": "action=apply_operations 时的结构化操作；删除本体关系传 {\"op\":\"delete_relationship\",\"relationship_key\":\"已回读的关系键\"}；解除物理绑定或切换纯语义用 update_relationship，不删除。新对象关系 update_relationship 可独立提交 relationship_definition 完整对象，省略表示保留已有定义；relationship_mapping 同样独立顶层提交，省略保留、显式 {} 清空。不能用 relationship_rule 覆盖业务定义。条件引用稳定 attr_key，改显示名不改引用；删除或改技术键前必须处理引用依赖。legacy update_relationship 使用 {op:'update_relationship',relationship_key,relationship_rule:{完整现有规则并更新from_id_expression/to_id_expression}}。relationship_rule是整对象替换，保留join_condition/materialization_driver等字段；同一关系两端合并为一个操作。expression_key/value是错误诊断字段，不是可提交patch。",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "rename_entity",
+                  "update_entity",
+                  "delete_entity",
+                  "rename_attribute",
+                  "update_attribute",
+                  "delete_attribute",
+                  "rename_relationship",
+                  "update_relationship",
+                  "delete_relationship",
+                  "rename_domain",
+                  "update_domain",
+                  "delete_domain",
+                  "move_entity_to_domain",
+                  "cleanup_ontology_artifacts"
+                ]
+              },
+              "relationship_key": {
+                "type": "string",
+                "description": "更新或删除关系时使用当前项目中回读的稳定关系键，不是对象名或谓词显示名。"
+              },
+              "constraint_spec": {
+                "type": "object",
+                "description": "update_attribute 可提交编辑后的完整约束，格式与 attributes[].constraint_spec 相同。省略保留原值。"
+              },
+              "generation_spec": {
+                "type": "object",
+                "description": "update_attribute 可更新生成约定。省略保留原值。"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "save",
+            "read",
+            "list",
+            "preview",
+            "apply",
+            "discard"
+          ],
+          "description": "仅 action=modeling_draft 使用：草稿动作 save/read/list/preview/apply/discard（草稿仅兼容/预览，不推荐作为主路径）。"
+        },
+        "draft_key": {
+          "type": "string",
+          "description": "草稿逻辑键，默认 modeling-draft；同 key 反复 save 视为修订。"
+        },
+        "expected_revision": {
+          "type": "integer", "minimum": 0,
+          "description": "填写所读草稿的 revision，可检测画布或其他会话并发修改。"
+        },
+        "draft_id": {
+          "type": "integer",
+          "description": "草稿主键；read/preview/apply/discard 可用。"
+        },
+        "title": {
+          "type": "string",
+          "description": "草稿标题。"
+        },
+        "merge": {
+          "type": "boolean",
+          "description": "modeling_draft.save 是否段内合并，默认 true。"
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "modeling_draft.save 是否整份重写，默认 false。"
+        },
+        "allow_skips": {
+          "type": "boolean",
+          "description": "modeling_draft.apply 是否显式接受裁剪，默认 false（拒绝并列出被裁项）。"
+        },
+        "payload": {
+          "type": "object",
+          "description": "modeling_draft.save 必填：草稿正文，与手动画布同一契约。",
+          "properties": {
+            "joint_preparation": {
+              "type": "object",
+              "description": "从预检或血缘回执读取的联合抽取准备计划。包含 source_datasource_id、name、key_fields 及 instance_derivation。草稿允许未完成的编辑。"
+            },
+            "remapping": {
+              "type": "object",
+              "description": "局部重映射清单。用 draft_key=remapping 共享给手动画布，应用时使用草稿预览返回的 effect。"
+            },
+            "objects": {
+              "type": "array",
+              "description": "对象桶：每个对象含 class_name/name_zh/table_name/identity_rule/attributes。",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "domains": {
+              "type": "array",
+              "description": "业务域：[{domain_key,name_zh,description}]。",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "include_relationships": {
+              "type": "boolean",
+              "description": "是否顺带按来源外键推导关系，默认 true。"
+            },
+            "scope_hash": {
+              "type": "string",
+              "description": "建模范围哈希；留空按项目当前范围。"
+            }
+          },
+          "additionalProperties": true
+        },
+        "field_mappings": {
+          "type": "array",
+          "description": "action=field_mappings 的 MappingDefinition 列表。AI 结构化写入使用 semantic_extraction_profile.output_contract.fields，单条映射对一个目标属性。value_schema 描述数组成员和对象字段。跨表联合抽取得到的冻结结果可供多个属性或关系复用。",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "ignored_fields": {
+          "type": "array",
+          "description": "action=field_mappings 用：明确忽略的源字段及理由。",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "unresolved_fields": {
+          "type": "array",
+          "description": "action=field_mappings 用：依据不足/不需要映射的**源字段**及理由。要让它同时解决「属性维度」的「没有来源字段」阻断，必须带 `target.class_name`+`target.attribute_name`（两个都要给），例如 {source:{datasource_id,table_name,field_name}, target:{class_name,attribute_name}, reason:'源系统未采集，不发布该属性'}；只给 source 的处置只解决源字段覆盖率，属性维度仍会阻断。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "object",
+                "description": "源字段：datasource_id / table_name / field_name（必填）。"
+              },
+              "target": {
+                "type": "object",
+                "description": "可选但**属性维度必填**：class_name（对象技术键）+ attribute_name（属性键）；两者必须同时提供。",
+                "properties": {
+                  "class_name": {
+                    "type": "string"
+                  },
+                  "attribute_name": {
+                    "type": "string"
+                  }
+                }
+              },
+              "reason": {
+                "type": "string",
+                "description": "必填：为什么不做映射（会留痕，发布检查据此不再判为「没有来源字段」）。"
+              }
+            }
+          }
+        },
+        "remove_mapping_keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "action=field_mappings 用：要**删除**的字段映射稳定键（mapping_key）数组。只删映射事实，不动源字段与本体属性/关系；同事务让对应可执行规则版本失效并写审计。回答里必须如实报告 removed_count 与 missing_mapping_keys；删除后源字段会回到「未处置」，如需保留处置请同批提交 ignored_fields/unresolved_fields。"
+        },
+        "remove_reason": {
+          "type": "string",
+          "description": "action=field_mappings 用：删除映射的原因（会写进审计，便于追溯为什么撤掉这条映射）。"
+        },
+        "mapping_report": {
+          "type": "object",
+          "description": "action=field_mappings 用：映射报告/摘要。",
+          "additionalProperties": true
+        },
+        "objects": {
+          "type": "array",
+          "description": "batch_write 必填：AI 判断好的对象图，单次最多 20 个对象（超限请按对象簇拆多次调用）。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entity_key": {
+                "type": "string",
+                "description": "对象稳定键；也可作为 class_name 的别名。"
+              },
+              "entity_type": {
+                "type": "string",
+                "description": "显式对象分类：business_entity=业务实体；association_entity=业务关联实体。省略时已有对象保留、新增默认business_entity。纯技术桥表不是对象类型，使用关系relationship_mapping.kind=junction；开放字符串兼容历史分类。"
+              },
+              "class_name": {
+                "type": "string",
+                "description": "对象技术键；缺省用 entity_key。"
+              },
+              "name_zh": {
+                "type": "string"
+              },
+              "name_en": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "table_name": {
+                "type": "string",
+                "description": "主来源物理表；用于构造 source_refs。文档/业务概念对象没有物理表，不要填本键（不要编造表名）。"
+              },
+              "datasource_id": {
+                "type": "integer"
+              },
+              "source_refs": {
+                "type": "array",
+                "description": "对象来源依据；物理来源要能唯一定位（datasource_id + table_name，字段级再加 field_name）。文档证据引用可带 source_type=document/file/document_chunk/knowledge_source（不参与数据源范围校验）。",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "identity_rule": {
+                "type": "object",
+                "description": "对象身份规则（必须由 AI 给出）：身份要选业务上**不可变**的列。业务编码（*_code / *_no / 单号 / 编号）默认只作业务标识；若该编码可能被重编、合并、回收或跨系统复用，改用 hash_v1(稳定列组合) 或稳定组合键，不要直接把易变编码写进 id_expression。无物理来源的文档/业务概念对象写 rule_type=document_concept 或省略 identity_rule，不要编造 primary_source_table/source_key_fields。",
+                "properties": {
+                  "rule_type": {
+                    "type": "string",
+                    "enum": [
+                      "single_table",
+                      "composite",
+                      "hash_v1",
+                      "multi_table_merge",
+                      "document_concept"
+                    ],
+                    "description": "身份策略。single_table=单表稳定键；composite=联合键；hash_v1=稳定列组合哈希（无可靠不可变单键时用）；multi_table_merge=多表合并共享身份；document_concept=文档概念（无结构化行 ID）。"
+                  },
+                  "id_expression": {
+                    "type": "string",
+                    "description": "必须写成 {namespace}_Class:{physical_table.field} 或 hash_v1({table.f1},{table.f2})；表名用物理 table_name，字段用物理列名。"
+                  },
+                  "source_key_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "身份输入字段（裸物理列名，不带表前缀）。业务编码类字段使用时须能说明其不可变。"
+                  },
+                  "source_columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "同 source_key_fields，兼容字段。"
+                  },
+                  "primary_source_table": {
+                    "type": "string",
+                    "description": "主来源物理 table_name。"
+                  },
+                  "datasource_id": {
+                    "type": "integer",
+                    "description": "主来源数据源 ID；跨源同名表时必带。"
+                  },
+                  "absence_if_all_blank": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "当前来源的业务存在性字段。仅当这些字段全部为空才跳过尚未产生的对象及其关系。有业务值但身份缺失仍记录质量问题。"},
+                  "row_policy": {
+                    "type": "string",
+                    "enum": [
+                      "per_row",
+                      "distinct_by_identity"
+                    ],
+                    "description": "对象行物化口径：per_row=每行一个对象（事实对象，身份必须逐行唯一）；distinct_by_identity=去重维对象（客户/坐席/商品/仓库等被事实表外键引用的维度，来源表里同一身份多行是正常形态，物化时按身份收敛为一行）。维对象请用自然键做身份并声明本字段，不要为满足唯一性把行主键拼进 id_expression。"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name_en": {
+                      "type": "string"
+                    },
+                    "name_zh": {
+                      "type": "string"
+                    },
+                    "governance_type": {
+                      "type": "string"
+                    },
+                    "is_identity": {
+                      "type": "boolean"
+                    },
+                    "source_field_refs": {
+                      "oneOf": [
+                        {"type": "object", "additionalProperties": true},
+                        {"type": "array", "items": {"type": "object", "additionalProperties": true}}
+                      ],
+                      "description": "来源字段引用，支持单个对象或引用数组，每项包含 datasource_id、table_name、field_name。"
+                    },
+                    "existing_attribute": {
+                      "type": "boolean"
+                    },
+                    "existing_attr_key": {
+                      "type": "string"
+                    },
+                    "constraint_spec": {
+                      "type": "object",
+                      "description": "目标属性约束。enum 保存实际允许值，enum_dictionary 保存实际存储值及含义，例如 {completeness:'confirmed',items:[{value:'08',label:'低压'}]}。observed 表示观察范围，null 清除字典。转换另用 mapping_intent。",
+                      "additionalProperties": true
+                    },
+                    "mapping_intent": {
+                      "type": "object",
+                      "description": "可选：属性写入时一并声明映射意图，例如 {mapping_type:'date_format', output_format:'YYYY-MM-DD'} 或 {mapping_type:'enum_map', enum_mappings:{...}}；会合并进自动生成的字段映射 semantic_mapping，再触发自动规则编译。",
+                      "additionalProperties": true
+                    },
+                    "measure_contract": {
+                      "type": "object",
+                      "description": "业务度量口径（度量类属性强烈建议给出）：{expression, grain, unit, additive_dimensions, numerator, denominator, time_basis, empty_behavior, periodic}。grain/unit 缺失会被发布检查提示“口径不完整”；比率类写清分子分母与“先汇总再相除”。",
+                      "additionalProperties": true
+                    },
+                    "derivation": {
+                      "type": "object",
+                      "description": "派生定义：{source_fields, expression, derivation_type: aggregate|ratio|periodic_rollup|formula}；按日/周/月汇总用它声明周期与聚合方式。",
+                      "additionalProperties": true
+                    },
+                    "sensitivity_label": {
+                      "type": "string",
+                      "enum": [
+                        "pii",
+                        "sensitive",
+                        "confidential",
+                        "internal"
+                      ],
+                      "description": "字段级敏感标签；心理/健康/证件/联系方式类字段必须打标，标签会进入映射与发布链路做脱敏。"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "enum": [
+                        "ai",
+                        "human",
+                        "import",
+                        "unknown"
+                      ],
+                      "description": "内容来源：AI/编译写入默认 ai，人工编辑传 human。"
+                    },
+                    "review_status": {
+                      "type": "string",
+                      "enum": [
+                        "suggested",
+                        "accepted",
+                        "rejected",
+                        "unreviewed"
+                      ],
+                      "description": "评审状态：AI 写入默认 suggested；只有人工确认才能写 accepted。"
+                    }
+                  },
+                  "additionalProperties": true
+                },
+                "maxItems": 500,
+                "description": "属性数组；单次 batch_write 所有对象属性合计最多 500 个，宽表请按字段段分批。"
+              },
+              "domain_key": {
+                "type": "string",
+                "description": "对象归属业务域键；工具会在写对象后直接归入该域，不要留到最后统一分域。"
+              },
+              "domain": {
+                "type": "string",
+                "description": "domain_key 的别名。"
+              }
+            },
+            "additionalProperties": true
+          },
+          "maxItems": 20
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

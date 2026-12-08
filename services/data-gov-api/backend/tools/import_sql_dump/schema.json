@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "工作区里的 .sql dump 路径（uploads/... 或 outputs/...）"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "目标文件型数据源 ID（可选；不传则按文件名在项目内唯一匹配）"
+    },
+    "primary_keys": {
+      "type": "object",
+      "description": "按表覆盖主键：{\"表名\": [\"列名\"]}；未给出的表用 dump 里声明的主键",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "batch_size": {
+      "type": "integer",
+      "description": "每批落库的行数，默认 500"
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "只扫描并回报将写入的表/行数，不写结构和行，默认 false"
+    }
+  },
+  "required": ["file_path"],
+  "additionalProperties": false
+}

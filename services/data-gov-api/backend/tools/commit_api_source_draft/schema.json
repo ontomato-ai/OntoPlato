@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id", "datasource_name"],
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认把 API 源草稿固化为正式数据源。先 ask 说明将登记的数据源，得到明确同意后再带 true 重试。"},
+
+    "project_id": {"type": "integer"},
+    "draft_id": {"type": "string", "minLength": 1},
+    "datasource_name": {"type": "string", "minLength": 1, "maxLength": 200},
+    "confirmed": {"type": "boolean", "default": false},
+    "resource_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "明确提交的资源 ID 列表；必须来自最近一次探测并与探测确认范围一致。"},
+    "probe_revision": {"type":"string","description":"最近一次探测结果的 probed_at。提交当前逐表探测方案时必填。"},
+    "allow_separate_source": {"type":"boolean","description":"用户已查看重叠对象并明确选择按不同读取配置独立登记时传 true。"},
+    "select_all": {"type": "boolean", "description": "确认提交最近一次探测发现的全部资源；须与最近探测选择范围一致。"}
+  },
+  "additionalProperties": false
+}

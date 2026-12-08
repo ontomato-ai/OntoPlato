@@ -6,6 +6,7 @@ Admission rules: `docs/architecture/2026-12-08-repository-layout-and-admission-r
 
 | Service | Role | Boundary | Retirement |
 | --- | --- | --- | --- |
+| `data-gov-api/` | Governance business backend: projects, ontology, knowledge, mapping, quality and its AI runtime | Internal network only; the platform exposes authorized proxy reads and keeps the domain/application gate | Retires once those capabilities are platform objects and reads |
 | `sync-engine/` | Release execution: frozen plan in, batches/tasks/receipts out; leases, retries, resume, target adapters | Internal network only. No browser route, no user session. Calls arrive from the workbench server over loopback or a Unix socket | Stays as long as release execution is not a platform capability. If it ever becomes one, its source moves into `packages/` and this entry is removed |
 
 ## Adding a service

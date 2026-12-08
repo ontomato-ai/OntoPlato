@@ -1,0 +1,18 @@
+{
+  "$id": "datasource_operations/v1",
+  "type": "object",
+  "description": "结构识别由 field_semantic_enrichment/v1 校验。实例抽取执行已保存的规则契约，联合抽取额外验证 joint-extraction/v1 的成员身份、字段类型与来源引文。",
+  "properties": {
+    "success": {"type": "boolean"},
+    "stage": {"type": "string", "description": "not_submitted 表示本次后台作业请求未提交；previewed 表示已试跑，materialized 表示结果已生成。"},
+    "completeness": {"type": "string", "description": "实例派生为 complete 或 partial。"},
+    "result_fingerprint": {"type": ["string", "null"]},
+    "materialization_scope": {"type": "object"},
+    "source_coverage": {"type": "object"},
+    "group_issues": {"type": "array"},
+    "mapping_changes": {"type": "integer", "minimum": 0}
+  },
+  "if": {"properties": {"stage": {"const": "not_submitted"}}, "required": ["stage"]},
+  "then": {"properties": {"next_action": {"type": "object", "description": "可直接用于试跑或查询的工具调用。", "properties": {"tool": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["tool", "arguments"]}}},
+  "additionalProperties": true
+}

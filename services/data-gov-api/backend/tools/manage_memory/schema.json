@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["update", "delete", "archive", "mark_stale"],
+      "description": "记忆管理动作。"
+    },
+    "memory_id": {
+      "type": "string",
+      "description": "要管理的记忆编号。"
+    },
+    "dimension": {
+      "type": "string",
+      "enum": ["system", "project", "user", "session", "case"],
+      "description": "记忆维度，用于授权校验。"
+    },
+    "content": {
+      "type": "string",
+      "description": "更新后的概括记忆正文，仅 action=update 时使用。"
+    },
+    "tags": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "metadata": {"type": "object"},
+    "context": {"type": "object"},
+    "is_pinned": {"type": "boolean"}
+  },
+  "required": ["action", "memory_id"]
+}

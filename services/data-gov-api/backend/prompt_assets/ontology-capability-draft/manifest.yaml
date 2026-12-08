@@ -1,0 +1,16 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: ontology-capability-draft
+provenance:
+  source: governed_ontology_capability_draft
+prompts:
+- prompt_key: ontology_capability_draft.generate
+  domain: ontology_capability_draft
+  path: generate.md
+  renderer: plain-system/v1
+  content_digest: sha256:749c486689c71b8ccbc345f924b2e3148491621b7769c265baffdc0a488adc4e
+  variables:
+    required: []
+    optional: []
+  name: 本体 Action Function 能力草稿生成

@@ -1,0 +1,18 @@
+{
+  "tool_key": "export_ontology_snapshot",
+  "name": "导出本体快照",
+  "category": "ontology_modeling",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_snapshot",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business"
+}

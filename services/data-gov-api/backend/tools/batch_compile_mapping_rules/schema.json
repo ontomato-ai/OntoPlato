@@ -1,0 +1,111 @@
+{
+  "type": "object",
+  "required": [
+    "project_id",
+    "ontology_id",
+    "generation_scope"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "当前项目 ID。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "当前本体模型 ID。"
+    },
+    "generation_scope": {
+      "type": "string",
+      "enum": [
+        "attribute",
+        "object",
+        "ontology"
+      ],
+      "description": "确定性筛选范围；object 和 attribute 范围还需提供对应的单值选择器。"
+    },
+    "mapping_types": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "identity",
+          "type_cast",
+          "date_format",
+          "null_normalize",
+          "enum_map",
+          "lookup_map",
+          "reference_enrich",
+          "expression",
+          "compute",
+          "regex_extract",
+          "split",
+          "concat",
+          "merge",
+          "coalesce",
+          "llm_structuring",
+          "classify",
+          "compound"
+        ],
+        "description": "direct=直接映射；identity=身份映射；type_cast=类型转换；date_format=日期格式；null_normalize=空值归一化；enum_map=枚举转换；lookup_map/reference_enrich=查表映射；expression/compute=表达式计算；regex_extract=正则提取；split=字段拆分；concat/merge=字段拼接；coalesce=取值优先级；llm_structuring=文本结构化。复杂类型（枚举/查表/表达式/正则/拆分/拼接/优先级/结构化）需字段映射已带对应结构化参数（enum_mappings/lookup/expression/pattern/separator/fields 等），llm_structuring 需已带 semantic_extraction_profile；缺参数会进 rejected_items，不会降级为 direct。"
+      },
+      "description": "可选的已持久化映射类型。ontology/object 范围省略时自动选择当前范围内全部受支持类型；attribute 范围仍需显式提供。工具按类型查询，不接收映射 ID 清单；direct 仅编译已通过字段类型契约的映射，confirmed 的数字身份到字符串身份会保留 identity 语义并自动生成 type_cast(string) 节点。"
+    },
+    "needs_rule_generation_only": {
+      "type": "boolean",
+      "description": "可选，默认 false；true 时只生成缺失规则、不重写已有 ready 规则。",
+      "default": false
+    },
+    "target_entity_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "generation_scope=object 时必填的单个本体对象键。"
+    },
+    "target_mapping_definition_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "generation_scope=attribute 时必填的当前单个稳定映射键。"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "generation_scope": {
+            "const": "object"
+          }
+        },
+        "required": [
+          "generation_scope"
+        ]
+      },
+      "then": {
+        "required": [
+          "target_entity_key"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "generation_scope": {
+            "const": "attribute"
+          }
+        },
+        "required": [
+          "generation_scope"
+        ]
+      },
+      "then": {
+        "required": [
+          "target_mapping_definition_id",
+          "mapping_types"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

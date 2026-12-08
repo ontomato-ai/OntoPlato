@@ -1,0 +1,17 @@
+{
+  "tool_key": "manage_source_table",
+  "name": "管理源表",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ai_schema_recognition", "ontology_modeling"],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": ["data_access_refreshed"],
+  "source_scope": "business"
+}

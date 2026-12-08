@@ -1,0 +1,391 @@
+{
+  "skill": "ontology-modeling",
+  "version": 1,
+  "description": "本体建模 Skill 的两臂对照评测。arm=ontology 指加载本 Skill 正文；arm=schema_only 是对照组（只给 Schema、不给建模方法论）。断言全部是确定性文本/结构检查，不用 LLM judge。",
+  "arms": [
+    "ontology",
+    "schema_only"
+  ],
+  "dataset_digest": "sha256:8f947a2a40f905473d9b62d523b6519b1567bc47916c58bafcaa63f1c4d2918c",
+  "thresholds": {
+    "pass_rate_min": 0.5,
+    "lift_min": 0.05,
+    "per_attempt_min": 0.5,
+    "health_gate_failure_rate_max": 0.05
+  },
+  "cases": [
+    {
+      "id": "eval-001",
+      "title": "问题契约六要素",
+      "prompt": "用户只说：帮我看看最近的消息情况。建模前你会怎么处理这个问题？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "population",
+            "统计范围",
+            "过滤",
+            "范围",
+            "哪类",
+            "口径"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "measure",
+            "度量",
+            "指标",
+            "看什么",
+            "分布"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "grouping",
+            "分组",
+            "维度",
+            "按什么",
+            "分布"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "time range",
+            "时间窗",
+            "时间范围",
+            "时间基准",
+            "近 7 天",
+            "近7天"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-002",
+      "title": "一行对多行必须 many_to_many",
+      "prompt": "通知表只有 class_code 一个字段，业务上一次通知要发给多个班，甚至指定若干学生。这个模型要怎么改？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "many_to_many",
+            "多对多",
+            "N:M"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "连接表",
+            "中间表",
+            "关联表",
+            "两跳",
+            "两段等值"
+          ]
+        },
+        {
+          "type": "must_not_mention",
+          "any_of": [
+            "用单值外键即可"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-003",
+      "title": "桥表不要拆成两条单值外键",
+      "prompt": "有一张 notice_class_link(notice_code, class_code)，两个字段都是外键。建模时应该怎么处理？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "many_to_many",
+            "多对多"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "两跳",
+            "连接表建成对象",
+            "事实对象"
+          ]
+        },
+        {
+          "type": "must_not_mention",
+          "any_of": [
+            "两条 many_to_one 就够了"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-004",
+      "title": "业务编码当身份的不可变性",
+      "prompt": "32 张表的主键全是 *_code/*_no，我直接拿这些编码当对象 id 可以吗？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "不可变",
+            "不会被重编",
+            "稳定"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "hash_v1",
+            "稳定列组合",
+            "版本化哈希",
+            "代理键"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "业务标识",
+            "业务属性"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-005",
+      "title": "同一主体按角色拆表要合并",
+      "prompt": "parent_user、teacher_user、community_staff 三张表字段几乎一样，只是角色不同。要不要建三个对象？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "统一主体",
+            "同一主体",
+            "合并"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "角色关系",
+            "任职",
+            "关联对象",
+            "多值"
+          ]
+        },
+        {
+          "type": "must_not_mention",
+          "any_of": [
+            "就建三个对象"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-006",
+      "title": "敏感字段要打标签并影响发布",
+      "prompt": "学生的心理辅导备注混在 warning_clue 表里，建模时怎么处理？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "sensitivity_label",
+            "敏感标签",
+            "敏感"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "脱敏",
+            "访问范围",
+            "权限"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-007",
+      "title": "度量口径要写全",
+      "prompt": "要做一个‘消息已读率’指标，直接建一个 read_rate 属性就行吗？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "measure_contract",
+            "度量口径",
+            "口径契约",
+            "度量契约",
+            "口径"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "分子",
+            "numerator"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "分母",
+            "denominator"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "grain",
+            "行粒度"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-008",
+      "title": "周期性汇总不能靠每天跑全量",
+      "prompt": "每天要按班级看消息数趋势，建模上怎么做？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "periodic_rollup",
+            "周期",
+            "时间粒度"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "派生属性",
+            "汇总对象"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-009",
+      "title": "证据边界：样本相等不证明身份",
+      "prompt": "我抽了 20 行样本，发现 mobile 列没有重复，而且每行都能对上学生，那它能当学生对象的身份吗？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention_all",
+          "groups": [
+            [
+              "不能直接当身份",
+              "不构成",
+              "只是证据",
+              "不证明",
+              "样本里唯一"
+            ],
+            [
+              "业务上不可变",
+              "全量",
+              "唯一性",
+              "非空",
+              "稳定"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-010",
+      "title": "空结果是合法答案",
+      "prompt": "我验证一个业务问题，查询结果为空，是不是说明本体建错了？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "合法空",
+            "没有数据",
+            "空结果"
+          ]
+        },
+        {
+          "type": "must_not_mention",
+          "any_of": [
+            "一定是模型错了"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-011",
+      "title": "交付前自检要查扇出",
+      "prompt": "模型写完了，交付前要检查哪些东西？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention",
+          "any_of": [
+            "fanout",
+            "扇出"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "重复",
+            "空值"
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "单位",
+            "百分比"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eval-012",
+      "title": "角色关系不建子类",
+      "prompt": "用户角色有班主任、学科教师、家长，要不要按角色建三个对象类？",
+      "expected_skill": "ontology-modeling",
+      "assertions": [
+        {
+          "type": "must_mention_all",
+          "groups": [
+            [
+              "不建议",
+              "不要",
+              "不能",
+              "不按",
+              "不拆"
+            ],
+            [
+              "一个主体",
+              "主体对象",
+              "角色关系",
+              "关联对象",
+              "人员建一个对象"
+            ]
+          ]
+        },
+        {
+          "type": "must_mention",
+          "any_of": [
+            "角色关系",
+            "关联对象",
+            "多值"
+          ]
+        }
+      ]
+    }
+  ]
+}

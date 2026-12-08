@@ -1,0 +1,16 @@
+{
+  "tool_key": "probe_api_source",
+  "name": "受控探测 API 数据源",
+  "category": "api_source_onboarding",
+  "tool_layer": "evidence",
+  "capability_domain": "db_read",
+  "operation_type": "analysis",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "mutates_business_state": true,
+  "business_refresh_events": ["api_source_onboarding_updated"]
+}

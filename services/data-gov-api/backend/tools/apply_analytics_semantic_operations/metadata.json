@@ -1,0 +1,22 @@
+{
+  "tool_key": "apply_analytics_semantic_operations",
+  "name": "执行问数语义操作",
+  "category": "analytics_semantics",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "analytics_semantic_extraction"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "analytics_semantics_updated"
+  ],
+  "source_scope": "business"
+}

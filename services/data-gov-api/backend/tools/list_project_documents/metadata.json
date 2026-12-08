@@ -1,0 +1,22 @@
+{
+  "tool_key": "list_project_documents",
+  "name": "列出资料库文档",
+  "category": "attachment",
+  "tool_layer": "evidence",
+  "capability_domain": "document",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled": true,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "knowledge_extraction",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business",
+  "business_refresh_events": []
+}

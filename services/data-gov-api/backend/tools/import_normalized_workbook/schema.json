@@ -1,0 +1,103 @@
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "归一化后的工作区文件路径（outputs/... 或 uploads/...）"
+    },
+    "template_layout": {
+      "type": "object",
+      "description": "表头结构声明：**逐行声明这一行是什么**（1-based，未用的角色填 null）。平台口径：header_row=**英文字段名**行（技术名，如 customer_id）；display_row=**中文业务名**行（如「客户编号」）；type_row=**字段类型**行（如 varchar(32)）；data_start_row=数据首行。三行表头文件若第 1 行英文名、第 2 行类型、第 3 行中文名，则写 {header_row:1, type_row:2, display_row:3, data_start_row:4}。**不要把中文名行填进 header_row**：平台会按技术名处理，中文名丢失、类型也会解析错。",
+      "properties": {
+        "header_row": { "type": "integer", "description": "英文字段名（技术名）所在行。这一行的值会成为字段名。" },
+        "display_row": { "type": ["integer", "null"], "description": "中文业务名所在行（用户界面显示的名字）。填 null 则不导入中文名；写了这一行就必须是中文名，不要填类型或英文名。" },
+        "type_row": { "type": ["integer", "null"], "description": "字段类型所在行（如 varchar(32)/int/decimal(12,2)）。填 null 则按数据推断类型。" },
+        "data_start_row": { "type": "integer", "description": "数据首行（表头之后第一行）。" }
+      },
+      "required": ["header_row", "data_start_row"],
+      "additionalProperties": false
+    },
+    "source_file_path": {
+      "type": "string",
+      "description": "整理之前的原始工作区文件路径，用于无损校验（强烈建议传）"
+    },
+    "sheet_mapping": {
+      "type": "array",
+      "description": "源 Sheet 去向清单：[{source_sheet, target_sheets?, preserve?, reason?, source_non_data_rows?}]；source_non_data_rows 填「源文件里哪些行不是数据」（标题行/表头行/空行/备注行，1-based），这些行既不会被计入数据、也不要求出现在归一化文件里",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_sheet": { "type": "string" },
+          "target_sheets": { "type": "array", "items": { "type": "string" } },
+          "preserve": { "type": "boolean" },
+          "reason": { "type": "string" },
+          "source_header_row": {
+            "type": "integer",
+            "description": "源 Sheet 的表头行（1-based）：给了它平台就能把每个目标列精确回溯到源列，不给则按推断表头行尽力匹配并标注 inferred"
+          },
+          "source_non_data_rows": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "源 Sheet 里不是数据的行号（标题行/表头行/空行/备注行，1-based）：这些行不计入数据、也不需要出现在归一化文件里"
+          }
+        },
+        "required": ["source_sheet"],
+        "additionalProperties": false
+      }
+    },
+    "datasource_name": {
+      "type": "string",
+      "description": "数据源名称（可选）"
+    },
+    "table_name": {
+      "type": "string",
+      "description": "按表托管导入 CSV/TSV 时覆盖单表名称；不影响工作簿其他表。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "仅当本次调用明确传入时才授权更新此当前项目的数据源。省略表示新建，绝不从页面/会话选择或最近使用的数据源继承；新文件后缀类型必须与目标 DataSource.type 一致。JSON 源归一化成 CSV 时请省略此字段新建 CSV 数据源；若明确按表写入已有源，请同时传 mode 以保留原绑定。"
+    },
+    "inline_wait_seconds": {
+      "type": "integer",
+      "description": "内联等待接入流水线的秒数，默认 240；超时后任务仍在后台继续（仅文件型目标使用）"
+    },
+    "source_provenance": {
+      "type": "object",
+      "description": "来源标注（只用于审计与文案，不改变导入行为）：这份数据是谁产出的。**AI 造数 / 文档抽取 / 脚本产物必须标注**（用户直接上传的文件可省略）。落库后写进数据源 config.source_provenance，页面按它显示来源。",
+      "properties": {
+        "source_kind": {
+          "type": "string",
+          "enum": ["ai_generated", "document_extraction", "external_script", "user_upload"],
+          "description": "ai_generated=AI 造数/合成；document_extraction=从文档资料抽取；external_script=脚本或外部系统产物；user_upload=用户上传。"
+        },
+        "source_summary": {
+          "type": "string",
+          "description": "一句话说清这份数据从哪来、依据是什么（例如「按 CRM 本体客户对象生成 200 行，取值来自枚举与区间声明」）。"
+        }
+      },
+      "required": ["source_kind"],
+      "additionalProperties": false
+    },
+    "expected_data_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "针对已有托管数据源按表写入时，传入预览时看到的来源修订号。"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "按表导入请求重试时复用原键与原参数。"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["append", "replace"],
+      "description": "指定 datasource_id 时显式选择按表托管写入：append=追加并去重；replace=仅替换工作簿涉及的表。文件型目标保留原文件绑定。不传 mode 时，文件型源重新绑定整份文件并重新进行准入检查；staging 默认 append。"
+    }
+  },
+  "required": [
+    "file_path",
+    "template_layout"
+  ],
+  "additionalProperties": false
+}

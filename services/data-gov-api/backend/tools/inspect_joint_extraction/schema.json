@@ -1,0 +1,431 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "EvidenceWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date-time",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "start",
+        "end"
+      ],
+      "title": "EvidenceWindow",
+      "type": "object"
+    },
+    "EvidenceSource": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Role",
+          "description": "此项是附加证据来源的唯一角色名。主表已自动命名为 anchor，只在 sources 中列出附加来源。",
+          "type": "string"
+        },
+        "datasource_id": {
+          "exclusiveMinimum": 0,
+          "title": "Datasource Id",
+          "type": "integer"
+        },
+        "table_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Table Name",
+          "type": "string"
+        },
+        "row_key_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Row Key Fields",
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "parent_role": {
+          "default": "anchor",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Parent Role",
+          "description": "直接关联主表使用 anchor；经过中间表时填写前面已声明的中间表角色。",
+          "type": "string"
+        },
+        "driver_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Driver Fields",
+          "type": "array"
+        },
+        "match_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Match Fields",
+          "type": "array"
+        },
+        "time_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "expected_rows": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Rows"
+        }
+      },
+      "required": [
+        "role",
+        "datasource_id",
+        "table_name",
+        "row_key_fields",
+        "fields",
+        "driver_fields",
+        "match_fields"
+      ],
+      "title": "EvidenceSource",
+      "type": "object"
+    },
+    "JointExtraction": {
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/EvidenceSource"
+          },
+          "maxItems": 16,
+          "title": "Sources",
+          "type": "array"
+        },
+        "group_fields": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Group Fields",
+          "type": "array"
+        },
+        "group_window": {
+          "$ref": "#/$defs/EvidenceWindow",
+          "description": "以主表活动时间选择业务组，保留入选组的完整主表历史。"
+        },
+        "key_matching": {
+          "enum": [
+            "trimmed",
+            "exact"
+          ],
+          "description": "默认 trimmed 忽略键两端空白；exact 按原值匹配，支持已登记的源端精确键过滤。"
+        },
+        "group_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "minItems": 1
+          },
+          "description": "本次独立冻结的业务键列表，各分量顺序与 group_fields 一致。每个声明键均需完整可读。"
+        },
+        "instructions": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Instructions",
+          "type": "string"
+        },
+        "cardinality": {
+          "description": "每个业务分组输出几行。每个分组一行且其中有数组时选 one；数组长度与结果行数独立。many 只用于直接产出多条结果行。",
+          "default": "one",
+          "enum": [
+            "one",
+            "many"
+          ],
+          "title": "Cardinality",
+          "type": "string"
+        },
+        "member_key_fields": {
+          "description": "仅在 cardinality=many 时填写区分结果行的顶层标量输出列。对象数组内部的键在后续 expand 的 member_field 中填写。",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Member Key Fields",
+          "type": "array"
+        },
+        "evidence_roles": {
+          "type": "object",
+          "maxProperties": 32,
+          "description": "按输出列名限定允许支持该值的来源角色。",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "title": "JointExtraction",
+      "type": "object"
+    },
+    "ExtractionBinding": {
+      "additionalProperties": false,
+      "oneOf": [{"required":["rule_version_id"],"not":{"anyOf":[{"required":["fields"]},{"required":["input_fields"]}]}},{"required":["fields","input_fields"],"not":{"required":["rule_version_id"]}}],
+      "properties": {
+        "input_fields": {"type":"array","minItems":1,"items":{"type":"string"},"description":"联合计划的主表输入字段"},
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "独立联合输出契约，与 rule_version_id 二选一。每个字段至少声明一种抽取依据。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "attribute"
+            ],
+            "properties": {
+              "attribute": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "default": "string"
+              },
+              "value_schema": {
+                "type": "object",
+                "description": "原生 JSON 类型结构，数组声明 items，对象声明 properties 和 required，可用 nullable、enum、minItems、maxItems。"
+              },
+              "required": {
+                "type": "boolean",
+                "default": true
+              },
+              "evidence_required": {
+                "type": "boolean",
+                "default": true
+              },
+              "extraction_instruction": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_criteria": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value_scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "enum_values": {
+                "type": "array"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "extraction_instruction"
+                ]
+              },
+              {
+                "required": [
+                  "evidence_criteria"
+                ]
+              },
+              {
+                "required": [
+                  "value_scope"
+                ]
+              },
+              {
+                "required": [
+                  "enum_values"
+                ],
+                "properties": {
+                  "enum_values": {
+                    "minItems": 1
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "rule_version_id": {
+          "exclusiveMinimum": 0,
+          "title": "Rule Version Id",
+          "type": "integer"
+        },
+        "outputs": {
+          "description": "模型生成的结果列名 → fields 的 attribute。生成列在此声明一次，不能同时放在 columns。",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 32,
+          "minProperties": 1,
+          "title": "Outputs",
+          "type": "object"
+        }
+      },
+      "required": [
+        "outputs"
+      ],
+      "title": "ExtractionBinding",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "mode": {
+      "enum": [
+        "preflight",
+        "trial"
+      ],
+      "description": "preflight 只读计划；trial 有限读取和模型试算。"
+    },
+    "sample_groups": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3
+    },
+    "source_datasource_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "instance_derivation": {
+      "type": "object",
+      "description": "主表、稳定行键、输出投影、已保存规则，以及有序的证据角色图。",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "joint_extract"
+        },
+        "table_name": {
+          "type": "string"
+        },
+        "source_key_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "columns": {
+          "description": "直接复制列：结果列名 → 主表已有字段。包含业务分组键的投影，例如 {\"opportunity_id\":\"opp_id\"} 与 key_fields=[\"opportunity_id\"]。抽取生成列只写在 extraction.outputs。",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "expected_source_rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "extraction": {
+          "$ref": "#/$defs/ExtractionBinding"
+        },
+        "joint_extraction": {
+          "$ref": "#/$defs/JointExtraction"
+        }
+      },
+      "required": [
+        "kind",
+        "table_name",
+        "source_key_fields",
+        "columns",
+        "extraction",
+        "joint_extraction"
+      ]
+    },
+    "key_fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "source_datasource_id",
+    "name",
+    "instance_derivation",
+    "key_fields"
+  ]
+}

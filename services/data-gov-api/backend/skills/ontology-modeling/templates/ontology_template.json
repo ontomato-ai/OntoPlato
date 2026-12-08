@@ -1,0 +1,77 @@
+{
+  "version": "1.0",
+  "namespace": "{namespace}",
+  "generatedAt": "{timestamp}",
+  "generatedBy": "uino-02-ontology-modeling",
+  
+  "summary": {
+    "totalClasses": 0,
+    "totalRelations": 0,
+    "totalAttributes": 0
+  },
+
+  "classes": [
+    {
+      "name": "{ClassName}",
+      "showName": "{中文业务名称}",
+      "desc": "{业务实体定义}",
+      "sourceTables": ["{源表名}"],
+      "isCore": false,
+      "attrs": [
+        {
+          "name": "{attrName}",
+          "showName": "{属性中文名}",
+          "type": "varchar|int|bigint|double|timestamp|date|boolean",
+          "isPK": false,
+          "bizzKey": false,
+          "desc": "{属性业务含义}",
+          "sourceField": "{源表}.{源字段}"
+        }
+      ]
+    }
+  ],
+
+  "relations": [
+    {
+      "name": "{fromClass}_to_{toClass}",
+      "fromClass": "{ClassName}",
+      "toClass": "{ClassName}",
+      "desc": "{关系动词}",
+      "sourceFK": "{源表}.{外键字段}"
+    }
+  ],
+
+  "mappings": {
+    "tables": [
+      {
+        "source_table": "{源表名}",
+        "target_class": "/{namespace}/{class_name}",
+        "mapping_type": "1:1|M:N"
+      }
+    ],
+    "fields": [
+      {
+        "source": "{源表}.{源字段}",
+        "target": "/{namespace}/{class_name}.{属性名}",
+        "status": "Mapped|Deleted|Ignored",
+        "reason": "{删除/忽略原因}"
+      }
+    ],
+    "relationships": [
+      {
+        "source_fk": "{源表}.{外键字段}",
+        "target_edge": "{edge_name}",
+        "from_id_rule": "{namespace}_{from_class}:{source_id}",
+        "to_id_rule": "{namespace}_{to_class}:{target_id}"
+      }
+    ]
+  },
+
+  "quality_check": {
+    "object_completeness": "PASS|FAIL",
+    "relation_connectivity": "PASS|FAIL",
+    "question_support": "PASS|FAIL",
+    "field_coverage": "100%",
+    "issues": []
+  }
+}

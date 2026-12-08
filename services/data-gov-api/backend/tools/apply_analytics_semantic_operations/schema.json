@@ -1,0 +1,113 @@
+{
+  "type": "object",
+  "required": [
+    "op",
+    "project_id"
+  ],
+  "properties": {
+    "op": {
+      "type": "string",
+      "description": "upsert_assets=保存或更新问数语义资产（term 问数术语 / rule 问数规则）；delete_assets=删除问数语义资产",
+      "enum": [
+        "upsert_assets",
+        "delete_assets"
+      ]
+    },
+    "project_id": {
+      "type": "integer"
+    },
+    "assets": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "asset_type",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "asset_type": {
+            "type": "string",
+            "enum": [
+              "term",
+              "rule"
+            ],
+            "description": "term=问数术语；rule=问数规则"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ontology_refs": {
+            "type": "array",
+            "description": "本体引用。推荐写实体键与属性键（entity_key/attribute_key）；缺 target_type 时按字段推断为 object/attribute，写到属性时归一化为 target_key=对象业务键.属性键。",
+            "items": {
+              "type": [
+                "object",
+                "string"
+              ]
+            }
+          },
+          "field_refs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "string"
+              ]
+            }
+          },
+          "question_refs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "string"
+              ]
+            }
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "string"
+              ]
+            }
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "asset_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

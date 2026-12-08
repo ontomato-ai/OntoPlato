@@ -1,0 +1,18 @@
+{
+  "tool_key": "manage_memory",
+  "name": "管理记忆",
+  "category": "harness_tools",
+  "tool_layer": "utility",
+  "capability_domain": "runtime",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [],
+  "source_scope": "system"
+}

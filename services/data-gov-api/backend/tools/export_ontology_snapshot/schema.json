@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "entity_keys": {"type":"array","minItems":1,"items":{"type":"string","minLength":1},"maxItems":200,"description":"可选，仅在工作文件中包含这些对象及相邻关系"},
+    "domain_keys": {"type":"array","minItems":1,"items":{"type":"string","minLength":1},"maxItems":200,"description":"可选，把这些域的对象纳入同一工作文件"},
+    "destination": {"type":"string","enum":["inline","workspace","inventory"],"description":"workspace 写本体与映射供脚本分析；inventory 列出当前会话已有材料。"},
+    "refresh": {"type":"boolean","description":"默认复用会话内同条件的观察文件；明确需要最新来源时用 true。"},
+    "ontology_id": { "type": "integer", "description": "可选。本体模型 ID。不提供时读取当前项目最新本体。" }
+  },
+  "additionalProperties": true
+}

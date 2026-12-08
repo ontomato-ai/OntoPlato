@@ -1,0 +1,17 @@
+{
+  "tool_key": "call_mcp_tool",
+  "name": "调用 MCP 工具",
+  "category": "mcp_connector",
+  "tool_layer": "utility",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "risk_level": "high",
+  "requires_confirmation": true,
+  "suspends_run": true,
+  "enabled": false,
+  "enabled_for_harness": false,
+  "langchain_compatible": true,
+  "skill_keys": ["mcp_connector_offline"],
+  "source_scope": "external",
+  "mutates_business_state": true
+}

@@ -1,0 +1,13 @@
+{
+  "name": "template.custom_plugin",
+  "version": "0.1.0",
+  "display_name": "自定义插件模板",
+  "runtime": "local_plugin",
+  "plugin_type": "host_plugin",
+  "description": "公共空白开发模板，不包含任何业务功能。",
+  "enabled": false,
+  "permissions": [],
+  "extension_points": [],
+  "frontend_entries": [],
+  "capabilities": {}
+}

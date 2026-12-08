@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "bundle_id": {
+      "type": "string",
+      "description": "治理产物包 ID；已知产物包时直接按它读取。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "数据源 ID；按数据源定位最近一次治理产物包（bundle_id 未提供时使用）。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 5,
+      "description": "最多返回的产物条目数。"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "bundle",
+        "search"
+      ],
+      "default": "bundle",
+      "description": "bundle=读取指定/最近产物包；search=按 bundle_type/status/limit/offset 列出产物目录。"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id"],
+  "properties": {
+    "project_id": {"type": "integer"},
+    "draft_id": {"type": "string", "minLength": 1},
+    "resource_id": {"type": "string", "minLength": 1, "description": "从本次发现结果中单选的稳定资源 ID，必须匹配 resources[].resource_id；不是显示名、行 ID 或路径。此参数只选择范围，不改写 candidate_spec.runtime_spec 的身份/名称/端点。无 discovery 时先在候选中配置真实 resource_id、resource_name 与含 {{resource_id}} 的路径。"},
+    "resource_ids": {"type":"array","minItems":1,"maxItems":50,"uniqueItems":true,"items":{"type":"string","minLength":1},"description":"明确选择要检查的多张表，与 resource_id、select_all 互斥。"},
+    "select_all": {"type": "boolean", "description": "用户确认要接入探测到的全部资源时传 true"}
+  },
+  "additionalProperties": false
+}

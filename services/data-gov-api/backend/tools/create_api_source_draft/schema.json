@@ -1,0 +1,446 @@
+{
+  "type": "object",
+  "required": [
+    "project_id",
+    "label"
+  ],
+  "properties": {
+    "project_id": {
+      "type": "integer"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "conversation_id": {
+      "type": "string"
+    },
+    "candidate_spec": {
+      "type": "object",
+      "description": "通用 REST/JSON 数据源候选；运行参数放 runtime_spec，表单声明放同级 form_schema；不是外部 MCP server/tool 配置。更新时本对象整份替换，不是递归合并；省略 candidate_spec 才保留原候选。只存模板引用，不存真实凭据。",
+      "properties": {
+        "runtime_spec": {
+          "type": "object",
+          "required": [
+            "base_url",
+            "resource_path"
+          ],
+          "description": "通用 REST/JSON 接口运行时配置。base_url 与 resource_path 必须在此对象内。",
+          "properties": {
+            "base_url": {
+              "type": "string",
+              "description": "API 根地址（不含资源路径），例如 https://example.com/api；须为 https 或 {{模板}}"
+            },
+            "resource_path": {
+              "type": "string",
+              "description": "行列表请求路径，如 /v3/app/worksheets/{{resource_id}}/rows/list。保留文档端点与方法；{{resource_id}} 为双花括号运行时模板。{worksheet_id} 不会自动替换，table_name/resource_variables 不是资源身份或改名配置。"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH"
+              ],
+              "description": "行列表请求方法，缺省 GET；仅使用文档证明只读的端点，POST 必须为查询/列表语义，不能用写入接口探测。"
+            },
+            "record_path": {
+              "type": "string",
+              "description": "响应体中记录列表的 JSON 路径，例如 data.rows 或 list"
+            },
+            "id_field": {
+              "type": "string",
+              "description": "行记录稳定 ID 的真实响应 key，用于去重/游标；与资源 ID 不同。按响应确定 id/rowid/rowId/_id 等，区分大小写，不按厂商猜测。"
+            },
+            "source_timezone": {
+              "type": "string",
+              "description": "源数据时区，缺省 Asia/Shanghai"
+            },
+            "auth": {
+              "type": "object",
+              "description": "认证配置。type 取值：none/basic/bearer/api_key/oauth2_client_credentials/oauth2_authorization_code/hmac/signature"
+            },
+            "headers": {
+              "type": "object",
+              "description": "静态请求头，值可用 {{字段}} 引用凭据"
+            },
+            "query": {
+              "type": "object",
+              "description": "静态查询参数"
+            },
+            "body": {
+              "type": "object",
+              "description": "静态请求体"
+            },
+            "pagination": {
+              "type": "object",
+              "description": "分页策略；mode 仅允许 none/page/offset/cursor。page_number 不是模式；远端参数叫 page_number 时写 page_param=page_number。GET 注入 query，其余方法注入 body；显式 {{page}}/{{page_size}}/{{offset}}/{{cursor}} 模板优先。页码从 1、offset 从 0 开始。",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "page",
+                    "offset",
+                    "cursor"
+                  ],
+                  "description": "缺省 none；page=页码，offset=偏移量，cursor=响应游标。"
+                },
+                "page_param": {
+                  "type": "string",
+                  "description": "页码参数名，page 模式缺省 page；例如 pageIndex 或 page_number。"
+                },
+                "page_size_param": {
+                  "type": "string",
+                  "description": "页大小参数名，page 模式缺省 page_size，offset 模式缺省 limit。"
+                },
+                "offset_param": {
+                  "type": "string",
+                  "description": "offset 模式的偏移参数名，缺省 offset。"
+                },
+                "cursor_param": {
+                  "type": "string",
+                  "description": "cursor 模式的游标参数名，缺省 cursor；首次无游标时不自动注入。"
+                },
+                "total_path": {
+                  "type": "string",
+                  "description": "响应总记录数路径，如 data.total。"
+                },
+                "has_more_path": {"type": "string", "description": "响应中明确表示是否还有后续页的布尔字段路径。"},
+                "next_cursor_path": {
+                  "type": "string",
+                  "description": "响应下一页游标路径，如 data.next_cursor。"
+                }
+              },
+              "additionalProperties": false,
+              "examples": [
+                {
+                  "mode": "page",
+                  "page_param": "pageIndex",
+                  "page_size_param": "pageSize",
+                  "total_path": "data.total"
+                },
+                {
+                  "mode": "cursor",
+                  "cursor_param": "after",
+                  "next_cursor_path": "data.next_cursor"
+                }
+              ]
+            },
+            "incremental": {
+              "type": "object",
+              "description": "增量配置：updated_at_field、lower_bound_param、upper_bound_param 等"
+            },
+            "allow_insecure_http": {
+              "type": "boolean",
+              "description": "仅在显式开发开关下允许 http 根地址"
+            },
+            "schema": {
+              "type": "object",
+              "description": "字段结构定义请求（可选）。配置后可按字段定义读取 Schema；字段 ID 与行数据 key 不一致时（如明道云字段 id=6acaff…、alias=biz_mtg_name）务必配置 source_key_field，否则采样、字段映射与关系校验会取到空值。",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "字段定义请求路径，如 /v3/app/worksheets/{{resource_id}}"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "GET",
+                    "POST"
+                  ]
+                },
+                "record_path": {
+                  "type": "string",
+                  "description": "字段数组的响应路径，如 data.fields"
+                },
+                "id_field": {
+                  "type": "string",
+                  "description": "字段稳定 ID 属性，缺省 id"
+                },
+                "name_field": {
+                  "type": "string",
+                  "description": "字段显示名属性，缺省 name"
+                },
+                "type_field": {
+                  "type": "string",
+                  "description": "字段类型属性，缺省 type"
+                },
+                "source_key_field": {
+                  "type": "string",
+                  "description": "行数据实际 key 对应的字段属性，例如 alias；留空时按 alias/name/code 自动回退，仍对不上时采样为空。"
+                },
+                "identity_field": {
+                  "type": "string",
+                  "description": "稳定身份字段（记录 ID 用哪个字段）；缺省回退 id_field → _id/rowId。"
+                }
+              },
+              "additionalProperties": true
+            },
+            "resource_id": {
+              "type": "string",
+              "description": "远端资源稳定身份（工作表/集合 ID），不是行 ID 或显示名；无 discovery 时显式设置，如 645000000000000000000001。用于 {{resource_id}} 替换。缺省会回退 resource_name/resource_path，故不能用改路径来改表名。"
+            },
+            "resource_name": {
+              "type": "string",
+              "description": "无 discovery 时资源业务显示名，如 客户档案；更名只改显示名并保留 resource_id/resource_path。配置 discovery 时名称取发现记录的 name_field。"
+            },
+            "discovery": {
+              "type": "object",
+              "description": "业务资源清单请求（可选）；有此配置时 resource_id/name 来自发现结果 id_field/name_field。发现业务表/工作表而不是应用/组织列表。继承统一认证，独立声明路径、方法、列表路径及分页。",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "发现端点路径，如 /v3/app/worksheets/list；不是行列表 resource_path。"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "GET",
+                    "POST"
+                  ],
+                  "description": "缺省 GET；POST 仅只读查询。"
+                },
+                "record_path": {
+                  "type": "string",
+                  "description": "资源数组响应路径，支持 data.sections[*].items[*] 形式的嵌套数组。"
+                },
+                "id_field": {
+                  "type": "string",
+                  "description": "发现记录中稳定资源 ID 的属性路径，缺省 id；不是把实际资源 ID 写在这里。"
+                },
+                "name_field": {
+                  "type": "string",
+                  "description": "发现记录中显示名称的属性路径，缺省 name。"
+                },
+                "type_field": {
+                  "type": "string",
+                  "description": "资源类型属性路径，缺省 type。"
+                },
+                "headers": {
+                  "type": "object",
+                  "description": "操作级请求头，凭据值用 {{字段键}}。"
+                },
+                "query": {
+                  "type": "object"
+                },
+                "body": {
+                  "type": "object"
+                },
+                "pagination": {
+                  "type": "object",
+                  "description": "分页策略；mode 仅允许 none/page/offset/cursor。page_number 不是模式；远端参数叫 page_number 时写 page_param=page_number。GET 注入 query，其余方法注入 body；显式 {{page}}/{{page_size}}/{{offset}}/{{cursor}} 模板优先。页码从 1、offset 从 0 开始。",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "page",
+                        "offset",
+                        "cursor"
+                      ],
+                      "description": "缺省 none；page=页码，offset=偏移量，cursor=响应游标。"
+                    },
+                    "page_param": {
+                      "type": "string",
+                      "description": "页码参数名，page 模式缺省 page；例如 pageIndex 或 page_number。"
+                    },
+                    "page_size_param": {
+                      "type": "string",
+                      "description": "页大小参数名，page 模式缺省 page_size，offset 模式缺省 limit。"
+                    },
+                    "offset_param": {
+                      "type": "string",
+                      "description": "offset 模式的偏移参数名，缺省 offset。"
+                    },
+                    "cursor_param": {
+                      "type": "string",
+                      "description": "cursor 模式的游标参数名，缺省 cursor；首次无游标时不自动注入。"
+                    },
+                    "total_path": {
+                      "type": "string",
+                      "description": "响应总记录数路径，如 data.total。"
+                    },
+                    "next_cursor_path": {
+                      "type": "string",
+                      "description": "响应下一页游标路径，如 data.next_cursor。"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "examples": [
+                    {
+                      "mode": "page",
+                      "page_param": "pageIndex",
+                      "page_size_param": "pageSize",
+                      "total_path": "data.total"
+                    },
+                    {
+                      "mode": "cursor",
+                      "cursor_param": "after",
+                      "next_cursor_path": "data.next_cursor"
+                    }
+                  ]
+                },
+                "page_size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "发现请求页大小，缺省 1000。"
+                },
+                "max_pages": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "发现最多读取页数，缺省 100。"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
+        "provider_key": {
+          "type": "string"
+        },
+        "provider_version": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array"
+        },
+        "form_schema": {
+          "type": "object",
+          "description": "连接参数声明，形状为 {fields:[字段对象]}；fields 必须是数组，不能是按 key 索引的字典。只保存声明，真实值通过安全凭据能力保存。",
+          "required": [
+            "fields"
+          ],
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{2,99}$",
+                    "description": "凭据/连接参数存储键，须与模板 {{key}} 及安全保存的 values 键一致；不是 HTTP header 名。不得使用 page/page_size/offset/cursor/lower_bound/upper_bound。"
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "给用户展示的字段名称。"
+                  },
+                  "control": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "url",
+                      "password",
+                      "select",
+                      "number",
+                      "boolean",
+                      "json"
+                    ],
+                    "description": "控件类型，缺省 text；password 视为密钥。"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "secret": {
+                    "type": "boolean",
+                    "description": "是否为密钥；密钥字段必须声明 binding。"
+                  },
+                  "write_only": {
+                    "type": "boolean",
+                    "description": "仅写密钥；与 secret 或 password 任一成立均按密钥处理。"
+                  },
+                  "binding": {
+                    "type": "string",
+                    "pattern": "^(headers|query|body|auth)\\..+",
+                    "description": "请求绑定路径，如 headers.HAP-Appkey；密钥必填，以 headers./query./body./auth. 开头。HTTP header 名放此处和 runtime_spec.headers 的键中。"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          },
+          "additionalProperties": true,
+          "examples": [
+            {
+              "fields": [
+                {
+                  "key": "app_key",
+                  "label": "AppKey",
+                  "control": "password",
+                  "secret": true,
+                  "write_only": true,
+                  "required": true,
+                  "binding": "headers.HAP-Appkey"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "examples": [
+        {
+          "runtime_spec": {
+            "base_url": "https://example.com",
+            "resource_id": "645000000000000000000001",
+            "resource_name": "客户档案",
+            "resource_path": "/v3/app/worksheets/{{resource_id}}/rows/list",
+            "method": "POST",
+            "record_path": "data.rows",
+            "id_field": "rowId",
+            "auth": {
+              "type": "signature",
+              "mode": "static"
+            },
+            "headers": {
+              "HAP-Appkey": "{{app_key}}",
+              "HAP-Sign": "{{sign}}"
+            },
+            "pagination": {
+              "mode": "page",
+              "page_param": "pageIndex",
+              "page_size_param": "pageSize"
+            }
+          },
+          "form_schema": {
+            "fields": [
+              {
+                "key": "app_key",
+                "control": "password",
+                "secret": true,
+                "binding": "headers.HAP-Appkey"
+              },
+              {
+                "key": "sign",
+                "control": "password",
+                "secret": true,
+                "binding": "headers.HAP-Sign"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source_materials": {
+      "type": "object"
+    },
+    "evidence": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

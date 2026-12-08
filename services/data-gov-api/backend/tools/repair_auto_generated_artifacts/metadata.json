@@ -1,0 +1,23 @@
+{
+  "tool_key": "repair_auto_generated_artifacts",
+  "name": "修复自动生成的属性与映射",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology",
+    "refresh_mapping"
+  ],
+  "source_scope": "business"
+}

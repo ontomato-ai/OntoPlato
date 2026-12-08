@@ -1,0 +1,129 @@
+{
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "description": "需要询问用户的问题。"
+    },
+    "questions": {
+      "type": "array",
+      "description": "结构化问题数组，推荐使用此入口。",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "header": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string"
+          },
+          "input_kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "single_choice",
+              "multiple_choice",
+              "file"
+            ],
+            "description": "text=文本；number=数字；single_choice=单选；multiple_choice=多选；file=请用户上传文件（ASK 卡片显示上传区，用户上传的文件会作为本轮附件进入上下文）"
+          },
+          "accept_files": {
+            "type": "boolean",
+            "description": "是否允许用户在这道题里直接上传文件（等价于 input_kind=file；文本类问题加上它也能附带文件）"
+          },
+          "multi_select": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "is_secret": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "recommended": {
+                  "type": "boolean",
+                  "description": "是否为推荐选项；前端据此高亮标注「推荐」。单选建议至多一个，多选可多个；无法给出偏好时省略。"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ask_request_id": {
+      "type": "string",
+      "description": "运行时内部字段，Agent 不得传入；每次询问由服务端生成全局唯一 ID。"
+    },
+    "blocking": {
+      "type": "boolean",
+      "default": true
+    },
+    "reason": {
+      "type": "string",
+      "description": "询问原因。"
+    },
+    "input_kind": {
+      "type": "string",
+      "description": "期望输入类型（单问题兼容入口）：text / number / single_choice / multiple_choice / file。"
+    },
+    "accept_files": {
+      "type": "boolean",
+      "description": "单问题兼容入口：是否允许用户直接上传文件（等价于 input_kind=file）。"
+    },
+    "options": {
+      "type": "array",
+      "description": "候选项。",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "question"
+      ]
+    },
+    {
+      "required": [
+        "questions"
+      ]
+    }
+  ],
+  "additionalProperties": false
+}

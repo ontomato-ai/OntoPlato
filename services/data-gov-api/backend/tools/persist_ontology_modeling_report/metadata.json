@@ -1,0 +1,22 @@
+{
+  "tool_key": "persist_ontology_modeling_report",
+  "name": "保存建模分析报告",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_report",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling_report"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology",
+    "modeling_report_updated"
+  ],
+  "source_scope": "business"
+}

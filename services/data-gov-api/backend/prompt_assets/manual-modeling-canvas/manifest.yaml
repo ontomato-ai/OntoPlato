@@ -1,0 +1,16 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: manual-modeling-canvas
+provenance:
+  source: manual_modeling_canvas
+prompts:
+- prompt_key: manual_modeling_canvas.analyze_schema
+  domain: manual_modeling_canvas
+  path: analyze_schema.md
+  renderer: plain-system/v1
+  content_digest: sha256:a1671642b50374b598e9e4579ae218894fae714c5f4a559cd235309e034a9d19
+  variables:
+    required: []
+    optional: []
+  name: 手动建模画布建议（表 → 对象 / 拆分 / 合并 / 忽略 / 派生属性）

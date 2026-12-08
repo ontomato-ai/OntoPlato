@@ -1,0 +1,11 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+skill_key: system_log_triage
+name: system-log-triage
+skill_type: system
+category: operations
+module: system_log_analysis
+stage: triage
+display_name: 系统日志排查
+compatibility: data-gov-harness

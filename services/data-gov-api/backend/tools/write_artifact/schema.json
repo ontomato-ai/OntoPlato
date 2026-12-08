@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "required": ["artifact_type", "title", "content"],
+  "properties": {
+    "artifact_type": {
+      "type": "string",
+      "description": "产物类型，例如 schema_recognition_report、ontology_analysis_report、mapping_analysis_report、runtime_artifact。"
+    },
+    "title": {
+      "type": "string",
+      "description": "面向用户和治理中心展示的产物标题。"
+    },
+    "summary": {
+      "type": "string",
+      "description": "产物摘要，说明该产物包含什么、基于哪些依据生成。"
+    },
+    "content": {
+      "type": ["object", "array", "string", "number", "boolean"],
+      "description": "产物正文。优先提交结构化 JSON 对象或数组；不要把工具调用过程日志作为产物正文。"
+    },
+    "bundle_id": {
+      "type": "string",
+      "description": "可选，已有 ArtifactBundle 的业务 ID。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "可选，关联的数据源 ID。"
+    },
+    "execution_context_id": {
+      "type": "string",
+      "description": "可选，运行时上下文 ID，通常由平台注入。"
+    }
+  },
+  "additionalProperties": false
+}

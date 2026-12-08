@@ -1,0 +1,6 @@
+{
+  "title": "生成映射规则画布",
+  "description": "保存 AI 设计的字段映射规则节点和连线",
+  "result_title": "映射规则画布已生成",
+  "result_summary_template": "已保存 {node_count} 个节点、{edge_count} 条连线。"
+}

@@ -1,0 +1,25 @@
+{
+  "tool_key": "manage_ontology_release",
+  "name": "管理本体发布",
+  "category": "ontology_release",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_release",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "requires_confirmation": false,
+  "skill_keys": [
+    "ontology_modeling",
+    "ontology_synthetic_data_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business",
+  "preferred_entry_for": [
+    "list_ontology_release_candidates",
+    "check_ontology_publish_readiness"
+  ]
+}

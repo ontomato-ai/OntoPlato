@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "project_id"
+  ],
+  "anyOf": [{"required":["run_id"]},{"properties":{"view":{"const":"identity_conflicts"}},"required":["view"]}],
+  "properties": {
+    "project_id": {
+      "type": "integer",
+      "description": "项目 ID，由平台上下文注入，不要向用户索要。"
+    },
+    "view": {"type":"string","enum":["run","identity_conflicts"],"description":"run 读取脚本/流程运行；identity_conflicts 读取对象数据同步中已经记录的身份冲突，返回全批对象分类计数和分页明细。"},
+    "batch_id": {"type":"integer","minimum":1,"description":"数据同步批次 ID。身份冲突视图省略时读取本项目最近有数据管道运行的批次。"},
+    "limit": {"type":"integer","minimum":1,"maximum":200,"description":"身份冲突明细页大小，默认 20。"},
+    "offset": {"type":"integer","minimum":0,"description":"后续页使用上次返回的 batch_id 和 next_offset。"},
+    "run_id": {
+      "type": "string"
+    },
+    "node_id": {
+      "type": "string",
+      "description": "可选，只看单个节点。"
+    }
+  }
+}

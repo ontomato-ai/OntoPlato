@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "required": ["op", "datasource_id", "table_name", "reason"],
+  "properties": {
+    "user_confirmed": {"type": "boolean", "description": "用户已确认本次行级写入/修正/清空。清空整表或删除多行前，必须先用 ask 说明影响（哪张表、预计影响多少行、是否可恢复）并得到明确同意，再带 true 重试；未带该参数时平台会拒绝并回可执行指引。"},
+
+    "op": {
+      "type": "string",
+      "enum": ["insert_rows", "delete_rows", "update_rows", "clear_rows"],
+      "description": "insert_rows=追加行（≤500 行，内联传参）；delete_rows=删除脏数据行（软删除，可追溯）；update_rows=修正指定行的字段值；clear_rows=清空该表已落库的行、保留表结构。本工具只做行级维护：数据集级落地与整表替换请走「导入归一化工作簿」（先把文件做成三行表头模板，再指定已有数据源导入）。"
+    },
+    "datasource_id": {
+      "type": "integer",
+      "description": "文件型托管数据源 ID（Excel/CSV/JSON/Parquet 落成的数据源）。"
+    },
+    "rows": {
+      "type": "array",
+      "items": {"type": "object", "additionalProperties": true},
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "op=insert_rows 必填：要追加的行，每项是「字段名 → 值」映射；必须满足目标表结构约束。"
+    },
+    "table_name": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "表名或表引用名（Sheet/表）。"
+    },
+    "row_keys": {
+      "type": "array",
+      "items": {"type": "string"},
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "要删除/定位的行的 row_key（来自 investigate_data_quality 或 preview_data 返回）。与 row_indices 二选一。"
+    },
+    "row_indices": {
+      "type": "array",
+      "items": {"type": "integer"},
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "行的 row_index（0 起）。与 row_keys 二选一。"
+    },
+    "updates": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/row_update"},
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "op=update_rows 必填：每项指定一行与要覆盖的字段值。"
+    },
+    "expected_data_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "基于已读取的数据版本进行编辑时，传入读取回执中的数据修订号。版本变化时返回冲突，请重新读取并核对。"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "可选。同一项目、数据源、表、用户下，同一次请求重试请复用原键和原参数；不同修改使用新键。"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "修复原因，写入审计留痕（必填）。"
+    }
+  },
+  "$defs": {
+    "row_update": {
+      "type": "object",
+      "required": ["field_values"],
+      "properties": {
+        "row_key": {"type": "string", "description": "目标行 row_key。与 row_index 二选一。"},
+        "row_index": {"type": "integer", "description": "目标行 row_index。与 row_key 二选一。"},
+        "field_values": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "要覆盖到该行的「字段名 → 新值」映射。"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

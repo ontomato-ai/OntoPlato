@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "oneOf": [{"required": ["tables"]}, {"required": ["manifest_path"]}],
+  "additionalProperties": false,
+  "properties": {
+    "manifest_path": {
+      "type": "string", "minLength": 1,
+      "description": "会话内 UTF-8 JSON 清单路径，如 outputs/import.json。格式为 {\"tables\": [...]}，每项与下方 tables 相同。脚本已生成的表名、来源、行数或字段说明可直接提交清单路径，避免转抄。与 tables 二选一。"
+    },
+    "tables": {
+      "type": "array",
+      "minItems": 1,
+      "description": "本次授权导入的逻辑表，各表独立提交。同一工作簿可直接逐页读取，同一份材料拆出的多个文件可用相同 source_group 归入一个托管源。",
+      "items": {
+        "type": "object",
+        "required": ["table_name", "file_path"],
+        "additionalProperties": false,
+        "properties": {
+          "table_name": {"type": "string", "minLength": 1, "description": "稳定的目标表名。"},
+          "table_comment": {"type": "string", "minLength": 1, "description": "本表的业务名称或中文注释，优先取原件或字典。省略时显示技术表名。"},
+          "source_group": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "同一会话中一次逻辑来源的稳定标识。将同一材料抽取的多个准备文件填写相同值，分批、重试沿用；另有独立管理用途时用不同标识。"},
+          "file_path": {"type": "string", "minLength": 1, "description": "当前会话可读的 CSV、TSV、单行表头 XLSX 或 Parquet 文件路径。"},
+          "sheet_name": {"type": "string", "minLength": 1, "description": "XLSX 中的源 Sheet 名称。多页工作簿逐项指定要导入的 Sheet。"},
+          "datasource_name": {"type": "string", "minLength": 1, "description": "文件型数据源的显示名；同一工作簿内各项共享该源。"},
+          "datasource_id": {"type": "integer", "minimum": 1, "description": "指定本次导入已绑定的目标或当前项目已登记的空文件源。重试可用回执 ID 核对目标。"},
+          "expected_rows": {"type": "integer", "minimum": 0, "description": "依据来源核对的数据行数，排除表头。"},
+          "source_paths": {
+            "type": "array",
+            "description": "提供业务内容的原始文件路径，如被脚本读取的附件 /inputs/turn_attachments/.../原件.xlsx。加工脚本由会话执行记录追溯。",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "column_metadata": {
+            "type": "object",
+            "description": "以物理技术字段名为键补充中文名称、释义。字段类型取自输入文件。",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "display_name": {"type": "string"},
+                "description": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

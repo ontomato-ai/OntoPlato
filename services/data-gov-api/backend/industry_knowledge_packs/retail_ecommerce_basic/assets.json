@@ -1,0 +1,72 @@
+[
+  {
+    "asset_key": "object_product",
+    "asset_type": "object",
+    "title": "商品",
+    "canonical_name": "商品",
+    "summary": "平台销售或服务履约涉及的商品主体。",
+    "payload": {
+      "english_name": "Product",
+      "object_type": "core",
+      "attributes": [
+        { "name": "productId", "display_name": "商品ID", "data_type": "string", "is_identifier": true },
+        { "name": "productName", "display_name": "商品名称", "data_type": "string" },
+        { "name": "category", "display_name": "商品类目", "data_type": "string" }
+      ],
+      "field_aliases": ["sku", "sku_id", "商品ID", "商品名称", "类目"]
+    }
+  },
+  {
+    "asset_key": "object_after_sales_ticket",
+    "asset_type": "object",
+    "title": "售后单",
+    "canonical_name": "售后单",
+    "summary": "围绕退款、退货、换货、投诉等售后过程形成的服务事实。",
+    "payload": {
+      "english_name": "AfterSalesTicket",
+      "object_type": "event",
+      "attributes": [
+        { "name": "ticketId", "display_name": "售后单ID", "data_type": "string", "is_identifier": true },
+        { "name": "ticketType", "display_name": "售后类型", "data_type": "string" },
+        { "name": "ticketStatus", "display_name": "处理状态", "data_type": "string" }
+      ],
+      "field_aliases": ["售后单号", "工单号", "售后类型", "处理状态"]
+    }
+  },
+  {
+    "asset_key": "rule_dialogue_text_structuring",
+    "asset_type": "rule",
+    "title": "客服对话文本结构化",
+    "canonical_name": "客服对话文本结构化",
+    "summary": "客服对话、工单描述等长文本通常可抽取诉求类型、情绪、风险类型和处理结果。",
+    "payload": {
+      "rule_kind": "llm_structuring",
+      "suggested_outputs": ["诉求类型", "客户情绪", "风险类型", "处理结果"],
+      "field_aliases": ["Dialogue", "对话内容", "客服记录", "工单描述", "备注"]
+    }
+  },
+  {
+    "asset_key": "flow_after_sales",
+    "asset_type": "flow",
+    "title": "售后处理流程",
+    "canonical_name": "售后处理流程",
+    "summary": "售后通常包含受理、核实、处理、回访、关闭等阶段。",
+    "payload": {
+      "flow_type": "service_process",
+      "nodes": ["受理", "核实", "处理", "回访", "关闭"],
+      "participants": ["客户", "客服", "售后专员"]
+    }
+  },
+  {
+    "asset_key": "term_sku",
+    "asset_type": "term",
+    "title": "SKU",
+    "canonical_name": "SKU",
+    "summary": "库存和销售管理中用于区分商品规格的最小库存单元。",
+    "payload": {
+      "english_name": "Stock Keeping Unit",
+      "synonyms": ["商品规格", "库存单位", "sku_id", "规格编码"],
+      "field_aliases": ["sku", "sku_id", "商品规格", "规格编码"]
+    }
+  }
+]

@@ -1,0 +1,9 @@
+# Repeat-build path for the fixed MLflow PostgreSQL driver image. The release
+# script selects it only after importing and checking psycopg2==2.9.10.
+ARG BASE_IMAGE=ghcr.io/mlflow/mlflow:v3.14.0
+FROM ${BASE_IMAGE}
+
+ENV TZ=Asia/Shanghai \
+    PGTZ=Asia/Shanghai
+
+LABEL org.datagov.mlflow.dependency-baseline=verified

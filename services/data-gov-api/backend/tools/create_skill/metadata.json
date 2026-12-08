@@ -1,0 +1,21 @@
+{
+  "tool_key": "create_skill",
+  "name": "创建 Skill",
+  "category": "skill_governance",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "skill_creator"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_skills"
+  ],
+  "source_scope": "business"
+}

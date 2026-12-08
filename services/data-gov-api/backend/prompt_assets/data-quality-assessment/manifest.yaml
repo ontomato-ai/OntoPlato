@@ -1,0 +1,17 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: data-quality-assessment
+provenance:
+  migration: 20260822-quality-execution-governance
+  source: quality_run_summary
+prompts:
+- prompt_key: data_quality_assessment.quality_run_summary
+  domain: data_quality_assessment
+  path: quality_run_summary.md
+  renderer: plain-system/v1
+  content_digest: sha256:5b943281587ae5b2a3f09fd17f2634be4f8ce980d90dd09d385fe6e5773b61c4
+  variables:
+    required: []
+    optional: []
+  name: 数据质量运行结果总结

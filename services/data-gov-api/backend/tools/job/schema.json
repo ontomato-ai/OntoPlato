@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["status", "cancel", "wait"],
+      "description": "任务操作类型。status 查看状态；cancel 请求停止；wait 保留给需要等待完成的场景。"
+    },
+    "job_id": {
+      "type": "string",
+      "description": "目标运行编号。可传后台任务 ID 或会话 ID。"
+    },
+    "timeout_seconds": {
+      "type": "number",
+      "description": "action=wait 时最多等待多少秒，默认 30 秒。"
+    },
+    "poll_interval_seconds": {
+      "type": "number",
+      "description": "action=wait 时轮询间隔，默认 0.5 秒。"
+    }
+  },
+  "required": ["job_id"]
+}

@@ -1,0 +1,34 @@
+skill_key: mcp_connector_offline
+status: disabled
+enabled_for_harness: false
+name: mcp-connector-offline
+skill_type: system
+category: integration_governance
+module: ai_governance
+stage: connector_governance
+tags:
+- mcp
+- connector
+- offline
+runtime_requirements:
+- ai_workbench
+- connection_center
+- offline_dependency_bundle
+dependencies:
+- credential_governance
+- deployment_manifest
+platform_support:
+  mcp_registry: planned
+  connection_center: partial
+  offline_dependency_bundle: ready
+workbench_support:
+  connector_design: ready
+  credential_binding_ui: partial
+output_contract: {}
+compatibility: data-gov-harness
+display_name: MCP 连接器离线
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+
+

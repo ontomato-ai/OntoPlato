@@ -1,0 +1,314 @@
+{
+  "type": "object",
+  "required": [
+    "ontology_id",
+    "ontology_revision_id",
+    "plan"
+  ],
+  "properties": {
+    "ontology_id": {
+      "type": "integer"
+    },
+    "ontology_revision_id": {
+      "type": "integer",
+      "description": "固定本体修订 ID；必须显式给出，不接受 latest。"
+    },
+    "ontology_release_id": {
+      "type": "integer",
+      "description": "可选：正式发布版本 ID，给出时校验与修订/映射包一致。"
+    },
+    "mapping_bundle_id": {
+      "type": "integer",
+      "description": "可选：映射包 ID，给出时校验与修订一致。"
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "roots"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "business_sample",
+            "boundary_test",
+            "mixed"
+          ],
+          "description": "business_sample=业务样本；boundary_test=边界测试；mixed=混合。"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "随机种子；同一 plan + seed 生成结果可复现。"
+        },
+        "roots": {
+          "type": "array",
+          "description": "主对象行数（规模锚点）。其余对象沿本体关系 fan-out 延伸，不要在这里逐表指定行数。",
+          "items": {
+            "type": "object",
+            "required": [
+              "entity_key",
+              "count"
+            ],
+            "properties": {
+              "entity_key": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "description": "该主对象生成行数，上限 100000。"
+              }
+            }
+          }
+        },
+        "fanout": {
+          "type": "object",
+          "description": "按 relationship_key 声明子对象数量分布；未声明的关系用 default_fanout。",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "distribution": {
+                "type": "string",
+                "enum": [
+                  "uniform",
+                  "poisson",
+                  "fixed"
+                ],
+                "description": "uniform=均匀；poisson=长尾（更真实）；fixed=固定条数。"
+              },
+              "min": {
+                "type": "integer",
+                "description": "最小条数；min>=1 表示每个父对象必须有子对象。"
+              },
+              "max": {
+                "type": "integer",
+                "description": "uniform 的最大条数。"
+              },
+              "mean": {
+                "type": "number",
+                "description": "poisson 的均值。"
+              },
+              "n": {
+                "type": "integer",
+                "description": "fixed 的固定条数。"
+              }
+            }
+          }
+        },
+        "default_fanout": {
+          "type": "object",
+          "description": "未显式声明 fanout 的关系使用的默认分布。"
+        },
+        "orphan_policy": {
+          "type": "string",
+          "enum": [
+            "require_root"
+          ],
+          "description": "无法从主对象延伸到的对象如何处理；require_root=显式报错要求列入 roots（默认）。"
+        },
+        "scope": {
+          "type": "object",
+          "description": "生成范围：只造其中的对象。省略表示生成全部对象；范围外对象既不生成、也不参与可达校验。",
+          "properties": {
+            "entity_keys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "要生成的对象标识列表。只被范围外对象引用的对象会变成范围内的源头，必须自行作为 roots 给定行数。"
+            },
+            "note": {
+              "type": "string",
+              "description": "可选：记录本次裁剪范围的业务理由（如「本次只演示销售域」），便于审计。"
+            }
+          }
+        },
+        "dictionaries": {
+          "type": "array",
+          "description": "「同行整组一致」的取值字典。给同一对象上几个必须互相匹配的属性（型号名/车身形式/动力类型、物料名/类别/计量单位）声明一张小字典，并用 attribute_plans 的 strategy=dictionary + dictionary_key + dictionary_column 把属性绑到字典的某一列；同一行里同一字典的属性会取自字典的同一行，从而保证整组自洽（各自独立采样做不到）。字典只给「值域」，不给行数、不参与身份与引用。",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "columns",
+              "rows"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "字典标识，供 attribute_plans.dictionary_key 引用。"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "列名，顺序与每行的取值一一对应。"
+              },
+              "rows": {
+                "type": "array",
+                "description": "字典行，每行长度必须等于 columns 长度。例如 [[\"A3 轿车\",\"轿车\",\"燃油\"],[\"E5 纯电 SUV\",\"SUV\",\"纯电\"]]。",
+                "items": {
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "attribute_plans": {
+          "type": "array",
+          "description": "属性级取值策略，只描述规则不描述数据行。",
+          "items": {
+            "type": "object",
+            "required": [
+              "entity_key",
+              "attribute_key"
+            ],
+            "properties": {
+              "entity_key": {
+                "type": "string"
+              },
+              "attribute_key": {
+                "type": "string"
+              },
+              "semantic_type": {
+                "type": "string",
+                "description": "可选语义类型，例如 status、person_name、amount、city。"
+              },
+              "semantic_hint": {
+                "type": "string"
+              },
+              "strategy": {
+                "type": "string",
+                "enum": [
+                  "enum_choice",
+                  "template_sequence",
+                  "uniform",
+                  "boolean_weighted",
+                  "reference",
+                  "derived",
+                  "dictionary"
+                ],
+                "description": "derived=由同行其他属性按表达式推导，用于保证业务闭环（如「金额=数量×单价」「合计=金额+税额」）；dictionary=取值来自 plan.dictionaries 的同一行，用于保证「同一行几个字段整组一致」（型号名↔车身形式↔动力类型、物料名↔类别↔计量单位）。"
+              },
+              "dictionary_key": {
+                "type": "string",
+                "description": "strategy=dictionary 时必填：引用 plan.dictionaries 里的字典 key。同一对象上引用同一字典的多个属性，在同一行里取自该字典的同一行。"
+              },
+              "dictionary_column": {
+                "type": "string",
+                "description": "strategy=dictionary 时必填：本属性取字典的哪一列（必须是该字典 columns 里的列名）。"
+              },
+              "expression": {
+                "type": "string",
+                "description": "strategy=derived 时必填：用花括号引用同行属性，只允许四则运算与数值常量，例如 \"{qty} * {unit_price}\"；除零按空值处理。"
+              },
+              "distribution": {
+                "type": "object",
+                "description": "数值属性的分布形态。业务值多为长尾而非均匀（金额常呈对数正态/幂律）。",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "uniform",
+                      "normal",
+                      "lognormal",
+                      "exponential",
+                      "pareto"
+                    ],
+                    "description": "uniform=均匀（默认）；normal=正态；lognormal=对数正态（金额常用）；exponential=指数；pareto=幂律（少数占大头）。"
+                  },
+                  "mean": {
+                    "type": "number"
+                  },
+                  "stddev": {
+                    "type": "number"
+                  },
+                  "median": {
+                    "type": "number",
+                    "description": "lognormal 的中位数（不是均值）。"
+                  },
+                  "sigma": {
+                    "type": "number"
+                  },
+                  "alpha": {
+                    "type": "number",
+                    "description": "pareto 的尾部指数，越小尾巴越长。"
+                  },
+                  "scale": {
+                    "type": "number"
+                  }
+                }
+              },
+              "template": {
+                "type": "string"
+              },
+              "candidate_values": {
+                "type": "array"
+              },
+              "value_pool": {
+                "type": "array"
+              },
+              "null_rate": {
+                "type": "number"
+              },
+              "true_rate": {
+                "type": "number"
+              },
+              "use_observed_values": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "seed_rows": {
+          "type": "array",
+          "description": "语义增强：Harness 或用户提供的少量真实感样例行。当前只支持 mode=extract_columns，把每列抽成该属性的候选取值池——行结构、身份唯一与引用闭环仍由平台保证；原样复制整行会撞唯一键并破坏引用闭环，因此 preserve_rows 会被明确拒绝。身份属性、引用属性、派生属性不接受种子值；不满足约束的值会被丢弃并回报。同属性已有 attribute_plans 显式计划时以显式计划为准。",
+          "items": {
+            "type": "object",
+            "required": [
+              "entity_key",
+              "rows"
+            ],
+            "properties": {
+              "entity_key": {
+                "type": "string",
+                "description": "对象技术标识。"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "extract_columns"
+                ],
+                "description": "抽样方式，当前只支持 extract_columns。"
+              },
+              "rows": {
+                "type": "array",
+                "description": "样例行数组；键为属性技术标识。",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "description": "输出方式（2026-10-14 起：造数不再直接写库）。给出 workbook_path 时，平台把生成结果写成**三行表头模板工作簿**（第 1 行字段名 / 第 2 行中文名 / 第 3 行类型 / 第 4 行起数据），由你把工作簿交付给用户确认后再走「导入归一化工作簿」落成数据源；省略 output 表示只做预览（dry-run），不产出文件。",
+      "properties": {
+        "workbook_path": {
+          "type": "string",
+          "description": "目标工作簿路径，必须是当前项目工作区产出目录下的 .xlsx（例如 outputs/样例数据.xlsx）。平台会按模板表头写入，可直接交给「导入归一化工作簿」。"
+        }
+      },
+      "required": [
+        "workbook_path"
+      ]
+    },
+    "chunk_size": {
+      "type": "integer",
+      "description": "分块生成/写入的块大小（默认 1000），用于大行数场景控制内存。"
+    }
+  }
+}

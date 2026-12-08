@@ -1,0 +1,57 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: ontology-modeling
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: ontology_modeling.knowledge_alignment
+  domain: ontology_modeling
+  path: knowledge_alignment.md
+  renderer: plain-system/v1
+  content_digest: sha256:7291ecac11fe87e7fea910cb9c81c6188879c0bfc51a67a512c2ec1ce7d5295d
+  variables:
+    required: []
+    optional: []
+  name: 本体知识依据自动对齐
+  scene: knowledge_alignment
+- prompt_key: ontology_modeling.relationship_name_suggestion
+  domain: ontology_modeling
+  path: relationship_name_suggestion.md
+  renderer: plain-system/v1
+  content_digest: sha256:83aaad9b5a34aaffba5f788528a49c242f4ea807e4387b9762052e4b35d506dd
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ontology_modeling
+    scene: skill_prompt
+    node_name: relationship_name_suggestion
+  name: ontology_modeling.relationship_name_suggestion
+- prompt_key: ontology_modeling.object_name_suggestion
+  domain: ontology_modeling
+  path: object_name_suggestion.md
+  renderer: plain-system/v1
+  content_digest: sha256:e2319d1853c557c2bd6d1610d01fbfb160271f9faea859ca5d94dd11895d57e4
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ontology_modeling
+    scene: skill_prompt
+    node_name: object_name_suggestion
+  name: ontology_modeling.object_name_suggestion
+- prompt_key: ontology_modeling.identity_rule_suggestion
+  domain: ontology_modeling
+  path: identity_rule_suggestion.md
+  renderer: plain-system/v1
+  content_digest: sha256:748e9109e1aae055f05518cf4db5e7e4f7b6284024a9aa1bb2c6a5302a9bb404
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: ontology_modeling
+    scene: skill_prompt
+    node_name: identity_rule_suggestion
+  name: ontology_modeling.identity_rule_suggestion

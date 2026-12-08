@@ -1,0 +1,70 @@
+{
+  "name": "data_quality_assessment",
+  "usage": "reference_only",
+  "note": "静态示例资产，不由 Harness 自动注入；当前 Tool schema、确定性画像和持久化结果是运行时事实源。",
+  "description": "多维度数据质量评估参考：完整性、准确性、一致性、唯一性、有效性、可识别性分析",
+  "version": "v1.0.0",
+  "quality_threshold": 0.70,
+  "validation_rules": [
+    {
+      "type": "data_quality",
+      "name": "completeness_check",
+      "description": "完整性校验：非空率不低于70%",
+      "quality_threshold": 0.70,
+      "config": {
+        "quality_checks": [
+          {"type": "not_null", "field": "overall_score", "condition": {}, "message": "质量报告必须包含 overall_score"},
+          {"type": "not_null", "field": "dimension_scores", "condition": {}, "message": "质量报告必须包含 dimension_scores"},
+          {"type": "not_empty", "field": "tables", "condition": {}, "message": "质量报告 tables 列表不能为空"}
+        ]
+      }
+    },
+    {
+      "type": "data_quality",
+      "name": "score_range_check",
+      "description": "分数范围校验：各维度分值和总分在 0-100 之间",
+      "quality_threshold": 1.0,
+      "config": {
+        "quality_checks": [
+          {"type": "range", "field": "overall_score", "condition": {"min": 0, "max": 100}, "message": "总评分必须在 0-100 之间"},
+          {"type": "range", "field": "completeness", "condition": {"min": 0, "max": 100}, "message": "完整性得分必须在 0-100 之间"},
+          {"type": "range", "field": "accuracy", "condition": {"min": 0, "max": 100}, "message": "准确性得分必须在 0-100 之间"},
+          {"type": "range", "field": "consistency", "condition": {"min": 0, "max": 100}, "message": "一致性得分必须在 0-100 之间"},
+          {"type": "range", "field": "uniqueness", "condition": {"min": 0, "max": 100}, "message": "唯一性得分必须在 0-100 之间"},
+          {"type": "range", "field": "validity", "condition": {"min": 0, "max": 100}, "message": "有效性得分必须在 0-100 之间"}
+          ,{"type": "range", "field": "identifiability", "condition": {"min": 0, "max": 100}, "message": "可识别性得分必须在 0-100 之间"}
+        ]
+      }
+    },
+    {
+      "type": "data_quality",
+      "name": "issues_structure_check",
+      "description": "质量问题结构校验：每个 issue 需包含必要字段",
+      "quality_threshold": 0.90,
+      "config": {
+        "quality_checks": [
+          {"type": "not_null", "field": "issues[].dimension", "condition": {}, "message": "每个问题必须指定质量维度"},
+          {"type": "not_null", "field": "issues[].severity", "condition": {}, "message": "每个问题必须指定严重程度"},
+          {"type": "pattern", "field": "issues[].severity", "condition": {"pattern": "^(critical|high|medium|low)$"}, "message": "严重程度必须是 critical/high/medium/low 之一"}
+        ]
+      }
+    }
+  ],
+  "constraints": [
+    {
+      "type": "max_tables_per_analysis",
+      "value": 20,
+      "description": "单次评估最大表数"
+    },
+    {
+      "type": "sample_rows_per_table",
+      "value": 1000,
+      "description": "每表最大采样行数"
+    },
+    {
+      "type": "max_issues_per_report",
+      "value": 200,
+      "description": "单次报告最大问题数"
+    }
+  ]
+}

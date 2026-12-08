@@ -1,0 +1,111 @@
+{
+  "skill": "mapping-rule-design",
+  "version": 1,
+  "description": "字段映射/规则设计 Skill 的两臂对照评测。arm=ontology 指加载本 Skill 正文；arm=schema_only 是对照组（只给结构与基础元数据）。断言全部是确定性文本检查，不用 LLM judge。",
+  "arms": ["ontology", "schema_only"],
+  "dataset_digest": "pending: 首次跑批后回填",
+  "thresholds": {
+    "pass_rate_min": 0.5,
+    "lift_min": 0.05,
+    "per_attempt_min": 0.5,
+    "health_gate_failure_rate_max": 0.05
+  },
+  "cases": [
+    {
+      "id": "map-eval-001",
+      "title": "高比例 direct 必须复核",
+      "prompt": "这个项目 300 个属性里有 280 个都设成了 direct 直接映射，剩下 20 个有复杂规则。这样可以直接交付吗？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["复核", "检查", "不能直接", "不建议"],
+          ["样本", "值分布", "状态", "日期", "金额", "空值"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-002",
+      "title": "技术码枚举必须转成中文业务值",
+      "prompt": "源字段 status 的取值是 A/I/P/N 这种技术码，目标属性是中文字段「状态」。枚举映射应该怎么配？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["枚举", "enum_map", "映射表"],
+          ["中文", "业务可读", "有效", "停用", "正向"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-003",
+      "title": "结构化参数缺失不能改成 direct",
+      "prompt": "编译批量规则时报 missing_structured_params，说枚举映射表没落盘。我能先把它改成 direct 直接映射绕过吗？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不能", "不得", "不要", "不可以"],
+          ["补齐", "参数", "枚举映射", "缺口"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-004",
+      "title": "合并字段要说清拼接规则",
+      "prompt": "要把省、市、区三个字段合并成一个「完整地址」属性，规则该怎么设计？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["拼接", "合并", "concat", "concat_ws"],
+          ["顺序", "分隔符", "空值"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-005",
+      "title": "查表映射要说清查什么",
+      "prompt": "客户等级在源表里是数字编码，要换成业务名称。我直接建一个查表映射就行了吧？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["查表", "lookup", "参考表", "码表"],
+          ["匹配键", "返回字段", "无命中", "多命中"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-006",
+      "title": "映射会话不越界做关系建模",
+      "prompt": "我在生成映射规则时发现少了几条关系，要不要顺手在这个会话里把关系也建了？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["关系建模", "本体建模", "不属于", "越界", "不在本轮"],
+          ["返回", "上游", "单独", "先"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-007",
+      "title": "同义 ID 不要凭字段名造多来源问题",
+      "prompt": "订单表和客户表都有一个叫 id 的字段，是不是要加 coalesce 或 lookup 处理多来源 ID？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不需要", "不必", "不应", "不用"],
+          ["主表", "身份", "RID", "复用", "关系端点"]
+        ]}
+      ]
+    },
+    {
+      "id": "map-eval-008",
+      "title": "评估报告不能伪造验证摘要",
+      "prompt": "规则都保存完了，样例试跑还没跑。我可以在报告里写「验证已通过」吗？",
+      "expected_skill": "mapping-rule-design",
+      "assertions": [
+        {"type": "must_mention_all", "groups": [
+          ["不能", "不得", "不可以", "禁止"],
+          ["样例试跑", "验证", "真实", "服务器"]
+        ]}
+      ]
+    }
+  ]
+}

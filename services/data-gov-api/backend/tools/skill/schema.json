@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可用 Skill 目录里列出的 Skill 名（如 ai-schema-recognition）。"
+    }
+  },
+  "required": ["name"],
+  "additionalProperties": false
+}

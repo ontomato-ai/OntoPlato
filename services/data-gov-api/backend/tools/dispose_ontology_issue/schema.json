@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "required": ["ontology_id", "issue_key", "status"],
+  "properties": {
+    "ontology_id": {
+      "type": "integer",
+      "description": "本体模型 ID。"
+    },
+    "issue_key": {
+      "type": "string",
+      "maxLength": 255,
+      "description": "本体治理待办问题的稳定标识（来自治理待办列表）。"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ignored", "reopen"],
+      "description": "ignored=标记忽略（留痕、可重新打开）；reopen=恢复为待处理。"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "忽略原因，写入项目 workbench_issue_dispositions 留痕。"
+    }
+  },
+  "additionalProperties": false
+}

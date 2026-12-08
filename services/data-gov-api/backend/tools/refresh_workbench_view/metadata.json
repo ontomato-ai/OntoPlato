@@ -1,0 +1,17 @@
+{
+  "tool_key": "refresh_workbench_view",
+  "name": "刷新前端视图",
+  "category": "harness_tools",
+  "tool_layer": "utility",
+  "capability_domain": "ui_refresh",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "system"
+}

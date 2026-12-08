@@ -1,0 +1,23 @@
+# Fusion image for the DataGov business backend.
+#
+# The isolated deployment must not run an image built by the legacy product
+# repository. Building here keeps the runtime equal to the source versioned in
+# this repository, while inheriting the already-provisioned Python dependencies
+# of the offline base image (no package registry is reachable on the test host).
+#
+# Build:
+#   docker build --network none -f services/data-gov-api/Dockerfile.fusion \
+#     -t ontoplato/data-gov-api:<tag> services/data-gov-api
+#
+# The base is pinned by image id so a rebuilt base cannot silently change the
+# runtime under this source tree.
+FROM sha256:3ec4b66dd80652af1820af417c07fedc1c38c4616faf92a77b1f23206a3252ac
+
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Application code, migrations, prompt assets, skills and tool definitions.
+# Dependencies, the entrypoint and the license adapter stay as the base image
+# provisioned them.
+COPY backend /app
+
+WORKDIR /app

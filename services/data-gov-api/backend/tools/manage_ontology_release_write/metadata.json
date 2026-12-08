@@ -1,0 +1,24 @@
+{
+  "tool_key": "manage_ontology_release_write",
+  "name": "创建/重检本体发布",
+  "category": "ontology_release",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_release",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "requires_confirmation": false,
+  "may_interrupt": true,
+  "skill_keys": [
+    "ontology_modeling",
+    "ontology_synthetic_data_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "可选，关键词。传则跨会话搜消息；不传则列出项目下会话清单。"
+    },
+    "semantic": {
+      "type": "boolean",
+      "description": "是否用语义（向量相似度）检索，默认 false 用关键词 ILike。语义检索更擅长「意思相近但用词不同」的查询；向量模型未配置时自动回退到关键词。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "返回条数上限，默认 20，最多 100。"
+    }
+  },
+  "additionalProperties": false
+}

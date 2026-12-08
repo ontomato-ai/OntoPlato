@@ -1,0 +1,18 @@
+{
+  "tool_key": "validate_ontology_capability",
+  "name": "校验本体能力候选",
+  "category": "ontology_capability_design",
+  "toolset": "ontology_capability_design",
+  "module": "ontology_capability_design",
+  "stage": "capability_design",
+  "tool_layer": "evidence",
+  "capability_domain": "ontology_validate",
+  "operation_type": "analysis",
+  "risk_level": "low",
+  "safety": "idempotent",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["ontology_capability_design"],
+  "source_scope": "business"
+}

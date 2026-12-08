@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "anyOf": [
+    {"required": ["datasource_id", "table_name"]},
+    {"required": ["job_token"]}
+  ],
+  "properties": {
+    "refresh": {"type":"boolean","description":"默认复用会话内同条件的观察文件；明确需要最新来源时用 true。"},
+    "datasource_id": {
+      "type": "integer",
+      "description": "当前项目内的数据源 ID"
+    },
+    "table_name": {
+      "type": "string",
+      "description": "要导出的表 / Sheet / 接口资源名"
+    },
+    "columns": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string" },
+      "description": "可选，列投影：只导出这些字段（必须来自表 schema）；省略导出全部列。"
+    },
+    "filters": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["column", "op"],
+        "properties": {
+          "column": { "type": "string", "description": "过滤字段名" },
+          "op": {
+            "type": "string",
+            "enum": ["eq", "ne", "in", "not_in", "contains", "starts_with", "gt", "gte", "lt", "lte", "between", "is_null", "not_null"]
+          },
+          "value": { "description": "过滤值；in/not_in 传数组，between 传两项数组" }
+        }
+      },
+      "description": "受控过滤（AND 组合）。文件型/关系型下推。API 源仅支持 eq/in 精确值，在扫描的行上匹配。"
+    },
+    "order_by": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["column"],
+        "properties": {
+          "column": { "type": "string" },
+          "direction": { "type": "string", "enum": ["asc", "desc"], "default": "asc" }
+        }
+      },
+      "description": "可选，只支持能执行下推排序的关系型连接器。"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "文件型或关系型源的显式片段起点，不能保证跨调用续导的一致性。"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "本次最多导出多少行；省略时按 max_rows（默认 100 万）。"
+    },
+    "max_rows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000000,
+      "default": 1000000,
+      "description": "安全上限：本次导出的最大行数（硬上限 500 万）。"
+    },
+    "batch_size": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 20000,
+      "default": 2000,
+      "description": "每页读取行数（文件型/关系型分页、API 源页大小）。"
+    },
+    "format": {
+      "type": "string",
+      "enum": ["jsonl", "csv"],
+      "default": "jsonl",
+      "description": "导出文件格式；jsonl 一行一条 JSON，csv 带表头。"
+    },
+    "file_path": {
+      "type": "string",
+      "description": "写入工作区的相对路径，必须位于 outputs/ 下（如 outputs/material_rows.jsonl）；省略时自动生成。"
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "default": 60,
+      "description": "整体读取预算（秒），长时间导出建议使用后台执行。"
+    },
+    "max_scanned_rows": {"type": "integer", "minimum": 1, "maximum": 5000000, "default": 5000000, "description": "本次最多检查的来源行数，API 本地过滤未命中行也计入。"},
+    "max_pages": {"type": "integer", "minimum": 1, "maximum": 10000, "default": 1000},
+    "max_bytes": {"type": "integer", "minimum": 1, "maximum": 536870912, "default": 67108864},
+    "table_ref": {"type": "string", "description": "已登记的表或资源技术引用。"},
+    "schema_name": {"type": "string", "description": "可选 schema 名，用于同名表定位。"},
+    "resume_token": {"type": "string", "maxLength": 32768, "description": "原样传入上次返回的续导令牌。"},
+    "execution": {"type": "string", "enum": ["inline", "background"], "default": "inline"},
+    "job_token": {"type": "string", "maxLength": 32768, "description": "原样传入后台任务令牌查询状态。"}
+  },
+  "additionalProperties": true
+}

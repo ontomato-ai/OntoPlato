@@ -1,0 +1,38 @@
+{
+  "tool_key": "write_ontology",
+  "name": "写入本体",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "may_interrupt": true,
+  "langchain_compatible": true,
+  "requires_confirmation": false,
+  "skill_keys": [
+    "ontology_modeling",
+    "ontology_direct_mapping",
+    "mapping_rule_design"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology",
+    "refresh_mapping",
+    "question_validation_updated"
+  ],
+  "source_scope": "business",
+  "preferred_entry_for": [
+    "upsert_ontology_entities",
+    "upsert_ontology_attributes",
+    "upsert_ontology_relationships",
+    "upsert_ontology_domains",
+    "apply_ontology_operations",
+    "manage_modeling_draft",
+    "save_ontology_field_mappings",
+    "save_modeling_phase_artifact",
+    "commit_ontology_revision"
+  ]
+}

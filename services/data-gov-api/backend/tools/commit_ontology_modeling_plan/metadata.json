@@ -1,0 +1,25 @@
+{
+  "tool_key": "commit_ontology_modeling_plan",
+  "name": "提交本体建模计划",
+  "category": "ontology_modeling",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": false,
+  "replaced_by": [
+    "apply_ontology_operations",
+    "commit_ontology_change_set"
+  ],
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

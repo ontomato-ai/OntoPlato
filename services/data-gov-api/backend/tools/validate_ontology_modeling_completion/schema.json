@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "validation_scope": {
+      "type": "string",
+      "enum": ["ontology_core", "mapping", "question_validation", "quality", "application", "identity", "relationship"],
+      "default": "ontology_core",
+      "description": "校验阶段（**必须显式声明**）。ontology_core 是收口口径：判整个项目本体核心是否闭环，含项目级源字段覆盖、孤立对象闭环、业务域归属等——分阶段推进的中期它必然不通过，那是正常现象，不代表本阶段做错了。mapping 只判映射规则本身是否完整（上游本体限制单列在 upstream_blocking_issues）；question_validation 按真实公开 question_id 检查问题支撑引用；quality 按稳定 finding_type 检查质量发现；application 再追加问数语义等应用准备条件。identity 仅用于逐对象定位身份冲突/深扫在线源；relationship 独立从来源校验已保存关系的连接、方向与基数，可从发布检查调用；无需同步目标。分阶段时按当前阶段选，不要用后续阶段的要求判较早阶段。"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "可选本体模型 ID。缺省时使用当前项目最新本体。"
+    },
+    "entity_keys": {
+      "type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":100,
+      "description":"identity 范围要复核的对象技术键。省略检查本体所有对象。实际同步批次已有的冲突可直接读取同步运行明细。"
+    },
+    "relationship_keys": {
+      "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 50,
+      "description": "relationship 阶段要检查的已保存关系技术键。"
+    },
+    "check_scope": {
+      "type": "string", "enum": ["sample", "source_audit"], "default": "sample",
+      "description": "sample 为发布检查生成受控样本证据。source_audit 单独扫描已保存关系的来源，返回基数冲突端点、范围及计数，无需同步目标。"
+    },
+    "relationship_check_action": {
+      "type": "string", "enum": ["ensure", "status", "retry"], "default": "ensure",
+      "description": "ensure 获取或提交当前检查，status 只读取任务结果，retry 显式重试未完成的检查。"
+    },
+    "auto_commit": {
+      "type": "boolean",
+      "description": "可选，默认 true。ontology_core 校验通过且无阻断时自动提交变更集（无需再单独调 commit_ontology_change_set）；快照等内部路径会显式传 false 避免重复提交。"
+    }
+  },
+  "required": ["validation_scope"],
+  "additionalProperties": true
+}

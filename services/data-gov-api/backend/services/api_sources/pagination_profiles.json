@@ -1,0 +1,11 @@
+[
+  {
+    "protocol": "hap_worksheet_rows_v3",
+    "method": "POST",
+    "path_suffix": "/v3/app/worksheets/[^/]+/rows/list/?$",
+    "required_headers": ["hap-appkey", "hap-sign"],
+    "identity_field": "_id",
+    "parameter": "sorts",
+    "value": [{"field": "_id", "isAsc": true}]
+  }
+]

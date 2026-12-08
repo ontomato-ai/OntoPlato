@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "required": [
+    "ontology_id",
+    "object_key",
+    "capability_kind",
+    "instructions"
+  ],
+  "properties": {
+    "ontology_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "object_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "capability_kind": {
+      "type": "string",
+      "enum": [
+        "action",
+        "function"
+      ],
+      "description": "action=动作；function=函数"
+    },
+    "instructions": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "create",
+        "edit"
+      ],
+      "default": "create",
+      "description": "create=创建；edit=编辑"
+    },
+    "current_draft": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

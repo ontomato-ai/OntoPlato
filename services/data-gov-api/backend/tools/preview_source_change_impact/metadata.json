@@ -1,0 +1,20 @@
+{
+  "tool_key": "preview_source_change_impact",
+  "name": "预览数据源变更影响",
+  "category": "data_access",
+  "tool_layer": "evidence",
+  "capability_domain": "validation",
+  "operation_type": "analysis",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "business"
+}

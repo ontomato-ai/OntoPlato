@@ -1,0 +1,25 @@
+{
+  "name": "builtin.product_license",
+  "version": "1.0.0",
+  "display_name": "产品授权",
+  "plugin_type": "host_plugin",
+  "description": "Provides product license status, machine code, and activation APIs.",
+  "permissions": ["system.setting.manage"],
+  "extension_points": ["api.router", "system.settings.panel"],
+  "frontend_entries": [
+    {
+      "type": "system_settings_tab",
+      "key": "license",
+      "label": "产品授权",
+      "component": "SystemLicensePanel",
+      "permission": "system.setting.manage"
+    },
+    {
+      "type": "route",
+      "name": "license",
+      "path": "/license",
+      "component": "License"
+    }
+  ],
+  "license_gate": true
+}

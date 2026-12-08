@@ -1,0 +1,134 @@
+[
+  {
+    "asset_key": "object_customer",
+    "asset_type": "object",
+    "title": "客户",
+    "canonical_name": "客户",
+    "summary": "购买、咨询或接受服务的业务主体。",
+    "payload": {
+      "english_name": "Customer",
+      "object_type": "core",
+      "is_core": true,
+      "attributes": [
+        { "name": "customerId", "display_name": "客户ID", "data_type": "string", "is_identifier": true },
+        { "name": "customerName", "display_name": "客户名称", "data_type": "string" },
+        { "name": "customerLevel", "display_name": "客户等级", "data_type": "string" }
+      ],
+      "field_aliases": ["customer_id", "客户编号", "会员ID", "用户ID"]
+    }
+  },
+  {
+    "asset_key": "object_order",
+    "asset_type": "object",
+    "title": "订单",
+    "canonical_name": "订单",
+    "summary": "客户购买商品或服务形成的交易事实。",
+    "payload": {
+      "english_name": "Order",
+      "object_type": "event",
+      "attributes": [
+        { "name": "orderId", "display_name": "订单ID", "data_type": "string", "is_identifier": true },
+        { "name": "orderAmount", "display_name": "订单金额", "data_type": "number" },
+        { "name": "orderStatus", "display_name": "订单状态", "data_type": "string" }
+      ],
+      "field_aliases": ["order_id", "订单号", "订单金额", "订单状态"]
+    }
+  },
+  {
+    "asset_key": "relation_customer_places_order",
+    "asset_type": "relation",
+    "title": "客户下单",
+    "canonical_name": "客户下单",
+    "summary": "客户与订单之间的交易发起关系。",
+    "payload": {
+      "subject": "客户",
+      "object": "订单",
+      "predicate": "下单",
+      "relation_type": "business_event",
+      "join_hints": ["customer_id", "客户ID", "会员ID"]
+    }
+  },
+  {
+    "asset_key": "attribute_lifecycle_status",
+    "asset_type": "attribute",
+    "title": "生命周期状态",
+    "canonical_name": "生命周期状态",
+    "summary": "对象常见生命周期字段，用于表达启用、停用、冻结、关闭、归档等状态变化。",
+    "payload": {
+      "owner_candidates": ["客户", "订单", "合同", "设备", "商品"],
+      "data_type": "string",
+      "field_aliases": ["status", "state", "状态", "生命周期状态", "是否有效"],
+      "value_examples": ["启用", "停用", "冻结", "关闭", "归档"]
+    }
+  },
+  {
+    "asset_key": "term_business_id",
+    "asset_type": "term",
+    "title": "业务ID",
+    "canonical_name": "业务ID",
+    "summary": "业务系统中长期稳定、可跨表关联的对象身份标识。",
+    "payload": {
+      "english_name": "Business Identifier",
+      "synonyms": ["业务编号", "主数据ID", "对象ID", "自然键"],
+      "field_aliases": ["id", "code", "business_id", "业务编号"]
+    }
+  },
+  {
+    "asset_key": "metric_customer_order_amount",
+    "asset_type": "metric",
+    "title": "客户订单金额",
+    "canonical_name": "客户订单金额",
+    "summary": "围绕客户与订单形成的累计金额、客单价、最近订单金额等常见经营指标。",
+    "payload": {
+      "metric_kind": "business_metric",
+      "measure_candidates": ["订单金额", "实付金额", "合同金额"],
+      "dimension_candidates": ["客户", "客户等级", "订单状态", "下单时间"]
+    }
+  },
+  {
+    "asset_key": "code_set_common_status",
+    "asset_type": "code_set",
+    "title": "通用状态码表",
+    "canonical_name": "通用状态码表",
+    "summary": "启用、停用、处理中、已完成、已关闭等常见状态值的归一口径。",
+    "payload": {
+      "code_set_kind": "status_mapping",
+      "normalized_values": ["启用", "停用", "处理中", "已完成", "已关闭"],
+      "field_aliases": ["status", "state", "状态", "处理状态"]
+    }
+  },
+  {
+    "asset_key": "quality_business_id_completeness",
+    "asset_type": "quality_constraint",
+    "title": "业务ID完整性",
+    "canonical_name": "业务ID完整性",
+    "summary": "作为对象身份的业务ID应具备较高完整率和稳定性，缺失时需进入建模风险。",
+    "payload": {
+      "constraint_kind": "identity_quality",
+      "severity": "high",
+      "check_points": ["非空率", "唯一性", "跨表一致性", "是否稳定"]
+    }
+  },
+  {
+    "asset_key": "scenario_customer_operation",
+    "asset_type": "scenario",
+    "title": "客户运营分析",
+    "canonical_name": "客户运营分析",
+    "summary": "围绕客户分层、订单转化、留存和服务体验的常见分析场景。",
+    "payload": {
+      "scenario_kind": "analytics",
+      "question_examples": ["哪些客户贡献最高？", "客户最近一次下单是什么时候？"]
+    }
+  },
+  {
+    "asset_key": "standard_schema_org_common",
+    "asset_type": "standard_source",
+    "title": "schema.org 通用语义参考",
+    "canonical_name": "schema.org",
+    "summary": "开放社区维护的通用结构化语义词汇，可作为客户、商品、组织等通用概念命名参考。",
+    "payload": {
+      "reference_kind": "open_vocabulary",
+      "reference_name": "schema.org"
+    }
+  }
+]

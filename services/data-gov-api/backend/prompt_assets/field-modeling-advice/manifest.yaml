@@ -1,0 +1,21 @@
+schema_version: '1'
+provider_id: builtin
+source_scope: builtin
+package: field-modeling-advice
+provenance:
+  migration: 20260718-skill-prompt-assets.json
+  source: legacy_skill_prompt_registry
+prompts:
+- prompt_key: field_modeling_advice.generate_advice
+  domain: field_modeling_advice
+  path: generate_advice.md
+  renderer: plain-system/v1
+  content_digest: sha256:13919313998bc428bf861965e5e4abb2ad900e9886cd8d7e12d9ee3df0d71c24
+  variables:
+    required: []
+    optional: []
+  legacy_selection:
+    module: field_modeling_advice
+    scene: skill_prompt
+    node_name: generate_advice
+  name: field_modeling_advice.generate_advice

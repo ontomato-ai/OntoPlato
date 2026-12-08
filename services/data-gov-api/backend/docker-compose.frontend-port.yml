@@ -1,0 +1,4 @@
+﻿services:
+  frontend:
+    ports:
+      - "3109:3002"

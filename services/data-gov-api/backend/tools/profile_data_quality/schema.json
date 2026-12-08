@@ -1,0 +1,207 @@
+{
+  "type": "object",
+  "properties": {
+    "datasource_id": {
+      "type": "integer"
+    },
+    "ontology_id": {
+      "type": "integer",
+      "description": "可选。仅当需要回读并检查该本体已保存的关系规则时传入；省略时不会隐式加载项目中的本体关系。"
+    },
+    "dimensions": {
+      "type": "array",
+      "description": "未提交 investigations 时省略表示完整六维画像；提交 investigations 时省略表示只执行定向调查。需要同时执行时显式传入六维列表。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "completeness",
+          "accuracy",
+          "consistency",
+          "uniqueness",
+          "validity",
+          "identifiability"
+        ],
+        "description": "completeness=完整性；accuracy=准确性；consistency=一致性；uniqueness=唯一性；validity=有效性；identifiability=可标识性"
+      }
+    },
+    "investigations": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "Harness Agent 根据 Schema、样本、质量画像和下游治理目标提出的定向调查假设。多个同类调查应放在同一个数组中批量提交；平台会按涉及表共用流式扫描。只接受结构化字段引用，不接受 SQL 或数据源凭据。",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "key_candidate",
+              "functional_dependency",
+              "grain_uniqueness",
+              "referential_integrity",
+              "join_cardinality",
+              "domain_distribution",
+              "value_pattern",
+              "temporal_consistency",
+              "text_profile"
+            ],
+            "description": "key_candidate=候选键；functional_dependency=函数依赖；grain_uniqueness=粒度唯一性；referential_integrity=引用完整性；join_cardinality=连接基数；domain_distribution=值域分布；value_pattern=值模式；temporal_consistency=时序一致性；text_profile=文本画像"
+          },
+          "reason": {
+            "type": "string",
+            "description": "为什么该事实会影响后续建模、映射、同步或问数。"
+          },
+          "expectation_evidence": {
+            "$ref": "#/$defs/expectationEvidence",
+            "description": "value_pattern 和 temporal_consistency 必填。记录格式或时间先后规则的真实来源，禁止仅凭字段名或常识猜测。"
+          },
+          "table_name": {
+            "type": "string"
+          },
+          "business_object": {
+            "type": "string",
+            "description": "仅当函数依赖用于验证候选业务对象身份时填写。"
+          },
+          "key_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "determinant_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "dependent_fields": {
+            "$ref": "#/$defs/dependentFieldList"
+          },
+          "from_table": {
+            "type": "string"
+          },
+          "from_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "from_filters": {
+            "$ref": "#/$defs/rowFilters",
+            "description": "可选的来源行过滤条件。用于多态引用等需要按类型或状态分支验证的场景。"
+          },
+          "to_table": {
+            "type": "string"
+          },
+          "to_fields": {
+            "$ref": "#/$defs/fieldList"
+          },
+          "relationship_key": {
+            "type": "string",
+            "description": "已被 Agent 采纳的关系稳定技术标识。未提供时仅保留为关系候选依据，不生成源数据质量问题。"
+          },
+          "to_filters": {
+            "$ref": "#/$defs/rowFilters",
+            "description": "可选的目标行过滤条件。"
+          },
+          "expected_cardinality": {
+            "type": "string",
+            "enum": [
+              "one_to_one",
+              "one_to_many",
+              "many_to_one",
+              "many_to_many"
+            ],
+            "description": "one_to_one=一对一；one_to_many=一对多；many_to_one=多对一；many_to_many=多对多"
+          },
+          "field_name": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string",
+            "description": "仅用于已持久化文件行的值格式调查；在线数据库若无安全下推实现会返回 not_checked。"
+          },
+          "start_field": {
+            "type": "string"
+          },
+          "end_field": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "fieldList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependentFieldList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "string"
+      }
+    },
+    "expectationEvidence": {
+      "type": "object",
+      "required": [
+        "source_type",
+        "source_ref",
+        "expectation"
+      ],
+      "properties": {
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "business_rule",
+            "source_document",
+            "user_instruction",
+            "schema_constraint",
+            "mapping_standard"
+          ],
+          "description": "business_rule=业务规则；source_document=来源文档；user_instruction=用户指令；schema_constraint=Schema 约束；mapping_standard=映射标准"
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "可回读的知识、文档、用户消息、Schema 约束或映射标准引用。"
+        },
+        "expectation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "该来源明确规定的格式或时间先后关系。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rowFilters": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": [
+          "field_name",
+          "operator"
+        ],
+        "properties": {
+          "field_name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "eq",
+              "not_eq",
+              "is_null",
+              "is_not_null"
+            ],
+            "description": "eq=等于；not_eq=不等于；is_null=为空；is_not_null=不为空"
+          },
+          "value": {}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+  "tool_key": "import_normalized_workbook",
+  "name": "导入归一化工作簿",
+  "category": "data_access",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": false,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ai_schema_recognition",
+    "structure_normalization"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "data_access_refreshed"
+  ],
+  "source_scope": "business"
+}

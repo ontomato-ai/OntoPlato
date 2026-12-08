@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "enumerate_document_candidates",
+  "description": "确定性枚举一份文档里的候选：章节与段落坐标、术语候选（带频次与词表命中）、术语定义句、时间/时长/金额/百分比/数量/编号等模式命中、表格块。每条候选都带行号/字符偏移/分片/章节位置，只给候选不给结论。",
+  "type": "object",
+  "properties": {
+    "source_id": {
+      "type": "integer",
+      "description": "必填。要枚举的资料（知识来源）ID。"
+    },
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["sections", "paragraphs", "terms", "definitions", "patterns", "tables"]
+      },
+      "description": "可选。只枚举这几类候选，默认全部。"
+    },
+    "pattern_groups": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["date", "duration", "money", "percent", "quantity", "id_code", "contact"]
+      },
+      "description": "可选。patterns 类里要跑的模式组，默认 date/duration/money/percent/quantity/id_code。"
+    },
+    "extra_patterns": {
+      "type": "object",
+      "description": "可选。自带补充模式：{组名: [[模式名, 正则], ...]}，与内置组一起生效。",
+      "additionalProperties": true
+    },
+    "min_term_frequency": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "可选。术语候选的频次下限，默认 2。"
+    },
+    "limit_per_kind": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500,
+      "description": "可选。每类候选的返回上限，默认 120；被截断时 truncated 为 true。"
+    }
+  },
+  "additionalProperties": true
+}

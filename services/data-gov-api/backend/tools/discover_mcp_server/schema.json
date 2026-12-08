@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "required": ["project_id", "draft_id"],
+  "properties": {"project_id": {"type": "integer"}, "draft_id": {"type": "string"}, "endpoint": {"type": "string"}},
+  "additionalProperties": false
+}

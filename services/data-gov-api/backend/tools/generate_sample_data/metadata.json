@@ -1,0 +1,22 @@
+{
+  "tool_key": "generate_sample_data",
+  "name": "生成样例数据并物化",
+  "category": "ontology_synthetic_data_generation",
+  "tool_layer": "commit",
+  "capability_domain": "ontology_write",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "requires_confirmation": false,
+  "skill_keys": [
+    "ontology_synthetic_data_generation"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "data_access_refreshed"
+  ],
+  "source_scope": "business"
+}

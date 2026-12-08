@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "list_project_documents_output",
+  "type": "object",
+  "properties": {
+    "success": { "type": "boolean" },
+    "project_id": { "type": "integer" },
+    "total": { "type": "integer", "description": "命中过滤条件的文件总数" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file_id": { "type": "string" },
+          "file_name": { "type": "string" },
+          "file_type": { "type": ["string", "null"], "description": "归一化文件类别，如 document/spreadsheet" },
+          "size_bytes": { "type": ["integer", "null"] },
+          "module": { "type": ["string", "null"] },
+          "entity_type": { "type": ["string", "null"] },
+          "intake_state": {
+            "type": ["string", "null"],
+            "enum": ["ingested", "not_ingested", null],
+            "description": "存在关联知识来源为 ingested；否则 not_ingested"
+          },
+          "knowledge_source_id": { "type": ["integer", "null"] },
+          "chunk_count": {
+            "type": ["integer", "null"],
+            "description": "能确定时给分片数，拿不到为 null（不要当成 0）"
+          },
+          "created_at": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "hint": { "type": "string", "description": "下一步读取建议" }
+  }
+}

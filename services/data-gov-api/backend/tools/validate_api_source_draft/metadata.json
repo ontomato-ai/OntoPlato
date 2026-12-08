@@ -1,0 +1,15 @@
+{
+  "tool_key": "validate_api_source_draft",
+  "name": "校验 API 接入候选",
+  "category": "api_source_onboarding",
+  "tool_layer": "evidence",
+  "capability_domain": "validation",
+  "operation_type": "analysis",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "mutates_business_state": false
+}

@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "baseline_run_id": {"type":"string"},
+    "baseline_rule_version_id": {"type":"integer"},
+    "current_rule_version_id": {"type":"integer"},
+    "rows": {"type":"array","description":"同一批冻结样本在两个规则版本上的前后结果、状态和实际变化。"},
+    "success": { "type": "boolean", "description": "工具执行和结果保存是否完成。逐条验证结论见 validation_results 和 issues。" },
+    "valid": { "type": "boolean", "description": "所选规则是否均通过本次样本检查。手工样本预览也可能通过。" },
+    "sample_mode": { "enum": ["project_source", "caller_preview"], "description": "平台按规则绑定读取来源，或仅预览调用方样本。" },
+    "evidence_status": { "enum": ["verified", "not_verified", "preview_only", "persistence_failed"], "description": "所选规则版本的受控样本验证凭证状态。verified 仅证明本次试跑，发布结论需独立读取。" },
+    "publish_evidence_valid": { "type": "boolean", "description": "本次所选规则均有已保存且与试跑版本一致的通过证据。" },
+    "validation_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mapping_definition_id": { "type": "string", "description": "用于定位和重试的字段映射标识。" },
+          "rule_version_id": { "type": ["integer", "null"], "description": "本次试跑对应的规则版本 ID。" },
+          "run_id": { "type": ["string", "null"], "description": "已保存的试跑记录 ID，预览或未保存时为空。" },
+          "summary": { "type": "object", "description": "逐条试跑状态、行数和样本诊断。" },
+          "sample_review": {"type":"object","description":"单条试跑的有界代表样例，包含来源、真实输出和步骤依据。output_entity/output_attribute 为目标技术键。examples[].target_instance 返回候选实例键或不可判断原因，expected_effect 区分产生属性值、留空、跳过及失败。effect_scope=preview_only。"}
+        }
+      }
+    },
+    "issues": { "type": "array", "description": "规则执行、定位或保存失败等问题。" },
+    "sample_unavailable_issues": { "type": "array", "description": "空表或样本不足等数据条件，未获得通过结果。" }
+  }
+}

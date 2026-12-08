@@ -1,0 +1,18 @@
+{
+  "tool_key": "recall",
+  "name": "检索记忆",
+  "category": "harness_tools",
+  "tool_layer": "utility",
+  "capability_domain": "search",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "low",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "business_refresh_events": [],
+  "source_scope": "system"
+}

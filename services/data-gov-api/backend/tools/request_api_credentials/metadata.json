@@ -1,0 +1,16 @@
+{
+  "tool_key": "request_api_credentials",
+  "name": "请求 API 认证信息",
+  "category": "api_source_onboarding",
+  "tool_layer": "utility",
+  "capability_domain": "interaction",
+  "operation_type": "read",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": ["api_source_onboarding"],
+  "source_scope": "business",
+  "suspends_run": true,
+  "mutates_business_state": false
+}

@@ -1,0 +1,25 @@
+{
+  "tool_key": "execute_ontology_capability",
+  "name": "执行本体 Action / Function",
+  "category": "ontology_capability",
+  "toolset": "ontology_capability",
+  "module": "ontology_modeling",
+  "stage": "runtime",
+  "tool_layer": "utility",
+  "capability_domain": "business_commit",
+  "operation_type": "read",
+  "safety": "idempotent",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": false,
+  "source_scope": "business",
+  "business_refresh_events": [
+    "external_business_state_changed"
+  ]
+}

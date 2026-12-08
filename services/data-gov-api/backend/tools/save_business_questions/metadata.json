@@ -1,0 +1,28 @@
+{
+  "tool_key": "save_business_questions",
+  "name": "保存业务问题",
+  "category": "ontology_modeling",
+  "toolset": "ontology",
+  "module": "business_question",
+  "adapter_name": "save_business_questions",
+  "tool_layer": "commit",
+  "capability_domain": "business_commit",
+  "operation_type": "write",
+  "safety": "mutating",
+  "risk_level": "medium",
+  "requires_confirmation": false,
+  "enabled_for_harness": true,
+  "langchain_compatible": true,
+  "skill_keys": [
+    "business_question_generation",
+    "knowledge_extraction",
+    "ontology_modeling"
+  ],
+  "contains_llm_call": false,
+  "mutates_business_state": true,
+  "business_refresh_events": [
+    "business_questions_updated",
+    "refresh_ontology"
+  ],
+  "source_scope": "business"
+}

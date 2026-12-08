@@ -1,0 +1,257 @@
+[
+  {
+    "asset_key": "object_education_learning_primary",
+    "asset_type": "object",
+    "title": "学生",
+    "canonical_name": "学生",
+    "summary": "教育学生学习服务中需要长期管理和追溯的核心业务主体。",
+    "payload_json": {
+      "english_name": "EducationLearningPrimary",
+      "object_type": "core",
+      "attributes": [
+        {
+          "name": "education_learningId",
+          "display_name": "学生ID",
+          "data_type": "string",
+          "is_identifier": true
+        },
+        {
+          "name": "education_learningName",
+          "display_name": "学生名称",
+          "data_type": "string"
+        },
+        {
+          "name": "status",
+          "display_name": "状态",
+          "data_type": "string"
+        }
+      ],
+      "field_aliases": [
+        "学生ID",
+        "学生编号",
+        "学生名称",
+        "status",
+        "状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "object_education_learning_event",
+    "asset_type": "object",
+    "title": "学习记录",
+    "canonical_name": "学习记录",
+    "summary": "记录教育学生学习服务过程中的关键事件、任务或交易事实。",
+    "payload_json": {
+      "english_name": "EducationLearningEvent",
+      "object_type": "event",
+      "attributes": [
+        {
+          "name": "eventId",
+          "display_name": "学习记录ID",
+          "data_type": "string",
+          "is_identifier": true
+        },
+        {
+          "name": "eventTime",
+          "display_name": "发生时间",
+          "data_type": "datetime"
+        },
+        {
+          "name": "eventStatus",
+          "display_name": "事件状态",
+          "data_type": "string"
+        }
+      ],
+      "field_aliases": [
+        "学习记录ID",
+        "事件时间",
+        "发生时间",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "relation_education_learning_primary_event",
+    "asset_type": "relation",
+    "title": "学生产生学习记录",
+    "canonical_name": "学生产生学习记录",
+    "summary": "描述学生与学习记录之间的核心业务关系。",
+    "payload_json": {
+      "subject": "学生",
+      "object": "学习记录",
+      "predicate": "产生",
+      "relation_type": "business_event",
+      "join_hints": [
+        "education_learning_id",
+        "学生ID",
+        "学生编号"
+      ]
+    }
+  },
+  {
+    "asset_key": "rule_education_learning_text_structuring",
+    "asset_type": "rule",
+    "title": "学习反馈文本结构化",
+    "canonical_name": "学习反馈文本结构化",
+    "summary": "教育学生学习服务中的学习反馈、备注、说明、日志等长文本可候选抽取诉求、风险、状态和处理结果。",
+    "payload_json": {
+      "rule_kind": "llm_structuring_candidate",
+      "severity": "medium",
+      "field_aliases": [
+        "学习反馈",
+        "备注",
+        "说明",
+        "日志",
+        "描述"
+      ],
+      "suggested_outputs": [
+        "诉求类型",
+        "风险类型",
+        "处理状态",
+        "结果摘要"
+      ]
+    }
+  },
+  {
+    "asset_key": "flow_education_learning_lifecycle",
+    "asset_type": "flow",
+    "title": "学生学习服务流程",
+    "canonical_name": "学生学习服务流程",
+    "summary": "教育学生学习服务常见流程节点，可用于识别对象生命周期和事件状态。",
+    "payload_json": {
+      "flow_type": "business_process",
+      "nodes": [
+        "创建",
+        "受理",
+        "处理",
+        "复核",
+        "关闭"
+      ],
+      "participants": [
+        "业务人员",
+        "审核人员",
+        "客户或服务对象"
+      ]
+    }
+  },
+  {
+    "asset_key": "term_education_learning_status",
+    "asset_type": "term",
+    "title": "学生学习服务状态",
+    "canonical_name": "学生学习服务状态",
+    "summary": "统一描述教育学生学习服务当前阶段、处理结果和闭环状态的业务术语。",
+    "payload_json": {
+      "synonyms": [
+        "处理状态",
+        "业务状态",
+        "流程状态",
+        "生命周期状态"
+      ],
+      "field_aliases": [
+        "status",
+        "state",
+        "状态",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "metric_education_learning_core",
+    "asset_type": "metric",
+    "title": "课程完成率",
+    "canonical_name": "课程完成率",
+    "summary": "用于衡量教育学生学习服务运行效果、质量或风险的核心指标。",
+    "payload_json": {
+      "metric_kind": "industry_operation_metric",
+      "measure_candidates": [
+        "课程完成率",
+        "数量",
+        "金额",
+        "时长"
+      ],
+      "dimension_candidates": [
+        "学生",
+        "状态",
+        "区域",
+        "时间"
+      ],
+      "aggregation": [
+        "sum",
+        "count",
+        "avg"
+      ]
+    }
+  },
+  {
+    "asset_key": "code_set_education_learning_status",
+    "asset_type": "code_set",
+    "title": "学生学习服务状态码表",
+    "canonical_name": "学生学习服务状态码表",
+    "summary": "教育学生学习服务常见状态值归一口径。",
+    "payload_json": {
+      "code_set_kind": "status_mapping",
+      "normalized_values": [
+        "待处理",
+        "处理中",
+        "已完成",
+        "已关闭",
+        "异常"
+      ],
+      "field_aliases": [
+        "status",
+        "state",
+        "状态",
+        "处理状态"
+      ]
+    }
+  },
+  {
+    "asset_key": "quality_education_learning_identity",
+    "asset_type": "quality_constraint",
+    "title": "学生身份完整性",
+    "canonical_name": "学生身份完整性",
+    "summary": "学生需要具备稳定、可追溯、可跨表关联的业务身份字段。",
+    "payload_json": {
+      "constraint_kind": "identity_quality",
+      "severity": "high",
+      "check_points": [
+        "非空率",
+        "唯一性",
+        "跨表一致性",
+        "来源系统"
+      ]
+    }
+  },
+  {
+    "asset_key": "scenario_education_learning_analytics",
+    "asset_type": "scenario",
+    "title": "学生学习服务分析",
+    "canonical_name": "学生学习服务分析",
+    "summary": "围绕学生、学习记录、状态、指标和质量风险开展教育分析。",
+    "payload_json": {
+      "scenario_kind": "industry_analytics",
+      "question_examples": [
+        "哪些学生的学生学习服务风险最高？",
+        "学习记录处理效率如何？",
+        "课程完成率按区域和状态如何分布？"
+      ],
+      "required_assets": [
+        "学生",
+        "学习记录",
+        "学生产生学习记录"
+      ]
+    }
+  },
+  {
+    "asset_key": "standard_education_learning_reference",
+    "asset_type": "standard_source",
+    "title": "教育学习过程管理口径参考",
+    "canonical_name": "教育学习过程管理口径",
+    "summary": "教育学习过程管理口径可作为教育行业术语、对象边界和规则口径的公开或企业授权参考来源。",
+    "payload_json": {
+      "reference_kind": "industry_reference",
+      "reference_name": "教育学习过程管理口径",
+      "usage_boundary": "只作为候选语义参考，最终以项目资料、数据证据和用户确认优先。"
+    }
+  }
+]
