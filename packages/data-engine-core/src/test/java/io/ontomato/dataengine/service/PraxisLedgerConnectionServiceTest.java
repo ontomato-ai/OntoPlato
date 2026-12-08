@@ -10,8 +10,26 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class PraxisLedgerConnectionServiceTest {
+
+  @Test
+  void springCanConstructTheServiceFromItsConfiguredConstructor() {
+    try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+      TestPropertyValues.of(
+          "ONTOPRAXIS_BASE_URL=http://praxis:18600",
+          "ONTOPRAXIS_ADMIN_TOKEN=test-token",
+          "POSTGRES_HOST=postgres",
+          "POSTGRES_PORT=5432").applyTo(context);
+      context.register(PraxisLedgerConnectionService.class);
+      context.refresh();
+      assertEquals(
+          PraxisLedgerConnectionService.class,
+          context.getBean(PraxisLedgerConnectionService.class).getClass());
+    }
+  }
 
   @Test
   void resolvesTheBuiltInLedgerUsingTheInternalAdminChannel() throws Exception {
