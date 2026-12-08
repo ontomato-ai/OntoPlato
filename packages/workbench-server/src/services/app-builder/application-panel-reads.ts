@@ -57,7 +57,8 @@ export const builderPublishFieldsSchema = z.object({
   appId: z.string().min(1).max(128),
   name: workspaceNameSchema.shape.name.optional(),
   icon: applicationDeclarationSchema.shape.icon.optional(),
-  commit: paramsSchema.workspaceCommit,
+  /** Empty publishes the latest content. */
+  commit: paramsSchema.workspaceCommit.nullish(),
 }).strict();
 
 function formDescription(
@@ -400,7 +401,6 @@ export class ApplicationBuilderReadAdapter {
       };
     });
     const preferred = defaultCommit ? options.find(opt => opt.value === defaultCommit && !opt.disabled) : undefined;
-    const selected = preferred ?? options.find(opt => !opt.disabled) ?? options[0];
 
     const block = builderPublishBlock(detail);
     const blocked = block && this.text(block);
@@ -435,22 +435,17 @@ export class ApplicationBuilderReadAdapter {
       {
         path: "/commit",
         label: this.text("commit"),
-        required: true,
+        required: false,
         readOnly: false,
         valueSchema: jsonSchema(builderPublishFieldsSchema.shape.commit),
-        control: { kind: "select", options },
+        control: { kind: "select", options, clearable: true, placeholder: this.text("latestCommit") },
       },
     ];
 
     const draftValues = values ? { ...values } : {};
     delete draftValues.appId;
     if (detail.published) delete draftValues.name;
-    if (
-      draftValues.commit == null
-      || (selected && !options.some(opt => opt.value === draftValues.commit && !opt.disabled))
-    ) {
-      delete draftValues.commit;
-    }
+    if (!options.some(opt => opt.value === draftValues.commit && !opt.disabled)) delete draftValues.commit;
 
     return formDescription(
       blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
@@ -458,7 +453,7 @@ export class ApplicationBuilderReadAdapter {
         appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
-        commit: selected?.value ?? detail.headCommit ?? null,
+        ...(preferred && { commit: preferred.value }),
         ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,

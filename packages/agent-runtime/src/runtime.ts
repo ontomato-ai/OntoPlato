@@ -837,9 +837,10 @@ export class AgentRuntime {
     failure: string | null,
   ) {
     const { scope, run } = active;
-    let workspaceCommit: string | null = null;
+    // Without new changes the run keeps the commit a publish made for it while running.
+    let workspaceCommit: string | undefined;
     try {
-      workspaceCommit = await this.workspaces.saveSession(scope, run.sessionId, run.id);
+      workspaceCommit = await this.workspaces.saveSession(scope, run.sessionId, run.id) ?? undefined;
     } catch (error) {
       reason = "error";
       failure = safeMessage(error);

@@ -517,9 +517,25 @@ async function workspaceRegistration({ panel, inline, material, definition }, cl
   return { ...material, projections, panels: [{ ...panel, input: { ...input, ...definition } }] };
 }
 
+/** Every regular source file below the application directory, as the Application Builder workspace stores it. */
+async function applicationSourceFiles(directory, prefix = "") {
+  const files = [];
+  for (const entry of await readdir(resolve(directory, prefix), { withFileTypes: true })) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.name === ".git" || entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) files.push(...await applicationSourceFiles(directory, path));
+    else if (entry.isFile()) files.push({ path, encoding: "base64", content: (await readFile(resolve(directory, path))).toString("base64") });
+  }
+  return files;
+}
+
 export async function registerPanelWorkspace(directory, materialPath, checks, client, onRegistered, loadAuthoring, loadPackage, loadDomainComponent) {
   if ((await readdir(directory)).includes("application.json")) {
-    throw new Error("Publish application source through the Application Builder page after user confirmation.");
+    // An application publishes through its Application Builder project, under the ID its entry path is assigned.
+    const { entry } = await readJson(resolve(directory, "application.json"));
+    const publication = await client.publishApplicationSource(entry.path.split("/")[2], await applicationSourceFiles(directory));
+    await onRegistered("application", publication.appId);
+    return publication;
   }
   const workspace = await readPanelWorkspace(directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent);
   const material = await workspaceRegistration(workspace, client, checks);

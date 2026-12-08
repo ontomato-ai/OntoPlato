@@ -7,15 +7,15 @@ import { HttpError } from "../../../utils/errors";
 import type { BuilderProjectDetail } from "../project-service";
 
 const mocks = vi.hoisted(() => ({
-  getBuilderProject: vi.fn(),
   publishApplicationBuilderSource: vi.fn(),
+  storedIntent: vi.fn(),
 }));
 
 vi.mock("../project-service", async original => ({
   ...await original<typeof import("../project-service")>(),
-  getBuilderProject: mocks.getBuilderProject,
   publishApplicationBuilderSource: mocks.publishApplicationBuilderSource,
 }));
+vi.mock("../../product-panels/operation-store", () => ({ panelOperationStore: { get: mocks.storedIntent } }));
 
 const { ApplicationBuilderReadAdapter } = await import("../application-panel-reads");
 const { applicationBuilderServerOperations } = await import("../application-panel-operations");
@@ -24,6 +24,9 @@ const owner = { domainId: "tenant-1", userId: "user-1" };
 const credentials = { token: "tok", locale: "zh-CN" };
 const commitA = "a".repeat(40);
 const commitB = "b".repeat(40);
+const intentId = "44444444-4444-4444-8444-444444444444";
+const runId = "55555555-5555-4555-8555-555555555555";
+const humanIntent = { kind: "current", intent: { intentId, source: { kind: "human" } } };
 
 function makeDetail(overrides: Partial<BuilderProjectDetail> = {}): BuilderProjectDetail {
   return {
@@ -70,6 +73,7 @@ const host = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.storedIntent.mockResolvedValue(humanIntent);
 });
 
 describe("app-builder publish create form", () => {
@@ -88,11 +92,13 @@ describe("app-builder publish create form", () => {
       ["/icon", "application-icon"],
       ["/commit", "select"],
     ]);
+    expect(form.fields.at(-1)).toMatchObject({
+      required: false, control: { kind: "select", clearable: true, placeholder: "最新内容" },
+    });
     expect(form.values).toEqual({
       appId: "app-demo",
       name: "Demo App",
       icon: "box",
-      commit: commitB,
     });
 
     const releaseId = "22222222-2222-4222-8222-222222222222";
@@ -106,12 +112,12 @@ describe("app-builder publish create form", () => {
     expect(op.create).toBe(true);
     expect(op.targetSchema.parse({ kind: "draft" })).toEqual({ kind: "draft" });
 
-    const outcome = await op.execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] });
+    const outcome = await op.execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] }, intentId);
+    expect(mocks.storedIntent).toHaveBeenCalledWith(owner, intentId);
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
       name: "Demo App",
       icon: "box",
-      commit: commitB,
-    });
+    }, undefined);
     expect(outcome).toMatchObject({
       kind: "success",
       data: { appId: "app-demo", releaseId, commit: commitB },
@@ -147,26 +153,25 @@ describe("app-builder publish create form", () => {
       commit: commitB,
     });
 
-    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] });
+    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] }, intentId);
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
       icon: "box",
       commit: commitB,
-    });
+    }, undefined);
     expect(outcome).toMatchObject({ kind: "success", data: { appId: "app-demo", releaseId, commit: commitB } });
   });
 
   it("returns the localized publish block refusal when a draft has no initialized source yet or hits drift", async () => {
-    const blockedDetail = makeDetail({ materialized: false, headCommit: null });
-    mocks.getBuilderProject.mockResolvedValueOnce(blockedDetail);
-
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(
+      new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED"),
+    );
     const outcome = await publishOperation().execute(host as never, { kind: "draft" }, {
       values: { appId: "app-demo", name: "Demo App", icon: "box", commit: null },
       submittedFields: [],
-    });
-    expect(mocks.publishApplicationBuilderSource).not.toHaveBeenCalled();
+    }, intentId);
     expect(outcome).toEqual({
       kind: "refusal",
-      code: "PUBLISH_BLOCKED",
+      code: "SOURCE_NOT_MATERIALIZED",
       message: "该应用尚未初始化源码仓库。",
     });
 
@@ -176,7 +181,7 @@ describe("app-builder publish create form", () => {
     const driftOutcome = await publishOperation().execute(host as never, { kind: "draft" }, {
       values: { appId: "app-demo", icon: "box", commit: commitB },
       submittedFields: [],
-    });
+    }, intentId);
     expect(driftOutcome).toEqual({
       kind: "refusal",
       code: "APPLICATION_SOURCE_DRIFT",
@@ -197,7 +202,7 @@ describe("app-builder publish create form", () => {
       const emptyCommitOutcome = await publishOperation().execute(localeHost as never, { kind: "draft" }, {
         values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
         submittedFields: [],
-      });
+      }, intentId);
       expect(emptyCommitOutcome.kind).toBe("refusal");
       if (emptyCommitOutcome.kind === "refusal") {
         expect(emptyCommitOutcome.code).toBe("COMMIT_NOT_PUBLISHABLE");
@@ -215,7 +220,30 @@ describe("app-builder publish create form", () => {
       [{ id: commitB, parentIds: [commitA], message: "Publishable commit", createdAt: "2026-12-03T00:01:00Z" }],
       { appId: "app-demo", icon: "box", commit: null },
     );
-    expect(refreshed.values.commit).toBe(commitB);
+    expect(refreshed.values).not.toHaveProperty("commit");
+  });
+
+  it("leaves the form open while a conversation runs, preselects a chosen commit, and passes an agent page's run", async () => {
+    const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
+    const commits = [{ id: commitB, parentIds: [commitA], message: "Build main panel", createdAt: "2026-12-03T00:01:00Z" }];
+    const busy = makeDetail({ published: true, busy: true, activeRunId: runId });
+    const form = adapter.presentBuilderPublishForm(busy, commits, undefined, commitB);
+    expect(form.fields.some(field => field.readOnly && field.path !== "/appId")).toBe(false);
+    expect(form.values.commit).toBe(commitB);
+
+    mocks.storedIntent.mockResolvedValueOnce({ kind: "current", intent: { intentId, source: { kind: "agent-page", runId } } });
+    mocks.publishApplicationBuilderSource.mockResolvedValueOnce({
+      appId: "app-demo", releaseId: "66666666-6666-4666-8666-666666666666", commit: commitB,
+    });
+    await publishOperation().execute(host as never, { kind: "draft" }, { values: { appId: "app-demo", icon: "box" }, submittedFields: [] }, intentId);
+    expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", { icon: "box" }, runId);
+
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(
+      new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY"),
+    );
+    expect(await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", icon: "box" }, submittedFields: [],
+    }, intentId)).toEqual({ kind: "refusal", code: "WORKSPACE_BUSY", message: "该应用有正在执行中的对话。" });
   });
 
   it("declares publishForm in app-builder panel.json as a create form with localized Publish labels across all locales", () => {

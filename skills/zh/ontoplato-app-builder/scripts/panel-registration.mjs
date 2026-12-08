@@ -237,6 +237,9 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
       });
     },
     currentRevision,
+    publishApplicationSource(appId, files) {
+      return call(workbenchUrl, "POST", `/api/app-builder/projects/${encodeURIComponent(appId)}/publish-source`, { files });
+    },
     async deleteApplication(id) {
       await call(ontologyUrl, "DELETE", `/platform/applications/${encodeURIComponent(id)}`);
       return { success: true };

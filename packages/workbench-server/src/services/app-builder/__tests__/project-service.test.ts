@@ -20,8 +20,8 @@ import { applicationAssetsStore, type ApplicationAssetRecord } from "../../appli
 import { readApplicationPreviewDescriptor } from "../preview-service";
 import {
   authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft, ensureMaterializedWorkspace, getBuilderProject,
-  publishApplicationBuilderSource, readBuilderSourceFiles, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
-  updateDraftProjectMeta,
+  publishApplicationBuilderSource, publishApplicationSourceFiles, readBuilderSourceFiles, rollbackApplicationBuilderRelease,
+  syncApplicationBuilderSource, updateDraftProjectMeta,
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
@@ -97,7 +97,9 @@ const apps = new Map<string, ApplicationSourceManifest>();
 const projects = new Map<string, AppBuilderProjectRow>();
 const claims = { panel: new Map<string, string>(), projection: new Map<string, string>() };
 const current = { panel: new Map<string, CurrentProductRow>(), projection: new Map<string, CurrentProductRow>() };
-const workspaces = new Map<string, { slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[] }>();
+const workspaces = new Map<string, {
+  slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[]; activeRunId: string | null;
+}>();
 const appAssets = new Map<string, ApplicationAssetRecord[]>();
 const releases: AppBuilderReleaseRow[] = [];
 const timeline: string[] = [];
@@ -115,7 +117,7 @@ function setResource(kind: OwnedResourceKind, id: string, definition: Record<str
 const request = vi.fn(async function (
   this: RuntimeClient, resource: string, method?: string, input?: unknown,
 ) {
-  const body = input as { name?: string; commit?: string; files?: WorkspaceFile[]; baseline?: WorkspaceFile[] } | undefined;
+  const body = input as { name?: string; commit?: string; runId?: string; files?: WorkspaceFile[]; baseline?: WorkspaceFile[] } | undefined;
   const url = new URL(resource, "http://runtime.test");
   if (url.pathname === "/v1/workspaces/states") {
     const { workspaces: targets } = input as { workspaces: Array<{ id: string; owner: string }> };
@@ -129,7 +131,7 @@ const request = vi.fn(async function (
   const id = existingId ?? randomUUID();
   if (!existingId && method === "POST") {
     const head = nextCommit();
-    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [] });
+    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [], activeRunId: null });
   }
   const ws = workspaces.get(id);
   if (!ws || ws.slot !== this.workspaceOwnerId) throw new HttpError(404, "Workspace not found", "NOT_FOUND");
@@ -138,7 +140,16 @@ const request = vi.fn(async function (
     workspaces.delete(id);
     return { sessionIds: [] };
   }
+  if (action === "commit") {
+    if (body!.runId !== ws.activeRunId) throw new HttpError(409, "Workspace is not held by this run", "WORKSPACE_BUSY");
+    if (ws.working !== ws.commits.get(ws.head)) {
+      ws.head = nextCommit();
+      ws.commits.set(ws.head, ws.working);
+    }
+    return { commit: ws.head };
+  }
   if (action === "import") {
+    if (ws.activeRunId) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
     let baselineCommit: string | undefined;
     if (body!.baseline) {
       baselineCommit = nextCommit();
@@ -154,7 +165,7 @@ const request = vi.fn(async function (
   if (!files) throw new Error("Unexpected commit");
   if (action === "export") return { commit: ref, files };
   if (action === "tree") return { files: files.map(file => ({ path: file.path, size: file.content.length })) };
-  return { id, name: ws.name, headCommit: ws.head, activeRunId: null, createdAt: date.toISOString(), updatedAt: date.toISOString() };
+  return { id, name: ws.name, headCommit: ws.head, activeRunId: ws.activeRunId, createdAt: date.toISOString(), updatedAt: date.toISOString() };
 });
 
 beforeEach(() => {
@@ -379,6 +390,62 @@ it("lists without snapshots or source files and gates detail, publish and rollba
     .rejects.toMatchObject({ code: "APPLICATION_SOURCE_DRIFT", status: 409 });
   await expect(rollbackApplicationBuilderRelease(owner, credentials, "app-drift", release.releaseId))
     .rejects.toMatchObject({ code: "APPLICATION_SOURCE_DRIFT", status: 409 });
+});
+
+it("publishes the latest head or the chosen commit, committing first only for the run that holds the workspace", async () => {
+  published("app-run");
+  const project = await ensureMaterializedWorkspace(owner, credentials, "app-run");
+  const workspace = workspaces.get(project.workspaceId)!;
+  const initialized = workspace.head;
+  const addNote = (name: string) => {
+    workspace.working = [...workspace.working, { path: `notes/${name}.md`, encoding: "utf8", content: name }];
+  };
+  addNote("finished-run");
+  const finished = nextCommit();
+  workspace.commits.set(finished, workspace.working);
+  workspace.head = finished;
+
+  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", {})).toMatchObject({ commit: finished });
+  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", { commit: initialized }))
+    .toMatchObject({ commit: initialized });
+
+  const holder = randomUUID();
+  workspace.activeRunId = holder;
+  addNote("running");
+  await expect(publishApplicationBuilderSource(owner, credentials, "app-run", {}))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
+  await expect(publishApplicationBuilderSource(owner, credentials, "app-run", {}, randomUUID()))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
+  expect(workspace.head).toBe(finished);
+
+  const release = await publishApplicationBuilderSource(owner, credentials, "app-run", {}, holder);
+  expect(release.commit).not.toBe(finished);
+  expect(release.commit).toBe(workspace.head);
+  expect(workspace.commits.get(release.commit)!.map(file => file.path)).toContain("notes/running.md");
+  expect(projects.get("app-run")!.lastSyncedCommit).toBe(release.commit);
+  expect(releases.map(item => item.commitId)).toEqual([finished, initialized, release.commit]);
+});
+
+it("publishes a source tree from the CLI as a new commit of the builder project it creates from the live application", async () => {
+  const manifest = published("app-cli");
+  const files: WorkspaceFile[] = [
+    ...serializeApplicationSource({
+      kind: "panel", appId: "app-cli", application: manifest,
+      panels: [{ id: panelId, revision: 1, input: originalPanel }],
+      projections: [{ id: projectionId, revision: 1, input: projection }],
+    }),
+    { path: "README.md", encoding: "utf8", content: "Local notes" },
+  ];
+
+  const release = await publishApplicationSourceFiles(owner, credentials, "app-cli", files);
+  const project = projects.get("app-cli")!;
+  const workspace = workspaces.get(project.workspaceId)!;
+  expect(release).toMatchObject({ appId: "app-cli", commit: workspace.head });
+  expect(workspace.commits.get(release.commit)).toEqual(files);
+  expect(project.lastSyncedCommit).toBe(release.commit);
+  expect(backendPut).toHaveBeenCalledWith(
+    "application-catalogue-publish-source", expect.stringContaining("/app-cli/panel-uses"), expect.anything(), expect.anything(),
+  );
 });
 
 it("passes the selected entries to the application owner and returns its first opening receipt", async () => {
