@@ -191,6 +191,21 @@ async def _repair_explicit_id_sequences(conn):
         )
 
 
+def _seed_password(username: str, development_default: str) -> str | None:
+    """Initial password for a seeded account.
+
+    A published release must never create a known credential: the development
+    defaults only apply in DEBUG, and every other deployment supplies the value
+    through ``SEED_<USERNAME>_PASSWORD``. An account without a password is left
+    unseeded instead of being created with a guessable one.
+    """
+
+    explicit = os.environ.get(f"SEED_{username.upper()}_PASSWORD", "").strip()
+    if explicit:
+        return explicit
+    return development_default if settings.DEBUG else None
+
+
 async def _seed_default_users():
     """初始化默认用户并绑定系统角色"""
     from app.models import User
@@ -207,7 +222,7 @@ async def _seed_default_users():
             {
                 "username": "admin",
                 "email": "admin@example.com",
-                "password": "admin123",
+                "password": _seed_password("admin", "admin123"),
                 "full_name": "系统管理员",
                 "role_code": "system_admin",
                 "is_superuser": True,
@@ -215,7 +230,7 @@ async def _seed_default_users():
             {
                 "username": settings.LICENSE_PLUGIN_ADMIN_USERNAME,
                 "email": f"{settings.LICENSE_PLUGIN_ADMIN_USERNAME}@example.com",
-                "password": "license_admin123",
+                "password": _seed_password(settings.LICENSE_PLUGIN_ADMIN_USERNAME, "license_admin123"),
                 "full_name": "授权插件管理员",
                 "role_code": "system_admin",
                 "is_superuser": True,
@@ -223,7 +238,7 @@ async def _seed_default_users():
             {
                 "username": "expert",
                 "email": "expert@example.com",
-                "password": "expert123",
+                "password": _seed_password("expert", "expert123"),
                 "full_name": "实施专家",
                 "role_code": "system_admin",
                 "is_superuser": False,
@@ -231,7 +246,7 @@ async def _seed_default_users():
             {
                 "username": "modeler",
                 "email": "modeler@example.com",
-                "password": "modeler123",
+                "password": _seed_password("modeler", "modeler123"),
                 "full_name": "领域建模师",
                 "role_code": "system_viewer",
                 "is_superuser": False,
@@ -242,6 +257,12 @@ async def _seed_default_users():
             result = await session.execute(select(User).where(User.username == user_data["username"]))
             user = result.scalar_one_or_none()
             if user is None:
+                if not user_data["password"]:
+                    logger.warning(
+                        "Seeded account %s has no initial password; set SEED_%s_PASSWORD to create it",
+                        user_data["username"], str(user_data["username"]).upper(),
+                    )
+                    continue
                 user = User(
                     username=user_data["username"],
                     email=user_data["email"],

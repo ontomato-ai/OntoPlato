@@ -3,7 +3,7 @@
 口径（用户 2026-09-21，术语再次确认：不叫「公网默认模式」，就是**默认的目标系统**）：
 - 数据同步可以有一个**默认目标系统**：默认地址 + 管理账号，用户不必自己配账号密码；
 - 客户内网不需要它 → **默认关闭**，在「系统设置 → 参数配置 → 数据同步默认目标系统」里配置（不是配置文件）；
-- 默认地址取演示环境地址 ``https://dataagent-demo.uino.cn``，可改。
+- 默认地址取演示环境地址 ``https://smartqa.example.com``，可改。
 
 配置存 ``system_settings`` 表（category = ``smartqa_public``），键值都是字符串；
 读取时对缺失项回落到内置默认值，因此**不需要预置数据行**：只要没有 ``enabled=true``
@@ -26,9 +26,9 @@ from app.time_utils import utc_now
 SETTING_CATEGORY = "smartqa_public"
 # system_settings.key 是**全局唯一**（不是按 category 唯一），所以键名自带前缀。
 SETTING_KEY_PREFIX = "smartqa_public."
-DEFAULT_ENDPOINT = "https://dataagent-demo.uino.cn"
+DEFAULT_ENDPOINT = ""
 DEFAULT_SUPER_ADMIN_LOGIN_CODE = "superAdmin"
-DEFAULT_SUPER_ADMIN_PASSWORD = "superAdmin"
+DEFAULT_SUPER_ADMIN_PASSWORD = ""
 DEFAULT_DOMAIN_NAME_SUFFIX = "的工作域"
 DEFAULT_ADMIN_LOGIN_PREFIX = "datagov_"
 # 默认目标系统的类型（通用化入口）：目前只支持问数系统（smart_qa）。
@@ -107,8 +107,9 @@ def public_default_view(config: dict[str, Any]) -> dict[str, Any]:
     password = str(config.get("super_admin_password") or "")
     view["super_admin_password"] = "********" if password else ""
     view["super_admin_password_set"] = bool(password)
-    view["is_builtin_default_credential"] = (
-        str(config.get("super_admin_login_code") or "") == DEFAULT_SUPER_ADMIN_LOGIN_CODE
+    view["is_builtin_default_credential"] = bool(
+        DEFAULT_SUPER_ADMIN_PASSWORD
+        and str(config.get("super_admin_login_code") or "") == DEFAULT_SUPER_ADMIN_LOGIN_CODE
         and password == DEFAULT_SUPER_ADMIN_PASSWORD
     )
     view["target_type_label"] = (

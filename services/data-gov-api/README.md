@@ -30,3 +30,15 @@ docker build --network none -f services/data-gov-api/Dockerfile.fusion \
 ## Licensing note
 
 This directory contains the closed-source product's backend. It was moved here at the owner's instruction so the module and its backend share one repository. **Confirm the repository's visibility before publishing**: if this repository is public, the backend must not ship its source and the deployment should reference a private image by digest instead.
+## Open-source readiness
+
+This tree is published with the rest of the repository, so it ships **no credentials and no vendor endpoints**:
+
+| Removed default | Now required |
+| --- | --- |
+| SSO shared secret literal | `SSO_WENSHU_CLIENT_SECRET` (an empty value makes the SSO endpoints fail closed) |
+| `superAdmin` target-system password | set the default target system's admin password in the product settings |
+| Vendor demo endpoint for the default target | set the endpoint in the product settings |
+| Seeded accounts `admin`/`expert`/`modeler`/license admin passwords | `SEED_ADMIN_PASSWORD` (and `SEED_<USER>_PASSWORD` for the others) when `DEBUG` is off; an account without a password is not created |
+
+The development defaults still apply when `DEBUG=true`, which keeps local stacks working, but a production deployment must supply every value above.

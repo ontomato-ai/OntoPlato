@@ -287,6 +287,8 @@ def _validated_entry_context(payload: SsoTicketCreate) -> dict[str, str | None]:
 def _client_secret(client_id: str) -> str:
     if client_id == settings.SSO_WENSHU_CLIENT_ID:
         secret = settings.SSO_WENSHU_CLIENT_SECRET
+        if not secret:
+            raise SsoError(500, "sso_server_misconfigured", "平台 SSO 未配置：请设置 SSO_WENSHU_CLIENT_SECRET")
         if not settings.DEBUG and not (
             is_explicit_sso_client_secret(secret)
             or (

@@ -6,7 +6,10 @@ from ipaddress import ip_address
 from urllib.parse import urlsplit, urlunsplit
 
 
-DEFAULT_SSO_WENSHU_CLIENT_SECRET = "datagov-wenshu-sso-shared-secret-20260630"
+# No shared secret ships with the source: every deployment must configure
+# SSO_WENSHU_CLIENT_SECRET itself. The empty default makes the SSO endpoints
+# fail closed until it is set.
+DEFAULT_SSO_WENSHU_CLIENT_SECRET = ""
 MIN_EXPLICIT_SSO_SECRET_LENGTH = 32
 
 _INTERNAL_SERVICE_HOSTS = {
@@ -116,4 +119,6 @@ def is_explicit_sso_client_secret(value: str | None) -> bool:
 def is_legacy_sso_client_secret(value: str | None) -> bool:
     """Return whether the value is the documented historical shared secret."""
 
+    if not DEFAULT_SSO_WENSHU_CLIENT_SECRET:
+        return False
     return str(value or "").strip() == DEFAULT_SSO_WENSHU_CLIENT_SECRET

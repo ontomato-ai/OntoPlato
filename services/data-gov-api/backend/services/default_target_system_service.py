@@ -55,7 +55,7 @@ TARGET_TYPES: dict[str, dict[str, Any]] = {
     "smart_qa": {
         "label": "问数系统（SmartQA）",
         "fields": (
-            {"key": "endpoint", "label": "问数地址", "placeholder": "https://dataagent-demo.uino.cn"},
+            {"key": "endpoint", "label": "问数地址", "placeholder": "https://smartqa.example.com"},
             {"key": "business_access_mode", "label": "业务访问方式", "kind": "select",
              "options": ("auto", "direct", "frontend_proxy"), "default": "auto"},
             {"key": "account", "label": "管理账号", "placeholder": "superAdmin"},
