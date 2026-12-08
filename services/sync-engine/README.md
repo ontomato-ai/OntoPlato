@@ -28,6 +28,7 @@ frontend/        同步界面源码（随治理应用一起构建与发布）
 
 ## 运行形态
 
+- 构建同步界面时必须带 `VITE_DATAGOV_SHELL=ontoplato`：缺少该标志时同步页按旧模式直连业务接口，在融合宿主里会渲染空白（2026-12-08 实测：遗漏后旅程回归失败，补上即恢复）。
 - API 与 Worker 用同一镜像、不同角色：`DATA_SYNC_SERVICE_ROLE=api|worker|combined`。**仅启动 API 不会消费队列**，交付时必须显式部署 Worker。
 - 离线（`DATA_SYNC_CONTEXT_MODE=offline`）模式下，来源信息取自冻结计划，不再查询旧 DataGov 主库。
 - 独立来源库需要原行视图（`data_sync_source_rows_v1`/`v2`）与关系函数；用 `tools/fusion/check_sync_source.py` 预检。
