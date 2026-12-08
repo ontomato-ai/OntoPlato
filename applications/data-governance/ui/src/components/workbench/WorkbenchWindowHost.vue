@@ -13,6 +13,8 @@ const props = defineProps({
   panels: { type: Array, default: () => [] },
   active: { type: String, default: '' },
   loading: { type: Boolean, default: false },
+  // Fused module: one workbench at a time, so the tab strip is redundant.
+  single: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['select', 'close', 'close-others', 'close-all', 'refresh'])
@@ -95,7 +97,7 @@ function handleContextMenu({ key }, tabKey) {
     :data-active-panel="active"
   >
 
-    <div class="window-host-tabs">
+    <div v-if="!single" class="window-host-tabs">
       <!-- 只有标签在滑动区里（用户 2026-09-25）：右侧图标不随标签一起滚走 -->
       <div
         ref="tabScrollRef"

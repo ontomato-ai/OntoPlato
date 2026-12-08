@@ -68,7 +68,14 @@ const OUT = process.env.JOURNEY_OUT || '/out';
     await workbench.locator('.project-shell').waitFor({ timeout: 30000 });
     const skip = workbench.getByText('本次跳过', { exact: true });
     if (await skip.isVisible().catch(() => false)) await skip.click();
+    const connections = await workbench.locator('[data-platform-sources]').innerText().catch(() => '');
+    if (!/平台连接/.test(connections)) failures.push(`platform connection catalogue missing from the module: "${connections}"`);
+    // The fused module shows one workbench at a time; the left menu is the switcher.
+    const tabStrip = page.frames().find(frame => frame.url().includes('15175'))
+      ? await page.frames().find(frame => frame.url().includes('15175')).locator('.window-host-tabs').count() : -1;
+    if (tabStrip !== 0) failures.push(`workbench still renders a tab strip (${tabStrip})`);
     await page.screenshot({ path: `${OUT}/journey-1-workbench.png` });
+
 
     // The original sync module must render real platform reads, read-only.
     await workbench.locator('.shell-menu-label').getByText('数据同步', { exact: true }).click();

@@ -4,6 +4,9 @@ import { ref } from 'vue'
 // 用相对路径而不是 `@/` 别名：本模块被 node:test 直接 import，别名只有 Vite 能解析。
 import { DEFAULT_PANEL_KEY, clampOpenPanels, isKnownPanel } from '../components/workbench/panelRegistry.js'
 
+// The fused module shows one workbench at a time: the left menu is the switcher.
+const singlePanel = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+
 /**
  * 项目内 AI 原生三栏工作台的布局状态（方案 §10.1/§10.7）。
  *
@@ -250,6 +253,10 @@ export const useWorkbenchLayoutStore = defineStore('workbench-layout', () => {
   function openPanel(key) {
     const next = String(key || '').trim()
     if (!isKnownPanel(next)) return
+    if (singlePanel) {
+      patchLayout({ openPanels: [next], activePanel: next, rightVisible: true })
+      return
+    }
     if (!layout.value.openPanels.includes(next)) {
       patchLayout({
         openPanels: [...layout.value.openPanels, next],

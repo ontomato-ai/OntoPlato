@@ -352,13 +352,14 @@ const shellLayout = computed(() => layoutStore.layout)
 const showFullRail = computed(() => usesOntoPlatoShell || shellLayout.value.leftVisible)
 // Keep the right-column maximize state reactive; it is a Pinia ref and must not be read as a plain bool.
 const rightMaximized = computed(() => layoutStore.rightMaximized)
+// The fused module shows one workbench at a time: the left menu is the switcher.
+const fusionSinglePanel = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 watch(
   () => [shellLayout.value.openPanels.length, shellLayout.value.rightVisible],
   ([openCount, rightVisible]) => {
     if ((!openCount || !rightVisible) && rightMaximized.value) layoutStore.toggleRightMaximized(false)
   },
 )
-/** 持久化布局是否已恢复（避免 route 监听在 initLayout 之前把面板写乱）。 */
 let shellLayoutInitialized = false
 const shellLeftStyle = computed(() => {
   const width = showFullRail.value
@@ -3011,6 +3012,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       >
         <WorkbenchWindowHost
           :panels="shellLayout.openPanels"
+          :single="fusionSinglePanel"
           :active="rightActivePanel"
           @select="handleSelectPanel"
           @close="handleClosePanel"
