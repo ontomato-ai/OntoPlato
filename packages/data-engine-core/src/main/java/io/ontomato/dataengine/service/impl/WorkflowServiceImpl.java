@@ -287,7 +287,10 @@ public class WorkflowServiceImpl implements WorkflowService {
                 if (step.getActionType() != null && !WorkflowStep.actionTypes().contains(step.getActionType())) {
                     problems.add(where + " has an unknown action type: " + step.getActionType());
                 }
-                if (activating && step.isUnsupportedBackgroundIdentity()) {
+                if (activating
+                        && ("service".equals(step.getPerformer()) || "agent".equals(step.getPerformer()))
+                        && step.getExecutionIdentity() instanceof String identity
+                        && Set.of("actor", "itemOwner", "outcomeOwner").contains(identity)) {
                     problems.add(where + ": To write back as the approver, put the write-back action on the approval node. "
                             + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.");
                 }

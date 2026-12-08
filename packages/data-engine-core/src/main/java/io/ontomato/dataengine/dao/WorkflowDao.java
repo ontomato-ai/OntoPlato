@@ -500,13 +500,11 @@ public class WorkflowDao {
 			step.setNodeId(node.getString("id"));
 			String performer = node.getString("performer");
 			Object execution = node.get("executionIdentity");
+			step.setPerformer(performer);
+			step.setExecutionIdentity(execution);
 			if (execution instanceof JSONObject identity && "principal".equals(identity.getString("kind"))) {
 				step.setExecutor(identity.getString("id"));
 			}
-			step.setUnsupportedBackgroundIdentity(
-					("service".equals(performer) || "agent".equals(performer))
-							&& execution instanceof String identity
-							&& Set.of("actor", "itemOwner", "outcomeOwner").contains(identity));
 			if (actor != null) {
 				JSONObject selector = actor.getJSONObject("selector");
 				if (selector != null) {

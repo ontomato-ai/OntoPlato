@@ -92,13 +92,7 @@ class WorkflowServiceImplTest {
       "agent,actor", "agent,itemOwner", "agent,outcomeOwner"
   })
   void activationRefusesUnsupportedBackgroundIdentities(String performer, String identity) {
-    var definition = JSONObject.of("nodes", JSONArray.of(JSONObject.of(
-        "id", "write-back", "name", "Write back", "capability", "action:approve",
-        "performer", performer, "executionIdentity", identity,
-        "authorization", JSONObject.of("roleCode", "LEADER", "scope", "all"))));
-    var draft = workflow();
-    draft.setDefinition(definition);
-    draft.setSteps(ReflectionTestUtils.invokeMethod(WorkflowDao.class, "parseDefinitionSteps", definition));
+    var draft = draftWithExecutionIdentity(performer, identity);
     when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
 
     var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
@@ -107,6 +101,41 @@ class WorkflowServiceImplTest {
         + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
         refused.getMessage());
     verify(workflows, never()).publishVersion(any());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "human,actor",
+      "service,requester", "service,triggerExecutor", "service,system", "service,principal",
+      "agent,requester", "agent,triggerExecutor", "agent,system", "agent,principal"
+  })
+  void activationAllowsSupportedExecutionIdentities(String performer, String identity) {
+    Object configured = identity;
+    if ("principal".equals(identity)) {
+      configured = JSONObject.of("kind", "principal", "id", "u-executor");
+      var member = mock(User.class);
+      when(member.getId()).thenReturn("u-executor");
+      when(executionIdentity.requireTarget(DOMAIN, "u-executor")).thenReturn(member);
+    }
+    var draft = draftWithExecutionIdentity(performer, configured);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
+    when(workflows.publishVersion(draft)).thenReturn(1);
+
+    var activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    verify(workflows).publishVersion(draft);
+  }
+
+  private static Workflow draftWithExecutionIdentity(String performer, Object identity) {
+    var definition = JSONObject.of("nodes", JSONArray.of(JSONObject.of(
+        "id", "write-back", "name", "Write back", "capability", "action:approve",
+        "performer", performer, "executionIdentity", identity,
+        "authorization", JSONObject.of("roleCode", "LEADER", "scope", "all"))));
+    var draft = workflow();
+    draft.setDefinition(definition);
+    draft.setSteps(ReflectionTestUtils.invokeMethod(WorkflowDao.class, "parseDefinitionSteps", definition));
+    return draft;
   }
 
   @Test
