@@ -401,7 +401,6 @@ export class AgentChannel {
       ? { viewId: presentationBinding.viewId, initialPage: presentationBinding.initialPage }
       : undefined;
     await this.deliver(source.session,channel.actor,{...received.message as AgentNotification,answerId:received.id},{
-      resultRecipientRunId: source.runId,
       steer:true,
       ...(presentationInitialPage ? { presentationInitialPage } : {}),
     });
