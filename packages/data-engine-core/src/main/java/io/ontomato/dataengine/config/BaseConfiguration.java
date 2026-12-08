@@ -148,7 +148,7 @@ public class BaseConfiguration implements WebMvcConfigurer {
                     // Platform service calls are authenticated by the platform; each endpoint decides what the service may do.
                     HttpServletRequest servletRequest = SpringMVCUtil.getRequest();
                     if (workbench.authenticated(servletRequest)) return;
-                    if (requestPath != null && requestPath.startsWith(PraxisServiceAuthentication.INTERNAL_PREFIX)
+                    if (PraxisServiceAuthentication.allowsPath(requestPath)
                             && praxisAuth.authenticated(servletRequest)) return;
                     if (servletRequest.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null) return;
                     if (io.ontomato.dataengine.util.SystemUtils.getCurUser() == null) {

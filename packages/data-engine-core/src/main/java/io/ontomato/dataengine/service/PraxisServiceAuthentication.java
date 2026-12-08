@@ -11,8 +11,9 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Shared internal service credential for the workflow execution plane (Praxis).
  *
- * <p>Scoped exclusively to {@code /internal/praxis/**} so Praxis never shares the workbench
- * service token and cannot invoke unrelated internal endpoints.</p>
+ * <p>Scoped exclusively to {@code /internal/praxis/**} and {@code /internal/domains/ids} so
+ * Praxis never shares the workbench service token and cannot invoke unrelated internal
+ * endpoints.</p>
  */
 @Component
 public class PraxisServiceAuthentication {
@@ -22,6 +23,13 @@ public class PraxisServiceAuthentication {
 
   public PraxisServiceAuthentication(@Value("${ONTOPRAXIS_ADMIN_TOKEN:}") String token) {
     this.token = token == null ? "" : token.trim();
+  }
+
+  public static boolean allowsPath(String requestPath) {
+    return requestPath != null
+        && (requestPath.startsWith(INTERNAL_PREFIX)
+            || io.ontomato.dataengine.controller.InternalDomainController.IDS_PATH.equals(
+                requestPath));
   }
 
   public boolean authenticated(HttpServletRequest request) {
