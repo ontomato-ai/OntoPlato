@@ -156,6 +156,52 @@ describe("installRegisteredPanelDependencies", () => {
     );
   });
 
+  it("isolates a domain entry binding a builtin panel whose stored inputs no longer compile", async () => {
+    const builtinId = "builtin-product-ontology-workflows";
+    const boundInputs = { view: { literal: { id: "p1", target: { projectionId: "builtin-product-deleted-form" } } } };
+    const reason = `Panel '${builtinId}' bound state.view references unavailable projection 'builtin-product-deleted-form'`;
+    seedStartupQueries(
+      [{ domain_id: "domain-a", panel_ids: ["healthy-panel"], detail_panel_ids: [] }],
+      [
+        {
+          entryId: "app/legacy-builtin-bound",
+          domainId: "domain-a",
+          roots: {
+            panelIds: [builtinId],
+            agentIds: [],
+            boundPanelRoot: { panelId: builtinId, inputs: boundInputs, alsoUnbound: false },
+          },
+        },
+        {
+          entryId: "app/healthy",
+          domainId: "domain-a",
+          roots: { panelIds: ["healthy-panel"], agentIds: [] },
+        },
+      ],
+    );
+    mocks.compileRegisteredPanelRoots.mockResolvedValue(undefined);
+    mocks.compileBound.mockRejectedValue(new HttpError(404, reason, "PRODUCT_UNAVAILABLE"));
+
+    await expect(installRegisteredPanelDependencies()).resolves.toBeUndefined();
+
+    const savepointSql = mocks.query.mock.calls.map(([sql]) => String(sql)).filter(sql => sql.includes("SAVEPOINT"));
+    expect(savepointSql).toContain("SAVEPOINT compile_bound_panel");
+    expect(savepointSql).toContain("ROLLBACK TO SAVEPOINT compile_bound_panel");
+    expect(mocks.deleteBoundEntryDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "app/legacy-builtin-bound");
+    expect(mocks.compileRegisteredPanelRoots).toHaveBeenCalledWith(expect.anything(), "domain-a", ["healthy-panel"]);
+    expect(mocks.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        domainId: "domain-a",
+        entryId: "app/legacy-builtin-bound",
+        panelId: builtinId,
+        code: "PRODUCT_UNAVAILABLE",
+        status: 404,
+        reason,
+      }),
+    );
+  });
+
   it("still fails startup on non-HttpError failures such as database connection errors", async () => {
     seedStartupQueries(
       [{ domain_id: "domain-a", panel_ids: ["panel-a"], detail_panel_ids: [] }],

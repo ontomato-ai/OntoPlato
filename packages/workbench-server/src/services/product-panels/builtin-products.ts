@@ -210,7 +210,7 @@ export async function installRegisteredPanelDependencies() {
       const compile = entryDependencyCompiler(client, domainId);
       for (const { entryId, roots: { boundPanelRoot } } of registeredRoots) {
         if (!boundPanelRoot || failedPanels.has(boundPanelRoot.panelId)) continue;
-        if (domainId === null || isBuiltinProductId(boundPanelRoot.panelId)) {
+        if (domainId === null) {
           await saveBoundEntryDependencies(client, scope, entryId, boundPanelRoot,
             await compile(boundPanelRoot.panelId, boundPanelRoot.inputs));
           continue;
