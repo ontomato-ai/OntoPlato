@@ -179,12 +179,13 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
       checkAgentStateChange: (patch) => instance.checkAgentStateChange(patch as Record<string, PanelFieldValue>),
       requestStateChange: (patch, requestOptions) =>
         instance.requestStateChange(patch as Record<string, PanelFieldValue>, requestOptions),
-      setState(patch) {
+      sessionStateKeys: () => instance.sessionStateKeys(),
+      setState(patch, setOptions) {
         const entries = Object.entries(patch);
         if (!entries.length) return;
         const checked: Record<string, PanelFieldValue> = {};
         for (const [name, value] of entries) checked[name] = checkPanelValue(options.manifest, name, value);
-        instance.applyAuthorizedState(checked);
+        instance.applyAuthorizedState(checked, setOptions);
       },
       refresh(target, affected, operation) {
         // Unseen, what an operation changed is held as everything; seen, only the data it concerns are read again.

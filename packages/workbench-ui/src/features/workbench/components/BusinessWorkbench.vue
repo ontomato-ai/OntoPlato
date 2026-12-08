@@ -457,6 +457,9 @@ function openLinkedSession(id: string) {
 watch(
   () => route.query.sessionId,
   (id, previous) => {
+    // Display-driven navigation (agent present / side-pane links) never alters the viewed conversation.
+    if (displayNavigation !== null) return;
+    if (props.conversationPath && route.path !== props.conversationPath) return;
     if (requestedAgent() || requestedAgentKind()) return;
     if (typeof id === "string" && id !== conversationId.value) openLinkedSession(id);
     else if (id == null && typeof previous === "string") {
@@ -465,6 +468,7 @@ watch(
       conversationId.value = null;
     }
   },
+  { flush: "sync" },
 );
 
 const displayedConversationArtifact = computed<AgentArtifactTarget | null>(() => {

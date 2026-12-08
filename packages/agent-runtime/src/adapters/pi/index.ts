@@ -194,10 +194,10 @@ class PiSession implements HarnessSession {
       }
       case "toolEnd": {
         const { toolCallId, toolName, isError, result } = request.data;
-        if (isError === null) break;
+        if (isError === null) return { abort: active.interrupt !== undefined };
         await host.emit({ type: "tool_execution_end", toolCallId, toolName, isError, result });
         calls.delete(toolCallId);
-        break;
+        return { abort: active.interrupt !== undefined };
       }
     }
   }

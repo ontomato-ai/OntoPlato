@@ -181,9 +181,10 @@ export default function (pi) {
           isError: record.dispatched && event.isError && ctx.signal?.aborted ? null : event.isError,
         }
       : record.platformResult ?? { result: { content: [text(unknownText)], details: {} }, isError: null };
-    await call("toolEnd", { ...toolCall(record), ...result });
+    const endReply = await call("toolEnd", { ...toolCall(record), ...result });
     record.settled = true;
     record.unknown = result.isError === null;
+    if (endReply?.abort) ctx.abort();
     return {
       content: result.isError === null ? [text(unknownText)] : result.result.content,
       structuredContent: result.result.details.data,
@@ -204,11 +205,12 @@ export default function (pi) {
     // before proceeding, so report the pair here without authorizing an action.
     if (!record.started) await call("toolStart", toolCall(record));
     record.unknown = Boolean(record.dispatched && ctx.signal?.aborted);
-    await call("toolEnd", {
+    const endReply = await call("toolEnd", {
       ...toolCall(record),
       result: { content: event.result.content, details: { data: event.result.structuredContent } },
       isError: record.unknown ? null : event.isError,
     });
+    if (endReply?.abort) ctx.abort();
   });
 }
 

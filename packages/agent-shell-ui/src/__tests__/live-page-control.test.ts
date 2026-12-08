@@ -394,6 +394,70 @@ describe("live agent page control (requirement-64995244)", () => {
     expect(applyState).not.toHaveBeenCalled();
   });
 
+  it("discards a late same-page present with not_viewing_session when the viewed session changes during guardAgentPresentation", async () => {
+    const { display, serialized } = setup();
+    await display.present(frame({ kind: "page", address: "/actions?tab=entries" }));
+    const applyState = vi.fn();
+    let releaseGuard!: () => void;
+    const guardGate = new Promise<void>((resolve) => { releaseGuard = resolve; });
+    display.registerPageController("/actions", {
+      applyState,
+      guardAgentPresentation: async () => {
+        await guardGate;
+        return { ok: true };
+      },
+    });
+    const writesBefore = serialized.length;
+
+    let active = true;
+    const latePromise = display.present(
+      frame({ kind: "page", address: "/actions?tab=details", state: { tab: "details" } }),
+      () => (active ? null : "not_viewing_session"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active = false;
+    releaseGuard();
+
+    await expect(latePromise).resolves.toEqual({
+      status: "not_opened",
+      reason: "not_viewing_session",
+      current: { known: false, reason: "not_viewing_session" },
+    });
+    expect(serialized).toHaveLength(writesBefore);
+    expect(applyState).not.toHaveBeenCalled();
+    expect(display.page.value?.address).toBe("/actions?tab=entries");
+  });
+
+  it("discards a late cross-page present with not_viewing_session when the viewed session changes during host admission", async () => {
+    let releaseAdmit!: () => void;
+    const admitGate = new Promise<void>((resolve) => { releaseAdmit = resolve; });
+    const { display, serialized } = setup({
+      admit: async (address) => {
+        if (address === "/graph") await admitGate;
+        return { ok: true };
+      },
+    });
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const writesBefore = serialized.length;
+
+    let active = true;
+    const latePromise = display.present(
+      frame({ kind: "page", address: "/graph" }),
+      () => (active ? null : "not_viewing_session"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active = false;
+    releaseAdmit();
+
+    await expect(latePromise).resolves.toEqual({
+      status: "not_opened",
+      reason: "not_viewing_session",
+      current: { known: false, reason: "not_viewing_session" },
+    });
+    expect(serialized).toHaveLength(writesBefore);
+    expect(display.page.value?.address).toBe("/actions");
+  });
+
   it("keeps deferred state patches separate so one invalid package cannot discard a later valid package", async () => {
     const { display } = setup({ readinessTimeoutMs: 20 });
     await display.present(frame({ kind: "page", address: "/actions" }));
