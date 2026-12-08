@@ -14,17 +14,17 @@ const recordPath = `${platformSchedulesPath}/${encodeURIComponent(target.primary
 it("submits native parameters and explicit run-start dates without an application lookup", async () => {
   const create = operations.find(operation => operation.handlerRef === CREATE_TRIGGER)!;
   const { content, ...settings } = example.request;
+  const { kind: _kind, id: targetId, ...capabilityContent } = content.activation;
   const host = { request: vi.fn(async (path: string, init: RequestInit) => {
     expect(path).toBe(`${platformSchedulesPath}?enabled=false`);
     expect(init.headers).toMatchObject({ "Idempotency-Key": idempotencyKey });
     expect(JSON.parse(String(init.body))).toMatchObject({
-      targetKind: "action", targetId: "correct-status", executorId: "member-b", coauthorIds: ["member-c"], content,
+      executorId: "member-b", coauthorIds: ["member-c"], content,
     });
     return Response.json({ ...action, status: "PENDING_REVIEW", enabled: false, nextRunAt: null });
   }) };
-  const { appId: _appId, formRevision: _formRevision, ...panelSettings } = settings;
   const outcome = await create.execute(host, { kind: "draft" }, { values: {
-    task: { ...panelSettings, executorId: "member-b", coauthorIds: ["member-c"], capabilityContent: content, enabled: false },
+    task: { ...settings, targetKind: "action", targetId, executorId: "member-b", coauthorIds: ["member-c"], capabilityContent, enabled: false },
   } }, idempotencyKey);
   expect(host.request).toHaveBeenCalledOnce();
   expect(outcome).toMatchObject({ kind: "success", created: { objectType: TRIGGER, primaryKey: action.id } });
@@ -64,7 +64,11 @@ it("edits and publishes a trigger with a text ID, preserving the observed revisi
     } else {
       expect(path).toBe(recordPath);
       expect(JSON.parse(String(init.body))).toMatchObject({
-        content: { ...action.content, runStartParameters: ["requestedAt"] }, executorId: action.executorId, revision: 7,
+        content: {
+          source: { kind: "schedule" },
+          activation: { kind: "action", id: action.targetId, ...action.content, runStartParameters: ["requestedAt"] },
+        },
+        executorId: action.executorId, revision: 7,
       });
     }
     return Response.json({ ...action, id: target.primaryKey });
@@ -86,8 +90,10 @@ it("uses the application's replacement form after changing its selector, without
     if (!init.method) return Response.json(original);
     if (init.method === "POST") return Response.json({ ...replacement, values: content, submittable: true });
     expect(init.method).toBe("PUT");
-    expect(JSON.parse(String(init.body))).toMatchObject({ formRevision: replacement.formRevision });
-    expect(JSON.parse(String(init.body)).content).toEqual(content);
+    expect(JSON.parse(String(init.body)).content).toEqual({
+      source: { kind: "schedule" },
+      activation: { kind: "application", id: original.appId, formRevision: replacement.formRevision, values: content },
+    });
     return Response.json({ ...original, content, formRevision: replacement.formRevision });
   });
   const operationTarget = { ...target, primaryKey: original.id };

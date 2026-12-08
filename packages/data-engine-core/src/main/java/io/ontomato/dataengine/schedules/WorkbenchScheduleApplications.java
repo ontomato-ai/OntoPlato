@@ -122,7 +122,7 @@ public class WorkbenchScheduleApplications {
               path(id) + "/validate",
               object(
                   "content",
-                  definition.content(),
+                  definition.applicationValues(),
                   "formRevision",
                   definition.formRevision(),
                   "timeZone",
