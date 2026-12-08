@@ -16,6 +16,7 @@ import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
@@ -148,6 +149,7 @@ class SameDomainExplanationReuseTest {
     ReflectionTestUtils.setField(service, "scheduledReferences", mock(OntologyScheduleReferences.class));
     ReflectionTestUtils.setField(service, "langService", mock(LangService.class));
     ReflectionTestUtils.setField(service, "explanationService", explanations);
+    ReflectionTestUtils.setField(service, "explanations", mock(FunctionExplanations.class));
 
     var fn = new Function();
     fn.setOperation(Function.OPERATION_WRITE);
@@ -196,6 +198,7 @@ class SameDomainExplanationReuseTest {
 
     var jobs = new FunctionReExplainJobServiceImpl(
         store, mock(SessionRegistryService.class), dao, explanations, capabilities, mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var missingDone = new CompletableFuture<JSONObject>();
       when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {

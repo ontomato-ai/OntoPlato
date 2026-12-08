@@ -1296,10 +1296,6 @@
     "value": "Explanation not generated"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "Generate an explanation for the current action code before publishing."
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "Generating code explanation in the background…"
   },
@@ -2758,14 +2754,6 @@
   {
     "key": "platformSchedules.trigger.unknown",
     "value": "Unknown trigger"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "Waiting for the code explanation to finish before running a sandbox trial."
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "Code explanation is not ready for the current files. Run Re-explain before trialing."
   },
   {
     "key": "Action.writeClassNotInExplanation",

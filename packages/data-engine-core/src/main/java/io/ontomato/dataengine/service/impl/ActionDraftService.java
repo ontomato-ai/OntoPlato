@@ -288,7 +288,7 @@ public class ActionDraftService {
     Owner owner = owner();
     authorization.requireCreate(authorization.subject(owner.domainId(), owner.userId()));
     Action saved = store.transaction(() -> saveSnapshot(draftId, owner, lang));
-    actions.completeDraftInBackground(saved, owner, lang);
+    actions.completeDraftInBackground(saved, lang);
     return saved;
   }
 

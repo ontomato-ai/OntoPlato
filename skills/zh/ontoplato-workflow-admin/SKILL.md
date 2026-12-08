@@ -128,14 +128,13 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 - **申请单与任职/事实历史分离**：岗位、职称、职务晋升等审批不得在发起时预写历史事实表（如 `tech_gwdj` 仅保存真实生效的现任与历任记录），应单独建申请类（如 `tech_gwdj_apply`）作为 `runClassName`，在最终审批通过的 Action 中再关闭旧历史并新增真实现任记录；规则派单绑定申请类字段（如 `$business.target_hj_dj`）。
 - **Action 内调用 Praxis**：必须使用运行时注入的 `query_runtime` 中 `praxis_*` 脚手架，严禁手写端口或拼接 URL，严禁把 `ONTOMATO_CALLER_TK` 声明为参数或输出到业务对象与日志中。承办主体参数须传 `praxis_step_candidates()` 返回的 `principal`（通常为 `loginCode`）。沙箱试跑携带真实调用人 token，调用 Praxis 可能产生外部副作用，重试前先按业务 ID 查重。完整函数契约见[Action 中的 Praxis 脚手架](references/praxis-helpers.md)。
 
-本客户端执行的 Action 三步闭环命令（各闸门与拒码详述见 `ontoplato-capability-builder`）：
+本客户端执行的 Action 三步闭环命令（各闸门与拒码详述见 `ontoplato-capability-builder`）。试跑和发布会自动备好解释；生成失败时这一步报出原因。
 
 ```bash
 node <this-skill>/scripts/client.mjs actions
 node <this-skill>/scripts/client.mjs action-save ./action.json                     # 1. 存草稿（新建省略 id）
 node <this-skill>/scripts/client.mjs action-trial <actionId> @trial-payload.json   # 2. 沙箱试跑（POST /action/trial）
-node <this-skill>/scripts/client.mjs action-get <actionId>                         #    核对解读就绪与 trialStatus=passed
-node <this-skill>/scripts/client.mjs action-reexplain '{"ids":["<actionId>"],"missingOnly":true}'
+node <this-skill>/scripts/client.mjs action-get <actionId>                         #    核对 trialStatus=passed
 node <this-skill>/scripts/client.mjs action-publish <actionId>                     # 3. 发布（POST /action/setStatus）
 node <this-skill>/scripts/client.mjs action-retire <actionId>                      # 退休置为 UNUSED（不删）
 ```

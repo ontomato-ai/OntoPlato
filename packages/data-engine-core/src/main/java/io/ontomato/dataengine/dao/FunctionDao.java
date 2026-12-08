@@ -238,7 +238,7 @@ public class FunctionDao {
 				Function.OPERATION_WRITE);
 	}
 
-	private String buildClassNamesStr(Function function) {
+	public static String buildClassNamesStr(Function function) {
 		return buildClassNamesStr(function.getParameters(), function.getReturnDef(),
 				Function.OPERATION_WRITE.equals(function.getOperation())
 						? io.ontomato.dataengine.service.impl.ABCProgramServiceImpl.writeClassScope(function)

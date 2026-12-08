@@ -54,6 +54,7 @@ class MetricViewBindingContractTest {
   final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
   final ABCProgramService execution = mock(ABCProgramService.class);
   final FunctionCodeExplanationService explainer = mock(FunctionCodeExplanationService.class);
+  final FunctionExplanations explanations = mock(FunctionExplanations.class);
   final User user = new QueryAccessService.GrantUser("reader", "domain-a");
   private static final String BASE_DSL = "{\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"e\",\"class\":\"/Employee\"}]}]},\"output\":{\"fields\":[{\"expr\":\"'shared calculation'\",\"as\":\"code\"}]}}]}}";
 
@@ -78,6 +79,7 @@ class MetricViewBindingContractTest {
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "abcProgramService", execution);
     ReflectionTestUtils.setField(service, "explanationService", explainer);
+    ReflectionTestUtils.setField(service, "explanations", explanations);
     ReflectionTestUtils.setField(service, "subjectValues",
         new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     List<Map<String, Object>> classDefs = List.of(
@@ -276,9 +278,12 @@ class MetricViewBindingContractTest {
       updatedFiles.add(new FunctionFile(file.getPath(), file.getContent().replace("shared calculation", "updated calculation")));
     }
     m.getFunction().setFiles(updatedFiles);
-    // Changing files on a published metric without explanationRef is refused.
+    // Changing files on a published metric without explanationRef explains them on the spot; a failure refuses the save.
     MetricView edited = m;
-    assertRefusal("FUNCTION_EXPLANATION_REQUIRED", () -> service.save(edited, "en"));
+    doThrow(new OwnerRefusal("FUNCTION_EXPLANATION_FAILED", "Code explanation failed: Model request timed out"))
+        .when(explanations).ensure(any(), eq("en"));
+    assertRefusal("FUNCTION_EXPLANATION_FAILED", () -> service.save(edited, "en"));
+    verify(explanations).ensure(any(), eq("en"));
     saveExplained(m);
     for (var b : m.getBindings()) assertEquals("updated calculation", execute(m, b.getId()).getString("code"));
     assertEquals(1, functions.size());
@@ -572,7 +577,8 @@ class MetricViewBindingContractTest {
     definition.getFunction().getReturnDef().setSourceAnalysis(det.sourceAnalysis());
     var detail = new MetricView.WorkflowSource("flow", 1, MetricView.WorkflowSource.Purpose.detail);
     definition.setWorkflowSource(detail);
-    assertRefusal("METRIC_VIEW_WORKFLOW_SOURCE", () -> saveExplained(definition));
+    // A save clears request-supplied explanation fields before refusing, so it gets its own copy.
+    assertRefusal("METRIC_VIEW_WORKFLOW_SOURCE", () -> saveExplained(copy(definition, MetricView.class)));
     assertTrue(metrics.isEmpty());
     service.publishWorkflowMetric(definition, "en");
     definition.setWorkflowSource(null);

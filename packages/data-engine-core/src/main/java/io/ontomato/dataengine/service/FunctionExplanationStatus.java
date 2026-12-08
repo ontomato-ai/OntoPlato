@@ -1,14 +1,20 @@
 package io.ontomato.dataengine.service;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
 import java.net.http.HttpTimeoutException;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import org.springframework.stereotype.Component;
 
 /**
- * Single owner of live function explanation state: tracks in-flight background/re-explain runs by
- * {@code (domainId, functionId, codeHash)} and derives the display status for any stored Function.
+ * Single owner of live function explanation state: owns the in-flight explanation runs, one per
+ * {@code (domainId, functionId, codeHash)}, and derives the display status for any stored Function.
  */
 @Component
 public class FunctionExplanationStatus {
@@ -21,16 +27,47 @@ public class FunctionExplanationStatus {
 
   private record Key(String domainId, String functionId, String codeHash) {}
 
-  private final Map<Key, Integer> active = new ConcurrentHashMap<>();
+  private final Map<Key, CompletableFuture<ExplainedFunction>> runs = new ConcurrentHashMap<>();
 
-  public void markRunning(String domainId, String functionId, String codeHash) {
-    if (domainId == null || functionId == null || codeHash == null) return;
-    active.merge(new Key(domainId, functionId, codeHash), 1, Integer::sum);
+  /**
+   * Explains the function's current files on a virtual thread, or returns the run already in flight for
+   * them, so every caller waiting for the same files shares one model call.
+   */
+  public CompletableFuture<ExplainedFunction> run(Function function, Callable<ExplainedFunction> explain) {
+    Key key = new Key(function.getDomainId(), function.getId(), FunctionPackage.hash(function.getFiles()));
+    var started = new CompletableFuture<ExplainedFunction>();
+    var running = runs.putIfAbsent(key, started);
+    if (running != null) return running;
+    Thread.startVirtualThread(() -> {
+      ExplainedFunction result = null;
+      Throwable failure = null;
+      try {
+        result = explain.call();
+      } catch (Throwable error) {
+        failure = error;
+      }
+      // Leave before completing, so whoever sees the outcome and asks again starts a fresh run.
+      runs.remove(key, started);
+      if (failure == null) started.complete(result);
+      else started.completeExceptionally(failure);
+    });
+    return started;
   }
 
-  public void clearRunning(String domainId, String functionId, String codeHash) {
-    if (domainId == null || functionId == null || codeHash == null) return;
-    active.computeIfPresent(new Key(domainId, functionId, codeHash), (k, count) -> count <= 1 ? null : count - 1);
+  /** Waits for a run and returns the caller's own copy of its result, or throws what the run threw. */
+  public static ExplainedFunction await(CompletableFuture<ExplainedFunction> run) throws Exception {
+    ExplainedFunction shared;
+    try {
+      shared = run.get();
+    } catch (ExecutionException failed) {
+      if (failed.getCause() instanceof Exception cause) throw cause;
+      throw failed;
+    }
+    return new ExplainedFunction(shared.explanationRef(),
+        JSON.parseArray(JSON.toJSONString(shared.codeSegments(), JSONWriter.Feature.WriteMapNullValue)),
+        shared.businessMeaning(),
+        JSON.parseObject(JSON.toJSONString(shared.sourceAnalysis(), JSONWriter.Feature.WriteMapNullValue)),
+        shared.codeHash(), shared.explanationVersion());
   }
 
   public boolean isRunning(Function function) {
@@ -39,7 +76,7 @@ public class FunctionExplanationStatus {
       return false;
     }
     String hash = FunctionPackage.hash(function.getFiles());
-    return active.containsKey(new Key(function.getDomainId(), function.getId(), hash));
+    return runs.containsKey(new Key(function.getDomainId(), function.getId(), hash));
   }
 
   public String status(Function function) {

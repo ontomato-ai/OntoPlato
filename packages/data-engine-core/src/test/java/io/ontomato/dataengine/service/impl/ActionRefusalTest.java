@@ -64,6 +64,7 @@ class ActionRefusalTest {
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "generationService", generationService);
     ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
+    ReflectionTestUtils.setField(service, "explanations", mock(FunctionExplanations.class));
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     when(scheduledReferences.referencesAction(anyString())).thenReturn(false);
     when(scheduledReferences.references(anyString())).thenReturn(false);

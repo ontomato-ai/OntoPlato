@@ -128,14 +128,13 @@ Follow `ontoplato-capability-builder` for the `# ontomato-python:2` package cont
 - **Separate application records from historical fact tables**: promotions or role-change approvals must never pre-insert pending target rows into historical fact tables (e.g., `tech_gwdj` holds only real current/past records). Store pending requests in a dedicated application class (e.g., `tech_gwdj_apply`) referenced by `runClassName`, bind rule routing to application fields (such as `$business.target_hj_dj`), and write the real historical record only in the final approval Action.
 - **Calling Praxis inside an Action**: use the runtime-injected `praxis_*` helpers in `query_runtime`; never hardcode ports/URLs or declare `ONTOMATO_CALLER_TK` as a parameter or log it. Pass `candidate.principal` (typically `loginCode`) from `praxis_step_candidates()` for assignee parameters. Because sandbox trials carry the caller's live token, Praxis calls can produce real side effects—query existing runs by business ID before retrying. Full helper contracts live in [Praxis Helpers in Actions](references/praxis-helpers.md).
 
-CLI shortcuts for the Action 3-step loop (gates and rejection codes defined in `ontoplato-capability-builder`):
+CLI shortcuts for the Action 3-step loop (gates and rejection codes defined in `ontoplato-capability-builder`). Trial and publish prepare the code explanation automatically; if it cannot be generated, that step fails with the reason.
 
 ```bash
 node <this-skill>/scripts/client.mjs actions
 node <this-skill>/scripts/client.mjs action-save ./action.json                     # 1. Save draft (omit id on create)
 node <this-skill>/scripts/client.mjs action-trial <actionId> @trial-payload.json   # 2. Sandbox trial (POST /action/trial)
-node <this-skill>/scripts/client.mjs action-get <actionId>                         #    Verify explanation & trialStatus=passed
-node <this-skill>/scripts/client.mjs action-reexplain '{"ids":["<actionId>"],"missingOnly":true}'
+node <this-skill>/scripts/client.mjs action-get <actionId>                         #    Verify trialStatus=passed
 node <this-skill>/scripts/client.mjs action-publish <actionId>                     # 3. Publish (POST /action/setStatus)
 node <this-skill>/scripts/client.mjs action-retire <actionId>                      # Retire to UNUSED (never delete)
 ```

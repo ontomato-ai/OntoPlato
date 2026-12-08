@@ -17,9 +17,12 @@ import io.ontomato.dataengine.bean.action.ActionTarget;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
+import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import java.sql.ResultSet;
 import java.time.Instant;
@@ -32,6 +35,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 
 class ActionTrialServiceTest {
@@ -55,9 +59,12 @@ class ActionTrialServiceTest {
   private final ActionTrialStore store = new ActionTrialStore(jdbc, schemas, messages);
   private final ActionTrialService trials =
       new ActionTrialService(store, messages, actions, authorization, sandboxes, preconditions, snapshots, programs);
+  private final FunctionCodeExplanationService explainer = mock(FunctionCodeExplanationService.class);
 
   @BeforeEach
   void setup() {
+    ReflectionTestUtils.setField(trials, "explanations", new FunctionExplanations(mock(FunctionDao.class), explainer,
+        new FunctionExplanationStatus(), mock(PlatformTransactionManager.class)));
     when(authorization.requireExecution(any(), any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
     when(schemas.query(DOMAIN)).thenReturn(Map.of("classDef",
         List.of(Map.of("className", "Order"), Map.of("className", "/Invoice"))));
@@ -324,46 +331,18 @@ class ActionTrialServiceTest {
   }
 
   @Test
-  void displayBlockChecksExplanationThenLatestTrialAndSkipsPublishedActions() {
+  void displayBlockChecksOnlyTheLatestTrialBecausePublishPreparesTheExplanation() {
     Action action = action(Action.STATUS_PENDING_REVIEW);
     action.setCodeSegments(null);
     action.setCodeHash(null);
     action.setExplanationVersion(null);
     var failed = new ActionTrialStore.TrialSummary("failed", "FAILED", null, "bad", 12L, Instant.EPOCH);
     var passed = new ActionTrialStore.TrialSummary("passed", "PASSED", null, null, 12L, Instant.EPOCH);
-    assertEquals("ACTION_EXPLANATION_REQUIRED", store.publishBlock(action, failed, "en").code());
-    action.setCodeSegments(JSONArray.of(JSONObject.of("kind", "COMPUTE")));
-    action.setCodeHash(FunctionPackage.hash(action.getFunction().getFiles()));
-    action.setExplanationVersion(Function.EXPLANATION_VERSION);
     assertEquals("ACTION_TRIAL_REQUIRED", store.publishBlock(action, null, "en").code());
     assertEquals("ACTION_TRIAL_FAILED", store.publishBlock(action, failed, "en").code());
     assertNull(store.publishBlock(action, passed, "en"));
     action.setStatus(Action.STATUS_PUBLISHED);
     assertNull(store.publishBlock(action, failed, "en"));
-  }
-
-  @Test
-  void displayBlockDistinguishesRunningAndFailedExplanations() {
-    var status = new FunctionExplanationStatus();
-    ReflectionTestUtils.setField(store, "explanationStatus", status);
-    Action action = action(Action.STATUS_PENDING_REVIEW);
-    action.setCodeSegments(null);
-    action.setCodeHash(null);
-    action.setExplanationVersion(null);
-    action.getFunction().setId("fn-1");
-    var passed = new ActionTrialStore.TrialSummary("passed", "PASSED", null, null, 12L, Instant.EPOCH);
-    String hash = FunctionPackage.hash(action.getFunction().getFiles());
-
-    action.getFunction().setExplanationError("Gateway 504");
-    var failedBlock = store.publishBlock(action, passed, "en");
-    assertEquals("ACTION_EXPLANATION_FAILED", failedBlock.code());
-    assertTrue(failedBlock.reason().contains("Gateway 504"));
-
-    status.markRunning(DOMAIN, action.getFunction().getId(), hash);
-    var runningBlock = store.publishBlock(action, passed, "en");
-    assertEquals("ACTION_EXPLANATION_REQUIRED", runningBlock.code());
-    assertEquals("Action.explanationRunning", runningBlock.reason());
-    status.clearRunning(DOMAIN, action.getFunction().getId(), hash);
   }
 
   @Test
@@ -402,32 +381,42 @@ class ActionTrialServiceTest {
   }
 
   @Test
-  void trialWaitsForReadyExplanationBeforeOpeningSandbox() {
-    var status = new FunctionExplanationStatus();
-    ReflectionTestUtils.setField(trials, "explanationStatus", status);
+  void trialExplainsAnUnexplainedDraftBeforeRunningItsWriteScope() throws Exception {
     Action unexplained = action(Action.STATUS_PENDING_REVIEW);
-    unexplained.getFunction().setId("fn-wait");
+    JSONArray segments = JSONArray.of(JSONObject.of("id", "s1", "file", "main.py", "kind", "CREATE_OBJECT",
+        "class", "Order", "title", "Create order", "codeRange", JSONObject.of("start", 1, "end", 2)));
     unexplained.setCodeSegments(null);
     unexplained.setCodeHash(null);
     unexplained.setExplanationVersion(null);
     when(actions.queryById(ACTION)).thenReturn(unexplained);
+    when(explainer.explainFunction(unexplained.getFunction(), "en")).thenReturn(new ExplainedFunction(null, segments,
+        null, null, FunctionPackage.hash(unexplained.getFunction().getFiles()), Function.EXPLANATION_VERSION));
+    var executed = new PythonExecuteResult();
+    when(programs.execute(anyString(), any(Function.class), eq(USER), eq(permission), eq(SANDBOX),
+        eq("en"), eq(1), eq(DOMAIN), any())).thenReturn(new Object[]{null, executed});
 
-    String hash = FunctionPackage.hash(unexplained.getFunction().getFiles());
-    status.markRunning(DOMAIN, "fn-wait", hash);
-    OwnerRefusal running = assertThrows(OwnerRefusal.class, () -> trial(null, null));
-    assertEquals("ACTION_EXPLANATION_REQUIRED", running.code());
-    assertEquals("Action.trialWaitExplanation", running.getMessage());
-    status.clearRunning(DOMAIN, "fn-wait", hash);
+    var receipt = trial(null, null);
 
-    unexplained.getFunction().setExplanationError("Gateway 504");
-    OwnerRefusal failed = assertThrows(OwnerRefusal.class, () -> trial(null, null));
-    assertEquals("ACTION_EXPLANATION_FAILED", failed.code());
-    assertTrue(failed.getMessage().contains("Gateway 504"));
+    assertEquals("PASSED", receipt.getString("status"));
+    assertEquals(segments, unexplained.getCodeSegments());
+    assertEquals(store.digest(DOMAIN, unexplained.getFunction().getFiles(), null, List.of(), List.of("Order")),
+        receipt.getString("digest"));
+  }
 
-    unexplained.getFunction().setExplanationError(null);
-    OwnerRefusal missing = assertThrows(OwnerRefusal.class, () -> trial(null, null));
-    assertEquals("ACTION_EXPLANATION_REQUIRED", missing.code());
-    assertEquals("Action.trialExplanationRequired", missing.getMessage());
+  @Test
+  void trialFailsWithTheReasonWhenNoUsableExplanationCanBeProduced() throws Exception {
+    Action unexplained = action(Action.STATUS_PENDING_REVIEW);
+    unexplained.setCodeSegments(null);
+    unexplained.setCodeHash(null);
+    unexplained.setExplanationVersion(null);
+    when(actions.queryById(ACTION)).thenReturn(unexplained);
+    when(explainer.explainFunction(unexplained.getFunction(), "en")).thenThrow(
+        new OwnerRefusal("FUNCTION_EXPLANATION_OUTPUT_INVALID", "The explanation has no code segments"));
+
+    OwnerRefusal refused = assertThrows(OwnerRefusal.class, () -> trial(null, null));
+
+    assertEquals("FUNCTION_EXPLANATION_FAILED", refused.code());
+    assertEquals("Code explanation failed: The explanation has no code segments", refused.getMessage());
     verifyNoInteractions(sandboxes, programs);
   }
 

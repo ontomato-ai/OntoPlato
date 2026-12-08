@@ -31,8 +31,9 @@ deletion. The single-row page header carries the back link to `/ontology/assets/
 1. Save the draft with `page_action` `form.save` (owner endpoint `POST /action/save`). Saving does not require a trial.
    Saving changed code generates a current explanation in the background; if explanation fails or needs to be refreshed,
    trigger `page_action` `reExplain.reExplain` (`actions.reExplain`, targeting `selected`). Wait for the save before trialing.
-2. Trial the saved action with `page_action` `trial.trial` (`actions.trial`, targeting `selected`) **after** the code
-   explanation is ready. Supply `sample` and `parameters` as JSON objects. An external caller uses `POST /action/trial`
+2. Trial the saved action with `page_action` `trial.trial` (`actions.trial`, targeting `selected`). Trial and publish
+   prepare the code explanation automatically and report the reason if it cannot be generated. Supply `sample` and
+   `parameters` as JSON objects. An external caller uses `POST /action/trial`
    with `{ id, sample, parameters }`. A sample can contain `objDatas`, `relDatas`, and `vectorDatas`. Each item in
    `objDatas` has a technical `className` and a `rows` array. Include the primary keys and attributes the action uses.
    `parameters` maps each parameter name to its trial value. The owner opens the sandbox, loads the sample, enforces the

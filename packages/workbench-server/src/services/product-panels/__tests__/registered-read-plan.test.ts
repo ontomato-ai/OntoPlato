@@ -829,7 +829,7 @@ it("reads the Action answers from the owner's same-named registered reads", asyn
   const outputs = {
     actionStatus: "PENDING_REVIEW", trialStatus: "failed", trialStatusLabel: "Sandbox trial: failed",
     lastTrialAt: "2026-11-25T13:00:00Z", lastTrialError: "Order is closed",
-    publishBlockedCode: "ACTION_EXPLANATION_REQUIRED", publishBlockedReason: "Explain the saved action",
+    publishBlockedCode: "ACTION_TRIAL_FAILED", publishBlockedReason: "The latest sandbox trial failed",
   };
   const record = {
     primaryKey, label: definition.name, fields: { status: "Pending review" }, tones: { status: "warning" }, outputs,
