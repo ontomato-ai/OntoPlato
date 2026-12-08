@@ -220,15 +220,16 @@ it("passes an explicit frequency to Java and retains its draft-field refusal and
     ...triggerFormFacts(),
   ]));
   expect(form.fields.find(field => field.path === "/task/frequency")?.valueSchema).toEqual(frequencyValueSchema);
-  expect(form.save.bodySchema).toMatchObject({ anyOf: [
-    { properties: { frequency: { anyOf: [
-      { properties: { every: { type: "integer", maximum: 37 } } },
-      expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
-    ] } } },
-    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
-    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
-    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
-  ] });
+  expect(form.save.bodySchema).toMatchObject({
+    properties: {
+      frequency: {
+        anyOf: [
+          { properties: { every: { type: "integer", maximum: 37 } } },
+          expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
+        ],
+      },
+    },
+  });
   expect(form.errors).toContainEqual({ field: "/task/frequency/every", code: "invalid_format",
     message: "The draft has an invalid value for /task/frequency/every. Use the fields and values shown in the task form." });
 });

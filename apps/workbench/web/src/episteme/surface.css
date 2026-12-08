@@ -1,0 +1,37 @@
+.episteme-table-surface {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-md);
+}
+
+.episteme-table-surface > .el-table {
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  font-size: var(--text-sm);
+}
+
+.episteme-table-surface > .el-table .el-table__header-wrapper th {
+  height: var(--table-head-height);
+  padding-block: var(--spacing-sm);
+}
+
+.episteme-table-surface > .el-table .el-table__body-wrapper td {
+  height: var(--table-row-height);
+  padding-block: var(--spacing-sm);
+}
+
+.episteme-table-surface > .el-table .el-table__inner-wrapper::before {
+  display: none;
+}
+
+.episteme-table-surface > .el-table :is(.el-tag, .el-button.is-link) {
+  max-width: 100%;
+  min-height: var(--spacing-xl);
+  height: auto;
+  line-height: var(--leading-base);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

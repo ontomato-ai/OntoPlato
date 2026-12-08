@@ -738,6 +738,12 @@ export class AgentRuntime {
       signal.throwIfAborted();
       runtimeLogger.info("run started");
       const services = await this.mcp.resolve(scope, request.definition.externalMcp.map(ref => ref.id));
+      const knowledge = active.businessCallbacks?.knowledge;
+      if (knowledge) services.push({
+        id: `knowledge-${run.id}`, name: "Ontology-enhanced knowledge",
+        url: knowledge.baseUrl,
+        headers: { [knowledge.credentialHeader]: knowledge.credential, "X-Ontomato-Run-Id": run.id },
+      });
       const mcp = await connectMcp(services, run.correlationId, signal);
       closeMcp = mcp.close;
       const bound = bindPlatformTools({
