@@ -559,3 +559,47 @@ it("rejects a completed run before knowledge discovery", async () => {
  expect((await call('knowledge')).status).toBe(409);
  expect(mocks.knowledge).not.toHaveBeenCalled();
 });
+
+it("forwards workbench Praxis inbox GET and work-item decide POST with body and execution credentials", async () => {
+ const upstream = vi.fn(async (_url: string, _init?: Parameters<typeof fetch>[1]) =>
+   Response.json({ ok: true }));
+ vi.stubGlobal("fetch", upstream);
+ const inboxRes = await call("workbench/api/praxis/inbox?assignee=alice", {}, "GET");
+ expect(inboxRes.status).toBe(200);
+ expect(upstream).toHaveBeenNthCalledWith(
+   1,
+   "http://workbench.test/api/praxis/inbox?assignee=alice",
+   expect.objectContaining({
+     method: "GET",
+     headers: expect.objectContaining({
+       "X-API-Key": "selected-user-key",
+       "X-Ontomato-Agent-Execution": run,
+     }),
+   }),
+ );
+
+ const payload = JSON.stringify({ verdict: "approve", decider: "alice", comment: "approved" });
+ const decideRes = await nativeFetch(base + `/api/assistant/executions/${run}/workbench/api/praxis/runs/r-1/work-items/wi-1/decide`, {
+   method: "POST",
+   headers: {
+     "Content-Type": "application/json",
+     "X-Ontomato-Callback-Credential": credential("workbench"),
+     "X-Ontomato-Run-Id": run,
+   },
+   body: payload,
+ });
+ expect(decideRes.status).toBe(200);
+ expect(upstream).toHaveBeenNthCalledWith(
+   2,
+   "http://workbench.test/api/praxis/runs/r-1/work-items/wi-1/decide",
+   expect.objectContaining({
+     method: "POST",
+     body: Buffer.from(payload),
+     headers: expect.objectContaining({
+       "Content-Type": "application/json",
+       "X-API-Key": "selected-user-key",
+       "X-Ontomato-Agent-Execution": run,
+     }),
+   }),
+ );
+});

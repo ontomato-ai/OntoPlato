@@ -303,6 +303,68 @@ async function praxis(method, path, body) {
   return json;
 }
 
+async function praxisTolerant(method, path, body) {
+  if (DRY) return { ok: true, dryRun: true, data: null };
+  try {
+    await login();
+    const target = new URL(`${PRAXIS}${path}`);
+    if (DOMAIN && !target.searchParams.has('domainId')) target.searchParams.set('domainId', DOMAIN);
+    const r = await fetch(target, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...authHeaders(),
+        ...(DOMAIN ? { 'x-ontomato-domain-id': DOMAIN } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { ok: false, error: `HTTP ${r.status}` };
+    }
+    if (!r.ok) return { ok: false, error: json.error || `HTTP ${r.status}` };
+    return { ok: true, data: json };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function enrichInbox(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+  const runIds = [...new Set(rawItems.map((item) => item?.runId).filter(Boolean))];
+  const runsById = new Map();
+  await Promise.all(runIds.map(async (runId) => {
+    const res = await praxisTolerant('GET', `/runs/${encodeURIComponent(runId)}`);
+    runsById.set(runId, res.ok ? res.data : null);
+  }));
+  const workflowNames = new Map();
+  const workflowsRes = await postTolerant('/workflow/query', {});
+  if (workflowsRes.ok && Array.isArray(workflowsRes.data)) {
+    for (const wf of workflowsRes.data) {
+      if (wf?.id && wf?.name) workflowNames.set(String(wf.id), String(wf.name));
+    }
+  }
+  return rawItems.map((item) => {
+    const run = runsById.get(item.runId) || null;
+    const workflowId = run?.templateRef ? String(run.templateRef).replace(/^workflow:/, '') : null;
+    const workflowName = (workflowId && workflowNames.get(workflowId)) || run?.model?.name || run?.goalText || null;
+    const node = (run?.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+    const nodeName = node?.name || node?.title || null;
+    return {
+      ...item,
+      workflowId,
+      workflowName,
+      nodeName,
+      requester: run?.requester ?? null,
+      actsOn: Array.isArray(run?.actsOn) ? run.actsOn : [],
+      runStatus: run?.status ?? null,
+    };
+  });
+}
+
 function actionFailure(actionId, message) {
   const line = /at program\.py line (\d+)/.exec(message || '');
   return {
@@ -456,7 +518,7 @@ async function workflowOptions(question = "") {
     count: matches.length,
     matches,
     routing: {
-      workflowMatch: "If a business request names a process, stage, role or operation that appears here, use start for a new Run or inbox/pending for an existing Run; do not call the step Action directly.",
+      workflowMatch: "If a business request names a process, stage, role or operation that appears here, use start for a new Run or inbox for an existing Run; do not call the step Action directly.",
       directActionOnly: "Use run only when no ACTIVE workflow is the source of the operation and the Action is a standalone direct capability.",
     },
   };
@@ -532,80 +594,10 @@ if (cmd === 'login') {
     denied: [],
     note: msg('在动作属主返回的当前主体可独立执行动作中查找。', 'Searched across standalone executable Actions returned for the current subject.'),
   }, null, 2));
-} else if (cmd === 'pending') {
-  const flow = args.includes('--flow') ? args[args.indexOf('--flow') + 1] : undefined;
-  const user = await me();
-  const inbox = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
-  const actionable = [];
-  for (const item of inbox) {
-    const run = await praxis('GET', `/runs/${encodeURIComponent(item.runId)}`);
-    const target = run.actsOn?.[0];
-    const workflowId = String(run.templateRef || '').replace(/^workflow:/, '');
-    if (!target || (flow && workflowId !== flow && !item.stepRef?.includes(flow))) continue;
-    actionable.push({
-      kind: item.kind,
-      runId: item.runId,
-      workItemId: item.workItemId,
-      nodeInstanceId: item.nodeInstanceId,
-      nodeId: item.nodeId,
-      stepId: item.stepId,
-      stepRef: item.stepRef,
-      workflowId,
-      targetClass: target.targetClass,
-      targetId: target.targetId,
-      actor: item.actor ?? null,
-      assignedTo: item.assignedTo ?? item.actor ?? null,
-      performer: item.performer ?? null,
-      itemKey: item.itemKey ?? null,
-      outcomeKey: item.outcomeKey ?? null,
-    });
-  }
-  const limit = Number(args[0] && !args[0].startsWith('--') ? args[0] : 20);
-  const actionableItems = actionable.slice(0, limit);
-  const businessByTarget = new Map();
-  if (actionableItems.length) {
-    const metrics = [];
-    let cursor;
-    do {
-      const pageOut = await post('/ontology/query/metrics/search', { workflowPurpose: 'pending', limit: 100, cursor });
-      const page = pageOut || {};
-      for (const item of page.items || []) {
-        if (item.workflowSource?.purpose === 'pending' &&
-            actionableItems.some((pending) => pending.workflowId === item.workflowSource.workflowId)) {
-          metrics.push(item);
-        }
-      }
-      cursor = page.nextCursor;
-    } while (cursor);
-  for (const metric of metrics) {
-    const workflowId = metric.workflowSource.workflowId;
-    const targets = new Set(
-      actionableItems
-        .filter((item) => item.workflowId === workflowId)
-        .map((item) => String(item.targetId)),
-    );
-    if (!targets.size) continue;
-    const output = await post('/ontology/query/metrics/execute', { id: metric.id, revision: metric.revision });
-    for (const row of output?.rows || []) {
-      const targetId = String(row.id ?? row.run_id ?? '');
-      if (targets.has(targetId)) {
-        businessByTarget.set(`${workflowId}:${targetId}`, {
-          metric: metric.name,
-          revision: metric.revision,
-          row,
-        });
-      }
-    }
-  }
-  }
-  const items = actionableItems.map((item) => ({
-    ...item,
-    business: businessByTarget.get(`${item.workflowId}:${item.targetId}`) ?? null,
-  }));
-  console.log(JSON.stringify({ count: items.length, items }, null, 2));
 } else if (cmd === 'inbox') {
   const user = await me();
-  const items = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
+  const rawItems = await praxis('GET', `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
+  const items = await enrichInbox(rawItems);
   console.log(JSON.stringify(items, null, 2));
 } else if (cmd === 'item') {
   const runId = requireArg(args, 0, 'item <runId> <workItemId>');
@@ -784,11 +776,10 @@ if (cmd === 'login') {
   action <actionId>                看动作完整参数（类型/枚举/返回）
   find <需求> [className]          语义找动作，并标记我是否有权限
   dsl <json|@json>                 直接执行 DSL（用于读自己的数据/验证行权限）
-  pending [limit] [--flow <id>]    平台生成的“我的待办”查询（保留 WorkItem 坐标）
 
 执行（两条路径）
   run <actionId> <paramJson>       OntoPlato 拉式执行动作；前置条件判定是否轮到
-  inbox                            Praxis 待办（按我的 loginCode）
+  inbox                            Praxis 我的待办（唯一待办来源，含流程名、节点名、发起人与 actsOn）
   item <runId> <workItemId>        读取 canonical WorkItem 与节点定义
   runs [status] / run-status <id>  账本列表 / 单个 Run
   start <workflowId> [inputsJson] [--no-auto]  以我的身份创建 Run
@@ -845,11 +836,10 @@ Identity & Discovery
   action <actionId>                Inspect full Action parameters (types/enums/returns)
   find <query> [className]         Search executable Actions and check permission
   dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
-  pending [limit] [--flow <id>]    Platform-generated "my pending items" query (keeps WorkItem coordinates)
 
 Execution (Two Paths)
   run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
-  inbox                            Praxis inbox (by loginCode)
+  inbox                            Praxis inbox (single source of to-do items, with workflow/node names, requester, and actsOn)
   item <runId> <workItemId>        Read a canonical WorkItem and its node definition
   runs [status] / run-status <id>  Ledger run list / single Run detail
   start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
@@ -883,4 +873,7 @@ Notes:
 - A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
   It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
 `));
+  if (cmd && !['help', '--help', '-h'].includes(cmd)) {
+    process.exitCode = 1;
+  }
 }
