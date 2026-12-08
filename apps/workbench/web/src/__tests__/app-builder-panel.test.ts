@@ -157,6 +157,16 @@ function readBuilderChat(request: Sent) {
       message: { role: "assistant", content: [{ type: "text", text: "Built the orders list" }], stopReason: "stop", timestamp: 2 },
     },
   ];
+  const pendingQuestion = {
+    requestId: "77777777-7777-4777-8777-777777777777",
+    source: { session: { providerId: "workbench", sessionId: SESSION_ID }, runId: run.id },
+    message: "Publish this application?",
+    defaultAssumption: "Publish it",
+    options: [
+      { label: "Publish it", isDefault: true },
+      { label: "Do not publish", isDefault: false },
+    ],
+  };
   return read.ready(agentSessionHistoryValueSchema.parse({
     session: {
       id: SESSION_ID, agentId: AGENT_ID, applicationId: APP_ID, title: "Build orders list",
@@ -164,11 +174,11 @@ function readBuilderChat(request: Sent) {
       latestRun: { id: run.id, status: run.status, stopReason: run.stopReason },
     },
     messages,
-    pendingQuestions: [],
+    pendingQuestions: [pendingQuestion],
     runs: [run],
     latestRun: {
       run, cursor: { runId: run.id, streamId: "66666666-6666-4666-8666-666666666666", seq: 2 }, messages,
-      pendingQuestions: [], pendingMessages: [], artifacts: [],
+      pendingQuestions: [pendingQuestion], pendingMessages: [], artifacts: [],
     },
     replyPosition: null,
     page: { messageSeq: 2, olderCursor: null, nextCursor: null, throughCursor: "orders-cursor" },
@@ -582,6 +592,46 @@ describe("builtin-product-app-builder three-column panel", () => {
       },
       "Publish drawer create form renders enabled Publish button by default",
     );
+
+    // The publish drawer is part of the right workspace pane: it never reaches left over the conversation column.
+    const chatColumn = mounted.element.querySelector<HTMLElement>(".ab-chat-col");
+    const workspacePane = mounted.element.querySelector<HTMLElement>(".ab-pane");
+    const publishDrawer = document.body.querySelector<HTMLElement>(".el-drawer");
+    expect(chatColumn).not.toBeNull();
+    expect(workspacePane).not.toBeNull();
+    expect(publishDrawer).not.toBeNull();
+    expect(workspacePane!.contains(publishDrawer!)).toBe(true);
+    expect(chatColumn!.contains(publishDrawer!)).toBe(false);
+    expect(publishDrawer!.parentElement?.classList.contains("ab-publish-drawer-overlay")).toBe(true);
+    expect(html).toContain("position: absolute !important");
+    expect(publishDrawer!.style.width).toBe("460px");
+    for (const viewportWidth of [1280, 1440, 1512]) {
+      const railWidth = 260;
+      const mainWidth = viewportWidth - railWidth;
+      const chatWidth = mainWidth * (1 / 2.25);
+      const paneWidth = mainWidth * (1.25 / 2.25);
+      const drawerWidth = Math.min(460, paneWidth);
+      const chatRight = railWidth + chatWidth;
+      const drawerLeft = viewportWidth - drawerWidth;
+      expect(drawerLeft).toBeGreaterThanOrEqual(chatRight);
+    }
+
+    // The pending question stays clickable and focusable beside the drawer; choosing an answer focuses
+    // the card's native submit button, so Enter submits through the form without moving focus into the drawer.
+    await waitFor(
+      () => chatColumn!.querySelector(".questions-submit") !== null,
+      "pending question card rendered beside the publish drawer",
+    );
+    const questionSubmit = chatColumn!.querySelector<HTMLButtonElement>(".questions-submit")!;
+    const firstChoice = chatColumn!.querySelector<HTMLButtonElement>("button.question-option")!;
+    expect(questionSubmit.type).toBe("submit");
+    firstChoice.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    firstChoice.click();
+    await waitFor(
+      () => document.activeElement === questionSubmit && !questionSubmit.disabled,
+      "choosing a pending answer enables and focuses its submit button",
+    );
+    expect(publishDrawer!.contains(document.activeElement)).toBe(false);
 
     // Assert zero Vue undefined-property warnings occurred.
     expect(vueWarnings.filter((w) => w.includes("was accessed during render"))).toEqual([]);
