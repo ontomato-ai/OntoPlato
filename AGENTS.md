@@ -1,4 +1,4 @@
-# AGENTS
+﻿# AGENTS
 
 This repository is the unified OntoPlato monorepo.
 
@@ -8,7 +8,8 @@ This repository is the unified OntoPlato monorepo.
 | --- | --- |
 | `apps/` | Final application entrypoints: `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`. |
 | `packages/` | Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, UI packages, etc.). |
-| `applications/` | Built-in application sources (`data-agent`). |
+| `applications/` | Built-in application sources (`data-agent`, `data-governance`). An application may ship its own interface source in `applications/<id>/ui/`; that directory is the single source for its UI and is built from here, never from another repository. |
+| `services/` | Reused external runtimes that are not platform capabilities (currently `sync-engine`: frozen release plan in, batches/tasks/receipts out, internal network only). Every service needs `README.md` and an entry in `services/README.md`; `packages/` must never import them. |
 | `skills/` | Unified bilingual built-in Agent Skills (`skills/zh/` and `skills/en/`). |
 | `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sh`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
 | `docker/` & `dev/` | Container build Dockerfiles (`workbench`, `data-engine`, `gateway`) and local development Compose files (`postgres`, `gateway`). |
@@ -22,6 +23,7 @@ This repository is the unified OntoPlato monorepo.
 - Write commit messages (`type: description`) and new or changed source-code comments in English.
 - Branch and image channels: `develop` is the daily development branch (pushes publish `:dev`); `release/<major>.<minor>` carries RC stabilization and same-minor patch fixes via PRs (merge every fix back to `develop` via a merge commit, never squashed; `v<major>.<minor>.<patch>-rc.<N>` tags on `release/*` publish `<version>` and `:rc` without updating `:latest` or `main`); `main` holds formal releases only (no direct changes or PRs; fast-forward from `release/<major>.<minor>` and tag `v<major>.<minor>.<patch>` to publish `<version>` and `:latest`).
 - Follow the testing principles in [`CONTRIBUTING.md`](CONTRIBUTING.md#tests); do not run unfiltered database/model Java tests locally.
+- Repository layout and admission rules for fused content: [`docs/architecture/2026-12-08-repository-layout-and-admission-rules.md`](docs/architecture/2026-12-08-repository-layout-and-admission-rules.md). `scripts/repo-layout.node-test.mjs` enforces it as part of `pnpm test:scripts`: new top-level directories, undocumented services, generated artifacts and private addresses fail the check.
 - Spring's Jackson converter binds nested JSON request objects/arrays as `Map` and `List` (never fastjson `JSONObject`/`JSONArray`); HTTP boundary tests must exercise the real message converter.
 
 ## Public Repository Hygiene
