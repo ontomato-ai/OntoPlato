@@ -1,23 +1,24 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   runForOwner: vi.fn(),
   runtimeRequest: vi.fn(),
   settings: vi.fn(),
   cancelPending: vi.fn(),
+  findQuestion: vi.fn(),
+  assistantSend: vi.fn(),
 }));
 vi.mock("../../../services/agent-host/presentation", async (original) => ({
   ...await original<typeof import("../../../services/agent-host/presentation")>(),
   hasActivePresentationForRun: () => true,
 }));
 vi.mock("../../../services/assistant/execution", () => ({ runForOwner: mocks.runForOwner }));
+vi.mock("../../../services/assistant/service", () => ({ assistantService: { send: mocks.assistantSend } }));
 vi.mock("../../../services/product-panels/operation-store", () => ({ panelOperationStore: {
-  settings: mocks.settings, cancelPendingAgentPageQuestion: mocks.cancelPending,
+  settings: mocks.settings, cancelPendingAgentPageQuestion: mocks.cancelPending, findAgentPageQuestion: mocks.findQuestion,
 } }));
 vi.mock("../../../infrastructure/agent-runtime/client", () => ({
   RuntimeClient: class {
@@ -129,4 +130,137 @@ it("lets a preview claim or cancel a live run's pending confirmation: it is the 
     method: "POST", headers: { "Content-Type": "application/json", ...preview }, body: JSON.stringify({ code: "STALE", message: "The page changed" }),
   });
   expect(await response.json()).toEqual({ stale: true, intentId: cancelled.intentId });
+});
+
+
+it("closes an invalidated local confirmation question with a visible explanation", async () => {
+  const actor = { id: "reader", domainId: "domain" };
+  mocks.runForOwner.mockResolvedValue({
+    status: "running", sessionId,
+    channel: { agent: { providerId: session.providerId }, actor, root: { session, runId }, requestedBy: null,
+      userRecipient: { session, actor }, authority: { executionKind: "live" } },
+  });
+  const created = await (await post(endpoint, {
+    agentRun: { sessionId, runId, toolCallId: "discard" },
+    operationLabel: "Discard",
+    targetLabel: "Task",
+    requireConfirmation: true,
+  })).json() as { intentId: string; questionId: string };
+  mocks.cancelPending.mockResolvedValue(null);
+
+  const response = await fetch(`${endpoint.replace("local-confirmations", "questions")}/${created.questionId}/cancel-if-pending`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "ACTION_CONFIRMATION_STALE", message: "The form was closed." }),
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ stale: true, intentId: created.intentId });
+  expect(mocks.assistantSend).toHaveBeenCalledWith(
+    sessionId,
+    expect.any(String),
+    {
+      message: "This confirmation was invalidated: Discard. The form or page element awaiting confirmation was closed or changed.",
+      replyTo: created.questionId,
+    },
+    { domainId: "domain", userId: "reader" },
+    expect.objectContaining({ locale: "en" }),
+    "human",
+  );
+});
+
+it("closes an invalidated agent page question with a visible explanation", async () => {
+  const questionId = "33333333-3333-4333-8333-333333333333";
+  const intentId = "44444444-4444-4444-8444-444444444444";
+  const intent = {
+    intentId,
+    source: {
+      kind: "agent-page",
+      sessionId,
+      runId,
+      toolCallId: "publish",
+      rootSession: session,
+      autoMode: false,
+      questionId,
+    },
+    operation: { label: "Publish" },
+  };
+  mocks.cancelPending.mockResolvedValue({ intentId, intent });
+
+  const response = await fetch(`${endpoint.replace("local-confirmations", "questions")}/${questionId}/cancel-if-pending`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "ACTION_CONFIRMATION_STALE", message: "The publish form was closed." }),
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ stale: true, intentId });
+  expect(mocks.assistantSend).toHaveBeenCalledWith(
+    sessionId,
+    expect.any(String),
+    {
+      message: "This confirmation was invalidated: Publish. The form or page element awaiting confirmation was closed or changed.",
+      replyTo: questionId,
+    },
+    { domainId: "domain", userId: "reader" },
+    expect.objectContaining({ locale: "en" }),
+    "human",
+  );
+});
+
+it("does not synthesize an answer when invalidating because the user is answering", async () => {
+  const questionId = "55555555-5555-4555-8555-555555555555";
+  const intentId = "66666666-6666-4666-8666-666666666666";
+  mocks.cancelPending.mockResolvedValue({
+    intentId,
+    intent: {
+      intentId,
+      source: { kind: "agent-page", sessionId, runId, toolCallId: "publish", rootSession: session, autoMode: false, questionId },
+      operation: { label: "Publish" },
+    },
+  });
+
+  const response = await fetch(`${endpoint.replace("local-confirmations", "questions")}/${questionId}/cancel-if-pending`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "FORM_CONFIRMATION_STALE", message: "The original page instance is no longer open." }),
+  });
+
+  expect(response.status).toBe(200);
+  expect(mocks.assistantSend).not.toHaveBeenCalled();
+});
+
+it("still closes the question when page completion invalidated the intent first", async () => {
+  const questionId = "77777777-7777-4777-8777-777777777777";
+  const intentId = "88888888-8888-4888-8888-888888888888";
+  mocks.cancelPending.mockResolvedValue(null);
+  mocks.findQuestion.mockResolvedValue({
+    intentId,
+    intent: {
+      intentId,
+      invalidated: { code: "FORM_CONFIRMATION_STALE", message: "This record was already saved in another action or tab." },
+      source: { kind: "agent-page", sessionId, runId, toolCallId: "publish", rootSession: session, autoMode: false, questionId },
+      operation: { label: "Publish" },
+    },
+  });
+
+  const response = await fetch(`${endpoint.replace("local-confirmations", "questions")}/${questionId}/cancel-if-pending`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "ACTION_CONFIRMATION_COMPLETED", message: "The operation was already completed on the page." }),
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ stale: true, intentId });
+  expect(mocks.assistantSend).toHaveBeenCalledWith(
+    sessionId,
+    expect.any(String),
+    {
+      message: "This confirmation was invalidated: Publish. The operation was already completed on the page.",
+      replyTo: questionId,
+    },
+    { domainId: "domain", userId: "reader" },
+    expect.objectContaining({ locale: "en" }),
+    "human",
+  );
 });

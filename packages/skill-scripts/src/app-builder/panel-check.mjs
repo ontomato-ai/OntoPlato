@@ -406,22 +406,31 @@ function checkProjectionData(id, projection, component, checks, typeTable, gener
 
 /**
  * Each output a placement connects is declared by the projection, and its state field accepts the declared type
- * (the owner's `panelPortAccepts` check at registration). An undeclared name may only supply a read parameter.
+ * (the owner's `panelPortAccepts` check at registration). An undeclared name is only exempted when the shared
+ * contracts rule treats it as an implicit read parameter supplied directly by placement state/output bindings.
  */
 function checkProjectionOutputs(descriptorFile, id, projection, placements, state, checks) {
+  if (typeof checks.implicitProjectionReadParameters !== "function") {
+    throw new Error("Use an SDK release that includes implicitProjectionReadParameters");
+  }
   for (const [member, placement] of placements) {
+    const { implicit, invalidStateParameter } = checks.implicitProjectionReadParameters(projection, placement, state);
+    if (invalidStateParameter) {
+      const { name, state: field } = invalidStateParameter;
+      throw new Error(
+        `${descriptorFile}: member ${member} read parameter '${name}' (projection ${id}) does not accept state.${field} (${JSON.stringify(state[field]?.type)})`,
+      );
+    }
     for (const [name, { state: field }] of Object.entries(placement.outputs ?? {})) {
       const expected = state[field].type;
       const label = `${descriptorFile}: member ${member} output '${name}' (projection ${id})`;
       const offered = projection.outputs[name];
       if (offered === undefined) {
-        const readParameter = Object.values(projection.data ?? {}).some(read => {
-          const declaration = checks.directReadDeclaration(projection, read);
-          return declaration.parameterMode === "owner" || Object.hasOwn(declaration.params, name);
-        });
-        if (readParameter) continue;
+        if (implicit.has(name)) continue;
         const declared = Object.keys(projection.outputs);
-        throw new Error(`${label} is not declared in the projection's outputs (${declared.length ? declared.join(", ") : "none"}); state.${field} expects ${JSON.stringify(expected)}`);
+        throw new Error(
+          `${label} is not declared in the projection's outputs (${declared.length ? declared.join(", ") : "none"}); state.${field} expects ${JSON.stringify(expected)}. Declare outputs.${name}: ${JSON.stringify(expected)} in projection '${id}', or remove the placement output`,
+        );
       }
       if (!checks.panelPortAccepts(expected, offered)) {
         throw new Error(`${label} offers ${JSON.stringify(offered)}, but state.${field} expects ${JSON.stringify(expected)}`);
@@ -607,6 +616,11 @@ async function readApplicationWorkspace(directory, checks) {
     const file = resolve(projectionsDir, entry.name);
     const id = entry.name.slice(0, -5);
     requireDomainProductId(file, id, checks);
+    if (panels.has(id)) {
+      throw new Error(
+        `${file}: projection ID '${id}' conflicts with panels/${id}/panel.json; panels and projections share one ID space in a domain and cannot use the same ID`,
+      );
+    }
     const rawProjection = await readJson(file);
     const result = checks.productProjectionInputSchema.safeParse(rawProjection);
     if (!result.success) {

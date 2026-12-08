@@ -31,6 +31,7 @@ import { tForLocale } from "../../i18n";
 import { requireFormFieldNames } from "../../utils/form-field-names";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { runForOwner } from "../assistant/execution";
+import { assistantService } from "../assistant/service";
 import { readAssistantSkillView, type AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import { restoreAgentCaller, readAgentSessionActor } from "../agent-host/caller";
@@ -717,15 +718,21 @@ const pendingLocalConfirmations = new Map<string, {
   readonly domainId: string;
   readonly userId: string;
   readonly intentId: string;
+  readonly sessionId: string;
+  readonly operationLabel: string;
   readonly createdAt: number;
 }>();
 const MAX_PENDING_LOCAL_CONFIRMATIONS = 1000;
 
-export function registerPendingLocalConfirmation(owner: AssistantOwner, questionId: string, intentId: string): void {
+export function registerPendingLocalConfirmation(owner: AssistantOwner, questionId: string, intentId: string,
+  confirmation: { sessionId: string; operationLabel: string },
+): void {
   pendingLocalConfirmations.set(questionId, {
     domainId: owner.domainId,
     userId: owner.userId,
     intentId,
+    sessionId: confirmation.sessionId,
+    operationLabel: confirmation.operationLabel,
     createdAt: Date.now(),
   });
   while (pendingLocalConfirmations.size > MAX_PENDING_LOCAL_CONFIRMATIONS) {
@@ -755,12 +762,59 @@ export async function cancelHumanPanelOperation(owner: AssistantOwner, id: strin
   return { intentId: id, cancelled };
 }
 
-export async function cancelPendingAgentPageQuestion(owner: AssistantOwner, questionId: string, reason: { code: string; message: string }) {
+function invalidationAnswerText(locale: AssistantCredentials["locale"], operation: string, reason: { code: string; message: string }) {
+  const cause = reason.code === "ACTION_CONFIRMATION_COMPLETED"
+    ? tForLocale(locale, "panels.confirmation.invalidatedCompleted")
+    : reason.code === "ACTION_CONFIRMATION_PAGE_CLOSED"
+      ? tForLocale(locale, "panels.confirmation.invalidatedPageClosed")
+      : reason.code === "ACTION_CONFIRMATION_STALE"
+        ? tForLocale(locale, "panels.confirmation.invalidatedStale")
+        : reason.message;
+  return tForLocale(locale, "panels.confirmation.invalidated", { operation, reason: cause });
+}
+
+async function answerInvalidatedQuestion(owner: AssistantOwner, credentials: AssistantCredentials,
+  sessionId: string, questionId: string, operation: string, reason: { code: string; message: string },
+) {
+  const message = invalidationAnswerText(credentials.locale, operation, reason);
+  try {
+    await assistantService.send(sessionId, randomUUID(), { message, replyTo: questionId }, owner, credentials, "human");
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "INVALID_REPLY") return;
+    throw error;
+  }
+}
+
+async function closeInvalidatedQuestion(owner: AssistantOwner, credentials: AssistantCredentials,
+  intent: PanelOperationIntent, reason: { code: string; message: string },
+) {
+  if (!reason.code.startsWith("ACTION_CONFIRMATION_")) return;
+  if (intent.source.kind !== "agent-page" || !intent.source.questionId) return;
+  const sessionId = intent.source.rootSession?.sessionId ?? intent.source.sessionId;
+  await answerInvalidatedQuestion(owner, credentials, sessionId, intent.source.questionId, intent.operation.label, reason);
+}
+
+export async function cancelPendingAgentPageQuestion(owner: AssistantOwner, credentials: AssistantCredentials,
+  questionId: string, reason: { code: string; message: string },
+) {
   const cancelled = await store.cancelPendingAgentPageQuestion(owner, questionId, reason);
-  if (cancelled) return { stale: true as const, intentId: cancelled.intentId };
+  if (cancelled) {
+    await closeInvalidatedQuestion(owner, credentials, cancelled.intent, reason);
+    return { stale: true as const, intentId: cancelled.intentId };
+  }
+  if (reason.code.startsWith("ACTION_CONFIRMATION_")) {
+    const existing = await store.findAgentPageQuestion(owner, questionId);
+    if (existing?.intent.invalidated) {
+      await closeInvalidatedQuestion(owner, credentials, existing.intent, reason);
+      return { stale: true as const, intentId: existing.intentId };
+    }
+  }
   const local = pendingLocalConfirmations.get(questionId);
   if (local && local.domainId === owner.domainId && local.userId === owner.userId) {
     pendingLocalConfirmations.delete(questionId);
+    if (reason.code.startsWith("ACTION_CONFIRMATION_")) {
+      await answerInvalidatedQuestion(owner, credentials, local.sessionId, questionId, local.operationLabel, reason);
+    }
     return { stale: true as const, intentId: local.intentId };
   }
   return { stale: false as const };

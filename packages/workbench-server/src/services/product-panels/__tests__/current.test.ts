@@ -198,7 +198,10 @@ beforeEach(() => {
       return { rows: stored?.domainId === args[0] ? [stored] : [] };
     }
     if (sql.startsWith("SELECT id FROM") && sql.includes("ANY")) return { rows: (args[1] as string[]).filter(id => rows.has(`panel:${id}`)).map(id => ({ id })) };
-    if (sql.startsWith("SELECT id FROM")) return { rows: [] };
+    if (sql.startsWith("SELECT id FROM")) {
+      const stored = rows.get(key);
+      return { rows: stored && stored.domainId === args[0] ? [{ id: stored.id }] : [] };
+    }
     if (sql.startsWith("INSERT INTO product_") && !rows.has(key)) {
       const row = { id: String(args[1]), domainId: String(args[0]), ownerId: String(args[2]), definition: JSON.parse(String(args[3])),
         revision: 1, createdAt: new Date(), updatedAt: new Date() };
@@ -685,4 +688,31 @@ it("fails registration reference validation when a second application reuses a p
     size: 128,
   }]);
   await expect(validateApplicationPanelReferences(requestFor("app-second"))).resolves.toBeUndefined();
+});
+
+it("reports the conflicting ID and occupying collection when a panel and projection share an ID", async () => {
+  await saveCurrentProjection(owner, credentials, "staff-detail", projection());
+  const { revision, ...panelInput } = panel();
+  await expect(
+    saveCurrentPanel(owner, credentials, "staff-detail", {
+      ...panelInput,
+      manifest: { state: {}, members: {} },
+    }, revision),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_ID_CONFLICT",
+    message: expect.stringMatching(/staff-detail.*projection/i),
+  });
+
+  await saveCurrentPanel(owner, credentials, "staff-list", {
+    ...panelInput,
+    manifest: { state: {}, members: {} },
+  }, revision);
+  await expect(
+    saveCurrentProjection(owner, credentials, "staff-list", projection()),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_ID_CONFLICT",
+    message: expect.stringMatching(/staff-list.*panel/i),
+  });
 });

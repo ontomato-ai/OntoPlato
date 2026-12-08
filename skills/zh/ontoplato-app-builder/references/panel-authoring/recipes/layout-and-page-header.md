@@ -10,7 +10,7 @@
   3. **表单保存 / 放弃**：用 `ObjectForm` 自带的操作栏（`config.actions: "footer" | "create-only"`），或把表单成员接到 `<page-header :draft="usePanelFormDraft('form')">`（保存与放弃都作用于同一个表单成员，无需另建保存投影）。
 - **纯展示的 `<page-header>`。** 页面需要页头时把 `<page-header>` 放在 `panel.html` 顶部（无页头的页面省略）：
   - `title`（字符串）或 `#title` 插槽（例如用 `ObjectHeader` 的 `<projection slot="headerTitle"></projection>`）
-  - `#title` 中放单行 `ObjectHeader` 时，设 `config.subtitle: ""`（属主类型声明了状态字段时再设 `config.statusField`），把页面持有的值以 `:values="{ fallbackTitle: selectedKey }"` 传入，描述性内容用 `TypedValue` 放进 `#description`。永不变化的值改写在投影的 `config` 中；`<Projection>` 上没有其他属性能配置组件，同一个值写在两处会被离线校验报错。
+  - `#title` 中放单行 `ObjectHeader` 时，设 `config.subtitle: ""`（属主类型声明了状态字段时再设 `config.statusField`），把页面持有的值以 `:values="{ fallbackTitle: selectedKey }"` 传入，描述性内容用 `TypedValue` 放进 `#description`。永不变化的值改写在投影的 `config` 中；`<Projection>` 上没有其他属性能配置组件，同一个值写在两处会被离线校验报错。抬头显示主键说明该类未配显示字段，按 `ontoplato-model-builder` 补上。
   - 可选 `back-label` + `@back`（详情入口接 `navigateBack(CATALOG_PATH)`，面板内视图接 `usePanelBack`）
   - 自定义操作一律声明 `<template #actions>`，可见条件写在插槽内部。当前视图或模式下不可用的操作用 `v-if` 卸载（或用 `usePanelOperation(..., { available })` 门控），使不活跃的入口不再登记给 `page_action`。只有一种情况用 `v-show`：当前确实可执行的删除按钮，需要在平台清除已删除的 `selected` 期间保持挂载，直到其 `@done` 回执完成导航（或在 `usePanelOperation` 的 `onSettled` 回调里处理删除后的导航）。
   - `:draft="formDraft"` 接 `usePanelFormDraft("form")`，自动提供保存、放弃与未保存提示
