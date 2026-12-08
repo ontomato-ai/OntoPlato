@@ -27,7 +27,7 @@ OntoPlato 的流程执行面。它把已发布的 Workflow 定义冻结成一次
   独立 `ledger_<domainId>` schema。
 - **只读投影**：Ontomato 通过 multiSource 读取账本视图；当前同步维护 13 个视图、13 个本体对象类
   和 21 条关系。
-- **迁移工具**：Workflow、Trigger v2 和 Trigger event ingress 均提供 `check` / `apply` 命令。
+- **迁移工具**：Workflow 提供 `migrate-workflows-v2` 的 `check` / `apply` 命令。
   运行期不解释旧 Workflow/Trigger 结构。
 
 ## 进程边界
@@ -117,12 +117,10 @@ pnpm --filter @ontomato/praxis migrate --domain <domainId>
 
 ```bash
 pnpm --filter @ontomato/praxis migrate-workflows-v2 check
-pnpm --filter @ontomato/praxis migrate-triggers-v2 check
-pnpm --filter @ontomato/praxis migrate-triggers-event check
 ```
 
-核对报告后把 `check` 换成 `apply`。缺少 canonical Workflow 定义、真实 MQ broker 绑定或无法映射的
-历史 Trigger 必须 fail closed，不能伪装成可运行定义。
+核对报告后把 `check` 换成 `apply`。缺少 canonical Workflow 定义的历史流程必须 fail closed，
+不能伪装成可运行定义。Trigger 存量升级由平台升级路径统一处理，不在 Praxis 侧提供离线脚本。
 
 ## 开发与测试
 
