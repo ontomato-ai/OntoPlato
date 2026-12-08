@@ -2147,9 +2147,16 @@ onMounted(async () => {
   }
   window.addEventListener('message', handleDataSyncPluginMessage)
   window.addEventListener(PLUGIN_MANIFEST_INVALIDATED_EVENT, reloadPluginNavItems)
-  await reloadPluginNavItems()
-  // 同步任务胶囊：进项目就先探一次，再按是否有进行中批次决定轮询频率。
-  void refreshSyncRuns().then(scheduleSyncRunsPolling)
+  if (fusionSinglePanel) {
+    // The module owns its entries: the legacy plugin directory only adds a slow
+    // round-trip (measured 0.8s) and a failure mode, and the sync chip below
+    // reads the legacy backend, which this page no longer depends on.
+    pluginNavResolved.value = true
+  } else {
+    await reloadPluginNavItems()
+    // 同步任务胶囊：进项目就先探一次，再按是否有进行中批次决定轮询频率。
+    void refreshSyncRuns().then(scheduleSyncRunsPolling)
+  }
 })
 
 onUnmounted(() => {

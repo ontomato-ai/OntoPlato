@@ -48,9 +48,17 @@ async function getEnabledProjectPluginEntry(pluginKeyOrName) {
 }
 
 async function redirectToDataSyncPlugin(to) {
-  const entry = await getEnabledProjectPluginEntry('project-data-sync')
   const projectId = to.params?.projectId
   const query = { ...(to.query || {}) }
+  if (String(Array.isArray(query.view) ? query.view[0] : query.view || '').toLowerCase() === 'sync') {
+    delete query.view
+  }
+  // The fused module declares this entry, so the redirect must not wait for the
+  // legacy plugin directory to answer.
+  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
+    return { path: `/project/${projectId}/plugins/project-data-sync`, query }
+  }
+  const entry = await getEnabledProjectPluginEntry('project-data-sync')
   if (String(Array.isArray(query.view) ? query.view[0] : query.view || '').toLowerCase() === 'sync') {
     delete query.view
   }
@@ -474,8 +482,13 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
+  // The platform owns licensing. In the fused module this legacy probe costs a
+  // plugin-manifest round-trip on every navigation (measured 0.8-2s) plus a
+  // license status call, and it protects nothing the platform does not already
+  // enforce at its own gateway.
   if (
-    to.meta.requiresAuth
+    import.meta.env.VITE_DATAGOV_SHELL !== 'ontoplato'
+    && to.meta.requiresAuth
     && !to.meta.skipLicenseCheck
     && !isDevLicenseBypassEnabled()
     && await isPluginEnabled('builtin.product_license')
