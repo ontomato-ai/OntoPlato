@@ -572,6 +572,12 @@ export interface PanelInstance {
   fillForm(request: FormFillRequestInput): Promise<FormFillOutcome>;
   /** Executes a declared operation or local semantic action through the mounted component's own UI entry. */
   executeAction(request: PageActionRequestInput): Promise<PageActionOutcome>;
+  /** Number of agent-initiated submissions currently waiting for conversation confirmation in this panel instance. */
+  readonly pendingActionConfirmationCount: Readonly<Ref<number>>;
+  /** Cancels every pending conversation confirmation whose live UI submission no longer verifies. */
+  cancelStaleActionConfirmations(reason?: { readonly code: string; readonly message: string }): Promise<void>;
+  /** Cancels every pending conversation confirmation belonging to this panel instance. */
+  cancelActionConfirmations(reason: { readonly code: string; readonly message: string }): Promise<void>;
   /** Registers a mounted component's actual UI action entry (form save, button runner, list row runner, local action). */
   registerActionHandler(
     id: string,
@@ -604,6 +610,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
   const rawState = createPanelState(manifest, options.initial);
   const objectListeners = new Set<(object: PanelObjectIdentity | null) => unknown>();
   const operationCompletedListeners = new Set<(event: PanelOperationCompletion) => void>();
+  const pendingConfirmations = new Map<string, PendingPageActionConfirmation>();
+  const pendingActionConfirmationCount = shallowRef(0);
   const activeRefreshes = ref(0);
   const refreshing = computed(() => activeRefreshes.value > 0);
   function trackRefresh<T>(task: Promise<T>): Promise<T> {
@@ -648,6 +656,71 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
   }
   const actionHandlers = new Map<string, ReturnType<typeof createActionEntries>>();
 
+  function syncPendingConfirmationCount() {
+    pendingActionConfirmationCount.value = pendingConfirmations.size;
+  }
+
+  function trackPendingConfirmation(confirmation: PendingPageActionConfirmation): PendingPageActionConfirmation {
+    if (!pendingConfirmations.has(confirmation.questionId)) {
+      pendingConfirmations.set(confirmation.questionId, confirmation);
+      syncPendingConfirmationCount();
+    }
+    let settled = false;
+    const untrack = () => {
+      if (settled) return;
+      settled = true;
+      if (pendingConfirmations.get(confirmation.questionId) === confirmation) {
+        pendingConfirmations.delete(confirmation.questionId);
+        syncPendingConfirmationCount();
+      }
+    };
+    return {
+      intentId: confirmation.intentId,
+      questionId: confirmation.questionId,
+      operationId: confirmation.operationId,
+      label: confirmation.label,
+      isStillValid: confirmation.isStillValid,
+      async dispatch() {
+        try {
+          return await confirmation.dispatch();
+        } finally {
+          untrack();
+        }
+      },
+      async cancel(reason) {
+        try {
+          return await confirmation.cancel(reason);
+        } finally {
+          untrack();
+        }
+      },
+    };
+  }
+
+  async function cancelActionConfirmations(reason: { readonly code: string; readonly message: string }) {
+    const pending = [...pendingConfirmations.entries()];
+    pendingConfirmations.clear();
+    syncPendingConfirmationCount();
+    await Promise.all(pending.map(([, confirmation]) => confirmation.cancel(reason).catch(() => undefined)));
+  }
+
+  async function cancelStaleActionConfirmations(
+    reason = { code: "ACTION_CONFIRMATION_STALE", message: "The action entry closed or changed before confirmation." },
+  ) {
+    const stale = [...pendingConfirmations.entries()].filter(([, confirmation]) => {
+      if (disposed) return true;
+      try {
+        return !confirmation.isStillValid().ok;
+      } catch {
+        return true;
+      }
+    });
+    if (!stale.length) return;
+    for (const [questionId] of stale) pendingConfirmations.delete(questionId);
+    syncPendingConfirmationCount();
+    await Promise.all(stale.map(([, confirmation]) => confirmation.cancel(reason).catch(() => undefined)));
+  }
+
   function registerActionHandler(
     id: string,
     handler: PanelMountedActionHandler,
@@ -666,6 +739,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       if (index < 0) return;
       group.entries.splice(index, 1);
       if (!group.entries.length) actionHandlers.delete(key);
+      void cancelStaleActionConfirmations();
     };
   }
 
@@ -819,6 +893,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       if (agentScope && confirmed.decision === "confirm") {
         agentScope.completed = { intentId: preparation.intentId, response: confirmed.response };
       }
+      if (confirmed.decision === "confirm") void cancelStaleActionConfirmations();
       return { ...confirmed, named };
     } finally {
       for (const key of writeKeys) inFlightObjectWrites.delete(key);
@@ -1121,14 +1196,15 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         };
       }
       if ("confirmation" in mountedResult) {
+        const confirmation = trackPendingConfirmation(mountedResult.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
           operation: operation,
-          intentId: mountedResult.confirmation.intentId,
-          questionId: mountedResult.confirmation.questionId,
-          label: mountedResult.confirmation.label,
-          confirmation: mountedResult.confirmation,
+          intentId: confirmation.intentId,
+          questionId: confirmation.questionId,
+          label: confirmation.label,
+          confirmation,
         };
       }
       if (agentContext.completed) {
@@ -1147,7 +1223,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       return toPageActionOutcome(await execute(agentContext));
     } catch (error) {
       if (error instanceof PanelConfirmationDeferred) {
-        const { confirmation } = error;
+        const confirmation = trackPendingConfirmation(error.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
@@ -1622,6 +1698,10 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     markDisposed() {
       disposed = true;
       secretDeliveries.value = [];
+      void cancelActionConfirmations({
+        code: "ACTION_CONFIRMATION_STALE",
+        message: "The page closed before confirmation.",
+      });
     },
     secretDeliveries: computed(() => secretDeliveries.value),
     clearSecretDeliveries() {
@@ -1773,6 +1853,9 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       : {}),
     fillForm,
     executeAction,
+    pendingActionConfirmationCount: readonly(pendingActionConfirmationCount),
+    cancelStaleActionConfirmations,
+    cancelActionConfirmations,
     registerActionHandler,
     operationCompleted(event) {
       for (const listener of operationCompletedListeners) listener(event);

@@ -705,6 +705,23 @@ describe("AgentChat registered member", () => {
     expect(chat.sessionChanged).toHaveBeenLastCalledWith(null);
   });
 
+  it("does not issue an App Builder session creation without application context", async () => {
+    const builder: AgentHostAgent = { ...DEPT_AGENT, id: "33333333-3333-4333-8333-333333333333", kind: "app-builder" };
+    const chat = await mountRegisteredChat({
+      agents: [builder],
+      agentId: builder.id,
+      target: { kind: "id", id: builder.id },
+      invoke: () => ({ kind: "success", data: {} }),
+    });
+
+    await vi.waitFor(() => expect(chat.composer()).toBeTruthy());
+    await chat.send("Build an application");
+
+    expect(chat.calls).toEqual([]);
+    await vi.waitFor(() => expect(chat.errors).toHaveBeenCalledWith("Select an application before starting an App Builder conversation."));
+    expect(chat.member().textContent).toContain("Select an application before starting an App Builder conversation.");
+  });
+
   it("uses the enclosing view binding and refuses presentation outside that view", async () => {
     const display = useConversationDisplay({ features: () => [], embedded: true,
       initial: { page: { featureId: "panel", instance: "/current", address: "/current" }, view: "full" },
