@@ -157,7 +157,7 @@ async function assembleLiveApplicationSnapshot(
 
     const [owners, rows] = await Promise.all([
       appBuilderProjectStore.findResourceOwners(domainId, "panel", batch, options.client),
-      findCurrentProducts(domainId, "panel", batch),
+      findCurrentProducts(domainId, "panel", batch, options.client),
     ]);
 
     const nextPanels: string[] = [];
@@ -195,7 +195,7 @@ async function assembleLiveApplicationSnapshot(
   const [projOwners, projRows] = allCandidateProjIds.length
     ? await Promise.all([
         appBuilderProjectStore.findResourceOwners(domainId, "projection", allCandidateProjIds, options.client),
-        findCurrentProducts(domainId, "projection", allCandidateProjIds),
+        findCurrentProducts(domainId, "projection", allCandidateProjIds, options.client),
       ])
     : [new Map<string, string>(), new Map()];
 

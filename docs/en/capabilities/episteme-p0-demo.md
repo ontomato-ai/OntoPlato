@@ -197,4 +197,4 @@ Take demonstration documents offline afterward and restore recorded object value
 ## Related documentation
 
 - [Episteme knowledge interface](../reference/episteme-kernel.md)
-- [Earlier P0 implementation and acceptance record](https://github.com/ontomato-ai/OntoPlato/blob/develop/docs/design/EPISTEME-P0.md)
+- [Earlier P0 implementation and acceptance record](../../design/EPISTEME-P0.md)

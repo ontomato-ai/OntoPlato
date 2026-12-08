@@ -2,11 +2,12 @@ import type { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
+import type { PoolClient } from "pg";
 import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato/contracts/application-icons";
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import {
-  builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
+  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
   productPanelInputSchema,
   type ProductPanelInput, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
@@ -19,16 +20,19 @@ import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { supportedLocales, resolveLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { transaction } from "../../infrastructure/postgres-transaction";
-import { findCurrentProduct, findCurrentProducts } from "../../infrastructure/product-current";
+import { findCurrentProduct, findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
+import { lockProducts } from "../../infrastructure/product-write-lock";
+import { createLogger } from "../../logging/logger";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { JavaPanelRead, JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type { AssistantOwner } from "../assistant/store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, decodeWorkspaceFileBytes, type PanelAssetCheckTarget } from "../application-assets/validate";
+import { readInitialEntryCandidates } from "../governance/policy-access";
 import { storedPanelAuthoringDefinition } from "../product-panels/entry-dependency-compiler";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
-import { saveCurrentPanel, saveCurrentProjection } from "../product-panels/current";
+import { publishCurrentProductChanges, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../product-panels/current";
 import { assertAppBuilderAccess } from "./access";
 import { readAdmittedLiveApplicationSnapshot, readBuilderApplicationMetadata, readLiveApplicationSnapshot, type LiveSnapshotResult } from "./live-snapshot";
 import {
@@ -44,6 +48,7 @@ import {
 import { threeWayMergeFiles } from "./three-way-merge";
 
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE, "panel.json", "panel.html"];
+const logger = createLogger("app-builder-publication");
 
 export interface BuilderProjectSummary {
   appId: string;
@@ -717,6 +722,7 @@ async function validateCommitPanelAssetReferences(
   manifest: ApplicationSourceManifest,
   ownedPanels: readonly { id: string; input: ProductPanelInput }[],
   assets: readonly ApplicationAssetRecord[],
+  client: PoolClient,
 ): Promise<void> {
   const ownedMap = new Map(ownedPanels.map(panel => [panel.id, panel.input]));
   const visited = new Set<string>();
@@ -729,7 +735,7 @@ async function validateCommitPanelAssetReferences(
     for (const id of batch) visited.add(id);
 
     const externalIds = batch.filter(id => !ownedMap.has(id));
-    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds) : new Map();
+    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds, client) : new Map();
     const next: string[] = [];
 
     for (const panelId of batch) {
@@ -773,77 +779,19 @@ async function applyPanelSourceToPlatform(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
+  commit: string,
   isPublished: boolean,
   manifest: ApplicationSourceManifest,
   panels: Array<{ id: string; input: ProductPanelInput }>,
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
   overrides?: { name?: string; icon?: string },
-): Promise<EntryOpeningAccess | undefined> {
+): Promise<BuilderPublication> {
   const { initialOpenEntryIds: requestedOpenEntries, ...definition } = manifest;
   const initialOpenEntryIds = isPublished ? null : requestedOpenEntries;
   if (initialOpenEntryIds === undefined) {
     throw new HttpError(400, "Choose the entries to open to the domain in initialOpenEntryIds", "APPLICATION_ENTRY_OPENING_REQUIRED");
   }
-  await validateCommitPanelAssetReferences(owner.domainId, manifest, panels, assets);
-  // Claim the source resources before publishing any current definitions.
-  const claimed: OwnedResourceRef[] = [
-    ...panels.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "panel", resourceId: p.id })),
-    ...projections.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "projection", resourceId: p.id })),
-  ];
-  if (claimed.length > 0) {
-    await transaction(async client => {
-      const owners = await appBuilderProjectStore.claimUnclaimedResources(owner.domainId, appId, claimed, client);
-      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
-    });
-  }
-
-  // Save projections first, because panels can reference them.
-  for (const { id, input } of projections) {
-    if (isBuiltinProductId(id)) continue;
-    const existing = await findCurrentProduct(owner.domainId, "projection", id);
-    if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-    const revision = existing?.revision ?? 0;
-    if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
-      const existingDef = existing.definition as Record<string, unknown>;
-      const inputRec = input as unknown as Record<string, unknown>;
-      if (
-        inputRec.componentId !== METRIC_CHART_COMPONENT ||
-        !filesAreCanonicalEqual(existingDef.data, inputRec.data) ||
-        existingDef.metricId !== inputRec.metricId
-      ) {
-        throw new HttpError(
-          400,
-          `Chart projection '${id}' cannot change its component, metric, or source during publish`,
-          "CHART_SOURCE_IMMUTABLE",
-        );
-      }
-      await saveCurrentProjection(owner, credentials, id, {
-        componentId: METRIC_CHART_COMPONENT,
-        name: input.name,
-        description: input.description,
-        visibility: input.visibility,
-        revision,
-      });
-    } else {
-      await saveCurrentProjection(owner, credentials, id, { ...input, revision });
-    }
-  }
-
-  // Save only changed panels.
-  for (const { id, input } of panels) {
-    if (isBuiltinProductId(id)) continue;
-    const existing = await findCurrentProduct(owner.domainId, "panel", id);
-    if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-    await saveCurrentPanel(owner, credentials, id, input, existing?.revision ?? 0);
-  }
-
-  // Replace current application assets before Java validates the application's panel references,
-  // restoring previous assets if Java rejects registration.
-  const previousAssets = isPublished ? await applicationAssetsStore.listAll(owner.domainId, appId) : [];
-  await applicationAssetsStore.replaceAll(owner.domainId, appId, assets);
-
-  // Publish the complete application through its catalogue owner.
   const java = applicationCatalogueClient(credentials);
   const effectiveDeclaration = {
     ...manifest.declaration,
@@ -851,17 +799,94 @@ async function applyPanelSourceToPlatform(
     ...(overrides?.icon ? { icon: overrides.icon } : {}),
   };
 
-  const registration = { ...definition, declaration: effectiveDeclaration };
-  try {
-    if (initialOpenEntryIds === null) {
-      await java.publishSource(appId, registration);
-      return undefined;
-    }
-    return await java.create(appId, { ...registration, initialOpenEntryIds });
-  } catch (error) {
-    await applicationAssetsStore.replaceAll(owner.domainId, appId, previousAssets);
-    throw error;
+  const registration = {
+    ...definition, declaration: effectiveDeclaration,
+    ...(initialOpenEntryIds !== null && { initialOpenEntryIds }),
+  };
+  const prepared = await java.prepareSourcePublication(appId, registration, !isPublished);
+  const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
+  const { domainId } = owner;
+  if (references.domainId !== domainId || references.applicationId !== appId) {
+    throw new HttpError(502, "Prepared registration belongs to a different application or domain", "APPLICATION_REGISTRATION_MISMATCH");
   }
+  const claimed: OwnedResourceRef[] = [
+    ...panels.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "panel", resourceId: p.id })),
+    ...projections.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "projection", resourceId: p.id })),
+  ];
+  const changes: { kind: CurrentProductKind; id: string }[] = [];
+  const publication = await transaction(async client => {
+    await lockProducts(client, owner);
+    await validateCommitPanelAssetReferences(domainId, manifest, panels, assets, client);
+    if (claimed.length) {
+      const owners = await appBuilderProjectStore.claimUnclaimedResources(domainId, appId, claimed, client);
+      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
+    }
+
+    // Save projections first, because panels can reference them.
+    for (const { id, input } of projections) {
+      if (isBuiltinProductId(id)) continue;
+      const existing = await findCurrentProduct(owner.domainId, "projection", id, client);
+      if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
+      const revision = existing?.revision ?? 0;
+      if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
+        const existingDef = existing.definition as Record<string, unknown>;
+        const inputRec = input as unknown as Record<string, unknown>;
+        if (
+          inputRec.componentId !== METRIC_CHART_COMPONENT ||
+          !filesAreCanonicalEqual(existingDef.data, inputRec.data) ||
+          existingDef.metricId !== inputRec.metricId
+        ) {
+          throw new HttpError(
+            400,
+            `Chart projection '${id}' cannot change its component, metric, or source during publish`,
+            "CHART_SOURCE_IMMUTABLE",
+          );
+        }
+        await saveCurrentProjection(owner, credentials, id, {
+          componentId: METRIC_CHART_COMPONENT,
+          name: input.name,
+          description: input.description,
+          visibility: input.visibility,
+          revision,
+        }, undefined, client);
+      } else {
+        await saveCurrentProjection(owner, credentials, id, { ...input, revision }, undefined, client);
+      }
+      changes.push({ kind: "projection", id });
+    }
+
+    // Save only changed panels.
+    for (const { id, input } of panels) {
+      if (isBuiltinProductId(id)) continue;
+      const existing = await findCurrentProduct(owner.domainId, "panel", id, client);
+      if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
+      await saveCurrentPanel(owner, credentials, id, input, existing?.revision ?? 0, undefined, client);
+      changes.push({ kind: "panel", id });
+    }
+
+    await applicationAssetsStore.replaceAll(domainId, appId, assets, client);
+    // Java preflights its own constraints and supplies the exact references for Workbench to validate.
+    // Java's normal callback uses a different connection and cannot read these pending writes.
+    await validateApplicationPanelReferences({ ...references, registrant: credentials }, credentials.locale, client);
+    const candidates = references.initialOpenEntries
+      ? await readInitialEntryCandidates(domainId, references.initialOpenEntries, credentials.locale, client)
+      : [];
+    const openingAccess = await java.publishSource(appId, prepared, candidates);
+
+    const freshLive = await readLiveApplicationSnapshot(domainId, appId, credentials, { ownedOnly: true, client });
+    const freshFingerprint = computeLiveFingerprint(freshLive.snapshot);
+    await appBuilderProjectStore.markSynced(domainId, appId, freshFingerprint, commit, true, client);
+    const release = await appBuilderProjectStore.recordRelease({
+      domainId, appId, commitId: commit, publishedBy: owner.userId,
+    }, client);
+    return { appId, releaseId: release.id, commit, ...(!isPublished && { openingAccess }) };
+  });
+  try {
+    await publishCurrentProductChanges(domainId, changes);
+  } catch (error) {
+    logger.error("Could not deliver committed application definition changes", error, { domainId, appId });
+  }
+  return publication;
 }
 
 /**
@@ -934,12 +959,12 @@ export async function publishApplicationBuilderSource(
     throw new HttpError(400, "This commit has no publishable application files", "COMMIT_NOT_PUBLISHABLE");
   }
 
-  let openingAccess: EntryOpeningAccess | undefined;
   if (parsed.kind === "panel-app") {
-    openingAccess = await applyPanelSourceToPlatform(
+    return applyPanelSourceToPlatform(
       owner,
       credentials,
       appId,
+      commit,
       ctx.published,
       parsed.application,
       parsed.panels,
@@ -947,7 +972,7 @@ export async function publishApplicationBuilderSource(
       parsed.assets,
       { name: input.name, icon: input.icon },
     );
-  } else if (parsed.kind === "legacy-single-panel") {
+  } else {
     // Read-only compatibility for legacy single-panel roots: wrap into canonical single-entry panel app.
     const panelId = `panel-${appId.replace(/^app-/, "")}`;
     const displayName = input.name?.trim()
@@ -979,10 +1004,11 @@ export async function publishApplicationBuilderSource(
       visibility: "private",
       ...parsed.panel,
     };
-    openingAccess = await applyPanelSourceToPlatform(
+    return applyPanelSourceToPlatform(
       owner,
       credentials,
       appId,
+      commit,
       ctx.published,
       manifest,
       [{ id: panelId, input: panelInput }],
@@ -990,21 +1016,6 @@ export async function publishApplicationBuilderSource(
       parsed.assets,
     );
   }
-
-  // Re-read authoritative live snapshot and update baseline fingerprint + clear draft_meta.
-  const freshLive = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { ownedOnly: true });
-  const freshFingerprint = computeLiveFingerprint(freshLive.snapshot);
-  const release = await transaction(async client => {
-    await appBuilderProjectStore.markSynced(owner.domainId, appId, freshFingerprint, commit, true, client);
-    return appBuilderProjectStore.recordRelease({
-      domainId: owner.domainId,
-      appId,
-      commitId: commit,
-      publishedBy: owner.userId,
-    }, client);
-  });
-
-  return { appId, releaseId: release.id, commit, ...(openingAccess && { openingAccess }) };
 }
 
 /**
