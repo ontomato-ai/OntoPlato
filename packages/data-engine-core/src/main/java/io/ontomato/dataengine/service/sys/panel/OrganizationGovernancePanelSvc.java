@@ -482,18 +482,18 @@ public class OrganizationGovernancePanelSvc {
                 domainId);
         DomainOrgContext refreshed = loadContext(domainId);
         SysOrgPosition stored = requirePosition(refreshed, savedId, copy);
-        return JSONObject.of("id", savedId, "record", toPositionRecord(refreshed, stored, copy));
+        return JSONObject.of("id", savedId, "orgId", orgId, "record", toPositionRecord(refreshed, stored, copy));
     }
 
     public JSONObject deletePosition(String domainId, String positionId, GovernancePanelCopy copy) {
         DomainOrgContext ctx = loadContext(domainId);
-        requirePosition(ctx, positionId, copy);
+        SysOrgPosition position = requirePosition(ctx, positionId, copy);
         UnitDeleteBlock block = positionDeleteBlock(ctx, positionId, copy);
         if (block != null) {
             throw new GovernancePanelRefusal(block.code(), block.reason());
         }
         organizationSvc.deletePosition(positionId, domainId);
-        return JSONObject.of("id", positionId, "deleted", true);
+        return JSONObject.of("id", positionId, "orgId", position.getOrgId(), "deleted", true);
     }
 
     public JSONObject inspectPositionDelete(String domainId, String positionId, GovernancePanelCopy copy) {
@@ -556,6 +556,7 @@ public class OrganizationGovernancePanelSvc {
             return JSONObject.of(
                     "id", recipient.id(),
                     "deleted", existed,
+                    "recipient", recipientIdentity(recipient),
                     "record", toGrantRecord(refreshed, recipient, copy));
         }
 
@@ -566,6 +567,7 @@ public class OrganizationGovernancePanelSvc {
         return JSONObject.of(
                 "id", recipient.id(),
                 "deleted", false,
+                "recipient", recipientIdentity(recipient),
                 "record", toGrantRecord(refreshed, recipient, copy));
     }
 
@@ -575,7 +577,14 @@ public class OrganizationGovernancePanelSvc {
         if (ctx.hasGrant(recipient)) {
             organizationSvc.deleteGrant(recipient, domainId);
         }
-        return JSONObject.of("id", recipient.id(), "deleted", true);
+        return JSONObject.of("id", recipient.id(), "deleted", true, "recipient", recipientIdentity(recipient));
+    }
+
+    /** The organization unit or position holding a grant: its record and its grant reads change with the grant. */
+    private static JSONObject recipientIdentity(GrantRecipient recipient) {
+        return JSONObject.of(
+                "objectType", SysOrgRoleGrant.POSITION.equals(recipient.grantType()) ? POSITION_TYPE : UNIT_TYPE,
+                "primaryKey", recipient.sourceId());
     }
 
     // -------------------------------------------------------------------------

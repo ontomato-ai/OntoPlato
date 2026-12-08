@@ -632,6 +632,94 @@ describe("built-in model panels", () => {
     expect(rowNames()[0]).toContain("gpt-4.1");
   });
 
+  /*
+   * The provider's header is the provider's own record: "· N models", and the `modelCount` and `existingModelIds` outputs
+   * the model fetch marks added models by. A model's delete names the provider it belongs to among the objects it
+   * changed, so the header is read again and the fetch no longer offers the deleted model as added (reported
+   * 2026-12-08: the header kept the old count and the fetch still marked the deleted model).
+   */
+  it("reads the provider's own record again once a model's delete names it, so its count and added models follow", async () => {
+    const model = (primaryKey: string) => ({
+      primaryKey, className: MODEL_ENTRY, label: primaryKey,
+      fields: { nameParts: [primaryKey], type: "chat", typeLabel: "Chat", specs: { kind: "json", value: { text: "128K", capabilities: [] } } },
+    });
+    const action = (handlerRef: string, effect: "read" | "write", target: Record<string, unknown>) => ({
+      kind: "action", handlerRef, label: handlerRef, effect, target, inputSchema: {}, resultSchema: {}, batch: false,
+    });
+    let models = ["gpt-4o", "gpt-4.1"];
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          const value = slot === "modelsList" ? { deleteModel: action(DELETE_MODEL_ENTRY, "write", { source: "row" }) }
+            : slot === "discoverModels" ? { discover: action(DISCOVER_MODEL_CONNECTION, "read", { source: "none" }) }
+            : {};
+          return Response.json({ status: "ready", value });
+        }
+        if (slot === "connections") {
+          return Response.json({ status: "ready", value: [{ primaryKey: "openai-main", label: "openai-main", fields: {} }] });
+        }
+        if (slot === "connectionHeader") {
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: "openai-main", label: "openai-main", subtitle: `OpenAI · ${models.length} models`, fields: {},
+              outputs: { provider: "openai", supportsEmbeddings: true, modelCount: models.length, existingModelIds: JSON.stringify(models) },
+            },
+          });
+        }
+        if (slot === "modelsList") {
+          return Response.json({
+            status: "ready",
+            value: models.map(model),
+            rowOperations: Object.fromEntries(models.map((name) => [`${MODEL_ENTRY}:${name}`, { deleteModel: { available: true } }])),
+          });
+        }
+        return Response.json({ status: "empty" });
+      },
+      readOperation: () => Response.json({ kind: "json", value: { models: [{ id: "gpt-4o" }, { id: "gpt-4.1" }] } }),
+      // The owner's delete as `modelEntries.delete` answers it: the entry removed, and the provider it belonged to.
+      intents: humanIntents((_operationId, { target }) => {
+        if (target?.kind !== "object") throw new Error("A model's delete names the model it deletes");
+        const removed = { objectType: MODEL_ENTRY, primaryKey: target.primaryKey };
+        models = models.filter((name) => name !== removed.primaryKey);
+        return {
+          kind: "success", data: {},
+          affected: {
+            objects: [removed, { objectType: MODEL_CONNECTION, primaryKey: "openai-main" }],
+            objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+            removed: [removed],
+          },
+        };
+      }),
+    });
+
+    const deleteButton = await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · 2 models");
+      const row = [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+        .find((item) => item.textContent?.includes("gpt-4o"));
+      const button = row?.querySelector<HTMLButtonElement>('[data-operation="deleteModel"]');
+      if (!button || button.disabled) throw new Error("The row's delete is not ready");
+      return button;
+    });
+    deleteButton.click();
+
+    await vi.waitFor(() => {
+      expect(models).toEqual(["gpt-4.1"]);
+      expect(document.body.textContent).toContain("OpenAI · 1 models");
+    });
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Fetch model list")!.click();
+    const added = (id: string) => [...document.querySelectorAll<HTMLElement>(".mc-discover-row")]
+      .find((row) => row.querySelector(".mc-discover-name")?.textContent?.trim() === id)
+      ?.querySelector(".mc-discover-added") ?? null;
+    await vi.waitFor(() => {
+      expect(added("gpt-4.1")).not.toBeNull();
+      expect(document.querySelectorAll(".mc-discover-row")).toHaveLength(2);
+    });
+    expect(added("gpt-4o")).toBeNull();
+  });
+
   it("mounts model-usage panel, shows domain defaults, vector rebuild banner/button from owner outputs, and agent usages", async () => {
     await openBuiltPanel(usageUse, builtUsage, {
       read(request) {
