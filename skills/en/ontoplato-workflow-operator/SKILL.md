@@ -156,7 +156,7 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - **`dispatch=claim`** allows an eligible principal to claim an unassigned WorkItem; after assignment, only its actor may decide.
 - **`selector.kind=rule|agent`** only chooses `assignedTo`. An Agent selector must pick from live candidates and return only `assignedTo/reason/evidence`.
 - **`completionPolicy`** controls the node: `singleImmediate`, `all`, `any`, `quorum`, `percentage`, or `manual`. `any/quorum/percentage` may cancel remaining WorkItems on threshold completion.
-- **`executionIdentity=actor` with `performer=agent`** is Agent proxy work. Missing input moves the WorkItem to `waiting_input`; the actor answers it.
+- **`performer=agent` and `waiting_input`**: Agent nodes must use `requester`, `triggerExecutor`, `system`, or a declared principal (`{kind:"principal",id}`) as `executionIdentity` (publication rejects `actor`, `itemOwner`, and `outcomeOwner`). Missing input moves the WorkItem to `waiting_input` until the execution subject answers in the original Agent session or via `answer`.
 - **`invocationMode=automatic`**: valid for Agent and fixed/service nodes that execute without a human decision.
   A human WorkItem that requires automatic actor invocation is rejected at runtime; never simulate it with tools.
 

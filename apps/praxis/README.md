@@ -17,8 +17,8 @@ OntoPlato 的流程执行面。它把已发布的 Workflow 定义冻结成一次
   Agent 执行请求、AgentMailbox 和只追加事件。
 - **人工、服务与 Agent 执行**：人工办理使用调用方自己的 `tk` 或 `X-API-Key`；Timer、Trigger、
   Service 和 Agent 的后台执行按域与主体向平台换取内部凭据。Praxis 不保存平台用户密码。
-- **Agent 参与**：Agent selector 从 eligible 范围中选人；Agent performer 直接承办 WorkItem；
-  Agent proxy 代表 actor 办理，缺信息时进入 `waiting_input` 并从原 Agent 会话恢复。
+- **Agent 参与**：Agent selector 从 eligible 范围中选人；Agent performer 以发起人、触发执行人、
+  `system` 或声明主体的身份直接承办 WorkItem，缺信息时进入 `waiting_input` 并从原 Agent 会话恢复。
 - **Trigger 启动**：支持 schedule、manual、event 来源，以及 Action、Workflow、应用能力和
   AgentMailbox 目标。事件入口支持 HTTP、Kafka、RabbitMQ、ActiveMQ 和平台领域/Agent 信号。
 - **CloudEvents**：HTTP 和所有 MQ 使用同一个 CloudEvents 1.0 信封；`id` 幂等，`type` 过滤，

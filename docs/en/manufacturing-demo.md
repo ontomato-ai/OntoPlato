@@ -108,7 +108,7 @@ Review metric sources, numbers, permissions, loading and empty states before dec
 
 ## Administrator setup: before you start
 
-- Use a running instance matching this repository's `develop` version and complete [deployment](deployment/install.md).
+- Use a running instance matching this repository's version and complete [deployment](deployment/install.md).
 - Run commands on the deployment server with Node.js 24+, Python 3 and a Docker CLI that can access PostgreSQL. Replace the container name; Data Engine connects through `postgres:5432` by default, or use `--db-host`.
 - A platform super administrator creates the isolated domain. Configure working chat and embedding models in that domain afterward. Model credentials are not distributed.
 - Installation state contains generated account credentials, database passwords and runtime IDs. Keep it outside the repository and do not share or commit it. Password input is hidden.

@@ -130,7 +130,7 @@ labels, and internal table scrolling replace the former inline upload form and b
 The reader separates source preview from passages, pending review, and version comparison; selecting a
 passage locates its source. Search filters are expandable and scroll independently on short screens.
 
-Acceptance used the existing local workbench at `http://localhost:3002/#/episteme`: populated document
+Acceptance used a local workbench instance (`/#/episteme`): populated document
 list, filtered/empty states, upload and term dialogs, unsaved draft dismissal, Chinese search results,
 scanned-image source highlighting, text reading, empty review and single-version comparison, and object
 selection. Chinese/English switching and light/dark appearance were inspected. At 390px and 640px the
@@ -144,7 +144,7 @@ part of this visual acceptance; their existing application behavior is retained.
 
 The outer frame already owns the 1px perimeter. Disable Element Plus inner-wrapper bottom pseudo-line
 within Episteme tables, matching the existing admin-table convention and preserving cell dividers and
-scrollbars. Verified the populated Documents table and empty Terms table on the existing local port 3002:
+scrollbars. Verified the populated Documents table and empty Terms table on a local workbench instance:
 inner bottom line is hidden, outer border remains 1px, and rounded corners are continuous. Production web
 build and targeted lint passed; 3 UI workflow, 23 service, and 7 Java governance/boundary tests passed.
 
@@ -156,8 +156,8 @@ Shell notifications persist across workbench navigation and pending task identif
 The Object knowledge form now selects an authorized business class from a dropdown and searches actual
 objects by name, identifier, or account. Chinese ontology labels match the existing business dataset.
 
-Live verification on port 3002 covered background upload, completion notification while viewing Terms,
-notification-to-document navigation, staff type/account selection, populated related knowledge, and its
+Live local verification covered background upload, completion notification while viewing Terms,
+notification-to-document navigation, business class/object selection, populated related knowledge, and its
 source-line link. Four UI regression tests passed, including shell completion notification without
 repetition; existing page, source navigation, and upload-metadata checks remain green.
 

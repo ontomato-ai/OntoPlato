@@ -26,6 +26,8 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Understand the monorepo layout, build locally, or find public images | [Build and release](deployment/build-and-release.md) |
 | Run the local development stack (Node, Vite, Java data engine, and one-command full-stack dev) | [Local development and builds](deployment/development.md) |
 | View details of an individual ontology object, or configure custom detail panels and object views | [Configurable Object Views](capabilities/object-views.md) |
+| Review Ontology-enhanced knowledge base (Episteme) document ingestion, ontology linking, retrieval, MCP, and governance interfaces | [Episteme Knowledge Interfaces](reference/episteme-kernel.md) |
+| Walk through end-to-end demonstration and P0 acceptance for Ontology-enhanced knowledge base | [Episteme P0 Demonstration and Acceptance](capabilities/episteme-p0-demo.md) |
 | Design or implement pages following the product UI design specification, page architecture, and agent interaction patterns | Repository `docs/design/DESIGN.md` / `docs/design/AGENT-INTERACTIONS.md` |
 | Upgrade existing schedules to unified task triggers | [Upgrade existing schedules to unified task triggers](deployment/platform-schedules-upgrade.md) |
 | Review OntoPlato 5.0 release changes, upgrade requirements, and incompatible changes | [OntoPlato 5.0 Release Notes](release-notes/5.0.md) |
@@ -42,6 +44,7 @@ Page navigation, skill documentation, and interface references all use the terms
 | Dashboards | 仪表盘、看板 | [Apps and workbench](capabilities/apps-and-workbench.md) |
 | Task triggers | 任务触发 | [Actions and workflows](capabilities/actions-and-workflows.md#schedule-task-triggers) |
 | Object browser | 对象浏览器 | [Model and data](capabilities/model-and-data.md#connect-a-data-source-import-and-verify) |
+| Ontology-enhanced knowledge base | 本体增强知识库 | [Episteme Knowledge Interfaces](reference/episteme-kernel.md) |
 | Agent Builder | 智能体构建 | [Agents and skills](capabilities/agents-and-skills.md#configure-agents-skills-and-mcp) |
 | App builder | 应用构建 | [Apps and workbench](capabilities/apps-and-workbench.md#find-app-building-and-sdk-references) |
 | Ontology manager | 本体管理器 | [Model and data](capabilities/model-and-data.md) |
