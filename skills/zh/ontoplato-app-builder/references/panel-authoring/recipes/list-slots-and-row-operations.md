@@ -1,80 +1,89 @@
-# Custom list columns, row detail, and per-row operations
+# 自定义列表列、行详情与逐行操作
 
-Use `ObjectList`'s built-in `config.rowActions` for per-row operation buttons and local buttons (dialog/navigation),
-and standard Vue slots (`#cell-<key>`, `#cell`, `#actions`, `#row-detail`, `#card`, `#empty`) to customize a piece of
-the list without replacing the whole table.
+逐行的操作按钮与本地按钮（弹窗/导航）用 `ObjectList` 内置的 `config.rowActions`；要定制列表的某一部分而不替换整张表，用标准 Vue 插槽（`#cell-<key>`、`#cell`、`#actions`、`#row-detail`、`#card`、`#empty`）。
 
-- **Action layout:** `rowActions.items` holds operations (`kind: "operation"`, `operation`) or local actions
-  (`kind: "local"`, `id`, optional `to`). Items accept `labelKey` or `label`, `tone`
-  (`"default" | "primary" | "success" | "warning" | "danger"`), `icon`, `iconOnly`, `when`
-  and `disabledWhen`. Conditions match owner fields against `equals`, `notEquals`, `in`, `notIn` or `truthy`.
-  Operation items also accept `hideWhenUnavailable`; otherwise unavailable actions stay disabled and show the owner's
-  reason in a hover/focus tooltip (both inline and in the overflow menu). The action column accepts `labelKey` or `label`,
-  `maxVisible` (overflow after two by default), `fixed: "right" | false`, `align`, `width` and `minWidth`.
-- **Rowless slots & events:** `ObjectList` never passes raw `row` objects to panel slots or events.
-  - `#cell-<columnKey>` and `#cell` receive `{ ref, index, column, value, displayText, tone, operations, runOperation }`
-    — pass only `value` / `displayText` / `tone` to your display component; never read raw row record fields or calculate in the
-    template.
-  - `#actions` receives `{ ref, index, operations, runOperation }`.
-  - `#row-detail` receives `{ ref, index, collapse }` — pass `:inputs="{ target: ref }"` to a nested projection whose
-    `target` is `{ "fromSlot": true }`.
-  - `#row-detail` expansion supports `rowActivation: "click" | "dblclick" | "expand"` (with `"expand"` toggling inline
-    detail on whole-row click or `Enter`/`Space` with a trailing chevron and dirty-form leave confirmation) and
-    controlled `expandedKeys` (`v-model:expandedKeys` or `state.expandedKeys` via `inputs`/`outputs.expandedKeys`,
-    which can be bound to public state for deep links or `present`). Use a drawer or detail projection bound to public
-    selection when a separate full-detail editor is preferred.
-  - Set `minContainerWidth` (pixels) on table columns to automatically hide lower-priority columns when the list
-    container narrows below that threshold (always keeping at least one column visible).
-  - `runOperation(localName, overrides?)` only accepts parameters declared on that row operation's allowlist.
+- **列：** 列名取属主的字段标签；只有需要改写时才加 `labelKey`。
+- **操作布局：** `rowActions.items` 放操作项（`kind: "operation"`，`operation` 指投影的本地操作名）或本地动作（`kind: "local"`、`id`、可选 `to`），可用 `when` 与 `disabledWhen` 按属主字段门控。不可用的操作保持禁用并显示属主给出的原因，除非设了 `hideWhenUnavailable`。条目与操作列的选项见 `sdk read docs/components/ObjectList.md`。
+- **插槽与事件不传原始行：** `ObjectList` 从不把原始 `row` 对象传给面板插槽或事件。
+  - `#cell-<columnKey>` 与 `#cell` 接收 `{ ref, index, column, value, displayText, tone, operations, runOperation }`——只把 `value` / `displayText` / `tone` 交给展示组件；不要在模板中读取原始行记录字段或做计算。
+  - `#actions` 接收 `{ ref, index, operations, runOperation }`。
+  - `#row-detail` 接收 `{ ref, index, collapse }`——给声明了对象输入 `target` 的嵌套投影传 `:inputs="{ target: ref }"`。
+  - `#row-detail` 展开支持 `rowActivation: "click" | "dblclick" | "expand"`（`"expand"` 在整行点击或 `Enter`/`Space` 时切换行内详情，带尾部箭头，并对脏表单做离开确认），以及受控的 `expandedKeys`（`v-model:expandedKeys`，或把 `expandedKeys` 输入与输出接到公开状态，以支持深链或 `present`）。需要单独的完整详情编辑器时，用绑定公开选中状态的抽屉或详情投影。
+  - `runOperation(localName, overrides?)` 只接受该行操作白名单中声明的参数。
+
+`panels/<panelId>/panel.json` 片段：
 
 ```json
 {
   "manifest": {
     "state": {
-      "selected": {
-        "type": { "kind": "object", "objectType": "platform:Application" },
-        "deepLink": true
-      }
+      "selected": { "type": { "kind": "object", "objectType": "Order" }, "deepLink": true }
     },
     "components": {
       "status-pill-cell": "domain-component:11111111-1111-4111-8111-111111111111"
     },
     "members": {
-      "apps": {
-        "component": "ObjectList",
-        "type": "platform:Application",
-        "data": { "rows": "query" },
-        "state": { "selected": "selected" },
-        "config": {
-          "columns": [
-            { "key": "label", "labelKey": "col.app", "width": "240px" },
-            { "key": "status", "labelKey": "col.status", "kind": "tag", "width": 120 }
-          ],
-          "rowActions": {
-            "maxVisible": 2,
-            "items": [
-              { "kind": "local", "id": "edit", "labelKey": "action.edit" },
-              { "kind": "operation", "operation": "disable", "when": { "field": "status", "equals": "active" } }
-            ]
-          }
-        },
-        "operations": {
-          "disable": { "operation": "applications.disable", "target": "row" }
-        }
+      "orders": {
+        "target": { "projectionId": "<orders-projection-id>" },
+        "outputs": { "selected": { "state": "selected" } }
       },
-      "rowDetail": {
-        "component": "ObjectSummary",
-        "type": "platform:Application",
-        "target": { "fromSlot": true },
-        "data": { "record": "record" }
-      }
+      "rowDetail": { "target": { "projectionId": "<row-detail-projection-id>" } }
     }
   }
 }
 ```
 
+`projections/<orders-projection-id>.json`：
+
+```json
+{
+  "name": "Orders",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {},
+  "outputs": { "selected": { "kind": "object", "objectType": "Order" } },
+  "data": {
+    "rows": { "source": { "type": { "kind": "ObjectType", "id": "Order" } }, "read": "query", "params": {} }
+  },
+  "operations": {
+    "cancel": { "operation": { "kind": "Action", "id": "order.cancel" }, "target": { "row": true } }
+  },
+  "config": {
+    "columns": [
+      { "key": "order_no", "width": "240px" },
+      { "key": "status", "kind": "tag", "width": 120 }
+    ],
+    "rowActions": {
+      "maxVisible": 2,
+      "items": [
+        { "kind": "local", "id": "edit", "labelKey": "action.edit" },
+        { "kind": "operation", "operation": "cancel", "when": { "field": "status", "equals": "open" } }
+      ]
+    }
+  }
+}
+```
+
+`projections/<row-detail-projection-id>.json`：
+
+```json
+{
+  "name": "Order row detail",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectSummary",
+  "inputs": { "target": { "kind": "object", "objectType": "Order" } },
+  "outputs": {},
+  "data": {
+    "record": { "source": { "object": { "input": "target" } }, "read": "record", "params": {} }
+  },
+  "config": {}
+}
+```
+
 ```html
-<projection slot="apps" @row-action="onRowAction">
+<projection slot="orders" @row-action="onRowAction">
   <template #cell-status="{ value, displayText, tone }">
     <status-pill-cell :value="value" :text="displayText" :tone="tone"></status-pill-cell>
   </template>
@@ -84,12 +93,9 @@ the list without replacing the whole table.
 </projection>
 ```
 
-For `ObjectForm`, place field-level pickers or custom inputs inside `#field-<dotPath>` (for example `#field-skills`,
-`#field-settings.mode`, or `#field-items.*.skillId` for array rows). `ReferencePicker` and `RecordGraph`
-connect automatically to the enclosing form field; `ReferencePicker` also provides in-place Retry on choice-read
-failure and optional `refreshable: true` for manual choice refresh.
+`ObjectForm` 中的字段级选择器或自定义输入放在 `#field-<dotPath>` 中（例如 `#field-skills`、`#field-settings.mode`，数组行用 `#field-items.*.skillId`）。`ReferencePicker` 与 `RecordGraph` 会自动连到所在表单字段；`ReferencePicker` 在选项读取失败时还提供原位重试，并可用 `refreshable: true` 手动刷新选项。
 
-Prepare the domain component (with a `component.json`, `component.html`, and optional `component.mjs`) and check the application source. A slot-only component mounted via `manifest.components` omits `declaration.data`; top-level `description` and `declaration.visibility` are not accepted, `ports` requires `{ props, events, slots }`, and `config`/`operations` are arrays:
+准备域组件（`component.json`、`component.html` 与可选的 `component.mjs`）并检查应用源码。经 `manifest.components` 挂载的插槽专用组件省略 `declaration.data`；不接受顶层 `description` 与 `declaration.visibility`，`ports` 须为 `{ props, events, slots }`，`config`/`operations` 为数组：
 
 ```json
 {
@@ -107,9 +113,9 @@ Prepare the domain component (with a `component.json`, `component.html`, and opt
 }
 ```
 
-Publish through Application Builder after preview and confirmation.
+预览并经用户确认后，在应用构建器中发布。
 
 ```sh
-node <this-skill>/scripts/ontomato.mjs" component register ./status-pill-cell
-node <this-skill>/scripts/ontomato.mjs" panel check ./apps-panel
+node <this-skill>/scripts/ontomato.mjs component register ./status-pill-cell
+node <this-skill>/scripts/ontomato.mjs panel check ./my-app
 ```

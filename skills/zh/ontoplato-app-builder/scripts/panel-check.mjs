@@ -406,6 +406,32 @@ function checkProjectionData(id, projection, component, checks, typeTable, gener
 }
 
 /**
+ * Each output a placement connects is declared by the projection, and its state field accepts the declared type
+ * (the owner's `panelPortAccepts` check at registration). An undeclared name may only supply a read parameter.
+ */
+function checkProjectionOutputs(descriptorFile, id, projection, placements, state, checks) {
+  for (const [member, placement] of placements) {
+    for (const [name, { state: field }] of Object.entries(placement.outputs ?? {})) {
+      const expected = state[field].type;
+      const label = `${descriptorFile}: member ${member} output '${name}' (projection ${id})`;
+      const offered = projection.outputs[name];
+      if (offered === undefined) {
+        const readParameter = Object.values(projection.data ?? {}).some(read => {
+          const declaration = checks.directReadDeclaration(projection, read);
+          return declaration.parameterMode === "owner" || Object.hasOwn(declaration.params, name);
+        });
+        if (readParameter) continue;
+        const declared = Object.keys(projection.outputs);
+        throw new Error(`${label} is not declared in the projection's outputs (${declared.length ? declared.join(", ") : "none"}); state.${field} expects ${JSON.stringify(expected)}`);
+      }
+      if (!checks.panelPortAccepts(expected, offered)) {
+        throw new Error(`${label} offers ${JSON.stringify(offered)}, but state.${field} expects ${JSON.stringify(expected)}`);
+      }
+    }
+  }
+}
+
+/**
  * A registered panel may only set the config keys its component publishes: the catalogue entry generated from
  * `catalogue.ts` is the author-facing documentation, so a key missing from it is not part of the public contract.
  * Platform panels are checked by `checkBuiltinPanelSource` and are not limited to the published keys.
@@ -760,6 +786,7 @@ async function checkWorkspacePanel(workspace, applications, records, {
       checkProjectionData(id, record, component, checks, typeTable, checks.sdkGenericPanelReadResultIds ?? []);
       // A domain component is the author's own; only a component the SDK publishes has a documentation list to hold to.
       if (!domainComponentId(record.componentId)) checkProjectionConfig(id, record, component);
+      checkProjectionOutputs(descriptorFile, id, record, placements.get(id), manifest.state, checks);
       if (typeTable) checkOperations(id, record, typeTable, placements.get(id), manifest.state, checks);
       // A conversation entry's opening sentence named by key is the placing panel's own words, in each language it
       // declares: a reused projection's key counts as much as a new one's.

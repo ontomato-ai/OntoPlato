@@ -77,7 +77,7 @@ Original page: term selector at top; course list on left filterable by departmen
 
 | Entry path | Panel | Wired panel inputs | Menu label | Admission |
 | --- | --- | --- | --- | --- |
-| `/applications/<app-id>/courses` | Course Management | `term`: from frame's `currentTerm` | Courses | App permission code "course-manage" |
+| `/applications/<app-id>/courses` | Course Management | `term`: from frame's `currentTerm` | Courses | Not opened to the domain at first publication; granted to the "registrar" role in a permission policy |
 
 `currentTerm` is shared app-wide on the application frame panel (deep-linkable) and passed into Course Management via entry inputs so shared links preserve the exact same term.
 

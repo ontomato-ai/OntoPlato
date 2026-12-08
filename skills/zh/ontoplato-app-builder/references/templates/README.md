@@ -1,25 +1,10 @@
-# Panel page templates
+# 面板页面模板
 
-Copy the chosen application tree into your source. Use the project's application ID in the entry paths,
-and update owned panel and projection IDs together with their references when adapting a template to a new app.
-For shared resources, keep the existing IDs and reference them from the consuming application.
+把选中的应用目录树复制进源码，入口路径改用本项目的应用 ID。改造成新应用时，自有面板和投影的 ID 要连同引用它们的地方一起改；共享资源保留原 ID，由使用方应用引用。
 
-| Page shape | Template |
+| 页面形态 | 模板 |
 | --- | --- |
-| Full-width catalog and a separate full-width detail entry | [Two-entry catalog and detail](two-entry-catalog-detail/README.md) |
-| Compact list with detail, create and edit in the right workspace, as in Business Knowledge | [List and detail editor](list-detail-edit/README.md) |
-| Full-width table with row actions and a tabbed editor dialog | [Table and modal editor](table-inline-modal-edit/README.md) |
-| Shared term selector, authorized menu and trailing counts | [Application frame](app-frame/README.md) |
-
-For a full-width catalog, use the two-entry template. Place the primary New button at the top right of the
-catalog header. Open a centered dialog with only the required fields, then navigate to the new object's
-full-width detail after save. The detail header links back with `navigateBack(CATALOG_PATH)`. The host
-returns to the in-platform previous page (falling back to `CATALOG_PATH` on direct open) and refreshes the list on return.
-
-Ask for confirmation before leaving a dirty form, including on row switches, Back, Escape and dialog close.
-Keep lists and tabs mounted with `v-show` when they are merely off-screen. Use `v-if` for forms and actions
-that are closed or unavailable. Leave missing or forbidden selections in place and show the owner's reason.
-Put the selected record and shareable view state in flat named address parameters. Keep dialog and active-edit
-state public with `deepLink: false`.
-
-See the [task-indexed recipes](../../SKILL.md#what-you-want-to-do--where-to-look) (`../panel-authoring/recipes/`) for graph wiring, the offline checker, and projection outputs, and `sdk read docs/components.md` / `docs/components/<Name>.md` for component contracts.
+| 全宽目录，另设独立的全宽详情入口 | [双入口目录与详情](two-entry-catalog-detail/README.md) |
+| 紧凑列表配详情，新建与编辑在右侧工作区（同业务知识页） | [左列表与详情编辑](list-detail-edit/README.md) |
+| 全宽表格，带行操作和分页签编辑弹窗 | [表格与弹窗编辑](table-inline-modal-edit/README.md) |
+| 共享学期选择、按权限显示的菜单和菜单项尾部计数 | [应用外框](app-frame/README.md) |

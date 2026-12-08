@@ -10,7 +10,8 @@
     "descriptions": {},
     "groups": [],
     "names": {
-      "en": "Student directory"
+      "en": "Student directory",
+      "zh-CN": "学员名册"
     },
     "icon": "graduation-cap"
   },
@@ -21,7 +22,8 @@
       "panelId": "template-student-directory",
       "path": "/applications/app-student-directory/students",
       "names": {
-        "en": "Students"
+        "en": "Students",
+        "zh-CN": "学员"
       }
     }
   ]

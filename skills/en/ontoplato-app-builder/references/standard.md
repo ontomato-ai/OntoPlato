@@ -1,104 +1,139 @@
-# OntoPlato Product Layer and Application Composition Standard
+# OntoPlato Product Layer and Application Composition Standard (clauses for application authors)
 
-This standard defines the five product-layer object types, how applications are composed, what page authors must follow, and what the platform guarantees.
-
-## Scope
-
-1. Applies to all application assembly on the platform. Both external teams building custom applications and platform developers migrating built-in pages use the same SDK and the same `ontoplato-app-builder` skill.
-2. Existing systems adapt to this standard; external custom formats are not preserved verbatim.
-3. This standard specifies four areas: principles, the five-object model, authoring rules, and platform guarantees.
-4. Domain-less platform administration pages (super-admin domain/account consoles, platform licensing, and system monitoring) remain native pages because product-layer entry admission, use grants, and runtime execution are domain-scoped (§2.3.1, §2.4).
-
-## 1. Principles
-
-1. **Ontology-grounded**: declare clearly what ontology element each UI block renders and what operation it invokes; business rules, data, and permissions stay with their owners.
-2. **Agent-friendly**: use standard HTML, CSS, and Vue, keep platform-specific syntax minimal, provide runnable examples, and emit actionable diagnostics.
-3. **General-purpose**: one model fits all pages; extend the general side when a legitimate page needs a capability rather than adding page-specific exceptions.
-4. **Clear boundaries**: each object type owns one responsibility, maintained in one place.
-5. **Simple**: every constraint must name the specific failure it prevents; never elevate a pattern that only holds for some pages into a universal rule.
-6. **Non-bypassable permissions and non-regressing performance**: guard these two floors with the simplest mechanism that holds.
+This page excerpts the clauses of the platform's Product Layer and Application Composition Standard that application authors need, keeping the original clause numbers: which object types make up the product layer and how they form an application, what page authors must follow, and what the platform handles so authors do not have to.
 
 ## 2. Model
 
 ### 2.1 Five object types
 
+The product layer has exactly five object types. Each has the following responsibility and boundary.
+
 | Object | Responsibility | Boundary |
 | --- | --- | --- |
-| Base component | Defines how a UI block draws and interacts, with a machine-readable declaration | Presentation only (formatting, local sorting, selection, layout). Data belongs to the fact layer, calculations/mutations to the capability layer, and authorization to the governance layer. |
-| Projection | Instantiates a base component against ontology elements with data bindings and display config | Binds only read functions, write functions, or agents — never a raw fact-layer class directly. |
-| Panel | Composes projections and nested panels with layout, wiring, and typed public state | Path, menu label, and entry admission belong to the application using the panel, not to the panel itself. |
-| Application | Publishable unit with name, icon, description, entry table, frame panel, delivery manifest, theme, and standalone flag | Applications never nest applications. |
-| Agent | Configures system prompt, skills, model, data scope, external tools, and default automation identity | Peer to applications; can converse with users or be invoked by another agent. |
+| Base component | Defines how one UI part renders and interacts, with a declaration | Presentation only: formatting, sorting, selection, layout. Business data belongs to the fact layer; business calculation, judgment, and change belong to the capability layer; who may operate belongs to the governance layer. Each owner is responsible for its part |
+| Projection | Instantiates a base component with ontology elements as an identified record naming the component, data source, and display configuration | Binds only a read function, a write function, or an agent; never binds a fact-layer class directly |
+| Panel | Defines which projections and panels make up a block of content, and their placement, wiring, and state | Address, menu name, and entry admission are not part of the panel; they belong to the application that uses it |
+| Application | The published unit. Has a name, icon, and description, and defines the entry table, frame panel, delivery manifest, theme, and whether it may open standalone | An application cannot contain an application |
+| Agent | Defines which capabilities are used and on whose behalf: system prompt, skills, model, data scope, external tools, execution rights | Peer of applications. Can talk to people or be called by another agent |
 
-- **2.1.1 "Page" is not a sixth object type**: a page is an application entry using a panel.
-- **2.1.2 Three component sources**: (1) official platform SDK catalogue, (2) third-party packages, (3) domain-registered author components.
-- **2.1.3 Projection bindings**: bind platform generic reads or MetricViews (reads), Actions (writes), built-in platform reads/operations (`platform:*`), or an agent (`AgentChat` / `ConversationEntry`).
-- **2.1.4 One panel model**: panels place projections and nested panels as named members (independent instances if placed twice; no circular references). Data-free official UI primitives are not members.
-- **2.1.5 Cross-app reuse**: reference existing panels or projections by ID; each consuming application sets its own entry admission.
-- **2.1.6 Generated page descriptions**: `ontoplato-page-operator` teaches generic method only; the platform generates each entry's live page description from its panel, projections, components, and optional `recipes.md`.
+Example: a student roster in an academic application. The table is a base component; binding it to the platform's generic read "list" with the class "student" gives a projection; placing the roster beside the selected student's details forms a panel; the academic application gives that panel an address and a menu entry so readers can open it.
 
-### 2.2 Four-layer UI hierarchy
+**2.1.1 A "page" is not an object type.** What people call a page is an application using a panel through an entry.
 
-1. **Platform shell** (sidebar, account area, app switcher, beside-conversation slot).
-2. **Application frame panel** (app menu, badges, shared frame state; platform default frame used when omitted).
-3. **Current entry panel** (placed inside the frame, or directly beside a conversation without frame).
-4. **Inside the panel** (nested panels, projections, and data-free UI primitives).
+**2.1.2 Base components may be general or specialized.** They come from three sources: the official general package in the platform SDK; third-party component packages; and components an author registers individually.
 
-### 2.3 Entries and opening modes
+**2.1.3 What a projection binds.** A projection binds only a read function, a write function, or an agent.
 
-- **2.3.1 Entry admission belongs to the consuming application**: either open to all domain members or gated by that application's own permission code (non-menu entries remain addressable).
-- **2.3.2 Three opening modes**: full-page in platform, beside a conversation (no frame), or standalone external link (when `allowStandalone: true`). Panel behavior and permissions are identical across all modes.
+- On the business ontology, read functions are the platform's generic reads or metrics, and write functions are Actions.
+- Generic reads are provided by the platform and take a class as a parameter (for example, list objects of a class, or get one object of a class by key); projections choose them from the platform catalogue. Reads with business definitions or calculations must use metrics.
+- On the platform's own objects, read and write functions are the platform's built-in reads and management operations, which the business ontology cannot change.
+- A conversation component pointing to an agent is also a projection.
+
+Example: the student roster reads the generic "list" with class "student"; the detail reads "get one"; "enrolled count" reads a metric; "save" binds an Action; the relation-type catalogue in Ontology Manager reads the built-in "list relation types".
+
+**2.1.4 There is only one kind of panel.** A panel can place projections or reference another whole panel. Each named placement is a member; placing the same panel twice gives two independent instances. Official UI parts placed directly in a panel without data (page header, buttons, overlays) are not members. Placed content can be fixed or chosen by public state (for example, cards a user arranges on a workbench). Panels must not reference each other in a cycle.
+
+**2.1.5 Reuse across applications by referencing existing panels or projections.** When another application needs the same whole block, reference the same panel and define admission for its own entry; when it needs only one projection, reference that projection from its own panel.
+
+**2.1.6 Page descriptions are generated by the platform.** The page description an agent reads to operate a page is generated by the platform from the panel declaration, the projections' data sources, and the base components' meanings and operations; authors write only its common steps (the panel's `recipes.md`).
+
+### 2.2 Layers
+
+There is exactly one layering, four levels from outside in:
+
+1. **Platform shell**: left rail, account area, the entry for opening applications, and the place where pages show beside a conversation. Belongs to the platform.
+2. **Application frame panel**: everything inside the left rail belongs to the application and is drawn by its frame panel, including the application's own menu, groups, menu counts, and other shared content.
+3. **Current entry panel**: the frame panel reserves a slot for the panel of the current entry.
+4. **Inside a panel**: other panels, projections, and UI parts without data.
+
+Every application has a frame panel; an application that does not write one uses the platform's general frame panel. A frame panel is an ordinary panel.
+
+When writing a frame panel: draw the menu with a projection that reads this application's entries, so switching menu items opens another entry's address; reserve a slot for the current entry's panel; values shared by the application's entries that affect content (for example, the current term) are declared by the frame panel, written into the address, and passed by the entry to the content panel.
+
+### 2.3 Entries and ways of opening
+
+**2.3.1 An entry belongs to the application that uses the panel.** Which application a page belongs to is a product decision. When another application uses a panel, admission is defined by that application's entry. Example: the full object detail page is entered from the object browser; when the same detail panel opens in the personal workbench, admission is decided by the workbench's entry. Admission to an entry is decided by the grant for that entry: the entry is the unit of grant, recorded in permission policies and given to people through roles; when registering an application, entries can be chosen to be open to domain members. An entry not listed in the menu can still be opened by its address. How to write entries in application source: see [GUIDE.md Application source](../GUIDE.md#application-source).
+
+**2.3.2 One entry address opens three ways:** inside the platform, beside a conversation, or standalone through an external link. In every permitted way the entry panel, wiring, and permissions are the same, and the panel does not need to know which way it is in. The application frame is not drawn beside a conversation; an external link exists only when the application allows standalone opening.
 
 ### 2.4 Permissions
 
-Three non-overlapping layers:
-1. **Entry admission** (platform app catalog per initiating user and consuming entry).
-2. **Content use grant** (platform panel & projection use grants, separate from edit grants).
-3. **Data & operation authorization** (owner enforces on every request; changing entry or hiding buttons never grants access).
+Permissions have three layers. Each answers one question and none replaces another.
 
-- **2.4.1 Human actions** use the human user's identity and permissions.
-- **2.4.2 Agent actions (human–agent parity)**: humans and agents operate the live page through the **same form, same button, same API, and same permissions**. Interactive agents inherit the signed-in user's permissions (`executionUserId` applies only to unattended automation); headless/delegated agents do not operate pages. Live page agents can:
-  - **Observe**: read current public state, live unsaved form contents, and owner-scoped projection reads.
-  - **Navigate**: open or switch entries with deep-linkable state written to the URL (refused if caller lacks entry admission).
-  - **Update state**: update declared public state (including non-`deepLink` state) in place without reload or write.
-  - **Fill form**: edit live form fields in place, highlight changes, leave unsaved, and never silently overwrite existing unsaved human edits.
-  - **Save & execute**: invoke declared operations via the page's own entry; defaults to per-intent user confirmation in conversation (invalidated if the form or target changes; skipped only in full-auto sessions; each intent executes once).
-  - **Two human-only exceptions**: choosing local files from the user's device for upload/import, and entering/receiving owner-marked secrets or one-time secrets. Only the active conversational agent modifies the user's visible page.
+| Question | Decided by | Rule |
+| --- | --- | --- |
+| May this person enter this entry? | The platform's application catalogue | The catalogue checks the requester's grant for this entry. When a panel is used elsewhere, the entry that uses it decides; the original entry's grant is not inherited |
+| May this person use this content? | The platform | Use grants are checked for the panel and the projections it needs, including embedded panels. Use and edit grants are given separately |
+| Which data may be read and which operation may be performed? | The owner of the data or operation | Decided per request by identity. Changing the entry, hiding a button, or obtaining a panel definition never widens permissions |
 
-### 2.5 Sources and definitions
+**2.4.1 A person's operations use that person's permissions.**
 
-Panels, projections, and applications share the same authoring format whether domain-registered or platform built-in.
+**2.4.2 Agent operations.** People and agents operate a page the same way: the same form, the same button, the same interface, the same permissions. Whatever a person can change or perform on a page must be equally available to the agent; what the page lacks, the agent lacks too. So authors declare the page state an agent must read and change as public state, and register operations on projections (see 3.1 rule 9). Two kinds are human-only: choosing files from the person's own device (upload, import), and fields the owner marks secret (passwords, keys). How an agent sees, navigates, fills forms, and requests execution belongs to the `ontoplato-page-operator` skill.
 
-## 3. Rules for authors
+### 2.5 Current definitions
 
-### 3.1 Judgment rules (enforced by authors)
+**2.5.2 Saving makes the current definition.** Once saved, a projection, panel, or application is the current definition; reuse references that same current definition, and every reference reads it. There is no history version selection or rollback.
 
-1. **Container-driven layout**: size by container (`@container`, flex, grid), never hardcoded window dimensions; work full-page, embedded, and beside a conversation.
-2. **Reads through projections, writes through declared operations**: never call business APIs directly; local UI buttons use `<sdk-button>`, business writes invoke bound operations, inline forms bind an operation or are referenced via `draft`, and post-write state/navigation relies on operation receipts.
-3. **No direct ontology rendering in panels**: display ontology data via base components (exceptions: unsaved drafts via component draft outputs, and read-only projection outputs in text-only slots).
-4. **No business calculations or judgments in panels or base components**: calculations and thresholds belong to MetricViews, Actions, or platform reads; components only format via `RecordTemplate`, exact-match `valueMap`, or local text matching (`filteredCount`) on complete unpaged lists (paged lists always use owner `total`).
-5. **Use only declared read-only projection outputs**: `usePanelOutput` / `usePanelOutputs` may only feed member inputs, drive presence/equality/zero visibility or navigation checks, or fill text-only slots.
-6. **No automatic writes on display**: never mutate business data on mount, restore, select, or redraw.
-7. **Component and asset reuse order**: follow official defaults → scoped panel CSS & theme tokens for appearance → `config` for behavior/data → official Vue slots → custom domain component as last resort (see `component-vs-panel-responsibility.md`).
-8. **Explicit page headers**: panels place `<page-header>` when needed; the platform does not inject one.
-9. **Public state and `deepLink`**: declare view-determining and form/dialog-opening state in `manifest.state`; mark `deepLink: true` only for view-restoration state, never for dialog toggles or active-edit trackers (see `url-parameters.md`); document common flows in `recipes.md`.
-10. **Reuse first, escalate gaps to owners, verify migrated pages item by item**.
-11. **Base components**: never call business APIs directly; declare clear `meaning`, data ports, config, inputs, outputs, and operations.
+## 3. What page authors must follow
 
-### 3.2 Machine-checked rules (`panel check`)
+The platform runs the code of panels and author-registered components directly, without code review, and does not enforce the rules below at run time: following them is the author's responsibility. Errors in structure, imports, and declarations are reported by `panel check` with how to fix them; passing the check does not mean these rules are met.
 
-1. Use official SDK data-free UI primitives (`<sdk-*>`, `v-sdk-*`, `--sdk-*`), never third-party UI libraries (`el-*`, `--el-*`, `v-loading`, `element-plus`).
-2. Panel manifests, typed public state, and projection/component bindings must conform to SDK schemas.
-3. Component declarations specify `meaning` and actual data/config/ports.
-4. Direct network calls (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`) inside panel or author component scripts are rejected.
+### 3.1 Rules for authors
+
+**Writing panels:**
+
+1. Write panels in Vue, lay them out with templates and standard CSS, and express page interaction in Vue; for file organization see [GUIDE.md Application source](../GUIDE.md#application-source). A panel lays out by the width and height of its container and adjusts when the container changes. The same code must work as a full page, embedded in another panel, and beside a conversation; it need not look the same at every width, and the panel does not need to know where it is shown. When the container has no definite height, the panel grows with its content; how height is used is the panel's choice.
+2. Panels read business data only through projections and change it only by calling registered operations; they never call business APIs directly. A button that starts a business change calls a named operation already bound on one of this panel's projection members; buttons that only handle page interaction (opening an overlay, going back, navigating, discarding an unsaved draft) can be written directly in the panel or use a component's button.
+   - Whether drawn in the page header, a table slot, or a form, the button calls the same binding; whom the operation acts on and where its parameters come from can be found from that binding and the member wiring.
+   - When save is bound on the form's own projection, it submits what this form is currently filling in; when an operation on another member needs a form's current content, the declaration must name which form member it takes it from.
+   - Updating interface state or navigating after an operation must rely on the operation's success result; when an object key is needed afterwards (for example, opening the new object after creation), the operation's owner declares and returns it. A panel must not infer success from list changes, and must not infer the new object's key.
+3. Panels must not render ontology data themselves. Base components render business data as the projection declares; from the projection's read binding and display configuration it must be possible to tell which result, field, or object is shown.
+   - Exception 1: unsaved edits (drafts in forms, canvases, wizards) are not ontology data; a panel may read them through the component's declared draft output for live preview.
+   - Exception 2: outputs a projection declares may fill text-only positions such as titles and tabs (see rule 5).
+   - Static content that shows no ontology data, and controls that only switch what this page shows, go directly in the panel or use existing base components without registering a projection.
+4. Panels and base components must not implement business calculation or judgment. Calculation and judgment in reads come from metrics, in writes from Actions; the platform's own objects use built-in reads and management operations. A base component may change how an existing value is shown: formatting dates and numbers, applying a fixed sentence pattern, mapping values to configured text, colors, or icons. On a list that has been fully read, a base component may do plain text matching and expose the current match count as that list's display output. It must not produce new business values or judge business conclusions (for example, turning "more than 3 people" into "abnormal"). Filtering that spans pages, decides business scope, or carries a business definition must use a read the owner declares; when a total is shown, use the total that read returns.
+5. The only business values a panel may use are outputs projections declare (for example, the selected object and its name, a record count, a current value). These outputs are read-only, need not be public state, and may be used in three places: as another member's input; to decide which block shows, which item is selected, or where to navigate; and in text-only positions such as titles and tabs (with fixed prefixes or suffixes). A panel must not read record fields or do business calculation; checking whether a value exists, matches, or is zero to decide what to show is not business calculation.
+6. A panel must not start business writes while loading, restoring an address, selecting, or re-rendering. Business writes happen only when the user explicitly acts or an agent explicitly calls a registered operation.
+7. Use official components in this order, moving on only when the previous step cannot do it: ① default appearance; ② override appearance with theme variables and the panel's own styles (size, spacing, color, arrangement, visibility); ③ component config, for behavior and data only; ④ place other components in the slots the component provides; ⑤ write your own component to render the whole block, as a last resort. A slot component that only shows values the official component passes to it is placed directly and uses the official component's projection; when it must read other ontology data, register the projection member in the panel declaration and wire in the row or object it needs from the slot. Per-row business operations are declared on the table projection that supplies the row, and the slot's button calls that declaration.
+8. The platform does not draw page headers. A panel that needs one places the official page header component at the top of its content and provides title, description, back, and action buttons as needed; without it there is no header. Header buttons follow rule 2.
+9. The panel declaration lists the members and public state it uses. Page interaction state that agents must read and change is declared as public state; two kinds must be declared: state that decides which part of the business content the reader sees (tabs, filters, selection, view mode), and state that opens or switches a business form a person can fill in (including a dialog that only opens a blank create form). Transient interaction that does not change business content (hover, expanded help, scroll position) stays in Vue and is not declared.
+   - Every placed projection or embedded panel is a member, and its input and output wiring is declared at the placement; author-registered components used directly are listed separately in the declaration; official UI parts without data are not listed.
+   - Every public state declares its type and, as needed, per-user persistence, address, and external exposure (state an outer panel may wire is called external state). For an embedded panel whose state must go into the address, the outer panel wires it out and declares it.
+   - Only state needed for "someone who gets this link returns to the same place" goes into the address: which object is viewed, which tab or view is open; a list's search term, filters, and sort may go into the address. Dialog open state and which record is being edited do not.
+   - When there are typical steps the agent should know, the author writes them as this panel's common steps.
+10. Before implementing a page, look for reusable base components, projections, and panels. When a business capability (read function, form, operation) is missing, its owner adds the declaration and capability. When rebuilding an existing page, check every operation the user could perform against the original page.
+
+**Writing base components:**
+
+11. A base component must not call business APIs directly; the platform supplies its data as the projection declares. The "meaning" in its declaration must tell people and agents what the component draws and what it can do.
+
+**Examples.** The table illustrates the rules in 3.1; other writings that satisfy the cited rules are equally fine.
+
+| Scenario | Wrong | Right | Rule |
+| --- | --- | --- | --- |
+| Show a student's name and class | The panel template reads record fields directly | Place a detail projection bound to "get one student"; the base component shows it | 3, 5 |
+| Page header title includes the current student's name | The panel reads the record and builds the title itself | Fill the header title with the projection's declared output "selected object's name": "Details - Zhang San" | 5 |
+| A sentence "12 people, 3 pending review" | The panel or component counts the list and filters by status to compute 12 and 3 | Both numbers come from metrics; a text component fills them into a fixed sentence | 4 |
+| Review result shown as a colored tag | The component decides "more than 3 days is overdue" and marks it red | The capability layer returns "approved", "rejected", "overdue"; the component maps them to configured colors and text | 4 |
+| "Save" in the page header | Script calls the save API directly; or the form already binds save and the header registers another projection for the same save | Call the save operation already bound on the edit form's projection; it submits what this form is currently filling in | 2 |
+| "New" in the page header that only opens a dialog | Register it as a projection | A plain button written directly; the state it uses to open the business form is declared public state, not in the address | 2, 9 |
+| "Delete" on each table row | The slot's button calls the API itself | Declare the delete operation on the table projection; the slot's button calls that declaration | 2, 7 |
+| A cell should show a name with an icon | Write your own component and redraw the whole table | Use the table's existing appearance or config first; if not enough, place a component that only shows the passed value in the cell slot | 7 |
+| Tabs in a detail (basic info, relations) | Which tab is open stays only in Vue | Declare it public state; enable the address too if it should restore from a link | 9 |
+| Expanding and collapsing a help tip | Declare it public state | Keep it in Vue | 9 |
+| Open state of the "New" dialog | Keep it only in Vue; or declare it and also put it in the address | Declare it public state, not in the address | 9 |
+| Marking a record "read" automatically when the page opens | Call a write operation on load | Opening only reads. Write only when the user explicitly runs "mark as read" or an agent explicitly calls the registered operation | 6 |
+| Two columns do not fit beside a conversation | Hard-code two columns by browser window width | Lay out by container width; for example, stack vertically when narrow | 1 |
+| How to use page height | Subtract a fixed number from the window height | Grow with content when the container has no definite height. When it does, the panel decides, for example growing with content and letting the outer area scroll, or filling the container and letting the part that needs scrolling scroll | 1 |
+| A paged student roster shows "total people" | Count the loaded rows as the total | Use the total returned by the owner's read | 4 |
+| Using "count greater than 0" to choose between list and empty state | Treat it as business calculation and avoid it | It is fine. Checking existence or zero to switch display is not business calculation | 5 |
 
 ## 4. Platform guarantees
 
-1. **Data fetching & refresh**: the platform fetches projection reads, surfaces loading/empty/error/forbidden states, and refreshes affected reads after writes while preserving unsaved edits.
-2. **State precedence**: external wired input → URL/open state → user-persisted value → declared default. Identity, permissions, locale, and theme are supplied by the platform.
-3. **No accidental writes**: loading, refreshing, restoring URLs, or selecting never triggers business writes.
-4. **Nesting isolation**: repeated panel placements keep isolated state; circular panel nesting is blocked.
-5. **Scoped CSS & themes**: panel CSS is isolated per panel instance via native `@scope` and overrides official component appearance cleanly via `--sdk-*` tokens.
-6. **Readable flat URLs & layout regions**: deep-linkable state encodes as flat named query parameters; the shell enforces admission and grants before mounting or exposing page context to agents; the bottom page composer does not consume panel layout height and can be disabled per entry (`pageComposer: "none"`).
-7. **Reference protection**: referenced objects cannot be trivially deleted; component upgrades protect in-use interfaces; sharing a panel grants readable projection uses within the sharer's authority.
-8. **Recovery**: authorized users can export/recover current platform definitions if local source files are lost.
+The platform implements and is responsible for the following; authors need not handle them.
+
+1. **Fetching.** The platform fetches data from its owners as projections declare, so base components can tell loading, no data, error, and no permission apart. Data updates after a panel opens, returns to the foreground, or completes an operation are the platform's job and keep unsaved edits; panels do not refresh data themselves.
+2. **State.** Public state values follow a fixed priority: external state already wired by an outer panel takes the outer value; other state takes, in order, the value from the address or specified at opening, the current user's saved value, and the declared default. Identity, permissions, language, and theme are supplied by the platform.
+4. **Nesting.** Each placement of the same panel has independent state. When an embedded panel shows, its operations and public state are equally available to the agent.
+5. **Styles and themes.** A panel's styles apply only to its own instance and do not affect other panels. A component's default appearance comes from its package; theme-dependent parts use platform design variables; a panel may override the appearance of components it places with themes and its own styles.
+6. **Addresses and areas.** Each state written into the address is one named plain parameter. When an in-platform link opens, the platform checks admission for the target entry. The platform gives the application's frame panel an area of definite height that follows the window and has no padding; beside a conversation the area goes directly to the entry panel. The bottom input box is supplied by the platform and takes no layout space from the panel; an entry can declare that it is not shown (for example, when the page itself is a conversation).

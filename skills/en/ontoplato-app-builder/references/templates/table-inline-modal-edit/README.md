@@ -13,7 +13,7 @@ checks for unsaved changes and unmounts the editor. Reopening on a different row
 
 ```sh
 template="<this-skill>/references/templates/table-inline-modal-edit"
-node <this-skill>/scripts/ontomato.mjs" panel check "$template"
+node <this-skill>/scripts/ontomato.mjs panel check "$template"
 ```
 
 After publishing through Application Builder, open `/applications/app-course-catalogue/courses`.
