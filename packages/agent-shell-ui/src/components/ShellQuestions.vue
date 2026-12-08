@@ -19,6 +19,7 @@ const { pending, sending, view } = shell.questions;
 const bodyId = useId();
 const other = ref<HTMLInputElement | null>(null);
 const submitButton = ref<HTMLButtonElement | null>(null);
+const submitting = ref(false);
 
 const questions = computed(() => pending.value.filter((question) => !view.skipped.includes(question.requestId)));
 const index = computed(() => Math.max(0, questions.value.findIndex((question) => question.requestId === view.current)));
@@ -60,13 +61,18 @@ function skip() {
 /** A picked option goes with its index, the reader's own words without one. */
 async function submit() {
   const current = question.value;
-  if (!current || !answer.value || sending.value) return;
+  if (!current || !answer.value || sending.value || submitting.value) return;
   const text = answer.value;
   const { choice } = draft.value;
   const next = (questions.value[index.value + 1] ?? questions.value[index.value - 1])?.requestId ?? null;
-  if (!(await shell.questions.answer(current.requestId, text, typeof choice === "number" ? choice : undefined))) return;
-  delete view.drafts[current.requestId];
-  view.current = next;
+  submitting.value = true;
+  try {
+    if (!(await shell.questions.answer(current.requestId, text, typeof choice === "number" ? choice : undefined))) return;
+    delete view.drafts[current.requestId];
+    view.current = next;
+  } finally {
+    submitting.value = false;
+  }
 }
 
 /** A number key picks that option, unless the reader is typing their own answer. */
@@ -153,7 +159,7 @@ function onKeydown(event: KeyboardEvent) {
         </div>
       </div>
       <div class="questions-actions">
-        <button ref="submitButton" type="submit" class="questions-submit" :disabled="!answer || sending">
+        <button ref="submitButton" type="submit" class="questions-submit" :disabled="!answer || sending || submitting">
           {{ labels.submit }}
         </button>
       </div>
