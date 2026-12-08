@@ -42,9 +42,20 @@ async function dataGovToken() {
   try {
     const page = await browser.newPage({ viewport: { width: 1680, height: 960 }, locale: 'zh-CN' });
     const badResponses = [];
+    const syncPageWrites = [];
     page.on('response', response => {
       if (response.url().includes('/api/') && response.status() >= 500) {
         badResponses.push(`${response.status()} ${new URL(response.url()).pathname}`);
+      }
+    });
+    page.on('request', request => {
+      if (request.method() === 'GET') return;
+      const path = new URL(request.url()).pathname;
+      // Platform reads must stay reads, and the legacy default-target bootstrap
+      // is a hidden write that must not run from the fused panel. Telemetry
+      // posts to the legacy backend are unrelated to synchronization.
+      if (path.startsWith('/api/datagov-') || path.endsWith('/targets/ensure')) {
+        syncPageWrites.push(`${request.method()} ${path}`);
       }
     });
 
@@ -85,6 +96,7 @@ async function dataGovToken() {
     const writeButtons = (await syncFrame.locator('button').allInnerTexts())
       .filter(text => /发起同步|删除|重试/.test(text));
     if (writeButtons.length) failures.push(`sync page exposed write actions: ${writeButtons.join(',')}`);
+    if (syncPageWrites.length) failures.push(`non-read calls from the page: ${[...new Set(syncPageWrites)].join(', ')}`);
     await page.screenshot({ path: `${OUT}/journey-2-sync.png` });
 
     // The middle pane hands the prompt to the platform conversation instead of

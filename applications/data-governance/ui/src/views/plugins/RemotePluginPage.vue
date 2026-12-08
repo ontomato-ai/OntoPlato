@@ -177,6 +177,17 @@ async function loadEntry() {
   frameLoading.value = true
   error.value = ''
   try {
+    // Inside the fused application the sync page is local: its address is a
+    // constant and the default target bootstrap below is a DataGov write that
+    // must not run from a read-only platform panel.
+    if (fusionSync && isDataSyncPluginRoute()) {
+      resolved.value = {
+        entry: { key: 'project-data-sync', label: t('数据同步') },
+        plugin: { name: 'remote.data_sync_service' },
+      }
+      aiCollapsed.value = true
+      return
+    }
     const match = await resolveRemotePluginEntry(pluginKey.value)
     if (!match) {
       throw new Error(t('插件入口不存在或未启用'))
