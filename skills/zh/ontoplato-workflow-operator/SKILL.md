@@ -156,7 +156,7 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - **`dispatch=claim`**：WorkItem `actor=null` 时可被 eligible 主体领取；领取/指派后仅该主体可办理。
 - **`selector.kind=rule|agent`**：selector 只产生 `assignedTo`。Agent selector 必须从实时候选中选人并仅返回 `{"assignedTo":"...","reason":"...","evidence":[...]}`，不得直接办理 WorkItem。
 - **`completionPolicy`**：`singleImmediate` 单工作项完成即结束；`all` 等全部工作项；`any` 第一项成功后取消其余；`quorum/percentage` 达阈值后取消其余；`manual` 需要显式完成节点。不要用统一“逐步审批”心智处理所有节点。
-- **`executionIdentity=actor` 且 `performer=agent`**：Agent 以 WorkItem 的 actor 代办；缺信息时 WorkItem 进入 `waiting_input`，必须由 actor 回答。
+- **`performer=agent` 与 `waiting_input`**：Agent 节点必须使用 `requester`、`triggerExecutor`、`system` 或声明主体（`{kind:"principal",id}`）作为 `executionIdentity`（发布校验拒绝 `actor`、`itemOwner`、`outcomeOwner`）；缺信息时 WorkItem 进入 `waiting_input`，由对应执行主体在原 Agent 会话或通过 `answer` 接口补充回答。
 - **`invocationMode=automatic`**：适用于无需人工决定、由 Agent 或固定服务节点自动执行的工作项。
   需要自动调用人工承办人的 WorkItem 会被运行时拒绝，不要试图用工具模拟它。
 

@@ -1,7 +1,7 @@
 {
   "date": "2026-12-07",
   "scope": "Current-turn checks; these checks do not replace the full 18-item live acceptance procedure.",
-  "currentLocalUrl": "http://localhost:3002/#/episteme",
+  "currentLocalUrl": "http://127.0.0.1:3000/#/episteme",
   "tableBorder": {
     "documents": "verified in live browser",
     "terms": "verified in live browser",

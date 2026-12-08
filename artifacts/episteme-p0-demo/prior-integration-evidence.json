@@ -1,5 +1,5 @@
 {
-  "notice": "Prior local integration evidence collected on 2026-12-07; not a new full acceptance run against port 3002. No credentials or runtime identity values are included.",
+  "notice": "Prior local integration evidence collected on 2026-12-07; historical reference only and not a substitute for running acceptance against a target deployment. No credentials or runtime identity values are included.",
   "formats": [
     {
       "filename": "chinese-scan.pdf",

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
@@ -1602,6 +1603,24 @@ public class ApplicationCatalog {
     }
 
     public JSONObject putPanelUses(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly, Locale locale) {
+        return putPanelUses(id, body, user, createOnly, locale, false, null);
+    }
+
+    JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
+        panels.registrationHeaders(user.getDomainId());
+        return putPanelUses(id, body, user, createOnly, null, true, null);
+    }
+
+    JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
+                                           PanelResources.ValidatedReferences validation) {
+        panels.registrationHeaders(user.getDomainId());
+        if (body == null || validation == null || validation.references() == null || validation.candidates() == null)
+            throw bad("Source publication requires validated panel references");
+        return putPanelUses(id, body, user, createOnly, null, false, validation);
+    }
+
+    private JSONObject putPanelUses(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly, Locale locale,
+                                    boolean prepare, PanelResources.ValidatedReferences validation) {
         validateId(id);
         if (user.getDomainId() == null || !id.startsWith("app-")) throw bad("A panel application requires an app- ID and domain");
         if (body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
@@ -1624,7 +1643,11 @@ public class ApplicationCatalog {
         var subject = new ApplicationSubject(user);
         existing.ifPresent(subject::requireEdit);
         return transactions.execute(tx -> {
-            lockCatalog();
+            if (validation == null) lockCatalog();
+            // A normal catalogue write can hold this lock while its callback waits for Workbench's product lock.
+            else if (!Boolean.TRUE.equals(db.queryForObject(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended(?,0))", Boolean.class, CATALOG_LOCK)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Application catalogue is busy");
             var current = all().stream().filter(app -> id.equals(app.getString("id"))).findFirst();
             if (createOnly && current.isPresent()) throw applicationAlreadyExists(id);
             if (current.isPresent() && current.get().getString("domainId") == null) throw denied();
@@ -1644,9 +1667,20 @@ public class ApplicationCatalog {
             var openingRoots = openingIds.stream().sorted()
                 .map(key -> new PanelResources.InitialEntryRoot(key, roots.getOrDefault(key, ApplicationEntryEvents.Roots.EMPTY)))
                 .toList();
-            var candidates = panels.requireUsableRegistration(user.getDomainId(), id, settings.framePanelId(),
-                withChangedIcons(old, uses), settings.delivery(), settings.theme(),
-                supplied == null ? null : changedIcon(old, supplied.icon()), locale, openingRoots);
+            var changedUses = withChangedIcons(old, uses);
+            var icon = supplied == null ? null : changedIcon(old, supplied.icon());
+            List<EntryContentCandidates> candidates;
+            if (prepare || validation != null) {
+                var references = PanelResources.registrationReferences(user.getDomainId(), id, settings.framePanelId(),
+                    changedUses, settings.delivery(), settings.theme(), icon, openingRoots);
+                if (prepare) return JSONObject.of("references", references);
+                if (!references.equals(validation.references()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Application registration changed since validation");
+                candidates = validation.candidates();
+            } else {
+                candidates = panels.requireUsableRegistration(user.getDomainId(), id, settings.framePanelId(),
+                    changedUses, settings.delivery(), settings.theme(), icon, locale, openingRoots);
+            }
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
             JSONObject stored;
             if (old != null && supplied == null) {
@@ -1695,8 +1729,10 @@ public class ApplicationCatalog {
             && app.getList("panelUses", ApplicationPanelUse.class).stream().allMatch(use -> ApplicationPanelUse.under(use.path(), root));
     }
 
+    private static final String CATALOG_LOCK = "application-catalog";
+
     private void lockCatalog() {
-        db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", Object.class, "application-catalog");
+        db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", Object.class, CATALOG_LOCK);
     }
     public static ResponseStatusException bad(String reason) { return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason); }
     public static ResponseStatusException denied() { return new ResponseStatusException(HttpStatus.FORBIDDEN, "Application access denied"); }

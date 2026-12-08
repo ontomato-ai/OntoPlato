@@ -1,14 +1,14 @@
 # Demonstrate and accept every Episteme P0 requirement
 
-Use this procedure to verify every P0 in section 4 of the attached PRD: 16 numbered requirements plus Terms and the embedded Object knowledge block, totaling 18 items. Acceptance depends on observable results and traceable records, not on the existence of a page or a presenter declaring success.
+Use this procedure to verify all 18 baseline P0 acceptance items for Ontology-enhanced knowledge base (16 numbered requirements plus Terms and the embedded Object knowledge block). Acceptance depends on observable results and traceable records, not on the existence of a page or a presenter declaring success.
 
 ## Prerequisites and materials
 
-- The local entry is `http://localhost:3002/#/episteme`, with the Episteme package installed. The presenter needs the relevant domain read/write permissions; permission counterexamples use a separate unprivileged test account.
+- The instance entry is `<ONTOMATO_URL>/#/episteme` (default local address `http://127.0.0.1:3000/#/episteme`), with the Ontology-enhanced knowledge base package installed. The presenter needs the relevant domain read/write permissions; permission counterexamples use a separate unprivileged test account.
 - Use a dedicated demonstration space and fictional business objects. Do not change actual users' grants or delete business tables or source files. Record metadata that must be restored when using an existing domain.
 - Configure working embedding, extraction, and reranking models, Praxis, Poppler, Tesseract, and LibreOffice. A failed model call, empty OCR result, or failed workflow step is a failure; do not substitute prefilled results.
-- The delivered materials are in `artifacts/episteme-p0-demo/`: `formats/` contains 14 format fixtures, `versioned/pump-v1.md` and `pump-v2.md` exercise versions, and `manifest.json` records file hashes. All fixtures contain fictional content.
-- `prior-integration-evidence.json` is a sanitized summary of **earlier isolated-domain integration acceptance** on 2026-12-07, covering formats, lifecycle, ambiguity, permissions, MCP, and rebuilding. It does not mean the full suite was rerun against port 3002. The initially imported Chinese instruction document and scanned image demonstrate basic reading, search, and OCR only.
+- The demonstration materials are in `artifacts/episteme-p0-demo/`: `formats/` contains 14 format fixtures, `versioned/pump-v1.md` and `pump-v2.md` exercise versions, and `manifest.json` records file hashes. All fixtures contain fictional content.
+- `prior-integration-evidence.json` is a sanitized summary of earlier isolated-domain integration acceptance covering formats, lifecycle, ambiguity, permissions, MCP, and rebuilding. It is historical reference only and does not replace running the full suite against the target instance.
 - Allow 45–60 minutes, excluding model and parsing latency. Prepare the business model below before the full demonstration; missing prerequisites cannot count as a pass.
 
 Create the following demonstration types and relationship through the platform's normal modeling, publication, and object-write workflows:
@@ -26,13 +26,13 @@ Record actual space, document, version, passage, object, Definition, and run ide
 
 In the current local domain, use **More actions → Synchronize ontology** to update Chinese names and business relationships; this does not add role grants. The nine knowledge classes have Chinese display names while retaining their stable technical identifiers.
 
-In **Object knowledge**, select the staff type (“教职工”), search an existing account or name, and select a record. Upload a demonstration note mentioning that account. After processing, click **Find related knowledge**, inspect its passage, and use **View source** to return to the original evidence. Other available types include organizations, papers, and master’s students from the current domain. This reads existing objects and writes knowledge evidence without copying document claims into business attributes. Do not include actual personnel information in public demonstration materials.
+In **Object knowledge**, select any existing business object type in the current domain, search by identifier, account, or name, and select a record. Upload a demonstration note mentioning that object identifier. After processing, click **Find related knowledge**, inspect its passage, and use **View source** to return to the original evidence. This reads existing objects and writes knowledge evidence without copying document claims into business attributes. Do not include actual personnel or sensitive business information in public demonstration materials.
 
 This quick demonstration verifies the Chinese model, existing business associations, searchable dropdowns, and background processing; it does not replace the complete 18-item acceptance below.
 
 ## Station 1: Ingestion, formats, and source evidence
 
-1. Open **Episteme → Documents → Upload documents**, select the dedicated space, and upload the 14 files from `formats/` in two batches of at most 10. Set type, owner, the `public` label, effective date, and review date; enable **Publish when processing completes**.
+1. Open **Ontology-enhanced knowledge base → Documents → Upload documents**, select the dedicated space, and upload the 14 files from `formats/` in two batches of at most 10. Set type, owner, the `public` label, effective date, and review date; enable **Publish when processing completes**.
 2. Verify that submission closes the dialog and reports background processing. Open **Document processing tasks** to inspect queueing, parsing, extraction, indexing, and publication. Navigate to Terms or another workbench page during processing; expect a completion or failure notification. The task list retains results, and clicking a completion notification opens the document. File transfer still takes time; parsing no longer blocks the page.
 3. After processing completes, open PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, HTML, Markdown, TXT, image, and scanned PDF documents. Each must have genuinely parsed passages; a filename or upload-success message is insufficient.
 4. Select an OCR passage in the Chinese image and scanned PDF. Compare text with the image and check page, location, and highlighting. Record recognition errors rather than treating text absent from the source as correct.
@@ -89,7 +89,7 @@ Example body for `POST /api/episteme/search`; change `mode` for each path and ad
 
 ## Station 5: API and MCP
 
-Use normal sign-in or manually supplied demonstration credentials. Do not extract browser sessions or place credentials in reports, source code, or screenshots. Configure the MCP client for `http://localhost:3002/mcp/episteme` with the platform's normal authentication.
+Use normal sign-in or manually supplied demonstration credentials. Do not extract browser sessions or place credentials in reports, source code, or screenshots. Configure the MCP client for `<ONTOMATO_URL>/mcp/episteme` (default local address `http://127.0.0.1:3000/mcp/episteme`) with the platform's normal authentication.
 
 1. Ingest a separate fixture through `POST /api/episteme/upload`, using multipart `files` and JSON `metadata`; expect HTTP 202 and inspect real document, version, and run identifiers, then poll `GET /api/episteme/ingestions?space_id=SPACE_ID` for a terminal state. Interface tests needing a synchronous result may use `?wait=true`; MCP ingestion remains synchronous.
 2. Call `tools/list` as the authorized account, then execute each available tool below. Appearance in the list is not proof of successful execution.
@@ -152,7 +152,7 @@ pnpm --filter @ontomato/workbench-server exec vitest run src/services/episteme/_
 After supplying a demonstration account's credential normally through `EPISTEME_TOKEN`, run the existing interface acceptance script. It creates a separate space and fixtures and retains results; do not target a production domain:
 
 ```bash
-EPISTEME_BASE_URL=http://localhost:3002 node scripts/episteme-acceptance.mjs
+EPISTEME_BASE_URL=http://127.0.0.1:3000 node scripts/episteme-acceptance.mjs
 ```
 
 This script covers only draft, publication, deduplication, version differences, three retrieval modes, expiry, and offline state. **It does not replace all 18 acceptance items.** Verify L0/L1, MCP, permissions, object embedding, and rebuilding separately at the stations above.
@@ -182,7 +182,7 @@ Record this run's identifiers, evidence files or screenshots, and outcome for ev
 | 4.7 Terms | Saved, queried, and applied object/type/property terms | 2, 3, 5 |
 | 4.7 Embedded Object knowledge | Related block inside object details with shared evidence links | 2 |
 
-Also record label propagation, unauthorized source rejection, egress denial, real Praxis runs, index rebuilding, and unchanged business facts. Declare “all P0 accepted” only when all 18 items and these cross-cutting constraints have evidence. The smaller MVP proposal in PRD section 17 does not change this baseline.
+Also record label propagation, unauthorized source rejection, egress denial, real Praxis runs, index rebuilding, and unchanged business facts. Declare “all P0 accepted” only when all 18 items and these cross-cutting constraints have evidence.
 
 ## Recovery and troubleshooting
 
@@ -196,5 +196,5 @@ Take demonstration documents offline afterward and restore recorded object value
 
 ## Related documentation
 
-- [Episteme knowledge interface](../reference/episteme-kernel.md)
+- [Ontology-enhanced knowledge base interfaces](../reference/episteme-kernel.md)
 - [Earlier P0 implementation and acceptance record](../../design/EPISTEME-P0.md)
