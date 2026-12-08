@@ -1,0 +1,75 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ post: vi.fn(), runtime: vi.fn(), scope: vi.fn() }));
+vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://127.0.0.1:18087" } } }));
+vi.mock("../../../infrastructure/agent-runtime/client", () => ({ RuntimeClient: class { request = mocks.runtime; } }));
+vi.mock("../../../utils/backend-client", () => ({
+  backendPost: mocks.post,
+  buildBackendHeaders: () => ({ tk: "test-session" }),
+}));
+vi.mock("../definition-scope", () => ({ resolveKnowledgeDefinitionScope: mocks.scope }));
+import { searchKnowledgeService } from "../service";
+
+const caller = { domainId: "domain1", userId: "reader", credentials: { token: "test-session" } };
+const request = { query: "inspection", space_id: "space1", mode: "hybrid" };
+const hits = [
+  { id: "passage-a", document_id: "doc-a", text: "Inspection procedure", score: 0.5 },
+  { id: "passage-b", document_id: "doc-b", text: "Inspection checklist", score: 0.4 },
+  { id: "passage-c", document_id: "doc-b", text: "Inspection archive", score: 0.3 },
+];
+
+function setup(output: string, current = hits) {
+  mocks.runtime.mockResolvedValue({ content: output });
+  mocks.post.mockImplementation(async (name: string, _url: string, body: { passage_ids?: string[] }) => {
+    let result: unknown;
+    if (name === "episteme-read-capabilities") result = { term: false };
+    else if (name === "episteme-search") result = hits;
+    else if (name === "episteme-egress") result = { allowed: true };
+    else if (name === "episteme-revalidate") result = body.passage_ids?.flatMap(id => current.filter(hit => hit.id === id).map(hit => ({ ...hit })));
+    else throw new Error(`Unexpected operation ${name}`);
+    return { text: JSON.stringify(result) };
+  });
+}
+
+afterEach(() => { vi.resetAllMocks(); });
+
+describe("knowledge search reranking", () => {
+  it("maps request-local ranks back to evidence and preserves candidates omitted or repeated by the model", async () => {
+    setup('{"order":[2,2]}');
+    const result = await searchKnowledgeService(caller, request);
+    expect(result.map(hit => hit.id)).toEqual(["passage-c", "passage-a", "passage-b"]);
+    expect(result.map(hit => hit.score)).toEqual([0.3, 0.5, 0.4]);
+    const body = mocks.runtime.mock.calls[0][2];
+    expect(body.preferLowestReasoning).toBe(true);
+    expect(JSON.parse(body.prompt).candidates).toEqual(hits.map((hit, index) => ({ index, text: hit.text })));
+  });
+
+  it.each(['{"order":[-1]}', '{"order":[3]}', '{"order":[1.5]}', '{"order":["1"]}', '{"order":null}', 'not json', 'null'])(
+    "rejects an invalid model ranking: %s", async output => {
+      setup(output);
+      await expect(searchKnowledgeService(caller, request)).rejects.toMatchObject({ status: 422, code: "RERANK_INVALID" });
+    },
+  );
+
+  it("does not return evidence revoked while the model is ranking", async () => {
+    setup('```json\n{"order":[1,0,2]}\n```', [hits[0], hits[2]]);
+    expect((await searchKnowledgeService(caller, request)).map(hit => hit.id)).toEqual(["passage-a", "passage-c"]);
+  });
+
+  it("checks document egress before sending evidence to the model", async () => {
+    setup('{"order":[0,1,2]}');
+    const post = mocks.post.getMockImplementation()!;
+    mocks.post.mockImplementation((name: string, ...args: unknown[]) => {
+      if (name === "episteme-egress") throw new Error("egress forbidden");
+      return post(name, ...args);
+    });
+    await expect(searchKnowledgeService(caller, request)).rejects.toThrow("egress forbidden");
+    expect(mocks.runtime).not.toHaveBeenCalled();
+  });
+
+  it("does not broaden a Definition that becomes empty during ranking", async () => {
+    setup('{"order":[0,1,2]}');
+    mocks.scope.mockResolvedValueOnce({ objects: [{ className: "Pump", objectId: "1" }] }).mockResolvedValueOnce({ objects: [] });
+    expect(await searchKnowledgeService(caller, { ...request, definitionId: "definition1" })).toEqual([]);
+  });
+});
