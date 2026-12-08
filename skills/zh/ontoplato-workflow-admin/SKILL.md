@@ -28,8 +28,8 @@ OntoPlato 负责定义、发布和授权能力；Ontopraxis（Praxis）把生效
 - **节点 performer 决定谁执行**：`service` 由服务身份自动执行，`human` 必须由真人 WorkItem 完成，`agent` 由 Agent 完成 WorkItem。
 - **参与者展开决定有多少工作项**：`actor.expansion` + `multiplicity` 生成一个人、多个人、多条记录或多条上游产出的 WorkItem；`completionPolicy` 再决定 `singleImmediate / all / any / quorum / percentage / manual` 何时完成。
 - **规则或 Agent selector 只选人**：`performer:"human"` 的节点即使 selector 是 `agent`，Agent 也只返回 `assignedTo`，实际办理仍是真人。Agent 真正执行时节点必须是 `performer:"agent"` 并配置 `agent.id/instruction`。
-- **执行身份独立于承办人**：`executionIdentity` 可取 `actor / requester / system / itemOwner / outcomeOwner / triggerExecutor / {kind:"principal",id}`。例如 Trigger 启动的首个服务节点常用 `triggerExecutor`，Agent 代办常用 `actor`。
-- **人工 WorkItem 办理**：Praxis 创建 NodeInstance 和 WorkItem 后等待办理。`available/assigned` 工作项由 eligible 主体领取或指派；`waiting_input` 表示 Agent 正在等 actor 补充信息。
+- **按节点类型选择执行身份。** 人工节点使用 `actor`，服务和 Agent 节点使用 `requester / triggerExecutor / system / {kind:"principal",id}`。以审批人身份回写时，把写入动作配置在审批节点。
+- **人工 WorkItem 办理**：Praxis 创建 NodeInstance 和 WorkItem 后等待办理。`available/assigned` 工作项由 eligible 主体领取或指派。`waiting_input` 表示 Agent 正在等待执行主体补充信息。
 - **承办人改钉**：Praxis 提供 WorkItem assignment 接口；已钉住的工作项仅当前承办人、Run `requester` 或管理角色可改钉，同角色成员不可抢单。
 - **业务前置条件仍在 Action**：Praxis 管理运行账本和承办人，Action 的 `submissionCriteria` 继续判定业务对象是否处于可办理状态。
 - **域开通自动完成**：新域创建后，OntoPlato 后台自动调用 Praxis 内部开通接口写入全局注册表、创建 `ledger_<domainId>` schema 并热加载；不要新增域环境变量，也不要重启 Praxis。

@@ -121,8 +121,8 @@ Workflow 使用 Agent 只有两种业务位置：
 
 1. **Agent 决定承办人。** Agent selector 只能从当前 `eligible` 范围中选择主体，最终 WorkItem 仍由人
    办理。
-2. **Agent 承办 WorkItem。** Agent 直接完成节点并返回文本或 JSON；输出可被后续 Transition guard
-   消费。需要代表 actor 办理时使用 Agent proxy，业务归属仍是 actor。
+2. **Agent 承办 WorkItem。** Agent 以发起人、触发执行人、`system` 或声明主体的身份完成节点。后续
+   Transition guard 可使用它返回的文本或 JSON。
 
 Agent 缺少信息时进入 `waiting_input`，保存 Agent Session 和 Run 引用。用户在 Agent 原会话回答问题后，
 waiting Worker 检测同一 Session 中对应的 `agent-answer`，等待恢复后的 Agent Run 正常结束，再收敛

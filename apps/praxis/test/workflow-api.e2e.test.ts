@@ -205,17 +205,28 @@ describe("v2 workflow API end-to-end combinations", () => {
     expect(harness.executed).toHaveLength(0);
   });
 
-  it("fails a dynamic service item without borrowing the requester credential", async () => {
-    const harness = await runtimeHarness({
-      "wf-service": workflow([{
-        ...task("write-back", "service", "action:write-back"),
-        executionIdentity: "itemOwner",
-      }]),
-    });
-    const run = await harness.start("wf-service", { requester: "staff01" });
-    expect(run.workItems[0]).toMatchObject({ status: "failed", error: "No member registered this execution" });
-    expect(harness.executed).toHaveLength(0);
-  });
+  it.each([
+    ["service", "outcomeOwner"],
+    ["agent", "itemOwner"],
+  ] as const)(
+    "rejects starting an already published %s workflow with %s identity",
+    async (performer, executionIdentity) => {
+      const harness = await runtimeHarness({
+        "wf-legacy": workflow([{
+          ...task("write-back", performer, "action:write-back"),
+          executionIdentity,
+          agent: performer === "agent" ? { id: "agent-review", instruction: "Review the item." } : undefined,
+        }]),
+      });
+      await expect(harness.start("wf-legacy", { requester: "staff01" })).rejects.toThrow(
+        "400: " + JSON.stringify({
+          error: "To write back as the approver, put the write-back action on the approval node. " +
+            "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
+        }),
+      );
+      expect(harness.executed).toHaveLength(0);
+    },
+  );
 
   it("runs a fixed Trigger service task as Trigger.executor before the human task", async () => {
     const harness = await runtimeHarness({

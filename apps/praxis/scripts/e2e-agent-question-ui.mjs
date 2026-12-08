@@ -14,9 +14,9 @@ if (!PASSWORD) throw new Error("WEB_PASSWORD is required for the Agent question 
 const profile = mkdtempSync(join(tmpdir(), "agent-question-ui-"));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const run = await praxis("POST", "/runs", "hr01", {
+const run = await praxis("POST", "/runs", "staff01", {
   workflowId: "praxis_scenario_agent_proxy",
-  requester: "hr01",
+  requester: "staff01",
   variables: {
     purpose: "agent-question-ui-e2e",
     e2eId: crypto.randomUUID(),

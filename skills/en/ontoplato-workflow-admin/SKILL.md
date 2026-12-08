@@ -28,8 +28,8 @@ Core runtime rules:
 - **Node performer decides execution**: `service` runs automatically as a service identity, `human` requires a person to complete a WorkItem, and `agent` requires an Agent to complete the WorkItem.
 - **Actor expansion decides WorkItem count**: `actor.expansion` and `multiplicity` produce one person, all people, input rows, or upstream outcomes; `completionPolicy` then selects `singleImmediate / all / any / quorum / percentage / manual`.
 - **Rule and Agent selectors only choose an executor**: a `performer:"human"` node remains human-completed even when its selector is an Agent. Use `performer:"agent"` plus `agent.id/instruction` only when the Agent performs the work.
-- **Execution identity is separate from assignee**: `executionIdentity` is one of `actor / requester / system / itemOwner / outcomeOwner / triggerExecutor / {kind:"principal",id}`. Trigger service nodes commonly use `triggerExecutor`; Agent proxy work commonly uses `actor`.
-- **Human WorkItem handling**: Praxis creates NodeInstances and WorkItems. `available/assigned` items are claimed or assigned to eligible principals; `waiting_input` means an Agent is waiting for its actor.
+- **Choose the execution identity by node type.** Human nodes use `actor`. Service and Agent nodes use `requester / triggerExecutor / system / {kind:"principal",id}`. To write back as the approver, configure the write-back action on the approval node.
+- **Human WorkItem handling**: Praxis creates NodeInstances and WorkItems. Eligible principals claim or receive `available/assigned` items. `waiting_input` means an Agent is waiting for input from its execution subject.
 - **Reassignment lock**: once a WorkItem is assigned, peers cannot snatch it; only the current assignee, Run `requester`, or an administrative role may reassign it.
 - **Business preconditions stay on the Action**: Praxis manages ledger state and assignment; the Action's `submissionCriteria` still validates whether the business object is eligible.
 - **Automatic domain provisioning**: when a domain is created, OntoPlato calls Praxis's internal provisioning endpoint to register the domain, create `ledger_<domainId>`, and hot-reload—never add per-domain environment variables or restart Praxis.
@@ -194,7 +194,7 @@ Core `TaskNode` fields:
 - `input / inputBindings / locked / caseScoped / wait`
 - graph-level `startNode` and `transitions[]`, optionally with declarative `guard`
 
-For “multiple people must complete the same thing”, read [multi-actor WorkItems](references/examples/multi-actor.md): `expansion` determines WorkItem generation, `completionPolicy` determines all/any/quorum behavior, and a selector only chooses one executor. Read [Workflow and Agent](references/examples/workflow-agent.md) for selector, performer, proxy, and waiting-input combinations.
+For “multiple people must complete the same thing”, read [multi-actor WorkItems](references/examples/multi-actor.md): `expansion` determines WorkItem generation, `completionPolicy` determines all/any/quorum behavior, and a selector only chooses one executor. Read [Workflow and Agent](references/examples/workflow-agent.md) for selector, performer, and waiting-input combinations.
 
 The `steps` block below is the current grant projection:
 

@@ -54,7 +54,7 @@ export class AgentTaskWorker {
           }
           const workItem = run.workItems.find((candidate) => candidate.id === request.workItemId);
           if (!workItem) throw new Error("Agent WorkItem not found");
-          const execution = await nodeExecutionCredential(this.provider, run, node, workItem);
+          const execution = await nodeExecutionCredential(this.provider, run, node);
           const result = await this.provider.runAgentTask({
             requestId: request.id,
             agentId: node.agent.id,
@@ -134,7 +134,7 @@ export class AgentTaskWorker {
         : {};
       let execution;
       try {
-        execution = await nodeExecutionCredential(this.provider, run, node, workItem);
+        execution = await nodeExecutionCredential(this.provider, run, node);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const failed = await this.ledger.failWaitingAgentExecution(this.domainId, request.id, message);
@@ -209,7 +209,7 @@ export class AgentTaskWorker {
     const question = request.question !== null && typeof request.question === "object"
       ? request.question as Record<string, unknown>
       : {};
-    const execution = await nodeExecutionCredential(this.provider, run, node, workItem, caller && {
+    const execution = await nodeExecutionCredential(this.provider, run, node, caller && {
       credential: caller.credential,
       principal: caller.loginCode,
       userId: caller.id,

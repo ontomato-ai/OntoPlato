@@ -13,6 +13,7 @@ import type {
 import {
   completionOutcome,
   materializeWorkItems,
+  requireBackgroundExecutionIdentity,
   transitionMatches,
   type EligibleSource,
   type TaskNode,
@@ -34,21 +35,14 @@ export async function nodeExecutionCredential(
   provider: ExecutionCredentialProvider,
   run: RunRecord,
   node: TaskNode,
-  item: WorkItemRecord,
   supplied?: ActorCredential,
 ): Promise<ActorCredential> {
-  const identity = node.executionIdentity;
+  const identity = requireBackgroundExecutionIdentity(node.executionIdentity);
   if (typeof identity === "object") {
     const { workflowId, version } = modelStepCoordinates(run, node);
     return provider.workflowExecutionCredential(workflowId, version, node.id);
   }
   if (identity === "requester" && matchesCredential(supplied, run.requester)) return supplied;
-  if (identity === "actor" && node.performer === "agent") {
-    throw new Error("Agent execution must use requester, triggerExecutor, or a declared principal");
-  }
-  if (identity === "actor" || identity === "itemOwner" || identity === "outcomeOwner") {
-    return provider.runCredential({ runId: run.id, workItemId: item.id });
-  }
   return provider.runCredential({ runId: run.id, purpose: identity });
 }
 
@@ -459,7 +453,7 @@ export class Engine {
   ): Promise<void> {
     if (!(await this.ledger.beginWorkItem(run.id, item.id, ["assigned", "available"]))) return;
     try {
-      const { principal: actor, credential: key } = await nodeExecutionCredential(this.provider, run, node, item, credential);
+      const { principal: actor, credential: key } = await nodeExecutionCredential(this.provider, run, node, credential);
       const execution = this.modelExecution(run, node, item, actor);
       const output = await this.provider.execute(
         node.capability,

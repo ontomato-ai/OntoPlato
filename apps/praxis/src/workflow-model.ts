@@ -373,6 +373,19 @@ function requireActionId(step: WorkflowStep): string {
   return step.actionId.trim();
 }
 
+export function requireBackgroundExecutionIdentity(identity: ExecutionIdentity) {
+  if (
+    identity === "requester" || identity === "triggerExecutor" || identity === "system"
+    || (typeof identity === "object" && identity?.kind === "principal")
+  ) {
+    return identity;
+  }
+  throw new WorkflowModelError(
+    "To write back as the approver, put the write-back action on the approval node. " +
+    "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
+  );
+}
+
 /**
  * Validate combinations that have no coherent runtime meaning. This is the
  * guard that keeps the combination matrix business-oriented instead of
@@ -398,6 +411,7 @@ export function validateTask(task: TaskNode): void {
   if (task.performer === "agent" && !task.agent?.instruction?.trim()) {
     throw new WorkflowModelError(`Agent task ${task.id} requires an instruction`);
   }
+  if (task.performer !== "human") requireBackgroundExecutionIdentity(task.executionIdentity);
   if (task.performer === "service" && task.actor) {
     throw new WorkflowModelError(`Service task ${task.id} must not declare an actor requirement`);
   }
@@ -406,9 +420,6 @@ export function validateTask(task: TaskNode): void {
   }
   if (task.performer === "human" && task.executionIdentity !== "actor") {
     throw new WorkflowModelError(`Human task ${task.id} must execute as the actor`);
-  }
-  if (task.performer === "agent" && task.executionIdentity === "actor" && !task.actor) {
-    throw new WorkflowModelError(`Agent task ${task.id} needs an actor requirement to execute as actor`);
   }
   if (!task.actor) return;
 

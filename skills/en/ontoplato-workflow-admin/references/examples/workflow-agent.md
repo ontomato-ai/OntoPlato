@@ -1,12 +1,11 @@
 # Workflow and Agent recipes
 
-Agent can participate in three different roles:
+An Agent can select an assignee or complete a WorkItem.
 
 | Situation | What Agent does | Node `performer` | Who completes the WorkItem |
 | --- | --- | --- | --- |
 | Agent selects a person | Chooses `assignedTo` from live candidates | `human` | The selected human |
 | Agent performs work | Executes the node and returns output | `agent` | The Agent |
-| Agent acts for a human | Executes as an actor and asks for missing input | `agent` | The Agent with `executionIdentity="actor"` |
 
 Do not merge “Agent selects” and “Agent performs”. A selector only chooses an executor.
 
@@ -151,30 +150,30 @@ Do not merge “Agent selects” and “Agent performs”. A selector only choos
 
 The Agent returns only `assignedTo`, `reason`, and `evidence`.
 
-## Agent acts for a human and waits for input
+## Agent runs as the requester and waits for input
 
 ```json
 {
   "kind": "task",
-  "id": "agent-proxy-check",
-  "name": "Agent checks employee profile",
+  "id": "agent-requester-check",
+  "name": "Agent checks the requester's profile",
   "capability": "action:act_employee_check",
   "performer": "agent",
   "actor": {
     "expansion": { "kind": "none" },
     "multiplicity": "single",
-    "eligible": { "kind": "principal", "id": "staff01" },
+    "eligible": { "kind": "requester" },
     "dispatch": "preset",
     "selector": { "kind": "none" },
     "timing": "onRunCreate"
   },
   "agent": {
     "id": "agent-employee-assistant",
-    "instruction": "Ask the actor for a missing address, then return JSON.",
+    "instruction": "Ask the requester for a missing address, then return JSON.",
     "outputMode": "json"
   },
   "invocationMode": "automatic",
-  "executionIdentity": "actor",
+  "executionIdentity": "requester",
   "startPolicy": "onEnter",
   "completionPolicy": "singleImmediate",
   "authorization": { "roleCode": "STAFF", "scope": "assigned_to_self" },
@@ -182,7 +181,7 @@ The Agent returns only `assignedTo`, `reason`, and `evidence`.
 }
 ```
 
-The WorkItem enters `waiting_input`; the actor answers with `answer-item`, and the same Agent session resumes.
+The WorkItem enters `waiting_input`. The requester answers with `answer-item`, and the same Agent session resumes.
 
 ## Debugging order
 

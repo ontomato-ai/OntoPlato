@@ -498,11 +498,13 @@ public class WorkflowDao {
 			WorkflowStep step = new WorkflowStep();
 			step.setStepNo(++stepNo);
 			step.setNodeId(node.getString("id"));
+			String performer = node.getString("performer");
 			Object execution = node.get("executionIdentity");
+			step.setPerformer(performer);
+			step.setExecutionIdentity(execution);
 			if (execution instanceof JSONObject identity && "principal".equals(identity.getString("kind"))) {
 				step.setExecutor(identity.getString("id"));
 			}
-			step.setAgentUsesActorIdentity("agent".equals(node.getString("performer")) && "actor".equals(execution));
 			if (actor != null) {
 				JSONObject selector = actor.getJSONObject("selector");
 				if (selector != null) {
@@ -514,7 +516,7 @@ public class WorkflowDao {
 			}
 			step.setName(node.getString("name"));
 			step.setActionId(String.valueOf(node.getString("capability")).replaceFirst("^action:", ""));
-			step.setActionType("human".equals(node.getString("performer"))
+			step.setActionType("human".equals(performer)
 					? WorkflowStep.ACTION_TYPE_APPROVE : WorkflowStep.ACTION_TYPE_EXECUTE);
 			step.setRoleCode(authorization == null ? null : authorization.getString("roleCode"));
 			if (authorization != null && authorization.getString("scope") != null) {

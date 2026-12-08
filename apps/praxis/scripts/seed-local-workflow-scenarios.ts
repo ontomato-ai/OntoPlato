@@ -999,21 +999,21 @@ export function scenarios(agentId: string): ScenarioWorkflow[] {
     ),
     flow(
       "praxis_scenario_agent_proxy",
-      "08 Agent 代办与补充信息",
-      "Agent 代理：Agent 代表员工办理；缺少信息时进入 waiting_input，员工回答后恢复同一 Session。",
+      "08 Agent 承办与补充信息",
+      "Agent 以发起人身份执行。缺少信息时进入 waiting_input，发起人回答后恢复同一 Session。",
       [
-        task("agent-proxy", "Agent 代办员工任务", {
+        task("agent-proxy", "Agent 办理发起人的核对任务", {
           performer: "agent",
           actor: actor(
             { kind: "none" },
-            { kind: "principal", id: "staff01" },
+            { kind: "requester" },
             { dispatch: "preset", timing: "onRunCreate" },
           ),
-          executionIdentity: "actor",
+          executionIdentity: "requester",
           completionPolicy: "singleImmediate",
           roleCode: "STAFF",
           agentInstruction:
-            "你正在代表员工核对信息，输入中没有当前住址。必须先通过 channel 工具向 parent " +
+            "你正在核对发起人的信息，输入中没有当前住址。必须先通过 channel 工具向 parent " +
             "发送 needsInput 问题“请提供当前住址”，不要自行假设。收到员工回答后完成核对，" +
             "并只返回 JSON：{\"address\":\"员工回答的地址\",\"checked\":true}。",
         }, agentId),
