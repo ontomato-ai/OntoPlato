@@ -106,13 +106,22 @@ final class WorkflowPanelRecords {
                 "startNode", definition == null ? null : definition.getString("startNode"),
                 "nodes", nodes == null ? new JSONArray() : nodes,
                 "transitions", transitions == null ? new JSONArray() : transitions);
-        var fields = JSONObject.of(
-                "graph", JSONObject.of("kind", "json", "value", graph),
-                "viewDescription", workflow.getDescription(),
-                "viewRevision", revision,
-                "viewStatus", workflow.getStatus(),
-                "viewVersion", workflow.getVersion());
-        return JSONObject.of("primaryKey", workflow.getId(), "label", workflow.getName(),
+        var fields = new JSONObject();
+        fields.put("graph", JSONObject.of("kind", "json", "value", graph));
+        // PanelRecord.fields forbids null entries; omit optional metadata keys when absent.
+        if (workflow.getDescription() != null && !workflow.getDescription().isEmpty()) {
+            fields.put("viewDescription", workflow.getDescription());
+        }
+        if (revision != null && !revision.isEmpty()) {
+            fields.put("viewRevision", revision);
+        }
+        if (workflow.getStatus() != null && !workflow.getStatus().isEmpty()) {
+            fields.put("viewStatus", workflow.getStatus());
+        }
+        if (workflow.getVersion() != null) {
+            fields.put("viewVersion", workflow.getVersion());
+        }
+        return JSONObject.of("primaryKey", workflow.getId(), "label", orElse(workflow.getName(), orElse(workflow.getId(), "")),
                 "fields", fields,
                 "fieldLabels", JSONObject.of("graph", "Workflow graph"));
     }

@@ -411,7 +411,7 @@
               {{ viewSourceText }}
             </sdk-tag>
             <strong>{{ t('graph.title') }}</strong>
-            <span v-if="workflowGraph">
+            <span v-if="hasReadableGraph">
               {{ t('graph.nodes', { count: workflowGraph.nodes.length }) }}
               · {{ t('graph.transitions', { count: workflowGraph.transitions.length }) }}
               · {{ t('graph.start') }}: {{ workflowGraph.startNode || '—' }}
@@ -422,7 +422,7 @@
           <div v-if="graphLoading" v-sdk-loading="true" class="wf-graph-empty">
             {{ t('graph.loading') }}
           </div>
-          <div v-else-if="graphError || !graphNodes.length" class="wf-graph-empty">
+          <div v-else-if="graphError || !hasReadableGraph" class="wf-graph-empty" data-workflow-graph-error>
             {{ graphError || t('graph.unavailable') }}
           </div>
           <div v-else class="wf-graph-card">
@@ -479,7 +479,7 @@
               </button>
             </div>
           </div>
-          <details v-if="workflowGraph">
+          <details v-if="hasReadableGraph">
             <summary>{{ t('graph.rawTitle') }}</summary>
             <pre class="wf-code">{{ pretty(workflowGraph) }}</pre>
           </details>

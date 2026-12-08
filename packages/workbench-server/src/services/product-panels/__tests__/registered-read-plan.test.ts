@@ -891,13 +891,16 @@ it("preserves empty and refused Action reads and rejects malformed explanation f
   }
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ reply }) => reply) });
   const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
-  expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
+  const outcomes = await runPreparedDataReads(credentials, prepared);
+  expect(outcomes).toMatchObject([
     { status: "empty" },
     { status: "empty" },
     { status: "forbidden", reason: "Action read denied" },
     { status: "error", code: "PANEL_READ_ERROR", message: "The owner read failed" },
-    { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },
+    { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID", message: "Invalid response from the panel read owner" },
   ]);
+  expect(JSON.stringify(outcomes[4])).not.toContain("invalid_union");
+  expect(JSON.stringify(outcomes[4])).not.toContain("Expected");
 });
 
 it("keeps chart input and metric output errors on their own items after placement authorization", async () => {
