@@ -278,7 +278,9 @@
         <!-- 用户 2026-10-08：**会话级模型快捷切换**（对齐 deepseek-harness）——位于发送按钮左侧。
              显示本会话当前生效的模型；点开可切换（下一轮生效）/ 恢复跟随平台默认 /
              把当前模型设为平台默认 / 进入完整「大模型配置」。 -->
-        <ComposerModelChip :conversation-id="conversationId" />
+        <!-- The platform owns the model: its settings choose it per domain, so the
+             fused composer does not offer a second, DataGov-only model list. -->
+        <ComposerModelChip v-if="!fusionShell" :conversation-id="conversationId" />
         <!-- 自动填入后的那句常驻悬浮提示已去掉（用户 2026-09-25）：
              预填是常态操作，不需要再挂一个气泡解释它。 -->
         <button
@@ -356,6 +358,7 @@ import { t as i18nT } from '@/i18n'
 // 用户 2026-10-08：**会话级模型快捷切换**（对齐 deepseek-harness）——放在发送按钮左侧。
 // 组件自己读 `/v1/ai/conversations/{id}/model`（当前绑定 + 候选人），切换只影响本会话，
 // 下一轮生效；完整「大模型配置」仍走右栏标签 platform.llm。
+const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 import ComposerModelChip from './ComposerModelChip.vue'
 
 const props = defineProps<{

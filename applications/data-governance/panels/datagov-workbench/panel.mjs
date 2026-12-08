@@ -42,8 +42,14 @@ await mountPanel({
       timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
     }
 
+    // The conversation must not replace the governance module. Hand the chat
+    // address to the frame, which shows it in place over the workbench.
     function openChat(query) {
-      void panel.navigate(`/agents/chat?${query}`).catch(() => {});
+      if (!frame.value || !token || !origin) return;
+      frame.value.contentWindow?.postMessage(
+        { type: "datagov:chat-embed", token, url: `/agents/chat?${query}` },
+        origin,
+      );
     }
 
     async function answerSyncRead(event) {
