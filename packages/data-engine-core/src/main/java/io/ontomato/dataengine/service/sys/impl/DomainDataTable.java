@@ -64,6 +64,7 @@ public enum DomainDataTable {
     WORKFLOW_VERSION,
     WORKFLOW,
     TRIGGER_RUN,
+    TRIGGER_SOURCE_SECRET,
     TRIGGER_DEF,
     PRAXIS_CALLER_REGISTRATION,
     PLATFORM_TASK_CREDENTIAL,
@@ -132,6 +133,7 @@ public enum DomainDataTable {
             SYS_APPLICATION,
             // Schedules and triggers (including optional legacy staging tables)
             TRIGGER_RUN,
+            TRIGGER_SOURCE_SECRET,
             TRIGGER_DEF,
             PLATFORM_TASK_RUN,
             PLATFORM_TASK,
@@ -297,7 +299,7 @@ public enum DomainDataTable {
                     "post_id IN (SELECT id FROM sys_post WHERE domain_id = " + TARGET_DOMAIN + ")";
             case SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT ->
                     "role_id IN (SELECT id FROM sys_role WHERE domain_id = " + TARGET_DOMAIN + ")";
-            case TRIGGER_RUN ->
+            case TRIGGER_RUN, TRIGGER_SOURCE_SECRET ->
                     "task_id IN (SELECT id FROM trigger_def WHERE domain_id = " + TARGET_DOMAIN + ")";
             case PLATFORM_TASK_RUN ->
                     "task_id IN (SELECT id FROM platform_task WHERE domain_id = " + TARGET_DOMAIN + ")";

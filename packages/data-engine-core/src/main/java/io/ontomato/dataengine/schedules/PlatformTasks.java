@@ -196,6 +196,7 @@ public class PlatformTasks {
 
   /** The target-owned content is the activation's business fields; source and the identity fields stay in trigger facts. */
   private static ObjectNode activationContent(TaskDefinition definition) {
+    if (definition.application()) return (ObjectNode) definition.applicationValues().deepCopy();
     var activation = (ObjectNode) definition.content().path("activation").deepCopy();
     activation.remove(List.of("kind", "id", "formRevision"));
     return activation;
@@ -252,7 +253,8 @@ public class PlatformTasks {
     if (!"agent".equals(workspace)) return true;
     if (selectedTask != null) return selectedTask.equals(task.id());
     return agentId == null || agentId.isEmpty() || (task.definition().application()
-        && "agents".equals(task.definition().appId()) && agentId.equals(task.definition().content().path("agentId").textValue()));
+        && "agents".equals(task.definition().appId())
+        && agentId.equals(task.definition().applicationValues().path("agentId").textValue()));
   }
 
   private List<PanelRow> panelRows(SubjectContext subject, List<Trigger> tasks) {
@@ -456,7 +458,7 @@ public class PlatformTasks {
       if (old != null) return replay(old, user, prepared.definition(), executor, coauthors, enabled);
       requireCapacity(definition, user.getDomainId(), user.getId());
       String notifyEmailSetBy = definition.notifyEmail() == null ? null : user.getId();
-      if (!store.insert(id, user.getDomainId(), user.getId(), executor, coauthors, secured.definition(), notifyEmailSetBy,
+      if (!store.insert(id, user.getDomainId(), user.getId(), executor, coauthors, prepared.definition(), notifyEmailSetBy,
           prepared.summary(), locale, enabled ? Trigger.PUBLISHED : Trigger.PENDING_REVIEW, reviewer, next(prepared, enabled), enabled))
         throw new ScheduleException(409, "IDEMPOTENCY_CONFLICT", "Idempotency key reused");
       if (sourceSecrets != null) sourceSecrets.save(id, secured.sealed());
@@ -499,7 +501,7 @@ public class PlatformTasks {
       if (!Objects.equals(notifyEmail, task.definition().notifyEmail())) {
         notifyEmailSetBy = notifyEmail == null ? null : user.getId();
       }
-      store.update(id, executor, coauthors, secured.definition(), notifyEmailSetBy, prepared.summary(),
+      store.update(id, executor, coauthors, prepared.definition(), notifyEmailSetBy, prepared.summary(),
           locale, reviewer, publish, next(prepared, task.enabled()));
       if (sourceSecrets != null) sourceSecrets.save(id, secured.sealed());
       return view(store.get(id, false), user);

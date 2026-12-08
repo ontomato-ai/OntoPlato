@@ -129,7 +129,7 @@ it("projects typed native inputs, clears them when changing the target, and lets
   const edit = panelFormDescriptionSchema.parse(await form(action, {}));
   expect(edit.fields.find(field => field.path === "/task/capabilityContent/runStartParameters")?.control.kind).toBe("string-array");
   expect(edit.values.task).toMatchObject({ capabilityContent: action.content });
-  expect(bodySchemaDigest(edit.save.bodySchema)).toBe("bbbe1340a2042f7b7639ca5d2ac737fe77c028b3a5f66e3d4aaef98f38757fed");
+  expect(bodySchemaDigest(edit.save.bodySchema)).toBe("2f4d0cd52e1a8149310ab85c767803b09db70ba4131de0da69181388e17b3efc");
   const changed = panelFormDescriptionSchema.parse(await form(action, {
     changedField: "/task/targetKind", values: { task: { targetKind: "workflow", capabilityContent: action.content } },
   }));
@@ -140,7 +140,7 @@ it("projects typed native inputs, clears them when changing the target, and lets
   }));
   expect(create.errors).toEqual([]);
   expect(create.save.path).toContain("enabled=false");
-  expect(bodySchemaDigest(create.save.bodySchema)).toBe("4dd3bd2cad4d54ddc441c17d2d8f2f2252f877872a2fa48fad24d96b460f5f81");
+  expect(bodySchemaDigest(create.save.bodySchema)).toBe("b57cd5575464dec797a34b364de6e829b8509c7a2cd3a0af8a81a4b0917e8b5b");
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
 });
