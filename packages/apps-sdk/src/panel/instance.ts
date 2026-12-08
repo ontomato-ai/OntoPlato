@@ -660,27 +660,29 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     pendingActionConfirmationCount.value = pendingConfirmations.size;
   }
 
+  /**
+   * The tracked handle settles its confirmation once: after it is dispatched or cancelled (by the conversation or by
+   * this instance closing it), a later dispatch reports it stale and a later cancel does nothing.
+   */
   function trackPendingConfirmation(confirmation: PendingPageActionConfirmation): PendingPageActionConfirmation {
-    if (!pendingConfirmations.has(confirmation.questionId)) {
-      pendingConfirmations.set(confirmation.questionId, confirmation);
-      syncPendingConfirmationCount();
-    }
-    let settled = false;
+    const tracked = pendingConfirmations.get(confirmation.questionId);
+    if (tracked) return tracked;
+    let closed: { readonly code: string; readonly message: string } | null = null;
     const untrack = () => {
-      if (settled) return;
-      settled = true;
-      if (pendingConfirmations.get(confirmation.questionId) === confirmation) {
+      if (pendingConfirmations.get(confirmation.questionId) === handle) {
         pendingConfirmations.delete(confirmation.questionId);
         syncPendingConfirmationCount();
       }
     };
-    return {
+    const handle: PendingPageActionConfirmation = {
       intentId: confirmation.intentId,
       questionId: confirmation.questionId,
       operationId: confirmation.operationId,
       label: confirmation.label,
       isStillValid: confirmation.isStillValid,
       async dispatch() {
+        if (closed) return { ok: false, intentId: confirmation.intentId, reason: "stale", code: closed.code, message: closed.message };
+        closed = { code: "ACTION_CONFIRMATION_SETTLED", message: "This confirmation was already answered." };
         try {
           return await confirmation.dispatch();
         } finally {
@@ -688,6 +690,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         }
       },
       async cancel(reason) {
+        if (closed) return;
+        closed = reason;
         try {
           return await confirmation.cancel(reason);
         } finally {
@@ -695,6 +699,9 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         }
       },
     };
+    pendingConfirmations.set(confirmation.questionId, handle);
+    syncPendingConfirmationCount();
+    return handle;
   }
 
   async function cancelActionConfirmations(reason: { readonly code: string; readonly message: string }) {

@@ -46,6 +46,7 @@ function mountInPanel(component: Component, props: Record<string, unknown>, opti
     overlayRoot: overlay.element,
     windowOverlayRoot: overlay.windowElement,
     overlayShown: computed(() => true),
+    instance: { pendingActionConfirmationCount: ref(0) },
   } as unknown as PanelContext;
   const host = document.createElement("div");
   document.body.append(host);
