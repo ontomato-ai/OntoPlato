@@ -145,7 +145,12 @@
   font-family: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 .datagov-module { font-size: 14px; }
-.datagov-sessions .sdk-object-list-item-btn { font-size: 14px; }
+.datagov-sessions .sdk-object-list-item-btn { font-size: 13px; }
+/* Session titles read as list entries, not headings: no bold, no semibold. */
+.datagov-sessions .sdk-object-list-item-label,
+.datagov-sessions .sdk-object-list-item-btn.sdk-object-list-item-two-line .sdk-object-list-item-label,
+.datagov-sessions .sdk-object-list-item-btn.chosen .sdk-object-list-item-label { font-weight: 400 !important; }
+.datagov-sessions .sdk-object-list-item-sub { font-size: 12px; color: #94a3b8; }
 
 /* No vertical accent bars: the selected row reads by its fill alone. */
 .datagov-sessions .sdk-object-list-item-btn,
