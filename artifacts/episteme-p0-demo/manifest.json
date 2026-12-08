@@ -1,0 +1,85 @@
+{
+  "synthetic": true,
+  "files": [
+    {
+      "file": "formats/chinese-scan.pdf",
+      "bytes": 19998,
+      "sha256": "1dcaa1c6cc91585d9182b8378eb8688a71623eb964be394443c67cf71b0fcc78"
+    },
+    {
+      "file": "formats/chinese.png",
+      "bytes": 20555,
+      "sha256": "687492aa06660f016683b461faf16bf2433bd5cfa6ce3bfbdd1d61f10ae3cc85"
+    },
+    {
+      "file": "formats/manual.doc",
+      "bytes": 18432,
+      "sha256": "6510f6c62549c7bf33b5165d146d7177add779fb1b8b5222bb70fe77b0f460a8"
+    },
+    {
+      "file": "formats/manual.docx",
+      "bytes": 36646,
+      "sha256": "7c18f16b26fad18c4b25acc0839d62d0d7dbe6520e832e76620002d770b228ba"
+    },
+    {
+      "file": "formats/manual.html",
+      "bytes": 72,
+      "sha256": "deb5d91476e79391949f5e4ec20385945620a33f865ce21a38780d45d6c42b16"
+    },
+    {
+      "file": "formats/manual.md",
+      "bytes": 37,
+      "sha256": "d8c6a15010f44ef9d3166772dfed54aac4e92c141350261d72c895ed1af107aa"
+    },
+    {
+      "file": "formats/manual.pdf",
+      "bytes": 1371,
+      "sha256": "51034144f2fabc77f3d9f3a410bac3cb71821b24bb9193467ffa104954bc0ca1"
+    },
+    {
+      "file": "formats/manual.png",
+      "bytes": 7490,
+      "sha256": "e430b94e0e439aa4825819a34df1d8458ef13722f40edcfa39e5d989938e2b4d"
+    },
+    {
+      "file": "formats/manual.ppt",
+      "bytes": 648192,
+      "sha256": "dcb9d2838127565d9c0dbeb0e4aeeb5657fa6c79ae16e11e1cf6ad072d4fde56"
+    },
+    {
+      "file": "formats/manual.pptx",
+      "bytes": 28274,
+      "sha256": "891440b5dccd81a2aeafc949d2fbcc0efc731d75417f659f9f9713a918efd043"
+    },
+    {
+      "file": "formats/manual.txt",
+      "bytes": 21,
+      "sha256": "aa7d14fa33d933e3ee7c611f3e93886be0d3bd12b55df5bb0e27ffcaceff2da5"
+    },
+    {
+      "file": "formats/manual.xls",
+      "bytes": 5632,
+      "sha256": "ebbc1f5f8a494aa45923e96be8ad256ca88b53e17ea43f1572e233b5bb0ccc3e"
+    },
+    {
+      "file": "formats/manual.xlsx",
+      "bytes": 4846,
+      "sha256": "9ae749e883b032e79edd0cf5848f4b07207cd31445572dae11d97e5ed9f5e6dc"
+    },
+    {
+      "file": "formats/scan.pdf",
+      "bytes": 9258,
+      "sha256": "dc74a3365dc103afeca0894b2b71e5cd3d9e82170a2a8946a441746d2ec2d812"
+    },
+    {
+      "file": "versioned/pump-v1.md",
+      "bytes": 537,
+      "sha256": "37ac440268ef4a4db43e2cd7f6b71d72d4291427b4797d92e914ca48110c6334"
+    },
+    {
+      "file": "versioned/pump-v2.md",
+      "bytes": 537,
+      "sha256": "a3e38559d7045018cd258c8741da6e2ae684a1bf6df360c1878abf0ec8699f34"
+    }
+  ]
+}

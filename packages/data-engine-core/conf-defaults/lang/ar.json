@@ -1144,10 +1144,6 @@
     "value": "لم يُنشأ الشرح"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "أنشئ شرحًا للشفرة الحالية للإجراء قبل النشر."
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "جارٍ إنشاء شرح الكود في الخلفية…"
   },
@@ -2744,16 +2740,28 @@
     "value": "مجدول"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "حدث HTTP"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "حدث Kafka"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "حدث RabbitMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "حدث ActiveMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "حدث المنصة"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "مشغّل غير معروف"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "يرجى انتظار اكتمال شرح الشيفرة قبل تشغيل تجربة بيئة الاختبار."
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "شرح الشيفرة غير جاهز للملفات الحالية. أعد الشرح قبل التجربة."
   },
   {
     "key": "Action.writeClassNotInExplanation",

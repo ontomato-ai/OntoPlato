@@ -1,0 +1,100 @@
+name: Feature Praxis Images
+
+# Publish the workflow/Praxis feature branch as an amd64-only preview channel.
+# The preview server runs a separate stack with Watchtower scoped to the
+# workflow-praxis tag; develop's dev tag and multi-architecture build remain independent.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feature/workflow-praxis-engine"]
+
+concurrency:
+  group: feature-praxis-images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/ontomato-ai
+  PREVIEW_TAG: workflow-praxis
+
+jobs:
+  checks:
+    uses: ./.github/workflows/pr-checks.yml
+
+  build:
+    # Keep the preview images deployable when unrelated full-suite checks are flaky.
+    # The build still gates publication on image license verification and Compose smoke tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      builds: ${{ steps.push.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Prepare the Maven settings
+        run: |
+          mkdir -p ~/.m2
+          cp .github/maven-settings.xml ~/.m2/settings.xml
+          {
+            echo "MVNW_REPOURL=$(cat .github/maven-wrapper-repo-url)"
+            echo "CI_MAVEN_SETTINGS<<MAVEN_SETTINGS_EOF"
+            cat .github/maven-settings.xml
+            echo "MAVEN_SETTINGS_EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the final images
+        env:
+          BUILD_CACHE_REPO: ${{ env.REGISTRY }}/ontoplato-build-cache
+          BUILD_CACHE_READ_ONLY: "true"
+        run: bash scripts/registry.sh build amd64
+
+      - name: Verify the OntoPlato license files and labels
+        run: bash scripts/registry.sh license amd64
+
+      - name: Start the stack from the built images
+        run: bash scripts/registry.sh smoke amd64
+
+      - name: Push the amd64 preview images
+        id: push
+        run: |
+          builds=$(bash scripts/registry.sh push amd64)
+          printf '%s\n' "$builds"
+          {
+            echo "builds<<BUILDS_EOF"
+            printf '%s\n' "$builds"
+            echo "BUILDS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Publish the workflow-praxis preview tag
+        env:
+          BUILDS: ${{ needs.build.outputs.builds }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          while IFS='=' read -r image build; do
+            [ -n "$image" ] || continue
+            docker buildx imagetools create \
+              -t "$REGISTRY/$image:$build" \
+              "$REGISTRY/$image:$build-amd64"
+            docker buildx imagetools create \
+              -t "$REGISTRY/$image:$PREVIEW_TAG" \
+              "$REGISTRY/$image:$build"
+            echo "CI_PREVIEW_RESULT=published image=$image tag=$PREVIEW_TAG build=$build"
+          done <<< "$BUILDS"

@@ -107,19 +107,26 @@ function applicationReferencesBody(input) {
 /** Validate application icon and reference constraints against the shared registration contract. */
 export function checkApplicationReferences(input, checks) {
   const result = checks.applicationPanelReferencesRequestSchema?.safeParse(applicationReferencesBody(input));
-  if (result?.success !== false) return;
-  const [issue] = result.error.issues;
-  const [head, index, field] = issue.path ?? [];
-  if (head === "icon") {
-    const choices = domainApplicationIconChoices(checks);
-    throw new Error(`declaration.icon '${input.declaration?.icon}' is not available for a domain application. Choose one of ${choices.join(", ")}`);
+  if (result?.success === false) {
+    const [issue] = result.error.issues;
+    const [head, index, field] = issue.path ?? [];
+    if (head === "icon") {
+      const choices = domainApplicationIconChoices(checks);
+      throw new Error(`declaration.icon '${input.declaration?.icon}' is not available for a domain application. Choose one of ${choices.join(", ")}`);
+    }
+    if (head === "uses" && typeof index === "number" && field === "icon") {
+      const choices = domainApplicationIconChoices(checks);
+      throw new Error(`panelUses[${index}].icon '${input.panelUses[index]?.icon}' is not available for a domain application. Choose one of ${choices.join(", ")}`);
+    }
+    const path = head === "uses" ? ["panelUses", ...issue.path.slice(1)] : (issue.path ?? []);
+    throw new Error(registrationIssues([{ ...issue, path }])[0]);
   }
-  if (head === "uses" && typeof index === "number" && field === "icon") {
-    const choices = domainApplicationIconChoices(checks);
-    throw new Error(`panelUses[${index}].icon '${input.panelUses[index]?.icon}' is not available for a domain application. Choose one of ${choices.join(", ")}`);
+  const entryIds = input.panelUses.map(use => use.id);
+  for (const [index, entryId] of (input.initialOpenEntryIds ?? []).entries()) {
+    if (!entryIds.includes(entryId)) {
+      throw new Error(`initialOpenEntryIds[${index}] '${entryId}' is not the id of an entry in panelUses (${entryIds.join(", ")})`);
+    }
   }
-  const path = head === "uses" ? ["panelUses", ...issue.path.slice(1)] : (issue.path ?? []);
-  throw new Error(registrationIssues([{ ...issue, path }])[0]);
 }
 
 export function panelRegistrationRecords({ projections = [], panels = [], applications = [] }, checks) {
@@ -128,8 +135,9 @@ export function panelRegistrationRecords({ projections = [], panels = [], applic
       requireMode(mode);
       if (mode === "create") {
         requireApplicationId(id);
-        if (input.declaration == null || input.initialOpenEntryIds == null) {
-          throw new Error("Application creation requires declaration and initialOpenEntryIds");
+        if (input.declaration == null) throw new Error("Application creation requires declaration");
+        if (input.initialOpenEntryIds == null) {
+          throw new Error("Application creation requires initialOpenEntryIds: list the panelUses ids of every entry to open to this domain's members, including detail entries with inMenu: false. They take effect only when the application is first created");
         }
         const parsed = checks.applicationCatalogueCreateSchema?.safeParse(input);
         if (parsed?.success === false) throw new Error(registrationIssues(parsed.error.issues).join("\n"));
@@ -137,7 +145,10 @@ export function panelRegistrationRecords({ projections = [], panels = [], applic
         const allowed = ["entry", "panelUses", "framePanelId", "theme", "delivery", "declaration"];
         const unexpected = Object.keys(input).filter(key => !allowed.includes(key));
         if (unexpected.length) {
-          throw new Error(`Application update does not accept ${unexpected.join(", ")}. Use entry, panelUses, optional framePanelId and optional declaration`);
+          const firstCreation = unexpected.includes("initialOpenEntryIds")
+            ? " initialOpenEntryIds takes effect only when the application is first created; entry access afterwards is managed in the access policies."
+            : "";
+          throw new Error(`Application update does not accept ${unexpected.join(", ")}.${firstCreation} Update takes entry, panelUses and optional framePanelId, theme, delivery and declaration`);
         }
         const { declaration, ...entries } = input;
         const parsed = checks.applicationEntriesUpdateSchema?.safeParse(entries);
@@ -226,6 +237,9 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
       });
     },
     currentRevision,
+    publishApplicationSource(appId, files) {
+      return call(workbenchUrl, "POST", `/api/app-builder/projects/${encodeURIComponent(appId)}/publish-source`, { files });
+    },
     async deleteApplication(id) {
       await call(ontologyUrl, "DELETE", `/platform/applications/${encodeURIComponent(id)}`);
       return { success: true };

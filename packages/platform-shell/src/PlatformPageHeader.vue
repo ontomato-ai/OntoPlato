@@ -388,7 +388,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--control-height);
+  min-height: var(--page-action-height);
   max-width: 100%;
   padding: var(--spacing-xs) var(--spacing-md);
   border-radius: var(--radius-sm);
@@ -408,7 +408,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
 }
 .action.icon-action {
   justify-content: center;
-  width: var(--control-height);
+  width: var(--page-action-height);
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -460,7 +460,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
   border-bottom: 1px solid var(--el-border-color);
 }
 .compact .header-row {
-  min-height: var(--control-height);
+  min-height: var(--page-action-height);
   align-items: center;
   gap: var(--component-gap) var(--spacing-lg);
   padding: 0;

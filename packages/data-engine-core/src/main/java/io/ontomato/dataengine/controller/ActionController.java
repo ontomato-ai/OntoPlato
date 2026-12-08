@@ -1100,6 +1100,30 @@ public class ActionController {
 		BusinessConfig config = businessConfigService.get(user.getDomainId());
 		return Math.max(1, (int) (config.getDslCookerTimeout() / 60000));
 	}
+    /** JSON callers share Action admission without treating large parameters as multipart form fields. */
+    public record JsonExecutionRequest(String id, Object param) {}
+
+    @PostMapping(value = "/action/execute", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject executeJson(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+            jakarta.servlet.http.HttpServletRequest executionRequest, @RequestBody JsonExecutionRequest body) {
+        String id = body.id();
+        if (id == null || id.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an Action id and parameters");
+        }
+        Object parameters = body.param();
+        if (!(parameters instanceof Map<?, ?>) && !(parameters instanceof String)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action parameters must be an object or JSON object string");
+        }
+        String serialized = parameters instanceof String text ? text : JSONObject.toJSONString(parameters, com.alibaba.fastjson2.JSONWriter.Feature.LargeObject);
+        try {
+            if (!(com.alibaba.fastjson2.JSON.parse(serialized) instanceof JSONObject))
+                throw new IllegalArgumentException();
+        } catch (RuntimeException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action parameters must be a JSON object");
+        }
+        return execute(lang, executionRequest, id, serialized, null, null);
+    }
+
 	@PostMapping("/action/execute")
     @ResponseBody
     public JSONObject execute(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,

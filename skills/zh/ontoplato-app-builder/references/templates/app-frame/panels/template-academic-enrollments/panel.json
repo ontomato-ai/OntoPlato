@@ -31,6 +31,10 @@
       "en": {
         "panel.name": "Enrollments",
         "col.name": "Enrollment"
+      },
+      "zh-CN": {
+        "panel.name": "选课",
+        "col.name": "选课记录"
       }
     }
   }

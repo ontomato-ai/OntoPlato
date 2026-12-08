@@ -116,6 +116,11 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
+    public Workflow queryRevisionById(String id, String domainId) {
+        return workflows.queryRevisionById(id, domainId);
+    }
+
+    @Override
     public List<Workflow> queryList(String status, String domainId) {
         return workflows.queryList(status, domainId);
     }
@@ -152,6 +157,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         int version = workflows.publishVersion(workflow);
         for (WorkflowStep step : workflow.getSteps()) {
+            if (controlStep(step)) continue;
             grants.grant(domainId, workflow.getId(), step.getRoleCode(), MemberCapabilityGrantLookup.ACTION,
                     step.getActionId(), version, step.getStepNo(), GrantScope.freeze(step.getScope(), workflow.getRunContract()));
         }
@@ -161,6 +167,10 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflows.updateLifecycle(workflow);
         workflows.appendEvent(workflow, Workflow.EVENT_ACTIVATED, principalId);
         return workflow;
+    }
+
+    private static boolean controlStep(WorkflowStep step) {
+        return "wait:timer".equals(step.getActionId());
     }
 
     /**
@@ -257,7 +267,7 @@ public class WorkflowServiceImpl implements WorkflowService {
                 }
                 if (step.getActionId() == null || step.getActionId().isBlank()) {
                     problems.add(where + " names no action");
-                } else {
+                } else if (!controlStep(step)) {
                     var row = actions.queryById(step.getActionId());
                     Action action = row == null ? null : (Action) row[0];
                     if (action == null || !domainId.equals(action.getDomainId()))
@@ -276,6 +286,20 @@ public class WorkflowServiceImpl implements WorkflowService {
                 }
                 if (step.getActionType() != null && !WorkflowStep.actionTypes().contains(step.getActionType())) {
                     problems.add(where + " has an unknown action type: " + step.getActionType());
+                }
+                if (activating
+                        && ("service".equals(step.getPerformer()) || "agent".equals(step.getPerformer()))
+                        && step.getExecutionIdentity() instanceof String identity
+                        && Set.of("actor", "itemOwner", "outcomeOwner").contains(identity)) {
+                    problems.add(where + ": To write back as the approver, put the write-back action on the approval node. "
+                            + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.");
+                }
+                if (activating && step.getExecutor() != null && !"requester".equals(step.getExecutor())) {
+                    resolveExecutionPrincipal(domainId, step.getExecutor(), where, problems, executionPrincipals);
+                }
+                String selectorPrincipal = step.getSelectorExecutionPrincipal();
+                if (activating && selectorPrincipal != null && !selectorPrincipal.isBlank()) {
+                    resolveExecutionPrincipal(domainId, selectorPrincipal, where, problems, executionPrincipals);
                 }
                 validateActorPolicy(step, where, domainId, activating, problems, executionPrincipals);
 
@@ -333,6 +357,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             String where,
             List<String> problems,
             List<User> executionPrincipals) {
+        configured = configured.trim();
         String targetUserId = configured;
         for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
             if (configured.equals(subject.id()) || configured.equalsIgnoreCase(subject.loginCode())) {
@@ -344,7 +369,7 @@ public class WorkflowServiceImpl implements WorkflowService {
             User member = executionIdentity.requireTarget(domainId, targetUserId);
             if (executionPrincipals != null) executionPrincipals.add(member);
         } catch (AgentHttpException invalid) {
-            problems.add(where + " actorPolicy executionPrincipalId must be an enabled domain member: " + configured);
+            problems.add(where + " execution principal must be an enabled domain member: " + configured);
         }
     }
 

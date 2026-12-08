@@ -86,6 +86,13 @@ export class PraxisDomainStore {
     return record?.status === "active" ? record : null;
   }
 
+  async databaseName(): Promise<string> {
+    const result = await this.db.query<{ name: string }>(
+      "SELECT current_database() AS name",
+    );
+    return String(result.rows[0]?.name ?? "");
+  }
+
   async saveProvisioning(config: DomainConfig): Promise<void> {
     const sealed = this.seal(config);
     await this.db.query(

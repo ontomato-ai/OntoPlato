@@ -9,7 +9,8 @@
     "completed": "完了",
     "workflowStarted": "ワークフローを開始しました",
     "failed": "失敗",
-    "skipped": "スキップ"
+    "skipped": "スキップ",
+    "cancelled": "キャンセル済み"
   },
   "runError": {
     "credential_invalid": "バックグラウンド認証情報が拒否されたか、発行できませんでした",

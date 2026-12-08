@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { sealJson } from "./secret-box.js";
 import express from "express";
 import { z } from "zod";
 import {
@@ -27,7 +29,10 @@ import {
   type DomainLookup,
   type DomainRuntime,
 } from "./domains.js";
+import { sameSecret } from "./domain-admin.js";
+import { modelStepCoordinates } from "./engine.js";
 import type { Ledger } from "./ledger.js";
+import type { EligibleSource, TaskNode } from "./workflow-model.js";
 import { PlatformHttpError, type OntomatoProvider } from "./provider.js";
 import type {
   PlatformCredential,
@@ -50,6 +55,11 @@ const createRunSchema = z.object({
     .array(z.object({ targetClass: z.string().min(1), targetId: z.string().min(1) }))
     .optional(),
   inputs: z.record(z.record(z.unknown())).optional(),
+  variables: z.record(z.unknown()).optional(),
+  items: z.array(z.object({ id: z.string().min(1), owner: z.string().min(1).optional() })
+    .passthrough()).optional(),
+  outcomes: z.array(z.object({ id: z.string().min(1), owner: z.string().min(1).optional() })
+    .passthrough()).optional(),
   /**
    * Explicit step assignments, keyed by template step id (`s2`).
    *
@@ -58,6 +68,7 @@ const createRunSchema = z.object({
    */
   assignments: z.record(z.string().min(1)).optional(),
   auto: z.boolean().optional(),
+  background: z.boolean().optional(),
 });
 
 const decideSchema = z.object({
@@ -73,6 +84,43 @@ const assignSchema = z.object({
   assignedBy: z.string().nullish(),
 });
 
+const workItemAssignSchema = z.object({
+  principal: z.string().min(1).nullish(),
+  assignedBy: z.string().nullish(),
+});
+
+const agentAnswerSchema = z.object({
+  actor: z.string().min(1).nullish(),
+  message: z.string().trim().min(1),
+  selectedOption: z.number().int().nonnegative().optional(),
+});
+
+const agentMailboxCreateSchema = z.object({
+  agentId: z.string().min(1),
+  instruction: z.string().trim().min(1),
+  outputMode: z.enum(["text", "json"]).optional(),
+  timeoutMs: z.number().int().positive().optional(),
+  sourceKind: z.string().min(1).optional(),
+  sourceRef: z.string().min(1).nullish(),
+  executeAs: z.string().min(1).nullish(),
+  onBehalfOf: z.string().min(1).nullish(),
+  input: z.record(z.unknown()).optional(),
+});
+
+const agentMailboxAnswerSchema = z.object({
+  message: z.string().trim().min(1),
+  selectedOption: z.number().int().nonnegative().optional(),
+});
+
+const cancelSchema = z.object({
+  actor: z.string().min(1).nullish(),
+  reason: z.string().trim().max(2000).nullish(),
+});
+
+const mailboxCancelSchema = z.object({
+  reason: z.string().trim().max(2000).nullish(),
+});
+
 const caseWriteSchema = z.object({
   actor: z.string().nullish(),
   payload: z.record(z.unknown()).optional(),
@@ -81,6 +129,8 @@ const caseWriteSchema = z.object({
 export interface AppOptions {
   /** Whether business endpoints require the caller's platform credential. Defaults to true. */
   requireCredential?: boolean;
+  backgroundSecret?: string;
+  adminToken?: string;
 }
 
 /**
@@ -158,7 +208,7 @@ export function createApp(
   // A preview runs nothing here. Every write under `/runs` and `/steps` starts, advances or changes
   // a formal workflow run, which is business data whose steps go on to execute Actions. It is
   // refused before its body is read. Reads remain the caller's, as live.
-  app.use(["/runs", "/steps"], (request, response, next) => {
+  app.use(["/runs", "/steps", "/agent-mailbox"], (request, response, next) => {
     if (
       request.method === "GET" ||
       request.method === "HEAD" ||
@@ -259,7 +309,22 @@ export function createApp(
   }
 
   function actorCredentialOf(caller: VerifiedCaller | null) {
-    return caller ? { credential: caller.credential, principal: caller.loginCode } : undefined;
+    return caller ? { credential: caller.credential, principal: caller.loginCode, userId: caller.id } : undefined;
+  }
+
+  function triggerDispatchId(request: express.Request): string | undefined {
+    const coordinate = request.header("x-ontopraxis-trigger-run");
+    if (!coordinate) return undefined;
+    const token = request.header("x-ontopraxis-admin-token") ?? "";
+    if (!options.adminToken || !sameSecret(token, options.adminToken)) {
+      throw new IdentityMismatch("Praxis service authentication is required for a trigger dispatch");
+    }
+    return z.string().uuid().parse(coordinate);
+  }
+
+  function requireMember(caller: VerifiedCaller | null): VerifiedCaller {
+    if (!caller) throw new CredentialRequired("A current domain member is required");
+    return caller;
   }
 
   async function stepDirectory(
@@ -277,6 +342,23 @@ export function createApp(
       caller.credential,
     );
     return directoryFromStepCandidates(result, runtime.singleSubject);
+  }
+
+  async function workItemDirectory(
+    runtime: DomainRuntime,
+    run: RunRecord,
+    node: TaskNode,
+    assignedActor: string | null,
+    caller: VerifiedCaller | null,
+  ): Promise<RoleDirectory> {
+    const eligible = node.actor?.eligible;
+    if (!caller || assignedActor || !eligible || (eligible.kind !== "role" && eligible.kind !== "any")) {
+      return EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
+    }
+    if (eligible.kind === "role") {
+      return stepDirectory(runtime, modelStepCoordinates(run, node), caller);
+    }
+    return buildRoleDirectory(await runtime.provider.subjects(caller.credential), [], runtime.singleSubject);
   }
 
   /**
@@ -305,7 +387,9 @@ export function createApp(
       const needsLookup =
         (expression.kind === "role" || expression.kind === "any") &&
         (Boolean(input.assignments?.[step.id]) || Boolean(runtime.singleSubject));
-      const coords = stepCoordsOf(template.ref, template.version, step.id);
+      const coords = template.model && template.version
+        ? { workflowId: template.ref.slice("workflow:".length), version: template.version, stepNo: step.ordinal }
+        : stepCoordsOf(template.ref, template.version, step.id);
       const directory = needsLookup
         ? await stepDirectory(runtime, coords, caller)
         : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
@@ -352,38 +436,80 @@ export function createApp(
     try {
       const input = createRunSchema.parse(request.body);
       const runtime = await runtimeOf(request);
-      const caller = await requireCaller(request, runtime.provider);
-      input.requester = claimedSubject(caller, input.requester, "requester");
-      const workflow = await runtime.provider.workflow(
-        input.workflowId,
-        caller?.credential as PlatformCredential,
-      );
-      const template = await compileWorkflow(workflow, runtime.provider, {
-        schemaRef: input.schemaRef,
-        credential: caller?.credential,
-      });
-      applyInputs(template, input.inputs);
-      await applyAssignments(input, template, runtime, caller);
-      const actsOn = input.actsOn?.length
-        ? input.actsOn
-        : inferRunTarget(workflow, input.inputs);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
+      const triggerRunId = triggerDispatchId(request);
+      if (input.background && (!options.backgroundSecret || input.auto === false)) {
+        response.status(422).json({ error: "Background execution requires configured encryption and a verified caller" });
+        return;
+      }
+      // A verified trigger dispatch preserves its business requester separately from its executor.
+      if (!triggerRunId) input.requester = claimedSubject(caller, input.requester, "requester");
+      const runId = triggerRunId ?? crypto.randomUUID();
+      const admit = async () => {
+        if (triggerRunId) {
+          const existing = await ledger.getRun(runId, runtime.domainId);
+          if (existing) {
+            if (!existing.executor || existing.templateRef !== `workflow:${input.workflowId}`
+                || existing.triggerRef !== (input.triggerRef ?? null) || existing.triggerKey !== (input.triggerKey ?? null)) {
+              throw new PlatformHttpError(409, "Run coordinate already belongs to another execution");
+            }
+            return existing;
+          }
+        }
+        const workflow = await runtime.provider.workflow(
+          input.workflowId,
+          caller.credential,
+        );
+        const template = await compileWorkflow(workflow, runtime.provider, {
+          schemaRef: input.schemaRef,
+          credential: caller.credential,
+        });
+        applyInputs(template, input.inputs);
+        await applyAssignments(input, template, runtime, caller);
+        const actsOn = input.actsOn?.length
+          ? input.actsOn
+          : inferRunTarget(workflow, input.inputs);
 
-      const runId = await ledger.createRun(
-        runtime.domainId,
-        {
-          templateRef: template.ref,
-          templateHash: template.hash,
-          schemaRef: input.schemaRef ?? null,
-          requester: input.requester,
-          goalText: input.goalText ?? null,
-          triggerRef: input.triggerRef ?? null,
-          triggerKey: input.triggerKey ?? null,
-          branchId: input.branchId ?? "main",
-          actsOn,
-        },
-        template,
-      );
+        if (!triggerRunId) await runtime.provider.registerCaller({ runId }, caller.credential);
+        await ledger.createRun(
+          runtime.domainId,
+          {
+            templateRef: template.ref,
+            templateHash: template.hash,
+            schemaRef: input.schemaRef ?? null,
+            requester: input.requester,
+            executor: triggerRunId ? caller.loginCode : null,
+            goalText: input.goalText ?? null,
+            triggerRef: input.triggerRef ?? null,
+            triggerKey: input.triggerKey ?? null,
+            branchId: input.branchId ?? "main",
+            actsOn,
+            runtimeInputs: {
+              variables: input.variables ?? {},
+              nodeInputs: input.inputs ?? {},
+              items: input.items ?? [],
+              outcomes: input.outcomes ?? [],
+              assignments: input.assignments ?? {},
+            },
+          },
+          template,
+          runId,
+        );
+        return null;
+      };
 
+      const existing = triggerRunId ? await ledger.withRunLock(runId, admit) : await admit();
+      if (existing) {
+        response.status(200).json(existing);
+        return;
+      }
+
+      if (input.background) {
+        await ledger.scheduleBackground(runId, sealJson(actorCredentialOf(caller), options.backgroundSecret!));
+        response.status(202).json(await ledger.getRun(runId));
+        void runtime.backgroundWorker?.drain().catch(() => undefined);
+        return;
+      }
       const run =
         input.auto === false
           ? await ledger.getRun(runId)
@@ -476,6 +602,25 @@ export function createApp(
     }
   });
 
+  app.post("/runs/:id/cancel", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      const input = cancelSchema.parse(request.body ?? {});
+      const run = await ledger.getRun(request.params.id);
+      if (!run) return response.status(404).json({ error: "Run not found" });
+      const caller = await requireCaller(request, runtime.provider);
+      const actor = claimedSubject(caller, input.actor ?? run.requester, "actor");
+      if (caller && !samePrincipalLoose(actor, run.requester) && caller.id !== run.requester) {
+        throw new IdentityMismatch("Only the requester may cancel this run");
+      }
+      const cancelled = await ledger.cancelRun(run.id, input.reason ?? null);
+      await runtime.provider.closeRegistration({ runId: run.id });
+      response.json(cancelled);
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
   app.get("/runs", async (request, response) => {
     try {
       const runtime = await runtimeOf(request);
@@ -498,7 +643,7 @@ export function createApp(
     try {
       const runtime = await runtimeOf(request, { stepId: request.params.id });
       const input = decideSchema.parse(request.body);
-      const caller = await requireCaller(request, runtime.provider);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
       input.decider = claimedSubject(caller, input.decider, "decider");
       const step = await ledger.getStep(request.params.id);
       if (!step) return response.status(404).json({ error: "Step not found" });
@@ -512,20 +657,147 @@ export function createApp(
             caller,
           )
         : EMPTY_DEGRADED_DIRECTORY(runtime.singleSubject);
-      const { runId } = await ledger.decide(
-        request.params.id,
-        input.decider,
-        input.verdict,
-        input.comment ?? null,
-        (subject) => {
-          const check = assertEligible(subject, input.decider, {
-            requester: subject.requester,
-            directory: loaded,
-          });
-          return { ok: check.ok, reason: check.reason, mode: check.mode };
-        },
-      );
+      const runId = step.runId;
+      await ledger.withRunLock(runId, async () => {
+        await ledger.decide(
+          step.id,
+          input.decider,
+          input.verdict,
+          input.comment ?? null,
+          (subject) => {
+            const check = assertEligible(subject, input.decider, {
+              requester: subject.requester,
+              directory: loaded,
+            });
+            return { ok: check.ok, reason: check.reason, mode: check.mode };
+          },
+        );
+        await runtime.provider.registerCaller({ runId, workItemId: step.id }, caller.credential);
+      });
       response.json(await runtime.engine.tick(runId, actorCredentialOf(caller)));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/runs/:id/work-items/:workItemId/decide", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      const input = decideSchema.parse(request.body);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
+      input.decider = claimedSubject(caller, input.decider, "decider");
+      const run = await ledger.getRun(request.params.id);
+      if (!run) return response.status(404).json({ error: "Run not found" });
+      const item = run.workItems.find((candidate) => candidate.id === request.params.workItemId);
+      if (!item) return response.status(404).json({ error: "Work item not found" });
+      const node = run.model?.nodes.find((candidate) => candidate.id === item.nodeId);
+      if (!node) return response.status(400).json({ error: "Work item has no canonical task node" });
+      const loaded = await workItemDirectory(runtime, run, node, item.actor, caller);
+      await ledger.withRunLock(run.id, async () => {
+        await ledger.recordWorkItemDecision(
+          run.id,
+          item.id,
+          input.decider,
+          input.verdict,
+          input.comment ?? null,
+          (subject) =>
+            workItemEligibility(node, subject.actor, input.decider, subject.requester, loaded),
+        );
+        await runtime.provider.registerCaller({ runId: run.id, workItemId: item.id }, caller.credential);
+      });
+      response.json(await runtime.engine.tick(run.id, actorCredentialOf(caller)));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/runs/:id/work-items/:workItemId/assign", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      const input = workItemAssignSchema.parse(request.body);
+      if (!input.principal) {
+        return response.status(400).json({ error: "Work item assignment requires a principal" });
+      }
+      const caller = await requireCaller(request, runtime.provider);
+      const assigner = claimedSubject(
+        caller,
+        input.assignedBy ?? null,
+        "assigner",
+      );
+      const run = await ledger.getRun(request.params.id);
+      if (!run) return response.status(404).json({ error: "Run not found" });
+      const item = run.workItems.find((candidate) => candidate.id === request.params.workItemId);
+      if (!item) return response.status(404).json({ error: "Work item not found" });
+      const node = run.model?.nodes.find((candidate) => candidate.id === item.nodeId);
+      if (!node) return response.status(400).json({ error: "Work item has no canonical task node" });
+      if (caller) {
+        const needsOverride = requiresReassignAuthority(
+          { assignedTo: item.actor, runRequester: run.requester },
+          assigner,
+        );
+        const authority = await runtime.provider.canAssign(input.principal, caller.credential);
+        if (needsOverride || !authority.allowed) {
+          const override = await runtime.provider.canReassign(caller.credential);
+          if (!override.allowed) {
+            return response.status(403).json({
+              error: `Cannot assign to ${input.principal}: ${authority.reason ?? override.reason ?? "outside your organization scope"}`,
+            });
+          }
+        }
+      }
+      const loaded = await workItemDirectory(runtime, run, node, null, caller);
+      const eligibility = workItemEligibility(
+        node,
+        null,
+        input.principal,
+        run.requester,
+        loaded,
+      );
+      if (!eligibility.ok) {
+        return response.status(403).json({ error: eligibility.reason ?? "Not eligible" });
+      }
+      await ledger.assignWorkItem(run.id, item.id, input.principal, assigner);
+      response.json(await runtime.engine.tick(run.id, actorCredentialOf(caller)));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/runs/:id/work-items/:workItemId/answer", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request, { runId: request.params.id });
+      const input = agentAnswerSchema.parse(request.body);
+      const caller = await requireCaller(request, runtime.provider);
+      const actor = claimedSubject(
+        caller,
+        input.actor ?? null,
+        "actor",
+      );
+      const run = await ledger.getRun(request.params.id);
+      if (!run) return response.status(404).json({ error: "Run not found" });
+      const item = run.workItems.find((candidate) => candidate.id === request.params.workItemId);
+      if (!item) return response.status(404).json({ error: "Work item not found" });
+      if (item.status !== "waiting_input") {
+        return response.status(409).json({ error: "Work item is not waiting for Agent input" });
+      }
+      const node = run.model?.nodes.find((candidate) => candidate.id === item.nodeId);
+      if (!node) return response.status(400).json({ error: "Work item has no canonical task node" });
+      const loaded = await workItemDirectory(runtime, run, node, item.actor, caller);
+      const eligibility = workItemEligibility(
+        node,
+        item.actor,
+        actor,
+        run.requester,
+        loaded,
+      );
+      if (!eligibility.ok) {
+        return response.status(403).json({ error: eligibility.reason ?? "Not eligible" });
+      }
+      await runtime.agentWorker.answer(run.id, item.id, {
+        message: input.message,
+        selectedOption: input.selectedOption,
+      }, caller ?? undefined);
+      response.json(await ledger.getRun(run.id));
     } catch (error) {
       sendError(response, error);
     }
@@ -699,6 +971,42 @@ export function createApp(
       const items = [];
       for (const run of runs) {
         const full = await ledger.getRun(run.id);
+        const waitingNodes = new Map(
+          (full?.nodes ?? [])
+            .filter((node) => node.status === "waiting" || node.status === "routing")
+            .map((node) => [node.id, node]),
+        );
+        for (const workItem of full?.workItems ?? []) {
+          if (!["available", "assigned", "ready", "waiting_input"].includes(workItem.status)) continue;
+          if (!full || !waitingNodes.has(workItem.nodeInstanceId)) continue;
+          const node = full.model?.nodes.find((candidate) => candidate.id === workItem.nodeId);
+          if (!node) continue;
+          if (assignee) {
+            const eligibility = workItemEligibility(
+              node,
+              workItem.actor,
+              assignee,
+              full.requester,
+              await workItemDirectory(runtime, full, node, workItem.actor, caller),
+            );
+            if (!eligibility.ok) continue;
+          }
+          items.push({
+            kind: workItem.status === "waiting_input" ? "agentQuestion" : "workItem",
+            runId: run.id,
+            workItemId: workItem.id,
+            nodeInstanceId: workItem.nodeInstanceId,
+            nodeId: workItem.nodeId,
+            workKey: workItem.key,
+            actor: workItem.actor,
+            performer: workItem.performer,
+            itemKey: workItem.itemKey,
+            outcomeKey: workItem.outcomeKey,
+            input: workItem.input,
+            interaction: workItem.interaction,
+            waitingSince: workItem.updatedAt,
+          });
+        }
         for (const step of full?.steps ?? []) {
           if (step.status !== "waiting") continue;
           if (assignee) {
@@ -792,6 +1100,123 @@ export function createApp(
     }
   });
 
+  app.post("/agent-mailbox/items", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request);
+      const key = request.header("Idempotency-Key");
+      if (!key) return response.status(400).json({ error: "Idempotency-Key is required" });
+      const input = agentMailboxCreateSchema.parse(request.body);
+      const caller = requireMember(await requireCaller(request, runtime.provider));
+      const triggerRunId = triggerDispatchId(request);
+      if (input.executeAs
+        && !samePrincipalLoose(input.executeAs, caller.loginCode)
+        && input.executeAs !== caller.id) {
+        return response.status(403).json({ error: "A mailbox item cannot execute as another subject" });
+      }
+      if (input.onBehalfOf && !samePrincipalLoose(input.onBehalfOf, caller.loginCode)
+        && input.onBehalfOf !== caller.id) {
+        return response.status(403).json({ error: "A mailbox item cannot act for another subject" });
+      }
+      const item = await ledger.createAgentMailboxItem(runtime.domainId, {
+        idempotencyKey: key,
+        agentId: input.agentId,
+        instruction: input.instruction,
+        outputMode: input.outputMode,
+        timeoutMs: input.timeoutMs,
+        sourceKind: input.sourceKind,
+        sourceRef: input.sourceRef,
+        executeAs: input.executeAs,
+        onBehalfOf: input.onBehalfOf ?? caller.loginCode,
+        input: input.input,
+      }, triggerRunId, triggerRunId
+        ? undefined
+        : (id) => runtime.provider.registerCaller({ mailboxItemId: id }, caller.credential));
+      if (triggerRunId && item.id !== triggerRunId) {
+        throw new IdentityMismatch("Mailbox item does not match the trigger dispatch");
+      }
+      assertMailboxOwner(caller, item);
+      response.status(202).json(item);
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  function assertMailboxOwner(
+    caller: VerifiedCaller | null,
+    item: { onBehalfOf: string | null; executeAs: string | null },
+  ): void {
+    const owner = item.onBehalfOf ?? item.executeAs;
+    if (caller && (!owner || (!samePrincipalLoose(owner, caller.loginCode) && owner !== caller.id))) {
+      throw new IdentityMismatch("The Agent mailbox item belongs to a different subject");
+    }
+  }
+
+  app.get("/agent-mailbox/items/:id", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request);
+      const caller = await requireCaller(request, runtime.provider);
+      const item = await ledger.getAgentMailboxItem(runtime.domainId, request.params.id);
+      if (!item) return response.status(404).json({ error: "Agent mailbox item not found" });
+      assertMailboxOwner(caller, item);
+      response.json(item);
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/agent-mailbox/items/:id/answer", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request);
+      const caller = await requireCaller(request, runtime.provider);
+      const input = agentMailboxAnswerSchema.parse(request.body);
+      const item = await ledger.getAgentMailboxItem(runtime.domainId, request.params.id);
+      if (!item) return response.status(404).json({ error: "Agent mailbox item not found" });
+      assertMailboxOwner(caller, item);
+      await runtime.mailboxWorker.answer(item.id, input, caller ?? undefined);
+      response.json(await ledger.getAgentMailboxItem(runtime.domainId, item.id));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/agent-mailbox/items/:id/cancel", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request);
+      const caller = await requireCaller(request, runtime.provider);
+      const input = mailboxCancelSchema.parse(request.body ?? {});
+      const item = await ledger.getAgentMailboxItem(runtime.domainId, request.params.id);
+      if (!item) return response.status(404).json({ error: "Agent mailbox item not found" });
+      assertMailboxOwner(caller, item);
+      if (item.status === "cancelled") return response.json(item);
+      if (["completed", "failed"].includes(item.status)) {
+        return response.status(409).json({ error: `Agent mailbox item is already ${item.status}` });
+      }
+      response.json(await ledger.cancelAgentMailboxItem(
+        runtime.domainId,
+        item.id,
+        input.reason ?? null,
+      ));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
+  app.post("/agent-mailbox/items/:id/retry", async (request, response) => {
+    try {
+      const runtime = await runtimeOf(request);
+      const caller = await requireCaller(request, runtime.provider);
+      const item = await ledger.getAgentMailboxItem(runtime.domainId, request.params.id);
+      if (!item) return response.status(404).json({ error: "Agent mailbox item not found" });
+      assertMailboxOwner(caller, item);
+      if (!["failed", "cancelled"].includes(item.status)) {
+        return response.status(409).json({ error: `Agent mailbox item is ${item.status}, not retryable` });
+      }
+      response.json(await ledger.retryAgentMailboxItem(runtime.domainId, item.id));
+    } catch (error) {
+      sendError(response, error);
+    }
+  });
+
   return app;
 }
 
@@ -829,10 +1254,51 @@ function samePrincipalLoose(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-function applyInputs(
-  template: RunTemplate,
-  inputs: Record<string, Record<string, unknown>> | undefined,
-): void {
+function workItemEligibility(
+  node: TaskNode,
+  assignedActor: string | null,
+  decider: string,
+  requester: string,
+  directory: RoleDirectory,
+): { ok: boolean; reason?: string } {
+  if (assignedActor) {
+    return samePrincipalLoose(assignedActor, decider)
+      ? { ok: true }
+      : { ok: false, reason: `Work item is assigned to ${assignedActor}` };
+  }
+  const actor = node.actor;
+  if (!actor) return { ok: false, reason: `Node ${node.id} has no actor requirement` };
+  if (actor.eligible.kind === "itemOwner" || actor.eligible.kind === "outcomeOwner") {
+    return { ok: false, reason: `Node ${node.id} requires a resolved expansion owner` };
+  }
+  return assertEligible(
+    {
+      stepRef: node.id,
+      assignee: eligibleExpression(actor.eligible),
+      assignedTo: null,
+    },
+    decider,
+    { requester, directory },
+  );
+}
+
+function eligibleExpression(eligible: EligibleSource): string {
+  switch (eligible.kind) {
+    case "requester":
+      return "requester";
+    case "principal":
+      return `principal:${eligible.id}`;
+    case "role":
+      return `role:${eligible.roleCode}`;
+    case "any":
+      return "role:any";
+    case "itemOwner":
+    case "outcomeOwner":
+      return "role:any";
+  }
+}
+
+function applyInputs(template: RunTemplate, inputs: Record<string, Record<string, unknown>> | undefined): void {
   if (!inputs) return;
   for (const step of template.steps) {
     const override = inputs[step.id];

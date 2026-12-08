@@ -15,6 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.RunContract;
 import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
@@ -37,6 +39,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Activation is the moment a process becomes able to convey authority, so these cases fix what may and
@@ -81,6 +86,58 @@ class WorkflowServiceImplTest {
         .thenReturn(classRule("workflow_instance", "id", "current_node", "status", "assignee_id"));
   }
 
+  @ParameterizedTest
+  @CsvSource({
+      "service,actor", "service,itemOwner", "service,outcomeOwner",
+      "agent,actor", "agent,itemOwner", "agent,outcomeOwner"
+  })
+  void activationRefusesUnsupportedBackgroundIdentities(String performer, String identity) {
+    var draft = draftWithExecutionIdentity(performer, identity);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
+
+    assertEquals("step 1: To write back as the approver, put the write-back action on the approval node. "
+        + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
+        refused.getMessage());
+    verify(workflows, never()).publishVersion(any());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "human,actor",
+      "service,requester", "service,triggerExecutor", "service,system", "service,principal",
+      "agent,requester", "agent,triggerExecutor", "agent,system", "agent,principal"
+  })
+  void activationAllowsSupportedExecutionIdentities(String performer, String identity) {
+    Object configured = identity;
+    if ("principal".equals(identity)) {
+      configured = JSONObject.of("kind", "principal", "id", "u-executor");
+      var member = mock(User.class);
+      when(member.getId()).thenReturn("u-executor");
+      when(executionIdentity.requireTarget(DOMAIN, "u-executor")).thenReturn(member);
+    }
+    var draft = draftWithExecutionIdentity(performer, configured);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
+    when(workflows.publishVersion(draft)).thenReturn(1);
+
+    var activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    verify(workflows).publishVersion(draft);
+  }
+
+  private static Workflow draftWithExecutionIdentity(String performer, Object identity) {
+    var definition = JSONObject.of("nodes", JSONArray.of(JSONObject.of(
+        "id", "write-back", "name", "Write back", "capability", "action:approve",
+        "performer", performer, "executionIdentity", identity,
+        "authorization", JSONObject.of("roleCode", "LEADER", "scope", "all"))));
+    var draft = workflow();
+    draft.setDefinition(definition);
+    draft.setSteps(ReflectionTestUtils.invokeMethod(WorkflowDao.class, "parseDefinitionSteps", definition));
+    return draft;
+  }
+
   @Test
   void activationFreezesANewVersionAndGrantsEveryStep() {
     Workflow workflow = workflow(step(1, "LEADER", "approve"), step(2, "FINANCE", "pay"));
@@ -97,6 +154,19 @@ class WorkflowServiceImplTest {
     verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 1, 1, GrantScope.ALL);
     verify(grants).grant(DOMAIN, "w1", "FINANCE", MemberCapabilityGrantLookup.ACTION, "pay", 1, 2, GrantScope.ALL);
     verify(workflows).appendEvent(workflow, Workflow.EVENT_ACTIVATED, "U1");
+  }
+
+  @Test
+  void activationTreatsTimerAsControlCapabilityWithoutGrantingAnAction() {
+    Workflow workflow = workflow(step(1, "SYSTEM", "wait:timer"));
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
+    when(workflows.publishVersion(workflow)).thenReturn(1);
+
+    Workflow activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    verify(grants, never()).grant(anyString(), anyString(), anyString(), anyString(), anyString(),
+        anyInt(), any(), any());
   }
 
   @Test

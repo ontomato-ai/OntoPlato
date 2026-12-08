@@ -1,20 +1,10 @@
-# Invoke declared owner operations
+# 调用已声明的属主操作
 
-Prefer a mounted `OperationButton`. It works with both platform operations (`kind: "PlatformOperation"`) and customer
-business Actions (`kind: "Action"`, either object-targeted or targetless). Bind the owner's full ID and (for targeted
-operations) the target object or checked list. When an operation is unavailable and `hideWhenUnavailable` is false,
-`OperationButton` keeps the button disabled and shows the owner's reason in a hover/focus tooltip rather than adding a
-second line below the button.
+优先挂载 `OperationButton`。它可执行平台操作（`kind: "PlatformOperation"`）与客户业务 Action（`kind: "Action"`，有目标或无目标），操作不可用时显示属主给出的原因，并有紧凑的 `iconOnly` 形态；其选项见 `sdk read docs/components/OperationButton.md`。
 
-For a compact action in a row or message toolbar, set `"iconOnly": true` and choose a platform icon
-such as `"icon": "wrench"`. The button uses its label for the hover title and accessible name.
-An existing `label` or `labelKey` can customize that wording. Confirmation still uses the owner's operation label.
+### 在 `OperationButton` 上接客户业务 `Action`
 
-### Wire a customer business `Action` on `OperationButton`
-
-- **Standalone projection file (`projections/<id>.json`):** set `"componentId": "@ontomato/sdk:OperationButton"`,
-  declare the object or object-list input under `inputs` (`"data"` may be omitted when the projection declares no data reads), bind `operations.<localName>.operation` to
-  `{ "kind": "Action", "id": "<action-id>" }`, and point `config.operation` to `"<localName>"`:
+在投影文件中设 `"componentId": "@ontomato/sdk:OperationButton"`，在 `inputs` 下声明对象或对象列表输入（投影不声明读法时可省略 `"data"`），把 `operations.<localName>.operation` 绑定到 `{ "kind": "Action", "id": "<action-id>" }`，并让 `config.operation` 指向 `"<localName>"`：
 
 ```json
 {
@@ -40,22 +30,11 @@ An existing `label` or `labelKey` can customize that wording. Confirmation still
 }
 ```
 
-  Then reference the projection in `panel.json` with `"inputs": { "target": { "state": "selected" } }`.
-- **Inline member shorthand (`panel.json`):** set `"component": "OperationButton"`, `"type": "<Class>"`,
-  `"target": "selected"`, and `"operation": "<action-id>"`. For a targetless customer `Action` (such as creating a new
-  record or running a global job), omit `target` (and `type`); see
-  [Customer `ObjectType` forms and targetless Actions](customer-object-forms-and-actions.md).
+然后在 `panel.json` 中用 `"inputs": { "target": { "state": "selected" } }` 放置该投影。无目标的客户 `Action`（如新建记录或执行全局任务）不声明目标输入，操作也不写 `target`；见[客户 `ObjectType` 表单与无目标动作](customer-object-forms-and-actions.md)。
 
-### Custom button or menu (`usePanelOperation`)
+### 自绘按钮或菜单（`usePanelOperation`）
 
-If you draw a custom button or menu, call `usePanelOperation(member, name, options?)` in synchronous setup. Use the same
-availability and disabled conditions for the visible control and the hook, and put shared post-operation behavior
-in `onSettled`. The mounted hook registers the action automatically, so a reader's click and `page_action` share
-its target, confirmation and settlement. Pass `entry: false` for a background flow or to read a dialog operation before its button mounts.
-For example, subscribe with `usePanelOperation("submit", "apply", { entry: false })`. When its `state.value.status`
-is `"ready"`, pass `state.value.value.apply?.unavailable?.reason` to `<sdk-tooltip>` on the outer disabled toolbar
-button (rather than printing it as a separate line). The dialog's `OperationButton` is the entry registered for
-`page_action`.
+自绘按钮或菜单时，在同步 setup 中调用 `usePanelOperation(member, name, options?)`。可见控件与钩子使用相同的可用与禁用条件，共用的操作后行为放在 `onSettled` 中。挂载的钩子会自动登记该操作，使读者点击与 `page_action` 共用同一目标、确认与收尾。后台流程，或要在弹窗按钮挂载前读取其操作时，传 `entry: false`（见[操作 ID 与写入结果](../RUNTIME.md#operation-ids-and-write-results)）。
 
 ```js
 const { run, running, operation } = usePanelOperation("archive", "archive", {
@@ -67,10 +46,6 @@ const { run, running, operation } = usePanelOperation("archive", "archive", {
 });
 ```
 
-Invoke `run()` from the button, use `!operation || saving || running` for its disabled state and show the button
-only when `detailReady`. Setting a self-managed flag to `true` in the click handler before `run()` makes the click
-a no-op if that same flag is passed as `options.busy`. Use the hook's returned `running` state to track its own run.
-See [the operation receipt](../RUNTIME.md#operation-ids-and-write-results).
+按钮点击时调用 `run()`，禁用状态用 `!operation || saving || running`，仅在 `detailReady` 时显示按钮。若在点击处理中先把自管标志设为 `true` 再调用 `run()`，而同一标志又作为 `options.busy` 传入，这次点击就不会执行；要跟踪钩子自身的运行，用它返回的 `running`。
 
-For an assistant row action, pass `rowKey` in the exact `<ClassName>:<primaryKey>` format. Copy it verbatim from
-the snapshot row and pass it to `page_action` with the declared operation ID.
+助手执行行操作时，`rowKey` 必须严格是 `<ClassName>:<primaryKey>` 格式：从快照行原样复制，与已声明的操作 ID 一起传给 `page_action`。

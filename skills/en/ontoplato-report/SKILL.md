@@ -1,7 +1,7 @@
 ---
 name: ontoplato-report
 description: Deliver evidence-based analysis reports in OntoPlato, run the platform-wide work/report-review.json pre-delivery review and same-objective revisions, and convert an existing report to PPTX when explicitly requested.
-compatibility: Markdown reports require no extra runtime binaries; local PPTX rendering requires Node.js 24+ and the full package (scripts/render.cjs and vendor/, available via Ontology Manager export).
+compatibility: Markdown reports use ordinary file tools; PPTX generation uses Python 3 standard library, without pip or third-party packages.
 ---
 
 # Report
@@ -10,7 +10,7 @@ This skill governs evidence-based analysis report writing and revision, serves a
 
 ## Runtime and Tooling Notes
 
-Markdown report authoring uses ordinary file and shell tools with no server credentials. On-demand PPTX conversion runs locally from the workspace root via `node <this-skill>/scripts/render.cjs work/slides.json` (offline, no runtime package installation), where `<this-skill>` is the directory containing this `SKILL.md`.
+Markdown reports use ordinary file and shell tools without server credentials. Build PPTX as OOXML using the Python standard library; the bundled `scripts/ooxml.py` supplies editable shapes, text, tables, and packaging.
 
 ## Report Writing Rules
 
@@ -70,12 +70,14 @@ For follow-ups or edits targeting the same analysis objective (including shorter
 
 When the user asks for a data analysis and a PPT, gather evidence, write and review the report, and export the deck in the same turn. Deliver both links together without asking the user to approve the intermediate report. If the user only requests the report, briefly mention that it can be turned into a PPT.
 
-> Writing Markdown reports requires no binaries. To render PPTX locally outside the platform, export the full `ontoplato-report` package from the Ontology Manager Skills page (bundling `scripts/render.cjs` and `vendor/`).
+When the user requests a PPT (including the Make PPT action), use the current report and existing datasets to create a downloadable, editable `.pptx` by writing OOXML with the Python standard library. Skip `render.cjs`; do not install `pip` or `python-pptx`, and do not depend on Node.js, PptxGenJS, or the ECharts renderer.
 
-When the user explicitly requests PPT, read [references/presentation.md](references/presentation.md) and the full report, write `work/slides.json`, and run:
+Read the complete report and the [presentation guide](references/presentation.md). Compose the slides for this report in `work/build_pptx.py`. Use `importlib.util` to load the bundled `scripts/ooxml.py` from this skill directory to reuse editable shapes, text, tables, and OOXML packaging. Run:
 
 ```sh
-node <this-skill>/scripts/render.cjs work/slides.json
+python3 work/build_pptx.py
 ```
 
-Keep the existing report path unchanged (do not rename it or create symbolic links) and link the generated `.pptx` beside the report in the final reply body. No extra publish command, second model, runtime package installation, or network access is needed.
+Use white backgrounds, dark navy titles, and blue accent rules. Put key metrics on the cover. Use metric cards, editable shape charts, light tables, orange risk callouts, and blue numbered recommendations inside. Adapt widths, row heights, fonts, and pagination to the content. Do not rasterize slides or charts.
+
+Preserve the report's statistical scope, sources, and limitations. Read values from existing data files without requerying or changing data to fit the layout. Save the deck beside its report under `outputs/`, preserving the report path. Validate the OOXML package, charts, tables, and text layout; preview every slide when available. Use `present` if provided, then return the actual file's download link.

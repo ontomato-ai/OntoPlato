@@ -5,10 +5,18 @@ import type {
   Decider,
   PlatformCredential,
   RunTemplate,
-  StepActorPolicy,
   TemplateStep,
   WorkflowDefinition,
 } from "./types.js";
+import {
+  verifyCapabilityGates,
+  type ActorRequirement,
+  type EligibleSource,
+  type ExecutionIdentity,
+  type SelectorSpec,
+  type TaskNode,
+  type WorkflowModel,
+} from "./workflow-model.js";
 
 export class CompileError extends Error {}
 
@@ -18,11 +26,11 @@ export interface CompileOptions {
 }
 
 /**
- * Compile a published Workflow into a frozen Run template.
+ * Compile a published v2 Workflow into a frozen Run template.
  *
- * The compiler is the only place a decider is derived. It never widens an Action's gate:
- * an approve step is human, an action whose approvalMode is human is human, everything else
- * is fixed. A step may declare `decider: "model"` explicitly; nothing else becomes model.
+ * The public definition is a canonical graph. Derived TemplateSteps remain only
+ * as a projection for existing grant and run read models; execution consumes the
+ * canonical model and its persisted NodeInstance/WorkItem records.
  */
 export async function compileWorkflow(
   workflow: WorkflowDefinition,
@@ -30,66 +38,40 @@ export async function compileWorkflow(
   options: CompileOptions = {},
 ): Promise<RunTemplate> {
   if (!workflow.id) throw new CompileError("Workflow has no id");
-  const source = [...(workflow.steps ?? [])].sort(
-    (a, b) => (a.stepNo ?? 0) - (b.stepNo ?? 0),
-  );
-  if (source.length === 0) throw new CompileError(`Workflow ${workflow.id} has no steps`);
-
-  const seen = new Set<string>();
-  const steps: TemplateStep[] = [];
-
-  for (const [index, step] of source.entries()) {
-    const stepId = `s${step.stepNo ?? index + 1}`;
-    if (seen.has(stepId)) throw new CompileError(`Duplicate step number: ${stepId}`);
-    seen.add(stepId);
-
-    if (!step.actionId) throw new CompileError(`Step ${stepId} has no actionId`);
-    const capability = `action:${step.actionId}`;
-    const described: CapabilityDescription = await provider.describe(
-      capability,
-      workflow,
-      options.credential,
+  if (!workflow.definition) {
+    throw new CompileError(
+      `Workflow ${workflow.id} has no v2 definition; run the workflow migration before starting it`,
     );
-
-    const decider = deriveDecider(step.decider, step.actionType, described.approvalMode);
-    const actorPolicy = normalizeActorPolicy(step.actorPolicy);
-    const invocationMode = step.invocationMode ?? "manual";
-    const dependsOn = index === 0 ? [] : [`s${source[index - 1]!.stepNo ?? index}`];
-
-    if (decider === "model" && !step.actionId) {
-      throw new CompileError(`Model step ${stepId} must declare a skill`);
-    }
-
-    steps.push({
-      id: stepId,
-      ordinal: index + 1,
-      decider,
-      capability,
-      executor: step.executor ?? "requester",
-      assignee:
-        decider === "human"
-          ? step.assignee ?? (step.roleCode ? `role:${step.roleCode}` : "role:any")
-          : undefined,
-      actorPolicy,
-      invocationMode,
-      // The compiler records the declared expression only. Whoever is pinned to the step is
-      // resolved per run, so it must not leak into the frozen template.
-      dependsOn,
-      input: step.input ?? {},
-      inputBindings: step.inputBindings,
-      locked: step.locked,
-      caseScoped: step.caseScoped === true,
-    });
   }
 
-  const temporary = workflow.temporary === true || workflow.runClassName === "workflow_case";
-  const normalized = {
+  const model: WorkflowModel = {
+    ...workflow.definition,
     ref: `workflow:${workflow.id}`,
     version: workflow.version ?? 0,
+  };
+  const capabilities = new Map<string, CapabilityDescription>();
+  for (const node of model.nodes) {
+    if (node.wait) continue;
+    capabilities.set(node.capability, await provider.describe(node.capability, workflow, options.credential));
+  }
+  await verifyCapabilityGates(model, async (ref) => {
+    const described = capabilities.get(ref);
+    if (!described) throw new CompileError(`Capability was not described: ${ref}`);
+    return described;
+  });
+
+  const steps = model.nodes.map((node, index) =>
+    templateStepFromNode(node, model, index),
+  );
+  const temporary = workflow.temporary === true || workflow.runClassName === "workflow_case";
+  const normalized = {
+    ref: model.ref,
+    version: model.version,
     schemaRef: options.schemaRef ?? null,
     temporary,
     caseFormSchema: temporary ? workflow.caseFormSchema ?? null : null,
     steps,
+    model,
   };
   const hash = crypto
     .createHash("sha256")
@@ -103,37 +85,97 @@ export async function compileWorkflow(
     schemaRef: normalized.schemaRef ?? undefined,
     temporary: normalized.temporary,
     caseFormSchema: normalized.caseFormSchema ?? undefined,
+    model,
     steps,
   };
 }
 
-function normalizeActorPolicy(policy: StepActorPolicy | undefined): StepActorPolicy {
-  if (!policy || policy.mode === "none") return { mode: "none" };
-  if (policy.mode === "rule") {
-    if (!policy.metricViewId || !policy.metricRevision) {
-      throw new CompileError("Rule actorPolicy requires metricViewId and metricRevision");
+function templateStepFromNode(
+  node: TaskNode,
+  model: WorkflowModel,
+  index: number,
+): TemplateStep {
+  const decider: Decider =
+    node.performer === "human"
+      ? "human"
+      : node.performer === "agent"
+        ? "model"
+        : "fixed";
+  return {
+    id: node.id,
+    ordinal: index + 1,
+    decider,
+    capability: node.capability,
+    executor:
+      node.performer === "human" ? "requester" : templateExecutor(node.executionIdentity),
+    assignee: node.actor ? templateAssignee(node.actor) : undefined,
+    actorPolicy: templateActorPolicy(node.actor?.selector),
+    invocationMode: node.invocationMode,
+    dependsOn: model.transitions
+      .filter((transition) => transition.to === node.id)
+      .map((transition) => transition.from),
+    input: node.input,
+    inputBindings: node.inputBindings,
+    locked: node.locked,
+    caseScoped: node.caseScoped,
+  };
+}
+
+function templateExecutor(identity: ExecutionIdentity): string | undefined {
+  if (typeof identity === "object") return identity.id;
+  if (identity === "requester") return identity;
+  return undefined;
+}
+
+function templateAssignee(actor: ActorRequirement): string {
+  return assigneeExpression(actor.eligible);
+}
+
+function assigneeExpression(source: EligibleSource): string {
+  switch (source.kind) {
+    case "role":
+      return `role:${source.roleCode}`;
+    case "principal":
+      return `principal:${source.id}`;
+    case "requester":
+      return "requester";
+    case "any":
+      return "role:any";
+    case "itemOwner":
+    case "outcomeOwner":
+      return "role:any";
+  }
+}
+
+function templateActorPolicy(selector: SelectorSpec | undefined) {
+  if (!selector || selector.kind === "none" || selector.kind === "explicit") {
+    return { mode: "none" as const };
+  }
+  if (selector.kind === "rule") {
+    if (!selector.metricViewId || !selector.metricRevision) {
+      throw new CompileError("Rule selector requires metricViewId and metricRevision");
     }
     return {
-      mode: "rule",
-      metricViewId: policy.metricViewId,
-      metricRevision: policy.metricRevision,
-      principalField: policy.principalField ?? "principal",
-      parameters: policy.parameters ?? {},
-      parameterBindings: policy.parameterBindings ?? {},
-      valueMap: policy.valueMap ?? {},
-      executionPrincipalId: policy.executionPrincipalId?.trim() || undefined,
+      mode: "rule" as const,
+      metricViewId: selector.metricViewId,
+      metricRevision: selector.metricRevision,
+      principalField: selector.principalField ?? "principal",
+      parameters: selector.parameters ?? {},
+      parameterBindings: selector.parameterBindings ?? {},
+      valueMap: selector.valueMap ?? {},
+      executionPrincipalId: selector.executionPrincipalId,
     };
   }
-  if (policy.mode === "agent") {
-    if (!policy.agentId) throw new CompileError("Agent actorPolicy requires agentId");
+  if (selector.kind === "agent") {
+    if (!selector.agentId) throw new CompileError("Agent selector requires agentId");
     return {
-      mode: "agent",
-      executionPrincipalId: policy.executionPrincipalId?.trim() || undefined,
-      agentId: policy.agentId,
-      instruction: policy.instruction,
+      mode: "agent" as const,
+      agentId: selector.agentId,
+      instruction: selector.instruction,
+      executionPrincipalId: selector.executionPrincipalId,
     };
   }
-  throw new CompileError(`Unknown actorPolicy.mode: ${String(policy.mode)}`);
+  throw new CompileError(`Selector ${selector.kind} is not supported by the current engine`);
 }
 
 export function deriveDecider(

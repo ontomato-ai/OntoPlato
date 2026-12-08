@@ -15,6 +15,8 @@ const fixture = vi.hoisted(() => ({
   regularAgent: "33333333-3333-4333-8333-333333333333",
   regularSession: "44444444-4444-4444-8444-444444444444",
 }));
+const publishApplicationSourceFiles = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/app-builder/project-service", () => ({ publishApplicationSourceFiles }));
 vi.mock("../../../services/product-panels/type-table", () => ({
   readPanelTypeTable: async () => ({ objectTypes: {}, resultSchemas: {} }),
 }));
@@ -117,4 +119,23 @@ it.each([["session", 201], ["run", 202]] as const)("keeps regular assistant %s a
   vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("catalog unavailable"); }));
   expect((await request(entry, {}, true)).status).toBe(status);
   expect((await request(entry)).status).toBe(status);
+});
+
+it("hands a CLI source tree to the application's builder publish", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: [builder] })));
+  const files = [{ path: "application.json", encoding: "utf8", content: "{}" }];
+  publishApplicationSourceFiles.mockResolvedValueOnce({ appId: "app-demo", releaseId: "r", commit: "c" });
+  const publish = (appId: string, body: unknown) => realFetch(`${base}/api/app-builder/projects/${appId}/publish-source`, {
+    method: "POST", headers: { tk: "synthetic-token", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  const response = await publish("app-demo", { files });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ appId: "app-demo", releaseId: "r", commit: "c" });
+  expect(publishApplicationSourceFiles).toHaveBeenCalledWith(
+    { domainId: "domain-a", userId: "alice" }, expect.objectContaining({ token: "synthetic-token" }), "app-demo", files,
+  );
+  expect((await publish("builtin", { files })).status).toBe(400);
+  expect((await publish("app-demo", { files, message: "extra" })).status).toBe(400);
+  expect(publishApplicationSourceFiles).toHaveBeenCalledTimes(1);
 });

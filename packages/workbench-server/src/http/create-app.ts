@@ -1,3 +1,4 @@
+import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
 import { DOMAIN_COMPONENTS_PATH } from "@ontomato/contracts/domain-components";
@@ -6,6 +7,8 @@ import { governanceStatusRouter, governanceWindowsRouter } from "../api/routes/g
 import { agentChannelRouter } from "../api/routes/agent-channel";
 import { createHealthRouter } from "../api/routes/health";
 import { createPraxisRouter } from "../api/routes/praxis";
+import { epistemeRouter } from "../api/routes/episteme";
+import { epistemeMcpRouter } from "../api/routes/episteme-mcp";
 import { systemConfigRouter } from "../api/routes/system-config";
 import { appBuilderRouter } from "../api/routes/app-builder";
 import { COMPONENT_PACKAGES_PATH } from "@ontomato/contracts/component-packages";
@@ -122,6 +125,7 @@ export function createWorkbenchApp(): Express {
     preflightContinue: req.headers["x-ontomato-callback-credential"] !== undefined,
   })));
   app.all(assistantExecutionMountPath + assistantOwnerCallbackPath, express.raw({ type: () => true, limit: "50mb" }));
+  app.use("/internal/episteme/parse", epistemeParserRouter);
   app.use(express.json({ limit: "50mb" }));
   app.use((_req: Request, res: Response, next: NextFunction) => {
     const originalJson = res.json.bind(res);
@@ -134,6 +138,7 @@ export function createWorkbenchApp(): Express {
   });
 
   app.use("/mcp/analysis-agents", analysisAgentMcpRouter);
+  app.use("/mcp/episteme", epistemeMcpRouter);
   app.use("/mcp/ops-agent", opsAgentMcpRouter);
   app.use(
     "/api/echart",
@@ -222,6 +227,7 @@ export function createWorkbenchApp(): Express {
   });
   app.use("/api", requireActiveRuntimeCallback);
   app.use("/api/praxis", createPraxisRouter());
+  app.use("/api/episteme", epistemeRouter);
   app.use(`/api${browserEventsPath}`, browserEventsRouter);
 
   app.use("/api/assistant/sessions", governanceWindowsRouter);

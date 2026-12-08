@@ -100,7 +100,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Autowired(required = false) private FunctionReExplainJobService reExplainJobService;
 
-  @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
+  @Autowired private FunctionExplanations explanations;
 
   @Autowired private KnowledgeDao knowledgeDao;
 
@@ -125,6 +125,9 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   @Autowired private UserPermissionSvc dataPermissions;
 
   @Autowired private MemberIdentitySnapshotLookup identitySnapshots;
+
+  @Autowired(required = false)
+  private List<io.ontomato.dataengine.service.NativeActionExecutor> nativeExecutors = List.of();
 
   @Autowired private WorkflowRunResolver workflowRuns;
 
@@ -413,7 +416,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       action.setStatus(previous == null ? Action.STATUS_PENDING_REVIEW : previous.getStatus());
       return persistDraft(action, lang);
     });
-    completeDraftInBackground(saved, owner, lang);
+    completeDraftInBackground(saved, lang);
     return saved;
   }
 
@@ -439,7 +442,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     return actionDao.saveDraft(action, lang);
   }
 
-  void completeDraftInBackground(Action action, Owner owner, String lang) {
+  void completeDraftInBackground(Action action, String lang) {
     String id = action.getId();
     String domain = action.getDomainId();
     String name = action.getName();
@@ -451,26 +454,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         log.warn("Could not index action {}", id, error);
       }
     });
-    if (explanationService == null || FunctionPackage.isExplanationReady(action.getFunction())) return;
-    Function function = action.getFunction();
-    String functionId = function == null ? null : function.getId();
-    String codeHash = FunctionPackage.hash(function.getFiles());
-    if (explanationStatus != null && functionId != null) {
-      explanationStatus.markRunning(domain, functionId, codeHash);
-    }
-    Thread.startVirtualThread(() -> {
-      try {
-        var explained = explanationService.explainFunction(function, lang);
-        writeExplanation(id, domain, codeHash, explained.codeSegments(), explained.businessMeaning(), explained.sourceAnalysis());
-      } catch (Exception error) {
-        log.warn("Could not explain action {}", id, error);
-        recordExplanationFailure(id, domain, codeHash, FunctionExplanationStatus.summarizeError(error));
-      } finally {
-        if (explanationStatus != null && functionId != null) {
-          explanationStatus.clearRunning(domain, functionId, codeHash);
-        }
-      }
-    });
+    explanations.schedule(action.getFunction(), lang);
   }
 
   private void recordExplanationFailure(String id, String domain, String codeHash, String errorMessage) {
@@ -1029,6 +1013,15 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     checkExecutionTarget(action, param, lang, user, permission, target, admission, path);
     var grant = ActionRuntimeGrant.capture(action, user, param, path);
     List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action);
+    for (var executor : nativeExecutors) {
+      if (executor.supports(action)) {
+        Object output = executor.executeAdmitted(action, param, user, target, path);
+        var result = new PythonExecuteResult();
+        result.setResult(JSON.toJSONString(JSONObject.of("answer", output), Feature.WriteMapNullValue));
+        result.setAffects(affectedTypes == null ? List.of() : affectedTypes);
+        return new Object[] {output, result};
+      }
+    }
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
         new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
@@ -1237,12 +1230,20 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     List<StatusResult> results = new ArrayList<>();
     for (String id : new LinkedHashSet<>(ids)) {
       try {
+        if (Action.STATUS_PUBLISHED.equals(status)) {
+          // Explaining can take minutes, so it happens before the transaction; inside, readiness is only checked.
+          Action current = requireOwnedAction(id, domainId, lang);
+          authorization.requireEdit(subject, current);
+          requireActionFunction(current.getFunction(), lang);
+          explanations.ensure(current.getFunction(), lang);
+        }
         Action saved = store.transaction(() -> {
           actionDao.lock(id, domainId);
           Action action = requireOwnedAction(id, domainId, lang);
           authorization.requireEdit(subject, action);
           if (Action.STATUS_PUBLISHED.equals(status)) {
             requireActionFunction(action.getFunction(), lang);
+            FunctionPackage.requireExplanationReady(action.getFunction(), null);
             actionTrials.requirePublishable(action, lang);
             action.setReviewedBy(userId);
             if (!Action.STATUS_PUBLISHED.equals(action.getStatus())) {

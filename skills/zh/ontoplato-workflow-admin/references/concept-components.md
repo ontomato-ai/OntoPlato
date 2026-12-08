@@ -151,6 +151,12 @@ node <this-skill>/scripts/client.mjs skill-delete <skillId>
 
 产品内置技能和由 provider 提供的技能只读。导入同名域技能时必须显式加 `--overwrite`；删除前先看 `skill-files`，并在能力图谱中核对是否仍被智能体引用。
 
+## 任务触发
+
+Trigger 的顶层结构固定为 `title / description / executorId / content.source / content.activation / frequency / timeZone / notifyEmail`；`targetKind/targetId` 是旧控制面字段，不属于 Trigger v2 请求体。定时入口使用 `source.kind=schedule`，手动、事件入口分别是 `manual`、`event`，事件入口还必须使用 `frequency.kind=event`。
+
+完整 HTTP、CloudEvent、Kafka、RabbitMQ、ActiveMQ、Workflow 和 AgentMailbox 示例见[Trigger 与 HTTP/MQ 示例](examples/trigger-ingress.md)。
+
 ## 保存后的核对
 
 1. 用对应的 `*-get` 或列表命令回读定义。

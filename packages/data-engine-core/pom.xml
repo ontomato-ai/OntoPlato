@@ -100,6 +100,27 @@
             <artifactId>sa-token-jwt</artifactId>
             <version>1.44.0</version>
         </dependency>
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+            <version>3.9.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.rabbitmq</groupId>
+            <artifactId>amqp-client</artifactId>
+            <version>5.25.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.activemq</groupId>
+            <artifactId>activemq-client</artifactId>
+            <version>6.1.4</version>
+        </dependency>
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>1.5.9</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build><resources>
         <resource><directory>src/main/resources</directory></resource>
@@ -113,6 +134,25 @@
         <configuration><annotationProcessorPaths combine.children="append"><path>
             <groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>${log4j2.version}</version>
         </path></annotationProcessorPaths></configuration>
+    </plugin>
+    <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.6.4</version>
+        <executions>
+            <execution>
+                <id>generate-query-openapi</id>
+                <phase>process-classes</phase>
+                <goals><goal>java</goal></goals>
+                <configuration>
+                    <mainClass>io.ontomato.dataengine.openapi.OntologyQueryOpenApi</mainClass>
+                    <arguments>
+                        <argument>${project.build.outputDirectory}/ontology-contracts/query-openapi.json</argument>
+                        <argument>${project.version}</argument>
+                    </arguments>
+                </configuration>
+            </execution>
+        </executions>
     </plugin></plugins></build>
 
     <profiles>

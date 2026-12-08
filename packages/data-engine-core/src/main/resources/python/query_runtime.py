@@ -90,21 +90,30 @@ def praxis_get_run(run_id):
     """Read one complete RunRecord.
 
     Returns:
-        dict: RunRecord with id, status, requester, actsOn, steps and events.
-            A step's id identifies the run-time step; stepRef identifies the
-            template step such as s1 or s2.
+        dict: RunRecord with id, status, requester, actsOn, model, nodes,
+            workItems, transitions, compatibility steps and events.
     """
     return _praxis_call("GET", "/runs/" + quote(str(run_id), safe=""))
 
 
-def praxis_start_run(workflow_id, inputs=None, assignments=None, acts_on=None, goal_text=None, auto=True):
+def praxis_start_run(
+    workflow_id,
+    inputs=None,
+    assignments=None,
+    acts_on=None,
+    goal_text=None,
+    auto=True,
+    variables=None,
+    items=None,
+    outcomes=None,
+):
     """Start a workflow Run as the signed-in caller.
 
     Args:
         workflow_id: Workflow identifier accepted by Praxis.
-        inputs: Optional mapping from template step id to that step's parameter
-            object, for example {"s1": {"task_id": "task-1"}}.
-        assignments: Optional mapping from template step id to a
+        inputs: Optional mapping from canonical node id (or compatibility
+            template step id) to that node's parameter object.
+        assignments: Optional mapping from the same node key to a
             candidate.principal returned by praxis_step_candidates(). The value
             is normally loginCode; do not substitute an arbitrary member id.
         acts_on: Optional list of business targets, for example
@@ -112,6 +121,9 @@ def praxis_start_run(workflow_id, inputs=None, assignments=None, acts_on=None, g
         goal_text: Optional human-readable Run goal.
         auto: When true, advance the new Run immediately. When false, keep it
             pending until praxis_tick_run() is called.
+        variables: Optional Run variables used by guards and Action input bindings.
+        items: Optional input rows for actor.expansion.kind="items".
+        outcomes: Optional upstream outcomes for actor.expansion.kind="outcomes".
 
     Returns:
         dict: The complete RunRecord. When auto is true this is the Run after
@@ -133,6 +145,12 @@ def praxis_start_run(workflow_id, inputs=None, assignments=None, acts_on=None, g
         body["actsOn"] = acts_on
     if goal_text is not None:
         body["goalText"] = goal_text
+    if variables is not None:
+        body["variables"] = variables
+    if items is not None:
+        body["items"] = items
+    if outcomes is not None:
+        body["outcomes"] = outcomes
     return _praxis_call("POST", "/runs", body=body)
 
 
@@ -159,7 +177,7 @@ def praxis_bind_run(run_id, target_class, target_id):
 
 
 def praxis_assign_step(step_id, principal=None, assigned_by=None):
-    """Pin or clear a human step.
+    """Legacy compatibility: pin or clear a fixed human step.
 
     Pass a candidate.principal value from praxis_step_candidates() to pin the
     step, or None to return it to its eligible pool. assigned_by is normally
@@ -179,7 +197,7 @@ def praxis_assign_step(step_id, principal=None, assigned_by=None):
 
 
 def praxis_decide_step(step_id, verdict, comment=None):
-    """Approve or reject a waiting step as the signed-in caller.
+    """Legacy compatibility: approve or reject a waiting fixed step.
 
     Args:
         step_id: Run-time step id, not the template stepRef.
@@ -210,13 +228,78 @@ def praxis_inbox(assignee=None):
             to the caller's loginCode. Querying another user is rejected.
 
     Returns:
-        list: Inbox items with runId, stepId, stepRef, decider, assignee,
-            assignedTo, capabilityRef, input and waitingSince.
+        list: WorkItem, agentQuestion and legacy fixed-step items. Prefer items
+            with runId + workItemId.
     """
     return _praxis_call(
         "GET",
         "/inbox",
         query={"assignee": assignee or identity.get("loginCode")},
+    )
+
+
+def praxis_list_work_items(run_id, status=None):
+    """List canonical WorkItems from one Run.
+
+    Args:
+        run_id: Praxis Run ID.
+        status: Optional WorkItem status such as available, assigned,
+            waiting_input, completed or cancelled.
+
+    Returns:
+        list: WorkItem records filtered by status when supplied.
+    """
+    items = praxis_get_run(run_id).get("workItems") or []
+    return [item for item in items if status is None or item.get("status") == status]
+
+
+def praxis_get_work_item(run_id, work_item_id):
+    """Read one canonical WorkItem from a Run."""
+    for item in praxis_get_run(run_id).get("workItems") or []:
+        if str(item.get("id")) == str(work_item_id):
+            return item
+    raise RuntimeError("Praxis WorkItem not found: " + str(work_item_id))
+
+
+def praxis_assign_work_item(run_id, work_item_id, principal, assigned_by=None):
+    """Assign a canonical WorkItem to an eligible principal."""
+    return _praxis_call(
+        "POST",
+        "/runs/" + quote(str(run_id), safe="")
+        + "/work-items/" + quote(str(work_item_id), safe="") + "/assign",
+        body={
+            "principal": principal,
+            "assignedBy": assigned_by or identity.get("loginCode"),
+        },
+    )
+
+
+def praxis_decide_work_item(run_id, work_item_id, verdict, comment=None):
+    """Approve or reject one canonical WorkItem as the signed-in caller."""
+    if verdict not in ("approve", "reject"):
+        raise ValueError("verdict must be 'approve' or 'reject'")
+    return _praxis_call(
+        "POST",
+        "/runs/" + quote(str(run_id), safe="")
+        + "/work-items/" + quote(str(work_item_id), safe="") + "/decide",
+        body={
+            "decider": identity.get("loginCode"),
+            "verdict": verdict,
+            "comment": comment,
+        },
+    )
+
+
+def praxis_answer_work_item(run_id, work_item_id, message, selected_option=None):
+    """Answer an Agent question on a waiting_input WorkItem."""
+    body = {"message": message}
+    if selected_option is not None:
+        body["selectedOption"] = selected_option
+    return _praxis_call(
+        "POST",
+        "/runs/" + quote(str(run_id), safe="")
+        + "/work-items/" + quote(str(work_item_id), safe="") + "/answer",
+        body=body,
     )
 
 

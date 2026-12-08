@@ -87,3 +87,28 @@ it("publishes a saved panel dependency change only for its affected entry", asyn
   const publication = entryDependencyChangeRequestSchema.parse(mocks.post.mock.calls[1][2]);
   expect(publication.entries).toEqual([{ entryId: "app/use", before: [before, content], after: [after, content] }]);
 });
+
+it("publishes a removed bound panel without recompiling it when the outbox already holds the deletion", async () => {
+  mocks.post.mockClear();
+  mocks.compile.mockReset();
+  mocks.compile.mockRejectedValue(new Error("Should not recompile a deleted bound panel"));
+  const panel = dependency("PANEL", "broken-panel");
+  const removed = dependency("PROJECTION", "deleted-projection");
+  const bound = { panelId: "broken-panel", inputs: { metric: metric("m1") }, alsoUnbound: false };
+  const roots = { panelIds: ["broken-panel"], agentIds: [], boundPanelRoot: bound };
+  mocks.post.mockResolvedValueOnce({ text: JSON.stringify({ success: true, data: { entries: [{ entryId: "app/broken", roots }] } }) })
+    .mockResolvedValueOnce({ text: JSON.stringify({ success: true }) });
+  mocks.readPanels.mockResolvedValue(new Map());
+  mocks.readBound.mockResolvedValue(new Map());
+  mocks.query.mockResolvedValueOnce({ rows: [{ dependency_sequence: "3", dependency_change: {
+    source: { kind: "panel", id: "broken-panel", actorId: "system:workbench-startup" },
+    panels: [{ panelId: "broken-panel", before: [panel, removed], after: [] }],
+    boundPanels: [{ entryId: "app/broken", panelId: "broken-panel", inputs: bound.inputs, before: [panel, removed], after: [] }],
+  } }] });
+
+  await deliverEntryDependencyPublications("domain");
+
+  expect(mocks.compile).not.toHaveBeenCalled();
+  const publication = entryDependencyChangeRequestSchema.parse(mocks.post.mock.calls[1][2]);
+  expect(publication.entries).toEqual([{ entryId: "app/broken", before: [panel, removed], after: [] }]);
+});

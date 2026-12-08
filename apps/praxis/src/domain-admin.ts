@@ -36,6 +36,36 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
     response.json({ domains: await options.store.list() });
   }));
 
+  router.get("/:domainId/reader-connection", asyncRoute(async (request, response) => {
+    const domainId = request.params.domainId;
+    if (!domainId) throw new DomainProvisionInputError("domainId is required");
+    const domain = await options.store.get(domainId);
+    if (!domain) {
+      response.status(404).json({ error: "Domain is not registered" });
+      return;
+    }
+    if (domain.status !== "active") {
+      response.status(409).json({ error: `Domain is ${domain.status}, not active` });
+      return;
+    }
+    if (!domain.readerRole || !domain.config.readerPassword) {
+      response.status(409).json({ error: "Domain reader credentials are unavailable" });
+      return;
+    }
+    const database = await options.store.databaseName();
+    if (!database) {
+      response.status(500).json({ error: "Praxis database name is unavailable" });
+      return;
+    }
+    response.json({
+      domainId: domain.domainId,
+      schemaName: domain.schemaName,
+      database,
+      readerRole: domain.readerRole,
+      readerPassword: domain.config.readerPassword,
+    });
+  }));
+
   router.put("/:domainId", asyncRoute(async (request, response) => {
     const domainId = request.params.domainId;
     if (!domainId) throw new DomainProvisionInputError("domainId is required");
@@ -88,7 +118,7 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
   return router;
 }
 
-function sameSecret(presented: string, expected: string): boolean {
+export function sameSecret(presented: string, expected: string): boolean {
   const left = Buffer.from(presented);
   const right = Buffer.from(expected);
   return left.length === right.length && crypto.timingSafeEqual(left, right);

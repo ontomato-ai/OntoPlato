@@ -188,6 +188,12 @@ export interface MemberData {
   read(name: string, params: MemberInputs, inputs?: MemberInputs): Promise<MemberDataState>;
   /** Re-read one named datum (or all active data of this member when `name` is omitted) without reloading other members. */
   refresh?(name?: string): void;
+  /**
+   * Keeps what a component reads itself (`read`) as current as a shown datum: `reread` runs when the page is refreshed,
+   * and when an operation's reported changes concern one of the data `names` (by the rules a shown datum is read again
+   * by) or what `shows` says the component shows. It is followed until the calling scope ends.
+   */
+  follow(names: readonly string[], reread: () => unknown, shows?: (affected: PanelOperationAffected) => boolean): void;
 }
 
 export interface DirectPanelInstance extends PanelInstance {
@@ -469,6 +475,34 @@ function sourceObject(data: DirectProjectionData, inputs: MemberInputs): PanelFi
   return "literal" in object ? object.literal : (inputs[object.input] as PanelFieldValue | undefined);
 }
 
+/**
+ * Whether an operation's reported changes concern a datum as it is read now: the object it is read from changed; a type
+ * whose lists follow the write is one it lists (the type it is read from, or the type of the rows its read lists, such
+ * as an object's children); or its owner returns the value's source types (`sourceTypes`; none returned, any type may
+ * affect it) and one of them changed.
+ */
+function concernsDatum(
+  projection: DirectProjection,
+  data: DirectProjectionData,
+  inputs: MemberInputs,
+  affected: PanelOperationAffected,
+  affectedTypes: ReadonlySet<string>,
+  sourceTypes?: readonly string[],
+): boolean {
+  const object = stateObject(sourceObject(data, inputs));
+  if (object && affected.objects.some((changed) => changed.objectType === object.className && changed.primaryKey === object.primaryKey)) {
+    return true;
+  }
+  const declaration = directOwnerRead(projection, data);
+  const listedTypes = [
+    ...("type" in data.source ? [data.source.type.id] : []),
+    ...(declaration?.rowType ? [declaration.rowType] : []),
+  ];
+  if (listedTypes.some((type) => affected.objectTypes.includes(type))) return true;
+  return !!declaration?.rereadOnObjectTypes && affectedTypes.size > 0
+    && (sourceTypes === undefined || sourceTypes.some((type) => affectedTypes.has(type)));
+}
+
 /** Whether a member's admitted operations may have changed for the object types reported by an operation's refresh. */
 function shouldRereadOperations(
   projection: DirectProjection,
@@ -561,11 +595,12 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   });
   /** Continuous observations whose sources follow this instance's active state. */
   const continuous = new Set<{ pause(): void; resume(): void }>();
-  /** Every datum shown now, with how to read it again when an operation reports its source changed. */
+  /**
+   * Everything shown now — every datum, and what components read themselves — with whether an operation's reported
+   * changes concern it and how to read it again.
+   */
   const shown = new Set<{
-    data: DirectProjectionData;
-    inputs: () => MemberInputs;
-    rereadsFor(changedTypes: ReadonlySet<string>): boolean;
+    concerns(affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>): boolean;
     reread(): Promise<void>;
     pauseReread(): void;
     resumeReread(): void;
@@ -1091,12 +1126,8 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
               })
             : undefined;
           const entry = {
-            data: entryData,
-            inputs,
-            rereadsFor(changedTypes: ReadonlySet<string>) {
-              return !!declaration?.rereadOnObjectTypes && changedTypes.size > 0
-                && (refresh.sourceTypes === undefined || refresh.sourceTypes.some(type => changedTypes.has(type)));
-            },
+            concerns: (affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>) =>
+              concernsDatum(projection, entryData, inputs(), affected, affectedTypes, refresh.sourceTypes),
             reread,
             pauseReread,
             resumeReread,
@@ -1251,6 +1282,18 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
           }
           for (const set of readers.values()) for (const fn of set) fn();
         },
+        follow(names, reread, shows) {
+          const entry = {
+            concerns: (affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>) =>
+              names.some((name) => concernsDatum(projection, projection.data[name]!, inputs(), affected, affectedTypes))
+              || (shows !== undefined && shows(affected)),
+            reread: async () => { await reread(); },
+            pauseReread: () => {},
+            resumeReread: () => {},
+          };
+          shown.add(entry);
+          onScopeDispose(() => shown.delete(entry));
+        },
       };
     },
     memberOperations(member: string, projection: DirectProjection, inputs: () => MemberInputs) {
@@ -1273,15 +1316,8 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         ...affected.objects.map((changed) => changed.objectType),
         ...(affected.removed?.map((removed) => removed.objectType) ?? []),
       ]);
-      for (const { data, inputs, rereadsFor, reread } of shown) {
-        const object = stateObject(sourceObject(data, inputs()));
-        if (object && affected.objects.some((changed) => changed.objectType === object.className && changed.primaryKey === object.primaryKey)) {
-          reread();
-        } else if ("type" in data.source && affected.objectTypes.includes(data.source.type.id)) {
-          reread();
-        } else if (rereadsFor(affectedTypes)) {
-          reread();
-        }
+      for (const entry of shown) {
+        if (entry.concerns(affected, affectedTypes)) void entry.reread();
       }
       if (affectedTypes.size > 0) {
         for (const entry of operationReads) {

@@ -315,6 +315,47 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
+	void nToNRelationshipFieldsSurvivePrettySchemaReadAndWrite() {
+		rule.getJSONObject("relationship_rule").put("device_site_link", JSONObject.of(
+				"fromclass", "Device", "toclass", "Site", "desc", "links",
+				"fromField", "id", "toField", "id",
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"));
+
+		var exported = adminService.getPrettyJSONRule("d1");
+		var exportedRelation = exported.getJSONObject("relationshipDefs").getJSONObject("device_site_link");
+		assertFalse(exported.getJSONObject("relationshipDefs").getJSONObject("owns").containsKey("type"));
+		assertEquals(Map.of(
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"),
+				Map.of(
+						"type", exportedRelation.getString("type"),
+						"linkTable", exportedRelation.getString("linkTable"),
+						"linkTableFromField", exportedRelation.getString("linkTableFromField"),
+						"linkTableToField", exportedRelation.getString("linkTableToField")));
+
+		adminService.setPrettyJSONRule(exported, "d1");
+		var savedRelationships = (Map<?, ?>)savedRule().get("relationship_rule");
+		var savedRelation = (Map<?, ?>)savedRelationships.get("device_site_link");
+		var savedFkRelation = (Map<?, ?>)savedRelationships.get("owns");
+		assertFalse(savedFkRelation.containsKey("type"));
+		assertEquals(Map.of(
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"),
+				Map.of(
+						"type", savedRelation.get("type"),
+						"linkTable", savedRelation.get("linkTable"),
+						"linkTableFromField", savedRelation.get("linkTableFromField"),
+						"linkTableToField", savedRelation.get("linkTableToField")));
+	}
+
+	@Test
 	void attributeOptionsSurviveSaveViewAndOntomapRoundTripUntilExplicitlyCleared() {
 		var created = service.createAttribute("Device",
 				new AttributeCreate("priority", "Priority", "int", "", true, false, false,

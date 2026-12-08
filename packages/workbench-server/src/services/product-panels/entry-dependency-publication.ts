@@ -114,15 +114,21 @@ async function publish(client: PoolClient, domainId: string, { source, panels, b
     let oldBound = emptyEntryDependencies;
     let newBound = emptyEntryDependencies;
     if (root) {
-      const current = bound.get(entryId);
-      oldBound = current && sameBinding(root, current) ? current : await compile(root.panelId, root.inputs);
-      for (const queued of [...later].reverse()) {
-        const change = queued.boundPanels?.find(item => item.entryId === entryId && sameBinding(root, item));
-        if (change) oldBound = compiled(change.before);
-      }
       const change = boundPanels.find(item => item.entryId === entryId && sameBinding(root, item));
-      newBound = change ? compiled(change.after) : oldBound;
-      if (change) oldBound = compiled(change.before);
+      const laterChange = later.map(queued =>
+        queued.boundPanels?.find(item => item.entryId === entryId && sameBinding(root, item)),
+      ).find(Boolean);
+      if (change) {
+        oldBound = compiled(change.before);
+        newBound = compiled(change.after);
+      } else if (laterChange) {
+        oldBound = compiled(laterChange.before);
+        newBound = oldBound;
+      } else {
+        const current = bound.get(entryId);
+        oldBound = current && sameBinding(root, current) ? current : await compile(root.panelId, root.inputs);
+        newBound = oldBound;
+      }
     }
     const previous = mergeRoots(before, oldLists, oldBound);
     const next = mergeRoots(after, newLists, newBound);

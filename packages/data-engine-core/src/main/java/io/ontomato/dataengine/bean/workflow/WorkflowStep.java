@@ -34,6 +34,26 @@ public class WorkflowStep {
     /** How the concrete actor is selected for this step. */
     private StepActorPolicy actorPolicy;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
+    private String nodeId;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
+    private String executor;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
+    private String selectorExecutionPrincipal;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
+    private String performer;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false)
+    private Object executionIdentity;
+
     /** manual (current implementation) or automatic (reserved for the next iteration). */
     private String invocationMode;
 

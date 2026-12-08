@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import IngestionNotifications from "../episteme/IngestionNotifications.vue";
 import { PlatformShellLayout } from "@ontomato/platform-web";
 import { useExternalApps } from "./external";
+import { citationPages } from "../episteme/citation-pages";
 
 /**
  * The product platform shell: the shared platform layout plus product external applications (the data governance platform).
@@ -13,7 +15,8 @@ const external = useExternalApps();
 </script>
 
 <template>
-  <PlatformShellLayout class="product-branded-shell" :brand="brand" :renderers="external" />
+  <IngestionNotifications />
+  <PlatformShellLayout class="product-branded-shell" :brand="brand" :renderers="external" :conversation-pages="citationPages" />
 </template>
 <style scoped>
 .product-branded-shell :deep(.rail-brand .brand-logo) {

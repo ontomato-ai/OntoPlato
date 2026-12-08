@@ -38,10 +38,21 @@
 
   .odb-default-grid {
     display: grid;
-    grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.15fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--page-content-gap);
     padding: var(--page-content-gap) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
     align-items: start;
+  }
+
+  .odb-configured-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .odb-context {
+    display: flex;
+    flex-direction: column;
+    gap: var(--page-content-gap);
+    min-width: 0;
   }
 
   .odb-card {
@@ -60,6 +71,10 @@
     color: var(--sdk-text-color-primary);
     font-size: var(--text-sm);
     font-weight: var(--font-semibold);
+  }
+
+  .odb-knowledge {
+    gap: var(--spacing-sm);
   }
 
   @container object-detail-body (max-width: 820px) {
@@ -87,19 +102,29 @@
         <sdk-skeleton :rows="10" animated></sdk-skeleton>
       </div>
 
-      <div v-else-if="panelStatus === 'configured'" class="odb-custom-host">
+      <div v-if="panelStatus === 'configured'" class="odb-custom-host">
         <projection :key="customDetailKey" slot="customDetail"></projection>
       </div>
 
-      <div v-else-if="panelStatus === 'unconfigured'" class="odb-default-grid">
-        <section class="odb-card">
+      <div
+        v-if="panelStatus === 'unconfigured' || panelStatus === 'configured'"
+        class="odb-default-grid"
+        :class="{ 'odb-configured-grid': panelStatus === 'configured' }"
+      >
+        <section v-if="panelStatus === 'unconfigured'" class="odb-card" :aria-label="t('odb.attributes')">
           <h2 class="odb-card-title">{{ t("odb.attributes") }}</h2>
           <projection slot="defaultSummary"></projection>
         </section>
-        <section class="odb-card">
-          <h2 class="odb-card-title">{{ t("odb.relations") }}</h2>
-          <projection slot="defaultRelations"></projection>
-        </section>
+        <div class="odb-context">
+          <section v-if="panelStatus === 'unconfigured'" class="odb-card" :aria-label="t('odb.relations')">
+            <h2 class="odb-card-title">{{ t("odb.relations") }}</h2>
+            <projection slot="defaultRelations"></projection>
+          </section>
+          <section class="odb-card odb-knowledge" :aria-label="t('odb.knowledge')">
+            <h2 class="odb-card-title">{{ t("odb.knowledge") }}</h2>
+            <projection slot="knowledge"></projection>
+          </section>
+        </div>
       </div>
     </template>
   </section>

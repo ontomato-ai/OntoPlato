@@ -6,6 +6,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 
 | What you want to do | Start here |
 | --- | --- |
+| Explore ontology, traceable evidence, capability reuse and governance through a business question | [Guided introduction](manufacturing-demo.md) |
 | Run a first read-only query on an existing instance and confirm an Agent can connect to the platform | [Quickstart](quickstart.md) |
 | Understand the platform's overall layering, service responsibilities, data flows, deployment topology, and extension points | [Architecture](architecture.md) |
 | Create a business model, connect a data source, adjust mappings, or import an ontology | [Model and data](capabilities/model-and-data.md) |
@@ -36,7 +37,7 @@ Page navigation, skill documentation, and interface references all use the terms
 | English | 中文 | Page |
 | --- | --- | --- |
 | Personal workspace | 个人工作台 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
-| Application Gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
+| Application gallery | 应用广场 | [Apps and workbench](capabilities/apps-and-workbench.md#use-existing-applications-and-dashboards) |
 | Agent platform | 智能体平台 | [Agents and skills](capabilities/agents-and-skills.md) |
 | Dashboards | 仪表盘、看板 | [Apps and workbench](capabilities/apps-and-workbench.md) |
 | Task triggers | 任务触发 | [Actions and workflows](capabilities/actions-and-workflows.md#schedule-task-triggers) |

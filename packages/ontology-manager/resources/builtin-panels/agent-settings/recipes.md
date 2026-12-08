@@ -7,14 +7,13 @@ and Agent Platform (`/agents/settings`), each wiring its own sibling `detailPath
 ## State
 
 - `search` (`string`, `deepLink: true`): local search query filtering agents by name, category, status, or description.
-- `creating` (`boolean`, `deepLink: true` in `panel.json`): opens the centered creation dialog (`createForm`) in place. `deepLink: true` is kept here solely as a legacy compatibility exception for `/ontology/agents/new` and `/agents/settings/new` redirects (new panels keep dialog toggles non-deep-linked per `ontoplato-app-builder`).
+- `creating` (`boolean`, `deepLink: true`): compatibility state that forwards to `<detailPath>?creating=true`.
 - `detailPath` (`string`, `external: true`; not deep-linked): wired by the hosting application entry
   (`/ontology/agents/detail` or `/agents/settings/detail`).
 
 ## Navigation and creation
 
 - Opening the catalog selects nothing automatically. Clicking any row opens `<detailPath>?selected=<id>`.
-- Creating an agent opens the centered dialog backed by `platform:AgentDefinition.createForm` (showing `/name` and
-  optional `/description`, matching the owner's validation). Closing the dialog with unsaved edits asks before
-  discarding. After saving through `createForm.save`, the dialog closes and navigates to `<detailPath>?selected=<id>`
-  to configure the remaining sections.
+- New agent opens `<detailPath>?creating=true` directly. The full editor owns the unsaved form;
+  the catalog probes `platform:AgentDefinition.createForm` only to check creation permission.
+  No record is created until the editor's first save.

@@ -24,6 +24,7 @@ import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.impl.ABCProgramServiceImpl;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.impl.ActionServiceImpl;
 import io.ontomato.dataengine.service.impl.FunctionCodeExplanationValidator;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
@@ -188,6 +189,7 @@ class ActionWriteScopeFreezeTest {
     ReflectionTestUtils.setField(service, "actionTrials", trials);
     ReflectionTestUtils.setField(service, "authorization", mock(ActionAuthorization.class));
     ReflectionTestUtils.setField(service, "scheduledReferences", mock(OntologyScheduleReferences.class));
+    ReflectionTestUtils.setField(service, "explanations", mock(FunctionExplanations.class));
 
     Action stored = new Action();
     stored.setId("act-1");

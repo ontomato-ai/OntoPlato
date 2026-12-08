@@ -9,7 +9,8 @@
     "completed": "Completata",
     "workflowStarted": "Workflow avviato",
     "failed": "Non riuscita",
-    "skipped": "Saltata"
+    "skipped": "Saltata",
+    "cancelled": "Annullata"
   },
   "runError": {
     "credential_invalid": "Le credenziali in background sono state rifiutate o non possono essere emesse",

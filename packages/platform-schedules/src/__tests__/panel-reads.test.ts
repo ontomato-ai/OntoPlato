@@ -51,6 +51,77 @@ it("presents resolved application fields and passes through the owner's attentio
   expect(row.outputs).toMatchObject({ definitionStatus: "PUBLISHED", targetKind: "application", needsIntervention: true });
 });
 
+it("presents canonical trigger source, activation and event settings as readable logic", () => {
+  const workflow = platformTaskSchema.parse(examples.creates.find(item => item.name === "weekly-workflow")!.response);
+  const task = platformTaskSchema.parse({
+    ...workflow,
+    frequency: { kind: "event" },
+    nextRunAt: null,
+    triggerSource: {
+      kind: "event",
+      ingress: {
+        kind: "kafka",
+        bootstrapServers: "kafka.internal:9092",
+        topic: "review-inbox",
+        consumerGroup: "employee-review",
+        eventTypes: ["employee.review.requested"],
+      },
+      orderingKey: "/employeeId",
+      maxConcurrency: 2,
+    },
+    triggerActivation: {
+      kind: "workflow",
+      id: "procurement-approval",
+      inputs: { department: "采购部" },
+      requester: "alice",
+    },
+  });
+  const [row] = createTriggerReadPresenter("en", translate).rows([{
+    task,
+    attention: { isRunning: false, needsIntervention: false, attentionGroup: "idle" },
+  }]);
+  expect(row.fieldLabels?.triggerLogic).toBe("Trigger logic");
+  expect(row.fields.triggerLogic).toContain("Source: event/kafka · topic=review-inbox · consumerGroup=employee-review · eventTypes=employee.review.requested · orderingKey=/employeeId · maxConcurrency=2");
+  expect(row.fields.triggerLogic).toContain("Activation: workflow · procurement-approval");
+  expect(row.fields.triggerLogic).toContain('"inputs":{"department":"采购部"}');
+  expect(row.fields.triggerLogic).toContain('"requester":"alice"');
+});
+
+it("presents an agent mailbox activation without losing its instruction and delegation facts", () => {
+  const workflow = platformTaskSchema.parse(examples.creates.find(item => item.name === "weekly-workflow")!.response);
+  const task = platformTaskSchema.parse({
+    ...workflow,
+    appId: null,
+    formRevision: null,
+    targetKind: "agentMailbox",
+    targetId: "agent-duty",
+    content: {
+      instruction: "Check the pending employee review",
+      outputMode: "json",
+      timeoutMs: 90_000,
+      input: { department: "HR" },
+      executeAs: "alice",
+      onBehalfOf: "alice",
+    },
+    frequency: { kind: "event" },
+    nextRunAt: null,
+    triggerSource: { kind: "event", ingress: { kind: "platform" } },
+    triggerActivation: {
+      kind: "agentMailbox",
+      id: "agent-duty",
+      instruction: "Check the pending employee review",
+      outputMode: "json",
+    },
+  });
+  const [row] = createTriggerReadPresenter("en", translate).rows([{
+    task,
+    attention: { isRunning: false, needsIntervention: false, attentionGroup: "idle" },
+  }]);
+  expect(row.fields.triggerLogic).toContain("Source: event/platform");
+  expect(row.fields.triggerLogic).toContain("Activation: agentMailbox · agent-duty");
+  expect(row.fields.triggerLogic).toContain('"instruction":"Check the pending employee review"');
+});
+
 it("projects typed native inputs, clears them when changing the target, and lets an author choose a pending draft", async () => {
   const readApplicationForm = vi.fn(async () => { throw new Error("Unexpected application form"); });
   const form = (task: PlatformTask | undefined, params: Parameters<typeof presentTriggerForm>[2]) =>
@@ -58,7 +129,7 @@ it("projects typed native inputs, clears them when changing the target, and lets
   const edit = panelFormDescriptionSchema.parse(await form(action, {}));
   expect(edit.fields.find(field => field.path === "/task/capabilityContent/runStartParameters")?.control.kind).toBe("string-array");
   expect(edit.values.task).toMatchObject({ capabilityContent: action.content });
-  expect(bodySchemaDigest(edit.save.bodySchema)).toBe("affb425c90e41b14371c9b9f5c58036a49d8fa48f68077e7584be1fdbc28f024");
+  expect(bodySchemaDigest(edit.save.bodySchema)).toBe("2f4d0cd52e1a8149310ab85c767803b09db70ba4131de0da69181388e17b3efc");
   const changed = panelFormDescriptionSchema.parse(await form(action, {
     changedField: "/task/targetKind", values: { task: { targetKind: "workflow", capabilityContent: action.content } },
   }));
@@ -69,7 +140,7 @@ it("projects typed native inputs, clears them when changing the target, and lets
   }));
   expect(create.errors).toEqual([]);
   expect(create.save.path).toContain("enabled=false");
-  expect(bodySchemaDigest(create.save.bodySchema)).toBe("b006ad6dd1f8d40f1bb9ed6375469d0ce7e34e73e1e3244db5b4c1e76479d698");
+  expect(bodySchemaDigest(create.save.bodySchema)).toBe("b57cd5575464dec797a34b364de6e829b8509c7a2cd3a0af8a81a4b0917e8b5b");
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
 });

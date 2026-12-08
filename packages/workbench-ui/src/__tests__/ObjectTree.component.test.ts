@@ -63,6 +63,7 @@ function mountObjectTree({
     projection,
     inputs: computed(() => ({})),
     data: {
+      follow: () => {},
       use(name: string) {
         if (name !== datumName) {
           throw new Error(`Unexpected datum read '${name}' when only '${datumName}' is declared`);

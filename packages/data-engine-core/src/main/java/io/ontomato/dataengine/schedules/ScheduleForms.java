@@ -76,21 +76,24 @@ public final class ScheduleForms {
           "FORM_CHANGED",
           "The execution definition changed; review the form",
           Map.of("form", form));
-    if (!fieldNames(definition.content()).equals(fieldNames(form.path("values"))))
+    JsonNode values = definition.applicationValues();
+    if (!fieldNames(values).equals(fieldNames(form.path("values"))))
       throw new ScheduleException(
           422, "FIELD_VALIDATION_FAILED", "Content must match the form fields");
     var errors = array();
     for (var error : form.path("errors")) {
       var copy = (ObjectNode) error.deepCopy();
-      copy.put("field", copy.path("field").asText().replaceFirst("^/values/", "/content/"));
+      copy.put(
+          "field",
+          copy.path("field").asText().replaceFirst("^/values/", "/content/activation/values/"));
       errors.add(copy);
     }
     for (var field : form.path("fields")) {
       String key = field.path("key").asText();
-      if (field.path("required").asBoolean() && definition.content().path(key).asText().isBlank())
+      if (field.path("required").asBoolean() && values.path(key).asText().isBlank())
         errors.add(
             FormFields.error(
-                "/content/" + pointer(key),
+                "/content/activation/values/" + pointer(key),
                 "required",
                 field.path("label").asText() + " is required"));
     }

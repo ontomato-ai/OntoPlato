@@ -151,6 +151,12 @@ node <this-skill>/scripts/client.mjs skill-delete <skillId>
 
 Built-in and provider-supplied skills are read-only. Re-importing an existing domain skill requires `--overwrite`. Inspect `skill-files` and check `capability-map` for agent references before deleting.
 
+## Task Triggers
+
+A Trigger v2 request uses `title / description / executorId / content.source / content.activation / frequency / timeZone / notifyEmail`; `targetKind/targetId` are legacy control-plane fields, not part of the v2 body. Use `source.kind=schedule`, `manual`, or `event`; event sources also require `frequency.kind=event`.
+
+See [Trigger ingress recipes](examples/trigger-ingress.md) for complete HTTP, CloudEvent, Kafka, RabbitMQ, ActiveMQ, Workflow, and AgentMailbox examples.
+
 ## Post-save verification
 
 1. Read back the saved definition with the matching `*-get` or list command.

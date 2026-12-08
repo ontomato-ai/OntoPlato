@@ -8,15 +8,21 @@ import type { Db } from "./db.js";
 import type { PraxisDomainStore, StoredPraxisDomain } from "./domain-store.js";
 import { ledgerSchemaForDomain, quoteSchema } from "./registry.js";
 
-const READER_VIEWS = [
+export const PRAXIS_READER_VIEWS = [
   "workflow_run",
   "workflow_case",
-  "assignment_request",
   "step_run",
+  "node_instance",
+  "node_transition",
+  "work_item",
+  "artifact",
   "approval_decision",
   "model_decision",
   "context_assembly",
-];
+  "assignment_request",
+  "agent_execution_request",
+  "agent_mailbox_item",
+] as const;
 
 export class DomainProvisionInputError extends Error {}
 
@@ -334,10 +340,9 @@ export class DomainProvisioner {
     await client.query(
       `REVOKE ALL ON ALL TABLES IN SCHEMA "${schemaName}" FROM "${readerRole}"`,
     );
-    for (const view of READER_VIEWS) {
+    for (const view of PRAXIS_READER_VIEWS) {
       await client.query(`GRANT SELECT ON "${schemaName}"."${view}" TO "${readerRole}"`);
     }
-    await client.query(`GRANT SELECT ON "${schemaName}"."_case" TO "${readerRole}"`);
   }
 
   private async findDroppableRoleOid(

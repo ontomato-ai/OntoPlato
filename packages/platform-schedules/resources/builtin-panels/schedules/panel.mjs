@@ -63,6 +63,10 @@ await mountPanel({
     function clearFilters() {
       instance.state.setState({ app: "", status: null, search: "" });
     }
+    const taskValues = computed(() => ({
+      emptyText: emptyStateMessage(hasActiveFilters.value),
+      ...(inline.value ? {} : { rowActions: { maxVisible: 0, items: [] } }),
+    }));
 
     const runsDrawerTitle = computed(() => {
       const label = typeof detailLabel.value === "string" && detailLabel.value.trim()
@@ -539,6 +543,7 @@ await mountPanel({
       searchModel,
       hasActiveFilters,
       clearFilters,
+      taskValues,
       expandedRunIds,
       onExpandedRunsChange,
       emptyStateMessage,

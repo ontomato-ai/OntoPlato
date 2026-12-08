@@ -6,17 +6,10 @@
 <style>
   [v-cloak] { display: none; }
   .members-page {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     container: members-page / inline-size;
   }
   .members-body {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
     gap: var(--spacing-md);
     min-width: 0;
     padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
@@ -110,7 +103,7 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="members-page">
+  <section class="members-page sdk-table-page">
     <page-header :title="t('panel.title')" :description="t('panel.description')">
       <template #actions>
         <div class="members-header-actions">
@@ -128,9 +121,9 @@
       </template>
     </page-header>
 
-    <div class="members-body">
-      <div class="members-catalog">
-        <projection slot="list" @choose="openDetail" @row-action="onRowAction" @navigate="onListNavigate">
+    <div class="members-body sdk-table-page-body">
+      <div class="members-catalog sdk-table-page-slot">
+        <projection class="sdk-table-page-slot" slot="list" @choose="openDetail" @row-action="onRowAction" @navigate="onListNavigate">
           <template #filters>
             <div class="members-toolbar">
               <sdk-input

@@ -170,6 +170,98 @@ test("process admin Praxis multiSource save expands the latest ledger views with
   assert.doesNotMatch(result.stderr, /连不上|登录失败/);
 });
 
+test("process admin Praxis multiSource save with builtin ledger submits builtin=true without credentials", async () => {
+  const dryRun = spawnSync(
+    process.execPath,
+    [
+      adminClient,
+      "praxis-multisource-save",
+      JSON.stringify({
+        business: {
+          adapterType: "postgresql",
+          connection: { url: "jdbc:postgresql://127.0.0.1:5432/business", user: "business", password: "business-secret" },
+        },
+        ledger: {
+          builtin: true,
+        },
+        businessClasses: ["leave_request"],
+      }),
+      "--dry-run",
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 5_000,
+      env: {
+        ...process.env,
+        OA_BASE: "http://127.0.0.1:1/api/data-query",
+        OA_AUTH: "http://127.0.0.1:1",
+      },
+    },
+  );
+
+  assert.equal(dryRun.status, 0, dryRun.stderr);
+  const firstJsonEnd = dryRun.stdout.indexOf("\n}\n{");
+  assert.notEqual(firstJsonEnd, -1, dryRun.stdout);
+  const dryPayload = JSON.parse(dryRun.stdout.slice(0, firstJsonEnd + 2));
+  assert.equal(dryPayload.path, "/businessConfig/useMultiDataSource");
+  const dryLedger = dryPayload.body.dataSources.find((source) => source.id === "ledger");
+  assert.deepEqual(dryLedger, { id: "ledger", builtin: true });
+  assert.doesNotMatch(dryRun.stdout, /praxisLedgerConnection|business-secret/);
+
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.setHeader("content-type", "application/json");
+      if (req.method === "GET" && req.url === "/user/getCur") {
+        res.end(JSON.stringify({ success: true, data: { id: "u-admin", loginCode: "admin", domainId: "d-1" } }));
+      } else if (req.method === "POST" && req.url === "/businessConfig/useMultiDataSource") {
+        res.end(JSON.stringify({ success: true, data: {} }));
+      } else {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ success: false, message: `Unexpected ${req.method} ${req.url}` }));
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const live = await runClientAsync(
+      adminClient,
+      [
+        "praxis-multisource-save",
+        JSON.stringify({
+          business: {
+            adapterType: "postgresql",
+            connection: { url: "jdbc:postgresql://127.0.0.1:5432/business", user: "business", password: "business-secret" },
+          },
+          ledger: {
+            builtin: true,
+          },
+          businessClasses: ["leave_request"],
+        }),
+      ],
+      {
+        OA_BASE: `http://127.0.0.1:${port}`,
+        ONTOMATO_TK: "test-token",
+      },
+    );
+
+    assert.equal(live.status, 0, live.stderr);
+    const saveRequests = requests.filter((req) => req.url === "/businessConfig/useMultiDataSource");
+    assert.equal(saveRequests.length, 1);
+    assert.equal(saveRequests[0].method, "POST");
+    const sentLedger = saveRequests[0].body.dataSources.find((source) => source.id === "ledger");
+    assert.deepEqual(sentLedger, { id: "ledger", builtin: true });
+    assert.equal(requests.some((req) => req.url.includes("praxisLedgerConnection")), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("process operator temp-clean --dry-run never authenticates or deletes", () => {
   const result = spawnSync(
     process.execPath,
@@ -250,6 +342,27 @@ test("process admin verify checks actual generated workflow MetricViews instead 
             version: 1,
             activationNotes: null,
             runContract: { className: "leave_request", stepField: "node", statusField: "status", statusOpen: ["open"] },
+            definition: {
+              schema: "ontomato.workflow.v2",
+              startNode: "s1",
+              nodes: [{
+                kind: "task",
+                id: "s1",
+                capability: "action:act-1",
+                performer: "human",
+                executionIdentity: "actor",
+                completionPolicy: "singleImmediate",
+                actor: {
+                  eligible: { kind: "role", roleCode: "APPROVER" },
+                  expansion: { kind: "none" },
+                  multiplicity: "single",
+                  dispatch: "claim",
+                  selector: { kind: "none" },
+                  timing: "onEnter",
+                },
+              }],
+              transitions: [],
+            },
             steps: [{ stepNo: 1, roleCode: "APPROVER", actionId: "act-1", invocationMode: "manual" }],
           },
         }));
@@ -295,6 +408,51 @@ test("process admin verify checks actual generated workflow MetricViews instead 
     assert.equal(readyJson.ok, true, ready.stdout);
     assert.equal(readyJson.checks.find((c) => c.check === "workflow pending MetricView generated")?.value, "mv-pending");
     assert.equal(readyJson.checks.find((c) => c.check === "workflow detail MetricView generated")?.value, "mv-detail");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("process admin metric-set-status sends the first-publication audience", async () => {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/user/getCur") {
+        res.end(JSON.stringify({ success: true, data: { id: "u-admin", loginCode: "admin", domainId: "d-1" } }));
+        return;
+      }
+      const request = JSON.parse(body);
+      requests.push({ path: req.url, body: request });
+      const item = request.publicationAccess
+        ? { id: "mv-1", outcome: "success", data: { id: "mv-1", status: "PUBLISHED" } }
+        : { id: "mv-1", outcome: "refusal", code: "FIRST_PUBLICATION_AUDIENCE_REQUIRED", error: { message: "Choose who can use this definition on first publication." } };
+      res.end(JSON.stringify({ success: true, data: { items: [item] } }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const env = { OA_BASE: `http://127.0.0.1:${server.address().port}`, ONTOMATO_TK: "test-token" };
+  const run = (...args) => runClientAsync(adminClient, ["metric-set-status", "mv-1", "PUBLISHED", ...args], env);
+
+  try {
+    const refused = await run();
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /FIRST_PUBLICATION_AUDIENCE_REQUIRED/);
+    const domain = await run("--access", "domain");
+    assert.equal(domain.status, 0, domain.stderr);
+    assert.equal(JSON.parse(domain.stdout).status, "PUBLISHED");
+    const policy = await run("--access", "policy:p-1");
+    assert.equal(policy.status, 0, policy.stderr);
+    const invalid = await run("--access", "private");
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /--access/);
+    assert.deepEqual(requests, [
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED" } },
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED", publicationAccess: { kind: "domain" } } },
+      { path: "/metricView/setStatus", body: { ids: ["mv-1"], status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "p-1" } } },
+    ]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

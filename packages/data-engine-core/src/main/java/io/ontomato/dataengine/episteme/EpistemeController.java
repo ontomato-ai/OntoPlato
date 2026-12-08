@@ -1,0 +1,261 @@
+package io.ontomato.dataengine.episteme;
+
+import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.dao.ActionDao;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.servlet.http.HttpServletRequest;
+import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.QueryAccessService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Installs the knowledge package; application requests execute its registered Actions. */
+@RestController
+@Owned
+public class EpistemeController {
+    @Component
+    static class Operations implements ManagementOperations.Contributor {
+        @Override public List<ManagementOperations.Operation> managementOperations() {
+            return List.of(new ManagementOperations.Operation("episteme.install", "Install Episteme knowledge package", ManagementOperations.Access.CHANGE));
+        }
+    }
+    private final EpistemeSchema schema;
+    private final EpistemeActions actions;
+    private final SaTokenIdentityService identity;
+    private final ActionAuthorization authorization;
+    private final ActionDao actionDao;
+    private final EpistemeReadService reads;
+    private final QueryAccessService queryAccess;
+    private final EpistemeWorkflow workflow;
+    private final JdbcTemplate jdbc;
+    private final EpistemeAuthority authority;
+    private final EpistemeGovernance governance;
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
+
+    public EpistemeController(EpistemeSchema schema, EpistemeActions actions, SaTokenIdentityService identity,
+            ActionAuthorization authorization, ActionDao actionDao, EpistemeReadService reads, QueryAccessService queryAccess, EpistemeWorkflow workflow, JdbcTemplate jdbc, EpistemeAuthority authority, EpistemeGovernance governance) {
+        this.schema = schema; this.actions = actions; this.identity = identity; this.authorization = authorization; this.actionDao = actionDao;
+        this.reads = reads; this.queryAccess = queryAccess;
+        this.workflow = workflow;
+        this.jdbc = jdbc;
+        this.authority = authority;
+        this.governance = governance;
+    }
+
+    @PostMapping("/episteme/install")
+    @ManagementEndpoint("episteme.install")
+    public Map<String, Object> install() {
+        identity.requireQueryAccess();
+        var user = identity.getCurrentUser();
+        schema.install(user.getDomainId());
+        var installed = actions.install(user);
+        governance.install(user);
+        for (String operation : List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal"))
+            if (installed.containsKey(operation)) workflow.installApproval(user, operation);
+        return Map.of("version", 1, "actions", installed, "classes", EpistemeSchema.TABLES.keySet(), "workflowId", workflow.install(user));
+    }
+
+    @PostMapping("/episteme/refresh-model")
+    @ManagementEndpoint("episteme.install")
+    public Object refreshModel() {
+        identity.requireQueryAccess();
+        var user = identity.getCurrentUser();
+        schema.install(user.getDomainId());
+        var installed = actions.install(user);
+        for (String operation : List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal"))
+            if (installed.containsKey(operation)) workflow.installApproval(user, operation);
+        return Map.of("workflowId", workflow.install(user), "classes", EpistemeSchema.TABLES.keySet());
+    }
+
+    @GetMapping("/episteme/capabilities")
+    public Map<String, String> capabilities() {
+        identity.requireQueryAccess();
+        var user = identity.getCurrentUser();
+        var subject = authorization.subject(user);
+        var result = new LinkedHashMap<String, String>();
+        for (var operation : EpistemeActions.OPERATIONS) {
+            if (knowledgeOperations != null && !knowledgeOperations.available(operation)) continue;
+            var id = EpistemeActions.actionId(user.getDomainId(), operation);
+            var action = actions.findAction(id);
+            if (action != null && actions.supports(action) && authorization.standalone(subject, action, ExecutionTarget.LIVE).admitted())
+                result.put(operation, id);
+        }
+        return result;
+    }
+
+    @GetMapping("/episteme/configuration")
+    public Map<String, Object> configuration() {
+        identity.requireQueryAccess();
+        var allowed = capabilities();
+        var extensionWorkflows = new LinkedHashMap<String, String>();
+        for (String operation : List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal"))
+            if (allowed.containsKey(operation)) extensionWorkflows.put(operation, EpistemeWorkflow.extensionId(identity.getCurrentUser().getDomainId(), operation));
+        return Map.of("workflowId", EpistemeWorkflow.id(identity.getCurrentUser().getDomainId()), "actions", allowed, "extensionWorkflows", extensionWorkflows);
+    }
+
+    @PostMapping("/episteme/query")
+    public Object query(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        return reads.query(queryAccess.access(request), body.getString("kind"), body.getJSONObject("condition"), body.getIntValue("limit", 1000));
+    }
+
+    @PostMapping("/episteme/search")
+    public Object search(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.search(queryAccess.access(request), JSONObject.from(input));
+    }
+
+    @PostMapping("/episteme/revalidate")
+    public Object revalidate(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.revalidate(queryAccess.access(request), JSONObject.from(input));
+    }
+
+    @PostMapping("/episteme/egress")
+    public Object egress(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        var document = reads.one(queryAccess.access(request), "document", body.getString("document_id"));
+        reads.requireEgress(document, "model".equals(body.getString("destination")));
+        return Map.of("allowed", true);
+    }
+
+    @PostMapping("/episteme/read-capabilities")
+    public Object readCapabilities(HttpServletRequest request) { return reads.capabilities(queryAccess.access(request)); }
+
+    @PostMapping("/episteme/object-types")
+    public Object objectTypes(HttpServletRequest request) { return reads.objectTypes(queryAccess.access(request)); }
+
+    @PostMapping("/episteme/object-options")
+    public Object objectOptions(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        return reads.objectOptions(queryAccess.access(request), body.getString("class_name"), body.getString("query") == null ? "" : body.getString("query"), body.getIntValue("limit", 30));
+    }
+
+    @PostMapping("/episteme/candidates")
+    public Object candidates(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.candidates(queryAccess.access(request), JSONObject.from(input).getString("text"));
+    }
+
+    @PostMapping("/episteme/check-object")
+    public Object checkObject(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        authority.require(queryAccess.access(request).user(), body.getString("class_name"), body.getString("object_id"));
+        return Map.of("allowed", true);
+    }
+
+    @PostMapping("/episteme/space-egress")
+    public Object spaceEgress(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        var space = reads.one(queryAccess.access(request), "space", body.getString("space_id"));
+        reads.requireEgress(space, "model".equals(body.getString("destination")));
+        return Map.of("allowed", true);
+    }
+
+    @PostMapping("/episteme/object-coverage")
+    public Object objectCoverage(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        String space = JSONObject.from(input).getString("space_id");
+        reads.one(access, "space", space);
+        return reads.objectCoverage(access, space);
+    }
+
+    @PostMapping("/episteme/claim-current")
+    public Object claimCurrent(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var claim = reads.one(access, "assertion", JSONObject.from(input).getString("id"));
+        if (claim.get("object_id") == null) return reads.liveObject(access, claim.getString("subject_class"), claim.getString("subject_id"));
+        authority.require(access.user(), claim.getString("subject_class"), claim.getString("subject_id"));
+        authority.require(access.user(), claim.getString("object_class"), claim.getString("object_id"));
+        return Map.of("relationship", reads.relationshipExists(access, claim.getString("subject_class"), claim.getString("subject_id"),
+            claim.getString("predicate"), claim.getString("object_class"), claim.getString("object_id")));
+    }
+
+    @PostMapping("/episteme/object-facts")
+    public Object objectFacts(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var body = JSONObject.from(input);
+        var access = queryAccess.access(request);
+        String type = body.getString("class_name"), id = body.getString("object_id");
+        var facts = reads.liveObject(access, type, id);
+        if (body.getBooleanValue("include_relationships")) facts.put("relationships", reads.neighbors(access, type, id, null));
+        return facts;
+    }
+
+    @PostMapping("/episteme/object-knowledge")
+    public Object objectKnowledge(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request); var body = JSONObject.from(input);
+        authority.require(access.user(), body.getString("class_name"), body.getString("object_id"));
+        var passages = reads.passages(access, body.getString("space_id"), List.of(body.getString("object_id")), body.getString("class_name"));
+        var evidence = passages.stream().map(passage -> passage.getString("id")).collect(java.util.stream.Collectors.toSet());
+        var assertions = reads.query(access, "assertion", EpistemeReadService.and(EpistemeReadService.eq("subject_class", body.getString("class_name")),
+            EpistemeReadService.eq("subject_id", body.getString("object_id"))), 10000).stream().map(JSONObject::from)
+            .filter(assertion -> evidence.contains(assertion.getString("passage_id")) && !"rejected".equals(assertion.getString("state"))).toList();
+        var properties = new java.util.LinkedHashMap<String, java.util.List<String>>();
+        for (Object value : reads.query(access, "mention", EpistemeReadService.and(EpistemeReadService.eq("target_class", body.getString("class_name")),
+                EpistemeReadService.eq("target_id", body.getString("object_id")), EpistemeReadService.eq("state", "confirmed")), 10000)) {
+            var mention = JSONObject.from(value); String property = mention.getString("property_name");
+            if (property != null && !property.isBlank() && evidence.contains(mention.getString("passage_id")))
+                properties.computeIfAbsent(property, key -> new java.util.ArrayList<>()).add(mention.getString("passage_id"));
+        }
+        return Map.of("passages", passages, "documentClaims", assertions, "propertyReferences", properties);
+    }
+
+    @PostMapping("/episteme/index/rebuild")
+    @ManagementEndpoint("episteme.install")
+    public Object rebuild(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return reads.rebuild(queryAccess.access(request), JSONObject.from(input).getString("space_id"));
+    }
+
+    @PostMapping("/episteme/index/update")
+    public Object updateIndex(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var action = actions.findAction(EpistemeActions.actionId(access.user().getDomainId(), "register"));
+        if (action == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Knowledge package is unavailable");
+        authorization.requireExecution(authorization.subject(access.user()), action,
+            new io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone(), ExecutionTarget.LIVE);
+        return reads.updateIndex(access, JSONObject.from(input).getString("document_id"));
+    }
+
+    @GetMapping("/episteme/images/{id}")
+    public ResponseEntity<byte[]> image(@PathVariable String id, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var passage = reads.one(access, "passage", id);
+        reads.one(access, "document", passage.getString("document_id"));
+        reads.one(access, "version", passage.getString("version_id"));
+        String ref = passage.getString("image_ref"), mime = passage.getString("image_mime");
+        if (ref == null || mime == null || !List.of("image/png", "image/jpeg", "image/webp").contains(mime))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image is unavailable");
+        byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, ref);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(mime)).header("Cache-Control", "private, no-store").body(bytes);
+    }
+
+    @GetMapping("/episteme/files/{id}")
+    public ResponseEntity<byte[]> file(@PathVariable String id, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var version = reads.one(access, "version", id);
+        reads.one(access, "document", version.getString("document_id"));
+        var visible = reads.query(access, "passage", EpistemeReadService.eq("version_id", id), 10000);
+        var raw = jdbc.queryForList("SELECT id,text FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_passage") + " WHERE version_id=?", id);
+        var texts = new java.util.HashMap<String, String>();
+        for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
+        if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
+        byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(version.getString("filename"), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+            .body(bytes);
+    }
+}

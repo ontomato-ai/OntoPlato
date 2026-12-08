@@ -9,6 +9,7 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.ReturnDef;
@@ -19,6 +20,8 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.MetricViewStatusWriter;
+import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.impl.MetricViewServiceImpl;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -62,6 +65,7 @@ class MetricViewSetStatusTest {
   private final CapabilityDefinitions definitions =
       io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "reviewer");
   private final Map<String, MetricView> metrics = new LinkedHashMap<>();
+  private final FunctionCodeExplanationService explainer = mock(FunctionCodeExplanationService.class);
 
   @BeforeEach
   void setup() {
@@ -70,6 +74,8 @@ class MetricViewSetStatusTest {
     ReflectionTestUtils.setField(service, "definitions", definitions);
     ReflectionTestUtils.setField(service, "firstPublication", publication);
     ReflectionTestUtils.setField(service, "transactionManager", transactions);
+    ReflectionTestUtils.setField(service, "explanations",
+        new FunctionExplanations(functionDao, explainer, new FunctionExplanationStatus(), transactions));
     ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
     ReflectionTestUtils.setField(service, "metricViewStatusWriter", statusWriter);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
@@ -273,21 +279,40 @@ class MetricViewSetStatusTest {
   }
 
   @Test
-  void editingPublishedMetricCannotRemoveItsExplanation() {
+  void editingPublishedMetricExplainsTheNewCodeOrRefusesWithTheReason() throws Exception {
     MetricView stored = metric("published", MetricView.ORIGIN_USER);
     stored.setStatus(MetricView.STATUS_PUBLISHED);
     put(stored);
     MetricView draft = copy(stored);
     draft.setStatus(MetricView.STATUS_PENDING_REVIEW);
     draft.getFunction().setFiles(pythonFiles());
+    when(explainer.explainFunction(any(), eq("en"))).thenThrow(
+        new OwnerRefusal("FUNCTION_EXPLANATION_SOURCE_INVALID", "outputColumns[0].sources: expected an array"));
 
-    var refusal = assertThrows(OwnerRefusal.class, () -> service.save(draft, "en"));
-    assertEquals("FUNCTION_EXPLANATION_REQUIRED", refusal.code());
+    var refusal = assertThrows(OwnerRefusal.class, () -> service.save(copy(draft), "en"));
+    assertEquals("FUNCTION_EXPLANATION_FAILED", refusal.code());
+    assertEquals("Code explanation failed: outputColumns[0].sources: expected an array", refusal.getMessage());
     verify(functionDao, never()).save(any(), anyString());
+
+    var lineage = stored.getFunction().getReturnDef().getSourceAnalysis();
+    doAnswer(call -> new ExplainedFunction(null, null, new BusinessMeaning(), lineage,
+        FunctionPackage.hash(call.<Function>getArgument(0).getFiles()), Function.EXPLANATION_VERSION))
+        .when(explainer).explainFunction(any(), eq("en"));
+
+    service.save(copy(draft), "en");
+
+    // The model runs before the save transaction locks the function.
+    var order = inOrder(explainer, functionDao);
+    order.verify(explainer).explainFunction(any(), eq("en"));
+    order.verify(functionDao).lock("f-published");
+    var saved = ArgumentCaptor.forClass(Function.class);
+    verify(functionDao).save(saved.capture(), eq("en"));
+    assertTrue(FunctionPackage.isExplanationReady(saved.getValue()));
+    assertEquals("Code", saved.getValue().getReturnDef().getColumnLabels().getString("code"));
   }
 
   @Test
-  void draftCannotInvalidateAFunctionSharedWithAPublishedMetric() {
+  void draftEditOfAFunctionSharedWithAPublishedMetricMustBeExplained() throws Exception {
     MetricView draft = metric("draft", MetricView.ORIGIN_USER);
     put(draft);
     MetricView published = metric("published", MetricView.ORIGIN_USER);
@@ -299,13 +324,13 @@ class MetricViewSetStatusTest {
     when(functionDao.queryByIds(Set.of(functionId))).thenReturn(Map.of(functionId, published.getFunction()));
     MetricView edited = copy(draft);
     edited.getFunction().setFiles(pythonFiles());
+    when(explainer.explainFunction(any(), eq("en"))).thenThrow(new IllegalStateException("Model request timed out"));
 
     var refusal = assertThrows(OwnerRefusal.class, () -> service.save(edited, "en"));
-    assertEquals("FUNCTION_EXPLANATION_REQUIRED", refusal.code());
-    var order = inOrder(functionDao, metricViewDao);
-    order.verify(functionDao).lock(functionId);
-    order.verify(functionDao).queryById(functionId);
-    order.verify(metricViewDao).queryList(null, functionId, null, "domain-a");
+    assertEquals("FUNCTION_EXPLANATION_FAILED", refusal.code());
+    assertEquals("Code explanation failed: Model request timed out", refusal.getMessage());
+    // The explanation is prepared before the save transaction, which therefore never started.
+    verify(metricViewDao, never()).lock(anyString(), anyString());
     verify(functionDao, never()).save(any(), anyString());
     verify(metricViewDao, never()).save(any());
   }

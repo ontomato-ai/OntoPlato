@@ -1144,10 +1144,6 @@
     "value": "解讀未產生"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "請先為目前的動作程式碼產生解讀，再發佈。"
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "正在背景產生程式碼解讀…"
   },
@@ -2744,16 +2740,28 @@
     "value": "排程"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "HTTP 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Kafka 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "RabbitMQ 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "ActiveMQ 事件"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "平台事件"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "未知觸發"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "正在等待程式碼解讀完成，解讀就緒後再執行沙箱試跑。"
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "目前程式碼的解讀尚未就緒，請先點擊「重新解讀」後再試跑。"
   },
   {
     "key": "Action.writeClassNotInExplanation",

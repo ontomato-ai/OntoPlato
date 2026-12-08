@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { appIcon, mountPanel, panelAddress, usePanelContext, usePanelOutput } from "@ontomato/sdk/panel";
 
 const DEFAULT_DETAIL_PATH = "/ontology/agents/detail";
@@ -54,13 +54,14 @@ function avatarSwatch(color) {
 
 /*
  * Agents catalog: full-width searchable table with 28px agent avatars and single-line descriptions,
- * plus a centered creation dialog collecting only what the owner requires (/name and optional /description).
+ * and navigation directly into the full agent editor for new definitions.
  * Create-button availability follows the owner's createForm admission check independently of list view grants.
  */
 await mountPanel({
   setup() {
-    const { instance, navigate, notify, t } = usePanelContext();
+    const { instance, navigate, t } = usePanelContext();
     const values = instance.state.values;
+    const title = computed(() => t(values.value.builderMode ? "panel.builderTitle" : "panel.name"));
 
     const listStatus = usePanelOutput("list", "status");
     const detailPath = computed(() => {
@@ -86,7 +87,7 @@ await mountPanel({
       themeObserver = null;
     });
 
-    // Probe the owner's createForm admission rule directly so view-only readers see the real create availability and reason before opening the dialog.
+    // Probe the owner's createForm admission rule directly so view-only readers see the real create availability and reason before entering the editor.
     const createFormStateRef = shallowRef(null);
     const hasMemberContext = typeof instance.memberContext === "function";
     if (hasMemberContext) {
@@ -123,13 +124,10 @@ await mountPanel({
     const creating = computed(() => values.value.creating === true);
     const setCreating = (open) => instance.state.set("creating", Boolean(open));
 
-    const createDialog = computed({
-      get: () => creating.value,
-      set: (open) => {
-        if (Boolean(open) !== creating.value) setCreating(Boolean(open));
-      },
-    });
-    const createButtonDisabled = computed(() => creating.value || !canCreate.value);
+    const createButtonDisabled = computed(() => !canCreate.value);
+    watch(creating, (open) => {
+      if (open) void navigate(panelAddress(detailPath.value, { creating: true })).catch(() => undefined);
+    }, { immediate: true });
 
     function agentCellName(value, displayText) {
       if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : "";
@@ -170,29 +168,17 @@ await mountPanel({
 
     function startCreate() {
       if (!canCreate.value) return;
-      setCreating(true);
-    }
-
-    function cancelCreate() {
-      setCreating(false);
-    }
-
-    function onCreated(saved) {
-      setCreating(false);
-      notify({ kind: "success", text: t("agents.created") });
-      if (saved?.primaryKey) {
-        void navigate(detailAddress(saved.primaryKey)).catch(() => undefined);
-      }
+      void navigate(panelAddress(detailPath.value, { creating: true })).catch(() => undefined);
     }
 
     return {
       t,
+      title,
       listStatus,
       canCreate,
       createButtonDisabled,
       createUnavailableReason,
       creating,
-      createDialog,
       agentCellName,
       agentCellIcon,
       avatarStyle,
@@ -200,8 +186,6 @@ await mountPanel({
       avatarSvgKey,
       openDetail,
       startCreate,
-      cancelCreate,
-      onCreated,
       refresh: () => instance.refreshObjects(),
     };
   },

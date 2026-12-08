@@ -83,7 +83,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
         new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null), identities);
     when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused");
+    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var action = new Action();
     action.setId("a");
     action.setName("Posting");
@@ -122,13 +122,30 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(provider.asynchronous()).thenReturn(true);
     when(provider.validate(any(), any())).thenAnswer(call -> {
       TaskDefinition def = call.getArgument(0);
-      return new ScheduleApplication.Validation(def.content(), def.formRevision(), def.timeZone(), array(), null);
+      return new ScheduleApplication.Validation(def.applicationValues(), def.formRevision(), def.timeZone(), array(), null);
     });
     auth(alice);
     tasks = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(tasks, "configuredZone", "Asia/Shanghai");
     scheduler = new PlatformScheduler(store, transactions, applications, capabilities, credentials, identity, mock(TaskMail.class));
     http = MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, mock(io.ontomato.dataengine.service.LangService.class))).build();
+  }
+
+  @Test
+  void praxisCoordinateIsReservedOnceAndResolvesTheAdmittedExecutor() {
+    var taskId = UUID.randomUUID().toString();
+    var definition = TaskDefinition.input(workflowInput(), "Asia/Shanghai", true);
+    assertTrue(store.insert(taskId, "sales", "alice", "alice", List.of(), definition,
+        null, array(), "en", "PUBLISHED", "alice", null, false));
+    UUID eventId = UUID.randomUUID();
+    var admitted = store.admit(store.get(taskId, false), "bob", eventId, "manual", null);
+    UUID coordinate = store.reservePraxisHandle(admitted.execution());
+
+    assertNotEquals(eventId, coordinate);
+    assertEquals(coordinate, store.reservePraxisHandle(admitted.execution()));
+    assertEquals("bob", store.praxisRun("sales", coordinate, false).orElseThrow().snapshot().executorId());
+    assertTrue(store.praxisRun("sales", coordinate, true).isEmpty());
+    assertTrue(store.praxisRun("another-domain", coordinate, false).isEmpty());
   }
 
   @AfterEach void stop() { scheduler.stop(); }
@@ -145,21 +162,55 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   private void auth(User user) { when(identities.getCurrentUser()).thenReturn(user); }
 
   private static ObjectNode actionInput() {
-    return object("title", "Post balances", "targetKind", "action", "targetId", "a",
-        "content", object("parameters", object("id", 17), "runStartParameters", List.of("at")),
+    return object("title", "Post balances",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "action",
+                "id", "a",
+                "parameters", object("id", 17),
+                "runStartParameters", List.of("at"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode workflowInput() {
-    return object("title", "Start a review", "targetKind", "workflow", "targetId", "wf-review",
-        "content", object("inputs", object()),
+    return object("title", "Start a review",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "wf-review", "inputs", object())),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode appInput() {
-    return object("title", "Ask the agent", "targetKind", "application", "appId", "agents", "formRevision", "v1",
-        "content", object("question", "Find anomalies"),
+    return object("title", "Ask the agent",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "application",
+                "id", "agents",
+                "formRevision", "v1",
+                "values", object("question", "Find anomalies"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
+  }
+
+  private static ObjectNode eventInput() {
+    return object("title", "Review queued work",
+        "content", object(
+            "source", object("kind", "event",
+                "ingress", object("kind", "http", "eventTypes", List.of("work.item.queued"))),
+            "activation", object(
+                "kind", "agentMailbox",
+                "id", "agent-duty",
+                "instruction", "Review the queued item.")),
+        "frequency", object("kind", "event"), "notifyEmail", null);
+  }
+
+  @Test
+  void enabledEventTriggerDoesNotScheduleAWallClockRun() {
+    var key = UUID.randomUUID();
+    var created = tasks.create(key, eventInput(), "en", true).task();
+    assertTrue(created.path("nextRunAt").isNull());
+    assertNull(store.get(key.toString(), false).nextRunAt());
   }
 
   @Test
@@ -710,13 +761,18 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
     var programs = new ABCProgramServiceImpl();
     var realActions = scheduledActionService(actionAccess, programs);
-    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused");
+    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();
     var input = actionInput().put("executorId", "bob");
-    input.set("content", object("parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
-        "runStartParameters", List.of("cutoff")));
+    input.set("content", object(
+        "source", object("kind", "schedule"),
+        "activation", object(
+            "kind", "action",
+            "id", "a",
+            "parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
+            "runStartParameters", List.of("cutoff"))));
     var mvc = MockMvcBuilders.standaloneSetup(new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
     mvc.perform(post("/platform/triggers").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
         .content(input.toString())).andExpect(status().isCreated())

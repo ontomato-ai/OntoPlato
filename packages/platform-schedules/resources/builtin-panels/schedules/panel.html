@@ -293,7 +293,7 @@
   <page-header :title="pageTitle" :description="inline ? undefined : t('intro')">
     <template #actions>
       <sdk-button
-        v-if="!inline"
+        v-if="inline"
         ref="createButton"
         type="primary"
         :disabled="mode === 'create'"
@@ -337,13 +337,13 @@
 
       <projection
         slot="tasks"
-        :values="{ emptyText: emptyStateMessage(hasActiveFilters) }"
+        :values="taskValues"
         @select="onSelectTask"
         @row-action="onTaskRowAction"
         @operation-done="onTaskOperationDone"
       ></projection>
 
-      <div v-if="!inline && tasksStatus === 'empty'" class="schedules-empty-actions-bar">
+      <div v-if="hasActiveFilters || inline" class="schedules-empty-actions-bar">
         <sdk-button v-if="hasActiveFilters" size="small" @click="clearFilters">{{ t("empty.clearFilters") }}</sdk-button>
         <sdk-button
           v-else
@@ -630,7 +630,7 @@
       <projection slot="detailPause">
         <template #actions>
           <sdk-button
-            v-if="detailPauseCode === 'definition_changed'"
+            v-if="inline && detailPauseCode === 'definition_changed'"
             class="pause-review"
             link
             type="primary"
@@ -638,7 +638,7 @@
             @click="openEdit"
           >{{ t("card.review") }}</sdk-button>
           <sdk-button
-            v-else-if="detailPauseCode === 'permission_denied' || detailPauseCode === 'target_unavailable'"
+            v-else-if="inline && (detailPauseCode === 'permission_denied' || detailPauseCode === 'target_unavailable')"
             class="pause-edit"
             link
             type="primary"

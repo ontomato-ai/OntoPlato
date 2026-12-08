@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-07",
+  "scope": "Current-turn checks; these checks do not replace the full 18-item live acceptance procedure.",
+  "currentLocalUrl": "http://localhost:3002/#/episteme",
+  "tableBorder": {
+    "documents": "verified in live browser",
+    "terms": "verified in live browser",
+    "innerBottomLine": "display:none",
+    "outerBorder": "1px"
+  },
+  "tests": {
+    "uiWorkflow": {
+      "passed": 3,
+      "failed": 0
+    },
+    "epistemeServices": {
+      "passed": 23,
+      "failed": 0
+    },
+    "javaGovernanceAndBoundary": {
+      "passed": 7,
+      "failed": 0
+    }
+  },
+  "frontendBuild": "passed",
+  "targetedLint": "passed",
+  "documentationStructureParity": "passed",
+  "fullP0LiveRerunThisTurn": false
+}

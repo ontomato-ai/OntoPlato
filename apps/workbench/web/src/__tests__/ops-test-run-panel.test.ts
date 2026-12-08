@@ -642,11 +642,12 @@ describe("ops-test-run builtin panel, LogTerminal, and ObjectForm.disabled", () 
     expect(renderedLines[1]!.querySelector(".sdk-log-terminal-time")).toBeNull();
     expect(renderedLines[1]!.textContent).toContain("No timestamp line");
 
-    // ObjectForm is disabled while active (inputs disabled, no createForm reload)
+    // ObjectForm is disabled while active (inputs disabled). The start's reported change names the form's type, so the
+    // clean create form was read again once, with its own values; while the run holds it disabled nothing more is read.
     const stepperInputs = [...document.querySelectorAll<HTMLInputElement>(".ops-test-opt-stepper input")];
     expect(stepperInputs.length).toBeGreaterThan(0);
     expect(stepperInputs.every((input) => input.disabled)).toBe(true);
-    expect(ctx.getCreateFormCalls()).toBe(createFormCallsBeforeStart);
+    expect(ctx.getCreateFormCalls()).toBe(createFormCallsBeforeStart + 1);
 
     // Clear button clears lines without stopping active observation
     const clearBtn = [...document.querySelectorAll<HTMLButtonElement>(".sdk-log-terminal-bar-actions button")][0]!;
@@ -715,7 +716,7 @@ describe("ops-test-run builtin panel, LogTerminal, and ObjectForm.disabled", () 
       expect(startBtn().disabled).toBe(false);
       expect(stopBtn().disabled).toBe(true);
     });
-    expect(ctx.getCreateFormCalls()).toBe(createFormCallsBeforeStart);
+    expect(ctx.getCreateFormCalls()).toBe(createFormCallsBeforeStart + 1);
   });
 
   it("discovers an already-active run on idle open and clears LogTerminal on forbidden termination", async () => {

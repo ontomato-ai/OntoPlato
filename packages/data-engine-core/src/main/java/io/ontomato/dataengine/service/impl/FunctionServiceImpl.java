@@ -24,7 +24,9 @@ import io.ontomato.dataengine.service.FunctionDefinitionWriter;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import java.util.Objects;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionService;
@@ -63,7 +65,8 @@ public class FunctionServiceImpl implements FunctionService {
   @Autowired private OntologyScheduleReferences scheduledTasks;
 
   @Autowired(required = false) private FunctionCodeExplanationService explanationService;
-  @Autowired private FunctionDraftExplanation draftExplanations;
+  @Autowired private FunctionExplanations explanations;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   @PostConstruct
 	public void initService() {
@@ -131,9 +134,32 @@ public class FunctionServiceImpl implements FunctionService {
     }
 
   @Override
-	@Transactional(rollbackFor = Exception.class)
-    public Function save(Function function, String explanationRef, String lang, Selection publication) throws Exception {
+    public Function save(Function function, String explanationRef, String lang, Selection publication) {
         requireEditableOperation(function);
+        // Normal saves never trust explanation or lineage fields submitted in the request body.
+        FunctionDefinitionWriter.clearExplanation(function);
+        if (explanationRef == null || explanationRef.isBlank()) explainBeforePublishing(function, publication, lang);
+        return new TransactionTemplate(transactionManager).execute(status -> saveLocked(function, explanationRef, lang, publication));
+    }
+
+    /**
+     * A save that publishes the function explains its files before the save transaction starts, since that can
+     * take minutes; the transaction then only checks that the explanation is ready.
+     */
+    private void explainBeforePublishing(Function function, Selection publication, String lang) {
+        Function stored = function.getId() == null ? null : functionDao.queryById(function.getId());
+        boolean publishes = function.getId() == null
+                ? !Function.OPERATION_READ.equals(function.getOperation()) || publication != null
+                : stored != null && (stored.isPublished() || publication != null);
+        if (!publishes) return;
+        var subject = definitions.current();
+        if (stored == null) definitions.require(subject, new Create(functionKind(function.getOperation())));
+        else requireEditable(function, stored, subject, lang);
+        function.setFiles(acceptFiles(function, lang));
+        if (!FunctionPackage.isPureDsl(function.getFiles(), function.getParameters())) explanations.ensure(function, lang);
+    }
+
+    private Function saveLocked(Function function, String explanationRef, String lang, Selection publication) {
         var subject = definitions.current();
         var kind = functionKind(function.getOperation());
         boolean firstPublish = false;
@@ -148,16 +174,7 @@ public class FunctionServiceImpl implements FunctionService {
         } else {
             functionDao.lock(function.getId());
             stored = functionDao.queryById(function.getId());
-            if (stored == null || !function.getDomainId().equals(stored.getDomainId()))
-                throw new OwnerRefusal("FUNCTION_NOT_FOUND", langService.get(lang, "Function.notFound"));
-            if (Function.OPERATION_PRODUCT.equals(stored.getOperation()))
-                throw new OwnerRefusal("FUNCTION_PRODUCT_IMMUTABLE", langService.get(lang, "PanelForm.readOnly.product"));
-            definitions.require(subject, access(stored, Verb.EDIT));
-            if (Function.ORIGIN_SYSTEM.equals(stored.getOrigin()))
-                throw new OwnerRefusal("FUNCTION_SYSTEM", langService.get(lang, "Function.cannotModifySystem"));
-            if (!stored.getOperation().equals(function.getOperation()))
-                throw new OwnerRefusal("FUNCTION_OPERATION_IMMUTABLE", langService.get(lang, "PanelForm.readOnly.operation"));
-            isReferenced(function.getId(), lang);
+            requireEditable(function, stored, subject, lang);
             function.setOrigin(stored.getOrigin());
             function.setCreatedBy(stored.getCreatedBy());
             function.setCreateTimestamp(stored.getCreateTimestamp());
@@ -167,7 +184,7 @@ public class FunctionServiceImpl implements FunctionService {
         Owner owner = new Owner(subject.identity().userId(), function.getDomainId());
         Function saved = saveUserFunction(function, stored, explanationRef, owner, lang);
         if (firstPublish) firstPublication.grantUse(subject, access(saved, Verb.USE).target(), publication);
-        if (explanationService != null && draftExplanations != null) draftExplanations.schedule(saved, owner, lang);
+        if (explanationService != null && explanations != null) explanations.schedule(saved, lang);
         return saved;
     }
 
@@ -187,18 +204,33 @@ public class FunctionServiceImpl implements FunctionService {
             throw new IllegalArgumentException("Function.operation: expected OPERATION_READ or OPERATION_WRITE");
     }
 
-    @SuppressWarnings("unchecked")
-    private Function saveUserFunction(Function function, Function stored, String explanationRef, Owner owner, String lang) throws Exception {
-        FunctionForm.requireValidParametersForOperation(function, "");
-        JSONObject requestedLabels = function.getReturnDef() == null ? null : function.getReturnDef().getColumnLabels();
-        // Normal saves never trust explanation or lineage fields submitted in the request body.
-        FunctionDefinitionWriter.clearExplanation(function);
-        List<FunctionFile> files;
+    /** Refuses a save that may not replace the stored function. */
+    private void requireEditable(Function function, Function stored, SubjectContext subject, String lang) {
+        if (stored == null || !function.getDomainId().equals(stored.getDomainId()))
+            throw new OwnerRefusal("FUNCTION_NOT_FOUND", langService.get(lang, "Function.notFound"));
+        if (Function.OPERATION_PRODUCT.equals(stored.getOperation()))
+            throw new OwnerRefusal("FUNCTION_PRODUCT_IMMUTABLE", langService.get(lang, "PanelForm.readOnly.product"));
+        definitions.require(subject, access(stored, Verb.EDIT));
+        if (Function.ORIGIN_SYSTEM.equals(stored.getOrigin()))
+            throw new OwnerRefusal("FUNCTION_SYSTEM", langService.get(lang, "Function.cannotModifySystem"));
+        if (!stored.getOperation().equals(function.getOperation()))
+            throw new OwnerRefusal("FUNCTION_OPERATION_IMMUTABLE", langService.get(lang, "PanelForm.readOnly.operation"));
+        isReferenced(function.getId(), lang);
+    }
+
+    private static List<FunctionFile> acceptFiles(Function function, String lang) {
         try {
-            files = FunctionPackage.accept(function.getFiles(), function.getParameters(), lang);
+            return FunctionPackage.accept(function.getFiles(), function.getParameters(), lang);
         } catch (IllegalArgumentException error) {
             throw new OwnerFieldRefusal("FUNCTION_FILES_INVALID", "/files", "invalid_object", error.getMessage());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Function saveUserFunction(Function function, Function stored, String explanationRef, Owner owner, String lang) {
+        FunctionForm.requireValidParametersForOperation(function, "");
+        JSONObject requestedLabels = function.getReturnDef() == null ? null : function.getReturnDef().getColumnLabels();
+        List<FunctionFile> files = acceptFiles(function, lang);
         function.setFiles(files);
         String newHash = FunctionPackage.hash(files);
         boolean read = Function.OPERATION_READ.equals(function.getOperation());
@@ -273,11 +305,12 @@ public class FunctionServiceImpl implements FunctionService {
                     FunctionDefinitionWriter.applyReadSourceAnalysis(function, reused.sourceAnalysis());
                 }
             } else if (function.isPublished()) {
+                // Explained before the transaction (see explainBeforePublishing); here only readiness is checked.
                 String message = langService.get(lang, "Function.publishedNeedsExplanation");
                 if (message == null || message.isBlank() || "Function.publishedNeedsExplanation".equals(message)) {
                     message = "Published functions require a verified code explanation before saving.";
                 }
-                throw new OwnerRefusal("FUNCTION_EXPLANATION_REQUIRED", message);
+                FunctionPackage.requireExplanationReady(function, message);
             }
         }
         return functionDao.save(function, lang);
@@ -295,7 +328,7 @@ public class FunctionServiceImpl implements FunctionService {
     }
 
 
-	private void isReferenced(String functionId, String lang) throws Exception {
+	private void isReferenced(String functionId, String lang) {
 		String reason = referenceReason(functionId, lang);
 		if (reason != null) throw new OwnerRefusal("FUNCTION_REFERENCED", reason);
 	}

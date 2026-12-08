@@ -9,7 +9,8 @@
     "completed": "Completed",
     "workflowStarted": "Workflow started",
     "failed": "Failed",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "cancelled": "Cancelled"
   },
   "runError": {
     "credential_invalid": "The background credential was rejected or could not be issued",

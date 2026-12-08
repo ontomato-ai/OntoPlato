@@ -1,9 +1,6 @@
 <style>
   .attrs-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     container: attrs-page / inline-size;
   }
   .attrs-btn-icon {
@@ -11,8 +8,6 @@
     flex-shrink: 0;
   }
   .attrs-catalog {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
     padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
   }
@@ -42,10 +37,7 @@
     margin-top: var(--spacing-lg);
     min-width: 0;
   }
-  .attrs-table-host .sdk-object-list {
-    height: auto;
-    gap: 0;
-  }
+  .attrs-table-host .sdk-object-list { gap: 0; }
   .attrs-table-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main {
     color: var(--sdk-text-color-primary);
     font-weight: var(--font-semibold);
@@ -125,7 +117,7 @@
   }
 </style>
 <div id="app">
-  <section ref="rootRef" class="attrs-page">
+  <section ref="rootRef" class="attrs-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('attr.description')">
       <template #actions>
         <sdk-button type="primary" :disabled="creating" @click="startCreate">
@@ -134,7 +126,7 @@
         </sdk-button>
       </template>
     </page-header>
-    <div class="attrs-catalog">
+    <div class="attrs-catalog sdk-table-page-body">
       <div class="attrs-toolbar">
         <sdk-input
           class="attrs-search"
@@ -152,8 +144,9 @@
         </div>
         <span v-if="countText" class="attrs-count">{{ countText }}</span>
       </div>
-      <div class="attrs-table-host">
+      <div class="attrs-table-host sdk-table-page-slot">
         <projection
+          class="sdk-table-page-slot"
           slot="attributes"
           @navigate="openOwner"
           @clear-filters="clearFilters"

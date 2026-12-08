@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -39,7 +38,6 @@ public class ActionTrialStore {
   private final JdbcTemplate jdbc;
   private final JSONRuleDao schemas;
   private final LangService messages;
-  @Autowired(required = false) private FunctionExplanationStatus explanationStatus;
 
   public ActionTrialStore(JdbcTemplate jdbc, JSONRuleDao schemas, LangService messages) {
     this.jdbc = jdbc;
@@ -169,17 +167,6 @@ public class ActionTrialStore {
   }
 
   private PublishBlock publicationRequirements(Action action, Supplier<TrialSummary> lookup, String lang) {
-    Function function = action.getFunction();
-    if (!FunctionPackage.isExplanationReady(function)) {
-      String status = FunctionExplanationStatus.statusOf(explanationStatus, function);
-      if (FunctionExplanationStatus.RUNNING.equals(status))
-        return new PublishBlock("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.explanationRunning"));
-      String error = FunctionExplanationStatus.visibleError(explanationStatus, function);
-      if (error != null)
-        return new PublishBlock("ACTION_EXPLANATION_FAILED",
-            messages.get(lang, "Action.explanationFailed") + ": " + error);
-      return new PublishBlock("ACTION_EXPLANATION_REQUIRED", messages.get(lang, "Action.explanationRequired"));
-    }
     TrialSummary latest = lookup.get();
     if (latest == null)
       return new PublishBlock("ACTION_TRIAL_REQUIRED", messages.get(lang, "Action.trialRequired"));

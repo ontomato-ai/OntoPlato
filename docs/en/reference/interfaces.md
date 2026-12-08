@@ -7,7 +7,7 @@ Read this page to choose a call entry point for an in-platform agent, an externa
 | Scenario | Entry point | Where to find the interface contract |
 | --- | --- | --- |
 | An agent running inside the platform | The skills mounted for this run | The `SKILL.md` and reference files in the corresponding skill package, which describe the host context, input parameters, and output format |
-| Inspect ontology structure, run DSL queries, or call published metrics | `ontoplato-query` | `skills/en/ontoplato-query/SKILL.md` in this repository lists all commands, underlying APIs, and response structures |
+| Inspect ontology structure, run DSL queries, or call published metrics | `ontoplato-query` | See “Call the ontology HTTP API directly” for the stable HTTP contract and `skills/en/ontoplato-query/SKILL.md` in this repository for CLI usage |
 | Start a natural-language data question or run an authorized action from outside | `ontoplato-analyst` / `ontoplato-workflow-operator` | `skills/en/ontoplato-analyst/SKILL.md` explains natural-language Q&A, task delegation, and result retrieval; `skills/en/ontoplato-workflow-operator/SKILL.md` explains checking pending work and running authorized actions |
 | Call platform agents from an external MCP client | Published MCP services | View the instance's endpoint URLs and tool schemas under **System settings → Connections → Published MCP services**; see the section below and `skills/en/ontoplato-analyst/SKILL.md` |
 
@@ -25,7 +25,11 @@ The platform publishes two fixed MCP services, both using **stateless Streamable
 
 ## Call the ontology HTTP API directly
 
-If you need to send HTTP requests to the ontology service directly instead of going through skill scripts, open `skills/en/ontoplato-query/SKILL.md` in this repository for specific API paths, request bodies, gateway URL conventions (`<ONTOMATO_URL>/api/data-query`), and credential headers (`X-API-Key` or `tk`).
+The ontology query endpoints in this section are the stable HTTP contract for integrators. Send `GET <ONTOMATO_URL>/api/data-query/openapi.json` with a target-domain `X-API-Key` or login token (`tk`) to get the instance-specific paths, requests, and responses. Domain administrators can issue API keys for integrators. For the DSL grammar, see “Ontology DSL Specification” in `skills/en/ontoplato-query/SKILL.md` in this repository.
+
+If you download the specification from the repository, set its base URL to your instance's gateway URL, including any deployment prefix.
+
+Other HTTP endpoints used by skill scripts may change with the platform version. For the other capabilities, use the skills or published MCP services listed under “Choose an entry point by scenario.”
 
 - Every external request must carry valid credentials for the target domain; pass them via request headers rather than URL query strings to avoid leaking secrets into browser history or proxy logs.
 - Distinguish HTTP error codes: `401` means missing or invalid credentials; `502` must be interpreted using the route, response origin, and error code—for `/api/data-query/*` (proxied directly by the gateway to the ontology service), it may mean either that the gateway cannot reach the upstream ontology service or that the ontology service itself returned a `502` passed through by the gateway (for example, when an external identity plugin returns an invalid redirect URL, the ontology service returns HTTP `502` with numeric `code` `502` and message `External authentication service is unavailable`); for the workbench `/api/*` authentication middleware, it may mean the upstream identity service is unreachable (do not mistake an upstream or downstream outage for invalid credentials).

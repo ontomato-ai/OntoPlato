@@ -88,13 +88,14 @@ export function describe() {
 }
 
 /**
- * Generate the Buildx bake definition; forwards MVNW_REPOURL to the export stage when set.
+ * Generate the Buildx bake definition for the Maven export and final image.
  */
 export function bakeDefinition(app, { recipe, context, platform, tags, labels, args, reactor }, env = process.env) {
   const { mavenSettings } = app.secretExport;
   const common = { context, platforms: [platform] };
   const exportArgs = { ...reactor };
   if (env.MVNW_REPOURL) exportArgs.MVNW_REPOURL = env.MVNW_REPOURL;
+  if (env.GITHUB_REF_TYPE === "tag") exportArgs.ONTOMATO_QUERY_DOCS_TAG = env.GITHUB_REF_NAME;
   return {
     target: {
       export: {

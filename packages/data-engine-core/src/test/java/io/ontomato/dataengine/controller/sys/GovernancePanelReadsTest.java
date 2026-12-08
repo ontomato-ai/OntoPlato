@@ -28,6 +28,7 @@ import io.ontomato.dataengine.dao.sys.SysOrgPosition;
 import io.ontomato.dataengine.dao.sys.SysOrgPositionAssignment;
 import io.ontomato.dataengine.dao.sys.SysOrgRoleGrant;
 import io.ontomato.dataengine.dao.sys.SysOrgUnit;
+import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
@@ -319,6 +320,37 @@ class GovernancePanelReadsTest {
         var empty = owner.unitPositionsWithDeleteReasons(DOMAIN, "org-empty", copy);
         assertEquals(new JSONArray(), empty.value());
         assertEquals(Map.of(), empty.deleteReasons());
+    }
+
+    /** A write's answer names the unit or position it belongs to, whose own reads change with it. */
+    @Test
+    void organizationWritesNameTheUnitOrPositionTheyBelongTo() {
+        var organizationSvc = mock(OrganizationSvc.class);
+        var domainMemberships = mock(SysDomainMembershipDao.class);
+        var roleDao = mock(SysRoleDao.class);
+        var owner = new OrganizationGovernancePanelSvc(organizationSvc, domainMemberships, mock(SysUserDao.class), roleDao);
+        var copy = GovernancePanelCopy.of("en");
+        var unit = SysOrgUnit.builder().id("org-1").name("Finance").domainId(DOMAIN).sort(0).build();
+        var position = SysOrgPosition.builder().id("pos-1").domainId(DOMAIN).orgId("org-1").name("Head").build();
+        var role = new SysRole();
+        role.setId("r-1");
+        role.setRoleName("Analyst");
+        when(organizationSvc.getSnapshot(DOMAIN)).thenReturn(new OrganizationSnapshot(
+                List.of(unit), List.of(), List.of(position), List.of(), List.of(), List.of()));
+        when(domainMemberships.queryList(any())).thenReturn(List.of());
+        when(roleDao.queryList(any())).thenReturn(List.of(role));
+        when(organizationSvc.savePosition(any(), eq(DOMAIN))).thenReturn("pos-1");
+        var unitIdentity = JSONObject.of("objectType", "platform:OrgUnit", "primaryKey", "org-1");
+        var positionIdentity = JSONObject.of("objectType", "platform:OrgPosition", "primaryKey", "pos-1");
+
+        assertEquals("org-1", owner.savePosition(DOMAIN, null,
+                JSONObject.of("values", JSONObject.of("orgId", "org-1", "name", "Lead")), copy).getString("orgId"));
+        assertEquals("org-1", owner.deletePosition(DOMAIN, "pos-1", copy).getString("orgId"));
+        assertEquals(positionIdentity, owner.saveGrant(DOMAIN, "position:pos-1",
+                JSONObject.of("values", JSONObject.of("roleIds", List.of("r-1"))), copy).get("recipient"));
+        assertEquals(unitIdentity, owner.saveGrant(DOMAIN, "organization:org-1",
+                JSONObject.of("values", JSONObject.of("roleIds", List.of())), copy).get("recipient"));
+        assertEquals(unitIdentity, owner.deleteGrant(DOMAIN, "organization:org-1", copy).get("recipient"));
     }
 
     @Test

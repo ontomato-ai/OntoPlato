@@ -42,6 +42,8 @@ export function frequencyOf(draft: FrequencyDraft): PlatformTaskFrequency {
       return { kind: "monthly", day: draft.day, time: draft.time };
     case "cron":
       return { kind: "cron", expression: draft.expression };
+    case "event":
+      return { kind: "event" };
   }
 }
 

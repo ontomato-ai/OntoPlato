@@ -1144,10 +1144,6 @@
     "value": "Erklärung nicht erstellt"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "Erstellen Sie vor der Veröffentlichung eine Erklärung für den aktuellen Aktionscode."
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "Code-Erklärung wird im Hintergrund erstellt…"
   },
@@ -2744,16 +2740,28 @@
     "value": "Geplant"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "HTTP-Ereignis"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Kafka-Ereignis"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "RabbitMQ-Ereignis"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "ActiveMQ-Ereignis"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "Plattformereignis"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "Unbekannter Auslöser"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "Warten Sie, bis die Codeerklärung abgeschlossen ist, bevor Sie einen Sandbox-Test starten."
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "Die Codeerklärung für die aktuellen Dateien liegt noch nicht vor. Führen Sie vor dem Test eine erneute Erklärung aus."
   },
   {
     "key": "Action.writeClassNotInExplanation",

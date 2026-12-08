@@ -1,45 +1,48 @@
-# Make the Report into a Presentation (PPTX)
+# Create an editable presentation with Python OOXML
 
-Read the actual report in full before choosing slide arguments, keeping conclusions and limitations faithful to it. Carry its conclusions, charts, and tables into the deck, splitting slides when needed. Write a JSON slide plan to `work/slides.json` (a deterministic plan for the renderer, not a second report or data store). Focus each slide on one point, and use plain text only—never arbitrary Markdown or HTML. **Every `.chart.json` and `.dataset.json` embedded in the report must appear in the slide plan**, or the renderer rejects it.
+Use the current conversation's complete report and existing datasets. Preserve conclusions, statistical scope, units, denominators, sources, and material limitations. Cover every chart and dataset embedded in the report; do not silently drop evidence. Put supplementary detail in an appendix when it does not belong in the main story.
 
-Open with a decision summary, organize the body around the evidence, and close with limitations and next steps. State findings in slide titles. Use the summary layout only when the report has a clear, verified lead metric. Use lines for trends, bars for category or ranking comparisons, and tables for precise lookup. Avoid repeating the same finding across charts.
+## Compose the story and layout
 
-## Slide Plan Example
+- Use 16:9 slides (13.333 × 7.5 inches), white backgrounds, navy text `#1F2A44`, muted text `#5B6478`, blue accents `#3B6FE0`, and light dividers `#E4E8F0`.
+- Cover: a narrow blue left edge, short topic label, left-aligned title, scope subtitle, and up to four verified metric labels. Keep generous whitespace.
+- Summary: up to four metric cards with labels, units and brief interpretation; a light blue takeaway strip and a light orange caveat box when needed.
+- Evidence: one question per slide. Use a clear title, short blue rule, a dominant editable chart or table, and concise interpretation beside it. Preserve axes, units, scales, legends, null groups, and truncation warnings. Distinguish zero from missing values.
+- Risks: orange markers (`#B45309`) and optional pale orange background (`#FFF7ED`), with short headings and qualified explanations.
+- Recommendations: blue numbered steps specifying the owner, action, and expected result when supported by the report. Do not invent recommendations.
+- Use editable PowerPoint text, native tables, shapes, and line segments. Do not render charts or complete slides to PNG/SVG images. Construct pie or area geometry in OOXML if needed, or use an equally faithful editable bar chart. Do not silently change the meaning of a chart.
+- Main titles are about 21–28 pt, body text 10–16 pt, and footnotes 8–9 pt. Split content across slides before shrinking it excessively. Repeat table headers and source/truncation notes on each continuation page.
+- Each evidence slide identifies its source. Retain full source paths in an evidence appendix if they are too long for a footer. Do not requery data or manually duplicate data arrays in the script; read the source JSON files.
 
-```json
-{
-  "report": "outputs/reports/sales/report.md",
-  "title": "Sales review",
-  "cover": {"title":"Sales review","subtitle":"November results","style":"business"},
-  "slides": [
-    {"layout":"summary","title":"Growth is concentrated in one region","metric":{"value":"72%","label":"Share of sales growth from this region"},"bullets":["Keep the comparison period and denominator from the report."]},
-    {"layout":"chart","title":"Compare regional sales","takeaway":"State the report's conclusion.","chart":"outputs/sales.chart.json"},
-    {"layout":"table","title":"Verified regional figures","dataset":"outputs/sales.dataset.json"}
-  ]
-}
+## Generate with the Python standard library
+
+Write the report-specific composition in `work/build_pptx.py` and run `python3 work/build_pptx.py` from the workspace root. Do not invoke `render.cjs` and do not install `pip`, `python-pptx`, or any package. The skill directory is read-only; all intermediate files belong in `work/`.
+
+Load the bundled helper with `importlib.util.spec_from_file_location` using its actual mounted path (the directory containing this skill's `SKILL.md`):
+
+```python
+import importlib.util
+import json
+from pathlib import Path
+
+helper_path = Path("<this-skill>/scripts/ooxml.py")
+spec = importlib.util.spec_from_file_location("report_ooxml", helper_path)
+o = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(o)
+deck = o.Deck()
+
+# Replace these example labels with verified report content.
+shapes = o.page_title(deck, "Verified finding", "Evidence")
+shapes += o.bullet(deck, 0.72, 1.6, 11.9, 1.0,
+                   "Finding", "Explain its scope and limitation.")
+o.footer(deck, shapes, "outputs/reports/example/report.md")
+deck.page(shapes)
+output = Path("outputs/reports/example/report.pptx")
+o.pack(deck, str(output), title="Example report")
+assert o.validate(str(output)) == len(deck.slides)
+print(output)
 ```
 
-## Schema Rules
+The helper uses inches for geometry and hundredths of a point for font sizes. It exposes `Deck.shape`, `Deck.text`, `Deck.seg`, `Deck.table`, `Deck.page`, `run`, `para`, `page_title`, `bullet`, `bars`, `footer`, `pack`, and `validate`. Its `bars` function draws editable horizontal bars with a common zero baseline, including negative and zero values. For native tables, calculate row heights for the actual text and split rows explicitly; the primitive does not paginate automatically. Default to at most 12 data rows per page and at least 10 pt body text, with fewer rows for long names or multiline descriptions. The helper estimates wrapped row heights and rejects tables extending into the footer. Leave at least 0.15 inches between the last row and any table note.
 
-- **Top-level fields**: `report` (a `.md` path under `outputs/` with no `..`), `title` (non-empty string), optional `cover`, and a non-empty `slides` array; unknown fields are rejected.
-- **Cover configuration (`cover`)**: Apply custom user instructions while retaining facts and limits. If the user supplies cover settings, copy them verbatim into `cover`: `false` omits the cover; otherwise set `title` (up to 120 characters), optional `subtitle` (up to 160 characters), and `style` (`business` or `minimal`, default `business`). Copy supplied `accent` (`#rrggbb` hex color) or `image` (staged PNG/JPEG path) verbatim as well—the renderer places the image beside the cover text preserving aspect ratio. Omit fields when absent. When `cover` is omitted, the renderer creates a business cover with the deck title and built-in artwork. A short subtitle can establish the scope or time range. The `business` style uses built-in artwork whenever an uploaded image is absent.
-- **Slide entries (`slides[]`)**: Every slide requires `title` and `layout`, plus optional `takeaway`:
-  - `layout: "text"`: requires non-empty `bullets` string array;
-  - `layout: "summary"`: `metric` contains only `value` (1–20 characters, including the unit) and `label` (1–72 characters, defining the metric). Add 1–3 supporting `bullets` of up to 150 characters each, retaining material limitations.
-  - `layout: "chart"`: requires `chart` (`.chart.json` path under `outputs/`);
-  - `layout: "table"`: requires `dataset` (`.dataset.json` path under `outputs/`), with optional `range` and `summary`.
-- **Paths and data fidelity**: `chart` and `dataset` paths must already be referenced by the report and are relative to the workspace root, not the report directory. Apart from a verified summary metric, never transcribe chart or table values into the plan, requery data, or copy filtered browser table state. The renderer reads original ECharts options and dataset columns/rows directly, preserving units in column labels as well as `0`, `false`, and `null`; full tables paginate automatically with repeated headers and source/truncation notes. For a deliberate subset, set `range: [start, end]` (zero-based, end exclusive) and a user-language `summary` describing the scope—the renderer labels the exact range and total row count. Never silently drop rows or omit truncation warnings.
-
-## Rendering Command
-
-Run from the workspace root (where `<this-skill>` is the `ontoplato-report` skill directory; pass `--font-root <path>` if using a custom font root):
-
-```sh
-node <this-skill>/scripts/render.cjs work/slides.json
-```
-
-- Keep the existing report path unchanged (including reports not named `report.md`); never rename it or create symbolic links, as output snapshots require regular files.
-- The renderer writes a `.pptx` sharing the report's basename beside the report. Keep intermediate plans in `work/`; the skill directory is read-only. Link the generated `.pptx` in the final reply body.
-- The renderer uses bundled ECharts SVG SSR (with animation disabled) and resvg WASM to produce PNG images for PptxGenJS, never embedding SVG. Broken charts, invalid sources, or missing fonts are errors to fix. It relies on `WenQuanYi Micro Hei` (`fonts-wqy-microhei`) and `DejaVu Sans` (`fonts-dejavu-core`) in the runtime image without installing packages at runtime.
-- **`--font-root` directory layout**: the default font root is `/usr/share/fonts/truetype`, and the script reads two fixed relative paths underneath it—`wqy/wqy-microhei.ttc` and `dejavu/DejaVuSans.ttf`. When rendering outside the platform (for example on macOS or hosts without Linux system font paths), stage a directory containing those two relative paths (`<font-root>/wqy/wqy-microhei.ttc` and `<font-root>/dejavu/DejaVuSans.ttf`) and pass `--font-root <font-root>`.
-- Chart colors follow the bundled `resources/chart-theme.json` derived from platform design tokens; do not invent or replace the platform palette. Use `fontFamily: "DejaVu Sans"` for Arabic labels and `WenQuanYi Micro Hei` for Chinese labels.
+Preserve the original report path. Write the actual PPTX beside the report under `outputs/`. Before delivery, validate the ZIP/XML and internal relationships, confirm evidence coverage and totals, and inspect every slide when a preview is available. Fix overflow, overlap, unreadable labels, missing evidence, and blank pages before linking the result. Report unavailable preview checks honestly. Existing PPTs do not update when the report changes.

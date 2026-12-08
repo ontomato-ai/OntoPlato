@@ -45,6 +45,8 @@ export const platformTaskFrequencySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("monthly"), day: z.number().int(), time: formTimeValueSchema }).strict(),
   /** Spring's seconds-precision expression is validated by DataRAG, not a second browser parser. */
   z.object({ kind: z.literal("cron"), expression: z.string().trim().min(1) }).strict(),
+  /** Event-driven triggers have no clock cadence; the canonical source decides when they are admitted. */
+  z.object({ kind: z.literal("event") }).strict(),
 ]);
 
 export const platformScheduleFieldKeySchema = z.string().min(1).max(PLATFORM_SCHEDULE_FIELD_KEY_MAX);
@@ -173,13 +175,89 @@ export const platformScheduleResultLinkSchema = z.object({
 }).strict();
 
 export const platformTaskStatusSchema = z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]);
-const targetKind = z.enum(["application", "action", "workflow"]);
+const targetKind = z.enum(["application", "action", "workflow", "agentMailbox"]);
 const capabilityTarget = z.object({ id: nonempty, name: z.string(), description: z.string().nullable() });
 export const platformTriggerTargetsSchema = z.object({
   actions: z.array(capabilityTarget),
   workflows: z.array(capabilityTarget),
 }).strict();
 export type PlatformTriggerTargets = z.infer<typeof platformTriggerTargetsSchema>;
+
+const eventTypes = z.array(nonempty).max(64).optional();
+const ingressCommon = { eventTypes };
+export const platformEventIngressSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("http"),
+    ...ingressCommon,
+  }).strict(),
+  z.object({
+    kind: z.literal("kafka"),
+    ...ingressCommon,
+    bootstrapServers: nonempty,
+    securityProtocol: z.enum(["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]).optional(),
+    saslMechanism: nonempty.optional(),
+    username: nonempty.optional(),
+    password: z.string().optional(),
+    topic: nonempty,
+    consumerGroup: nonempty,
+  }).strict(),
+  z.object({
+    kind: z.literal("rabbitmq"),
+    ...ingressCommon,
+    uri: nonempty.optional(),
+    host: nonempty.optional(),
+    port: z.number().int().positive().max(65535).optional(),
+    vhost: z.string().optional(),
+    username: nonempty.optional(),
+    password: z.string().optional(),
+    queue: nonempty,
+    declareQueue: z.boolean().optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal("activemq"),
+    ...ingressCommon,
+    brokerUrl: nonempty,
+    username: nonempty.optional(),
+    password: z.string().optional(),
+    queue: nonempty,
+  }).strict(),
+  z.object({
+    kind: z.literal("platform"),
+    ...ingressCommon,
+  }).strict(),
+]);
+export type PlatformEventIngress = z.infer<typeof platformEventIngressSchema>;
+
+/** Canonical trigger source. Event ingress configuration belongs to the trigger itself; secrets are separated on save. */
+export const platformTriggerSourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("schedule") }).strict(),
+  z.object({ kind: z.literal("manual") }).strict(),
+  z.object({
+    kind: z.literal("event"),
+    ingress: platformEventIngressSchema,
+    orderingKey: nonempty.optional(),
+    maxConcurrency: z.number().int().positive().safe().optional(),
+  }).strict(),
+]);
+
+const cloudEventDataSchema = runtimeJsonObjectSchema;
+export const platformCloudEventSchema = z.object({
+  specversion: z.literal("1.0"),
+  id: z.string().uuid(),
+  source: nonempty,
+  type: nonempty,
+  subject: z.string().optional(),
+  time: runtimeTimestampSchema.optional(),
+  datacontenttype: z.literal("application/json").optional(),
+  data: cloudEventDataSchema.optional(),
+}).strict();
+export type PlatformCloudEvent = z.infer<typeof platformCloudEventSchema>;
+
+/** The activation is validated by the owner before it is stored; read-side fields vary by activation kind. */
+export const platformTriggerActivationSchema = z.object({
+  kind: z.enum(["workflow", "action", "application", "agentMailbox"]),
+  id: nonempty,
+}).passthrough();
 
 const notificationAddress = z.string().max(320).email().nullable();
 const settings = {
@@ -206,19 +284,82 @@ function triggerDefinition<T extends z.ZodRawShape>(fields: T) {
       parameters: runtimeJsonObjectSchema, runStartParameters: z.array(nonempty).optional(),
     }).strict() }).strict(),
     z.object({ ...fields, ...capability, targetKind: z.literal("workflow"), content: z.object({
-      inputs: runtimeJsonObjectSchema, requester: z.string().nullish(), goalText: z.string().nullish(),
+      inputs: runtimeJsonObjectSchema, variables: runtimeJsonObjectSchema.optional(),
+      requester: z.string().nullish(), goalText: z.string().nullish(),
+    }).strict() }).strict(),
+    z.object({ ...fields, ...capability, targetKind: z.literal("agentMailbox"), content: z.object({
+      instruction: nonempty,
+      outputMode: z.enum(["text", "json"]).optional(),
+      timeoutMs: z.number().int().min(1000).optional(),
+      input: runtimeJsonObjectSchema.optional(),
+      executeAs: nonempty.nullish(),
+      onBehalfOf: nonempty.nullish(),
     }).strict() }).strict(),
   ]);
 }
+const canonicalActivation = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("application"),
+    id: platformTaskAppSchema,
+    formRevision: nonempty,
+    values: platformScheduleContentSchema,
+  }).strict(),
+  z.object({
+    kind: z.literal("action"),
+    id: nonempty,
+    parameters: runtimeJsonObjectSchema,
+    runStartParameters: z.array(nonempty).optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal("workflow"),
+    id: nonempty,
+    inputs: runtimeJsonObjectSchema,
+    variables: runtimeJsonObjectSchema.optional(),
+    requester: z.string().nullish(),
+    goalText: z.string().nullish(),
+  }).strict(),
+  z.object({
+    kind: z.literal("agentMailbox"),
+    id: nonempty,
+    instruction: nonempty,
+    outputMode: z.enum(["text", "json"]).optional(),
+    timeoutMs: z.number().int().min(1000).optional(),
+    input: runtimeJsonObjectSchema.optional(),
+    executeAs: nonempty.nullish(),
+    onBehalfOf: nonempty.nullish(),
+  }).strict(),
+]);
+export const platformTriggerContentSchema = z.object({
+  source: platformTriggerSourceSchema,
+  activation: canonicalActivation,
+}).strict();
+
 const input = {
   ...settings,
+  title: z.string().trim().min(1).max(255),
+  content: platformTriggerContentSchema,
   timeZone: platformScheduleTimeZoneSchema.optional(),
   description: z.string().nullish(),
   executorId: nonempty.nullish(),
   coauthorIds: z.array(nonempty).optional(),
 };
-export const platformTaskInputSchema = triggerDefinition(input);
-export const platformTaskUpdateSchema = triggerDefinition({ ...input, revision });
+function checkCanonicalInput(
+  value: { title: string; content: z.infer<typeof platformTriggerContentSchema> },
+  ctx: z.RefinementCtx,
+) {
+  if (value.content.activation.kind === "application" && value.title.length > PLATFORM_SCHEDULE_TITLE_MAX) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.too_big,
+      maximum: PLATFORM_SCHEDULE_TITLE_MAX,
+      type: "string",
+      inclusive: true,
+      path: ["title"],
+      message: `String must contain at most ${PLATFORM_SCHEDULE_TITLE_MAX} character(s)`,
+    });
+  }
+}
+export const platformTaskInputSchema = z.object(input).strict().superRefine(checkCanonicalInput);
+export const platformTaskUpdateSchema = z.object({ ...input, revision }).strict().superRefine(checkCanonicalInput);
 export const platformTaskStatusUpdateSchema = z.object({
   status: platformTaskStatusSchema, revision, enabled: z.boolean().optional(),
 }).strict();
@@ -241,11 +382,11 @@ export const platformTaskIfMatchSchema = z.string().regex(/^"[1-9]\d*"$/).refine
   "Expected a quoted positive revision",
 );
 
-export const platformTaskRunStatusSchema = z.enum(["running", "completed", "failed", "skipped"]);
+export const platformTaskRunStatusSchema = z.enum(["queued", "running", "completed", "failed", "skipped", "cancelled"]);
 const runSummary = z.object({
   id: runtimeIdSchema,
   taskId: nonempty,
-  trigger: z.enum(["manual", "schedule", "unknown"]),
+  trigger: z.enum(["manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown"]),
   status: platformTaskRunStatusSchema,
   scheduledAt: runtimeTimestampSchema.nullable(),
   startedAt: runtimeTimestampSchema,
@@ -278,6 +419,9 @@ export const platformTaskRunSnapshotSchema = z.object({
   executorId: nonempty.nullable(),
   version: revision,
   description: z.string().nullable(),
+  mode: nonempty.optional(),
+  source: runtimeJsonObjectSchema.optional(),
+  activation: platformTriggerActivationSchema.optional(),
   targetKind,
   targetId: nonempty.nullable(),
   appId: platformTaskAppSchema.nullable(),
@@ -321,6 +465,9 @@ export const platformTaskSchema = triggerDefinition({
   activeRunId: runtimeIdSchema.nullable(),
   lastRun: platformTaskRunSummarySchema.nullable(),
   latestResult: z.object({ runId: runtimeIdSchema, link: platformScheduleResultLinkSchema }).strict().nullable(),
+  triggerSource: platformTriggerSourceSchema.optional(),
+  triggerActivation: platformTriggerActivationSchema.optional(),
+  ingressSecretConfigured: z.boolean().optional(),
 }).superRefine((task, ctx) => {
   if ((!task.enabled || task.pause !== null) && task.nextRunAt !== null)
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Disabled or paused tasks have no next slot" });

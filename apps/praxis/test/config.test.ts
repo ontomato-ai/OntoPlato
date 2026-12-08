@@ -24,6 +24,7 @@ describe("Praxis configuration", () => {
     const config = loadConfig({
       DATABASE_URL: "postgresql://unused",
       DATA_QUERY_BASE_URL: "",
+      ONTOMATO_LANGUAGE: "",
       ONTOMATO_DOMAIN_ID: "",
       ONTOPRAXIS_READER_ROLE: "",
       ONTOPRAXIS_READER_PASSWORD: "",
@@ -32,6 +33,7 @@ describe("Praxis configuration", () => {
     });
 
     expect(config.DATA_QUERY_BASE_URL).toBeUndefined();
+    expect(config.ONTOMATO_LANGUAGE).toBe("zh-CN");
     expect(config.ONTOMATO_DOMAIN_ID).toBeUndefined();
     expect(config.ONTOPRAXIS_ADMIN_TOKEN).toBeUndefined();
     expect(config.ONTOPRAXIS_SECRET_KEY).toBeUndefined();
@@ -51,6 +53,13 @@ describe("Praxis configuration", () => {
         ONTOPRAXIS_SECRET_KEY: "0123456789abcdef",
       }).ONTOPRAXIS_SECRET_KEY,
     ).toBe("0123456789abcdef");
+  });
+
+  it("uses the configured Ontomato request language", () => {
+    expect(loadConfig({
+      DATABASE_URL: "postgresql://unused",
+      ONTOMATO_LANGUAGE: "ja",
+    }).ONTOMATO_LANGUAGE).toBe("ja");
   });
 
   it("accepts empty provisioning payload and rejects platform user passwords", () => {

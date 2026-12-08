@@ -17,6 +17,14 @@
         "deepLink": true,
         "default": false
       },
+      "builderMode": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "external": true,
+        "default": false
+      },
       "detailPath": {
         "type": {
           "kind": "scalar",
@@ -89,7 +97,7 @@
           "actions": "create-only"
         },
         "name": "新建智能体表单",
-        "description": "新建智能体弹窗表单，按属主校验仅收集名称与可选说明，创建成功后跳转详情继续配置。",
+        "description": "检查新建智能体的属主准入，进入完整编辑页后首次保存创建。",
         "id": "builtin-product-6e8b9d31-42c5-4a8e-9b71-2d4f8c1e3a59"
       }
     }
@@ -98,6 +106,7 @@
     "messages": {
       "en": {
         "panel.name": "Agents",
+        "panel.builderTitle": "Agent Builder",
         "panel.description": "Browse, search and create domain agents, or select one to configure its instructions, model, skills and data scope.",
         "action.refresh": "Refresh",
         "agents.new": "New agent",
@@ -117,6 +126,7 @@
       },
       "zh-CN": {
         "panel.name": "智能体",
+        "panel.builderTitle": "智能体构建",
         "panel.description": "浏览、搜索并新建域内智能体，点击条目进入详情配置提示词、模型、技能与数据范围。",
         "action.refresh": "刷新",
         "agents.new": "新建智能体",
@@ -136,6 +146,7 @@
       },
       "zh-TW": {
         "panel.name": "智慧體",
+        "panel.builderTitle": "智慧體建構",
         "panel.description": "瀏覽、搜尋並建立域內智慧體，點擊條目進入詳情設定提示詞、模型、技能與資料範圍。",
         "action.refresh": "重新整理",
         "agents.new": "新建智慧體",
@@ -155,6 +166,7 @@
       },
       "ja": {
         "panel.name": "エージェント",
+        "panel.builderTitle": "エージェント構築",
         "panel.description": "ドメイン内のエージェントを検索・作成し、選択して指示・モデル・スキル・データ範囲を設定します。",
         "action.refresh": "更新",
         "agents.new": "新規エージェント",
@@ -174,6 +186,7 @@
       },
       "ar": {
         "panel.name": "الوكلاء",
+        "panel.builderTitle": "Agenten erstellen",
         "panel.description": "استعرض الوكلاء وابحث عنها وأنشئ وكلاء جددًا، أو اختر وكيلًا لضبط تعليماته ونموذجه ومهاراته ونطاق بياناته.",
         "action.refresh": "تحديث",
         "agents.new": "وكيل جديد",
@@ -193,6 +206,7 @@
       },
       "fr": {
         "panel.name": "Agents",
+        "panel.builderTitle": "Création d’agents",
         "panel.description": "Parcourez, recherchez et créez les agents du domaine, ou ouvrez-en un pour configurer ses instructions, son modèle, ses compétences et sa portée.",
         "action.refresh": "Actualiser",
         "agents.new": "Nouvel agent",
@@ -212,6 +226,7 @@
       },
       "de": {
         "panel.name": "Agenten",
+        "panel.builderTitle": "Creazione agenti",
         "panel.description": "Domänen-Agenten durchsuchen, anlegen oder öffnen, um Anweisungen, Modell, Skills und Datenbereich zu konfigurieren.",
         "action.refresh": "Aktualisieren",
         "agents.new": "Neuer Agent",
@@ -231,6 +246,7 @@
       },
       "it": {
         "panel.name": "Agenti",
+        "panel.builderTitle": "منشئ الوكلاء",
         "panel.description": "Esplora, cerca e crea gli agenti del dominio, oppure aprine uno per configurare istruzioni, modello, skill e ambito dati.",
         "action.refresh": "Aggiorna",
         "agents.new": "Nuovo agente",

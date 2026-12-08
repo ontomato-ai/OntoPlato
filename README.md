@@ -21,23 +21,58 @@
 
 <p align="center">
   <a href="#get-started">Get Started</a> ·
-  <a href="#architecture">Architecture</a> ·
   <a href="#capabilities">Capabilities</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="docs/en/README.md">Documentation</a>
 </p>
 
-**OntoPlato** is an open-source enterprise ontology (semantic layer) and agent platform for engineering teams, delivery teams, and AI agents that need to govern business data, metric definitions, business actions, workflows, and access policies in one place. You define object types, attributes, relation types, MetricViews, Actions, and permission policies once over your existing data sources; people, in-platform agents, external coding agents, and panel applications all work against that same model, while the platform centrally enforces permissions and formally reruns data retrieval—eliminating inconsistent definitions across entry points, fragile access controls, and repeated app rebuilds.
+**OntoPlato** is an open-source enterprise ontology (semantic layer) and agent platform. It organizes business objects, metric definitions, actions and access policies over existing data sources so people, agents and applications work with the same business meaning and permissions.
+
+It is built for engineering teams, delivery teams and application builders connecting AI to enterprise data and operations. The platform provides a shared foundation for understanding data, verifying answers, performing controlled actions and delivering business applications.
 
 ## Why OntoPlato
 
-When agents and applications query raw tables directly, every entry point has to re-guess business meaning and re-implement access control. OntoPlato brings an ontology, sandboxed agents, and centralized server-side authorization together:
+- **Shared business meaning**: Define objects, relationships and business knowledge over existing sources, then reuse metrics and actions across entry points instead of implementing definitions repeatedly.
+- **Traceable answers**: Reuse published metrics or have the Data retrieval agent submit a DSL / Python recipe for a formal rerun, producing a dataset and execution receipt for inspecting sources, scope and calculations.
+- **Server-side permissions**: Organize assets by domain and centrally enforce management operations, entry/object access and row/column data permissions. Agents and external interfaces follow the same rules.
+- **Reusable business capabilities**: Use the ontology and calculations in chat, object details, dashboards and applications; extend them through skills, the SDK, plugins and MCP.
 
-- **One semantic layer instead of repeated guesswork.** Object types, attributes, relation types, Business knowledge, MetricViews, and Actions are modeled once over existing data sources without modifying underlying tables, so the web UI, agents, and external callers share the same definitions.
-- **Unified permission enforcement on every path.** The ontology service (`data-engine`) is the sole authorization authority for management operations, entry/object access, and row/column data permissions—rows are filtered before querying and unauthorized columns are masked at the output boundary across users, agents, panels, APIs, and MCP clients.
-- **Verifiable retrieval, not opaque answers.** Agent scripts and code run inside an isolated sandbox (`nsjail` + `seccomp`); for data questions, the platform reuses published MetricViews or delegates to the **Data retrieval agent**, then formally reruns the finalized DSL or Python recipe under the caller's real permissions to deliver a verifiable dataset and execution receipt (once the reply cites the dataset, an asynchronous quality check reviews the recipe that produced it).
-- **Extensible without forking the platform.** Separating the platform foundation from upper-layer business assets—via Java SPI data adapter and identity plugins, 20 bilingual Agent Skills, SDK panels/component packages, and bidirectional MCP—lets teams adapt to enterprise systems and build tailored apps without modifying product source code.
+## Get Started
+
+**For a first installation, follow “deploy an instance → prepare a domain → explore a complete business question.”** If you already have a working instance and sample domain, start at step 3.
+
+| Step | Guide | Outcome |
+| --- | --- | --- |
+| 1. Start the platform | [Install OntoPlato](docs/en/deployment/install.md) | Deploy the Docker Compose services, sign in and create an isolated business domain |
+| 2. Prepare data and models | [Configure OntoPlato](docs/en/deployment/configuration.md) | Configure domain models and data sources; the next guide also provides fictional sample data for a first experience |
+| 3. Explore the core design | [Guided introduction](docs/en/manufacturing-demo.md) | Follow a business question through ontology, traceable evidence, capability reuse and governance, then save a reusable business entry point |
+
+The introduction includes a reproducible manufacturing sample and administrator setup instructions, so you do not need to connect real business data first. All sample data is fictional. You must configure a model service; model calls may incur costs.
+
+For a different goal, go directly to the relevant path:
+
+- **Verify external Agent access to an existing domain**: Follow [Connection and first query](docs/en/quickstart.md) to inspect the schema and run a read-only query with `ontoplato-query`.
+- **Contribute to the source**: Set up [Local development](docs/en/deployment/development.md) and read the [contribution guide](CONTRIBUTING.md).
+- **Maintain or upgrade an installation**: Read [Operations](docs/en/deployment/operations.md) and the [release notes](docs/en/release-notes/5.0.md).
+
+## Capabilities
+
+| Capability | Purpose | Guide |
+| --- | --- | --- |
+| Ontology and data access | Define objects, attributes, relationships and business knowledge over existing sources | [Model and data](docs/en/capabilities/model-and-data.md) |
+| Queries and metrics | Natural-language queries, formal datasets, metric reuse and candidate review | [Query and metrics](docs/en/capabilities/query-and-metrics.md) |
+| Actions and processes | Controlled writes, workflows and scheduled tasks | [Actions and workflows](docs/en/capabilities/actions-and-workflows.md) |
+| Permission governance | Domain isolation, roles, entry grants and row/column data permissions | [Identity and access](docs/en/capabilities/identity-and-access.md) |
+| Applications and workspace | Personal workspace, dashboards, panels and business applications | [Apps and workbench](docs/en/capabilities/apps-and-workbench.md) |
+| Object details | Combine attributes, related objects, metrics and actions around a business object | [Configurable Object Views](docs/en/capabilities/object-views.md) |
+| Agents and skills | Configure agents, delegation scope, domain skills and MCP tools | [Agents and skills](docs/en/capabilities/agents-and-skills.md) |
+
+<a id="how-it-works"></a>
+<a id="example-from-ontology-to-governed-answer"></a>
 
 ## Architecture
+
+Each business domain organizes assets into facts, capabilities, governance and products: facts describe objects and relationships, capabilities define calculations and actions, governance constrains access, and products provide entry points for people and agents. The diagram shows the runtime service responsibilities.
 
 <p align="center">
   <picture>
@@ -46,95 +81,39 @@ When agents and applications query raw tables directly, every entry point has to
   </picture>
 </p>
 
-- **Service boundaries.** `gateway` (Nginx) is the sole network-facing HTTP entry point; `workbench` (Node.js + Vue 3) serves the unified browser UI, panels, dashboards, skill catalog, and published MCP endpoints; `data-engine` (Java) owns semantic models, multi-source query compilation, formal reruns, triggers, plugins, and sole authorization enforcement; `agent-runtime` (Node.js + Python) runs the model–tool loop in an `nsjail`/`seccomp` sandbox with a dedicated LiteLLM model gateway; optional `praxis` advances workflow runs via a per-domain append-only event ledger.
-- **Four conceptual ontology layers per domain.** Beyond the platform kernel (global accounts, sessions, credentials, model registry, skill catalog), each isolated business domain organizes assets into **Facts** (object types, attributes, relations, organizations), **Capabilities** (MetricViews, Functions, Actions, workflows, Task triggers, Skills, Business knowledge), **Governance** (roles, management/entry/object/data permission policies), and **Products** (base components, projections, panels, applications, agents, dashboards).
-- **No cross-table reads and strict storage ownership.** Services collaborate exclusively through APIs over a private container network on a shared `PostgreSQL 18` (`pgvector`) instance split by database and schema: full conversation histories and file artifacts stay in `agent-runtime`, interactive indexes and UI assets stay in `workbench`, and semantic models, permissions, and retrieval receipts stay in `data-engine`.
-- **On-demand extensions and deployment boundaries.** Four core application images plus PostgreSQL 18 are enough to start up, sign in, and create domains; external chat/embedding models, business data sources, plugins, `praxis`, and external MCP are enabled as needed. Public delivery targets single-host Docker Compose (`amd64` / `arm64`), and `agent-runtime` is currently a single-instance architecture.
+| Service | Responsibility |
+| --- | --- |
+| `gateway` | Unified network entry point and request routing |
+| `workbench` | Browser workspace, chat entry points, panels, applications and interactive assets |
+| `data-engine` | Ontology, data access, authorization, formal reruns and task triggers |
+| `agent-runtime` | Agent execution, isolated sandbox, model calls, sessions and file artifacts |
+| `praxis` (optional) | Workflow progression and execution event records |
 
-See [Architecture](docs/en/architecture.md) for end-to-end data flows, security boundaries, and the full technology stack.
+The ontology service centrally enforces query permissions. Agents can reuse published metrics or submit a final recipe for a formal rerun that produces a dataset and execution receipt. Business writes follow target, permission and execution-condition checks and the applicable confirmation flow. Receipts support retrieval verification, while asynchronous quality checks assess recipe–question alignment; model-written business conclusions still require review.
 
-## Example: From Ontology to Governed Answer
+The standard deployment uses single-host Docker Compose on `amd64` or `arm64`, with PostgreSQL 18 and `pgvector`. The four core application services and database can start first; models, business data sources and extensions are configured as needed. `agent-runtime` currently uses a single-instance architecture. Workflow execution requires optional Praxis; see its guide for current capabilities and limits.
 
-In OntoPlato, a domain's schema and mappings are captured as an **ontomap** JSON document—each object type maps to a real table or collection, and each relationship carries a directional predicate. An abridged example:
+Use fixed image versions paired with source tags for production or stable testing. `latest`, `rc` and `dev` are rolling channels for formal releases, release candidates and daily development respectively. See [Architecture](docs/en/architecture.md) for service communication, data ownership and ontology layers, and [Installation](docs/en/deployment/install.md) for deployment requirements.
 
-```json
-{
-  "datasetDesc": "Employees and departments",
-  "classList": ["dept", "emp"],
-  "classDefs": [
-    {
-      "name": "dept",
-      "showName": "Department",
-      "desc": "A department within the organization",
-      "attrs": [
-        { "name": "id", "showName": "ID", "desc": "Department primary key", "type": "varchar", "bizzKey": true, "enable": true, "primaryKey": true },
-        { "name": "name", "showName": "Name", "desc": "Department name", "type": "varchar", "bizzKey": true, "enable": true, "primaryKey": false }
-      ]
-    },
-    {
-      "name": "emp",
-      "showName": "Employee",
-      "desc": "An active employee",
-      "attrs": [
-        { "name": "id", "showName": "ID", "desc": "Employee primary key", "type": "varchar", "bizzKey": true, "enable": true, "primaryKey": true },
-        { "name": "dept_id", "showName": "Department", "desc": "Department ID", "type": "varchar", "bizzKey": false, "enable": true, "primaryKey": false },
-        { "name": "age", "showName": "Age", "desc": "Age in years", "type": "int", "bizzKey": false, "enable": true, "primaryKey": false }
-      ]
-    }
-  ],
-  "relationshipDefs": {
-    "emp_belongs_to_dept": {
-      "fromClass": "emp",
-      "toClass": "dept",
-      "type": "fk",
-      "desc": "belongs to",
-      "fromField": "dept_id",
-      "toField": "id"
-    }
-  }
-}
-```
+<a id="agent-skills"></a>
 
-You rarely write this by hand—model visually in **Ontology manager** or have an agent inspect your database and draft the ontomap with `ontoplato-model-builder` without changing any source table. Once modeled, one business question (such as *"Show employee headcount by department"*) flows through the same governance loop everywhere:
+## Extension and Integration
 
-1. **Permission scoping.** `data-engine` verifies the caller's domain role, intersects it with any agent-level data scope, filters rows before querying, and enforces column permissions at the output boundary.
-2. **Metric reuse or verified rerun.** In **Agent platform** (or over `ontoplato-analyst` / `/mcp/analysis-agents`), the agent checks published **MetricViews** and approved **Business knowledge** first; for ad-hoc analysis, it delegates to the **Data retrieval agent**, which submits a DSL or Python recipe that `data-engine` formally reruns under the caller's real permissions to issue a verifiable dataset and execution receipt.
-3. **Reuse across every surface.** The exact same ontology and published MetricViews power **Dashboards**, **Object browser**, custom **Configurable Object Views**, **Actions**, and external API/MCP integrations under one set of rules.
-
-## Capabilities
-
-- **[Model and data](docs/en/capabilities/model-and-data.md)** — Map object types, attributes, relations, and vector attachments onto 12 built-in data adapters (PostgreSQL, MySQL, SQL Server, GaussDB, ClickHouse, DuckDB, MongoDB, ArangoDB, Neo4j, Elasticsearch, OpenSearch, M3) with single- or multi-source routing (M3 cannot join multi-source; GaussDB is currently read-only) without modifying underlying tables.
-- **[Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md)** — Load external data adapters (official Dameng, IBM DB2, and Oracle adapters live in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins), or build custom ones) from isolated Java SPI JAR directories without modifying product images.
-- **[Query and metrics](docs/en/capabilities/query-and-metrics.md)** — Inspect ontology schemas and run DSL queries, ask natural-language data questions with formal server-side reruns and asynchronous quality checks, reuse published MetricViews and Functions, and govern approved Business knowledge.
-- **[Actions and workflows](docs/en/capabilities/actions-and-workflows.md)** — Run permission-checked write Actions, orchestrate multi-step workflows via the optional `praxis` runtime (`fixed` and `human` steps through runtime APIs; model-decider steps and built-in approval pages are not yet supported), and schedule automated runs with unified Task triggers.
-- **[Identity and access](docs/en/capabilities/identity-and-access.md)** — Isolate business assets per domain and centrally enforce management operations, entry/object policies, organizational sharing, and row/column data permissions on every user, agent, and API call.
-- **[Identity plugins](docs/en/identity-plugins/development-and-install.md)** — Extend local login with external password auth, redirect SSO (such as CAS, OIDC, OAuth2, WeCom), and directory sync via Java SPI plugins (official standard LDAP and WeCom plugins live in [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)).
-- **[Apps and workbench](docs/en/capabilities/apps-and-workbench.md)** — Bring together Personal workspace, Application gallery, MetricView-backed Dashboards, and SDK-assembled panels and applications in one unified browser UI.
-- **[Configurable Object Views](docs/en/capabilities/object-views.md)** — Bind custom product-layer detail panels—combining attributes, linked objects, published MetricViews, and Actions—to individual object types with strict server-side permission checks.
-- **[Agents and skills](docs/en/capabilities/agents-and-skills.md)** — Configure preset and custom agents with scoped delegation, 20 bilingual official skills plus custom domain skills, inbound/outbound MCP servers, and built-in Operations diagnosis (`/ops`).
-- **[Interfaces](docs/en/reference/interfaces.md)** — Integrate external agents and systems through skill CLIs, ontology HTTP APIs, and stateless Streamable HTTP MCP endpoints (`/mcp/analysis-agents`, `/mcp/ops-agent`) authenticated with domain API keys or sign-in tokens.
-
-## Get Started
-
-OntoPlato publishes multi-architecture (`amd64` / `arm64`) container images (`ghcr.io/ontomato-ai/ontoplato-{workbench,data-engine,agent-runtime,gateway,praxis}`) with a single-host Docker Compose stack exposing only `gateway` (default port `3000`). Pin an explicit release tag such as `5.0.0` paired with the matching git tag for routine deployments; moving channels are `latest` (`main` formal releases), `rc` (`release/*` release candidates), and `dev` (`develop`).
-
-- **[Install OntoPlato](docs/en/deployment/install.md)** — Deploy with Docker Compose, sign in as `superAdmin`, and create your first business domain.
-- **[Configure OntoPlato](docs/en/deployment/configuration.md)** — Set up access addresses, authentication secrets, model providers, data sources, and optional `praxis` or plugins.
-- **[Quickstart](docs/en/quickstart.md)** — Connect `ontoplato-query` to a configured domain and complete your first read-only ontology verification.
-- **[OntoPlato 5.0 Release Notes](docs/en/release-notes/5.0.md)** & **[Operations](docs/en/deployment/operations.md)** — Check 5.0.0 upgrade requirements (4.1.x deployments require dedicated offline migration), backup rules, and routine updates.
-
-## Agent Skills
-
-OntoPlato maintains all **20 official `ontoplato-*` Agent Skills** in [`skills/`](skills/README.md) with Chinese (`skills/zh/`) and English (`skills/en/`) parity—the exact same files power both in-platform agents and external coding agents (external skill scripts require **Node.js 24+**). Export version-matched skill ZIPs directly from **Ontology manager → Capabilities → Skill** on your running instance (recommended, especially when bundled dependencies such as `ontoplato-report` PPTX rendering are needed), or install via the `skills` CLI and browse the full catalog in [`skills/README.md`](skills/README.md).
+- **Agent Skills**: In-platform and external agents share the same bilingual skills. Prefer exporting a complete, version-matched package from the running instance; see the [skill catalog](skills/README.md).
+- **API and MCP**: Let external agents and systems call platform capabilities under domain identity and permission constraints; see [Interfaces](docs/en/reference/interfaces.md).
+- **Data adapters**: Use built-in relational, document, search and graph database adapters, or extend through Java SPI. Query, writeback and multi-source support differ by adapter; see [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md).
+- **Identity integration**: Connect external password authentication, single sign-on and directory synchronization through [Identity plugins](docs/en/identity-plugins/development-and-install.md). Official extensions live in the [plugin repository](https://github.com/ontomato-ai/ontoplato-plugins).
 
 ## Documentation
 
-Full bilingual documentation for operators, developers, and AI agents lives in [`docs/`](docs/README.md):
+[English documentation](docs/en/README.md) and [中文文档](docs/zh/README.md) provide task-oriented operational guides and interface references.
 
-- **Index**: [English Documentation](docs/en/README.md) · [简体中文文档](docs/zh/README.md) · [Language Index](docs/README.md)
-- **Deploy & operate**: [Install OntoPlato](docs/en/deployment/install.md) · [Configure OntoPlato](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md) · [OntoPlato 5.0 Release Notes](docs/en/release-notes/5.0.md)
-- **Architecture & reference**: [Architecture](docs/en/architecture.md) · [Quickstart](docs/en/quickstart.md) · [Interfaces](docs/en/reference/interfaces.md) · [Official Plugins](https://github.com/ontomato-ai/ontoplato-plugins)
-- **Develop & build**: [Local Development](docs/en/deployment/development.md) · [Build and Release](docs/en/deployment/build-and-release.md)
+| Goal | Guide |
+| --- | --- |
+| Understand the product and complete a first experience | [Guided introduction](docs/en/manufacturing-demo.md) |
+| Understand architecture and design boundaries | [Architecture](docs/en/architecture.md) |
+| Deploy, configure and maintain | [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md) |
+| Develop, build and publish | [Local development](docs/en/deployment/development.md) · [Build and release](docs/en/deployment/build-and-release.md) |
 
 ## Contributing
 

@@ -45,7 +45,7 @@ interface TaskCreateFormParams extends TaskFormParams {
 function runStatusTone(status: PlatformTaskRun["status"]): PanelFieldTone {
   if (status === "completed") return "success";
   if (status === "failed") return "danger";
-  if (status === "skipped") return "warning";
+  if (status === "skipped" || status === "cancelled") return "warning";
   return "info";
 }
 
@@ -86,6 +86,46 @@ function previewMarkdownText(value: string): string {
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+)/gm, "")
     .replace(/(\*\*|__|`+)(.*?)\1/g, "$2")
     .replace(/\s+/g, " ").trim();
+}
+
+function compactJson(value: unknown, limit = 640): string {
+  if (value === undefined || value === null) return "";
+  const json = JSON.stringify(value);
+  if (!json || json === "{}" || json === "[]") return "";
+  return json.length > limit ? `${json.slice(0, limit - 3)}...` : json;
+}
+
+function triggerLogicText(task: PlatformTask, locale: string): string {
+  const zh = locale.toLowerCase().startsWith("zh");
+  const source = task.triggerSource;
+  const activation = task.triggerActivation;
+  const ingress = source?.kind === "event" ? source.ingress : undefined;
+  const sourceParts = source?.kind === "event" && ingress
+    ? [
+        `event/${ingress.kind}`,
+        ...(ingress.kind === "kafka"
+          ? [`topic=${ingress.topic}`, `consumerGroup=${ingress.consumerGroup}`]
+          : ingress.kind === "rabbitmq" || ingress.kind === "activemq"
+            ? [`queue=${ingress.queue}`]
+            : []),
+        ...(ingress.eventTypes?.length ? [`eventTypes=${ingress.eventTypes.join(",")}`] : []),
+        ...(source.orderingKey ? [`orderingKey=${source.orderingKey}`] : []),
+        ...(source.maxConcurrency !== undefined ? [`maxConcurrency=${source.maxConcurrency}`] : []),
+        ...(task.ingressSecretConfigured ? ["credentials=configured"] : []),
+      ]
+    : [source?.kind ?? (task.frequency.kind === "event" ? "event" : "schedule")];
+  const activationParts = activation
+    ? [activation.kind, activation.id]
+    : [task.targetKind, task.targetId ?? task.appId ?? ""];
+  const activationConfig = activation
+    ? Object.fromEntries(Object.entries(activation).filter(([key]) => !["kind", "id"].includes(key)))
+    : task.content;
+  const config = compactJson(activationConfig);
+  return [
+    `${zh ? "触发来源" : "Source"}: ${sourceParts.join(" · ")}`,
+    `${zh ? "启动目标" : "Activation"}: ${activationParts.filter(Boolean).join(" · ")}`,
+    ...(config ? [`${zh ? "启动参数" : "Parameters"}: ${config}`] : []),
+  ].join("\n");
 }
 
 function taskRecord(
@@ -149,6 +189,7 @@ function taskRecord(
       latestResultPath: translate("platformSchedules.panelFields.latestResultPath"),
       latestResultLink: translate("platformSchedules.panelFields.latestResultPath"),
       resultStateLabel: translate("platformSchedules.panelFields.resultStateLabel"),
+      triggerLogic: locale.toLowerCase().startsWith("zh") ? "触发逻辑" : "Trigger logic",
     },
     fields: {
       application: task.appId ?? "",
@@ -166,6 +207,7 @@ function taskRecord(
       coauthorIds: task.coauthorIds.join(", "),
       reviewedBy: task.reviewedBy ?? "",
       settings: task.summary.map(item => `${item.label}: ${item.value}`).join("; "),
+      triggerLogic: triggerLogicText(task, locale),
       state: task.enabled ? (task.pause === null ? "on" : `paused: ${pauseReason}`) : "off",
       stateLabel,
       enabled: task.enabled,

@@ -522,7 +522,8 @@ public class WorkflowController {
                 var definition = workflow == null ? null : render(workflow);
                 if (workflow != null && Workflow.STATUS_ACTIVE.equals(status) && "execution".equals(param.getString("purpose"))) {
                     var descriptors = new JSONObject();
-                    for (String actionId : workflow.getSteps().stream().map(WorkflowStep::getActionId).distinct().toList()) {
+                    for (String actionId : workflow.getSteps().stream().map(WorkflowStep::getActionId)
+                            .filter(capability -> !"wait:timer".equals(capability)).distinct().toList()) {
                         var action = actions.queryById(actionId);
                         if (action == null || !user.getDomainId().equals(action.getDomainId())
                                 || !io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED.equals(action.getStatus()))
@@ -632,9 +633,19 @@ public class WorkflowController {
     }
 
     @Bean
+    WorkbenchPanelRead workflowPanelGraph() {
+        return new WorkbenchPanelRead(WORKFLOW, "graph", (subject, parameters) -> {
+            var revision = requestedRevision(parameters);
+            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"), revision);
+            return WorkflowPanelRecords.graph(workflow, revision);
+        });
+    }
+
+    @Bean
     WorkbenchPanelRead workflowPanelForm() {
         return new WorkbenchPanelRead("platform:Workflow", "form", (subject, parameters) -> {
-            var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
+            var workflow = requirePanelWorkflow(
+                    subject, (String) parameters.get("primaryKey"), requestedRevision(parameters));
             return WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), workflow, null);
         });
     }
@@ -680,6 +691,22 @@ public class WorkflowController {
         Workflow workflow = readWorkflow(id, null, subject.identity().domainId());
         if (workflow == null) throw new OwnerRefusal("WORKFLOW_NOT_FOUND", "Workflow not found");
         return workflow;
+    }
+
+    private Workflow requirePanelWorkflow(SubjectContext subject, String id, String revision) {
+        if ("published".equals(revision)) {
+            Workflow workflow = workflowService.queryRevisionById(id, subject.identity().domainId());
+            if (workflow == null) {
+                throw new OwnerRefusal("WORKFLOW_REVISION_NOT_FOUND", "Published workflow revision not found");
+            }
+            return workflow;
+        }
+        return requirePanelWorkflow(subject, id);
+    }
+
+    private static String requestedRevision(Map<String, Object> parameters) {
+        Object requested = parameters.get("revision");
+        return "published".equals(requested) ? "published" : "draft";
     }
 
     @Bean
@@ -857,6 +884,7 @@ public class WorkflowController {
         workflow.setRunClassName(param.getString("runClassName"));
         workflow.setTemporary(param.getBoolean("temporary"));
         workflow.setCaseFormSchema(param.getJSONObject("caseFormSchema"));
+        workflow.setDefinition(param.getJSONObject("definition"));
         if (param.getJSONObject("runContract") != null) {
             workflow.setRunContract(param.getJSONObject("runContract").to(RunContract.class));
         }
@@ -881,6 +909,7 @@ public class WorkflowController {
         result.put("runClassName", workflow.getRunClassName());
         result.put("temporary", workflow.getTemporary());
         result.put("caseFormSchema", workflow.getCaseFormSchema());
+        result.put("definition", workflow.getDefinition());
         result.put("runContract", workflow.getRunContract());
         // Reported so an operator who just activated learns whether the convenient queries were produced.
         result.put("activationNotes", workflow.getActivationNotes());

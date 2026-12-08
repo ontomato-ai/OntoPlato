@@ -1144,10 +1144,6 @@
     "value": "Spiegazione non generata"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "Genera una spiegazione per il codice corrente dell’azione prima di pubblicarla."
-  },
-  {
     "key": "Action.explanationRunning",
     "value": "Generazione della spiegazione del codice in background…"
   },
@@ -2744,16 +2740,28 @@
     "value": "Pianificato"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "Evento HTTP"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Evento Kafka"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "Evento RabbitMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "Evento ActiveMQ"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "Evento della piattaforma"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "Trigger sconosciuto"
-  },
-  {
-    "key": "Action.trialWaitExplanation",
-    "value": "Attendi il completamento della spiegazione del codice prima di eseguire una prova in sandbox."
-  },
-  {
-    "key": "Action.trialExplanationRequired",
-    "value": "La spiegazione del codice non è pronta per i file correnti. Riesegui la spiegazione prima della prova."
   },
   {
     "key": "Action.writeClassNotInExplanation",

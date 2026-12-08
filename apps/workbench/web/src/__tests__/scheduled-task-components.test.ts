@@ -133,6 +133,7 @@ function panelFixture(options: {
     data: {
       use: () => computed(() => data.value),
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
+      follow: () => {},
       read: async () => data.value,
     },
     inputs: computed(() => ({})),

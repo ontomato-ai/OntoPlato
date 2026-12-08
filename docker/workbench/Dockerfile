@@ -85,6 +85,13 @@ RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
       chromium \
       fontconfig \
       fonts-wqy-microhei \
+      poppler-utils \
+      tesseract-ocr \
+      tesseract-ocr-eng \
+      tesseract-ocr-chi-sim \
+      libreoffice-writer \
+      libreoffice-calc \
+      libreoffice-impress \
       libasound2 \
       libatk-bridge2.0-0 \
       libatk1.0-0 \

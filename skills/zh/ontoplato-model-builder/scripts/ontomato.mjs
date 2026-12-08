@@ -880,8 +880,7 @@ async function main() {
         conn,
         "POST",
         entry.knowledgeID ? "/admin/editBussinessKnowledge" : "/admin/addBussinessKnowledge",
-        entry,
-        { "Accept-Language": "en" }
+        entry
       );
       console.log(`knowledge saved: ${entry.knowledgeTitle}`);
     }
@@ -893,8 +892,7 @@ async function main() {
       conn,
       "POST",
       "/admin/delBussinessKnowledge",
-      { knowledgeID: argv[1] },
-      { "Accept-Language": "en" }
+      { knowledgeID: argv[1] }
     );
     console.log("knowledge deleted");
     return;

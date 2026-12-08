@@ -25,8 +25,9 @@ Thank you for helping improve OntoPlato. Bug reports with clear reproduction ste
    ```
 
    Java tests that require a database, a model, or an external service should be run selectively for the classes you touched.
-5. Write commit messages (subjects and bodies) and new or changed source-code comments in English. Use `type: description` for commit subjects, for example `fix: keep relationship order when saving ontomap`.
-6. Open a pull request against `develop` explaining what changed, why, and how you verified it.
+5. Update the public documentation in the same pull request when you change user-visible behavior. `docs/zh/` and `docs/en/` are the single source of the public documentation; change both languages together. In English text, use the names shown in the product's English interface.
+6. Write commit messages (subjects and bodies) and new or changed source-code comments in English. Use `type: description` for commit subjects, for example `fix: keep relationship order when saving ontomap`.
+7. Open a pull request against `develop` explaining what changed, why, and how you verified it. Wait for `Checks` and, when the pull request changes `docs/`, for `Documentation` to pass before merging.
 
 `develop` is the daily development line; `release/<major>.<minor>` carries release-candidate stabilization and same-minor patch fixes (merged back into `develop` via merge commits, never squashed); `main` holds formal releases only and fast-forwards from `release/<major>.<minor>`. Pushing `v<major>.<minor>.<patch>-rc.<N>` on `release/*` publishes `<version>` and `rc` (without advancing `main` or `latest`); pushing `v<major>.<minor>.<patch>` on `main` publishes `<version>` and `latest`.
 

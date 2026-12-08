@@ -859,8 +859,8 @@ it("exposes overview diagnostics outputs, clickable group headings, NOT_GENERATE
   expect(factoryHeading!.classList.contains("is-selected")).toBe(true);
 });
 
-it("displays an overview notice listing omitted relationships and their reasons from deferred connections", async () => {
-  const { element } = mountDirect(
+it("keeps drawable overview relationships when another relationship is unavailable", async () => {
+  mountDirect(
     overviewManifest(),
     { "sampled-graph": overviewProjection() },
     (request) => {
@@ -897,11 +897,7 @@ it("displays an overview notice listing omitted relationships and their reasons 
   );
 
   await vi.waitFor(() => {
-    const notice = element.querySelector("[data-graph-state='overview-relations-omitted']");
-    expect(notice).not.toBeNull();
-    expect(notice?.textContent).toContain("1");
-    expect(notice?.textContent).toContain("Related task");
-    expect(notice?.textContent).toContain("This relationship does not declare join fields; add them to read it.");
+    expect(canvasRecorder.edges).toHaveLength(1);
   });
 });
 

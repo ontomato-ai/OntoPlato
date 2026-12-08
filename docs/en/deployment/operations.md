@@ -41,12 +41,12 @@ You must use a backup file generated from the **same domain** (cross-service or 
 2. **Review configuration and orchestration changes**: check `docker-compose.yml` (plus overlay Compose files and `initdb.sh`) and `.env.example` against the target version's release notes; if the release changes service names, network names, or environment wiring, update your Compose files accordingly. **Do not overwrite your existing `.env` with the new `.env.example`**; edit only `ONTOMATO_VERSION` (and any manually pinned `*_IMAGE` variables) in the original `.env` to the target version and add any newly required settings. If you are updating an **already upgraded 5.0 instance** that retained historical default volume and database names (`COMPOSE_PROJECT_NAME=data-agent-v4`, `POSTGRES_USER=data_agent`, `POSTGRES_DB=data_agent`, `DATA_ENGINE_DB=datarag`), keep those original names in `.env` when updating orchestration so it continues mounting the existing volumes and databases.
 3. **Populate secrets, pull images, and restart**: in the deployment directory, run in order:
 
-```bash
-python3 prepare-env.py .env
-docker compose pull
-python3 prepare-env.py .env --sandbox-preflight
-docker compose up -d --wait
-```
+   ```bash
+   python3 prepare-env.py .env
+   docker compose pull
+   python3 prepare-env.py .env --sandbox-preflight
+   docker compose up -d --wait
+   ```
 
    - `prepare-env.py .env` generates values only for newly added runtime secrets without overwriting existing secrets in `.env`.
    - `agent-runtime` checks the host sandbox policy on every startup; after updating images or changing host policy, always run `--sandbox-preflight` to refresh policy files before `up`.

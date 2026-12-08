@@ -24,7 +24,10 @@ body {
 
 /* Match the tooltip surface and motion across pages, including teleported hints. */
 html:root .el-popper.el-tooltip[role="tooltip"]:not(.el-select__popper, .el-dropdown__popper, .el-popover, .el-cascader__dropdown) {
+  /* Panel overlays can have a zero-width host; measure hints from their text instead of that host. */
+  width: max-content;
   max-width: min(320px, calc(100vw - 16px));
+  box-sizing: border-box;
   padding: var(--spacing-xs) var(--spacing-sm);
   border: 0 !important;
   border-radius: var(--radius-sm);
@@ -34,6 +37,8 @@ html:root .el-popper.el-tooltip[role="tooltip"]:not(.el-select__popper, .el-drop
   backdrop-filter: none !important;
   font-size: var(--text-xs) !important;
   line-height: 1.2 !important;
+  white-space: normal;
+  word-break: normal;
   overflow-wrap: anywhere;
   transition-property: opacity;
 }
@@ -156,6 +161,22 @@ html.dark .el-loading-mask {
 .dialog-close { display: grid; place-items: center; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--el-text-color-secondary); background: transparent; cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
 .dialog-close:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
 .dialog-close:active { background: var(--el-fill-color); }
+
+/* Drawer close buttons own a square target; browser button padding must not offset the icon. */
+:root .el-drawer__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+:root .el-drawer__close-btn:hover {
+  background: var(--el-fill-color-light);
+}
 
 /* Overlay close icons are neutral controls, including in portaled overlays. */
 :root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn) {

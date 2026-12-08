@@ -28,6 +28,12 @@ public class DataSourceEntry {
 	 */
 	private boolean readOnly;
 
+	/**
+	 * When {@code true}, the data engine resolves the built-in Praxis ledger connection for the
+	 * current domain on the server side instead of accepting caller-supplied credentials.
+	 */
+	private boolean builtin;
+
 	/** The connection of this source; only the fields its adapter type declares are kept on save. */
 	private DataAdapterConnection connection = new DataAdapterConnection();
 }

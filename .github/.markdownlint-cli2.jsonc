@@ -1,0 +1,7 @@
+{
+  "config": {
+    "MD013": false, // Prose, commands and tables can use long lines.
+    "MD033": false, // Documentation uses HTML anchors and responsive pictures.
+    "MD060": false  // Table column padding is optional.
+  }
+}

@@ -278,7 +278,7 @@ it.each([
     return nothingAt(request);
   });
   useApplicationCatalog().applications.value = catalog;
-  const { router, app, element } = await open(`${path}/new`);
+  const { router, app, element } = await open(path);
   try {
     expect(router.currentRoute.value.path).toBe(path);
     await vi.waitFor(() => expect(element.querySelector(".panel-host-coded")).not.toBeNull());

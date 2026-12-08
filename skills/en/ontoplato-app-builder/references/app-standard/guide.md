@@ -44,14 +44,14 @@ Key rules:
 
 ### 4. Define the application
 
-Create one entry table per application: path, panel, wired inputs, menu label and group, and admission ("all domain members" or an application-owned permission code).
+Create one entry table per application: path, panel, wired inputs, menu label and group, whether it is in the menu, and who may enter. "Who may enter" states whether the entry opens to all domain members at first publication or which roles get it through permission policies; decide it for entries outside the menu, such as detail pages, too. How entries are written in source: see [GUIDE.md Application source](../../GUIDE.md#application-source).
 
 ### 5. Self-check
 
 - List search, filters, sort, and pagination preserve selection; missing or forbidden targets explain the reason in place; cross-member wiring uses `{ output: { member, name, path? } }`.
 - Unmount closed/unavailable forms and actions with `v-if`; keep same-object tabs and off-screen lists with `v-show`; confirm before leaving dirty forms (`blocked_unsaved` protects agents).
 - Frame-shared state is declared deep-linkable on the frame and passed into content panels via entry `inputs`.
-- Verify every original page action maps to a projection/operation, zero business rules remain in UI buckets, no component fetches APIs directly, no selection is hardcoded, and every permission code belongs to this application.
+- Verify every original page action maps to a projection/operation, zero business rules remain in UI buckets, no component fetches APIs directly, no selection is hardcoded, and every entry users must reach (including detail pages outside the menu) has its admission decided.
 
 ### 6. Deliverables
 
@@ -70,4 +70,4 @@ See [examples](references/example.md).
 | Mutating several fields in UI code on button click | Model as one Action in the capability layer triggered by the button |
 | Duplicating a component for minor visual or config variations | Reuse one component: CSS/theme tokens for appearance, separate projection `config` for behavior/data |
 | Storing app-wide state like "current term" inside one page | Place it in the application frame panel and pass via entry `inputs` |
-| Reusing another application's permission code for entry admission | Use this application's own permission code or allow all domain members |
+| Deciding admission only for menu entries and leaving out detail pages reached by navigation | Decide who may enter every entry users must reach; being in the menu has nothing to do with admission |

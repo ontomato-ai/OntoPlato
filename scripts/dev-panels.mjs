@@ -12,7 +12,7 @@ export async function prepareDevelopmentPanels(root) {
   if (!server) throw new Error("The selected workspace has no workbench server");
   const sharedRoot = resolve(server.absolute, "../..");
   const sources = [...new Set([root, sharedRoot])].map(root => ({ root }));
-  await prepareBuiltinPanels(root, sharedRoot, members, javaBuiltinApplications(sources));
+  await prepareBuiltinPanels(root, members, javaBuiltinApplications(sources));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -10,6 +10,7 @@
     "./content": "./src/content.ts",
     "./features/agents": "./src/features/agents/index.ts",
     "./features/dashboard": "./src/features/dashboard/index.ts",
+    "./features/episteme": "./src/features/episteme/index.ts",
     "./features/query-view": "./src/features/query-view/index.ts",
     "./features/workbench": "./src/features/workbench/index.ts",
     "./features/workbench/assistant-host": "./src/features/workbench/assistant-host.ts",

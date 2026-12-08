@@ -76,7 +76,7 @@ public interface FunctionCodeExplanationService {
       String operation,
       List<FunctionFile> files,
       JSONObject columnLabels,
-      Owner owner) throws Exception;
+      Owner owner);
 
   /**
    * Fast single-call LLM classification for one-shot data-retrieval Python packages.

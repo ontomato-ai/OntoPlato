@@ -25,23 +25,23 @@
               "id": "workspace",
               "items": [
                 {
-                  "id": "tasks",
-                  "colSpan": 8,
-                  "rowSpan": 3
-                },
-                {
                   "id": "apps",
-                  "colSpan": 4,
-                  "rowSpan": 3
-                },
-                {
-                  "id": "dashboards",
-                  "colSpan": 8,
+                  "colSpan": 12,
                   "rowSpan": 3
                 },
                 {
                   "id": "conversations",
-                  "colSpan": 4,
+                  "colSpan": 6,
+                  "rowSpan": 3
+                },
+                {
+                  "id": "tasks",
+                  "colSpan": 6,
+                  "rowSpan": 3
+                },
+                {
+                  "id": "dashboards",
+                  "colSpan": 12,
                   "rowSpan": 3
                 },
                 {
@@ -134,7 +134,7 @@
         "config": {
           "presentation": "inline",
           "placeholderKey": "hero.askPlaceholder",
-          "minLines": 4
+          "minLines": 2
         },
         "name": "Quick ask composer",
         "description": "Inline conversation composer embedded in the personal workspace hero band.",
@@ -161,7 +161,7 @@
         "config": {
           "columns": 12,
           "rowHeight": 112,
-          "gap": 24,
+          "gap": 16,
           "itemSurface": "section",
           "rowSizing": "auto",
           "itemHeaderDivider": "none",
@@ -178,34 +178,10 @@
           ],
           "items": [
             {
-              "id": "tasks",
-              "titleKey": "block.tasks",
-              "groupId": "workspace",
-              "colSpan": 8,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
               "id": "apps",
               "titleKey": "block.apps",
               "groupId": "workspace",
-              "colSpan": 4,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
-              "id": "dashboards",
-              "titleKey": "block.dashboards",
-              "groupId": "workspace",
-              "colSpan": 8,
+              "colSpan": 12,
               "rowSpan": 3,
               "minColSpan": 3,
               "maxColSpan": 12,
@@ -217,7 +193,31 @@
               "id": "conversations",
               "titleKey": "block.conversations",
               "groupId": "workspace",
-              "colSpan": 4,
+              "colSpan": 6,
+              "rowSpan": 3,
+              "minColSpan": 3,
+              "maxColSpan": 12,
+              "minRowSpan": 2,
+              "maxRowSpan": 8,
+              "hideable": true
+            },
+            {
+              "id": "tasks",
+              "titleKey": "block.tasks",
+              "groupId": "workspace",
+              "colSpan": 6,
+              "rowSpan": 3,
+              "minColSpan": 3,
+              "maxColSpan": 12,
+              "minRowSpan": 2,
+              "maxRowSpan": 8,
+              "hideable": true
+            },
+            {
+              "id": "dashboards",
+              "titleKey": "block.dashboards",
+              "groupId": "workspace",
+              "colSpan": 12,
               "rowSpan": 3,
               "minColSpan": 3,
               "maxColSpan": 12,
@@ -1056,7 +1056,22 @@
         "hero.greetingNamed.afternoon": "Good afternoon, {name}",
         "hero.greetingNamed.evening": "Good evening, {name}",
         "action.askAgent": "Ask agent",
-        "action.askObjectPrefill": "Please analyze {label}."
+        "action.askObjectPrefill": "Please analyze {label}.",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       },
       "zh-CN": {
         "hero.greeting.morning": "早上好",
@@ -1141,7 +1156,22 @@
         "hero.greetingNamed.afternoon": "下午好，{name}",
         "hero.greetingNamed.evening": "晚上好，{name}",
         "action.askAgent": "问智能体",
-        "action.askObjectPrefill": "请分析 {label}。"
+        "action.askObjectPrefill": "请分析 {label}。",
+        "sample.title": "从业务数据到可信行动",
+        "sample.intro": "围绕“经营增长是否健康”体验本体、证据、能力复用与权限治理。已有示例域可直接开始；管理员准备步骤见教程。",
+        "sample.boundary": "虚构数据快照：2026-12-06。先完成只读体验，再按需要选择报告、PPT、自动化或应用；写入与发布需核对实际权限和确认。",
+        "sample.docs": "打开入门教程",
+        "sample.open": "开始提问",
+        "sample.objects.title": "认识业务对象",
+        "sample.objects.prompt": "查看订单及其客户、明细和产品关系，理解订单数与明细数的区别。",
+        "sample.evidence.title": "核对回答证据",
+        "sample.evidence.prompt": "问“2026年前11个月，销售额和毛利率怎么样？”，打开正式数据集核对来源与口径。",
+        "sample.reuse.title": "理解能力复用",
+        "sample.reuse.prompt": "查看已发布指标及引用函数，了解一次计算如何供不同入口重复使用。",
+        "sample.governance.title": "确认权限与行动边界",
+        "sample.governance.prompt": "查看成员生效权限和维修动作的变更范围；按需体验确认，再核对实际结果。",
+        "sample.entry.title": "留下日常工作入口",
+        "sample.entry.prompt": "选择仪表盘、对象详情或应用来复用能力；汇报和持续跟踪按需扩展。"
       },
       "zh-TW": {
         "hero.greeting.morning": "早安",
@@ -1226,7 +1256,22 @@
         "hero.greetingNamed.afternoon": "午安，{name}",
         "hero.greetingNamed.evening": "晚安，{name}",
         "action.askAgent": "問智慧體",
-        "action.askObjectPrefill": "請分析 {label}。"
+        "action.askObjectPrefill": "請分析 {label}。",
+        "sample.title": "从业务数据到可信行动",
+        "sample.intro": "围绕“经营增长是否健康”体验本体、证据、能力复用与权限治理。已有示例域可直接开始；管理员准备步骤见教程。",
+        "sample.boundary": "虚构数据快照：2026-12-06。先完成只读体验，再按需要选择报告、PPT、自动化或应用；写入与发布需核对实际权限和确认。",
+        "sample.docs": "打开入门教程",
+        "sample.open": "开始提问",
+        "sample.objects.title": "认识业务对象",
+        "sample.objects.prompt": "查看订单及其客户、明细和产品关系，理解订单数与明细数的区别。",
+        "sample.evidence.title": "核对回答证据",
+        "sample.evidence.prompt": "问“2026年前11个月，销售额和毛利率怎么样？”，打开正式数据集核对来源与口径。",
+        "sample.reuse.title": "理解能力复用",
+        "sample.reuse.prompt": "查看已发布指标及引用函数，了解一次计算如何供不同入口重复使用。",
+        "sample.governance.title": "确认权限与行动边界",
+        "sample.governance.prompt": "查看成员生效权限和维修动作的变更范围；按需体验确认，再核对实际结果。",
+        "sample.entry.title": "留下日常工作入口",
+        "sample.entry.prompt": "选择仪表盘、对象详情或应用来复用能力；汇报和持续跟踪按需扩展。"
       },
       "ja": {
         "hero.greeting.morning": "おはようございます",
@@ -1311,7 +1356,22 @@
         "hero.greetingNamed.afternoon": "こんにちは、{name}さん",
         "hero.greetingNamed.evening": "こんばんは、{name}さん",
         "action.askAgent": "エージェントに聞く",
-        "action.askObjectPrefill": "{label} を分析してください。"
+        "action.askObjectPrefill": "{label} を分析してください。",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       },
       "de": {
         "hero.greeting.morning": "Guten Morgen",
@@ -1396,7 +1456,22 @@
         "hero.greetingNamed.afternoon": "Guten Tag, {name}",
         "hero.greetingNamed.evening": "Guten Abend, {name}",
         "action.askAgent": "Agenten fragen",
-        "action.askObjectPrefill": "Bitte analysiere {label}."
+        "action.askObjectPrefill": "Bitte analysiere {label}.",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       },
       "fr": {
         "hero.greeting.morning": "Bonjour",
@@ -1481,7 +1556,22 @@
         "hero.greetingNamed.afternoon": "Bon après-midi, {name}",
         "hero.greetingNamed.evening": "Bonsoir, {name}",
         "action.askAgent": "Demander à l'agent",
-        "action.askObjectPrefill": "Veuillez analyser {label}."
+        "action.askObjectPrefill": "Veuillez analyser {label}.",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       },
       "it": {
         "hero.greeting.morning": "Buongiorno",
@@ -1566,7 +1656,22 @@
         "hero.greetingNamed.afternoon": "Buon pomeriggio, {name}",
         "hero.greetingNamed.evening": "Buonasera, {name}",
         "action.askAgent": "Chiedi all'agente",
-        "action.askObjectPrefill": "Analizza {label}."
+        "action.askObjectPrefill": "Analizza {label}.",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       },
       "ar": {
         "hero.greeting.morning": "صباح الخير",
@@ -1651,7 +1756,22 @@
         "hero.greetingNamed.afternoon": "مساء الخير، {name}",
         "hero.greetingNamed.evening": "مساء الخير، {name}",
         "action.askAgent": "اسأل الوكيل",
-        "action.askObjectPrefill": "يرجى تحليل {label}."
+        "action.askObjectPrefill": "يرجى تحليل {label}.",
+        "sample.title": "From business data to trusted action",
+        "sample.intro": "Explore ontology, evidence, capability reuse and governance through “Is growth healthy?” Start in a prepared sample domain; administrator setup is in the tutorial.",
+        "sample.boundary": "Fictional snapshot: 2026-12-06. Start read-only, then choose reports, PPT, automation or applications as needed. Check permissions and confirmation before writes or publication.",
+        "sample.docs": "Open the tutorial",
+        "sample.open": "Ask a question",
+        "sample.objects.title": "Understand business objects",
+        "sample.objects.prompt": "Inspect an order, its customer, lines and products; distinguish order counts from line counts.",
+        "sample.evidence.title": "Inspect answer evidence",
+        "sample.evidence.prompt": "Ask “How were sales and gross margin in the first 11 months of 2026?” and check the formal dataset, sources and scope.",
+        "sample.reuse.title": "Understand capability reuse",
+        "sample.reuse.prompt": "Inspect a published metric and its function to see how different entry points reuse the same calculation.",
+        "sample.governance.title": "Check permissions and action boundaries",
+        "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
+        "sample.entry.title": "Save a daily entry point",
+        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
       }
     }
   }

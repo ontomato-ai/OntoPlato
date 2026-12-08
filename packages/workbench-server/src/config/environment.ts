@@ -26,6 +26,14 @@ export const environment = {
   queryBase: () => read("DATA_QUERY_BASE_URL"),
   queryTimeout: () => parseInt(read("DATA_QUERY_TIMEOUT") || "30000", 10),
   queryKey: () => read("DATA_QUERY_API_KEY"),
+  /**
+   * Address this service uses to call its own HTTP API. Unlike the Runtime
+   * callback URL, this address is resolved inside the Workbench process and
+   * must not use a Docker-host bridge alias.
+   */
+  workbenchInternalUrl: () =>
+    read("WORKBENCH_INTERNAL_URL") ||
+    `http://127.0.0.1:${read("PORT") || "3000"}`,
   agentRuntime: () => ({
     queryServiceToken: read("ONTOMATO_QUERY_SERVICE_TOKEN") || "",
     url: read("AGENT_RUNTIME_URL") || "http://127.0.0.1:3001",

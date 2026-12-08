@@ -166,7 +166,7 @@ export const workbenchApplications: BuiltinApplication[] = [
         "inMenu": false,
         "panelId": "builtin-product-agent-settings",
         "path": "/agents/settings",
-        "inputs": { "detailPath": { "literal": "/agents/settings/detail" } },
+        "inputs": { "detailPath": { "literal": "/agents/settings/detail" }, "builderMode": { "literal": true } },
       }, {
         "id": "agents-agent-detail",
         "pageKey": "agents-agent-detail",

@@ -23,17 +23,14 @@ OntoPlato 是本体驱动的平台。应用以产品层 Vue 面板（`panel.html
 | 领域 | 对应技能 |
 | --- | --- |
 | 本体建模、数据映射与业务/测试数据导入 | `ontoplato-model-builder` |
-| 编写动作（Action）或指标视图（MetricView） | `ontoplato-capability-builder`（也可通过本技能 [GUIDE.md](GUIDE.md) 的 `action save` → `action trial` → `action publish` 与 `metric-view generate` 完成） |
+| 编写动作（Action）、指标视图（MetricView）与函数 | `ontoplato-capability-builder`（本技能脚本的对应命令见 [GUIDE.md](GUIDE.md#发现与保存业务能力)） |
 | 编排并发布多步业务流程与触发器 | `ontoplato-workflow-admin` |
-| 配置组织、角色与菜单/接口/行列数据权限 | `ontoplato-permission` |
+| 配置组织、角色与入口、对象、接口及行列数据权限 | `ontoplato-permission` |
 | 数据分析、委派取数与智能体配置 | `ontoplato-analyst`、`ontoplato-agent-builder` |
 
 ## 预览、发布与同步
 
-完整应用（含 `application.json`）**不能**通过 CLI `panel register` 发布——对完整应用目录运行 `panel register` 会被直接拒绝（`panel register` 仅兼容旧单面板材料目录）。完整应用的发布按设计必须由人在页面上确认：
-
-- **平台内运行**：会自动将 `work/` 中的改动生成源码提交；在应用构建器中选择该提交，通过页面已登记的**预览**、**发布**与**同步**操作完成验证与上线（详见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)及 [GUIDE.md](GUIDE.md#检查预览与发布)）。按规范 2.4.2，智能体可发起发布或同步请求，由页面在用户确认后提交；修改已发布应用时一律走该流程。
-- **平台外运行**：通过 CLI 完成发现（`panel type`）、脚手架（`panel scaffold`）与源码校验（`panel check` 零报错）即达到本技能在平台外的交付闭环；之后将已通过检查的应用源码目录交回应用构建器页面（导入或同步到工作区），由用户在页面预览并确认发布——**绝不绕过页面发布确认**。
+完整应用（含 `application.json`）只经应用构建器发布，且须经用户同意：平台内由用户点页面上的**发布**，或用户在对话里同意后由智能体请求该操作（默认在对话里确认，全自动会话免确认）；平台外用 `panel register <应用目录>` 交给应用构建器发布。步骤见 [GUIDE.md 检查、预览与发布](GUIDE.md#检查预览与发布)。
 
 ## 常用命令
 
@@ -79,11 +76,11 @@ panel check <dir>                                                          # 离
 | 选择子记录或浏览文件树、正文与带注释代码 | [子记录](references/panel-authoring/recipes/child-records.md) · `sdk read docs/components/ObjectTree.md` · `ObjectTextReader.md` · `AnnotatedCode.md` |
 | 放置官方 `AgentChat` 或对话入口，用样式与插槽定制呈现 | [对话入口](references/panel-authoring/recipes/conversation-entries.md) · `sdk read docs/components/ConversationEntry.md` · `sdk read docs/components/AgentChat.md` |
 | 为回复提供 PDF、仪表盘、PPT 等后续动作 | 在 `AgentChat` 中设 `config.resultActions: true`，或用投影 ref 的 `component.requestArtifactAction(message)`；无自定义 `#artifact-actions` 插槽时保留宿主默认动作 · [会话结果动作](references/panel-authoring/recipes/conversation-workbench.md#conversation-result-actions) |
-| 搭建含智能体/任务导航、`AgentPicker` 与产物预览的对话工作台 | [对话工作台](references/panel-authoring/recipes/conversation-workbench.md) · [选中智能体只读输出](GUIDE.md#面板与应用入口) · `sdk read docs/components/AgentArtifactPreview.md` |
+| 搭建含智能体/任务导航、`AgentPicker` 与产物预览的对话工作台 | [对话工作台](references/panel-authoring/recipes/conversation-workbench.md) · `sdk read docs/components/AgentArtifactPreview.md` |
 | 处理窄容器、可用性门控与紧凑插槽投影 | [可用性与窄容器](references/panel-authoring/recipes/availability-and-narrow-containers.md) |
 | 对照本地 SDK 发行包离线运行 `panel check` | [离线校验与 SDK 文档](references/panel-authoring/recipes/offline-check-and-sdk-docs.md) |
+| 声明应用入口、是否进菜单与谁能进入 | [应用源码结构](GUIDE.md#应用源码结构) |
 | 检查、预览并发布应用源码 | [检查、预览与发布](references/panel-authoring/recipes/register-and-open.md) · [应用源码结构](GUIDE.md#应用源码结构) |
-| 排查空白面板、空列表或表单无法填写/保存 | [故障排查](references/panel-authoring/recipes/troubleshooting.md) |
 | 了解页面助手上下文并验证助手可控性 | [助手上下文](references/panel-authoring/recipes/assistant-context.md) · [运行时契约](references/panel-authoring/RUNTIME.md) |
 | 编写客户动作/指标视图、完整 CLI 契约或管理页配方 | [技术指南](GUIDE.md) · [管理页配方](references/management-pages.md) · [产品层规范](references/standard.md) |
 
@@ -95,8 +92,8 @@ panel check <dir>                                                          # 离
 2. **读走投影，改走已登记操作。** 绝不在面板 HTML 中自行渲染原始本体记录或直调业务接口。`<sdk-button>` 仅用于本地界面交互；业务写入必须调用已声明的成员操作，内联 `ObjectForm` 必须绑定操作或由同面板操作通过 `draft`/`operationDrafts` 引用其草稿；操作后的状态更新与跳转必须依据操作返回结果（绝不凭列表变化猜测成功或新 ID）。
 3. **面板与基础组件不做业务计算与判断。** 业务计算、口径和阈值归指标视图、动作或平台内置读法；面板仅使用 `usePanelOutput` / `usePanelOutputs` 暴露的声明输出做接线、显隐/相等/为零判断或纯文字位填入，绝不拿已加载行数冒充有分页的 `total`。
 4. **展示时不自动写数据。** 写入只发生在用户明确操作或智能体显式调用已登记 `page_action` 时。
-5. **复用优先、样式归 CSS、行为数据归 `config`。** 严格遵循[组件与资产复用顺序](references/panel-authoring/recipes/component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)选择组件、复写外观与扩展能力；为 `ObjectList` 每列显式配置 `labelKey`（并在 `content.messages` 补齐词条）。
+5. **复用优先、样式归 CSS、行为数据归 `config`。** 严格遵循[组件与资产复用顺序](references/panel-authoring/recipes/component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)选择组件、复写外观与扩展能力；`ObjectList` 列名默认取本体里的显示名；只有需要改写列名时才配 `labelKey` 并在 `content.messages` 补齐词条。
 6. **公开状态、`deepLink` 与人工专属操作。** 严格遵循[公开状态与 `deepLink` 规则](references/panel-authoring/recipes/url-parameters.md#公开状态与-deeplink-规则权威规则)区分视图恢复状态与弹窗/编辑态。按规范 2.4.2，本地文件选择上传与秘密字段/一次性秘密仅归人类操作人填写与接收，智能体既不读取也不代填。
 7. **自定义组件契约。** 域组件不得直调业务接口，必须写清 `meaning`、数据端口、配置、输入、输出与操作声明。
 
-设计或打磨应用前请先阅读[应用设计指南](references/application-design.md)。需要委派取数时使用 `ontoplato-analyst` 并遵循[智能体委派](GUIDE.md#智能体委派)。当 Action 需要启动或推进 Praxis 工作流时，使用 `query_runtime` 的 `praxis_*` 脚手架与平台注入的 `ONTOMATO_PRAXIS_URL` / `ONTOMATO_CALLER_TK`（绝不将 caller token 声明为业务参数、打印或暴露在面板中），写 Action 前先阅读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`（精确函数签名以运行时 `helpers` 输出为准）。
+设计或打磨应用前请先阅读[应用设计指南](references/application-design.md)。需要委派取数时使用 `ontoplato-analyst` 并遵循[智能体委派](GUIDE.md#智能体委派)。

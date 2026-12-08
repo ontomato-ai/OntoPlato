@@ -9,6 +9,7 @@ import type { PanelStateChangeSource, PanelStateWriteResult } from "./state";
 import type { MemberData, MemberDataAppendConsume, MemberDataObserveOptions, MemberDataUseOptions, MemberInputs } from "./direct";
 import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 import { panelContextKey, usePanelContext, useProjectionSlot } from "./context";
+import { projectionElement } from "./projection-element";
 import type { PanelWriteResult } from "./instance";
 import { memberOperationsForInputs, missingOperationDescriptorResult, type MemberOperationsState } from "./member-operations";
 
@@ -221,6 +222,17 @@ export function useParameterizedMemberData(name: string) {
     state.value = withMemberReadRetry(safe, previous, () => { void refresh(params); });
   }
   return { state: readerDataState(computed(() => state.value)), refresh };
+}
+
+/**
+ * Keeps a member that shows one object of its projection's type (a form) current: `refresh` runs when the page is
+ * refreshed, and when an operation reports a change to the object it shows (`shows`) or names that type among those
+ * whose objects follow the write. The component holds the refresh while the reader has unsaved edits.
+ */
+export function useMemberObjectRefresh(shows: (primaryKey: string) => boolean, refresh: () => unknown): void {
+  const type = projectionElement(useProjectionSlot().projection).id;
+  member().data.follow([], refresh, (affected) => affected.objectTypes.includes(type)
+    || affected.objects.some((object) => object.objectType === type && shows(object.primaryKey)));
 }
 
 /** Re-read one named datum (or all active data of this member) without reloading unrelated panel members. */

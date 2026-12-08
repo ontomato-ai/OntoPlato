@@ -1147,8 +1147,8 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "list",
     meaning:
-      "Lists scheduled tasks as workspace attention counters with a Resolve action or as full task cards carrying an application's schedule and latest run.",
-    effects: "Reads its bound `rows` datum as the reader and writes `selected` / `resolveTarget` when the reader opens or resolves a task. Cards dispatch the declared row operation `setEnabled` with enabled and the observed revision, and dispatch other named row operations through the panel instance.",
+      "Lists scheduled tasks as workspace attention counters with a Resolve action or as full task cards carrying an application's schedule and latest run. A readonly presentation keeps the same cards without the enabled switch or resolve action.",
+    effects: "Reads its bound `rows` datum as the reader and writes `selected` / `resolveTarget` when the reader opens or resolves a task. Unless readonly, cards dispatch the declared row operation `setEnabled` with enabled and the observed revision, and dispatch other named row operations through the panel instance.",
     bindsElement: ["PlatformObjectType:*"],
     data: {
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false },
@@ -1165,7 +1165,7 @@ const components: readonly ComponentMetadata[] = [
       resultCount: { kind: "scalar", type: "number" },
       runningCount: { kind: "scalar", type: "number" },
     },
-    configProps: ["presentation", "rowActions", "maxPerGroup", "resolveLabel", "showResolveAction", "emptyText"],
+    configProps: ["presentation", "rowActions", "maxPerGroup", "resolveLabel", "showResolveAction", "readonly", "emptyText"],
   }),
   defineComponentMeta({
     componentId: "EffectivePermissionsView",
@@ -1221,7 +1221,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "graph",
     meaning:
-      "Ontology type graph canvas built on the shared `ObjectGraphCanvas` engine, carrying the ontology graph's fixed visual language.\n\n- Its drawing is fixed rather than configurable: node and edge strokes, selection and path emphasis, non-match dimming and a radial force layout follow the ontology graph visual style.\n- It writes only the panel state its outputs bind and never an owner, and its exported image keeps a solid background and carries the date.",
+      "Ontology type graph canvas built on the shared `ObjectGraphCanvas` engine, carrying the ontology graph's fixed visual language.\n\n- Its drawing is fixed rather than configurable: node and edge strokes, selection and path emphasis, non-match dimming and a radial force layout follow the ontology graph visual style.\n- The canvas toolbar toggles browser fullscreen without replacing the graph; Escape exits and preserves selection, node positions and zoom.\n- It writes only the panel state its outputs bind and never an owner, and its exported image keeps a solid background and carries the date.",
     effects: "Reads its bound `nodes` and `edges` lists as the reader and writes the panel state its outputs bind; never writes to any owner.",
     bindsElement: ["PlatformObjectType:*"],
     data: {
