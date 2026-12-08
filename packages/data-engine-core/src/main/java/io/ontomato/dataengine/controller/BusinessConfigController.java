@@ -22,6 +22,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.PraxisLedgerConnectionService;
 import io.ontomato.dataengine.service.SandboxPermissionPresentation;
 import io.ontomato.dataengine.service.SandboxPermissionService;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -112,6 +113,9 @@ public class BusinessConfigController {
 
     @Autowired
     private SandboxPermissionPresentation sandboxPermissionPresentation;
+
+	@Autowired
+	private PraxisLedgerConnectionService praxisLedgerConnectionService;
 	
 	@GetMapping("/businessConfig/vectorRebuildStatus")
     @ResponseBody
@@ -661,6 +665,24 @@ public class BusinessConfigController {
     		ret.put("success", false);
     		ret.put("message", e.getMessage());
     	}
+		return ret;
+	}
+
+	@GetMapping("/businessConfig/praxisLedgerConnection")
+	@ResponseBody
+	@Owned
+	public JSONObject praxisLedgerConnection() {
+		User user = management.require(CONNECTIONS_CHANGE);
+		JSONObject ret = new JSONObject();
+		try {
+			ret.put("data", JSONObject.of("ledger",
+					praxisLedgerConnectionService.connection(user.getDomainId())));
+			ret.put("success", true);
+		} catch (Exception error) {
+			log.error("Unable to resolve the built-in Praxis ledger connection for {}", user.getDomainId(), error);
+			ret.put("success", false);
+			ret.put("message", error.getMessage());
+		}
 		return ret;
 	}
 

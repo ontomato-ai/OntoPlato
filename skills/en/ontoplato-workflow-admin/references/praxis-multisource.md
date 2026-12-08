@@ -46,20 +46,16 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
     }
   },
   "ledger": {
-    "label": "Praxis Ledger (read-only)",
-    "adapterType": "postgresql",
-    "connection": {
-      "url": "jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_<domainId>",
-      "user": "ontopraxis_reader_<domainId>",
-      "password": "<reader-password>"
-    }
+    "builtin": true
   },
   "businessClasses": ["leave_request", "employee"],
   "relationships": []
 }'
 ```
 
-The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 13 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist).
+The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 13 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. With `ledger.builtin=true`, the client first calls the data engine's `GET /businessConfig/praxisLedgerConnection` (requiring `settings.connections.change`); the data engine obtains the current domain's reader role and password through Praxis's protected internal admin channel and writes the complete connection into multiSource. The password never appears in the input JSON, logs, or skill files.
+
+For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist).
 
 ## Verification
 
@@ -70,14 +66,13 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 This checks `dataAdapter=multi`, that both sources use installed non-`multi` adapters, writable `business`, read-only `ledger`, that all 13 ledger views route to `ledger`, and that all 13 ontology classes and 21 Praxis ontology relationships are persisted (flagging legacy 5/7-class deployments missing the new v2 views).
 
 After saving:
-1. Restart `data-engine` so live adapter connections reload.
-2. Query a business class to confirm it returns from `business`.
-3. Query `workflow_run` to confirm it returns from `ledger`.
-4. Query `node_instance/work_item/artifact` (Workflow v2 execution views) and `agent_execution_request/agent_mailbox_item` (Agent execution and mailbox views) to confirm they are readable.
-5. Correlate business record IDs with `workflow_run.acts_on_id` in two steps rather than a cross-source JOIN.
+1. Query a business class to confirm it returns from `business`.
+2. Query `workflow_run` to confirm it returns from `ledger`.
+3. Query `node_instance/work_item/artifact` (Workflow v2 execution views) and `agent_execution_request/agent_mailbox_item` (Agent execution and mailbox views) to confirm they are readable.
+4. Correlate business record IDs with `workflow_run.acts_on_id` in two steps rather than a cross-source JOIN.
 
 Operational notes:
 - Saving validates the full ontomap against the new routing first and rejects without persisting on failure.
-- **`ontopraxis_reader_<domainId>` credentials**: in multi-domain mode, Praxis automatically provisions this read-only database role during domain onboarding (or `ONTOPRAXIS_READER_ROLE`, default `ontopraxis_reader`, in single-domain mode) with `SELECT`-only grants on `ledger_<domainId>` views. This CLI neither creates nor retrieves database passwords—obtain the reader password from the deployment administrator or secret store before saving.
-- A running `data-engine` holds adapter connections opened at startup, so saving `multiSource` **requires restarting `data-engine`** before new connections take effect (`praxis-multisource-check` verifies persisted configuration, not live reloaded connections).
+- **`ontopraxis_reader_<domainId>` credentials**: in multi-domain mode, Praxis automatically provisions this read-only database role during domain onboarding (or `ONTOPRAXIS_READER_ROLE`, default `ontopraxis_reader`, in single-domain mode) with `SELECT`-only grants on `ledger_<domainId>` views. Use `ledger.builtin=true` to resolve the stored credentials safely; only custom ledgers require caller-supplied connection details.
+- No data-engine restart is required. Each query reads the current `business_config` row and builds the corresponding adapter, so the next query uses the saved multiSource routing.
 - `readOnly=true` only skips namespace writes—real write protection comes from the PostgreSQL reader role granting `SELECT` only; JSON columns in ledger views are typically text so do not filter them as structured JSON; connection passwords may be masked on round-trip—never store real passwords in skills, logs, or reports.
