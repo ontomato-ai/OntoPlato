@@ -27,8 +27,7 @@ OntoPlato 的流程执行面。它把已发布的 Workflow 定义冻结成一次
   独立 `ledger_<domainId>` schema。
 - **只读投影**：Ontomato 通过 multiSource 读取账本视图；当前同步维护 13 个视图、13 个本体对象类
   和 21 条关系。
-- **迁移工具**：Workflow 提供 `migrate-workflows-v2` 的 `check` / `apply` 命令。
-  运行期不解释旧 Workflow/Trigger 结构。
+- **运行期边界**：运行期仅执行 canonical Workflow v2 定义，不解释旧 Workflow/Trigger 结构。
 
 ## 进程边界
 
@@ -82,7 +81,7 @@ POST /agent-mailbox/items
 | `PORT` | Praxis 监听端口，默认 `18600` |
 | `DATABASE_URL` | 平台主库与账本 schema |
 | `ONTOMATO_BASE_URL` | Ontomato 产品入口 |
-| `DATA_QUERY_BASE_URL` | 仅用于 `/internal/praxis/*` 后台凭据接口 |
+| `DATA_QUERY_BASE_URL` | 用于 `/internal/praxis/*` 后台凭据接口与 `/internal/domains/ids` 启动域对账 |
 | `ONTOPRAXIS_ADMIN_TOKEN` | 域开通与后台执行主体凭据 |
 | `ONTOPRAXIS_SECRET_KEY` | 域注册表敏感字段加密 |
 | `ONTOMATO_DOMAIN_ID` | 本地单域模式的可选域坐标 |
@@ -93,8 +92,9 @@ POST /agent-mailbox/items
 
 ## 域开通
 
-域创建后，Ontomato 调用内部开通接口；Praxis 创建 schema、跑迁移、创建只读角色并热加载域。
-接口幂等：
+域创建后，Ontomato 调用内部开通接口；Praxis 启动后也会向 `data-engine` 的
+`/internal/domains/ids` 拉取全部域，通过同一开通函数为尚未开账本的存量域补开 schema、
+跑迁移、创建只读角色并热加载域。接口幂等：
 
 ```bash
 curl -X PUT "http://127.0.0.1:18600/internal/domains/<domainId>" \
@@ -111,16 +111,10 @@ pnpm --filter @ontomato/praxis migrate --domain <domainId>
 
 删除域时，Praxis 幂等删除该域的账本 schema、控制表记录和专属只读角色。
 
-## 旧数据迁移
+## 存量升级说明
 
-升级前先停写并运行检查：
-
-```bash
-pnpm --filter @ontomato/praxis migrate-workflows-v2 check
-```
-
-核对报告后把 `check` 换成 `apply`。缺少 canonical Workflow 定义的历史流程必须 fail closed，
-不能伪装成可运行定义。Trigger 存量升级由平台升级路径统一处理，不在 Praxis 侧提供离线脚本。
+运行期要求 canonical Workflow v2 定义，不兼容旧结构。Trigger 存量升级由平台升级路径统一处理，
+Praxis 侧不提供离线迁移脚本。
 
 ## 开发与测试
 

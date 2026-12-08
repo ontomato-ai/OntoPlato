@@ -179,15 +179,9 @@ Praxis 使用平台 PostgreSQL，一个域一个 `ledger_<domainId>` schema。�
 
 ## 迁移
 
-旧 Workflow 不在运行期兼容，升级前执行一次性迁移：
-
-```bash
-pnpm --filter @ontomato/praxis migrate-workflows-v2 check
-```
-
-核对报告后把 `check` 换成 `apply`。Workflow 迁移把旧线性步骤转换为 canonical definition；
-缺少 canonical definition 的流程必须 fail closed，不能伪装成可运行。Trigger 存量升级由平台升级路径统一处理，
-事件 Trigger 直接按 canonical `event` 与真实 HTTP/MQ ingress 定义配置。
+运行期仅执行 canonical Workflow v2 定义，不解释旧结构；缺少 canonical definition 的流程必须
+fail closed，不能伪装成可运行。Trigger 存量升级由平台升级路径统一处理，事件 Trigger 直接按
+canonical `event` 与真实 HTTP/MQ ingress 定义配置，Praxis 侧不提供离线迁移脚本。
 
 ## 本地验收
 
