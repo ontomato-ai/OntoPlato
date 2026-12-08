@@ -38,4 +38,4 @@ node <this-skill>/scripts/ontomato.mjs panel check ./my-app --sdk-dir "$SDK_RELE
 
 ### 指标图表与单成员刷新
 
-复用已有仪表盘卡片的指标图表时，声明 `component: "MetricChart"` 与 `sourceCard: { dashboardId, cardId }` 并在 `state` 中接线输入；`MetricChart` 也可不带 `sourceCard` 直接绑定数据用于独立或预览图表。需要原位刷新单个已挂载投影（如某张卡片）而不重载整张面板时，给 `<projection slot="...">` 挂 Vue `ref` 并调用 `memberRef.value?.refresh()`；该 ref 的 `component` 属性同时暴露组件文档声明的实例 API（如 `AgentChat.requestArtifactAction`）。
+在应用目录树中，复用已有仪表盘卡片的图表时，按其已登记的投影 ID 放置（`target: { "projectionId": "<id>" }`），该图表由卡片拥有者登记。`component: "MetricChart"` + `sourceCard` 的成员简写仅用于平台内置面板。独立或预览用的 `MetricChart` 直接绑定数据（`sdk read docs/components/MetricChart.md`）。需要原位刷新单个已挂载投影（如某张仪表盘卡片）时，调用其 `<projection>` 模板 ref 的 `refresh()`（[展示组件](../RUNTIME.md#display-components)）。

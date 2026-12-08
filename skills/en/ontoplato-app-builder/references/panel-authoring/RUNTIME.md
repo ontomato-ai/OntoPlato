@@ -5,20 +5,8 @@
 
 Direct panel modules can import `vue`, `@ontomato/sdk/panel`.
 
-For a domain application, choose `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons` (all catalogue icons are available).
 To show an application by its icon key, draw `<component :is="appIcon(key)" :size="16" />` with `appIcon` from
 `@ontomato/sdk/panel`: it is the platform's own icon for the key, and an unknown key draws the platform's fallback.
-
-## Application static assets
-
-An application source owns static images and video clips under `assets/`. Panels reference them only as literal
-`app-asset:assets/<path>` values in static HTML `src`, `poster` and `srcset` attributes, or in `url(...)` in an
-inline `style`, a `<style>` element, or `panel.css`. Script-built URLs are not resolved in this version.
-
-Before mounting a coded panel, the host scans those positions with the same scanner used by local and publish checks,
-reads the current published bytes through the owning application's entry admission, rewrites the literals to in-memory
-object URLs, and releases those URLs when the panel unmounts. Asset responses are not cached across reads. A shared panel
-uses the consuming application's asset at the same path, so that application must publish it too.
 
 ## Vue setup
 
@@ -375,28 +363,11 @@ selection on open. Keep a specified missing or forbidden selection in place. Use
 tab switches. `total` is owner-reported, `loadedCount` counts loaded rows, and `filteredCount` counts local matches
 only for a complete unpaged list without server search. Unavailable counts are `null`.
 
-Before refreshing for `affected.removed`, `letGo(removed)` discards drafts targeting removed objects or bound to
-parent state about to be cleared. It then clears matching object state and removes deleted references from checked lists.
-
-### Where a member's value is written
-
-| Written at | It holds |
-| --- | --- |
-| the member's `config` in `panel.json` | the fixed configuration: columns, labels, layout, sizes |
-| `:values` where the member is placed | the same configuration keys, for the ones that change with the page; a key written in both places fails the offline check |
-| `:inputs` where the member is placed | only the ports the component catalogue lists as inputs, and only inside another component's scoped slot |
-
-A placement that carries `:inputs` is drawn as an instance of its own: it does not share the member's registration,
-form draft or published outputs with the rest of the panel. That is how a row's detail or an array item gets its own
-data, and it is not a way to pass a value — a value that follows the page goes in `:values`.
-
-A value that follows the page therefore stays in `:values`. When the offline check reports a key written in both
-places, delete the fixed copy from the member's `config` and keep the page's `:values`; dropping the placement's
-`:values` to silence the check leaves a fixed value that no longer follows the page.
-
 ### Domain component member SDK
 
-A registered domain component's `component.mjs` imports the member SDK from `@ontomato/sdk/panel`. A
+In a registered domain component's `component.mjs`, `@ontomato/sdk/panel` supplies only the member hooks below,
+`usePanelOutput`/`usePanelOutputs` and the slot hooks `useFormFieldSlot`/`useListRowSlot`; `mountPanel`,
+`usePanelContext`, `usePanelOperation` and the other panel hooks exist only in `panel.mjs`. A
 template-only component renders its supplied props and slots and can place existing components. Use a
 module with synchronous `setup()` for the component's own read, append consumption, and write logic.
 
@@ -420,8 +391,7 @@ module with synchronous `setup()` for the component's own read, append consumpti
   official control. Handle preparation rejections and check the returned dispatch outcome before
   reporting a successful write or clearing input.
 
-Panel composition and cross-member operations belong to `panel.mjs`. See the [conversation workbench
-recipe](recipes/conversation-workbench.md) for official AgentChat placement and slots.
+Panel composition and cross-member operations belong to `panel.mjs`.
 
 ### usePanelOperation
 
@@ -544,103 +514,33 @@ or search inputs), and optional `:draft` from `usePanelFormDraft` for Save/Disca
 `<page-header>` change declared panel state or call declared owner operations, so skills continue to produce valid
 deep-link addresses and `page_action` calls.
 
-For forward navigation from a button or component output, call `usePanelContext().navigate` with the registered path
-from `panel uses <application-id>` and, when needed, the destination's deep-linkable state. To leave a detail entry,
-call `usePanelContext().navigateBack(fallback)` with the owning catalog path: the host steps back one entry in
-browser history when an in-platform previous page exists and falls back to `fallback` when opened directly, applying
-the unified unsaved-changes guard automatically.
+For forward navigation, call `usePanelContext().navigate(panelAddress(path, state))`. Take `path` from the entry's
+`panelUses` in this application's `application.json`; `panel uses <application-id>` lists only the entries the caller
+can open, so it does not confirm what the application declares. A detail entry leaves with `navigateBack(fallback)`
+(see `PanelContext`); the catalog-to-detail pattern is the
+[two-entry template](../templates/two-entry-catalog-detail/README.md).
 
-On `ObjectForm`, set `config.actions` to `"footer"` (default, non-overlapping document-flow bar), `"create-only"`
-(Cancel/Create bar only in create mode when edit Save/Discard lives in `<page-header>` via `usePanelFormDraft`), or
-`"none"` (omit the bar in both modes). To split one form's fields across multiple cards (1 or 2 columns), tabs, or
-wizard steps while sharing one form state, validation, dirty tracking, `usePanelFormDraft`, `usePanelBack`, and agent
-drafts, set `config.presentation` (`"cards" | "tabs" | "steps"`) with `config.groups` (or owner `sections`), or place
-`<object-form-fields :fields="..." />` / `<object-form-fields rest />` slices inside `ObjectForm`'s `#default` slot.
-`ObjectForm` automatically shows word counters for schema `maxLength` fields and
-disables cascading select fields whose owner declares `disabledWhenEmpty`.
+When `<page-header :draft>` carries Save and Discard, set `ObjectForm`'s `config.actions` to `"none"`, or to
+`"create-only"` to keep its Create bar; its other options are on `sdk read docs/components/ObjectForm.md`.
 
-## General display components and MetricView `result` binding
+## Display components
 
-Use the five official general display components (available both as projection components and as `<kebab-case>` tags
-in panel templates / slots) instead of formatting business fields in panel HTML:
+Format business values with the official display components instead of panel HTML: `TypedValue`, `RecordTemplate`,
+`InfoBanner`, `ObjectRefCard`, `MetricCard`, `GroupedGrid`, `OperationResult`, and `ObjectList` columns with
+`valueMap`. Each binds `data.record`, `data.result` (`platform:MetricView/Output`) or `data.rows` as its page lists
+(`sdk read docs/components.md`, then `sdk read docs/components/<Name>.md`).
 
-- `<typed-value>` (`TypedValue`): formats one typed field value (text, number, date/datetime/relative-time, boolean,
-  status tag, tags, clickable object reference, localized map, list, code/JSON) from `data.record`, `data.result`
-  (`platform:MetricView/Output` scalar/first-row or named column), or a direct `value` prop. Supports exact-match `valueMap`
-  (`{ [rawValue]: { label?, labelKey?, labels?, icon? } }`) for mapping raw codes/booleans/enums to localized
-  text and platform icons (pure exact match; semantic tone comes from the value or `record.tones`).
-- `<record-template>` (`RecordTemplate`): fills already-provided values from `data.record` or one row of
-  `data.result` (`platform:MetricView/Output`) into a fixed `{fieldKey}` sentence template (`template` or `templateKey`,
-  with per-field `fieldFormats` including `valueMap`). Strictly presentation-only: no
-  expressions, calculation, or conditional sentence branching.
-- `<info-banner>` (`InfoBanner`): standardized `info`/`success`/`warning`/`danger` callout banner supporting static/
-  localized copy, slots, or already-provided `data.record` / `data.result` fields and fixed templates, plus value-driven
-  `toneField`, exact-match `valueMap` (label/icon), and platform `icon`.
-- `ObjectList` columns also accept `column.valueMap` with the same exact-match `{ label?, labelKey?, labels?, icon? }`
-  shape (or use `<typed-value :value="value" :value-map="..." />` inside `#cell-<columnKey>` slots).
-- `<object-ref-card>` (`ObjectRefCard`): clickable object reference card (icon/monogram, caption, localized name,
-  monospace identifier, optional badge) from `data.record` (via `field` or the record itself), `data.result`, or a
-  direct `reference` prop — ideal for composing relationship `Source → Target` blocks. Declares output `navigate`
-  (bindable via `state: { navigate: "..." }`, typed by `config.targetClassName`, the bound record type, or an
-  ontology `object-union`) in addition to emitting `@navigate`.
-- `<metric-card>` (`MetricCard`): single or multi-KPI statistic cards (`card`, `compact`, or `inline` variants) bound
-  directly to `data.result` (`platform:MetricView/Output`), `data.record`, `data.rows`, or standalone `value`/`items`.
-- `<grouped-grid>` (`GroupedGrid`): responsive CSS grid arranging `data.rows` (`panelRecordList`) into collapsible
-  groups (optionally ordered/preserving empty groups from a parent `data.record` via `groupsField`) with stacked
-  sections (`sectionField`, ordered `sections` descriptors), drag-and-drop reordering, pointer cell resizing,
-  `selected`, built-in per-item `rowActions`, and scoped slots (`#item`, `#item-header-actions`, `#group-header-actions`,
-  `#group-empty`, `#empty`). Emits `layout-change` only when the reader finishes a drag or resize interaction.
-- `<operation-result>` (`OperationResult`): renders a read-only panel operation's result (`markdown`, `json`, `file`,
-  or multi-section `sections` with an optional conclusion banner, `fields` label/value pairs, tabbed `records` tables,
-  language-tagged `code`, and `json` panes). `layout: "stacked"` draws the sections one under another instead of in tabs.
-  The banner states the outcome the operation reached in the platform field tones (`default`, `info`, `success`,
-  `warning`, `danger`); a refused, thrown, or timed-out operation stays an operation error, never a banner.
-- `<object-list>` (`ObjectList`) also supports `layout: "tabs"` (horizontal tab strip with overflow buttons, per-tab
-  `rowActions`, and `#tabs-extra`), `dynamicColumns: true` (derives table columns from owner `fieldLabels` and record
-  `fields` when no static `columns` are set), `showColumnToggle`, and `exportable` (current-page UTF-8 BOM CSV export).
-  For customer `ObjectType` `query` reads, bind `data.rows.params.filters` (`[{ field, operator, value? }]` with
-  `eq|ne|contains|gt|lt|gte|lte|null|notnull`) and `data.rows.params.sort` (`{ field, order: "asc" | "desc" }`) to
-  `json` state (`default: null`) for whole-class server filtering and sorting before `total` and paging.
-- `<object-text-reader>` (`ObjectTextReader`) supports `format: "auto" | "plain" | "markdown" | "table" | "code" | "diff"`
-  (parsing standard unified diffs into file summaries and line-numbered hunks) and writes clicked relative `.md` links
-  to `activePath`.
-- `<conversation-entry>` (`ConversationEntry`) defaults to `presentation="button"` (expands the page composer) and
-  also supports `presentation="inline"` (embeds the platform's inline composer and serves sibling `ConversationEntry`
-  buttons; pair with `pageComposer: "none"` on the application entry to suppress the bottom floating composer).
-- Calling `.refresh()` on a `<projection ref="...">` template ref refreshes that single mounted member in place
-  without reloading the rest of the panel. The ref's `component` property is the mounted component's own exposed API
-  when its SDK page documents one (for example `AgentChat.requestArtifactAction`).
+A `<projection ref="...">` template ref exposes `refresh()`, which re-reads that member only, and `component`, the
+mounted component's own API when its page documents one (for example `AgentChat.requestArtifactAction`).
 
-Every entry (full page or beside a conversation) receives a content box with no host page header, host padding, or
-outer card frame. Style panels with normal HTML, CSS, and Vue (prefer container-relative sizing and CSS `@container`
-rather than `window.innerWidth` or viewport units so the layout stays comfortable when hosted beside a conversation),
-and use `<sdk-dialog>` / `<sdk-drawer>` for overlays. When a single panel hosts an editable in-panel sub-view (rather
-than navigating to a separate detail entry), wire `usePanelBack` so browser Back, Escape, and in-page back buttons
-share the host's unified unsaved-changes guard.
+## Assistants beside the panel
 
-`SdkPopover`, `SdkDialog` and `SdkDrawer` mount inside the panel's `[data-panel-overlay-root][data-panel-instance]`.
-Panel `<style>` is native browser CSS and applies to these overlays directly. The host scopes it to the panel
-instance. Use ordinary descendant selectors and omit the Vue SFC selectors `:deep` and `::v-deep`.
-
-## Live remote control by assistants
-
-Assistants beside a displayed panel operate directly through four live tools on the real-time presentation channel:
-- `observe_display`: read the latest live public state and open form values (including unsaved user edits).
-- `present`: navigate to a site-relative entry path or update declared public state in place (including non-`deepLink` state such as dialogs, tabs, and selections).
-- `fill_form`: fill explicit fields into a mounted live `ObjectForm` through its own edit entry, highlighting changed fields and keeping the form unsaved (refuses to overwrite fields with unsaved user edits unless the user confirms and the agent passes `overwriteUnsaved: true`).
-- `page_action`: execute a declared operation (including form save, button actions, row actions with `rowKey` in the exact `<ClassName>:<primaryKey>` format copied verbatim from the snapshot row, batch actions on checked items, nested panel actions, `page.refresh`, or `<form>.discard`) through the exact same UI entry a user clicks, under the logged-in user's permissions.
-
-The mounted `ObjectForm` owns its live values and submission. When an agent's same-page `present` would switch
-a dirty form's target or unmount it, the host returns `blocked_unsaved`. Unrelated state updates succeed while
-the dirty form stays mounted on the same target. Human controls that switch, close, or cancel a form use the
-panel's unsaved confirmation. `ObjectForm` also guards changes to both its `requestedTarget` and
-`requestedFixedValues` before taking up the new target or fixed values.
+Assistants act through the page operator's live tools (`observe_display`, `present`, `fill_form`, `page_action`) on
+the same public state, mounted forms and declared operations as the reader. A `present` that would switch or
+unmount a dirty form returns `blocked_unsaved`.
 
 When a selection watcher resets related fields, use `instance.state.lastPatchedKeys` to preserve fields explicitly
 set in the same state patch, such as a trial dialog and its parameters supplied together by `present`.
-
-Use `v-if` or operation availability/disabled conditions when an entry cannot be used now. Use `v-show` for
-stateful content the reader could still use after switching a tab, expanding a section, or returning to a list.
 
 ## List paging
 
@@ -652,44 +552,13 @@ ObjectList's `data.rows` accepts `panelRecordList`, `panelRecordQuery` and suppl
 
 ## State in an address
 
-The `deepLink` flag is boolean and defaults to false. Only state needed for another
-reader to land on the same view (selected object, tab, view mode, list search/filter/sort) may set `deepLink: true`;
-dialog toggles (such as `creating`, `grantDialog`) and active-edit trackers (such as `editingEntryId`) must remain
-public state without `deepLink: true`.
-
-Each `deepLink: true` field has its own flat query parameter. Single-type `object` fields use bare
-`primaryKey` (`?selected=my-app`), `object-union` fields use `className~primaryKey`, and list fields repeat
-the parameter (`?tag=a&tag=b`). An empty list uses `?tag=`. Frame fields use the `frame.` prefix
-(`?frame.term=2026-fall`). Build in-app links with `panelAddress(path, state)` from `@ontomato/sdk/panel`.
+Each `deepLink: true` field has its own flat query parameter; a value equal to the field's `default` is omitted.
+Scalars write their value (`?tab=entries`). Single-type `object` fields use bare `primaryKey` (`?selected=my-app`),
+`object-union` fields use `className~primaryKey` (`?selected=platform:ObjectType~Student`), and `child-object` fields
+use `parentPrimaryKey~primaryKey` (`?field=Student~name`), or the bare child key while another `deepLink` field holds
+that parent. List fields repeat the parameter (`?tag=a&tag=b`); an empty list uses `?tag=`. Frame fields use the
+`frame.` prefix (`?frame.term=2026-fall`). Build in-app links with `panelAddress(path, state)` from `@ontomato/sdk/panel`.
 The shell owns `standalone`, `from`.
-A type graph's view uses `{"mode":"type","selectedType":"platform:SDKComponent"}` as state; the address contract encodes it as `?mode=type&selectedType=platform:SDKComponent`.
-
-### Graph selection
-
-A type graph declares its public `selected` state like this:
-
-```json
-{
-  "type": {
-    "kind": "object-union",
-    "layers": [
-      "fact",
-      "capability",
-      "governance",
-      "product"
-    ],
-    "objectTypes": [
-      "platform:OntologyType"
-    ]
-  },
-  "personal": false,
-  "deepLink": true,
-  "external": false
-}
-```
-
-An `object-union` admits one object reference of a type in the selected ontology layers, the explicit `objectTypes`, or both.
-The value has `className` and `primaryKey`. Linking the graph and relation list to this same state keeps their selection in sync.
 
 ### Child objects
 
@@ -703,9 +572,3 @@ The value has `className` and `primaryKey`. Linking the graph and relation list 
 | Panel state, `@saved` event | `{ className, primaryKey }` |
 | URL query parameter (`deepLink: true`) | `primaryKey` (fixed `object`) or `className~primaryKey` (`object-union`) |
 | `instance.pageContext.value.selection` item | `{ id, label, ... }` |
-
-## Application icons
-
-Choose an application's `declaration.icon` from `node <this-skill>/scripts/ontomato.mjs sdk icons`.
-To render an application icon by key in a catalog panel, draw `<component :is="appIcon(key)" :size="16" />` with
-`appIcon` from `@ontomato/sdk/panel`.

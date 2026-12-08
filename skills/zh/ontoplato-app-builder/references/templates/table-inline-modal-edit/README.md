@@ -1,19 +1,14 @@
-# Course catalogue
+# 课程目录
 
-The full-width `ObjectList` declares Edit and Archive on each row. Edit is local UI navigation. Archive is a
-declared owner operation, so a human or an assistant uses the same row entry and confirmation.
+全宽 `ObjectList` 在每行声明“编辑”和“归档”。编辑是本地界面跳转；归档是已声明的属主操作，人和助手使用同一个行入口和同一次确认。
 
-The template expects a customer type `Course`, editable fields `name`, `description` and `capacity`, and
-object-targeted Actions `course.update` and `course.archive`. Use `panel type Course` to verify your declarations
-and adapt the field pointers and Action IDs.
+模板假定有客户类型 `Course`、可编辑字段 `name`、`description`、`capacity`，以及对象目标动作 `course.update` 和 `course.archive`。用 `panel type Course` 核对你的声明，并相应调整字段指针和动作 ID。
 
-`editing` is the typed dialog target and its presence opens the dialog. `editing` and the dialog's `tab` are public
-with `deepLink: false`. Both tabs are views of the same form and stay mounted while switching. Closing the dialog
-checks for unsaved changes and unmounts the editor. Reopening on a different row binds that row's reference.
+`editing` 是带类型的弹窗目标，有值时弹窗打开。`editing` 和弹窗的 `tab` 都是公开状态，`deepLink: false`。两个页签是同一张表单的不同视图，切换时保持挂载。关闭弹窗会检查未保存的修改并卸载编辑器；在另一行重新打开时绑定该行的引用。
 
 ```sh
 template="<this-skill>/references/templates/table-inline-modal-edit"
-node <this-skill>/scripts/ontomato.mjs" panel check "$template"
+node <this-skill>/scripts/ontomato.mjs panel check "$template"
 ```
 
-After publishing through Application Builder, open `/applications/app-course-catalogue/courses`.
+在应用构建器发布后，打开 `/applications/app-course-catalogue/courses`。

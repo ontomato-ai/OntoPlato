@@ -11,7 +11,7 @@ compatibility: Node.js 24+
 ## 运行模式与连接方式
 
 - **平台生成会话（沙箱开发模式）**：本技能随包脚本 `node <this-skill>/scripts/generation.mjs <command>`（`<this-skill>` 指本 `SKILL.md` 所在目录）依赖平台生成会话注入的 `ONTOMATO_GENERATION_URL` 与回调凭据 `ONTOMATO_EXECUTION_CALLBACK`，仅在活跃的平台生成会话内可用。
-- **平台外或常规管理场景（含无生成会话的普通页面助手）**：若当前环境未注入 `ONTOMATO_GENERATION_URL`（非系统级生成会话），不要强行调用 `generation.mjs`；请按本技能规范在页面表单直接操作，或通过 `ontoplato-app-builder`（`action` / `metric-view` 命令）与 `ontoplato-workflow-admin`（`action-save` / `action-trial` / `action-reexplain` / `action-publish` / `action-retire` 命令）调用平台公开接口完成保存、沙箱试跑、刷新解释、发布与退休。
+- **平台外或常规管理场景（含无生成会话的普通页面助手）**：若当前环境未注入 `ONTOMATO_GENERATION_URL`（非系统级生成会话），不要强行调用 `generation.mjs`；请按本技能规范在页面表单直接操作，或通过 `ontoplato-app-builder`（`action` / `metric-view` 命令）与 `ontoplato-workflow-admin`（`action-save` / `action-trial` / `action-reexplain` / `action-publish` / `action-retire` 命令）调用平台公开接口完成保存、沙箱试跑、刷新解释、发布与退休。MetricView 按[生成会话之外保存与发布 MetricView](#生成会话之外保存与发布-metricview)操作。
 - **查询本体与 DSL**：探索已授权的本体 Schema、关系、枚举值或执行只读 DSL，使用 `ontoplato-query` 并遵循其 DSL 规范。
 - **随包契约**：编写任何函数包前，必须阅读随包参考文档[函数包规范](references/function-package.md)与[查询子图规范](references/query-subgraph.md)（两份文件由 `@ontomato/contracts` 单源镜像，保持英文原文契约以避免技术语义漂移）。Java 服务端路径不是工作区路径。
 
@@ -80,6 +80,107 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
    - **发布确认并冻结写入范围**：发布确认页与动作详情页均明示「此动作只会写入：……」。发布成功后，写入范围清单与代码一并冻结，线上只按冻结清单执行；已发布动作后续若再次重新解读且新解读清单与冻结值不同，页面仅提示差异、**绝不改动已冻结的运行期写入范围**（如需采用新范围，须新建动作并重新试跑后发布）。
    - 查询动作详情会返回 `effectiveWriteClasses`、`frozenWriteClasses`、`explainedWriteClasses`、`writeScopeDrift`、`writeScopeDriftDetail`、`trialStatus`（`passed` | `failed` | `notRun`）、`trialStatusLabel`、`lastTrialAt`、`lastTrialError`、`publishBlockedCode`、`publishBlockedReason`、`explanationStatus` 与 `explanationError`，用于定位阻塞原因。
    - 不再使用的已发布动作通过 `POST /action/setStatus` 置为 `UNUSED`（退休，不删除历史记录）。
+
+## 生成会话之外保存与发布 MetricView
+
+使用 `ontoplato-app-builder` 的脚本 `node <app-builder>/scripts/ontomato.mjs metric-view <command>`（`<app-builder>` 指该技能 `SKILL.md` 所在目录）：
+
+1. **试跑并保存**：`metric-view generate --save @metric.json` 先用各参数的 `value` 在实时数据上运行函数包，全部通过后保存为草稿，输出带 `id` 的定义；不带 `--save` 只试跑。修改已保存的指标时，在定义里保留其 `id` 与 `function.id`（不带 `id` 会另建一个指标），保存后须重新发布。
+2. **发布**：`metric-view publish <id> --access <受众>`。首次发布必须选择谁能使用，由用户决定：`domain` 授给本域全体成员；`policy:<policyId>` 只授给该权限策略（调用者无权修改权限策略时，该授权待管理员批准）。之后再发布沿用已有授权，不带 `--access`。
+3. **验证**：`metric-view execute <id> '{"customer_id":"C001"}'`。
+
+定义写法：
+
+- 顶层写 `name`、`description` 与 `function`。不写 `status`、`publicationAccess`、`sourceObjectTypes`：状态与受众由 `publish` 决定，来源对象类由平台从代码解释推出。
+- `function.operation` 固定为 `OPERATION_READ`；`function.files` 按上文“编写函数包”编写，路径不带 `outputs/` 前缀；`function.parameters` 每项写 `name`、`type`、`description` 与 `value`（`value` 为试跑取值）。
+- **列名写在 `function.returnDef.columnLabels`**：`{输出键: 列名}`，键与函数输出的列键完全一致、不多不少。结果的列标题取自这里，省略时显示键名。
+
+完整样例（一个参数；类名与字段名换成 `schema` 返回的真实名称）：
+
+```json
+{
+  "name": "客户订单汇总",
+  "description": "指定客户的订单数与订单金额合计。",
+  "function": {
+    "name": "customer_order_summary",
+    "operation": "OPERATION_READ",
+    "parameters": [{"name": "customer_id", "type": "TYPE_STRING", "description": "客户编号", "value": "C001"}],
+    "files": [
+      {
+        "path": "main.py",
+        "content": "# ontomato-python:2\nimport json\nfrom query_runtime import query, parameters\n\norder = {\"idx\": 0, \"variable\": \"o\", \"class\": \"sales_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [\n    {\"field\": \"customer_id\", \"operator\": \"=\", \"value\": parameters[\"customer_id\"]}]}}}\nfields = [{\"variable\": \"o\", \"field\": \"id\", \"function\": \"count\", \"as\": \"order_count\"},\n          {\"variable\": \"o\", \"field\": \"amount\", \"function\": \"sum\", \"as\": \"total_amount\"}]\ndsl = {\"problem\": \"某客户的订单数与订单金额\", \"answer\": {\"steps\": [\n    {\"graph\": {\"patterns\": [{\"objects\": [order]}], \"pattern_logic\": \"and\"}, \"output\": {\"to_user\": True, \"fields\": fields}}]}}\nprint(json.dumps({\"answer\": query(dsl)}, ensure_ascii=False))\n"
+      }
+    ],
+    "returnDef": {"columnLabels": {"order_count": "订单数", "total_amount": "订单金额合计"}}
+  }
+}
+```
+
+## 生成会话之外保存、试跑与发布 Action
+
+使用 `ontoplato-app-builder` 的脚本 `node <app-builder>/scripts/ontomato.mjs action <command>`，按上文三步闭环：
+
+1. **保存草稿**：`action save @action.json`。新建省略 `id`，修改已有草稿带 `id`。写助手的精确签名先用 `action context` 查。
+2. **沙箱试跑**：`action trial <id> --sample @sample.json --parameters '{"org_id":"e2e-org-1","name":"新名称"}'`；`passed` 为 `false` 时命令非零退出。
+3. **发布**：`action publish <id>`。发布后默认没有任何角色能执行它，须在权限策略里把执行权授给要用它的角色（`ontoplato-permission`）。
+
+定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按上文“编写函数包”编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台注入的 `ONTOMATO_CALLER_TK` 绝不写入参数、日志、本体对象或返回值。
+
+完整样例（类名与字段名换成 `schema` 返回的真实名称）：
+
+```json
+{
+  "name": "update_org_name",
+  "description": "按主键更新组织名称",
+  "target": {
+    "className": "org",
+    "keyParameter": "org_id"
+  },
+  "function": {
+    "name": "update_org_name_fn",
+    "description": "更新组织名称",
+    "operation": "OPERATION_WRITE",
+    "parameters": [
+      {
+        "name": "org_id",
+        "type": "TYPE_STRING",
+        "description": "组织主键"
+      },
+      {
+        "name": "name",
+        "type": "TYPE_STRING",
+        "description": "新组织名称"
+      }
+    ],
+    "files": [
+      {
+        "path": "main.py",
+        "content": "# ontomato-python:2\nfrom query_runtime import parameters, update\n\nupdate(\"org\", {\"name\": parameters[\"name\"]}, {\"field\": \"id\", \"operator\": \"=\", \"value\": parameters[\"org_id\"]})\nprint(\"updated\", parameters[\"org_id\"])\n"
+      }
+    ]
+  }
+}
+```
+
+试跑样本（`--sample`）为沙箱里各类的样例行；向量样本项写 `{className, objectId, attrName, text}`：
+
+```json
+{
+  "objDatas": [
+    {
+      "className": "org",
+      "rows": [
+        {
+          "id": "e2e-org-1",
+          "name": "Sample org"
+        }
+      ]
+    }
+  ],
+  "relDatas": [],
+  "vectorDatas": []
+}
+```
 
 ## 代码解释（`explain`）与查询质检（`quality`）
 

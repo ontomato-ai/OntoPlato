@@ -1,154 +1,52 @@
-# Convert a platform page
+# 改造平台页面
 
-Start with the [decomposition checklist](app-standard/references/decomposition.md). Read the existing page and its
-business calls. For each read or action, identify the authoritative object type, the service that owns it, the inputs
-from the page, the user permission, and what the page shows after success or refusal. Use those facts to look up the
-current owner declarations and SDK catalogue. Extend the owner or SDK where a required capability is missing.
+先看[拆解清单](app-standard/references/decomposition.md)。读现有页面及其业务调用；对每个读和动作，找出权威对象类型、拥有它的服务、页面提供的输入、用户权限，以及成功或被拒后页面显示什么。据此查当前的属主声明和 SDK 目录；缺少所需能力时扩展属主或 SDK。
 
-## Add a named owner read or operation
+## 新增具名属主读法或操作
 
-Task triggers are a platform resource with an owner-declared form. The owner supplies the `list`, `record` and
-`form` reads and the `triggers.runNow` operation. The corresponding projections bind the list, selected task,
-owner form and operation button.
+完整样例是定时任务试点 `packages/apps-sdk/examples/panels/schedules-trial/`：`definitions.mjs` 声明它在 `platform:Trigger` 上的投影（列表、摘要、表单和立即运行按钮）、面板与应用；`p/` 是带 `recipes.md` 的面板；`register.mjs` 及其 node 测试经平台登记这些定义。
 
-1. At the business owner, identify the existing read or action and its request identity, permission and result.
-2. Declare the stable type and read name, target source, required parameters, accepted input types and result shape.
-   Bind the actual result contract in the owner's read declaration. The type table derives the result reference,
-   schema and meaning from these bindings. Reuse an SDK contract such as `panelRecordQuery` for generic rows.
-   For specialized data, name the owner's reference in the component declaration, for example
-   `content: { results: ["platform:Action/AnnotatedCode"], required: true }`. A transparent port that passes
-   the bound value through uses `results: "fromBinding"`. An old specialized short name is rejected with its replacement.
-   The platform resolves the actual placement and passes the viewer identity to the owner. Return the owner's
-   read state and field errors in the shared result shape. When introducing a new fixed read parameter name, also add it
-   to `PanelData.data["*"].runtimeParams` in `packages/apps-sdk/src/catalogue.ts` so `component-catalogue.node-test.mjs`
-   stays green.
-3. Declare the operation's ID, input/result shape, target (single `targetType`, or declarative `targetTypes: { platformTypes?, customerObjects? }`
-   for multi-target platform operations — never non-serializable callbacks), effect and batch support. For every
-   `form.save` write operation, reuse `panelFormSaveInputSchema` from `@ontomato/contracts/panel-projection` (rather than
-   hand-writing a `.strict()` schema without `submittedFields`, which `ObjectForm` always sends), and include
-   `submittedFields` in unit tests. Connect it to the same owner
-   write and authorization for the browser and assistant. Report affected objects or types so relevant reads refresh.
-   A create owner must return explicit `created: { objectType, primaryKey }` on its `kind: "success"` receipt
-   when it creates an identifiable object. The platform forwards that identity as `operation.created` in the
-   completion event. Consumers use it to open the new object. Success without `created` closes the create flow
-   without an identity. `affected.objects` is for refresh.
-4. Test actual registration, read, confirmation and dispatch through the platform. Cover an admitted target and an
-   owner denial. Check the user-visible result and any field error or affected-object receipt.
+1. 在业务属主处找出现有的读或动作，及其请求身份、权限和结果。
+2. 声明稳定的类型与读法名、目标来源、必填参数、接受的输入类型和结果形状。在属主的读法声明里绑定实际结果契约，类型表由这些绑定推导结果引用、模式和含义。通用行复用 `panelRecordQuery` 等 SDK 契约。专用数据在组件声明里写明属主的引用，例如 `content: { results: ["platform:Action/AnnotatedCode"], required: true }`；原样透传所绑值的端口用 `results: "fromBinding"`。旧的专用短名会被拒绝并给出替代名。平台解析实际放置，并把读者身份传给属主。以共享结果形状返回属主的读取状态和字段错误。新增固定读参数名时，同时把它加进 `packages/apps-sdk/src/catalogue.ts` 的 `PanelData.data["*"].runtimeParams`，保证 `component-catalogue.node-test.mjs` 通过。
+3. 声明操作的 ID、输入/结果形状、目标（单个 `targetType`；多目标平台操作用声明式 `targetTypes: { platformTypes?, customerObjects? }`，不得用不可序列化的回调）、效果和批量支持。每个 `form.save` 写操作复用 `@ontomato/contracts/panel-projection` 的 `panelFormSaveInputSchema`（不要手写不含 `submittedFields` 的 `.strict()` 模式，`ObjectForm` 总会发送该字段），并在单元测试里带上 `submittedFields`。浏览器和助手接到同一个属主写入与授权。报告受影响的对象或类型，以便相关读法刷新。新建可识别的对象时，属主必须在 `kind: "success"` 回执里显式返回 `created: { objectType, primaryKey }`；平台在完成事件中以 `operation.created` 转发这一标识，使用方据此打开新对象。不带 `created` 的成功只关闭新建流程，没有标识。`affected.objects` 只用于刷新。
+4. 经平台实测登记、读取、确认和派发。覆盖一个已准入的目标和一次属主拒绝，检查用户可见的结果，以及字段错误或受影响对象回执。
 
-The task list declares `component: "ObjectList"`, `type: "platform:Trigger"`, `data: {rows: "list"}`
-and `state: {selected: "selectedTask"}`. The summary declares `component: "ObjectSummary"`,
-`target: "selectedTask"` and `data: {record: "record"}`. The form supplies `values` and `changedField` at
-runtime through its component declaration. The selected state is typed once as
-`{kind: "object", objectType: "platform:Trigger"}`.
+## 检查内置面板
 
-The button member `run` declares `component: "OperationButton"`, `operation: "triggers.runNow"` and
-`target: "selectedTask"`. A single object target runs once. A list target runs a batch when the owner
-declares batch support. The HTTP examples below use the formal inputs and operation IDs produced by registration.
-
-Use a real selected task UUID for `<taskId>` in the following summary read. The reader's authentication and the
-registered use determine whether this request can read the task.
-
-```json
-{
-  "source": {
-    "kind": "registered",
-    "applicationId": "app-panels-trial-a",
-    "useId": "use-trial-a-tasks"
-  },
-  "memberPath": [{ "member": "summary" }],
-  "dataName": "record",
-  "inputs": {
-    "task": { "className": "platform:Trigger", "primaryKey": "<taskId>" }
-  }
-}
-```
-
-The ready result includes `primaryKey`, `label`, `fields` and the owner's localized `fieldLabels`.
-On the same read endpoint, send `operations: true` for the `run` member to get the owner descriptions keyed by
-local operation name. Supply that member's inputs, including the selected task for this example.
-
-For an agent run whose agent carries the page operator skill and whose page is open beside the conversation, invoke the same operation
-through `page_action({ operation: "run.runNow" })`. The page prepares the intent through the same human operation
-endpoint under the logged-in user's permissions, asks for confirmation in the conversation by default (returning
-`awaiting_confirmation` without blocking), and dispatches once when the user confirms while verifying the live page
-instance and target have not changed. In full-auto sessions it dispatches immediately. A repeated lookup by intent ID
-reports the existing result without re-executing.
-
-## Check built-in panels
-
-Build the SDK release from the checkout, then run:
+从检出的源码构建 SDK 发行目录，然后运行：
 
 ```sh
-node <this-skill>/scripts/ontomato.mjs" panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
+node <this-skill>/scripts/ontomato.mjs panel check <panel-dir> --builtin --sdk-dir <built-sdk-dir>
 ```
 
-Use the release directory containing `sdk.json`. In Vitest, call `checkBuiltinPanelSource(directory, checks)`
-directly with the contracts checks and the owner draft-read operation IDs derived from the type table. Use
-the SDK catalogue and platform type entries when testing projection expansion.
-In a platform test, call `installContentLayout(...)` in `beforeAll`, then dynamically
-`await import(...)` the modules exporting `readBuiltinProducts` and `platformTypeEntries` inside the test.
-Their module initialization requires the installed layout.
+使用含 `sdk.json` 的发行目录。在 Vitest 中直接调用 `checkBuiltinPanelSource(directory, checks)`，传入 contracts 的检查项和由类型表推导出的属主草稿读操作 ID。测试投影展开时使用 SDK 目录和平台类型条目。
 
-For a component test mounted directly with `panelModuleFor`:
+用 `panelModuleFor` 直接挂载的组件测试：
 
-- The direct host routes `ctx.notify` to `ElMessage`. Assert the visible message where feedback is relevant.
-- Mock `PanelFormDescription` with `valueSchema`. Select options supply both `disabled` and `disabledReason`.
-- Put the form member key in `target: { source: "draft", slot: "form" }` for a `form.save` descriptor.
-- For a successful create, set `outcome.created: { objectType, primaryKey }` in the mock response.
-  `ObjectForm` takes the `@saved` key from `created`.
+- 直接宿主把 `ctx.notify` 路由到 `ElMessage`；涉及反馈时断言可见的消息。
+- 用带 `valueSchema` 的 `PanelFormDescription` 作模拟；下拉选项同时提供 `disabled` 和 `disabledReason`。
+- `form.save` 描述里把表单成员键写在 `target: { source: "draft", slot: "form" }`。
+- 新建成功时，在模拟响应里设 `outcome.created: { objectType, primaryKey }`；`ObjectForm` 从 `created` 取 `@saved` 的主键。
 
-## Write the page description's common tasks
+## 编写页面说明的常见任务
 
-In `recipes.md`, describe how to use the declared reads, forms and operations for common tasks. Use the business
-owner's rules and actual operation descriptions for the page.
+在 `recipes.md` 里说明如何用已声明的读法、表单和操作完成常见任务，依据业务属主的规则和该页操作的实际说明。完整样例见业务知识页的 `packages/ontology-manager/resources/builtin-panels/business-knowledge/recipes.md`。
 
-For Business Knowledge at `/ontology/knowledge`, the owner supplies these rules.
+## 新增官方 SDK 组件
 
-1. A record has a required title and body, tags, and a status. The body is the retrievable text. Use the owner's
-   tag choices or create a new tag. Status `0` means pending review and `1` means approved, the default for manual creation.
-2. Split a search on whitespace. A match contains every term somewhere in its title, body or tags.
-3. Read the current record before editing. The owner uses last-write-wins updates.
-4. In the default mode, fill the live form with `fill_form` and request saving or declared writes through `page_action`
-   (which asks for confirmation in conversation by default, or executes immediately in full-auto sessions).
-5. Approval sets the status to `1`. A delete confirmation names the titles and number of entries because deletion is
-   permanent. For batch approvals or deletions, report each outcome and leave failed entries for review.
-6. Use the Business Knowledge page for creating, editing, reviewing and deleting records. Use the existing
-   `knowledge-governance` agent for extracting or organizing knowledge from conversations and documents.
+已有组件的端口能表达这种交互时就用它。官方组件不分“仅平台可用”和“应用可用”两档：登记进公开 SDK 目录的组件必须能在面板中使用；无法声明式放置的平台外壳装配件不登记，作为宿主内部件。不得因应用需求在共享对话页或外壳组件里加应用专属分支，应扩展通用组件或属主声明。新组件在实现旁记录以下五部分，便于作者从已发布的目录组合使用。
 
-For Business Knowledge search, connect `state.search` on the list, status counts and detail to the same
-public state. The binding supplies the `search` parameter to `query`, `counts` and `record`. The counts read
-also takes `{read: "counts", params: {by: {literal: "status"}}}`. Connect the list's `state.status` to the status state.
-The detail receives the selected knowledge record. Use `ObjectSummary` to show
-the full body as text with its original line breaks. The owner returns highlight ranges in the record for the current search.
-
-## Add an official SDK component
-
-Use an existing component if its ports already express the interaction. Official components are not divided into
-platform-only and application-usable tiers: a component registered in the public SDK catalogue must be usable in
-panels, while platform shell assembly pieces that cannot be placed declaratively stay unregistered host internals.
-Application requirements must not add application-specific branches to shared conversation pages or shell components;
-extend the generic component or owner declaration instead. For a new component, record these five
-parts beside its implementation so authors can compose it from the released catalogue.
-
-| Part | What to declare |
+| 部分 | 声明什么 |
 | --- | --- |
-| Meaning | What the component presents or lets someone do, and the role it plays on a page. |
-| Needed data | The named owner results it consumes, their types and how it shows loading, empty, denied and failed reads. |
-| Configuration | Display choices the projection can set, with their types and defaults. |
-| Inputs | The typed values a placement supplies, such as the currently selected object. |
-| Outputs and operations | Events that update panel state, and the owner operations the component can trigger. |
+| 含义 | 组件呈现什么或让人做什么，在页面上担任什么角色。 |
+| 所需数据 | 它消费的具名属主结果、结果类型，以及加载中、空、被拒和读取失败时怎样显示。 |
+| 配置 | 投影可设置的显示选项，及其类型和默认值。 |
+| 输入 | 放置处提供的带类型值，如当前选中的对象。 |
+| 输出与操作 | 更新面板状态的事件，以及组件能触发的属主操作。 |
 
-Use `ObjectSummary` as an example of a component with one required record datum and a declared label output.
-For a new official component:
+以 `ObjectSummary` 为例：它有一项必需的记录数据和一个已声明的名称输出。新增官方组件时：
 
-1. Expose the component through the SDK public entry, register its template name, and add its catalogue declaration.
-   Give it a package-qualified ID for projection registration and declare each accepted datum, input and operation.
-2. For a new public read result such as `platform:Action/AnnotatedCode`, register its schema with the read contract and update the
-   catalogue entries and catalogue test fixtures that enumerate supported result IDs.
-3. Document configuration in the component's `defineProps` JSDoc and declare events and slots on the component.
-   The SDK build generates catalogue configuration and component docs from those declarations. For each read-only
-   output, declare the port in `readOnlyOutputs` and publish it with `useMemberOutput`. When a component declares both a
-   parent `record` datum and a `rows` datum (with `rowType`), type row-oriented ports with `objectType: "@data:rows"` so
-   expansion does not fall back to the parent type.
-4. Run the SDK catalogue/release checks and a host-level Vue test that mounts a real projection. Verify input and
-   output types, loading and owner refusal, declared operations, and the released component reference.
+1. 通过 SDK 公共入口导出组件，登记其模板名，并添加目录声明。给它一个带包名的 ID 供投影登记，声明它接受的每项数据、输入和操作。
+2. 新增 `platform:Action/AnnotatedCode` 这类公开读结果时，在读契约中登记其模式，并更新列举支持的结果 ID 的目录条目与目录测试夹具。
+3. 在组件 `defineProps` 的 JSDoc 中写配置，在组件上声明事件和插槽；SDK 构建据此生成目录配置和组件文档。每个只读输出在 `readOnlyOutputs` 中声明端口，并用 `useMemberOutput` 发布。组件同时声明父级 `record` 数据和带 `rowType` 的 `rows` 数据时，面向行的端口类型写 `objectType: "@data:rows"`，避免展开时回退到父类型。
+4. 运行 SDK 目录与发行检查，以及挂载真实投影的宿主级 Vue 测试；核对输入输出类型、加载与属主拒绝、已声明的操作和已发布的组件引用。

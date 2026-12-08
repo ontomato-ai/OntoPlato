@@ -52,6 +52,12 @@
         "term.label": "Academic term",
         "term.fall": "Fall 2026",
         "term.spring": "Spring 2027"
+      },
+      "zh-CN": {
+        "panel.name": "教务规划",
+        "term.label": "学期",
+        "term.fall": "2026 秋季学期",
+        "term.spring": "2027 春季学期"
       }
     }
   }

@@ -1,9 +1,7 @@
 # Panel controls and platform guardrails
 
-- **Allowed imports in `panel.mjs`.** Only `vue` and `@ontomato/sdk/panel` (`mountPanel`, `usePanelContext`,
-  `usePanelFormDraft`, `usePanelBack`, `usePanelNarrow`, `usePanelOutput`, `usePanelOperation`, `savePanelFile`,
-  `appIcon`). Never import `element-plus` or any third-party UI library, and never write `<el-*>` tags, `v-loading`,
-  or `--el-*` CSS tokens.
+- **Allowed imports in `panel.mjs`.** Import only from `vue` and `@ontomato/sdk/panel`. Never import `element-plus`
+  or any third-party UI library, and never write `<el-*>` tags, `v-loading`, or `--el-*` CSS tokens.
 - **Overlays & notifications.** Use `<sdk-dialog>` / `<sdk-drawer>` for modal/drawer overlays (such as centered create
   forms). The SDK guards close-button, backdrop, Escape and `handleClose()` requests. Discard affects only dirty
   forms inside the overlay. For an `ObjectForm` with dialog Back handling, bind `:model-value` one way and use
@@ -53,9 +51,11 @@ To change the primary color for the whole application or panel (including overla
 
 ## Pick items to add with PickerDialog
 
-Do not hand-write a modal picker dialog. Declare a `PickerDialog` member bound to the candidate owner read
-(`data.options` or `data.rows`) and bind `state.open` (boolean, `deepLink: false`) and `state.selected` (string
-primary-key list, `deepLink: false`):
+Do not hand-write a modal picker dialog. Place a `PickerDialog` projection bound to the candidate owner read
+(`data.options` or `data.rows`), and wire its `open` (boolean, `deepLink: false`) and `selected` (string primary-key
+list, `deepLink: false`) ports to panel state in both directions.
+
+`panels/<panelId>/panel.json` excerpt:
 
 ```json
 {
@@ -66,17 +66,35 @@ primary-key list, `deepLink: false`):
     },
     "members": {
       "memberPicker": {
-        "component": "PickerDialog",
-        "type": "platform:User",
-        "data": { "options": "options" },
-        "state": { "open": "addMembersOpen", "selected": "pickedMembers" },
-        "config": {
-          "titleKey": "role.addMembersTitle",
-          "confirmLabelKey": "role.addMembersConfirm"
-        }
+        "target": { "projectionId": "<picker-projection-id>" },
+        "inputs": { "open": { "state": "addMembersOpen" }, "selected": { "state": "pickedMembers" } },
+        "outputs": { "open": { "state": "addMembersOpen" }, "selected": { "state": "pickedMembers" } }
       }
     }
   }
+}
+```
+
+`projections/<picker-projection-id>.json`:
+
+```json
+{
+  "name": "Add members",
+  "description": "",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:PickerDialog",
+  "inputs": {
+    "open": { "kind": "scalar", "type": "boolean" },
+    "selected": { "kind": "list", "items": { "kind": "scalar", "type": "string" } }
+  },
+  "outputs": {
+    "open": { "kind": "scalar", "type": "boolean" },
+    "selected": { "kind": "list", "items": { "kind": "scalar", "type": "string" } }
+  },
+  "data": {
+    "options": { "source": { "type": { "kind": "PlatformObjectType", "id": "platform:User" } }, "read": "options", "params": {} }
+  },
+  "config": { "titleKey": "role.addMembersTitle", "confirmLabelKey": "role.addMembersConfirm" }
 }
 ```
 
@@ -88,10 +106,6 @@ primary-key list, `deepLink: false`):
 </projection>
 ```
 
-- **Automatic search:** complete owner lists filter locally with zero extra requests; truncated reads (`total > loaded`,
-  `hasMore`, or `nextCursor`) send `keyword` (or `search` on `rows`) to the owner and display the narrow-results notice.
-- **Agent parity (standard 2.4.2):** `open` and `selected` are public panel states that agents can inspect and update.
-  When confirming invokes an owner write (such as adding role members or policies), call a registered panel operation
-  whose parameter reads from `selected` (`usePanelOperation` / `OperationButton`) so human confirm and agent
-  `page_action` execute the same operation — `PickerDialog` never calls owners directly. When confirming updates a form
-  field (such as agent skills), agents fill the form directly via `fill_form` without opening the dialog.
+When confirming adds through an owner write (such as role members), run a registered panel operation whose parameter
+reads `selected` (`usePanelOperation` / `OperationButton`), so a reader's confirm and an agent's `page_action` run the
+same operation. Search and the agent path are described on `sdk read docs/components/PickerDialog.md`.
