@@ -2,7 +2,8 @@ import express from 'express';
 import type {Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
-const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn(),runtimeRun:vi.fn()}));
+const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn(),runtimeRun:vi.fn(),knowledge:vi.fn()}));
+vi.mock('../../../services/episteme/agent-tools',()=>({agentKnowledgeTools:mocks.knowledge}));
 vi.mock('../../../services/assistant/store',()=>({
  assistantStore:{session:mocks.session,agent:mocks.agent},
 }));
@@ -544,4 +545,17 @@ it("carries the verified execution marker to the credential owner and returns it
  expect(upstream).toHaveBeenCalledWith("http://ontology.test/user/generateApiKey", expect.anything());
  expect(response.status).toBe(403);
  expect(await response.json()).toEqual({ code: "FORBIDDEN" });
+});
+
+it("discovers knowledge tools using the active run's scoped execution identity", async () => {
+ mocks.knowledge.mockResolvedValue([]);
+ const response=await nativeFetch(base+`/api/assistant/executions/${run}/knowledge`,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream','X-Ontomato-Callback-Credential':credential('knowledge'),'X-Ontomato-Run-Id':run},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})});
+ expect(response.status).toBe(200);
+ expect(await response.text()).toContain('"tools":[]');
+ expect(mocks.knowledge).toHaveBeenCalledWith({domainId:'domain',userId:'V',credentials:{apiKey:'selected-user-key',locale:'en',headers:{'X-Ontomato-Retrieval-Caller-Id':run}}});
+});
+it("rejects a completed run before knowledge discovery", async () => {
+ mocks.runtimeRun.mockResolvedValue({run:{id:run,status:'stopped'}});
+ expect((await call('knowledge')).status).toBe(409);
+ expect(mocks.knowledge).not.toHaveBeenCalled();
 });

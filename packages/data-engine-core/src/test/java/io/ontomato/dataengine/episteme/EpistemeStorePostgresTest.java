@@ -77,6 +77,23 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             write(actions, definitions, user, "offline", JSONObject.of("document_id", document, "version_id", "unrelated-selection", "revision", 2), "offline");
             assertEquals("offline", jdbc.queryForObject("SELECT state FROM " + EpistemeSchema.table(domain, "episteme_document") + " WHERE id=?", String.class, document));
             assertEquals(version, jdbc.queryForObject("SELECT current_version_id FROM " + EpistemeSchema.table(domain, "episteme_document") + " WHERE id=?", String.class, document));
+            jdbc.update("INSERT INTO " + EpistemeSchema.table(domain, "episteme_assertion")
+                + " (id,document_id,passage_id,subject_class,subject_id,predicate,value_json,state,labels) VALUES (?,?,?,?,?,?,?,?,?)",
+                "claim", document, "p1", "Pump", "A", "description", "\"Pump A\"", "confirmed", "[\"restricted\"]");
+            var secondUpload = new JSONObject(upload); secondUpload.put("document_id", document);
+            secondUpload.put("bytes", Base64.getEncoder().encodeToString("Pump A\nAdded".getBytes()));
+            var second = write(actions, definitions, user, "register", secondUpload, "upload-two").getString("version_id");
+            write(actions, definitions, user, "submit-parsed", JSONObject.of("document_id", document, "version_id", second,
+                "parse_revision", 1, "parser_version", "test", "run_ref", "run-two", "passages", JSONArray.of(
+                    JSONObject.of("id", "p2", "text", "Pump A", "lineage_id", "new-lineage", "location", new JSONObject()),
+                    JSONObject.of("id", "p3", "text", "Added", "lineage_id", "lineage-3", "location", new JSONObject()))), "parse-two");
+            assertEquals("lineage-1", jdbc.queryForObject("SELECT lineage_id FROM " + EpistemeSchema.table(domain, "episteme_passage") + " WHERE id='p2'", String.class));
+            write(actions, definitions, user, "index", JSONObject.of("document_id", document, "version_id", second), "index-two");
+            write(actions, definitions, user, "publish", JSONObject.of("document_id", document, "version_id", second, "revision", 3), "publish-two");
+            assertEquals("confirmed", jdbc.queryForObject("SELECT state FROM " + EpistemeSchema.table(domain, "episteme_assertion") + " WHERE passage_id='p2'", String.class));
+            assertEquals("claim", jdbc.queryForObject("SELECT origin_assertion_id FROM " + EpistemeSchema.table(domain, "episteme_assertion") + " WHERE passage_id='p2'", String.class));
+            write(actions, definitions, user, "offline", JSONObject.of("document_id", document, "revision", 4), "offline-two");
+            assertEquals("evidence_lost", jdbc.queryForObject("SELECT state FROM " + EpistemeSchema.table(domain, "episteme_assertion") + " WHERE passage_id='p2'", String.class));
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
         }

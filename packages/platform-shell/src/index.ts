@@ -38,6 +38,7 @@ export {
   type PageAdmissionChecker,
   type PageAdmissionResult,
   type PilotPage,
+  type PilotPageRegistry,
   type PilotPageResolver,
 } from "./pilot-pages";
 export {
