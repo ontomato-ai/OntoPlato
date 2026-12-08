@@ -79,6 +79,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class RoleAndUserGovernancePanelTest {
@@ -286,6 +287,36 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(COPY.get("policy.scope.self_organization"), first.getJSONObject("fields").getString("scope"));
         assertEquals("2. 财务复核", steps.getJSONObject(1).getJSONObject("fields").getString("step"));
         assertEquals(COPY.get("policy.scope.all"), steps.getJSONObject(1).getJSONObject("fields").getString("scope"));
+    }
+
+    /** A save answers with the other side of each link it made or broke: those objects' own records change with it. */
+    @Test
+    void roleAndUserSavesNameTheLinksTheyMadeOrBroke() {
+        SysUser alice = user("u-alice", "alice", "Alice");
+        SysUser bob = user("u-bob", "bob", "Bob");
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice"), membership("u-bob")));
+        when(userDao.getById("u-alice")).thenReturn(alice);
+        when(userDao.getByIds(any())).thenReturn(List.of(alice, bob));
+        when(postDao.queryList(any())).thenReturn(List.of(policy("p-data", "Data", 2), policy("p-api", "API", 1)));
+        when(roleSvc.getRoleUsers("r-analyst", DOMAIN)).thenReturn(List.of(
+                SysRoleUserRlt.builder().roleId("r-analyst").userId("u-alice").build()));
+        when(roleSvc.getRolePosts("r-analyst", DOMAIN)).thenReturn(List.of(
+                SysRolePostRlt.builder().roleId("r-analyst").postId("p-data").build()));
+        when(roleSvc.saveOrUpdate(any())).thenReturn("r-analyst");
+        when(transactions.execute(any())).thenAnswer(invocation ->
+                invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
+
+        JSONObject role = rolePanelSvc.save(DOMAIN, JSONObject.of("id", "r-analyst",
+                "userIds", List.of("u-bob"), "postIds", List.of("p-data", "p-api"),
+                "submittedFields", List.of("/userIds", "/postIds")), COPY);
+        assertEquals(List.of("u-alice", "u-bob"), role.get("changedUserIds"));
+        assertEquals(List.of("p-api"), role.get("changedPolicyIds"));
+
+        when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
+        when(userSvc.getPermissionAttributes(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of());
+        JSONObject user = userPanelSvc.save(DOMAIN, JSONObject.of("id", "u-alice",
+                "roleIds", List.of("r-admin"), "submittedFields", List.of("/roleIds")), COPY);
+        assertEquals(List.of("r-analyst", "r-admin"), user.get("changedRoleIds"));
     }
 
     @Test

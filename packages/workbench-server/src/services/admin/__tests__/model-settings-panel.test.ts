@@ -313,7 +313,16 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       { values: { name: "gpt-4o-renamed" } },
       "intent-4",
     );
-    expect(renamed.kind).toBe("success");
+    // The provider's own reads (its model count and names) follow its model, so the receipt names it too.
+    expect(renamed).toMatchObject({
+      kind: "success",
+      affected: {
+        objects: [
+          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
+          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
+        ],
+      },
+    });
     expect(storedSettings.defaultModel).toBe("gpt-4o-renamed");
     expect(storedSettings.models["gpt-4o"]).toBeUndefined();
 
@@ -324,7 +333,16 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       {},
       "intent-5",
     );
-    expect(deleted.kind).toBe("success");
+    expect(deleted).toMatchObject({
+      kind: "success",
+      affected: {
+        objects: [
+          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
+          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
+        ],
+        removed: [{ objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" }],
+      },
+    });
     expect(storedSettings.defaultModel).toBeNull();
   });
 
@@ -555,7 +573,11 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
       "intent-6",
     );
-    expect(saved.kind).toBe("success");
+    // A provider's model rows tag the domain's default models, so lists of models follow the save.
+    expect(saved).toMatchObject({
+      kind: "success",
+      affected: { objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }], objectTypes: [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY] },
+    });
     expect(storedSettings.defaultModel).toBe("claude-sonnet");
     expect(storedSettings.embeddingModel).toBeNull();
 
