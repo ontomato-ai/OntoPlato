@@ -182,7 +182,15 @@ export const useWorkbenchLayoutStore = defineStore('workbench-layout', () => {
     storageKey.value = getShellLayoutStorageKey(userId)
     try {
       const raw = localStorage.getItem(storageKey.value)
-      layout.value = raw ? clampShellLayout(JSON.parse(raw)) : getShellLayoutDefault()
+      const restored = raw ? clampShellLayout(JSON.parse(raw)) : getShellLayoutDefault()
+      // One workbench at a time: keep the last module the reader used, but never
+      // restore a multi-tab set the fused module no longer renders.
+      if (singlePanel) {
+        const active = isKnownPanel(restored.activePanel) ? restored.activePanel : DEFAULT_PANEL_KEY
+        layout.value = { ...restored, openPanels: [active], activePanel: active, rightVisible: true }
+      } else {
+        layout.value = restored
+      }
       // 迁移结果（老默认值 → 新默认值）要落盘，否则每次进页面都重算一遍、
       // 且用户看到的仍是旧宽度。
       persistLayout()

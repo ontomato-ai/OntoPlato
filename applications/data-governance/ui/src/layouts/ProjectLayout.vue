@@ -2152,6 +2152,9 @@ onMounted(async () => {
     // round-trip (measured 0.8s) and a failure mode, and the sync chip below
     // reads the legacy backend, which this page no longer depends on.
     pluginNavResolved.value = true
+    // With one workbench at a time an empty right column looks like a missing
+    // module, so the module opens its default workbench instead of a placeholder.
+    if (!shellLayout.value.openPanels.length) layoutStore.openPanel(DEFAULT_PANEL_KEY)
   } else {
     await reloadPluginNavItems()
     // 同步任务胶囊：进项目就先探一次，再按是否有进行中批次决定轮询频率。
