@@ -1709,7 +1709,14 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       return {
         kind: "success",
         data: { id: evaluated.modelName },
-        affected: affected(MODEL_ENTRY, evaluated.modelName, [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE]),
+        // The provider's own reads (its model count and names, its models) follow its models.
+        affected: {
+          objects: [
+            { objectType: MODEL_ENTRY, primaryKey: evaluated.modelName },
+            { objectType: MODEL_CONNECTION, primaryKey: existing.connection },
+          ],
+          objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+        },
       };
     },
   },
@@ -1730,7 +1737,8 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
     async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
       if (target.kind !== "object") throw new Error("Deleting a model requires a selected model");
       const settings = await readSettings(host);
-      if (!settings.models[target.primaryKey]) {
+      const existing = settings.models[target.primaryKey];
+      if (!existing) {
         return { kind: "refusal", code: "NOT_FOUND", message: `Model '${target.primaryKey}' not found` };
       }
       const next = settingsWriteFromData(settings);
@@ -1739,12 +1747,15 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       if (next.embeddingModel === target.primaryKey) next.embeddingModel = null;
       const saved = await saveSettings(host, next);
       if (!saved.ok) return saved.outcome;
+      const removed = { objectType: MODEL_ENTRY, primaryKey: target.primaryKey };
       return {
         kind: "success",
         data: {},
+        // The provider's own reads (its model count and names, its models) lose the model too.
         affected: {
-          ...affected(MODEL_ENTRY, target.primaryKey, [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE]),
-          removed: [{ objectType: MODEL_ENTRY, primaryKey: target.primaryKey }],
+          objects: [removed, { objectType: MODEL_CONNECTION, primaryKey: existing.connection }],
+          objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+          removed: [removed],
         },
       };
     },
@@ -1796,7 +1807,8 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       return {
         kind: "success",
         data: usageFormValues(savedSettings, [...updatedAgents.values()]),
-        affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE, MODEL_CONNECTION]),
+        // A provider's model rows show which model is the domain's default.
+        affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY]),
       };
     },
   },

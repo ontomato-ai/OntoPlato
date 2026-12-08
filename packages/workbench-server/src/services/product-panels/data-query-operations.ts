@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
+import type { PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
 import { readyPayload } from "./registered-data-read";
@@ -113,6 +114,11 @@ export function ownerWriteFailure(
 export async function save(
   host: DataQueryOperationHost, path: string, target: PanelOperationTarget, values: unknown,
   failureCode: string, objectType: string, objectTypes: string[],
+  /**
+   * The other objects whose own reads change with the save, as the owner's answer names them: the one the record
+   * belongs to, the ones it links to or unlinks from.
+   */
+  others: (data: RuntimeJsonObject) => PanelObjectIdentity[] = () => [],
 ): Promise<SinglePanelOperationOutcome> {
   const envelope = await ownerPost(host, path, values, ownerEnvelopeSchema);
   if (!envelope.success) return ownerWriteFailure(envelope, failureCode, "The owner could not save the record");
@@ -121,7 +127,7 @@ export async function save(
   return {
     kind: "success", data,
     ...(target.kind === "draft" && { created: { objectType, primaryKey } }),
-    affected: affected(objectType, primaryKey, objectTypes),
+    affected: { objects: [{ objectType, primaryKey }, ...others(data)], objectTypes },
   };
 }
 

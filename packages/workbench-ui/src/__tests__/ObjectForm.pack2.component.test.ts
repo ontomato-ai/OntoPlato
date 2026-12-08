@@ -174,6 +174,7 @@ function mountObjectForm(options: {
     operations: computed(() => operations.value),
     inputs: computed(() => ({})),
     data: {
+      follow: () => {},
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
       read: async () => ({ status: "ready", value: formDesc }),
       use: () => computed(() => ({ status: "awaiting" })),

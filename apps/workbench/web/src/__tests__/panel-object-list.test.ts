@@ -3215,3 +3215,46 @@ it("shows the owner's declared display name for a status value and keeps the val
   // The record still carries the stored value.
   expect(rows[0]!.fields.status).toBe("APPROVED");
 });
+
+/*
+ * A list read a page at a time and grown with "load more" holds every page it loaded. A write the owner reports for
+ * the list's type reads every loaded page again, not only the last one the list asked for: a row the write removed from
+ * an earlier page leaves, and the rows after it move up (reported 2026-12-08 for lists that stayed stale after a write).
+ */
+it("reads every page a load-more list holds again when a write names its type", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "knowledge-pages": {
+      ...meta,
+      id: "knowledge-pages",
+      name: "Knowledge",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: { selected: { kind: "object", objectType: BUSINESS_KNOWLEDGE } },
+      config: { columns: [{ key: "label" }], pageSize: 2 },
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } }, read: "query", params: {} } },
+    },
+  };
+  const manifest = definePanel({
+    state: { selected: { type: { kind: "object", objectType: BUSINESS_KNOWLEDGE } } },
+    members: { list: { target: { projectionId: "knowledge-pages" }, outputs: { selected: { state: "selected" } } } },
+  });
+  let items = ["k-1", "k-2", "k-3", "k-4"];
+  const { instance, element } = mountDirect(manifest, projections, (request) => {
+    const offset = request.runtimeParams?.cursor === "p2" ? 2 : 0;
+    return ready({
+      rows: items.slice(offset, offset + 2).map((primaryKey) => ({ primaryKey, label: primaryKey, fields: {} })),
+      total: items.length,
+      ...(offset + 2 < items.length ? { nextCursor: "p2" } : {}),
+    });
+  });
+  const shown = () => [...element.querySelectorAll("tbody tr")].map((row) => row.textContent?.trim());
+
+  await vi.waitFor(() => expect(shown()).toEqual(["k-1", "k-2"]));
+  element.querySelector<HTMLButtonElement>(".sdk-object-list-load-more")!.click();
+  await vi.waitFor(() => expect(shown()).toEqual(["k-1", "k-2", "k-3", "k-4"]));
+
+  items = ["k-2", "k-3", "k-4"];
+  const removed = { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-1" };
+  instance.refresh({ objects: [removed], objectTypes: [BUSINESS_KNOWLEDGE], removed: [removed] });
+  await vi.waitFor(() => expect(shown()).toEqual(["k-2", "k-3", "k-4"]));
+});

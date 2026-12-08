@@ -373,7 +373,7 @@ Switch to `ontoplato-workflow-operator` using real step-role accounts to verify:
 | `schema-overview / capability-map` | Ontology overview and conceptual capability map |
 | `object-type-* / attribute-* / relationship-*` | Fact-layer object types, attributes, and relationships |
 | `knowledge-search` | Search business knowledge (writes via `ontoplato-knowledge-governance`) |
-| `metric-* / function-*` | MetricViews and Functions |
+| `metric-* / function-*` | MetricViews and Functions; first publish a MetricView with `metric-set-status <id> PUBLISHED --access domain\|policy:<policyId>`, where the user decides the audience (the whole domain or one authorization policy); later publications omit `--access` |
 | `skills / skill-files / skill-import / skill-export / skill-delete` | Domain skill packages |
 | `business-config / datasource-multi / praxis-multisource-save / praxis-multisource-check` | Business config and dual-source ledger routing |
 | `subjects / users / org-* / member-* / position-* / grant-* / roles / role-* / posts / post-* / management-catalog / data-permission-*` | Governance shortcuts (full guide in `ontoplato-permission`) |

@@ -51,7 +51,7 @@ import {
   PanelSubmissionStaleError,
   type SubmissionEvaluator,
 } from "../panel/operation-binding";
-import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRefresh } from "../panel/member";
+import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRead, useMemberRefresh } from "../panel/member";
 import { admittedOperations, missingOperationDescriptorResult } from "../panel/member-operations";
 import { stageOperationUploads } from "../panel/operation-uploads";
 import type {
@@ -1453,6 +1453,24 @@ watch(
   },
   { immediate: true, flush: "sync" },
 );
+
+// The datum is read again at the page it reads now (the last one loaded); a load-more list also holds the pages before
+// it. When the page is refreshed or a write concerns the list, each of those is read again at its cursor too, so a row
+// the write removed from an earlier page leaves and the rows after it move up.
+if (pageMode === "cursor") {
+  const readRows = useMemberRead("rows");
+  member.data.follow(["rows"], () => {
+    const activeCursor = typeof currentParams.value.cursor === "string" ? currentParams.value.cursor : null;
+    return Promise.all(cursorBatches.value.filter((batch) => batch.cursor !== activeCursor).map(async ({ cursor }) => {
+      const answer = await readRows({ cursor });
+      if (answer.status === "error") throw new Error(answer.message);
+      const ready = answer.status === "ready" ? answer : undefined;
+      const { rows: incoming } = parseReadyDatum(ready);
+      cursorBatches.value = cursorBatches.value.map((batch) =>
+        (batch.cursor === cursor ? { cursor, rows: incoming, rowOperations: ready?.rowOperations } : batch));
+    }));
+  });
+}
 
 const supplementLookup = computed<{
   readonly byIdentity: ReadonlyMap<string, PlatformObjectRecord>;

@@ -130,7 +130,7 @@ describe("governance role contribution reads", () => {
 });
 
 describe("governance panel server operations", () => {
-  it.each([ROLE, PERMISSION_POLICY, ORG_UNIT, ORG_POSITION])("reports the identity of a newly created %s", async objectType => {
+  it.each([PERMISSION_POLICY, ORG_UNIT])("reports the identity of a newly created %s", async objectType => {
     const primaryKey = "owner-created";
     const { host } = hostWith(() => Response.json({ success: true, data: { id: primaryKey } }));
     const outcome = await formSaveOp(`${objectType}.save`).execute(host, { kind: "draft" }, { values: { name: "New record" } }, "intent-1");
@@ -157,7 +157,7 @@ describe("governance panel server operations", () => {
         });
       }
       if (path === "/api/data-query/panel/governance/users/save") {
-        return Response.json({ success: true, data: { id: "u-2" } });
+        return Response.json({ success: true, data: { id: "u-2", changedRoleIds: ["r-1"] } });
       }
       if (path === "/api/data-query/panel/governance/users/reset-password") {
         return Response.json({ success: true, data: { id: "u-2" } });
@@ -205,7 +205,8 @@ describe("governance panel server operations", () => {
       kind: "success",
       data: { id: "u-2" },
       created: { objectType: USER, primaryKey: "u-2" },
-      affected: { objects: [{ objectType: USER, primaryKey: "u-2" }], objectTypes: [USER, ROLE] },
+      // The roles the user joined or left show their members, so they are read again too.
+      affected: { objects: [{ objectType: USER, primaryKey: "u-2" }, { objectType: ROLE, primaryKey: "r-1" }], objectTypes: [USER, ROLE] },
     });
 
     expect(sent).toContainEqual({
@@ -236,7 +237,7 @@ describe("governance panel server operations", () => {
     expect(added).toMatchObject({
       kind: "success",
       data: { id: "u-3" },
-      affected: { objects: [{ objectType: USER, primaryKey: "u-3" }], objectTypes: [USER, ROLE] },
+      affected: { objects: [{ objectType: USER, primaryKey: "u-3" }, { objectType: ROLE, primaryKey: "r-1" }], objectTypes: [USER, ROLE] },
     });
 
     for (const operation of [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY]) {
@@ -332,7 +333,9 @@ describe("governance panel server operations", () => {
         });
       }
       if (path === "/api/data-query/panel/governance/org-grants/save") {
-        return Response.json({ success: true, data: { id: "org:org-1", deleted: true } });
+        return Response.json({
+          success: true, data: { id: "org:org-1", deleted: true, recipient: { objectType: ORG_UNIT, primaryKey: "org-1" } },
+        });
       }
       return Response.json({ success: true, data: { id: "ok" } });
     });
@@ -491,6 +494,85 @@ describe("governance panel server operations", () => {
     }
   });
 
+  /*
+   * A unit's own reads (its member, position and grant counts, its members and positions) and a position's own reads
+   * (its roles and scopes) change with what belongs to them, so a write to a membership, position or grant names the
+   * unit or position it belongs to, as the owner's answer names it, and the page reads that object again.
+   */
+  it("names the unit or position a membership, position or grant write belongs to", async () => {
+    const { host } = hostWith(path => {
+      const answers: Record<string, Record<string, unknown>> = {
+        "/api/data-query/panel/governance/org-memberships/remove": { id: "org-1:u-1", orgId: "org-1", userId: "u-1", removed: true },
+        "/api/data-query/panel/governance/org-positions/save": { id: "pos-1", orgId: "org-1", record: {} },
+        "/api/data-query/panel/governance/org-positions/delete": { id: "pos-1", orgId: "org-1", deleted: true },
+        "/api/data-query/panel/governance/org-grants/save": {
+          id: "position:pos-1", deleted: false, recipient: { objectType: ORG_POSITION, primaryKey: "pos-1" }, record: {},
+        },
+        "/api/data-query/panel/governance/org-grants/delete": {
+          id: "organization:org-1", deleted: true, recipient: { objectType: ORG_UNIT, primaryKey: "org-1" },
+        },
+      };
+      const data = answers[path];
+      if (!data) throw new Error(`Unexpected owner call ${path}`);
+      return Response.json({ success: true, data });
+    });
+    const unit = { objectType: ORG_UNIT, primaryKey: "org-1" };
+    const membership = { objectType: ORG_MEMBERSHIP, primaryKey: "org-1:u-1" };
+    const position = { objectType: ORG_POSITION, primaryKey: "pos-1" };
+
+    expect(await targetedActionOp(REMOVE_ORG_MEMBERSHIP).execute(host, { kind: "object", ...membership }, {}, "intent-1"))
+      .toMatchObject({ kind: "success", affected: { objects: [membership, unit], removed: [membership] } });
+    expect(await formSaveOp(`${ORG_POSITION}.save`).execute(host, { kind: "draft" }, { values: { name: "Lead" } }, "intent-2"))
+      .toMatchObject({ kind: "success", created: position, affected: { objects: [position, unit] } });
+    expect(await formSaveOp(`${ORG_POSITION}.save`).execute(host, { kind: "object", ...position }, { values: { name: "Head" } }, "intent-3"))
+      .toMatchObject({ kind: "success", affected: { objects: [position, unit] } });
+    expect(await targetedActionOp(DELETE_ORG_POSITION).execute(host, { kind: "object", ...position }, {}, "intent-4"))
+      .toMatchObject({ kind: "success", affected: { objects: [position, unit], removed: [position] } });
+
+    const positionGrant = { objectType: ORG_GRANT, primaryKey: "position:pos-1" };
+    expect(await formSaveOp(`${ORG_GRANT}.save`).execute(host, { kind: "object", ...positionGrant }, { values: { roleIds: ["r-1"] } }, "intent-5"))
+      .toMatchObject({ kind: "success", affected: { objects: [positionGrant, position], objectTypes: [ORG_GRANT, ORG_UNIT, ORG_POSITION] } });
+    const unitGrant = { objectType: ORG_GRANT, primaryKey: "organization:org-1" };
+    expect(await targetedActionOp(DELETE_ORG_GRANT).execute(host, { kind: "object", ...unitGrant }, {}, "intent-6"))
+      .toMatchObject({ kind: "success", affected: { objects: [unitGrant, unit], objectTypes: [ORG_GRANT, ORG_UNIT], removed: [unitGrant] } });
+  });
+
+  /*
+   * A role's members and policies are linked both ways: a user's record lists its roles, a policy's counts its roles, and
+   * a role's lists both. A write to the link names the objects on both sides, as its request or the owner's answer
+   * names them.
+   */
+  it("names both sides when a role's members or policies, or a user's roles, change", async () => {
+    const { host } = hostWith(path => {
+      if (path === "/api/data-query/panel/governance/roles/save") {
+        return Response.json({ success: true, data: { id: "r-new", changedUserIds: ["u-1"], changedPolicyIds: ["p-1", "p-2"] } });
+      }
+      return Response.json({ success: true, data: { id: "r-1" } });
+    });
+    const role = (primaryKey: string) => ({ objectType: ROLE, primaryKey });
+    const user = (primaryKey: string) => ({ objectType: USER, primaryKey });
+    const policy = (primaryKey: string) => ({ objectType: PERMISSION_POLICY, primaryKey });
+
+    expect(await formSaveOp(`${ROLE}.save`).execute(host, { kind: "draft" }, { values: { roleName: "Analyst" } }, "intent-1"))
+      .toMatchObject({
+        kind: "success",
+        created: role("r-new"),
+        affected: {
+          objects: [role("r-new"), user("u-1"), policy("p-1"), policy("p-2")],
+          objectTypes: [ROLE, USER, ORG_GRANT, PERMISSION_POLICY],
+        },
+      });
+    for (const [operation, input, linked] of [
+      [ADD_ROLE_MEMBERS, { userIds: ["u-1", "u-2"] }, [user("u-1"), user("u-2")]],
+      [REMOVE_ROLE_MEMBERS, { userIds: ["u-1"] }, [user("u-1")]],
+      [ADD_ROLE_POLICIES, { policyIds: ["p-1"] }, [policy("p-1")]],
+      [REMOVE_ROLE_POLICIES, { policyIds: ["p-1", "p-2"] }, [policy("p-1"), policy("p-2")]],
+    ] as const) {
+      expect(await targetedActionOp(operation).execute(host, { kind: "object", ...role("r-1") }, input, "intent-2"))
+        .toMatchObject({ kind: "success", affected: { objects: [role("r-1"), ...linked] } });
+    }
+  });
+
   it("includes concrete released position names and keeps-other-orgs notice in removeOrgMembership impact", async () => {
     let inspectPositions: string[] = ["Engineering Lead", "Architecture Reviewer"];
     const { host } = hostWith((path) => {
@@ -616,7 +698,11 @@ describe("governance panel server operations", () => {
       kind: "success",
       data: { id: "r-1" },
       affected: {
-        objects: [{ objectType: ROLE, primaryKey: "r-1" }],
+        objects: [
+          { objectType: ROLE, primaryKey: "r-1" },
+          { objectType: PERMISSION_POLICY, primaryKey: "p-1" },
+          { objectType: PERMISSION_POLICY, primaryKey: "p-2" },
+        ],
         objectTypes: [ROLE, USER, PERMISSION_POLICY],
       },
     });
