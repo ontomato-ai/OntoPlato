@@ -1,169 +1,32 @@
-<section class="datagov-shell">
-  <aside class="datagov-rail">
-    <header class="datagov-rail-head">
-      <strong>数据治理</strong>
-      <button type="button" class="datagov-link" @click="toggleLegacy">{{ legacyOpen ? '返回新版' : '旧版工作台' }}</button>
-    </header>
-
-    <nav class="datagov-modules" aria-label="治理模块">
-      <button
-        v-for="item in modules"
-        :key="item.key"
-        type="button"
-        :class="['datagov-module', { active: moduleKey === item.key }]"
-        @click="switchModule(item.key)"
-      >{{ item.label }}</button>
-    </nav>
-
-    <div class="datagov-sessions">
-      <div class="datagov-sessions-head">
-        <span>会话</span>
-        <button type="button" class="datagov-link" @click="newSession">新建</button>
-      </div>
-      <projection slot="tasks" @choose="openSession"></projection>
+<section class="datagov-preview" :aria-busy="phase === 'loading'">
+  <div v-if="phase !== 'ready'" class="datagov-loading">
+    <div class="datagov-skeleton" aria-hidden="true">
+      <div class="datagov-skeleton-rail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-chat"><i></i><i></i><i></i></div>
+      <div class="datagov-skeleton-work"><i></i><i></i><i></i></div>
     </div>
-  </aside>
-
-  <section class="datagov-chat" aria-label="治理对话">
-    <projection slot="chat" @run-complete="onRunComplete">
-      <template #composer-context>
-        <div class="datagov-toolbar">
-          <button type="button" class="datagov-tool" @click="toggleSkills">技能<span v-if="skills.length"> · {{ skills.length }}</span></button>
-          <button type="button" class="datagov-tool" @click="toggleSources">引用资源</button>
-          <span class="datagov-tool is-static" :title="'模型由平台按域配置'">模型 · 平台默认</span>
-        </div>
-        <div v-if="skillsOpen" class="datagov-picker">
-          <p v-if="!skills.length">没有可用技能。</p>
-          <button v-for="skill in skills" :key="skill.id" type="button" class="datagov-pick" @click="useSkill(skill)">
-            <strong>{{ skill.name }}</strong>
-            <span>{{ skill.description }}</span>
-          </button>
-        </div>
-        <div v-if="sourcesOpen" class="datagov-picker">
-          <p v-if="!sources.length">当前域没有已授权的数据源。</p>
-          <button v-for="source in sources" :key="source.id" type="button" class="datagov-pick" @click="useSource(source)">
-            <strong>{{ source.adapterType }}</strong>
-            <span>{{ source.id }}</span>
-          </button>
-        </div>
+    <div class="datagov-loading-message" role="status">
+      <span v-if="phase === 'loading'">正在加载数据治理工作台…</span>
+      <template v-else>
+        <span>工作台加载超时，请重试。</span>
+        <button type="button" @click="start">重新加载</button>
       </template>
-      <template #welcome>
-        <div class="datagov-welcome">
-          <h2>可以这样开始</h2>
-          <div class="datagov-prompts">
-            <button
-              v-for="prompt in prompts"
-              :key="prompt.key"
-              type="button"
-              class="datagov-prompt"
-              @click="usePrompt(prompt)"
-            >
-              <strong>{{ prompt.label }}</strong>
-              <span>{{ prompt.hint }}</span>
-            </button>
-          </div>
-        </div>
-      </template>
-    </projection>
-  </section>
-
-  <section v-if="artifact" class="datagov-work datagov-preview-pane" aria-label="文件预览">
-    <header class="datagov-work-head">
-      <div>
-        <h2>文件预览</h2>
-        <p>可直接预览、下载；关闭后回到模块页面。</p>
-      </div>
-      <button type="button" @click="closeArtifact">关闭预览</button>
-    </header>
-    <div class="datagov-preview-body">
-      <projection slot="preview"></projection>
     </div>
-  </section>
-
-  <section v-else class="datagov-work" aria-label="模块工作区">
-    <template v-if="moduleKey === 'project-data-sync'">
-      <header class="datagov-work-head">
-        <div>
-          <h2>同步任务</h2>
-          <p>当前域已发布批次的执行记录，数据来自平台读取。</p>
-        </div>
-        <button type="button" :disabled="syncLoading" @click="loadSync(syncPage)">刷新</button>
-      </header>
-
-      <p v-if="syncError" class="datagov-work-error" role="alert">{{ syncError }}</p>
-      <div v-if="syncLoading && !syncRows.length" class="datagov-work-empty">正在读取同步批次…</div>
-      <div v-else-if="!syncRows.length" class="datagov-work-empty">当前域还没有同步批次。</div>
-      <table v-else class="datagov-sync-table" data-sync-native>
-        <thead>
-          <tr><th>批次</th><th>名称</th><th>状态</th><th>进度</th><th>更新时间</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in syncRows" :key="row.id">
-            <td><code>{{ row.batch_code }}</code></td>
-            <td>{{ row.name }}</td>
-            <td>{{ row.status }}</td>
-            <td>{{ row.progress_percent }}%</td>
-            <td>{{ formatTime(row.updated_at) }}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <footer v-if="syncTotal > PAGE_SIZE" class="datagov-work-foot">
-        <span>共 {{ syncTotal }} 条</span>
-        <span class="datagov-pages">
-          <button type="button" :disabled="syncPage <= 1 || syncLoading" @click="loadSync(syncPage - 1)">上一页</button>
-          <span>第 {{ syncPage }} 页</span>
-          <button type="button" :disabled="syncPage * PAGE_SIZE >= syncTotal || syncLoading" @click="loadSync(syncPage + 1)">下一页</button>
-        </span>
-      </footer>
-    </template>
-
-    <template v-else-if="moduleKey === 'ontology.model'">
-      <header class="datagov-work-head">
-        <div>
-          <h2>本体模型</h2>
-          <p>关系图谱与业务流程两类视图，同一份模型。</p>
-        </div>
-      </header>
-      <div class="datagov-viewtabs" role="tablist">
-        <button type="button" class="datagov-viewtab is-active">关系图谱</button>
-        <button type="button" class="datagov-viewtab">业务流程</button>
-      </div>
-      <div class="datagov-work-empty">
-        <h3>还没有本体模型</h3>
-        <p>完成建模后，对象和关系会在这里成图。</p>
-        <div class="datagov-cards">
-          <button type="button" class="datagov-card" @click="usePrompt({ draft: '请根据当前域的数据源生成候选本体：对象、属性、关系与业务域，先供我审阅。' })">
-            <strong>AI 建模</strong>
-            <span>让 AI 依据数据源、知识与业务问题生成或更新本体模型</span>
-          </button>
-          <button type="button" class="datagov-card" @click="usePrompt({ draft: '我要手动建模：请先和我确认对象清单，再逐个补充属性与关系。' })">
-            <strong>手动建模</strong>
-            <span>在画布上手动拖拽构建对象、属性与关系（零 AI）</span>
-          </button>
-        </div>
-        <p class="datagov-hint">建模成果：对象 · 属性 · 关系 · 业务域，并支撑字段映射与发布</p>
-      </div>
-    </template>
-
-    <div v-else class="datagov-work-empty">
-      <h3>{{ moduleLabel }}</h3>
-      <p>{{ emptyHint }}</p>
-      <button type="button" class="datagov-primary" @click="openLegacy">打开旧版工作台</button>
-    </div>
-  </section>
-
-  <section v-if="legacyOpen" class="datagov-legacy" role="dialog" aria-label="旧版工作台">
-    <header class="datagov-legacy-head">
-      <strong>旧版工作台</strong>
-      <button type="button" @click="toggleLegacy">返回新版</button>
+  </div>
+  <iframe
+    ref="frame"
+    :aria-hidden="phase !== 'ready'"
+    :tabindex="phase === 'ready' ? 0 : -1"
+    title="数据治理工作台"
+    sandbox="allow-scripts allow-same-origin"
+    referrerpolicy="no-referrer"
+    data-workbench-url="__DATAGOV_WORKBENCH_URL__"
+  ></iframe>
+<section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
+    <header class="datagov-chat-head">
+      <strong>治理对话</strong>
+      <button type="button" @click="closeChat">返回工作台</button>
     </header>
-    <iframe
-      ref="frame"
-      title="数据治理工作台（旧版）"
-      sandbox="allow-scripts allow-same-origin"
-      referrerpolicy="no-referrer"
-      data-workbench-url="__DATAGOV_WORKBENCH_URL__"
-    ></iframe>
+    <iframe class="datagov-chat-frame" :src="chatUrl" title="治理对话"></iframe>
   </section>
 </section>

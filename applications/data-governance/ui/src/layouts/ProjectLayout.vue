@@ -1236,14 +1236,8 @@ function handleNavClick(item) {
     return
   }
   if (item.pluginName) {
-    // The sync list is a platform page now: ask the host to show it instead of
-    // routing the embedded application to a page that would call the legacy
-    // backend. Outside the fused host the route still works as before.
-    const embed = typeof window !== 'undefined' ? window.__DATAGOV_EMBED_CONTEXT__ : null
-    if (fusionSinglePanel && embed && item.key === 'project-data-sync') {
-      window.parent.postMessage({ type: 'datagov:open-sync', token: embed.token }, embed.origin)
-      return
-    }
+    // The module keeps its own routing: the sync entry opens the page the
+    // application always had, inside the workbench.
     router.push({
       name: 'project-remote-plugin',
       params: { projectId, pluginKey: item.key },

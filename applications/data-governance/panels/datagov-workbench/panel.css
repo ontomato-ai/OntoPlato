@@ -1,280 +1,52 @@
-.datagov-shell {
-  display: grid;
-  grid-template-columns: 248px minmax(360px, 1fr) minmax(420px, 1.1fr);
+.datagov-preview {
   width: 100%;
   min-width: 0;
+  display: flex;
   flex: 1 1 0;
   min-height: 0;
   position: relative;
-  background: #fff;
 }
 
-.datagov-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.datagov-preview iframe {
+  display: block;
+  width: 100%;
+  flex: 1 1 0;
   min-height: 0;
-  padding: 14px 12px;
-  border-right: 1px solid #eef1f5;
-  background: #fbfcfd;
-}
-.datagov-rail-head { display: flex; align-items: baseline; justify-content: space-between; }
-.datagov-rail-head strong { font-size: 15px; }
-.datagov-link { border: 0; background: none; color: #315fdb; font-size: 12px; cursor: pointer; padding: 0; }
-
-.datagov-modules { display: flex; flex-direction: column; gap: 2px; }
-.datagov-module {
+  align-self: stretch;
   border: 0;
-  background: none;
-  text-align: left;
-  padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: #334155;
-  cursor: pointer;
 }
-.datagov-module:hover { background: #f1f5f9; }
-.datagov-module.active { background: #eff5ff; color: #254dbd; }
 
-.datagov-sessions { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
-.datagov-sessions-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #64748b; }
-
-.datagov-chat { min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid #eef1f5; }
-
-.datagov-work { min-width: 0; min-height: 0; overflow: auto; padding: 16px 18px; }
-.datagov-work-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.datagov-work-head h2 { margin: 0 0 4px; font-size: 16px; }
-.datagov-work-head p { margin: 0; color: #64748b; font-size: 12px; }
-.datagov-work-head button,
-.datagov-pages button {
-  border: 1px solid #e5e7eb;
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.datagov-work-error { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
-.datagov-work-empty { padding: 40px 12px; text-align: center; color: #64748b; font-size: 13px; }
-.datagov-work-empty p { margin: 0 0 12px; }
-.datagov-primary { border: 1px solid #c1d4fb; background: #eff5ff; color: #254dbd; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
-
-.datagov-sync-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.datagov-sync-table th,
-.datagov-sync-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; text-align: left; }
-.datagov-sync-table th { color: #64748b; font-weight: 500; }
-.datagov-sync-table code { font-size: 12px; color: #334155; }
-.datagov-work-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; color: #64748b; font-size: 12px; }
-.datagov-pages { display: flex; align-items: center; gap: 8px; }
-
-.datagov-legacy {
+.datagov-loading { position: absolute; inset: 0; z-index: 1; background: #fff; }
+.datagov-skeleton { display: grid; grid-template-columns: min(22%, 236px) minmax(0, 1fr) min(42%, 720px); height: 100%; }
+.datagov-skeleton > div { display: flex; flex-direction: column; gap: 16px; padding: clamp(8px, 2vw, 24px); overflow: hidden; }
+.datagov-skeleton-rail { background: #f6f6f6; }
+.datagov-skeleton i { display: block; height: 14px; max-width: 100%; width: 125px; border-radius: 7px; background: #e6e8ec; animation: datagov-skeleton-pulse 1.8s ease-in-out infinite alternate; }
+.datagov-skeleton-chat i:last-child { margin-top: auto; width: 100%; height: 110px; border-radius: 18px; }
+.datagov-skeleton-work i { width: 65%; }
+.datagov-loading-message { position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; max-width: 90%; padding: 10px 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; color: #475569; font-size: 14px; text-align: center; }
+.datagov-loading-message button { padding: 5px 10px; border: 0; border-radius: 6px; background: #eff5ff; color: #254dbd; cursor: pointer; }
+@keyframes datagov-skeleton-pulse { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .datagov-skeleton i { animation: none; } }
+.datagov-chat {
   position: absolute;
   inset: 0;
-  z-index: 30;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   background: #fff;
 }
-.datagov-legacy-head {
+.datagov-chat-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
   border-bottom: 1px solid #e5e7eb;
 }
-.datagov-legacy-head button {
+.datagov-chat-head button {
   border: 1px solid #e5e7eb;
   background: #fff;
   border-radius: 8px;
   padding: 4px 10px;
   cursor: pointer;
 }
-.datagov-legacy iframe { flex: 1; width: 100%; border: 0; }
-
-@media (max-width: 1200px) {
-  .datagov-shell { grid-template-columns: 208px minmax(0, 1fr); }
-  .datagov-work { display: none; }
-}
-/* Center pane adopts the governance look: our welcome block, our typography,
-   our composer radius. The conversation itself stays the platform component so
-   identity, tools and context management remain on the platform. */
-.datagov-chat { background: #fff; }
-.datagov-chat > * { height: 100%; }
-/* The module's own header is the rail; the platform chat header would repeat it. */
-.datagov-chat .sdk-agent-chat-header { display: none; }
-.datagov-welcome { padding: 32px 28px 12px; text-align: center; }
-.datagov-welcome h2 { margin: 0 0 6px; font-size: 18px; color: #0f172a; }
-.datagov-welcome p { margin: 0 0 18px; font-size: 12px; color: #64748b; }
-.datagov-prompts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.datagov-prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #fff;
-  text-align: center;
-  cursor: pointer;
-}
-.datagov-prompt:hover { border-color: #c1d4fb; background: #f7faff; }
-.datagov-prompt strong { font-size: 13px; color: #0f172a; font-weight: 600; }
-.datagov-prompt span { font-size: 12px; color: #64748b; }
-/* Denser rhythm than the platform default: the governance module is a working
-   surface, so the same conversation takes less vertical room. */
-.datagov-shell {
-  --list-row-two-line-height: 52px;
-  --list-row-height: 40px;
-  --conversation-message-gap: 12px;
-  --conversation-turn-gap: 18px;
-  --conversation-block-gap: 8px;
-  --conversation-process-gap: 6px;
-}
-
-.datagov-sessions .sdk-object-list-item-btn { padding: 6px 8px; border-radius: 8px; }
-.datagov-sessions .sdk-object-list-item-btn:hover { background: #f1f5f9; }
-.datagov-sessions .sdk-object-list-item-btn.chosen { background: #eff5ff; }
-
-.datagov-chat .thread { max-width: none; width: 100%; box-sizing: border-box; padding-inline: 12px; margin-inline: 0; }
-.datagov-chat .scroller { padding-inline: 0; }
-/* Reply content: less indent, tighter paragraphs and bullets, and file cards
-   line up with the text instead of sitting inside a deeper list indent. */
-.datagov-chat .response-text { padding-inline: 0; }
-/* The markdown body inherited a second size from its own stylesheet: 14px text
-   inside a 13px container. One scale for the whole reply. */
-.datagov-chat .response-text p,
-.datagov-chat .response-text li,
-.datagov-chat .response-text td,
-.datagov-chat .response-text th { font-size: 13px; line-height: 1.65; }
-.datagov-chat .response-text h1 { font-size: 16px; }
-.datagov-chat .response-text h2 { font-size: 15px; }
-.datagov-chat .response-text h3,
-.datagov-chat .response-text h4 { font-size: 14px; }
-.datagov-chat .response-text code,
-.datagov-chat .response-text pre { font-size: 12px; }
-.datagov-chat .response-text p { margin-block: 6px; }
-.datagov-chat .response-text ul,
-.datagov-chat .response-text ol { padding-left: 18px; margin-block: 6px; }
-.datagov-chat .response-text li { margin-block: 2px; }
-/* A file card is a block, not a bullet item: drop the marker and the indent it
-   would inherit, so the card starts where the text does. */
-.datagov-chat .response-text li:has(.artifact-card) {
-  list-style: none;
-  margin-left: -18px;
-}
-.datagov-chat .response-text .artifact-card { margin-block: 6px; }
-.datagov-chat .response-text li > p { margin-block: 3px; }
-.datagov-chat .response-text,
-.datagov-chat .user-bubble { font-size: 13px; line-height: 1.65; }
-.datagov-chat .process-region { margin-block: 4px; }
-.datagov-chat .step-row { padding-block: 1px; }
-.datagov-chat .composer { margin-top: 6px; }
-/* Match the platform's type: same family and the 14px its navigation uses. */
-.datagov-shell {
-  font-family: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.datagov-module { font-size: 14px; }
-.datagov-sessions .sdk-object-list-item-btn { font-size: 13px; }
-/* Session titles read as list entries, not headings: no bold, no semibold. */
-.datagov-sessions .sdk-object-list-item-label,
-.datagov-sessions .sdk-object-list-item-btn.sdk-object-list-item-two-line .sdk-object-list-item-label,
-.datagov-sessions .sdk-object-list-item-btn.chosen .sdk-object-list-item-label { font-weight: 400 !important; }
-.datagov-sessions .sdk-object-list-item-sub { font-size: 12px; color: #94a3b8; }
-
-/* No vertical accent bars: the selected row reads by its fill alone. */
-.datagov-sessions .sdk-object-list-item-btn,
-.datagov-sessions .sdk-object-list-item-btn.chosen {
-  border-left: 0 !important;
-  box-shadow: none !important;
-}
-.datagov-sessions .sdk-object-list-item-btn::before,
-.datagov-sessions .sdk-object-list-item-btn::after { content: none !important; }
-/* One layer per row: the row carries the fill and the radius, the button stays
-   transparent. The platform otherwise stacks a row fill under a button fill. */
-.datagov-sessions .sdk-object-list-row,
-.datagov-sessions .sdk-object-list-row.chosen {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 8px;
-  box-shadow: none !important;
-}
-.datagov-sessions .sdk-object-list-item-btn,
-.datagov-sessions .sdk-object-list-item-btn.chosen {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-.datagov-sessions .sdk-object-list-row:hover { background: #f1f5f9 !important; }
-.datagov-sessions .sdk-object-list-row.chosen { background: #eff5ff !important; }
-/* Composer toolbar: the same three controls the workbench always offered. */
-.datagov-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 2px; }
-.datagov-tool {
-  border: 1px solid #e5e7eb;
-  background: #fff;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: 12px;
-  color: #334155;
-  cursor: pointer;
-}
-.datagov-tool.is-static { color: #94a3b8; cursor: default; }
-.datagov-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 220px;
-  overflow: auto;
-  margin-bottom: 6px;
-  padding: 8px;
-  border: 1px solid #eef1f5;
-  border-radius: 10px;
-  background: #fff;
-}
-.datagov-picker p { margin: 4px 6px; font-size: 12px; color: #94a3b8; }
-.datagov-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-.datagov-pick:hover { background: #f1f5f9; }
-.datagov-pick strong { font-size: 13px; font-weight: 500; color: #0f172a; }
-.datagov-pick span { font-size: 12px; color: #64748b; }
-
-/* Right pane empty states reuse the product's view tabs and cards. */
-.datagov-viewtabs { display: flex; gap: 8px; margin: 4px 0 12px; }
-.datagov-viewtab {
-  border: 1px solid #e5e7eb;
-  background: #fff;
-  border-radius: 8px;
-  padding: 4px 12px;
-  font-size: 12px;
-  color: #475569;
-  cursor: pointer;
-}
-.datagov-viewtab.is-active { background: #eff5ff; border-color: #c1d4fb; color: #254dbd; }
-.datagov-work-empty h3 { margin: 0 0 6px; font-size: 15px; color: #0f172a; }
-.datagov-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 16px 0 10px; }
-.datagov-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  background: #fff;
-  text-align: left;
-  cursor: pointer;
-}
-.datagov-card:hover { border-color: #c1d4fb; background: #f7faff; }
-.datagov-card strong { font-size: 13px; font-weight: 600; color: #0f172a; }
-.datagov-card span { font-size: 12px; color: #64748b; }
-.datagov-hint { margin: 8px 0 0; font-size: 12px; color: #94a3b8; }
-/* File preview takes the right pane and fills it. */
-.datagov-preview-pane { display: flex; flex-direction: column; }
-.datagov-preview-body { flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid #eef1f5; border-radius: 10px; }
-.datagov-preview-body > * { height: 100%; }
+.datagov-chat-frame { flex: 1; width: 100%; border: 0; }
