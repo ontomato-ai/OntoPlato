@@ -95,7 +95,7 @@ const OUT = process.env.JOURNEY_OUT || '/out';
     if (syncPageWrites.length) failures.push(`non-read calls from the page: ${[...new Set(syncPageWrites)].join(', ')}`);
     await page.screenshot({ path: `${OUT}/journey-2-sync.png` });
     // Back to the workbench before the knowledge hand-off step.
-    await page.locator('.datagov-views button').filter({ hasText: '工作台' }).click();
+    await page.locator('.datagov-back').click();
     await workbench.locator('.project-shell').waitFor({ timeout: 20000 });
 
     // The middle pane hands the prompt to the platform conversation instead of

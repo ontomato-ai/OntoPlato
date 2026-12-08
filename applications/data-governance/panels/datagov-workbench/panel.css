@@ -51,30 +51,9 @@
   cursor: pointer;
 }
 .datagov-chat-frame { flex: 1; width: 100%; border: 0; }
-.datagov-views {
-  display: flex;
-  gap: 6px;
-  padding: 8px 12px;
-  border-bottom: 1px solid #e5e7eb;
-  background: #fff;
-}
-.datagov-view {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #475569;
-  border-radius: 8px;
-  padding: 4px 12px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.datagov-view.active {
-  background: #eff5ff;
-  border-color: #c1d4fb;
-  color: #254dbd;
-}
-
 .datagov-sync { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px 18px; }
 .datagov-sync-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.datagov-back { border: 0; background: none; color: #315fdb; cursor: pointer; font-size: 12px; padding: 0 0 6px; }
 .datagov-sync-head h2 { margin: 0 0 4px; font-size: 16px; }
 .datagov-sync-head p { margin: 0; color: #64748b; font-size: 12px; }
 .datagov-sync-head button,

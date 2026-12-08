@@ -1,17 +1,9 @@
 <section class="datagov-preview" :aria-busy="phase === 'loading'">
-  <nav class="datagov-views" aria-label="数据治理视图">
-    <button
-      v-for="entry in views"
-      :key="entry.key"
-      type="button"
-      :class="['datagov-view', { active: view === entry.key }]"
-      @click="switchView(entry.key)"
-    >{{ entry.label }}</button>
-  </nav>
 
   <section v-if="view === 'sync'" class="datagov-sync" data-sync-native>
     <header class="datagov-sync-head">
       <div>
+        <button type="button" class="datagov-back" @click="switchView('workbench')">← 返回工作台</button>
         <h2>同步任务</h2>
         <p>当前域已发布批次的执行记录，数据来自平台读取。</p>
       </div>
