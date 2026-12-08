@@ -9,6 +9,7 @@ import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session
 import { AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { usePanelAgentConversation } from "../../../apps-sdk/src/chat/usePanelAgentConversation";
 import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
 import type { MemberData, MemberDataAppendConsume } from "../../../apps-sdk/src/panel/direct";
@@ -100,6 +101,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
   const activeTaskReads = new Set<symbol>();
   const observed = new Map<string, MemberDataAppendConsume>();
   const send = vi.fn<[string], Promise<RuntimeJsonValue>>();
+  let answerOutcome: PanelOperationOutcome | null = null;
   const data: MemberData = {
     follow: () => {},
     use(name) {
@@ -131,6 +133,12 @@ function mountMember(initial: AgentSessionHistoryValue) {
       operationIdOf: (_member: string, name: string) => name,
       memberPathOf: () => [{ member: "chat" }],
       async writeOperation(name: string, request: { call: { input: { message: string } } }) {
+        if (name === "answer") {
+          if (!answerOutcome) throw new Error("Unexpected answer operation");
+          return { decision: "confirm", named: [], response: {
+            kind: "dispatched", intentId: randomId(), outcome: answerOutcome,
+          } };
+        }
         expect(name).toBe("send");
         return { decision: "confirm", named: [], response: {
           kind: "dispatched", intentId: randomId(), outcome: { kind: "success", data: await send(request.call.input.message) },
@@ -165,6 +173,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
   app.mount(root);
   return {
     root, chat, errors, history, send, activeTaskReads, observed,
+    refuseAnswer: (outcome: PanelOperationOutcome) => { answerOutcome = outcome; },
     updateTasks: (value: AgentSessionTaskSnapshot) => { taskState.value = { status: "ready", value }; },
   };
 }
@@ -239,5 +248,17 @@ it("projects server-reported queuedRuns on session open and clears when the regi
   member.updateTasks(queued());
   await vi.waitFor(() => expect(member.root.querySelector(".user-queued")).toBeNull());
   expect(member.chat.conversation.value.busy).toBe(false);
+  expect(member.errors).not.toHaveBeenCalled();
+});
+
+it("treats an answer to an already closed question as settled without surfacing an internal error", async () => {
+  const member = mountMember(page([]));
+  await vi.waitFor(() => expect(member.chat.conversation.value.session?.id).toBe(sessionId));
+  member.refuseAnswer({ kind: "refusal", code: "INVALID_REPLY", message: "Question already has a human answer" });
+
+  const result = await member.chat.deliver("Too late", { replyTo: firstInputId, selectedOption: 1 });
+
+  expect(result).toBeNull();
+  expect(member.chat.conversation.value.sendError).toBeNull();
   expect(member.errors).not.toHaveBeenCalled();
 });

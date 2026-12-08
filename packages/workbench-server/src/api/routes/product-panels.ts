@@ -380,10 +380,10 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(as
   res.json(await cancelHumanPanelOperation(owner, intentId, reason));
 }));
 panelOperationsRouter.post("/panel-operations/questions/:questionId/cancel-if-pending", wrap(async (req, res) => {
-  const { owner } = context(req);
+  const { owner, credentials } = context(req);
   const questionId = z.string().uuid().parse(req.params.questionId);
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
-  res.json(await cancelPendingAgentPageQuestion(owner, questionId, reason));
+  res.json(await cancelPendingAgentPageQuestion(owner, credentials, questionId, reason));
 }));
 panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -417,7 +417,10 @@ panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (
       source: { session: { providerId: run.channel.agent.providerId, sessionId: run.sessionId }, runId: input.agentRun.runId },
       ...questionPrompt,
     }, questionId);
-    registerPendingLocalConfirmation(owner, questionId, intentId);
+    registerPendingLocalConfirmation(owner, questionId, intentId, {
+      sessionId: root.sessionId,
+      operationLabel: input.operationLabel,
+    });
   }
   res.json({ intentId, questionId, autoMode, label: input.operationLabel });
 }));

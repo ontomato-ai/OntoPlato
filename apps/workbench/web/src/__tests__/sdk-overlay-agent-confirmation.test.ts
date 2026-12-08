@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, provide, ref } from "vue";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
+import { createPanelInstance, PanelOperationDeferred } from "../../../../../packages/apps-sdk/src/panel/instance";
 import ElementPlus from "element-plus";
 import { SdkDrawer } from "../../../../../packages/apps-sdk/src/ui/SdkDrawer";
 import { panelContextKey, type PanelContext } from "../../../../../packages/apps-sdk/src/panel/context";
@@ -79,5 +79,91 @@ describe("SdkOverlay agent action confirmations", () => {
     unregister();
     await vi.waitFor(() => expect(instance.pendingActionConfirmationCount.value).toBe(0));
     expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ code: "ACTION_CONFIRMATION_STALE" }));
+  });
+
+  it("cancels a deferred prepared write through its conversation question", async () => {
+    const intentId = crypto.randomUUID();
+    const questionId = crypto.randomUUID();
+    const cancelIntent = vi.fn(async () => undefined);
+    const cancelQuestion = vi.fn(async () => undefined);
+    const instance = createPanelInstance({ state: {}, members: {} } as never, {
+      pageKey: "test",
+      url: () => "/test",
+      label: () => "Test",
+      readProjection: async () => { throw new Error("unused"); },
+      text: (key: string) => key,
+      operations: {
+        prepare: async () => ({
+          intentId, operationId: "op", label: "Publish", confirmation: { kind: "none" }, autoMode: false, questionId,
+        }),
+        cancel: cancelIntent,
+        cancelLocalConfirmation: cancelQuestion,
+      } as never,
+      confirmOperation: async () => { throw new Error("unused"); },
+    });
+    const agentRun = { sessionId: crypto.randomUUID(), runId: crypto.randomUUID(), toolCallId: "call" };
+    const evaluated = {
+      ok: true as const,
+      instanceId: "entry",
+      operationId: "op",
+      target: null,
+      payload: {},
+    };
+
+    const deferred = await instance.writeOperation(
+      "op",
+      { call: { target: null, input: {} } },
+      { agentContext: { agentRun }, evaluateSubmission: () => evaluated },
+    ).then(
+      () => { throw new Error("Expected deferred confirmation"); },
+      (reason) => reason,
+    );
+
+    expect(deferred).toBeInstanceOf(PanelOperationDeferred);
+    const reason = { code: "ACTION_CONFIRMATION_STALE", message: "The publish form was closed." };
+    await (deferred as PanelOperationDeferred).cancelNow(reason);
+    expect(cancelQuestion).toHaveBeenCalledWith(questionId, reason);
+    expect(cancelIntent).not.toHaveBeenCalled();
+  });
+
+  it("closes the conversation question when validation fails immediately after prepare", async () => {
+    const intentId = crypto.randomUUID();
+    const questionId = crypto.randomUUID();
+    const cancelIntent = vi.fn(async () => undefined);
+    const cancelQuestion = vi.fn(async () => undefined);
+    const instance = createPanelInstance({ state: {}, members: {} } as never, {
+      pageKey: "test",
+      url: () => "/test",
+      label: () => "Test",
+      readProjection: async () => { throw new Error("unused"); },
+      text: (key: string) => key,
+      operations: {
+        prepare: async () => ({
+          intentId, operationId: "op", label: "Publish", confirmation: { kind: "none" }, autoMode: false, questionId,
+        }),
+        cancel: cancelIntent,
+        cancelLocalConfirmation: cancelQuestion,
+      } as never,
+      confirmOperation: async () => { throw new Error("unused"); },
+    });
+    const agentRun = { sessionId: crypto.randomUUID(), runId: crypto.randomUUID(), toolCallId: "call" };
+    let evaluations = 0;
+
+    await expect(instance.writeOperation(
+      "op",
+      { call: { target: null, input: {} } },
+      {
+        agentContext: { agentRun },
+        evaluateSubmission: () => {
+          evaluations += 1;
+          return evaluations === 1
+            ? { ok: true as const, instanceId: "entry", operationId: "op", target: null, payload: {} }
+            : { ok: false as const, message: "The publish form was closed." };
+        },
+      },
+    )).rejects.toMatchObject({ name: "PanelSubmissionStaleError", intentId });
+
+    expect(cancelQuestion).toHaveBeenCalledWith(questionId, expect.objectContaining({ code: "ACTION_CONFIRMATION_STALE" }));
+    expect(cancelIntent).not.toHaveBeenCalled();
   });
 });

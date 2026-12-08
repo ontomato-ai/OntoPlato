@@ -232,12 +232,7 @@ function writeOutput(name: string, value: RuntimeJsonValue) {
 
 const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? usePanelAgentConversation({
   agentId: () => activeAgent.value?.id ?? null,
-  createInput: () => {
-    if (activeAgent.value?.kind === "app-builder" && typeof props.sessionContext?.appId !== "string") {
-      throw new Error("Select an application before starting an App Builder conversation.");
-    }
-    return props.sessionContext ? { context: props.sessionContext } : {};
-  },
+  createInput: () => props.sessionContext ? { context: props.sessionContext } : {},
   display: () => chatHost?.display?.() ?? null,
   sessionApplicationId: () => props.sessionApplicationId,
   otherApplication: () => t("assistant.sessionOtherApplication"),

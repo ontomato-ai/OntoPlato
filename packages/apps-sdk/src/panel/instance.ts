@@ -826,11 +826,17 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         return { ...answer, response: { ...answer.response, outcome: withoutPanelSecretDelivery(outcome) } };
       }
       const named = namedTargets(preparation.confirmation);
+      const cancelPrepared = (reason: { code: string; message: string }) => {
+        if (preparation.questionId && options.operations.cancelLocalConfirmation) {
+          return options.operations.cancelLocalConfirmation(preparation.questionId, reason);
+        }
+        return options.operations.cancel?.(preparation.intentId, reason) ?? Promise.resolve();
+      };
       const verifyOrCancel = async (phase: "auto-dispatch" | "confirm") => {
         if (!frozen?.ok || !evaluator) return;
         const check = verifySubmissionUnchanged(frozen, evaluator, phase);
         if (!check.ok) {
-          await options.operations.cancel?.(preparation.intentId, {
+          await cancelPrepared({
             code: "ACTION_CONFIRMATION_STALE",
             message: check.message,
           }).catch(() => undefined);
@@ -869,7 +875,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
               for (const key of writeKeys) inFlightObjectWrites.delete(key);
             }
           },
-          cancelNow: (reason) => options.operations.cancel?.(preparation.intentId, reason) ?? Promise.resolve(),
+          cancelNow: cancelPrepared,
         });
       }
       if (agentScope && preparation.autoMode === true) {
@@ -893,7 +899,10 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       if (agentScope && confirmed.decision === "confirm") {
         agentScope.completed = { intentId: preparation.intentId, response: confirmed.response };
       }
-      if (confirmed.decision === "confirm") void cancelStaleActionConfirmations();
+      if (confirmed.decision === "confirm") void cancelStaleActionConfirmations({
+        code: "ACTION_CONFIRMATION_COMPLETED",
+        message: "The operation was already completed on the page.",
+      });
       return { ...confirmed, named };
     } finally {
       for (const key of writeKeys) inFlightObjectWrites.delete(key);
@@ -1699,8 +1708,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       disposed = true;
       secretDeliveries.value = [];
       void cancelActionConfirmations({
-        code: "ACTION_CONFIRMATION_STALE",
-        message: "The page closed before confirmation.",
+        code: "ACTION_CONFIRMATION_PAGE_CLOSED",
+        message: "The page was closed before confirmation.",
       });
     },
     secretDeliveries: computed(() => secretDeliveries.value),
