@@ -340,12 +340,10 @@ function mapZodIssues(
 
 function draftFormErrors(
   errors: readonly FormFieldError[],
-  creating: boolean,
   inputs: { values?: PanelFormRequest["values"]; changedField?: string | null },
 ): FormFieldError[] {
   if (!inputs.values) return [];
   const changedField = inputs.changedField ?? null;
-  if (creating && changedField === null) return [];
   if (changedField !== null) {
     return errors.filter(
       (error) => error.field === changedField || error.field.startsWith(`${changedField}/`),
@@ -568,7 +566,7 @@ function buildConnectionForm(
 
   ];
 
-  const errors = draftFormErrors(evaluated.errors, creating, inputs);
+  const errors = draftFormErrors(evaluated.errors, inputs);
   return {
     values: evaluated.values as Record<string, RuntimeJsonValue>,
     fields,
@@ -1108,7 +1106,7 @@ function buildModelForm(
     },
   ];
 
-  const errors = draftFormErrors(evaluated.errors, creating, inputs);
+  const errors = draftFormErrors(evaluated.errors, inputs);
   return {
     values: {
       ...draftValues,

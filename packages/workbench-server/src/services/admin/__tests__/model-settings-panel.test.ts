@@ -291,8 +291,11 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
         ctx,
       ) as { errors: unknown[] };
     };
-    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toEqual([]);
+    // Refreshing on /capabilities must not report /name required errors; explicit draft checks localize them in zh-CN.
     expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([]);
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toContainEqual(
+      { field: "/name", code: "required", message: "此项必填。" },
+    );
   });
 
   it.each([

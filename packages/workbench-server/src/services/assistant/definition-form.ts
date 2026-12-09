@@ -68,8 +68,7 @@ export async function describeAgentDefinitionForm(
   request: PanelFormRequest, owner: AssistantOwner, credentials: AssistantCredentials,
 ): Promise<PanelFormDescription> {
   const { target, values: submittedValues, changedField } = request;
-  // Draft refreshes on create forms never trigger validation; save validates on submit.
-  const checkDraft = target.kind === "object" && submittedValues !== undefined && changedField === null;
+  const checkDraft = submittedValues !== undefined && changedField === null;
   let canEdit = true;
   let definitionRead: Promise<AssistantAgentDefinition> | undefined;
   if (target.kind === "object") {
@@ -155,7 +154,7 @@ export function prepareAgentDefinitionFormFromFacts(
       },
     };
   }
-  if (target.kind === "draft" || changedField !== null) return { parameters: shown, present: facts => render(facts, submitted) };
+  if (changedField !== null) return { parameters: shown, present: facts => render(facts, submitted) };
 
   let input;
   try {
