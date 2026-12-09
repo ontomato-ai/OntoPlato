@@ -2,6 +2,8 @@
 
 Episteme provides document ingestion, ontology links, evidence retrieval, and object knowledge projections within an OntoPlato domain; this page describes the implementation boundaries and local acceptance checks.
 
+The ontology-enhanced knowledge base is a built-in application. At startup, domains without an installation receive the knowledge model, Actions, workflows, an empty default knowledge space, and entry and operation grants for existing domain administrator roles. Administrators without full-data access receive a read policy limited to knowledge classes. Domains created while the system is running are initialized in the same way, without a manual installation step. Existing installations continue resource reconciliation while retaining spaces, documents, and role grants; restarting does not restore policies deliberately deleted by administrators. Regular members require role-based grants, and deployment does not import demonstration documents.
+
 ## Components and storage
 
 | Component | Location | Responsibility |

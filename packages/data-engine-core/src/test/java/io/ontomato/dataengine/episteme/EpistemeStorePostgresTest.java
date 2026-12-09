@@ -34,6 +34,33 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class EpistemeStorePostgresTest extends PostgresTestDatabase {
+    @Test void defaultSpaceIsIdempotentAndPreservesExistingContentAndOwnership() {
+        String domain = "episteme-bootstrap-" + UUID.randomUUID();
+        var ontology = mock(AdminService.class);
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get(domain)).thenReturn(new BusinessConfig());
+        when(ontology.getPrettyJSONRule(domain)).thenReturn(new JSONObject());
+        var database = new JdbcProps(); database.setUrl(dataSource.getUrl());
+        database.setUsername(dataSource.getUsername()); database.setPassword(dataSource.getPassword());
+        var schema = new EpistemeSchema(jdbc, ontology, configs, database);
+        try {
+            schema.install(domain);
+            schema.initializeDefaultSpace(domain, "admin-1");
+            var before = jdbc.queryForMap("SELECT * FROM " + EpistemeSchema.table(domain, "episteme_space"));
+            schema.initializeDefaultSpace(domain, "admin-2");
+            assertEquals(List.of(before), jdbc.queryForList("SELECT * FROM " + EpistemeSchema.table(domain, "episteme_space")));
+
+            jdbc.update("DELETE FROM " + EpistemeSchema.table(domain, "episteme_space"));
+            jdbc.update("INSERT INTO " + EpistemeSchema.table(domain, "episteme_space")
+                    + " (id,title,owner_id,labels,state) VALUES ('custom','Custom','owner','[]','active')");
+            schema.initializeDefaultSpace(domain, "admin-1");
+            assertEquals(List.of("custom"), jdbc.queryForList("SELECT id FROM "
+                    + EpistemeSchema.table(domain, "episteme_space"), String.class));
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
+        }
+    }
+
     @Test void immutableVersionsIdempotentActionsAndAtomicPublication() {
         String domain = "episteme-test-" + UUID.randomUUID();
         var user = new QueryAccessService.GrantUser("owner", domain);
@@ -112,11 +139,9 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
 
     @Test void startupReconcilerHealsDriftedSchemaAndIsIdempotentOnRealPostgres() {
         String installedDomain = "episteme-reconcile-" + UUID.randomUUID();
-        String uninstalledDomain = "episteme-plain-" + UUID.randomUUID();
 
         var storedRules = new HashMap<String, JSONObject>();
         storedRules.put(installedDomain, JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject()));
-        storedRules.put(uninstalledDomain, JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject()));
 
         var ontology = mock(AdminService.class);
         when(ontology.getPrettyJSONRule(anyString())).thenAnswer(call -> JSON.parseObject(storedRules.get(call.getArgument(0)).toJSONString()));
@@ -125,7 +150,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
 
         var storedConfigs = new HashMap<String, BusinessConfig>();
         storedConfigs.put(installedDomain, new BusinessConfig());
-        storedConfigs.put(uninstalledDomain, new BusinessConfig());
 
         var configs = mock(BusinessConfigService.class);
         when(configs.get(anyString())).thenAnswer(call -> storedConfigs.get(call.getArgument(0)));
@@ -142,7 +166,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             // Install current schema first, then simulate pre-9edb4d8d drift (dropped columns + dropped new table).
             schema.install(installedDomain);
             assertTrue(schema.isInstalled(installedDomain));
-            assertFalse(schema.isInstalled(uninstalledDomain));
             assertFalse(schema.inspectDrift(installedDomain).needsInstall());
 
             jdbc.execute("ALTER TABLE " + EpistemeSchema.table(installedDomain, "episteme_passage")
@@ -215,8 +238,7 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
 
             var domains = mock(SysDomainDao.class);
             var d1 = new SysDomain(); d1.setId(installedDomain);
-            var d2 = new SysDomain(); d2.setId(uninstalledDomain);
-            when(domains.queryList(any())).thenReturn(List.of(d1, d2));
+            when(domains.queryList(any())).thenReturn(List.of(d1));
 
             var actions = mock(EpistemeActions.class);
             when(actions.reconcile(eq(installedDomain), anyString()))
@@ -235,7 +257,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             reconciler.reconcileAllDomains();
 
             assertFalse(schema.inspectDrift(installedDomain).needsInstall());
-            assertFalse(schema.isInstalled(uninstalledDomain));
             // Verify physical columns and table restored in PostgreSQL.
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + EpistemeSchema.table(installedDomain, "episteme_qa"), Integer.class));
             assertDoesNotThrow(() -> jdbc.queryForList("SELECT kind, structure_json FROM " + EpistemeSchema.table(installedDomain, "episteme_passage")));
@@ -263,7 +284,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             verify(dataPermissions, never()).saveOrUpdateDataPermission(any(), anyString());
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(installedDomain) + "\" CASCADE");
-            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(uninstalledDomain) + "\" CASCADE");
         }
     }
 

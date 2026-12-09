@@ -86,7 +86,8 @@ class DataEngineStartupAssemblyTest {
                                         .toRealPath()
                                         .toString(),
                                 "io.ontomato.dataengine.service.identity.SaTokenIdentityService",
-                                "io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl")
+                                "io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl",
+                                "--verify-episteme")
                         .directory(directory.toFile())
                         .redirectErrorStream(true)
                         .redirectOutput(log.toFile());

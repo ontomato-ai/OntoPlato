@@ -76,6 +76,10 @@ public class DomainSvcImpl {
     private AdminService adminService;
 
     @Autowired
+    @org.springframework.context.annotation.Lazy
+    private io.ontomato.dataengine.episteme.EpistemeStartupReconciler episteme;
+
+    @Autowired
     private PraxisDomainProvisioner praxisDomainProvisioner;
 
     @Autowired(required = false)
@@ -171,6 +175,8 @@ public class DomainSvcImpl {
         
         // 10. Create jsonRule
         adminService.initializeOntologyRule(domainId);
+
+        episteme.initializeDomain(domainId);
 
         try {
             agentPresets.initialize(domainId);

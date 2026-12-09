@@ -265,6 +265,16 @@ public class EpistemeSchema {
         return !routedClasses.containsAll(TABLES.keySet());
     }
 
+    /** Create an initial empty space without replacing an existing space or seeding business content. */
+    public void initializeDefaultSpace(String domain, String ownerId) {
+        jdbc.update("INSERT INTO " + table(domain, "episteme_space")
+                + " (id,title,owner_id,labels,state) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM "
+                + table(domain, "episteme_space") + ") ON CONFLICT (id) DO NOTHING",
+                java.util.UUID.nameUUIDFromBytes(("episteme-default-space:1:" + domain)
+                        .getBytes(StandardCharsets.UTF_8)).toString(),
+                "默认知识空间", ownerId, "[]", "active");
+    }
+
     public void install(String domain) {
         var config = configurations.get(domain);
         if ("m3".equalsIgnoreCase(config.getDataAdapter()))
