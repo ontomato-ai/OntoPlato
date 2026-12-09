@@ -43,7 +43,6 @@ import WorkbenchKnowledgeWorkspace from './WorkbenchKnowledgeWorkspace.vue'
 // import WorkbenchAnalyticsSemanticWorkspace from './WorkbenchAnalyticsSemanticWorkspace.vue'
 import WorkbenchAnalyticsSemanticList from './WorkbenchAnalyticsSemanticList.vue'
 import WorkbenchEmptyGuide from './WorkbenchEmptyGuide.vue'
-import FusionSourcePanel from './FusionSourcePanel.vue'
 import { ontologyClassMatches } from './workbenchMappingUtils'
 import { summarizeMappingRuleCoverage } from './workbenchTreeBuilders'
 import { attributeCoveragePercent, buildSourceCoverageSummary } from './workbenchSourceCoverage.js'
@@ -311,9 +310,6 @@ const hasSourceStructure = computed(() => (props.sourceSchemaTables || []).some(
   const fields = table.fields || table.columns || []
   return Boolean(name || fields.length)
 }))
-const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
-const fusionSourcePage = computed(() => fusionShell && activeGraphView.value === 'source' && shouldShowWorkbenchEmptyGuide.value)
-const fusionLegacyNotice = computed(() => fusionShell && activeGraphView.value === 'source' && !shouldShowWorkbenchEmptyGuide.value && datasourceCount.value > 0)
 const datasourceCount = computed(() => Number(props.datasourceCount || 0))
 const knowledgeCount = computed(() => Number(props.knowledgeCount || 0))
 const hasDatasource = computed(() => Boolean(datasourceCount.value || hasSourceStructure.value || props.sourceSchemaTables?.length))
@@ -2104,19 +2100,8 @@ defineExpose({
           v-if="relationViewMode !== 'process' && activeGraphView === 'relation' && relationEditTool === 'addLink' && relationLinkSourceId"
           class="relation-mode-hint"
         > {{ $t('已选择起点 \u007b0\u007d，点击另一个对象创建关系', [relationLinkSourceId]) }} </div>
-      <FusionSourcePanel
-        v-if="fusionSourcePage"
-        :legacy-count="datasourceCount"
-      />
-      <div
-        v-else-if="fusionLegacyNotice"
-        class="fusion-legacy-notice"
-        data-fusion-legacy-notice
-      >
-        {{ $t('旧数据源已冻结（只读）：共 {0} 个。平台连接请在平台数据中心维护。', [datasourceCount]) }}
-      </div>
       <WorkbenchEmptyGuide
-        v-else-if="shouldShowWorkbenchEmptyGuide"
+        v-if="shouldShowWorkbenchEmptyGuide"
         :view="activeGraphView"
         :has-datasource="hasDatasource"
         :has-knowledge="hasKnowledge"
@@ -2438,15 +2423,6 @@ defineExpose({
 </template>
 
 <style scoped>
-.fusion-legacy-notice {
-  margin: 12px 16px 0;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  color: #475569;
-  font-size: 12px;
-}
-
 .relation-object-menu {
   position: fixed;
   z-index: 1100;

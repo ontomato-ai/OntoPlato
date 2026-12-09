@@ -50,7 +50,7 @@ export function requestOntoPlatoSourceTables(options = {}, browser = window) {
     const timer = browser.setTimeout(() => { cleanup(); reject(new Error('平台表清单读取超时')) }, 12000)
     browser.addEventListener('message', receive)
     try {
-      parent.postMessage({ type: 'datagov:source-tables', token, requestId, schema: options.schema, limit: options.limit, datasourceId: options.datasourceId }, origin)
+      parent.postMessage({ type: 'datagov:source-tables', token, requestId, schema: options.schema, limit: options.limit }, origin)
     } catch (error) {
       cleanup()
       reject(error)

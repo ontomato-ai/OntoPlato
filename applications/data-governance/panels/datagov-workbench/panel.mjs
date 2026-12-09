@@ -107,7 +107,7 @@ await mountPanel({
     }
 
     async function answerTables(event) {
-      const { requestId: id, schema, limit, datasourceId } = event.data;
+      const { requestId: id, schema, limit } = event.data;
       if (!requestId(id)) return;
       try {
         const session = window.localStorage.getItem("data_agent_token");
@@ -115,7 +115,6 @@ await mountPanel({
         const query = new URLSearchParams();
         if (typeof schema === "string" && schema) query.set("schema", schema);
         if (Number.isInteger(limit) && limit > 0) query.set("limit", String(limit));
-        if (typeof datasourceId === "string" && datasourceId) query.set("datasourceId", datasourceId);
         const suffix = query.toString() ? `?${query}` : "";
         const response = await fetch(`/api/data-query/platform/fusion/tables${suffix}`, {
           headers: { tk: session },
