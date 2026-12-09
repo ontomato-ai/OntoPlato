@@ -645,6 +645,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
   const reads = [
     ["form", "p1", { values }], ["form", "p2", {}], ["createForm", undefined, { values }],
     ["query", undefined, { page }], ["record", "p1", {}], ["options", undefined, {}],
+    ["objectPolicyOptions", undefined, {}],
     ["resolve", undefined, { values: choices }], ["form", "p3", { values: { "/postName": "Invalid" } }],
   ] as const;
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
@@ -660,7 +661,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
     save: { method: "POST", path: "/panel/governance/policies/save", bodySchema: {} } };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "ready", payload: { form } }, { status: "forbidden", error: "No policy access" },
-    ...Array.from({ length: 5 }, () => ({ status: "empty" })), { status: "ready" },
+    ...Array.from({ length: 6 }, () => ({ status: "empty" })), { status: "ready" },
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
@@ -677,6 +678,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
     { type: PERMISSION_POLICY, name: "query", parameters: { page } },
     { type: PERMISSION_POLICY, name: "record", parameters: { primaryKey: "p1" } },
     { type: PERMISSION_POLICY, name: "options", parameters: {} },
+    { type: PERMISSION_POLICY, name: "objectPolicyOptions", parameters: {} },
     { type: PERMISSION_POLICY, name: "resolve", parameters: { values: choices } },
     undefined,
   ]);

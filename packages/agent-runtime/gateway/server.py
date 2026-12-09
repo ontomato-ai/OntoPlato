@@ -19,6 +19,7 @@ import os
 import signal
 import socket
 import sys
+from pathlib import Path
 from typing import AsyncIterator
 
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "true")
@@ -48,6 +49,30 @@ LEASE_FIELDS = frozenset({
     "model", "api_key", "api_base", "base_url", "api_version", "api_type", "custom_llm_provider",
     "headers", "extra_headers", "timeout", "request_timeout", "max_retries", "num_retries", "dimensions",
 })
+_PROVIDER_DEFAULTS_PATH = Path(__file__).resolve().parents[2] / "contracts" / "src" / "model-provider-defaults.json"
+DEFAULT_API_BASES: dict[str, str] = json.loads(_PROVIDER_DEFAULTS_PATH.read_text(encoding="utf-8"))
+PROVIDER_AUTH_ERROR_CODE = "MODEL_PROVIDER_AUTH_REJECTED"
+PROVIDER_AUTH_ERROR_MESSAGE = (
+    "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings."
+)
+
+
+def default_api_base(provider: str) -> str | None:
+    return DEFAULT_API_BASES.get(provider)
+
+
+def resolve_api_base(provider: str, api_base: object) -> str | None:
+    if isinstance(api_base, str) and api_base.strip():
+        return api_base.strip()
+    return default_api_base(provider)
+
+
+def is_provider_auth_error(error: BaseException) -> bool:
+    status = getattr(error, "status_code", None)
+    return (
+        status in (401, 403)
+        or isinstance(error, (litellm.AuthenticationError, litellm.PermissionDeniedError))
+    )
 
 
 class GatewayError(Exception):
@@ -58,6 +83,12 @@ class GatewayError(Exception):
 
 
 def error_body(error: BaseException) -> dict:
+    if is_provider_auth_error(error):
+        return {"error": {
+            "message": PROVIDER_AUTH_ERROR_MESSAGE,
+            "type": type(error).__name__,
+            "code": PROVIDER_AUTH_ERROR_CODE,
+        }}
     status = getattr(error, "status_code", None)
     return {"error": {
         "message": str(error),
@@ -67,6 +98,8 @@ def error_body(error: BaseException) -> dict:
 
 
 def error_status(error: BaseException) -> int:
+    if is_provider_auth_error(error):
+        return 502
     status = getattr(error, "status_code", None)
     return status if isinstance(status, int) and 400 <= status < 600 else 502
 
@@ -124,6 +157,10 @@ def call_params(model: Model, body: dict, stream: bool, output_limits: tuple[str
         forwarded["extra_body"] = forward_fields(extra)
 
     params = {key: value for key, value in model.litellm_params.items() if value is not None}
+    prefix, _, _ = str(params["model"]).partition("/")
+    resolved_base = resolve_api_base(prefix, params.get("api_base"))
+    if resolved_base is not None:
+        params["api_base"] = resolved_base
     params.update(forwarded)
     params["stream"] = stream
     limit = model.model_info.get("max_output_tokens")
@@ -140,11 +177,12 @@ def call_params(model: Model, body: dict, stream: bool, output_limits: tuple[str
 def embedding_params(model: Model, body: dict) -> dict:
     params = {key: value for key, value in model.litellm_params.items() if value is not None}
     prefix, _, upstream = str(params["model"]).partition("/")
+    resolved_base = resolve_api_base(prefix, params.get("api_base"))
+    if resolved_base is not None:
+        params["api_base"] = resolved_base
     # LiteLLM routes these providers' embedding endpoints through the OpenAI-compatible handler.
     if prefix in ("custom_openai", "bigmodel"):
         params["model"] = f"openai/{upstream}"
-        if prefix == "bigmodel":
-            params.setdefault("api_base", "https://open.bigmodel.cn/api/paas/v4")
     params["input"] = body.get("input")
     if model.model_info.get("dimensions") is not None and model.model_info.get("send_dimensions", True):
         params["dimensions"] = model.model_info["dimensions"]
@@ -386,14 +424,22 @@ async def discover(request: Request) -> Response:
     body = await request.json()
     connection = body["connection"]
     provider = connection["provider"]
+    api_base = resolve_api_base(provider, connection.get("apiBase"))
+    # LiteLLM's GeminiModelInfo.get_models appends /{api_version}/models (e.g. /v1beta/models) to api_base.
+    if provider == "gemini" and api_base is not None:
+        trimmed = api_base.rstrip("/")
+        api_base = trimmed[:-len("/v1beta")] if trimmed.endswith("/v1beta") else trimmed
     # All model calls are async; listing models is the only sync call and runs in to_thread without patches.
-    names = await asyncio.to_thread(
-        litellm.get_valid_models,
-        custom_llm_provider="openai" if provider == "custom_openai" else provider,
-        api_base=connection.get("apiBase"),
-        api_key=connection["apiKey"],
-        check_provider_endpoint=True,
-    )
+    try:
+        names = await asyncio.to_thread(
+            litellm.get_valid_models,
+            custom_llm_provider="openai" if provider == "custom_openai" else provider,
+            api_base=api_base,
+            api_key=connection["apiKey"],
+            check_provider_endpoint=True,
+        )
+    except Exception as error:  # noqa: BLE001
+        return failure(error)
     if names is None:
         raise GatewayError(502, "The provider returned no model list")
     return JSONResponse({"models": [{"id": name} for name in names]})

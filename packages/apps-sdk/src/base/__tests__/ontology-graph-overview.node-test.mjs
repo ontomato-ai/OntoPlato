@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mergeNodePositions, sanitizeSavedPositions } from "../graph-positions.ts";
 import {
   buildAggregatedOverviewEdges,
   isLargeGraph,
   isOverviewGroupAnchorId,
   layoutGrid,
   layoutGroupedOverview,
-  mergeNodePositions,
   overviewGroupAnchorId,
   placeGroupHeadings,
   placeRadialNeighbor,
-  sanitizeSavedPositions,
 } from "../ontology-graph-overview.ts";
 
 test("isLargeGraph detects graphs above node or edge thresholds", () => {

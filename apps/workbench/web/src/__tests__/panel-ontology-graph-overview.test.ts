@@ -726,8 +726,11 @@ it("persists dragged coordinates in per-person json positions state, restores th
   expect(canvasRecorder.nodes.find((n) => n.id === l1Id)).toBeDefined();
 
   // Clicking Relayout clears personal positions and restores computed layout coordinates
-  element.querySelector<HTMLButtonElement>('[data-graph-action="relayout"]')!.click();
+  const relayout = element.querySelector<HTMLButtonElement>('[data-graph-action="relayout"]')!;
+  expect(relayout.disabled).toBe(false);
+  relayout.click();
   await vi.waitFor(() => expect(instance.state.values.value.positions).toBeNull());
+  await vi.waitFor(() => expect(relayout.disabled).toBe(true));
   expect(canvasRecorder.nodes.find((n) => n.id === f1Id)?.x).not.toBe(444);
   expect(canvasRecorder.nodes.find((n) => n.id === o1Id)?.x).not.toBe(777);
 

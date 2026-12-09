@@ -1,4 +1,5 @@
 import { z } from "zod";
+import modelProviderDefaults from "./model-provider-defaults.json";
 import modelReasoningLevels from "./model-reasoning-levels.json";
 import { runtimeHttpUrlSchema, runtimeJsonObjectSchema, type RuntimeJsonObject } from "./agent-runtime-values";
 
@@ -39,9 +40,26 @@ export function supportsEmbeddings(provider: ModelProvider): boolean {
     || provider === "dashscope" || provider === "gemini" || provider === "bigmodel";
 }
 
+/**
+ * Default upstream API base URLs used when a provider connection leaves `apiBase` blank.
+ * Providers absent from this map (`azure`, `custom_openai`) have no official default URL and require an explicit `apiBase`.
+ */
+export const PROVIDER_DEFAULT_API_BASES: Partial<Record<ModelProvider, string>> = modelProviderDefaults;
+
+/** Default upstream API base URL for a provider when `apiBase` is left blank, or `undefined` if required. */
+export function defaultApiBase(provider: ModelProvider): string | undefined {
+  return PROVIDER_DEFAULT_API_BASES[provider];
+}
+
+/** Resolve the effective upstream API base URL for a connection, falling back to the provider's official default. */
+export function resolveApiBase(provider: ModelProvider, apiBase?: string): string | undefined {
+  const trimmed = apiBase?.trim();
+  return trimmed ? trimmed : defaultApiBase(provider);
+}
+
 /** Azure and generic OpenAI-compatible connections have no default upstream URL. */
 export function requiresApiBase(provider: ModelProvider): boolean {
-  return provider === "azure" || provider === "custom_openai";
+  return defaultApiBase(provider) === undefined;
 }
 
 /** Configuration values are literals, never environment interpolation or commands. */
