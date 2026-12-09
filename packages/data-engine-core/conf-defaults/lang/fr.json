@@ -1592,6 +1592,46 @@
     "value": "Inutilisé"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Portée d'accès"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Choisissez qui peut utiliser cette mesure lors de sa première publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Tous les membres du domaine"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Stratégie d'objet spécifique"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Aucune stratégie d'objet disponible dans ce domaine"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Choisissez une portée d'accès pour la première publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "La portée d'accès doit être le domaine ou une stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Sélectionnez une stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "La stratégie d'objet sélectionnée n'existe pas ou n'est pas une stratégie d'objet"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Questions de correspondance"
   },

@@ -1592,6 +1592,46 @@
     "value": "未使用"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "使用范围"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "首次发布时决定谁可以使用此指标"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "本域全员"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "指定对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "当前域暂无可选的对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "首次发布请选择使用范围"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "使用范围仅支持本域全员或指定对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "请选择一个对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "所选对象策略不存在或不是入口与对象权限策略"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "匹配问题"
   },

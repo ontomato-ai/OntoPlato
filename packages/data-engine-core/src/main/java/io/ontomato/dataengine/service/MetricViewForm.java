@@ -7,6 +7,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +30,15 @@ public final class MetricViewForm {
         "function", function);
   }
 
+  public static JSONObject describe(
+      JSONObject values,
+      List<ObjectNode> errors,
+      String readOnlyReason,
+      String lang,
+      LangService langService) {
+    return describe(values, errors, readOnlyReason, false, false, List.of(), lang, langService);
+  }
+
   /**
    * The form for {@code values} with the field errors the owner found in them. A draft may be malformed, so the fields
    * read only what is well formed and the errors say what is not.
@@ -37,6 +47,9 @@ public final class MetricViewForm {
       JSONObject values,
       List<ObjectNode> errors,
       String readOnlyReason,
+      boolean statusRefreshOnChange,
+      boolean needsPublicationAccess,
+      List<ObjectPolicyCandidate> policyCandidates,
       String lang,
       LangService langService) {
     JSONObject function = object(values, "function");
@@ -55,7 +68,36 @@ public final class MetricViewForm {
             readOnlyReason != null,
             readOnlyReason,
             null,
-            false));
+            statusRefreshOnChange));
+    if (needsPublicationAccess) {
+      List<ObjectPolicyCandidate> candidates = policyCandidates == null ? List.of() : policyCandidates;
+      JSONObject access = object(values, "publicationAccess");
+      String accessKind = access == null ? null : access.getString("kind");
+      fields.add(
+          PanelFormFields.field(
+              "/publicationAccess/kind",
+              text(langService, lang, "PanelForm.publicationAccess"),
+              PanelFormFields.select(publicationAccessKindOptions(candidates, lang, langService)),
+              JSONObject.of("type", "string", "enum", JSONArray.of("domain", "policy")),
+              true,
+              readOnlyReason != null,
+              readOnlyReason,
+              text(langService, lang, "PanelForm.publicationAccess.help"),
+              true));
+      if ("policy".equals(accessKind)) {
+        fields.add(
+            PanelFormFields.field(
+                "/publicationAccess/policyId",
+                text(langService, lang, "PanelForm.publicationAccess.policyId"),
+                PanelFormFields.select(policySelectOptions(candidates)),
+                JSONObject.of("type", "string", "minLength", 1),
+                true,
+                readOnlyReason != null,
+                readOnlyReason,
+                candidates.isEmpty() ? text(langService, lang, "PanelForm.publicationAccess.noPolicies") : null,
+                false));
+      }
+    }
     fields.add(
         PanelFormFields.field(
             "/matchQuestions",
@@ -171,6 +213,16 @@ public final class MetricViewForm {
 
   /** The field errors of an incoming draft, empty when the owner accepts it; nothing is saved. */
   public static List<ObjectNode> fieldErrors(JSONObject values) {
+    return fieldErrors(values, false, List.of(), null, null);
+  }
+
+  /** The field errors of an incoming draft, including first-publication access scope checks when publishing for the first time. */
+  public static List<ObjectNode> fieldErrors(
+      JSONObject values,
+      boolean needsPublicationAccess,
+      List<ObjectPolicyCandidate> policyCandidates,
+      String lang,
+      LangService langService) {
     PanelFormErrors errors = new PanelFormErrors();
     errors.requiredString(values, "name", "/name");
     errors.optionalString(values, "description", "/description");
@@ -179,6 +231,9 @@ public final class MetricViewForm {
     else if (!(status instanceof String statusText)) errors.invalidObject("/status", "expected a string");
     else if (!STATUSES.contains(statusText))
       errors.invalidOption("/status", "expected PENDING_REVIEW, PUBLISHED or UNUSED");
+    if (needsPublicationAccess) {
+      checkPublicationAccess(values, policyCandidates, lang, langService, errors);
+    }
     errors.stringArray(values, "matchQuestions", "/matchQuestions");
     checkFunctionShape(values, errors);
     checkBindingShapes(values, errors);
@@ -249,6 +304,71 @@ public final class MetricViewForm {
     }
   }
 
+  private static void checkPublicationAccess(
+      JSONObject values,
+      List<ObjectPolicyCandidate> policyCandidates,
+      String lang,
+      LangService langService,
+      PanelFormErrors errors) {
+    Object raw = values.get("publicationAccess");
+    if (!(raw instanceof Map<?, ?>)) {
+      errors.required("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.required",
+          "Choose an access scope for first publication"));
+      return;
+    }
+    JSONObject access = values.getJSONObject("publicationAccess");
+    Object rawKind = access.get("kind");
+    if (!(rawKind instanceof String kind) || kind.isBlank()) {
+      errors.required("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.required",
+          "Choose an access scope for first publication"));
+      return;
+    }
+    if ("domain".equals(kind)) return;
+    if (!"policy".equals(kind)) {
+      errors.invalidOption("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.invalidKind",
+          "Access scope must be domain or policy"));
+      return;
+    }
+    Object rawPolicy = access.get("policyId");
+    if (!(rawPolicy instanceof String policyId) || policyId.isBlank()) {
+      errors.required("/publicationAccess/policyId", message(langService, lang, "PanelForm.publicationAccess.policyRequired",
+          "Select an object policy"));
+      return;
+    }
+    List<ObjectPolicyCandidate> candidates = policyCandidates == null ? List.of() : policyCandidates;
+    if (candidates.stream().noneMatch(candidate -> policyId.equals(candidate.id()))) {
+      errors.invalidOption("/publicationAccess/policyId", message(langService, lang, "PanelForm.publicationAccess.invalidPolicy",
+          "Selected object policy does not exist or is not an object policy"));
+    }
+  }
+
+  private static JSONArray publicationAccessKindOptions(
+      List<ObjectPolicyCandidate> policyCandidates, String lang, LangService langService) {
+    JSONArray options = new JSONArray();
+    options.add(PanelFormFields.option("domain", text(langService, lang, "PanelForm.publicationAccess.domain")));
+    boolean noPolicies = policyCandidates.isEmpty();
+    options.add(PanelFormFields.option(
+        "policy",
+        text(langService, lang, "PanelForm.publicationAccess.policy"),
+        null,
+        noPolicies,
+        noPolicies ? text(langService, lang, "PanelForm.publicationAccess.noPolicies") : null));
+    return options;
+  }
+
+  private static JSONArray policySelectOptions(List<ObjectPolicyCandidate> policyCandidates) {
+    JSONArray options = new JSONArray();
+    for (ObjectPolicyCandidate candidate : policyCandidates) {
+      String label = candidate.name() == null || candidate.name().isBlank() ? candidate.id() : candidate.name();
+      options.add(PanelFormFields.option(candidate.id(), label));
+    }
+    return options;
+  }
+
+  private static String message(LangService langService, String lang, String key, String fallback) {
+    return langService == null || lang == null ? fallback : langService.get(lang, key);
+  }
+
   private static JSONArray statusOptions(String lang, LangService langService) {
     JSONArray options = new JSONArray();
     options.add(PanelFormFields.option(MetricView.STATUS_PENDING_REVIEW, text(langService, lang, "PanelForm.status.pendingReview")));
@@ -309,6 +429,7 @@ public final class MetricViewForm {
     properties.put("name", JSONObject.of("type", "string", "minLength", 1));
     properties.put("description", PanelFormFields.schema("string"));
     properties.put("status", JSONObject.of("type", "string", "enum", JSONArray.of(STATUSES.toArray())));
+    properties.put("publicationAccess", PanelFormFields.schema("object"));
     properties.put("matchQuestions", PanelFormFields.arraySchema(PanelFormFields.schema("string")));
     properties.put("function", PanelFormFields.schema("object"));
     properties.put("bindings", PanelFormFields.arraySchema(PanelFormFields.schema("object")));

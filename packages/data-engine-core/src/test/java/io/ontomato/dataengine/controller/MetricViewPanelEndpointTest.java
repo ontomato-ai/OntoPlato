@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -370,6 +372,39 @@ class MetricViewPanelEndpointTest {
         .getJSONObject("control").getJSONObject("defaultItem");
     assertTrue(defaultItem.getJSONObject("parameters").containsKey("amount"));
     assertNull(defaultItem.getJSONObject("parameters").get("amount"));
+  }
+
+  @Test
+  void saveParsesPublicationAccessForPublishedMetricsAndValidatesPolicySelection() throws Exception {
+    MetricView saved = displayMetric();
+    when(metricViewService.save(any(), eq("en"), any(Selection.class))).thenReturn(saved);
+    when(metricViewService.save(any(), eq("en"))).thenReturn(saved);
+    stubSubjects();
+
+    // Domain scope with stale policyId normalizes cleanly to Selection(domain, null).
+    JSONObject domainResp = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"domain","policyId":"stale-id"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertTrue(domainResp.getBooleanValue("success"));
+    verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.domain, null)));
+
+    // Policy scope forwards Selection(policy, policyId).
+    JSONObject policyResp = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":"pol-1"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertTrue(policyResp.getBooleanValue("success"));
+    verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.policy, "pol-1")));
+
+    // Missing policyId under policy scope returns field refusal on /publicationAccess/policyId.
+    JSONObject missingPolicy = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":""},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertFalse(missingPolicy.getBooleanValue("success"));
+    assertEquals("FIRST_PUBLICATION_POLICY_REQUIRED", missingPolicy.getString("code"));
+    assertEquals("/publicationAccess/policyId", missingPolicy.getJSONArray("errors").getJSONObject(0).getString("field"));
+
+    // Non-published status ignores any leftover publicationAccess payload.
+    JSONObject draftResp = perform("/metricView/save", """
+        {"name":"Revenue","status":"PENDING_REVIEW","publicationAccess":{"kind":"policy","policyId":""},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertTrue(draftResp.getBooleanValue("success"));
+    verify(metricViewService).save(any(), eq("en"));
   }
 
   private MetricView displayMetric() {

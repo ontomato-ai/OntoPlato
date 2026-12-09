@@ -236,6 +236,16 @@ public class JdbcAuthorizationStore {
         return members.require(domainId);
     }
 
+    public List<AuthorizationPolicies.ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
+        var domainPolicyId = domainPolicy(domainId).policyId();
+        return jdbc.query("""
+                SELECT id, post_name FROM sys_post
+                WHERE domain_id = :domain AND post_type = :objectType AND id <> :domainPolicy
+                ORDER BY post_name, id
+                """, withObjectType(Map.of("domain", domainId, "domainPolicy", domainPolicyId)),
+                (rs, row) -> new AuthorizationPolicies.ObjectPolicyCandidate(rs.getString("id"), rs.getString("post_name")));
+    }
+
     public List<AgentPolicyGrant> agentPolicyGrants(ObjectTarget target) {
         return jdbc.query("""
                 SELECT DISTINCT ON (p.id) p.id, p.post_name, g.verb
