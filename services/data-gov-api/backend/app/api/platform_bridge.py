@@ -182,6 +182,11 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
             db.add(ProjectMember(project_id=project.id, user_id=user.id, default_identity=None))
 
     role = await _role_for(db, claims)
+    # The platform administrator is the backend administrator: role permissions
+    # alone are incomplete for accounts created here, so the flag that the
+    # product's own admin uses is applied as well.
+    if claims.get("platformAdmin") is True and not user.is_superuser:
+        user.is_superuser = True
     binding = (await db.execute(
         select(UserRole).where(
             UserRole.user_id == user.id,
