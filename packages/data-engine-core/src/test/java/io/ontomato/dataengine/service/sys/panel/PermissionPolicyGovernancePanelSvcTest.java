@@ -1011,6 +1011,30 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
+    void aDerivedAttributeIsOfferedInItsOwnGroupNamingTheClassFieldItIsReadFrom() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        setupDataCatalog();
+        var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
+                "empNo", "Employee", "wecom", "loginCode", "empNo");
+        when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
+                List.of(ParameterizedRowPermissionSvc.parameter("account", "userName")), List.of(),
+                List.of(ParameterizedRowPermissionSvc.parameter("org", "self")),
+                List.of(ParameterizedRowPermissionSvc.parameter("principal", "empNo", source))));
+
+        JSONObject data = owner.form(actor, POST, null, COPY);
+
+        JSONArray classFields = fieldByPath(data.getJSONArray("fields"), "/dataPermissions")
+                .getJSONObject("control").getJSONArray("fields");
+        JSONArray groups = control(control(classFields, 0).getJSONArray("fields"), 1).getJSONArray("variables");
+        assertEquals(List.of("账号字段", "自定义属性", "派生属性", "组织字段", "当前对象属性"),
+                groups.stream().map(JSONObject.class::cast).map(group -> group.getString("label")).toList());
+        JSONObject derived = groups.getJSONObject(2).getJSONArray("items").getJSONObject(0);
+        assertEquals("empNo（来自 Employee.empNo）", derived.getString("label"));
+        assertEquals("{{principal.empNo}}", derived.getString("value"));
+        assertEquals("数组", derived.getString("badge"));
+    }
+
+    @Test
     void rollsBackBasicChangesWhenTheOriginalDslRejectsTheRowCondition() {
         post.setPostType(PolicyTypes.BUSINESS_DATA);
         setupDataCatalog();

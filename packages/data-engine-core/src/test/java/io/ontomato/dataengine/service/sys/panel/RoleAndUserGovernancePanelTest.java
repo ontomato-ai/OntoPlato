@@ -320,6 +320,33 @@ class RoleAndUserGovernancePanelTest {
     }
 
     @Test
+    void aMembersDerivedAttributesShowReadOnlyWithWhereTheyAreReadFrom() {
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice")));
+        when(userDao.getById("u-alice")).thenReturn(user("u-alice", "alice", "Alice"));
+        when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
+        when(userSvc.getPermissionAttributes(Set.of("u-alice"), DOMAIN))
+                .thenReturn(Map.of("u-alice", Map.of("region", List.of("north"))));
+        when(userSvc.getDerivedPermissionAttributes("u-alice", DOMAIN)).thenReturn(List.of(
+                new io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute(
+                        new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
+                                "empNo", "Employee", "wecom", "loginCode", "empNo"),
+                        List.of("E001", "E009"))));
+
+        JSONObject form = userPanelSvc.form(DOMAIN, "u-alice", null, COPY);
+
+        JSONObject field = form.getJSONArray("fields").stream().map(JSONObject.class::cast)
+                .filter(candidate -> "/derivedAttributes".equals(candidate.getString("path"))).findFirst().orElseThrow();
+        assertTrue(field.getBooleanValue("readOnly"));
+        assertEquals("domainAccess", field.getString("section"));
+        assertEquals(List.of(Map.of("name", "empNo", "values", List.of("E001", "E009"),
+                        "source", "Employee.empNo（wecom = 登录名）")),
+                form.getJSONObject("values").get("derivedAttributes"));
+        // Stored attributes stay in their own editable field.
+        assertEquals(List.of(Map.of("name", "region", "values", List.of("north"))),
+                form.getJSONObject("values").get("permissionAttributes"));
+    }
+
+    @Test
     void saveShowsOwnerRoleNameConflictOnTheExistingField() {
         when(roleSvc.hasRoleNameConflict(DOMAIN, null, "Analyst")).thenReturn(true);
 
