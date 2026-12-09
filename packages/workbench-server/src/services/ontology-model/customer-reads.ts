@@ -264,47 +264,49 @@ function validateAttributeValue(
   field: PanelFormField,
   value: RuntimeJsonValue | undefined,
   checkRequired: boolean,
+  locale?: string,
 ): FormFieldError | null {
+  const t = (key: string) => tForLocale(locale, `validation.field.${key}`);
   const isEmpty = value === undefined || value === null || (typeof value === "string" && value.trim() === "");
   if (checkRequired && field.required && !field.readOnly && isEmpty) {
-    return { field: field.path, code: "required", message: `${field.label} is required` };
+    return { field: field.path, code: "required", message: t("required") };
   }
   if (value === undefined || value === null) return null;
   const type = normalizedAttributeType(attribute.type);
   const options = attributeSelectOptions(attribute);
   if (options && !hasDeclaredOptions(attribute)) {
     if (!options.some(option => option.value === value)) {
-      return { field: field.path, code: "invalid_option", message: `${field.label} must match one of the declared options` };
+      return { field: field.path, code: "invalid_option", message: t("invalidOption") };
     }
     return null;
   }
   if (INTEGER_TYPES.has(type)) {
     if (typeof value !== "number" || !Number.isInteger(value)) {
-      return { field: field.path, code: "invalid_number", message: `${field.label} must be an integer` };
+      return { field: field.path, code: "invalid_number", message: t("invalidInteger") };
     }
     return null;
   }
   if (NUMBER_TYPES.has(type)) {
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      return { field: field.path, code: "invalid_number", message: `${field.label} must be a number` };
+      return { field: field.path, code: "invalid_number", message: t("invalidNumber") };
     }
     return null;
   }
   if (BOOLEAN_TYPES.has(type)) {
     if (typeof value !== "boolean") {
-      return { field: field.path, code: "invalid_format", message: `${field.label} must be a boolean` };
+      return { field: field.path, code: "invalid_format", message: t("invalidBoolean") };
     }
     return null;
   }
   if (ARRAY_TYPES.has(type)) {
     if (!Array.isArray(value) || value.some(item => typeof item !== "string")) {
-      return { field: field.path, code: "invalid_array", message: `${field.label} must be a list of strings` };
+      return { field: field.path, code: "invalid_array", message: t("invalidArray") };
     }
     return null;
   }
   if (JSON_TYPES.has(type)) return null;
   if (typeof value !== "string") {
-    return { field: field.path, code: type === "time" ? "invalid_time" : "invalid_format", message: `${field.label} must be a string` };
+    return { field: field.path, code: type === "time" ? "invalid_time" : "invalid_format", message: t("invalidFormat") };
   }
   return null;
 }
@@ -315,6 +317,7 @@ function buildCustomerFormDescription(
   mode: "edit" | "create",
   rawRow?: Readonly<Record<string, unknown>>,
   params?: CustomerOntologyFormParams,
+  locale?: string,
 ): PanelFormDescription {
   const enabledAttributes = attributes.filter(attribute => attribute.enable);
   const fields = enabledAttributes.map(attribute => buildAttributeFormField(attribute, mode));
@@ -339,7 +342,7 @@ function buildCustomerFormDescription(
           ? normalizeAttributeValue(attribute, submitted[attribute.name])
           : submitted[attribute.name]!;
       }
-      const error = validateAttributeValue(attribute, field, values[attribute.name], checkRequired);
+      const error = validateAttributeValue(attribute, field, values[attribute.name], checkRequired, locale);
       if (error) errors.push(error);
     }
   }
@@ -535,19 +538,19 @@ export function prepareCustomerNeighborsRead(relationshipId: string, params: Rec
 }
 
 
-function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[], params?: CustomerOntologyFormParams) {
+function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[], params?: CustomerOntologyFormParams, locale?: string) {
   if (attributes.length === 0)
     throw new HttpError(404, `Object type '${typeId}' has no attributes`, "OBJECT_NOT_FOUND");
-  return buildCustomerFormDescription(typeId, attributes, "create", undefined, params);
+  return buildCustomerFormDescription(typeId, attributes, "create", undefined, params, locale);
 }
 
-export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams) {
+export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {
   const { attributes, answer, primaryKeyField } = customerReadFacts.parse(payload);
-  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, primaryKeyField, answer), params);
+  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, primaryKeyField, answer), params, locale);
 }
 
-export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams) {
-  return customerCreateForm(typeId, customerCreateFormFacts.parse(payload).attributes, params);
+export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {
+  return customerCreateForm(typeId, customerCreateFormFacts.parse(payload).attributes, params, locale);
 }
 
 /** Decode the same owner result for operation titles and favorites read in a batch. */

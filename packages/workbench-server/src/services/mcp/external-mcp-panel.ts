@@ -28,6 +28,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -187,8 +188,6 @@ function parseExternalMcpDraft(
   const trimmedUrl = url.trim();
   if (!trimmedName) {
     errors.push({ field: "/name", code: "required", message: t("nameRequired") });
-  } else if (trimmedName.length > 100) {
-    errors.push({ field: "/name", code: "value_too_long", message: t("nameTooLong") });
   }
 
   if (!trimmedUrl) {
@@ -272,7 +271,7 @@ function parseExternalMcpDraft(
     headers: headersPayload,
   });
   if (!checked.success) {
-    errors.push({ field: "/headers", code: "invalid_format", message: t("invalidHeaders") });
+    errors.push(...zodIssuesToFieldErrors(checked.error.issues, { locale }));
     return { values, errors };
   }
 
@@ -297,7 +296,7 @@ function buildFormDescription(
       required: true,
       readOnly: false,
       valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1).max(100)),
-      control: { kind: "text", maxLength: 100, placeholder: t("fields.namePlaceholder") },
+      control: { kind: "text", placeholder: t("fields.namePlaceholder") },
     },
     {
       path: "/url",

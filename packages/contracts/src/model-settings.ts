@@ -2,6 +2,7 @@ import { z } from "zod";
 import modelProviderDefaults from "./model-provider-defaults.json";
 import modelReasoningLevels from "./model-reasoning-levels.json";
 import { runtimeHttpUrlSchema, runtimeJsonObjectSchema, type RuntimeJsonObject } from "./agent-runtime-values";
+import { fieldIssue } from "./zod-field-rules";
 
 export const SECRET_MASK_PREFIX = "******";
 export function isMaskedSecret(value: string | null | undefined): boolean {
@@ -65,10 +66,10 @@ export function requiresApiBase(provider: ModelProvider): boolean {
 /** Configuration values are literals, never environment interpolation or commands. */
 const literalValueSchema = z.string().refine(value =>
   !/^[!$]/.test(value.trimStart()) && !/\$(?:\{|[A-Za-z_])/.test(value),
-"Environment interpolation and commands are not supported");
+{ message: "Environment interpolation and commands are not supported", ...fieldIssue("literalValueInvalid", "invalidFormat") });
 export const modelApiKeyWriteSchema = literalValueSchema
-  .refine(value => value.trim().length > 0, "An API key is required")
-  .refine(value => !value.trimStart().startsWith("enc:v1:"), "Enter an API key, not ciphertext");
+  .refine(value => value.trim().length > 0, { message: "An API key is required", ...fieldIssue("apiKeyRequired", "required") })
+  .refine(value => !value.trimStart().startsWith("enc:v1:"), { message: "Enter an API key, not ciphertext", ...fieldIssue("apiKeyCiphertext", "invalidFormat") });
 
 /**
  * A named connection: everything that belongs to the upstream service, stored once and shared by its models. The key
@@ -84,7 +85,7 @@ export const modelConnectionWriteSchema = z.object({ ...connectionFields, apiKey
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["apiBase"],
-        message: "An API base URL is required for this provider",
+        message: "An API base URL is required for this provider", ...fieldIssue("apiBaseRequired", "required"),
       });
     }
   });
@@ -130,9 +131,9 @@ export type ModelDescription = z.output<typeof modelDescriptionSchema>;
 
 /** Validate JSON at the boundary without rebuilding the administrator's object keys. */
 export const additionalRequestParametersSchema = z.custom<RuntimeJsonObject>(
-  value => runtimeJsonObjectSchema.safeParse(value).success, "Expected a JSON object",
+  value => runtimeJsonObjectSchema.safeParse(value).success, { message: "Expected a JSON object", ...fieldIssue("jsonObjectExpected", "invalidObject") },
 ).refine(value => !Object.prototype.hasOwnProperty.call(value, "stream"),
-  "stream is determined by the model response mode");
+  { message: "stream is determined by the model response mode", ...fieldIssue("streamReserved", "invalidOption") });
 
 const modelFields = {
   /** The connection this model calls through; the key is the connection it references. */
@@ -205,12 +206,12 @@ function checkModels(settings: {
     const connection = settings.connections[model.connection];
     if (!connection) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "connection"],
-        message: "A model must reference a configured connection" });
+        message: "A model must reference a configured connection", ...fieldIssue("connectionMissing", "invalidOption") });
       continue;
     }
     if (model.type === "embedding" && !supportsEmbeddings(connection.provider))
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "type"],
-        message: "This provider serves no embeddings" });
+        message: "This provider serves no embeddings", ...fieldIssue("providerNoEmbeddings", "invalidOption") });
   }
   for (const [field, type] of [["defaultModel", "chat"], ["embeddingModel", "embedding"]] as const) {
     const name = settings[field];
@@ -218,7 +219,7 @@ function checkModels(settings: {
     const model = settings.models[name];
     if (!model || model.type !== type)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field],
-        message: `Selection must reference a configured ${type} model` });
+        message: `Selection must reference a configured ${type} model`, ...fieldIssue(type === "chat" ? "modelReferenceChat" : "modelReferenceEmbedding", "invalidOption") });
   }
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject } from "vue";
+import { computed, inject, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElFormItem } from "element-plus/es/components/form/index";
@@ -30,6 +30,15 @@ const props = withDefaults(defineProps<{
 
 const controls = inject(formControlsKey, null);
 const { t } = useI18n();
+
+watch(
+  () => props.path,
+  (path, _prev, onCleanup) => {
+    const unregister = controls?.registerMountedField?.(path);
+    if (unregister) onCleanup(unregister);
+  },
+  { immediate: true },
+);
 
 const isRow = computed(() => controls !== null && controls.layout.value === "rows" && controls.isTopLevel(props.path));
 const showRequiredMark = computed(() => controls?.showRequiredMark?.value ?? true);

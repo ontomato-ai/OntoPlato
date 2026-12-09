@@ -11,7 +11,7 @@ import {
   panelFormObjectActiveVariant,
   type PanelFormField,
 } from "@ontomato/contracts/panel-projection";
-import { admitsNull, cloneJsonValue, valueAt } from "../panel/form-values";
+import { admitsNull, cloneJsonValue, schemaMaxLength, valueAt } from "../panel/form-values";
 import { agentAvatar, avatarIconOptions, darkAvatarColorOptions, lightAvatarColorOptions, storedAgentAvatar } from "@ontomato/agent-shell-ui/avatar";
 import { useDarkMode } from "@ontomato/foundation-ui/theme";
 import { useFormControls } from "./form-controls";
@@ -54,6 +54,12 @@ const { t, locale } = useI18n();
 const value = computed(() => valueAt(controls.values.value, props.path));
 const off = computed(() => props.disabled || props.field.readOnly || controls.busy.value);
 const control = computed(() => props.field.control);
+/** Effective character limit: explicit control cap, or the owner's schema maxLength. */
+const textMaxLength = computed(() => (
+  control.value.kind === "text"
+    ? (control.value.maxLength ?? schemaMaxLength(props.field.valueSchema))
+    : undefined
+));
 /** A text field drawn as the Markdown editor: multiline, at least six rows, counting its characters as the reader writes. */
 const markdown = computed(() => control.value.kind === "text" && control.value.presentation === "markdown");
 const set = (next: RuntimeJsonValue) => controls.set(props.path, next);
@@ -230,8 +236,8 @@ function setFrequency(next: FrequencyDraft) {
         :rows="control.multiline && !control.rows ? 3 : undefined"
         :autosize="markdown ? { minRows: 6 } : (control.multiline && control.rows ? { minRows: control.rows, maxRows: Math.max(control.rows, 24) } : undefined)"
         :placeholder="control.placeholder ?? undefined"
-        :maxlength="control.maxLength"
-        :show-word-limit="control.maxLength !== undefined && !off"
+        :maxlength="textMaxLength"
+        :show-word-limit="textMaxLength !== undefined && !off && !control.secret"
         :disabled="off"
         @update:model-value="set($event)"
       ></el-input>

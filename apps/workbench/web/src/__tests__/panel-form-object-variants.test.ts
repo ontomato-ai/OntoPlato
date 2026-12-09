@@ -699,8 +699,8 @@ describe("ObjectForm discriminated object variants", () => {
       // Active variant subfield errors appear directly on their controls.
       await vi.waitFor(() => expect(harness.errorOf("/executor/ruleId")).toBe("Rule must exist"));
       expect(harness.errorOf("/steps/0/executor/agentId")).toBe("Step agent is required");
-      // Refusal footer counts the 2 active field errors and prints the 1 unplaced inactive-variant error in full.
-      expect(harness.element.querySelector(".sdk-owner-form-refusal-count")?.textContent?.trim()).toContain("2");
+      // Active variant errors are already visible on screen, so the footer omits the redundant count and prints only the unplaced error.
+      expect(harness.element.querySelector(".sdk-owner-form-refusal-count")).toBeNull();
       expect(harness.element.querySelector(".sdk-owner-form-refusal")?.textContent).toContain(
         "Inactive variant error falls back to footer",
       );
