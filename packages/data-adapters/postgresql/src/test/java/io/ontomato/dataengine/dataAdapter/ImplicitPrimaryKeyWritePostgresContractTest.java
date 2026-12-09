@@ -68,6 +68,7 @@ class ImplicitPrimaryKeyWritePostgresContractTest {
 			var configs = mock(BusinessConfigService.class);
 			when(configs.get(DOMAIN)).thenReturn(config);
 			var rules = mock(JSONRuleDao.class);
+			when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 			when(rules.query(DOMAIN)).thenReturn(model);
 			var registry = new DataAdapterRegistry(List.of(new PostgreAdapterProvider()), new DataRagConfig(), new JdbcProps());
 			var vectorRecords = mock(VectorResourceDao.class);
