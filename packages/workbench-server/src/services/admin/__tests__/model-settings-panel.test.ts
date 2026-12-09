@@ -246,6 +246,18 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(savedBodies).toHaveLength(0);
   });
 
+  it("localizes a blank API key in the actor's language using the validation issue key", async () => {
+    const save = writeOp(`${MODEL_CONNECTION}.save`);
+    const outcome = await save.execute({ ...makeHost(), locale: "zh-CN" }, { kind: "draft" }, {
+      values: { name: "openai-backup", provider: "openai", apiKey: "" },
+    }, "idempotency-key");
+    expect(outcome).toMatchObject({
+      kind: "refusal",
+      errors: [expect.objectContaining({ field: "/apiKey", message: "请填写 API 密钥。" })],
+    });
+    expect(JSON.stringify(outcome)).not.toContain("An API key is required");
+  });
+
   it("localizes connection and embedding dimension validation errors in zh-CN and skips untouched fields on create-form refresh", async () => {
     const zhHost = { ...makeHost(), locale: "zh-CN" };
     const saveConn = writeOp(`${MODEL_CONNECTION}.save`);
@@ -291,8 +303,11 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
         ctx,
       ) as { errors: unknown[] };
     };
-    // Refreshing on /capabilities must not report /name required errors; explicit draft checks localize them in zh-CN.
-    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([]);
+    // Refreshing on /capabilities returns all current errors; ObjectForm alone decides which untouched required errors to display.
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([
+      { field: "/name", code: "required", message: "此项必填。" },
+      { field: "/model", code: "required", message: "此项必填。" },
+    ]);
     expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toContainEqual(
       { field: "/name", code: "required", message: "此项必填。" },
     );

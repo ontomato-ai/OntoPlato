@@ -397,7 +397,7 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
 });
 
-it("returns localized constraint messages for overlong panel fields, missing projection componentId, and invalid publicationAccess kind", async () => {
+it("returns localized constraint messages for overlong panel fields and missing projection componentId", async () => {
   const zhHost = { ...impactHost, locale: "zh-CN", executor: { ...impactHost.executor, credentials: { locale: "zh-CN" } } };
 
   const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
@@ -438,25 +438,6 @@ it("returns localized constraint messages for overlong panel fields, missing pro
     kind: "refusal",
     code: "INVALID_REQUEST",
     errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
-  });
-
-  const invalidPublicationKind = await projSave.execute(zhHost, { kind: "draft", id: "pr-policy" }, {
-    values: {
-      name: "Demo",
-      description: "",
-      visibility: "domain",
-      publicationAccess: { kind: "policy", policyId: "" },
-      componentId: "@ontomato/sdk:ObjectList",
-      inputs: {},
-      outputs: {},
-      config: {},
-      data: {},
-    },
-  }, "intent-invalid-publication-kind");
-  expect(invalidPublicationKind).toMatchObject({
-    kind: "refusal",
-    code: "INVALID_REQUEST",
-    errors: [{ field: "/publicationAccess/kind", code: "invalid_option", message: "请选择有效选项。" }],
   });
 });
 

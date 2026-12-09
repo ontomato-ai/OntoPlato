@@ -55,7 +55,7 @@ export const runtimeHttpUrlSchema = z
     z.string().refine((value) => {
       const url = new URL(value);
       return !url.username && !url.password && !url.hash;
-    }, "Credentials and fragments do not belong in a service URL"),
+    }, { message: "Credentials and fragments do not belong in a service URL", params: { issueKey: "invalidUrl" } }),
   );
 export const runtimeRelativePathSchema = z
   .string()

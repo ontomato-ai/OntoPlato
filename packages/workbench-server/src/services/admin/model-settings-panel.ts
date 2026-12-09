@@ -302,31 +302,17 @@ async function saveOntologyAgentModel(
   return { ok: true, data: ontologyAgentModelSchema.parse(envelope.data) };
 }
 
-const MODEL_SETTINGS_CUSTOM_MESSAGES: Readonly<Record<string, { key: string; code?: FormFieldError["code"] }>> = {
-  "An API key is required": { key: "apiKeyRequired", code: "required" },
-  "Enter an API key, not ciphertext": { key: "apiKeyCiphertext", code: "invalid_format" },
-  "An API base URL is required for this provider": { key: "apiBaseRequired", code: "required" },
-  "Environment interpolation and commands are not supported": { key: "literalValueInvalid", code: "invalid_format" },
-  "Expected a JSON object": { key: "jsonObjectExpected", code: "invalid_object" },
-  "stream is determined by the model response mode": { key: "streamReserved", code: "invalid_option" },
-  "A model must reference a configured connection": { key: "connectionMissing", code: "invalid_option" },
-  "This provider serves no embeddings": { key: "providerNoEmbeddings", code: "invalid_option" },
-  "Selection must reference a configured chat model": { key: "modelReferenceChat", code: "invalid_option" },
-  "Selection must reference a configured embedding model": { key: "modelReferenceEmbedding", code: "invalid_option" },
-  "Credentials and fragments do not belong in a service URL": { key: "invalidUrl", code: "invalid_format" },
+const MODEL_SETTINGS_ERROR_CODES: Readonly<Record<string, FormFieldError["code"]>> = {
+  apiKeyRequired: "required", apiKeyCiphertext: "invalid_format", apiBaseRequired: "required", literalValueInvalid: "invalid_format",
+  jsonObjectExpected: "invalid_object", streamReserved: "invalid_option", connectionMissing: "invalid_option", providerNoEmbeddings: "invalid_option",
+  modelReferenceChat: "invalid_option", modelReferenceEmbedding: "invalid_option", invalidUrl: "invalid_format",
 };
 
 const modelSettingsCustomIssue: CustomZodIssueFormatter = (issue, locale) => {
-  if (issue.code === z.ZodIssueCode.custom) {
-    const mapped = MODEL_SETTINGS_CUSTOM_MESSAGES[issue.message];
-    if (mapped) {
-      return {
-        ...(mapped.code && { code: mapped.code }),
-        message: tForLocale(locale, `panels.modelSettings.errors.${mapped.key}`),
-      };
-    }
-  }
-  return undefined;
+  const key = issue.code === z.ZodIssueCode.custom && typeof issue.params?.issueKey === "string" ? issue.params.issueKey : undefined;
+  return key && key in MODEL_SETTINGS_ERROR_CODES
+    ? { code: MODEL_SETTINGS_ERROR_CODES[key], message: tForLocale(locale, `panels.modelSettings.errors.${key}`) }
+    : undefined;
 };
 
 function mapZodIssues(
@@ -336,20 +322,6 @@ function mapZodIssues(
   custom: CustomZodIssueFormatter = modelSettingsCustomIssue,
 ): FormFieldError[] {
   return zodIssuesToFieldErrors(issues, { locale, fieldFor, custom });
-}
-
-function draftFormErrors(
-  errors: readonly FormFieldError[],
-  inputs: { values?: PanelFormRequest["values"]; changedField?: string | null },
-): FormFieldError[] {
-  if (!inputs.values) return [];
-  const changedField = inputs.changedField ?? null;
-  if (changedField !== null) {
-    return errors.filter(
-      (error) => error.field === changedField || error.field.startsWith(`${changedField}/`),
-    );
-  }
-  return [...errors];
 }
 
 function parseExtraHeaders(rawHeaders: unknown, locale?: string): {
@@ -566,7 +538,7 @@ function buildConnectionForm(
 
   ];
 
-  const errors = draftFormErrors(evaluated.errors, inputs);
+  const errors = inputs.values ? [...evaluated.errors] : [];
   return {
     values: evaluated.values as Record<string, RuntimeJsonValue>,
     fields,
@@ -1106,7 +1078,7 @@ function buildModelForm(
     },
   ];
 
-  const errors = draftFormErrors(evaluated.errors, inputs);
+  const errors = inputs.values ? [...evaluated.errors] : [];
   return {
     values: {
       ...draftValues,
@@ -1289,6 +1261,7 @@ async function parseUsageDraft(
 function buildConnectionDraftFromForm(
   draft: Record<string, unknown>,
   settings: ModelSettingsData,
+  locale?: string,
 ): { connectionName: string; connection: ModelConnectionWrite } {
   const apiBase = draft.apiBase === "" || draft.apiBase === null || draft.apiBase === undefined
     ? undefined
@@ -1303,7 +1276,7 @@ function buildConnectionDraftFromForm(
     },
   });
   if (!parsed.success) {
-    throw new HttpError(400, parsed.error.issues[0]?.message ?? "Invalid connection draft", "INVALID_REQUEST");
+    throw new HttpError(400, mapZodIssues(parsed.error.issues, undefined, locale)[0]?.message ?? tForLocale(locale, "validation.field.invalidFormat"), "INVALID_REQUEST");
   }
   return { connectionName: parsed.data.connectionName, connection: parsed.data.connection };
 }
@@ -1596,7 +1569,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
     async execute(host: PanelOperationHost, call) {
       const settings = await readSettings(host);
       const { draft } = discoverInputSchema.parse(call.input);
-      const request = buildConnectionDraftFromForm(draft, settings);
+      const request = buildConnectionDraftFromForm(draft, settings, host.locale);
       const value = await ownerData(host, "/model-settings/discover", runtimeModelDiscoveryResponseSchema, request);
       return { kind: "json", value };
     },
@@ -1620,7 +1593,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       let modelName: string;
       let prompt: string | undefined;
       if ("draft" in parsed) {
-        const built = buildConnectionDraftFromForm(parsed.draft, settings);
+        const built = buildConnectionDraftFromForm(parsed.draft, settings, host.locale);
         connectionName = built.connectionName;
         connection = built.connection;
         modelName = parsed.parameters.modelName;

@@ -1,105 +1,13 @@
 import { z } from "zod";
 import { formFieldPointer, type FormFieldError } from "@ontomato/contracts/form-fields";
+import { unwrapZodIssues, zodIssueCode, zodPathPointer, zodValueAtPath } from "@ontomato/contracts/zod-field-issues";
+export { unwrapZodIssues, zodPathPointer } from "@ontomato/contracts/zod-field-issues";
 import { tForLocale } from "../i18n";
 
 export type CustomZodIssueFormatter = (
   issue: z.ZodIssue,
   locale?: string,
 ) => { code?: FormFieldError["code"]; message: string } | undefined;
-
-function branchPenalty(issues: readonly z.ZodIssue[], basePathLength: number): [number, number] {
-  const discriminatorMismatch = issues.some(
-    (issue) =>
-      (issue.code === z.ZodIssueCode.invalid_literal
-        || issue.code === z.ZodIssueCode.invalid_union_discriminator)
-      && issue.path.length <= basePathLength + 1,
-  );
-  return [discriminatorMismatch ? 1 : 0, issues.length];
-}
-
-function mergeUnionPath(
-  outerPath: readonly (string | number)[],
-  innerPath: readonly (string | number)[],
-): (string | number)[] {
-  if (outerPath.length === 0) return [...innerPath];
-  for (let prefixLen = 0; prefixLen <= outerPath.length; prefixLen++) {
-    const overlapLen = outerPath.length - prefixLen;
-    if (overlapLen > innerPath.length) continue;
-    let matches = true;
-    for (let i = 0; i < overlapLen; i++) {
-      if (outerPath[prefixLen + i] !== innerPath[i]) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) return [...outerPath.slice(0, prefixLen), ...innerPath];
-  }
-  return [...outerPath, ...innerPath];
-}
-
-/**
- * Unwraps Zod `invalid_union` issues into the closest matching branch's concrete field issues so callers can report
- * specific field constraints (required, max length, etc.) instead of a generic union mismatch.
- */
-export function unwrapZodIssues(issues: readonly z.ZodIssue[]): z.ZodIssue[] {
-  const unwrapped: z.ZodIssue[] = [];
-  for (const issue of issues) {
-    if (issue.code === z.ZodIssueCode.invalid_union && issue.unionErrors.length > 0) {
-      const basePathLength = issue.path.length;
-      const best = issue.unionErrors.reduce((chosen, candidate) => {
-        const [chosenDisc, chosenCount] = branchPenalty(chosen.issues, basePathLength);
-        const [candDisc, candCount] = branchPenalty(candidate.issues, basePathLength);
-        if (candDisc !== chosenDisc) return candDisc < chosenDisc ? candidate : chosen;
-        return candCount < chosenCount ? candidate : chosen;
-      });
-      const rebased = best.issues.map((inner) => ({
-        ...inner,
-        path: mergeUnionPath(issue.path, inner.path),
-      }));
-      unwrapped.push(...unwrapZodIssues(rebased));
-      continue;
-    }
-    unwrapped.push(issue);
-  }
-  return unwrapped;
-}
-
-/** Maps a Zod issue to the canonical `FormFieldError["code"]`. */
-export function zodIssueCode(issue: z.ZodIssue): FormFieldError["code"] {
-  if (
-    issue.code === z.ZodIssueCode.invalid_enum_value
-    || issue.code === z.ZodIssueCode.invalid_literal
-    || issue.code === z.ZodIssueCode.invalid_union_discriminator
-    || issue.code === z.ZodIssueCode.unrecognized_keys
-  ) {
-    return "invalid_option";
-  }
-  if (issue.code === z.ZodIssueCode.invalid_type) {
-    if (issue.received === "undefined" || issue.received === "null") return "required";
-    if (issue.expected === "number" || issue.expected === "integer") return "invalid_number";
-    if (issue.expected === "array") return "invalid_array";
-    if (issue.expected === "object") return "invalid_object";
-  }
-  if (issue.code === z.ZodIssueCode.too_small) {
-    if ((issue.type === "string" || issue.type === "array") && issue.minimum === 1 && issue.inclusive) return "required";
-    if (issue.type === "number" || issue.type === "bigint") return "invalid_number";
-  }
-  if (issue.code === z.ZodIssueCode.too_big) {
-    if (issue.type === "string") return "value_too_long";
-    if (issue.type === "number" || issue.type === "bigint") return "invalid_number";
-  }
-  if (issue.code === z.ZodIssueCode.not_multiple_of) return "invalid_number";
-  return "invalid_format";
-}
-
-function valueAtPath(root: unknown, path: readonly (string | number)[]): unknown {
-  let current: unknown = root;
-  for (const segment of path) {
-    if (current === null || typeof current !== "object") return undefined;
-    current = (current as Record<string | number, unknown>)[segment];
-  }
-  return current;
-}
 
 function isBlankValue(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
@@ -198,11 +106,6 @@ export function localizeZodIssue(
   }
 }
 
-export function zodPathPointer(path: readonly (string | number)[]): string {
-  if (path.length === 0) return "/";
-  return path.map((segment) => formFieldPointer("/", String(segment))).join("");
-}
-
 /**
  * Converts a list of Zod issues into deduplicated localized `FormFieldError` entries.
  */
@@ -234,11 +137,11 @@ export function zodIssuesToFieldErrors(
     const field = fieldFor(issue.path, issue);
     if (!field || seen.has(field)) continue;
     seen.add(field);
-    const val = hasInput ? valueAtPath(options.input, issue.path) : undefined;
+    const val = hasInput ? zodValueAtPath(options.input, issue.path) : undefined;
     const { code, message } = localizeZodIssue(issue, options.locale, options.custom, hasInput, val);
     errors.push({ field, code, message });
   }
   return errors;
 }
 
-export { valueAtPath as zodValueAtPath };
+export { zodValueAtPath };

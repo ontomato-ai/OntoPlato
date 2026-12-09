@@ -1,8 +1,7 @@
 <script lang="ts">
-import { Comment, Fragment, Text, computed, defineComponent, inject, provide, watch, type PropType, type Slot, type VNode } from "vue";
+import { Comment, Fragment, Text, computed, defineComponent, provide, type PropType, type Slot, type VNode } from "vue";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import { formFieldSlotKey } from "../panel/slot-context";
-import { formControlsKey } from "./form-controls";
 
 function hasRenderableVNodes(vnodes: readonly VNode[]): boolean {
   return vnodes.some((node) => {
@@ -34,15 +33,6 @@ export default defineComponent({
     fallbackToDefault: { type: Boolean, default: true },
   },
   setup(props, { slots }) {
-    const controls = inject(formControlsKey, null);
-    watch(
-      () => props.path,
-      (path, _prev, onCleanup) => {
-        const unregister = controls?.registerMountedField?.(path);
-        if (unregister) onCleanup(unregister);
-      },
-      { immediate: true },
-    );
     provide(formFieldSlotKey, {
       formSlot: props.formSlot,
       path: computed(() => props.path),

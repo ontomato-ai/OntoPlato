@@ -65,10 +65,10 @@ export function requiresApiBase(provider: ModelProvider): boolean {
 /** Configuration values are literals, never environment interpolation or commands. */
 const literalValueSchema = z.string().refine(value =>
   !/^[!$]/.test(value.trimStart()) && !/\$(?:\{|[A-Za-z_])/.test(value),
-"Environment interpolation and commands are not supported");
+{ message: "Environment interpolation and commands are not supported", params: { issueKey: "literalValueInvalid" } });
 export const modelApiKeyWriteSchema = literalValueSchema
-  .refine(value => value.trim().length > 0, "An API key is required")
-  .refine(value => !value.trimStart().startsWith("enc:v1:"), "Enter an API key, not ciphertext");
+  .refine(value => value.trim().length > 0, { message: "An API key is required", params: { issueKey: "apiKeyRequired" } })
+  .refine(value => !value.trimStart().startsWith("enc:v1:"), { message: "Enter an API key, not ciphertext", params: { issueKey: "apiKeyCiphertext" } });
 
 /**
  * A named connection: everything that belongs to the upstream service, stored once and shared by its models. The key
@@ -84,7 +84,7 @@ export const modelConnectionWriteSchema = z.object({ ...connectionFields, apiKey
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["apiBase"],
-        message: "An API base URL is required for this provider",
+        message: "An API base URL is required for this provider", params: { issueKey: "apiBaseRequired" },
       });
     }
   });
@@ -130,9 +130,9 @@ export type ModelDescription = z.output<typeof modelDescriptionSchema>;
 
 /** Validate JSON at the boundary without rebuilding the administrator's object keys. */
 export const additionalRequestParametersSchema = z.custom<RuntimeJsonObject>(
-  value => runtimeJsonObjectSchema.safeParse(value).success, "Expected a JSON object",
+  value => runtimeJsonObjectSchema.safeParse(value).success, { message: "Expected a JSON object", params: { issueKey: "jsonObjectExpected" } },
 ).refine(value => !Object.prototype.hasOwnProperty.call(value, "stream"),
-  "stream is determined by the model response mode");
+  { message: "stream is determined by the model response mode", params: { issueKey: "streamReserved" } });
 
 const modelFields = {
   /** The connection this model calls through; the key is the connection it references. */
@@ -205,12 +205,12 @@ function checkModels(settings: {
     const connection = settings.connections[model.connection];
     if (!connection) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "connection"],
-        message: "A model must reference a configured connection" });
+        message: "A model must reference a configured connection", params: { issueKey: "connectionMissing" } });
       continue;
     }
     if (model.type === "embedding" && !supportsEmbeddings(connection.provider))
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "type"],
-        message: "This provider serves no embeddings" });
+        message: "This provider serves no embeddings", params: { issueKey: "providerNoEmbeddings" } });
   }
   for (const [field, type] of [["defaultModel", "chat"], ["embeddingModel", "embedding"]] as const) {
     const name = settings[field];
@@ -218,7 +218,7 @@ function checkModels(settings: {
     const model = settings.models[name];
     if (!model || model.type !== type)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field],
-        message: `Selection must reference a configured ${type} model` });
+        message: `Selection must reference a configured ${type} model`, params: { issueKey: type === "chat" ? "modelReferenceChat" : "modelReferenceEmbedding" } });
   }
 }
 

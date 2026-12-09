@@ -52,6 +52,23 @@ it.each([
     errors: [{ field: "/task/frequency/every", code: "invalid_format", message }] });
 });
 
+it("localizes client-side validation with the owner's language instead of raw zod English", async () => {
+  const create = operations.find(operation => operation.handlerRef === CREATE_TRIGGER)!;
+  const request = vi.fn();
+  const result = await create.execute({ request, locale: "zh-CN" }, { kind: "draft" }, { values: {
+    task: {
+      title: "", targetKind: "action", targetId: "correct-status",
+      frequency: { kind: "interval", every: 1, unit: "hour" }, timeZone: "UTC",
+    },
+  } }, idempotencyKey);
+  expect(request).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ kind: "refusal", code: "FIELD_VALIDATION_FAILED" });
+  expect(result).toMatchObject({ errors: expect.arrayContaining([
+    expect.objectContaining({ field: "/task/title", code: "required", message: "此项必填。" }),
+  ]) });
+  expect(JSON.stringify(result)).not.toContain("String must contain");
+});
+
 it("edits and publishes a trigger with a text ID, preserving the observed revision and unedited typed parameters", async () => {
   const [save] = operations;
   const publish = operations.find(operation => operation.handlerRef === SET_TRIGGER_STATUS)!;

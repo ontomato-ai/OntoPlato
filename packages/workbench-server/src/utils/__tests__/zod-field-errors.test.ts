@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { rebaseForwardedUnionIssue } from "@ontomato/contracts/zod-field-issues";
 import { localizeZodIssue, unwrapZodIssues, zodIssuesToFieldErrors } from "../zod-field-errors";
 
 describe("zod-field-errors", () => {
@@ -52,7 +53,7 @@ describe("zod-field-errors", () => {
       entries: z.array(z.unknown().transform((val, ctx) => {
         const res = inner.safeParse(val);
         if (res.success) return res.data;
-        for (const issue of res.error.issues) ctx.addIssue(issue);
+        for (const issue of res.error.issues) ctx.addIssue(rebaseForwardedUnionIssue(issue, ctx.path));
         return z.NEVER;
       })),
     });

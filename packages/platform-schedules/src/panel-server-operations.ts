@@ -140,7 +140,7 @@ const scheduledTaskSetEnabled = {
 
 const deleteInput = z.object({ revision }).strict();
 export function createScheduledTaskServerOperations(
-  translate: (locale: string | undefined, key: string, params?: Record<string, string>) => string,
+  translate: (locale: string | undefined, key: string, params?: Record<string, string | number>) => string,
 ) {
   const runNow = {
     ...scheduledTaskRunNowOperation,
