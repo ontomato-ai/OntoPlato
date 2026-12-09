@@ -24,6 +24,8 @@ This repository is the unified OntoPlato monorepo.
 - Follow the testing principles in [`CONTRIBUTING.md`](CONTRIBUTING.md#tests); do not run unfiltered database/model Java tests locally.
 - Spring's Jackson converter binds nested JSON request objects/arrays as `Map` and `List` (never fastjson `JSONObject`/`JSONArray`); HTTP boundary tests must exercise the real message converter.
 
+- After changing service code, rebuild the affected Docker images, recreate the local services with those images, and verify their UI/API behavior before reporting completion. Source changes or a successful image build alone do not satisfy local deployment verification.
+
 ## Public Repository Hygiene
 
 This repository is public; every commit, pull request, and release artifact is visible externally. Never commit or introduce any of the following into code, tests, fixtures, docs, or workflow files:
