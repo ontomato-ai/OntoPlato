@@ -66,7 +66,7 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 	}
 	
 	private Map<String, Object> getClassDefByClassName(String className, String domainId) {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		Map<String, Object> classDef = null;
 		for (Map<String, Object> cd : classDefs) {
@@ -231,7 +231,7 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 	public void delete(String className, JSONObject where, String sandboxId, String domainId) throws Exception {
 		Map<String, Object> classDef = getClassDefByClassName(className, domainId);
 		if (classDef != null) {
-			Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+			Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 			DataAdapter adapter = getDataAdapter(domainId, jsonRule, sandboxId);
 			cleanupVectorAttrs(adapter, classDef, className, where, sandboxId, domainId);
 			adapter.deleteObjects(sandboxId, classDef, where);
@@ -242,7 +242,7 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 
 	@Override
 	public void createEdge(String relationName, String sourceClassName, String sourceObjId, String targetClassName, String targetObjId, String sandboxId, String domainId) throws Exception {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		Map<String, Object> relationship_rule = (Map<String, Object>)jsonRule.get("relationship_rule");
 		if (relationship_rule.get(relationName) != null) {
 			DataAdapter adapter = getDataAdapter(domainId, jsonRule, sandboxId);
@@ -254,7 +254,7 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 
 	@Override
 	public void deleteEdge(String relationName, String sourceClassName, String sourceObjId, String targetClassName, String targetObjId, String sandboxId, String domainId) throws Exception {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		Map<String, Object> relationship_rule = (Map<String, Object>)jsonRule.get("relationship_rule");
 		if (relationship_rule.get(relationName) != null) {
 			DataAdapter adapter = getDataAdapter(domainId, jsonRule, sandboxId);
@@ -266,7 +266,7 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 
 	@Override
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, UserDataPermission permission) throws Exception {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		DataAdapter adapter = getDataAdapter(domainId, jsonRule, sandboxId);
 		return adapter.query(dsl, sandboxId, domainId, vectorResourceDao, dataRagConfig, permission);
 	}

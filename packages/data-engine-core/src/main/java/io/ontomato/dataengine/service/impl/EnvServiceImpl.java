@@ -110,7 +110,7 @@ public class EnvServiceImpl implements EnvService {
 			adminService.setPrettyJSONRule(ret.getJSONObject("data"), domainId);
 
 			// Create namespace
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			String namespace = ((String)classDefs.get(0).get("className")).trim();
 			if (namespace.startsWith("/")) {
@@ -280,7 +280,7 @@ public class EnvServiceImpl implements EnvService {
 			JSONArray relDatas = data.getJSONArray("relDatas");
 
 			// Check object data
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
 			for (Map<String, Object> classDef : classDefs) {
