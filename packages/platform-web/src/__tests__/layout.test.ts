@@ -50,6 +50,7 @@ const labels: PlatformShellLabels = {
   more: "More",
   copyExternalLink: "Copy external link",
   externalLinkCopied: "External link copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 /** The column's words are message keys here; the layout translates them in production, the test reads them raw. */

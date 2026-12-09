@@ -83,8 +83,11 @@ class DomainDeletionPostgresTest {
                 SysOrgRoleGrant.class, SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         }
-        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), new SysPostDaoJdbcImpl(jdbc),
-                new SysRolePostRltDaoJdbcImpl(jdbc)).run();
+        var postDao = new SysPostDaoJdbcImpl(jdbc);
+        var rolePostDao = new SysRolePostRltDaoJdbcImpl(jdbc);
+        var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(
+                postDao, null, rolePostDao, new io.ontomato.dataengine.service.authorization.DomainMemberPolicy(jdbc));
+        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
         new io.ontomato.dataengine.applications.ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         new WorkflowStepGrantUpgrade(jdbc).run();
         platformEvents = new PlatformEvents(jdbc);

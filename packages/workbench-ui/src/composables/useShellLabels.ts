@@ -72,6 +72,7 @@ return computed<ShellLabels>(() => ({
   failed: t("assistant.failed"),
   copy: t("assistant.copy"),
   copied: t("assistant.copied"),
+  copyFailedManual: t("common.copyFailedManual"),
   like: t("assistant.like"),
   dislike: t("assistant.dislike"),
   feedbackReason: t("assistant.feedbackReason"),

@@ -15,7 +15,7 @@ async function copyValue() {
   if (await copyText(props.value)) {
     ElMessage.success(t("common.copiedToClipboard"));
   } else {
-    ElMessage.warning(t("hotData.copyFailedManual"));
+    ElMessage.warning(t("common.copyFailedManual"));
   }
 }
 </script>

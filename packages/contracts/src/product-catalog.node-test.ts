@@ -401,7 +401,7 @@ test("accepts a legacy hosted application entry without widening the panel regis
   const entry = { path: "/applications/hosted-example" };
   const record = {
     id: "hosted-example", names: { en: "Existing hosted application" }, descriptions: {}, icon: "pages",
-    source: "domain", canMaintain: true, canEditEntries: false, entryCount: 0, allowStandalone: true,
+    source: "domain", canMaintain: true, canEditEntries: false, canCopy: true, entryCount: 0, allowStandalone: true,
     entry, panelUses: [], groups: [],
   };
   assert.deepEqual(applicationCatalogueRecordSchema.parse(record).entry, entry);
@@ -581,7 +581,7 @@ test("application contracts accept optional allowStandalone toggle and route it 
 
   const record = applicationCatalogueRecordSchema.parse({
     id: "app-one", names: { en: "One" }, descriptions: {}, icon: "pages", source: "domain",
-    canMaintain: true, canEditEntries: true, entryCount: 0, allowStandalone: false,
+    canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: false,
     entry: { path: "/applications/app-one", renderer: "panels" }, panelUses: [], groups: [],
   });
   assert.equal(record.allowStandalone, false);

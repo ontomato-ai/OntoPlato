@@ -8,7 +8,6 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
@@ -16,6 +15,7 @@ import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.sys.ApplicationRegistry;
 import io.ontomato.dataengine.applications.ApplicationAccess;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -40,8 +40,8 @@ class ProductApplicationAccessTest {
         var store = mock(JdbcAuthorizationStore.class);
         var members = mock(DomainMemberPolicy.class);
         when(members.require("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
-        var posts = mock(SysPostDao.class);
-        when(posts.insert(any(SysPost.class))).thenReturn("ordinary", "restricted");
+        var posts = mock(PostSvc.class);
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("ordinary", "restricted");
         var links = mock(SysRolePostRltDao.class);
         var policies = new ApplicationEntryPolicies(members, store, posts, links);
 
@@ -52,7 +52,7 @@ class ProductApplicationAccessTest {
         assertEquals(List.of("user-role", "admin-role"), assigned.getAllValues().stream().map(SysRolePostRlt::getRoleId).toList());
         assertEquals(List.of("ordinary", "restricted"), assigned.getAllValues().stream().map(SysRolePostRlt::getPostId).toList());
         var created = ArgumentCaptor.forClass(SysPost.class);
-        verify(posts, times(2)).insert(created.capture());
+        verify(posts, times(2)).createPresetPolicy(created.capture());
         assertTrue(created.getAllValues().stream().allMatch(post -> post.getPostType() == PolicyTypes.OBJECT && post.getFullData() == 0));
 
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "home/home"), Verb.ENTER, null));

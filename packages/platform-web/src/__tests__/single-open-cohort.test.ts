@@ -132,7 +132,7 @@ const layoutLabels = {
   account: "Account", language: "Language", theme: { light: "Light", dark: "Dark" },
   signOut: "Sign out", opensInNewTab: "New tab", openStandalone: "Open standalone",
   pages: "Pages", save: "Save", discard: "Discard", unsavedChanges: "Unsaved",
-  copyExternalLink: "Copy link", externalLinkCopied: "Copied",
+  copyExternalLink: "Copy link", externalLinkCopied: "Copied", copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 function openResponse(
   applicationId: string,
