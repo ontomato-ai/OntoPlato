@@ -28,7 +28,7 @@ class CredentialDeliveryTest {
         SSOSvc sso = mock(SSOSvc.class);
         UserGovernancePanelSvc panel = mock(UserGovernancePanelSvc.class);
         var mvc = MockMvcBuilders.standaloneSetup(
-                new UserController(users, null, null),
+                new UserController(users, null, null, null),
                 new GovernancePanelController(panel, null, null, null, null),
                 new SSOController(null, sso, users, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
@@ -54,7 +54,7 @@ class CredentialDeliveryTest {
         User caller = mock(User.class);
         when(caller.getDomainId()).thenReturn("d1");
         when(users.generateApiKey("u1", "d1")).thenReturn("fixture-generated-key");
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = Mockito.mockStatic(SystemUtils.class)) {

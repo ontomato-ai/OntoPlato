@@ -29,6 +29,8 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
+import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
+import io.ontomato.dataengine.service.sys.impl.PermissionAttributeSources;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
 import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
@@ -61,6 +63,7 @@ public class UserController {
         static final String IMPORT = "members.import";
         static final String RESET_PASSWORD = "members.password.reset";
         static final String ATTRIBUTES_IMPORT = "members.permission-attributes.import";
+        static final String ATTRIBUTES_DEFINE = "members.permission-attributes.define";
         static final String API_KEY_GENERATE = "members.api-keys.generate";
         static final String API_KEY_REGENERATE = "members.api-keys.regenerate";
         static final String API_KEY_REVOKE = "members.api-keys.revoke";
@@ -79,6 +82,7 @@ public class UserController {
                     new ManagementOperations.Operation(IMPORT, "Import members", Access.CHANGE),
                     new ManagementOperations.Operation(RESET_PASSWORD, "Reset member passwords", Access.CHANGE),
                     new ManagementOperations.Operation(ATTRIBUTES_IMPORT, "Import member permission attributes", Access.CHANGE),
+                    new ManagementOperations.Operation(ATTRIBUTES_DEFINE, "Define derived member permission attributes", Access.CHANGE),
                     new ManagementOperations.Operation(API_KEY_GENERATE, "Generate an API key", Access.CHANGE),
                     new ManagementOperations.Operation(API_KEY_REGENERATE, "Regenerate an API key", Access.CHANGE),
                     new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke an API key", Access.CHANGE),
@@ -91,6 +95,7 @@ public class UserController {
     final UserSvc userSvc;
     final UserPermissionSvc userPermissionSvc;
     final AuthorizationPolicies authorizationPolicies;
+    final PermissionAttributeSources attributeSources;
     @GetMapping("/getCur")
     public R<User> getCurUser() {
         return R.of(SystemUtils.getCurUser());
@@ -237,6 +242,29 @@ public class UserController {
     @PostMapping("/importPermissionAttributes")
     public R<Integer> importPermissionAttributes(@RequestBody List<PermissionAttributeImport> items) {
         return R.ok(userSvc.importPermissionAttributes(items, SystemUtils.getCurUser().getDomainId()));
+    }
+
+    @ManagementEndpoint(Operations.ATTRIBUTES_READ)
+    @GetMapping("/getPermissionAttributeSources")
+    public R<List<PermissionAttributeSource>> getPermissionAttributeSources() {
+        return R.ok(attributeSources.list(SystemUtils.getCurUser().getDomainId()));
+    }
+
+    /** Creates a derived user attribute, or replaces the definition with the same attribute name. */
+    @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
+    @PostMapping("/savePermissionAttributeSource")
+    public R<Boolean> savePermissionAttributeSource(@RequestBody PermissionAttributeSource source) {
+        User user = SystemUtils.getCurUser();
+        attributeSources.save(source, user.getDomainId(), user.getId());
+        return R.ok(true);
+    }
+
+    @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
+    @PostMapping("/deletePermissionAttributeSource")
+    public R<Boolean> deletePermissionAttributeSource(@RequestBody Map<String, String> body) {
+        User user = SystemUtils.getCurUser();
+        attributeSources.delete(body.get("attrName"), user.getDomainId(), user.getId());
+        return R.ok(true);
     }
     @ManagementEndpoint(Operations.EFFECTIVE_PERMISSIONS_READ)
     @PostMapping("/getEffectivePermissions")

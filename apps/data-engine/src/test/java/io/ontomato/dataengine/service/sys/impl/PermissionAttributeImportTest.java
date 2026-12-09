@@ -72,7 +72,7 @@ class PermissionAttributeImportTest {
 
     UserSvcImpl service(SysUserPermissionAttrDao attrs) {
         return new UserSvcImpl(users.proxy(SysUserDao.class), null, attrs, null, memberships, membershipDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources());
     }
 
     UserSvcImpl service() {
@@ -194,7 +194,7 @@ class PermissionAttributeImportTest {
         context.getBeanFactory().registerSingleton("identity", identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
 
         mvc.perform(post("/user/importPermissionAttributes").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"userId":"u1","attributes":{"region":["north","south"]}},

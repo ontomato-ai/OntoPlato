@@ -2,7 +2,7 @@
 
 For administrators to configure "everyone views data relevant to themselves". The same rule can be shared by multiple individuals without duplicating policies per person.
 
-**For routine usage, select existing account fields first and configure rules for organization sharing; configuring per person is generally unnecessary.** For business values not present in account profiles, have the Agent batch-save attribute arrays via dedicated endpoints; manual editing in the UI is used for minor additions and corrections. No external sources, field mappings, or synchronization tasks need to be configured.
+**For routine usage, select existing account fields first and configure rules for organization sharing; configuring per person is generally unnecessary.** For business values not present in account profiles, have the Agent batch-save attribute arrays via dedicated endpoints; when the mapping already lives in an ontology class (for example, an employee class holding employee numbers and enterprise WeChat accounts), define a derived attribute that reads it directly instead of storing a copy; manual editing in the UI is used for minor additions and corrections. No external sources, field mappings, or synchronization tasks need to be configured.
 
 This manual describes the following implementation: row-level conditions are unified into a single DSL editor, with user parameters written directly inside condition values. A deployment without this capability cannot use these requests; check the packaged compatibility declaration and target APIs first.
 
@@ -17,6 +17,7 @@ Inspect values actually stored in business data before deciding which user param
 | Login name | `{{account.loginCode}}` | No |
 | Mobile number, email, IMS address, notes | `{{account.mobileNumber}}`, `{{account.email}}`, `{{account.imsAdress}}`, `{{account.notes}}` | No |
 | Employee ID, responsible region, or project code not in account profile | `{{principal.attribute_name}}`, e.g., `{{principal.负责区域}}` | Fill in or supply value array in this user's information |
+| A value already mapped in an ontology class, such as the employee number by enterprise WeChat account in an employee class | `{{principal.attribute_name}}`, e.g., `{{principal.工号}}` | No per-person values; define a derived attribute once (see the end of Section 2) |
 
 For example, if an order's "owner" stores the login name `zhangsan`, reference the login name rather than replacing it with the system user ID; if the employee ID is already the login name, there is no need to record a duplicate employee ID. Existing account profile fields are all directly provided; credentials like passwords and tokens are not optional business profiles.
 
@@ -44,11 +45,20 @@ These values are saved in that user's intra-domain information and read directly
 
 Attribute names only appear in the parameter catalog after at least one member saves a non-empty value. If the rule modal is already open, close and reopen it to re-read. Different members share the same attribute name (e.g., all using "负责区域").
 
+**Values already in an ontology class: derived attributes.** For example, members sign in with enterprise WeChat (the login name is the WeChat account) while business data is authorized by employee number, and the mapping between the two exists only in the employee class. Define `工号` as a derived attribute: tell the Agent the attribute name `工号`, the source class `员工`, that `企业微信账号` is matched against the member's login name, and that `工号` is the value. The Agent saves the definition through the derived-attribute API; see the [API Reference](api.md). Only a domain administrator or a member with full data access can define or delete a derived attribute, and the account side matches by login name or account ID only.
+
+- When permissions are checked, each person's employee numbers are read from the employee class by login name; when one account matches several employee records, all numbers count. A changed employee record applies on the next query without import or synchronization.
+- Rules reference it like any user attribute, `{{principal.工号}}`. In the parameter list, derived attributes form their own group naming the class field they come from.
+- The member page's **Roles and Organization** tab shows the derived attribute's source read-only, and each person's values only if you have column permission on the employee class's `工号` field. Change the employee records to change the values; neither the page nor imports can.
+- An attribute name cannot be both derived and stored: clear members' stored `工号` before defining it, and after that it can no longer be imported or typed in.
+- Matching is case-sensitive. The enterprise WeChat plugin lowercases login names by default, so WeChat accounts with uppercase letters in the employee class will not match; check the data first.
+- If the employee class cannot be read (data source failure, deleted class or field), queries using `工号` fail with an error rather than silently showing no data.
+
 ## 3. Configure a Rule
 
 Navigate to **Permission Center → Permission Policies**, create a policy of data permission type and save it, then click **Data Permissions** on that policy, select the data resource, and switch to "Row-Level Filtering".
 
-Row-level filtering features a single JSON condition editor where fixed values and user parameters are written together. **User Parameters** below the editor can be expanded, grouped by "Account Profile / Custom Attributes", listing names, single-value or array indicators, and reference syntax; place the cursor inside the quotes of a condition value, then click a parameter to insert it at the cursor position.
+Row-level filtering features a single JSON condition editor where fixed values and user parameters are written together. **User Parameters** below the editor can be expanded, grouped into account fields, custom attributes, derived attributes (when the domain defines any), and organization fields, listing names, single-value or array indicators, and reference syntax; place the cursor inside the quotes of a condition value, then click a parameter to insert it at the cursor position.
 
 Taking sales opportunities as an example: "owner" stores real name, while "supporters" stores multiple names separated by pause marks with no spaces, such as `张三、李四`. Zhang San can view all opportunities owned by himself, plus opportunities within his responsible region where he is listed in supporters:
 
@@ -111,6 +121,8 @@ If both individuals view all data, check whether `All Data Permissions` or other
 | Symptom | How to Troubleshoot |
 | --- | --- |
 | Parameter catalog lacks custom attributes | Check whether non-empty values are saved in the current domain, and whether the rule modal was closed and reopened |
+| A derived attribute has no value | Check the derived values on the member page's "Roles and Organization" tab (column permission on the source field required); the source class's match field must equal the member's account field exactly, including case |
+| Queries fail with "Derived user attribute … could not be read" | The source class's data source failed, or the class or field was deleted; fix the source or change or delete the definition |
 | Editor still shows "User attribute parameter rules / Fixed DSL conditions" toggle | The deployment lacks the current parameter contract; check the packaged compatibility declaration and target APIs first |
 | Type error reported on save | Adjust per hinted condition location: arrays can only serve as the sole value of an `in`; single values used in `in` must be written as a list |
 | Rule saved but no data visible | Verify data values, user attribute values, role grants, and column permissions |
@@ -119,6 +131,6 @@ If both individuals view all data, check whether `All Data Permissions` or other
 | Field deleted or rule invalid | Should explicitly report an error, not fall back to an unconditional query |
 | M3 data source query errors "cannot match a literal %, _ or \" | User parameter value contains `%`, `_`, or `\`; M3 cannot verify literal matching, so it refuses the query rather than broadening scopes; verify attribute values first; when values are correct, do not modify real data to bypass restrictions—choose supported conditions preserving permission semantics or complete the adapter |
 
-Account profiles are globally shared, while custom permission attributes are saved per domain. Modifying account profiles may affect rules referencing the same field in other domains; maintaining custom attributes in different domains takes effect independently.
+Account profiles are globally shared, while custom permission attributes and derived attribute definitions are saved per domain. Modifying account profiles may affect rules referencing the same field in other domains; maintaining custom attributes in different domains takes effect independently.
 
 This manual requires readable user parameters and organization grant lists and cannot mix request formats with earlier versions. For account, organization, position, and batch credential operations, see [Permission Architecture Configuration Guide](permission-guide.md); for Agent request examples, see [API Reference](api.md).
