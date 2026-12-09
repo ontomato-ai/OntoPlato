@@ -52,7 +52,7 @@ class DuckDBVectorAttrTest {
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("duckdb");
 		businessConfig.getDataAdapterConnections().put("duckdb", connection);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		adapter = registry.create(businessConfig, JSON_RULE);
 
 		adapter.createClass("", PRODUCT);

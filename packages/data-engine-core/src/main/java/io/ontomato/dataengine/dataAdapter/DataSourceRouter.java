@@ -50,7 +50,7 @@ public class DataSourceRouter {
 	 * {@code /Person} and {@code Person} route alike. This mirrors {@code DBSchemaUtil.normalizeClassName}'s
 	 * slash tolerance without needing the class definitions.
 	 */
-	static String key(String name) {
+	public static String key(String name) {
 		if (name == null) {
 			return null;
 		}

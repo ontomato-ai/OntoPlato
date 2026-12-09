@@ -56,7 +56,7 @@ class BusinessConfigControllerGenericConnectionTest {
 				new FakeDataAdapterProvider("snowflake", "Snowflake",
 						List.of("url", "account", "warehouse", "role", "database", "schema", "user", "password"),
 						Map.of("url", "jdbc:snowflake://acct", "account", "acct")),
-				new RequiredProvider()), new DataRagConfig());
+				new RequiredProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);

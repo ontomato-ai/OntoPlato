@@ -26,7 +26,7 @@ class ConnectionSecretCodecTest {
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("postgresql", "PostgreSQL",
 						List.of("url", "user", "password"), Map.of())),
-				new DataRagConfig());
+				new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		return new ConnectionSecretCodec(registry, new SecretCipher(KEY, mode));
 	}
 
