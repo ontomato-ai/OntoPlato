@@ -79,6 +79,10 @@
             "externalLink",
             "themeSummary"
           ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "externalLink"
           ]
@@ -109,6 +113,10 @@
             "externalLink",
             "themeSummary"
           ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "externalLink"
           ]

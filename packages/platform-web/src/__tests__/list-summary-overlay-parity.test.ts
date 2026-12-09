@@ -744,6 +744,91 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(wrapper.find(".sdk-object-list-preserved-error").exists()).toBe(false);
   });
 
+  it("formats only declared summary times and matches the same value in an ObjectList time column", async () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = "Asia/Shanghai";
+    try {
+      const raw = "2026-12-07T09:53:42.629Z";
+      const record: PlatformObjectRecord = makeRecord({
+        primaryKey: "panel-1",
+        label: "Panel",
+        fields: { updatedAt: raw, note: raw },
+      });
+      const projection: ProductProjection = {
+        id: "summary-time-proj",
+        name: "Summary time",
+        description: "",
+        visibility: "domain",
+        domainId: "domain",
+        ownerId: "owner",
+        editable: true,
+        revision: 1,
+        createdAt: "",
+        updatedAt: "",
+        componentId: "@ontomato/sdk:ObjectSummary",
+        inputs: {},
+        outputs: {},
+        config: {},
+        data: { record: { read: "detail", source: { object: { literal: { className: APP_TYPE, primaryKey: "panel-1" } } }, params: {} } },
+        operations: {},
+      };
+      const manifest = panelManifestSchema.parse({ state: {}, members: { detail: { target: { projectionId: projection.id } } } });
+      const state = createPanelState(manifest, {});
+      const i18n = createTestI18n();
+      const panel = {
+        instance: { state, forms: new PanelFormAdapters(), nameObjects: () => {}, objectName: () => null },
+        manifest,
+        notify: vi.fn(),
+        navigate: vi.fn(),
+        t: (k: string) => k,
+      } as unknown as PanelContext;
+      const member: PanelMemberContext = {
+        key: "detail",
+        projection,
+        scoped: true,
+        operations: computed(() => ({ status: "ready", value: {} })),
+        inputs: computed(() => ({})),
+        data: {
+          follow: () => {},
+          observe: () => () => {},
+          read: async () => ({ status: "ready", value: record as never }),
+          use: () => computed<MemberDataState>(() => ({ status: "ready", value: record as never })),
+        },
+      };
+      const summary = mount(ObjectSummary, {
+        props: { fields: ["updatedAt", "note"], timeFields: ["updatedAt"], timeFormat: "datetime", showTitle: false },
+        global: {
+          plugins: [i18n],
+          provide: {
+            [panelContextKey as symbol]: panel,
+            [panelMemberKey as symbol]: () => member,
+            [projectionKey as symbol]: { slot: "detail", projection, inputs: {} },
+          },
+        },
+      });
+      await flushPromises();
+
+      const cells = summary.findAll("dd");
+      const expected = "12/07/2026, 05:53:42 PM";
+      expect(cells[0].text()).toBe(expected);
+      expect(cells[0].attributes("title")).toBe("12/7/2026, 5:53:42 PM");
+      expect(cells[1].text()).toBe(raw);
+      expect(cells[1].attributes("title")).toBeUndefined();
+
+      const { wrapper: list } = mountObjectList({
+        datumState: shallowRef<MemberDataState>({ status: "ready", value: [record] as never }),
+        props: {
+          layout: "table",
+          columns: [{ key: "updatedAt", kind: "time", timeFormat: "datetime" }],
+        },
+      });
+      await flushPromises();
+      expect(list.find("tbody td").text()).toBe(expected);
+    } finally {
+      process.env.TZ = previousTz;
+    }
+  });
+
   it("AL-08: renders ObjectSummary in presentation='pre' mode and restores trigger focus after SdkOverlay closes", async () => {
     const record: PlatformObjectRecord = makeRecord({
       primaryKey: "evt-1",
@@ -960,7 +1045,50 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(typeof detailScopes[0].collapse).toBe("function");
   });
 
-  it("EM-04 & EM-05: supports per-(rowKey, actionId) busy isolation, declarative column.resultFrom, platform readOperation message toast, curated icons, and 5-level tone buttons", async () => {
+  it("shrinks slotted text columns with the column's full-text title unless marked wrap", async () => {
+    const longText = "A slotted description long enough to need single-line truncation in a narrow table column.";
+    const rows = [
+      makeRecord({
+        primaryKey: "svc-1",
+        className: APP_TYPE,
+        label: "Service 1",
+        fields: { description: longText },
+      }),
+    ];
+    const slots = {
+      "cell-description": (scope: unknown) => h("span", String((scope as { displayText?: unknown }).displayText ?? "")),
+    };
+    const { wrapper } = mountObjectList({
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      props: {
+        layout: "table",
+        showFooter: false,
+        columns: [{ key: "description", label: "Description" }],
+      },
+      slots,
+    });
+    await flushPromises();
+
+    const cell = wrapper.find("tbody td");
+    expect(cell.classes()).toContain("sdk-object-list-col-shrink");
+    expect(cell.attributes("title")).toBe(longText);
+    expect(cell.text()).toBe(longText);
+
+    const { wrapper: wrapWrapper } = mountObjectList({
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      props: {
+        layout: "table",
+        showFooter: false,
+        columns: [{ key: "description", label: "Description", wrap: true }],
+      },
+      slots,
+    });
+    await flushPromises();
+    expect(wrapWrapper.find("tbody td").classes()).toContain("sdk-object-list-col-wrap");
+    expect(wrapWrapper.find("tbody td").classes()).not.toContain("sdk-object-list-col-shrink");
+  });
+
+  it("EM-04 & EM-05: supports per-(rowKey, actionId) busy isolation, declarative column.resultFrom, readOperation toast only without row rendering, curated icons, and 5-level tone buttons", async () => {
     expect(curatedIcon("RefreshCw")).not.toBeNull();
     expect(curatedIcon("Plug")).not.toBeNull();
     expect(curatedIcon("Pencil")).not.toBeNull();
@@ -970,7 +1098,12 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     const pendingProbe2 = deferred<PanelReadOperationResult>();
     const readOpMock = vi.fn()
       .mockReturnValueOnce(pendingProbe1.promise)
-      .mockReturnValueOnce(pendingProbe2.promise);
+      .mockReturnValueOnce(pendingProbe2.promise)
+      .mockResolvedValueOnce({
+        kind: "json",
+        value: { ok: true },
+        message: "Standalone read completed",
+      } satisfies PanelReadOperationResult);
     const notifyMock = vi.fn();
 
     const sharedManifest = panelManifestSchema.parse({
@@ -1046,6 +1179,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
           },
         ],
         rowActions,
+        actionErrorPlacement: "top",
       },
     });
     await flushPromises();
@@ -1077,7 +1211,8 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(readOpMock).toHaveBeenCalledTimes(1);
 
     // Resolve with toned object value and top-level read `message`:
-    // cell derives display text and value-carried tone, bottom JSON dump is suppressed, and platform layer notifies toast.
+    // cell derives display text and value-carried tone, bottom JSON dump is suppressed, and the already-rendered
+    // result does not also produce a duplicate toast.
     pendingProbe1.resolve({
       kind: "json",
       value: { reachable: true, status: { label: "Reachable", tone: "success" } },
@@ -1092,8 +1227,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(row1Tag.attributes("data-tone")).toBe("success");
     expect(wrapper.findAll("tbody tr")[1].find("td").text()).toContain("unknown");
     expect(wrapper.find(".sdk-object-list-op-feedback").exists()).toBe(false);
-    expect(notifyMock).toHaveBeenCalledTimes(1);
-    expect(notifyMock).toHaveBeenCalledWith({ kind: "success", text: "Connection verified" });
+    expect(notifyMock).not.toHaveBeenCalled();
 
     // Trigger probe on row 2 and fail: row 2 cell shows error message with automatic `danger` tone.
     await row2Buttons[0].trigger("click");
@@ -1104,6 +1238,29 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(row2Tag.exists()).toBe(true);
     expect(row2Tag.text()).toBe("Connection timed out");
     expect(row2Tag.attributes("data-tone")).toBe("danger");
+    expect(wrapper.find(".sdk-object-list-op-feedback").exists()).toBe(false);
+    expect(wrapper.find(".sdk-object-list-op-top-alert").exists()).toBe(false);
+
+    // A read result that no row column or expanded detail renders still keeps the platform toast.
+    const { wrapper: fallbackWrapper } = mountObjectList({
+      sharedInstance,
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      declaredOps: {
+        probe: { operation: { kind: "PlatformOperation", id: "mcp.probe" } },
+      },
+      admittedOps: { probe: probeOp },
+      props: {
+        layout: "table",
+        columns: [{ key: "status", label: "Status" }],
+        rowActions,
+      },
+    });
+    await flushPromises();
+    await fallbackWrapper.findAll("tbody tr")[0].findAll(".sdk-object-list-action-btn")[0].trigger("click");
+    await flushPromises();
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith({ kind: "success", text: "Standalone read completed" });
+    expect(fallbackWrapper.find(".sdk-object-list-op-feedback").exists()).toBe(true);
   });
 
   it("PanelInstance.readOperation notifies result.message uniformly across OperationButton and honors notifySuccess: false", async () => {
