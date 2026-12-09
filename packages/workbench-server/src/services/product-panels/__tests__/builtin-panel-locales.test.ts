@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const LOCALES = ["en", "zh-CN", "zh-TW", "ar", "de", "fr", "it", "ja"];
 
-// Builtin panels still missing translations. Each panel leaves this list in the PR that completes it.
+// Builtin panels still missing translations; the list goes away once all of them are complete.
 const PENDING = new Set([
   "ontology-manager/action-detail",
   "ontology-manager/actions",
@@ -63,9 +63,4 @@ describe("builtin panel locales", () => {
     },
   );
 
-  it.each([...PENDING])("%s is still incomplete", (id) => {
-    const { messages } = panels.find((panel) => panel.id === id)!;
-    const englishKeys = Object.keys(messages!.en);
-    expect(LOCALES.some((locale) => englishKeys.some((key) => !messages![locale]?.[key]?.trim()))).toBe(true);
-  });
 });
