@@ -488,6 +488,7 @@ export const it = {
   "panels.productCatalog.application.maintainable": "Manutenzione consentita",
   "panels.productCatalog.application.readOnly": "Sola lettura",
   "panels.productCatalog.application.availabilityUnavailable": "Impossibile verificare le autorizzazioni dell’applicazione.",
+  "panels.productCatalog.application.builtinCopyNotAllowed": "Le applicazioni integrate non possono essere copiate.",
   "panels.productCatalog.application.entryCount": "Numero di ingressi",
   "panels.productCatalog.application.path": "Indirizzo dell’applicazione",
   "panels.productCatalog.application.home": "Pagina iniziale",

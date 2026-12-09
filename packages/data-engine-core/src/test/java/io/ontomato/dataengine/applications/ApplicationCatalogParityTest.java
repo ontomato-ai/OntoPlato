@@ -2,6 +2,7 @@ package io.ontomato.dataengine.applications;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -355,6 +356,7 @@ class ApplicationCatalogParityTest {
         var draft = catalog.catalogueForm(formReq, user, Locale.ENGLISH);
         var values = draft.getJSONObject("values");
         assertNotNull(values);
+        assertFalse(values.containsKey("shared"));
         assertEquals(1, values.getJSONArray("panelUses").size());
         var copiedUse = values.getJSONArray("panelUses").getJSONObject(0);
         assertEquals("panel-visible", copiedUse.getString("panelId"));
@@ -363,6 +365,62 @@ class ApplicationCatalogParityTest {
         assertTrue(copiedUse.getString("pageKey").startsWith("app-"));
         assertFalse(copiedUse.containsKey("access"));
         assertNotNull(values.getJSONObject("theme"));
+        var fields = draft.getJSONArray("fields");
+        for (int i = 0; i < fields.size(); i++) {
+            var field = fields.getJSONObject(i);
+            assertNotEquals("/shared", field.getString("path"));
+            var control = field.getJSONObject("control");
+            if (control != null && "select".equals(control.getString("kind")) && control.getJSONArray("options") != null) {
+                for (int j = 0; j < control.getJSONArray("options").size(); j++) {
+                    var optionValue = control.getJSONArray("options").getJSONObject(j).get("value");
+                    assertFalse(optionValue instanceof Boolean, "Select option values must not be booleans");
+                }
+            }
+        }
+    }
+
+    @Test
+    void createFormOmitsRetiredSharedFieldAndCopyRejectsBuiltinApplications() {
+        var access = mock(ApplicationAccess.class);
+        var authorization = EntryAuthorizationFixture.allowEntries();
+        var grants = mock(MemberPrincipalDirectory.class);
+        var user = new QueryAccessService.GrantUser("reader", "domain-a");
+
+        var builtin = builtinApp("agents", "Agents Platform");
+        var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
+            "{}", mock(PanelResources.class), grants, authorization));
+        doReturn(List.of(builtin)).when(catalog).all();
+
+        var createReq = new ApplicationController.CatalogueFormRequest(
+            "create",
+            new ApplicationController.CatalogueFormTarget("draft", null, null, null),
+            null,
+            null,
+            null);
+        var createForm = catalog.catalogueForm(createReq, user, Locale.ENGLISH);
+        assertFalse(createForm.getJSONObject("values").containsKey("shared"));
+        var createFields = createForm.getJSONArray("fields");
+        for (int i = 0; i < createFields.size(); i++) {
+            var field = createFields.getJSONObject(i);
+            assertNotEquals("/shared", field.getString("path"));
+        }
+        assertFalse(createForm.getJSONObject("save").getJSONObject("bodySchema").getJSONObject("properties").containsKey("shared"));
+
+        var builtinCopyReq = new ApplicationController.CatalogueFormRequest(
+            "create",
+            new ApplicationController.CatalogueFormTarget("object", null, "platform:Application", "agents"),
+            null,
+            null,
+            null);
+        var refusalEn = assertThrows(ResponseStatusException.class,
+            () -> catalog.catalogueForm(builtinCopyReq, user, Locale.ENGLISH));
+        assertEquals(400, refusalEn.getStatusCode().value());
+        assertEquals("Built-in applications cannot be copied", refusalEn.getReason());
+
+        var refusalZh = assertThrows(ResponseStatusException.class,
+            () -> catalog.catalogueForm(builtinCopyReq, user, Locale.SIMPLIFIED_CHINESE));
+        assertEquals(400, refusalZh.getStatusCode().value());
+        assertEquals("内置应用不支持复制", refusalZh.getReason());
     }
 
     private static JSONObject domainApp(String id, String domainId, String ownerUserId, String name) {

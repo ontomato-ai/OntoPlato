@@ -488,6 +488,7 @@ export const ja = {
   "panels.productCatalog.application.maintainable": "管理可能",
   "panels.productCatalog.application.readOnly": "読み取り専用",
   "panels.productCatalog.application.availabilityUnavailable": "アプリの権限を確認できません。",
+  "panels.productCatalog.application.builtinCopyNotAllowed": "組み込みアプリは複製できません。",
   "panels.productCatalog.application.entryCount": "入口の数",
   "panels.productCatalog.application.path": "アプリのアドレス",
   "panels.productCatalog.application.home": "ホームページ",

@@ -438,6 +438,14 @@ const applicationSave: PanelWriteServerOperation = {
       const id = target.primaryKey;
       if ("declaration" in values && "entry" in values && "initialOpenEntryIds" in values) {
         // Copy-create submitted from section="create" against a source application target.
+        const source = await java.record(id);
+        if (source.source === "builtin") {
+          throw new HttpError(
+            400,
+            tForLocale(locale ?? credentials.locale, "panels.productCatalog.application.builtinCopyNotAllowed"),
+            "BUILTIN_APPLICATION_COPY_FORBIDDEN",
+          );
+        }
         const { id: formId, ...createValues } = values;
         checkDefaultAgentShapes(createValues);
         const body = formValues(applicationCatalogueCreateSchema, createValues,

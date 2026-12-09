@@ -116,6 +116,7 @@ export function toApplicationPanelRecord(
   const names = { kind: "localized", values: row.names } as const;
   const descriptions = { kind: "localized", values: row.descriptions } as const;
   const subtitle = panelRecordFieldText(descriptions, language, "en");
+  const canCopy = row.source === "domain";
   const fields: PanelRecord["fields"] = {
     id: row.id,
     names,
@@ -124,6 +125,7 @@ export function toApplicationPanelRecord(
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
     canEditEntries: row.canEditEntries,
+    canCopy,
     allowStandalone: row.allowStandalone,
     sourceKind: row.source,
     source: word(row.source),
@@ -195,6 +197,7 @@ export function toApplicationPanelRecord(
     ? {
         canMaintain: row.canMaintain,
         canEditEntries: row.canEditEntries,
+        canCopy,
         openPath: row.entry.home ?? row.entry.path,
       }
     : undefined;

@@ -488,6 +488,7 @@ export const zhTW = {
   "panels.productCatalog.application.maintainable": "能維護",
   "panels.productCatalog.application.readOnly": "唯讀",
   "panels.productCatalog.application.availabilityUnavailable": "無法確認應用程式權限。",
+  "panels.productCatalog.application.builtinCopyNotAllowed": "內建應用不支援複製。",
   "panels.productCatalog.application.entryCount": "入口數",
   "panels.productCatalog.application.path": "應用程式位址",
   "panels.productCatalog.application.home": "首頁",

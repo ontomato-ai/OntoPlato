@@ -786,6 +786,8 @@ public class ApplicationCatalog {
                 var pageKeys = new BuiltinPageKeys(apps);
                 if (!maintain && !canEnter(source, subject, pageKeys))
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, ApplicationCatalogueForm.notFoundMessage(locale));
+                if (source.getString("domainId") == null)
+                    throw bad(form.builtinCopyNotAllowedMessage());
                 var newId = resolveCopyDraftId(request.values(), target.id());
                 validateId(newId);
                 if (!newId.startsWith("app-")) throw bad("A domain application requires an app- ID");
@@ -891,7 +893,6 @@ public class ApplicationCatalog {
                 "descriptions", descriptions,
                 "icon", icon,
                 "groups", copiedGroups),
-            "shared", false,
             "allowStandalone", allowsStandalone(source),
             "entry", JSONObject.of("path", root, "renderer", "panels"),
             "initialOpenEntryIds", List.of(),

@@ -503,6 +503,7 @@ export const zhCN = {
   "panels.productCatalog.application.maintainable": "能维护",
   "panels.productCatalog.application.readOnly": "只读",
   "panels.productCatalog.application.availabilityUnavailable": "无法确认应用权限。",
+  "panels.productCatalog.application.builtinCopyNotAllowed": "内置应用不支持复制。",
   "panels.productCatalog.application.entryCount": "入口数",
   "panels.productCatalog.application.path": "应用地址",
   "panels.productCatalog.application.home": "首页",

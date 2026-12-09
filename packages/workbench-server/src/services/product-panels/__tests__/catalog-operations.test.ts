@@ -48,6 +48,7 @@ vi.mock("../current", async importOriginal => ({
 }));
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
+import { toApplicationPanelRecord } from "../application-catalogue";
 import { currentProductUsedBy } from "../catalog";
 import { readCurrentPanelLabel, readCurrentProjection } from "../current";
 import type { PanelOperationHost } from "../server-operations";
@@ -375,6 +376,109 @@ it("preserves existing entry icons when saving entries from a form that does not
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", expect.objectContaining({
     panelUses: [expect.objectContaining({ id: "entry-roles", icon: "user-cog", names: { en: "Roles bulk" } })],
   }));
+});
+
+it("exposes canCopy only for domain applications and refuses built-in copy on Application.save", async () => {
+  const builtinRow = toApplicationPanelRecord({
+    id: "agents",
+    source: "builtin",
+    canMaintain: false,
+    canEditEntries: false,
+    entryCount: 1,
+    allowStandalone: false,
+    names: { en: "Agents Platform" },
+    descriptions: {},
+    icon: "agents",
+    entry: { path: "/agents", renderer: "panels" },
+    panelUses: [],
+    groups: [],
+  }, "en");
+  expect(builtinRow.fields.canCopy).toBe(false);
+  expect(builtinRow.outputs?.canCopy).toBe(false);
+
+  const domainRow = toApplicationPanelRecord({
+    id: "app-custom",
+    source: "domain",
+    canMaintain: true,
+    canEditEntries: true,
+    entryCount: 0,
+    allowStandalone: true,
+    names: { en: "Custom App" },
+    descriptions: {},
+    icon: "pages",
+    entry: { path: "/applications/app-custom", renderer: "panels" },
+    panelUses: [],
+    groups: [],
+  }, "en");
+  expect(domainRow.fields.canCopy).toBe(true);
+  expect(domainRow.outputs?.canCopy).toBe(true);
+
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${APPLICATION}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  const copyPayload = {
+    id: "app-copy-1",
+    declaration: { names: { en: "Custom App (Copy)" }, descriptions: {}, icon: "pages", groups: [] },
+    allowStandalone: true,
+    entry: { path: "/applications/app-copy-1", renderer: "panels" },
+    initialOpenEntryIds: [],
+    panelUses: [],
+  };
+
+  applicationRecord.mockResolvedValueOnce({
+    id: "agents",
+    source: "builtin",
+    canMaintain: false,
+    canEditEntries: false,
+    entryCount: 1,
+    allowStandalone: false,
+    names: { en: "Agents Platform" },
+    descriptions: {},
+    icon: "agents",
+    entry: { path: "/agents", renderer: "panels" },
+    panelUses: [],
+    groups: [],
+  });
+  const refused = await save.execute(
+    impactHost,
+    { kind: "object", objectType: APPLICATION, primaryKey: "agents" },
+    { values: copyPayload },
+    "intent-copy-builtin",
+  );
+  expect(refused).toEqual({
+    kind: "refusal",
+    code: "BUILTIN_APPLICATION_COPY_FORBIDDEN",
+    message: en["panels.productCatalog.application.builtinCopyNotAllowed"],
+  });
+  expect(applicationCreate).not.toHaveBeenCalled();
+
+  applicationRecord.mockResolvedValueOnce({
+    id: "app-custom",
+    source: "domain",
+    canMaintain: true,
+    canEditEntries: true,
+    entryCount: 0,
+    allowStandalone: true,
+    names: { en: "Custom App" },
+    descriptions: {},
+    icon: "pages",
+    entry: { path: "/applications/app-custom", renderer: "panels" },
+    panelUses: [],
+    groups: [],
+  });
+  const copied = await save.execute(
+    impactHost,
+    { kind: "object", objectType: APPLICATION, primaryKey: "app-custom" },
+    { values: copyPayload },
+    "intent-copy-domain",
+  );
+  expect(copied).toMatchObject({ kind: "success", created: { objectType: APPLICATION, primaryKey: "app-copy-1" } });
+  expect(applicationCreate).toHaveBeenCalledWith("app-copy-1", {
+    declaration: copyPayload.declaration,
+    allowStandalone: true,
+    entry: copyPayload.entry,
+    initialOpenEntryIds: [],
+    panelUses: [],
+  });
 });
 
 it("saves a new entry from submitted fields using the registration DTO", async () => {
