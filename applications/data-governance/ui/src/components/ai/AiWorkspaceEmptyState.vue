@@ -12,28 +12,6 @@
       {{ content.title }}
     </h3>
 
-    <!-- Migration note: the domain connections are the platform's, not DataGov's. -->
-    <p v-if="platformSources.length" class="empty-platform-sources" data-platform-sources>
-      {{ t('平台连接') }}：{{ platformSources.map(source => source.adapterType).join(' / ') }}
-      <span v-if="platformTables.length" data-platform-tables>
-        · {{ t('平台表') }}（{{ platformSchema }}）：{{ platformTables.length }} 张
-      </span>
-    </p>
-
-    <ul v-if="platformTables.length" class="empty-platform-tables" data-platform-table-list>
-      <li v-for="table in platformTables" :key="table.name">
-        <button type="button" class="empty-platform-table-row" @click="togglePlatformTable(table.name)">
-          <span class="empty-platform-table-name">{{ table.name }}</span>
-          <span class="empty-platform-table-meta">{{ (table.columns || []).length }} 字段</span>
-        </button>
-        <ul v-if="expandedPlatformTable === table.name" class="empty-platform-columns" data-platform-column-list>
-          <li v-for="column in table.columns || []" :key="column.name">
-            {{ column.name }} · {{ column.type }}<template v-if="column.nullable"> · 可空</template>
-          </li>
-        </ul>
-      </li>
-    </ul>
-
     <nav
       v-if="variant === 'modeling' && openGettingStartedDoc"
       class="getting-started"
@@ -274,7 +252,6 @@ import { t } from '@/i18n'
 import { gettingStartedDocs } from '@/content/getting-started'
 import { buildOntologyAdvanceOptions } from '@/utils/ontologyAdvancePlan'
 import { ontologyRollbackState } from '@/views/project-workbench/ontologyRollbackState.js'
-import { requestOntoPlatoSources, requestOntoPlatoSourceTables } from '@/utils/ontoplatoSourcesHandoff.js'
 import { railCounts, railOntologyRollbacks, railOntologyVersions } from '@/views/project-workbench/railCountsState'
 
 const openGettingStartedDoc = inject<((path: string) => void) | null>('openGettingStartedDoc', null)
@@ -289,28 +266,6 @@ const props = withDefaults(defineProps<{
 
 /** 用户 2026-09-30：无项目（"不选择项目"）时，依赖项目的动作要置灰 —— 判断依据就是 projectId。 */
 const projectReady = computed(() => Number(props.projectId || 0) > 0)
-const platformSources = ref([])
-const platformTables = ref([])
-const expandedPlatformTable = ref('')
-function togglePlatformTable(name) {
-  expandedPlatformTable.value = expandedPlatformTable.value === name ? '' : name
-}
-const platformSchema = ref('')
-onMounted(async () => {
-  try {
-    const result = await requestOntoPlatoSources()
-    platformSources.value = Array.isArray(result) ? result : []
-  } catch {
-    platformSources.value = []
-  }
-  try {
-    const listing = await requestOntoPlatoSourceTables({ limit: 8 })
-    platformTables.value = Array.isArray(listing?.tables) ? listing.tables : []
-    platformSchema.value = typeof listing?.schema === 'string' ? listing.schema : ''
-  } catch {
-    platformTables.value = []
-  }
-})
 
 const emit = defineEmits<{
   (event: 'selectPrompt', action: Record<string, any>): void
@@ -564,11 +519,6 @@ function revealSuggestionDelay(index: number) {
 }
 
 /* 空态那句标题：只保留标题，不加副标题（用户 2026-10-16）。语气克制：小一号、灰一点。 */
-.empty-platform-sources {
-  margin: 2px 0 6px;
-  font-size: 12px;
-  color: var(--color-text-secondary, #4b5563);
-}
 .empty-title {
   width: 100%;
   max-width: 620px;
@@ -985,49 +935,3 @@ function revealSuggestionDelay(index: number) {
   .advance-hint { display: none; }
 }
 </style>
-
-.empty-platform-tables {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.empty-platform-table-name {
-  color: #334155;
-}
-
-.empty-platform-table-meta {
-  margin-left: 4px;
-  color: #94a3b8;
-}
-
-.empty-platform-table-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.empty-platform-table-row:hover .empty-platform-table-name {
-  color: #1d4ed8;
-}
-
-.empty-platform-columns {
-  list-style: none;
-  margin: 4px 0 0 12px;
-  padding: 0;
-  display: grid;
-  gap: 2px;
-  font-size: 12px;
-  color: #475569;
-}
