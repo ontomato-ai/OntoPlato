@@ -44,11 +44,12 @@ await mountPanel({
       try {
         const platformSession = window.localStorage.getItem("data_agent_token");
         if (platformSession) {
+          // The platform serves the exchange itself: same origin, no bridge.
           const match = /\/project\/(\d+)\//.exec(url.pathname);
-          const response = await fetch(`${url.origin}/session`, {
+          const query = match ? `?projectId=${Number(match[1])}` : "";
+          const response = await fetch(`/api/datagov-session${query}`, {
             method: "POST",
-            headers: { tk: platformSession, "Content-Type": "application/json" },
-            body: JSON.stringify({ projectId: match ? Number(match[1]) : null }),
+            headers: { tk: platformSession },
           });
           if (response.ok) {
             const body = await response.json();

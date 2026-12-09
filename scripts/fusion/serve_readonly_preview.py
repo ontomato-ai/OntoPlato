@@ -159,7 +159,7 @@ def proxy_api(handler, origin):
         connection.close()
 
 
-def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX, session_bridge=''):
+def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX):
     hashed = {}
     if dist:
         for file in (dist / 'assets').iterdir():
@@ -201,18 +201,7 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
         def send_json(self, status, data):
             self.send_body(status, 'application/json; charset=utf-8', json.dumps(data).encode())
 
-        def do_OPTIONS(self):
-            # The host page exchanges its session cross-origin; answer the
-            # preflight here so the bridge only sees the real request.
-            if session_bridge and urlsplit(self.path).path == '/session':
-                return proxy_api(self, session_bridge)
-            self.send_response(204)
-            self.send_header('Allow', 'GET, HEAD, POST, OPTIONS')
-            self.send_header('Content-Length', '0')
-            self.end_headers()
         def do_POST(self):
-            if session_bridge and urlsplit(self.path).path == '/session':
-                return proxy_api(self, session_bridge)
             if api_origin and urlsplit(self.path).path.startswith('/api/'):
                 return proxy_api(self, api_origin)
             # Do not read unknown request bodies; close HTTP/1.1 before the next request.
@@ -227,8 +216,6 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
             if sync_root and (path == sync_prefix.rstrip('/') or path.startswith(sync_prefix)):
                 result = sync_asset(sync_root, path, sync_prefix)
                 return self.send_body(200, *result) if result else self.send_error(404)
-            if session_bridge and path == '/session':
-                return proxy_api(self, session_bridge)
             if api_origin and path.startswith('/api/'):
                 return proxy_api(self, api_origin)
             if path.startswith('/api/v1/'):
@@ -319,7 +306,6 @@ def main():
     parser.add_argument('--port', type=int, default=15174)
     parser.add_argument('--parent-origin', default='')
     parser.add_argument('--api-origin', default='')
-    parser.add_argument('--session-bridge', default='')
     args = parser.parse_args()
     if args.parent_origin and not re.fullmatch(r'https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?', args.parent_origin):
         parser.error('--parent-origin must be a single HTTP(S) origin')
@@ -350,7 +336,7 @@ def main():
         if not dist:
             parser.error('--api-origin applies to a complete build, not a captured cache')
         api_origin = args.api_origin
-    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, args.session_bridge)
+    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix)
 
 
 if __name__ == '__main__':

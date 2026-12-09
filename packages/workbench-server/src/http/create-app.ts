@@ -19,6 +19,7 @@ import { browserEventsRouter } from "../api/routes/browser-events";
 import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from "../api/routes/assistant";
 import { createDatagovSyncRouter } from "../api/routes/datagov-sync";
 import { createDatagovSourcesRouter } from "../api/routes/datagov-sources";
+import { createDatagovSessionRouter } from "../api/routes/datagov-session";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
 import { registerAssistantSkills } from "../services/assistant/skills";
@@ -235,6 +236,7 @@ export function createWorkbenchApp(): Express {
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
   app.use("/api/datagov-sync", createDatagovSyncRouter());
   app.use("/api/datagov-sources", createDatagovSourcesRouter());
+  app.use("/api/datagov-session", createDatagovSessionRouter());
   app.use("/api/assistant", assistantRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
   app.use("/api/platform/home", platformHomeRouter);

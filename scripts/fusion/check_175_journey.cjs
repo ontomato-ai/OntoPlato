@@ -45,6 +45,8 @@ const OUT = process.env.JOURNEY_OUT || '/out';
       // Platform reads must stay reads, and the legacy default-target bootstrap
       // is a hidden write that must not run from the fused panel. Telemetry
       // posts to the legacy backend are unrelated to synchronization.
+      // Exchanging the platform session is a POST by design; it writes nothing.
+      if (path.startsWith('/api/datagov-session')) return;
       if (path.startsWith('/api/datagov-') || path.endsWith('/targets/ensure')) {
         syncPageWrites.push(`${request.method()} ${path}`);
       }
