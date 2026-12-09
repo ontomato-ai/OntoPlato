@@ -855,14 +855,54 @@ public class DslUtil {
 			}
 		}
 		if (!declared && attrName.equals(getPrimaryKey(classDef))) {
-			return Map.of(
-					"name", attrName,
-					"showName", attrName,
-					"type", "varchar",
-					"enable", true,
-					"primaryKey", true);
+			return implicitPrimaryKeyAttribute(attrName);
 		}
 		return null;
+	}
+
+	private static Map<String, Object> implicitPrimaryKeyAttribute(String name) {
+		return Map.of(
+				"name", name,
+				"showName", name,
+				"type", "varchar",
+				"enable", true,
+				"primaryKey", true);
+	}
+
+	/**
+	 * The ontomap as handed to a data adapter: the same model, except that every class whose primary key is
+	 * the implicit {@code id} convention, and which declares no attribute of that name, carries it as an
+	 * explicit enabled varchar primary-key attribute (the one {@link #resolveAttribute} resolves).
+	 *
+	 * <p>Adapters type conditions and columns from {@code classDef.attrs}; this view is how the implicit key
+	 * reaches every adapter, built-in or plugin, without each one re-deriving the convention. The stored
+	 * model is never changed: the view copies every class it extends.</p>
+	 */
+	@SuppressWarnings("unchecked")
+	public static Map<String, Object> adapterView(Map<String, Object> jsonRule) {
+		if (jsonRule == null || !(jsonRule.get("classDef") instanceof List<?> classDefs)) {
+			return jsonRule;
+		}
+		JSONArray viewDefs = new JSONArray();
+		for (Object item : classDefs) {
+			Map<String, Object> classDef = (Map<String, Object>) item;
+			String pk = getPrimaryKey(classDef);
+			// Same reading as resolveAttribute: a class without an attrs list declares no attribute.
+			List<Map<String, Object>> attrs = classDef.get("attrs") instanceof List<?> declared
+					? (List<Map<String, Object>>) declared : List.of();
+			if (attrs.stream().anyMatch(attr -> pk.equals(attr.get("name")))) {
+				viewDefs.add(classDef);
+				continue;
+			}
+			JSONArray viewAttrs = new JSONArray(attrs);
+			viewAttrs.add(implicitPrimaryKeyAttribute(pk));
+			JSONObject viewDef = new JSONObject(classDef);
+			viewDef.put("attrs", viewAttrs);
+			viewDefs.add(viewDef);
+		}
+		JSONObject view = new JSONObject(jsonRule);
+		view.put("classDef", viewDefs);
+		return view;
 	}
 
 	/**
