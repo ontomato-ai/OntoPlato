@@ -3,45 +3,77 @@ import { cleanupPiRuns, startPiSession, startPresentationCallback } from "./fixt
 
 afterEach(cleanupPiRuns);
 
-describe("runtime stops immediately on not_viewing_session without another model call", () => {
+describe("runtime stops immediately on not_viewing_session or view_unavailable without another model call", () => {
   it.each([
-    {
-      tool: "present" as const,
-      args: { target: "/app-builder?app=example-app" },
-      notViewingResponse: { status: "not_opened", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
-      recoveredResponse: { status: "opened", reason: "target_selected", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
-      language: "zh-CN",
-      expectedError: "请回到页面再试",
-    },
-    {
-      tool: "observe_display" as const,
-      args: {},
-      notViewingResponse: { status: "observed", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
-      recoveredResponse: { status: "observed", reason: "current_display", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
-      language: "en",
-      expectedError: "Please return to the page and try again.",
-    },
-    {
-      tool: "page_action" as const,
-      args: { operation: "publishForm.save" },
-      notViewingResponse: { status: "not_executed", reason: "not_viewing_session", operation: "publishForm.save", current: { known: false, reason: "not_viewing_session" } },
-      recoveredResponse: { status: "executed", reason: "action_completed", operation: "publishForm.save", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
-      language: "zh-CN",
-      expectedError: "请回到页面再试",
-    },
-    {
-      tool: "fill_form" as const,
-      args: { member: "publishForm", values: { "/notes": "v1" } },
-      notViewingResponse: { status: "not_filled", reason: "not_viewing_session", member: "publishForm", current: { known: false, reason: "not_viewing_session" } },
-      recoveredResponse: { status: "filled", reason: "form_updated", member: "publishForm", filledFields: ["/notes"], current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
-      language: "en",
-      expectedError: "Please return to the page and try again.",
-    },
+    ...(
+      [
+        {
+          tool: "present" as const,
+          args: { target: "/app-builder?app=example-app" },
+          unavailable: (reason: "not_viewing_session" | "view_unavailable") => ({
+            status: "not_opened",
+            reason,
+            current: { known: false, reason },
+          }),
+          recoveredResponse: { status: "opened", reason: "target_selected", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
+          language: "zh-CN",
+          expectedError: "请回到页面再试",
+        },
+        {
+          tool: "observe_display" as const,
+          args: {},
+          unavailable: (reason: "not_viewing_session" | "view_unavailable") => ({
+            status: "observed",
+            reason,
+            current: { known: false, reason },
+          }),
+          recoveredResponse: { status: "observed", reason: "current_display", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
+          language: "en",
+          expectedError: "Please return to the page and try again.",
+        },
+        {
+          tool: "page_action" as const,
+          args: { operation: "publishForm.save" },
+          unavailable: (reason: "not_viewing_session" | "view_unavailable") => ({
+            status: "not_executed",
+            reason,
+            operation: "publishForm.save",
+            current: { known: false, reason },
+          }),
+          recoveredResponse: { status: "executed", reason: "action_completed", operation: "publishForm.save", current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
+          language: "zh-CN",
+          expectedError: "请回到页面再试",
+        },
+        {
+          tool: "fill_form" as const,
+          args: { member: "publishForm", values: { "/notes": "v1" } },
+          unavailable: (reason: "not_viewing_session" | "view_unavailable") => ({
+            status: "not_filled",
+            reason,
+            member: "publishForm",
+            current: { known: false, reason },
+          }),
+          recoveredResponse: { status: "filled", reason: "form_updated", member: "publishForm", filledFields: ["/notes"], current: { known: true, observedAt: "2026-12-09T00:00:00.000Z", placement: "full-page", target: { kind: "page", url: "/app-builder?app=example-app", label: "App builder", selection: [] }, load: { status: "ready" } } },
+          language: "en",
+          expectedError: "Please return to the page and try again.",
+        },
+      ] as const
+    ).flatMap((spec) =>
+      (["not_viewing_session", "view_unavailable"] as const).map((reason) => ({
+        tool: spec.tool,
+        reason,
+        args: spec.args,
+        unavailableResponse: spec.unavailable(reason),
+        recoveredResponse: spec.recoveredResponse,
+        language: spec.language,
+        expectedError: spec.expectedError,
+      })),
+    ),
   ])(
-    "stops $tool ($language) with localized run error, makes no further model call, and allows the next turn once back on page",
-    async ({ tool, args, notViewingResponse, recoveredResponse, language, expectedError }) => {
+    "stops $tool on $reason ($language) with localized run error, makes no further model call, and allows the next turn once back on page",
+    async ({ tool, reason, args, unavailableResponse, recoveredResponse, language, expectedError }) => {
       let viewingPage = false;
-      const presentation = await startPresentationCallback(() => (viewingPage ? recoveredResponse : notViewingResponse));
+      const presentation = await startPresentationCallback(() => (viewingPage ? recoveredResponse : unavailableResponse));
 
       let runPhase: "first" | "second" = "first";
       const session = await startPiSession({
@@ -50,7 +82,7 @@ describe("runtime stops immediately on not_viewing_session without another model
         gateway: (_request, index) => {
           if (runPhase === "first") {
             if (index === 0) return { kind: "tool", id: "call-1", name: tool, args };
-            return { kind: "answer", text: "Should never be called after not_viewing_session" };
+            return { kind: "answer", text: `Should never be called after ${reason}` };
           }
           if (index === 1) return { kind: "tool", id: "call-2", name: tool, args };
           return { kind: "answer", text: "Recovered after returning to the page." };

@@ -110,6 +110,7 @@ export default {
       "errorTitle": "预览不可用",
       "retry": "重试",
       "hostUnavailable": "当前容器不支持应用预览",
+      "conversationUnavailable": "对话入口在应用预览中不可用。",
       "iframeTitle": "应用预览"
     },
     "graphIncludeAdjacent": "包含相邻项（{count}）",
@@ -443,9 +444,9 @@ export default {
     },
     "scopes": {
       "all": "全部数据",
-      "self_organization": "本人所在组织",
-      "self_subtree": "本人所在组织及下级",
-      "self_descendants": "本人所在组织的下级",
+      "self_organization": "仅所在组织",
+      "self_subtree": "所在组织及下级",
+      "self_descendants": "仅下级组织",
       "initiated_by_self": "本人发起",
       "assigned_to_self": "分配给本人"
     },

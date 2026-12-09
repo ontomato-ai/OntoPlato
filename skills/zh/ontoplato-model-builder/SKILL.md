@@ -217,7 +217,7 @@ JDBC URL 不要带 `serverTimezone=Asia/Shanghai` 这类地区化参数。
 
 `get-ontomap` 调用 `GET /api/data-query/admin/getSchema`；`set-ontomap` 调用 `POST /api/data-query/admin/setSchema`，请求体即完整 ontomap 对象，**整份替换**该域的 ontomap（不与旧值合并）。
 
-> **回读规范化说明**：`get-ontomap` 返回服务端规范化后的对象——显式提交的关系 `"type": "fk"` 在回读时可能省略（按 `fromField`/`toField` 推断为 `fk`），每个类对象还会带回服务端字段（如 `classToCard: null`、`instanceToCard: null`）。核对写入是否生效时，以语义与字段结构等价为准，而非原始 JSON 字符串逐字相等。
+> **回读说明**：`get-ontomap` 返回服务端规范化后的对象，关系上实际存在的 `type`、`linkTable`、`linkTableFromField`、`linkTableToField` 会原样回读；每个类对象可能带回服务端字段（如 `classToCard: null`、`instanceToCard: null`）。核对写入是否生效时，以语义与字段结构等价为准，而非原始 JSON 字符串逐字相等；编辑时须保留回读到的关系字段。
 
 | 字段 | 写法与语义 |
 | --- | --- |

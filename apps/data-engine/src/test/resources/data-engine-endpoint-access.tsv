@@ -115,6 +115,7 @@ GET /testEnv/mode	login-or-service-token	domain-operation:test-environment.read
 GET /user/apiKeys	login-or-service-token	handler-owned
 GET /user/getCur	login-or-service-token	handler-owned
 GET /user/getPermissionAttributeNames	login-or-service-token	domain-operation:members.permission-attributes.read
+GET /user/getPermissionAttributeSources	login-or-service-token	domain-operation:members.permission-attributes.read
 GET /user/refreshCurUserPermission	login-or-service-token	handler-owned
 GET /vectorResource/resource/{indexName}/{fileName}	public	handler-owned
 PATCH /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
@@ -232,6 +233,7 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/platform/applications/{id}/entry-resolution	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
 POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
 POST /internal/praxis/run-credential	login-or-service-token	praxis-service-token
@@ -417,6 +419,7 @@ POST /user/apiKeys/create	login-or-service-token	handler-owned
 POST /user/apiKeys/delete	login-or-service-token	handler-owned
 POST /user/deleteByIds	login-or-service-token	domain-operation:members.remove
 POST /user/deleteGlobalByIds	login-or-service-token	super-admin
+POST /user/deletePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /user/findAccount	login-or-service-token	domain-operation:members.accounts.lookup
 POST /user/getEffectivePermissions	login-or-service-token	domain-operation:members.effective-permissions.read
 POST /user/getUserInfoPage	login-or-service-token	domain-operation:members.read
@@ -426,6 +429,7 @@ POST /user/issueApiKeyBatch	login-or-service-token	domain-operation:members.api-
 POST /user/resetUserPasswdByAdmin	login-or-service-token	super-admin-or-domain-operation:members.password.reset
 POST /user/revokeApiKey	login-or-service-token	domain-operation:members.api-keys.revoke
 POST /user/saveOrUpdate	login-or-service-token	domain-operation:members.save
+POST /user/savePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /user/searchGlobalAccounts	login-or-service-token	super-admin
 POST /user/setGlobalUserEnabled	login-or-service-token	super-admin
 POST /vectorResource/delete	login-or-service-token	handler-owned

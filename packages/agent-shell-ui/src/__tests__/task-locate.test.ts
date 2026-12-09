@@ -23,7 +23,7 @@ const task: Task = {
   process: { mode: "none" },
 };
 const item: ResponseItem = {
-  kind: "response", key: "run", runId: "run", workspaceCommit: null, running: false,
+  kind: "response", key: "run", runId: "run", running: false,
   end: { stopReason: "stop", errorMessage: null }, answerMessageId: null, answerText: "", reviews: [],
   process: [{ kind: "task", key: `task:${task.id}`, task }], startedAt: 0, finishedAt: 25_000,
 };

@@ -242,6 +242,28 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 
 不要再用 `/user/saveOrUpdate` 承担 Skill 的批量属性维护：它同时保存完整资料和直接角色，遗漏字段可能清空无关数据。页面原成员编辑继续使用该完整保存接口，但 Skill 的属性任务只用专用导入入口。
 
+## 从本体类派生用户属性
+
+值已经在本体某个类里（例如员工类同时有“工号”和“企业微信账号”）时，不导入属性副本，而是定义派生属性：判断权限时按当前账号从这个类里读出值。只操作当前身份绑定的域。
+
+- `GET /user/getPermissionAttributeSources`：列出本域定义（与参数目录同一查看权限）。
+- `POST /user/savePermissionAttributeSource`：新建，或替换同名定义。需要“定义派生的成员权限属性”管理操作，且调用者必须是域管理员或持有全数据权限：定义会以全数据读取来源类，权限更窄的人不能借它读出自己看不到的字段。
+- `POST /user/deletePermissionAttributeSource`，请求体 `{"attrName":"工号"}`：删除定义，权限同上。
+
+```json
+{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}
+```
+
+含义：成员的“工号”取员工类中“企业微信账号”与该成员登录名忽略大小写后相等的全部记录的“工号”；多条记录都算，作为数组。
+
+- `accountField` 只能是唯一标识账号的 `loginCode` 或 `id`：姓名、邮箱等可能重复，会让一个人拿到另一个人的值；`matchField`、`valueField` 必须是该类已有的 varchar/text 字段，保存时校验。
+- 同一属性名只有一种来源：本域还有成员存着同名属性时拒绝定义，先用导入接口对这些成员传 `[]` 清空；定义后，导入、页面编辑和身份插件目录同步写同名属性都会被拒绝。
+- 条件照旧写 `{{principal.工号}}`。值在判断权限时读取，来源类的记录改了，下一次请求就按新值生效，不需要同步。
+- 读来源类不受当前用户自己的数据权限限制；读到的值只代入条件，不返回给用户。
+- `match` 是匹配方式：`exact`（区分大小写，省略时默认）或 `ignoreCase`（两边转小写后比较，不改存储的值；只差大小写的多条记录都算）。企业微信插件默认把登录名转成小写，来源类里的企微账号常保留原大小写，这时选 `ignoreCase`。`ignoreCase` 要读取来源类的全部记录再比较（一次权限计算里每个派生属性只读一次），记录数超过单次读取上限时报错，报错写明是哪个属性、哪个类；这时改用 `exact`，或把来源字段统一存成小写后用 `exact`。
+- 来源类读不出（数据源故障、类或字段已删、匹配记录超过单次读取上限）时，引用它的查询报错，不当作缺值。
+- 成员页“角色与组织”只读显示派生属性的来源；查看者对来源字段有列权限时才同时显示值。页面上不能修改。
+
 ## 用户参数目录
 
 ```json
@@ -253,11 +275,15 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
   ],
   "custom": [
     {"name":"负责区域","reference":"{{principal.负责区域}}","type":"array"}
+  ],
+  "derived": [
+    {"name":"工号","reference":"{{principal.工号}}","type":"array",
+     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}}
   ]
 }
 ```
 
-`account` 固定为 `id/loginCode/userName/mobileNumber/email/imsAdress/notes` 七个账号字段（示例只列前三个），`type:"string"`，取主体账号的全局资料，去首尾空白，空白视为缺值。`custom` 是当前域已有成员保存过的自定义属性，`type:"array"`，取主体在规则所在域的属性值数组，空数组视为缺值；没有人保存过的属性名不会出现在目录里，但仍可写入条件，届时按缺值处理。`reference` 已对 `{`、`}`、`\` 转义，原样写入条件，不要自己拼。
+`account` 固定为 `id/loginCode/userName/mobileNumber/email/imsAdress/notes` 七个账号字段（示例只列前三个），`type:"string"`，取主体账号的全局资料，去首尾空白，空白视为缺值。`custom` 是当前域已有成员保存过的自定义属性，`type:"array"`，取主体在规则所在域的属性值数组，空数组视为缺值；没有人保存过的属性名不会出现在目录里，但仍可写入条件，届时按缺值处理。`derived` 是本域定义的派生属性，引用写法与 `custom` 相同，`source` 说明从哪个类的哪个字段读出。`reference` 已对 `{`、`}`、`\` 转义，原样写入条件，不要自己拼。
 
 两种来源独立，自定义 `email` 不会被账号的 email 覆盖。`principal` 的 `id`、`name`（不分大小写）保留不可用，应引用 `{{account.id}}`、`{{account.userName}}`。
 

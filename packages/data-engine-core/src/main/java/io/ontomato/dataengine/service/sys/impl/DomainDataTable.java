@@ -22,7 +22,7 @@ import java.util.Set;
  * {@link #NON_DOMAIN_TABLES}; the architecture guard test enforces zero omissions.</p>
  */
 public enum DomainDataTable {
-    // --- Domain configuration package tables (20 tables; order preserved for package format v3) ---
+    // --- Domain configuration package tables (21 tables; order preserved for package format v4) ---
     JSON_RULE("id content"),
     FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
             + "explanation_error frozen_write_classes logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
@@ -44,6 +44,7 @@ public enum DomainDataTable {
     SYS_ORG_ROLE_GRANT(SysOrgRoleGrant.class),
     SYS_ORG_GRANT_SCOPE(SysOrgGrantScope.class),
     SYS_USER_PERMISSION_ATTR(SysUserPermissionAttr.class),
+    SYS_PERMISSION_ATTR_SOURCE(SysPermissionAttrSource.class),
     SYS_DATA_PERMISSION(SysDataPermission.class),
     MANAGEMENT_POLICY_OPERATION("domain_id policy_id operation_id"),
     OBJECT_POLICY_GRANT("domain_id policy_id target_kind target_key verb", "", "", "", "scope"),
@@ -99,14 +100,15 @@ public enum DomainDataTable {
     private static final String TARGET_DOMAIN = "(SELECT id FROM target_domain)";
     private static final String PACKAGE_DOMAIN = "(SELECT id FROM package_domain)";
 
-    /** Exact 20 tables included in domain configuration backup/release packages. */
+    /** Exact 21 tables included in domain configuration backup/release packages. */
     public static final List<DomainDataTable> CONFIG_PACKAGE_TABLES = Arrays.stream(values())
             .filter(DomainDataTable::inConfigPackage)
             .toList();
 
     /** Replacement delete order used during domain configuration package import. */
     public static final List<DomainDataTable> CONFIG_PACKAGE_DELETES = List.of(
-            SYS_DATA_PERMISSION, SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT, SYS_USER_PERMISSION_ATTR, SYS_ORG_GRANT_SCOPE,
+            SYS_DATA_PERMISSION, SYS_ROLE_POST_RLT, SYS_ROLE_USER_RLT, SYS_USER_PERMISSION_ATTR, SYS_PERMISSION_ATTR_SOURCE,
+            SYS_ORG_GRANT_SCOPE,
             SYS_ORG_ROLE_GRANT, SYS_ORG_POSITION_ASSIGNMENT, SYS_ORG_POSITION, SYS_ORG_MEMBERSHIP, SYS_ORG_UNIT,
             KNOWLEDGEINDEX, METRIC_VIEW_BINDING, METRIC_VIEW, ACTION, FUNCTION, JSON_RULE);
 
@@ -120,6 +122,7 @@ public enum DomainDataTable {
             SYS_ROLE_POST_RLT,
             SYS_ROLE_USER_RLT,
             SYS_USER_PERMISSION_ATTR,
+            SYS_PERMISSION_ATTR_SOURCE,
             SYS_ORG_GRANT_SCOPE,
             SYS_ORG_ROLE_GRANT,
             SYS_ORG_POSITION_ASSIGNMENT,

@@ -174,8 +174,6 @@ export default {
     "level": "Level",
   },
   "platform": {
-    "copyExternalLink": "Copy external link",
-    "externalLinkCopied": "External link copied",
     "openStandalone": "Open standalone",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "{total} affected in total",
@@ -260,6 +258,7 @@ export default {
       "errorTitle": "Preview unavailable",
       "retry": "Retry",
       "hostUnavailable": "Application preview is not available in this container",
+      "conversationUnavailable": "Conversation entries are not available in application preview.",
       "iframeTitle": "Application preview"
     },
     "graphIncludeAdjacent": "Include adjacent ({count})",
@@ -1549,9 +1548,9 @@ export default {
     },
     "scopes": {
       "all": "All data",
-      "self_organization": "Own organization",
-      "self_subtree": "Own organization and sub-units",
-      "self_descendants": "Own sub-units",
+      "self_organization": "Own organization only",
+      "self_subtree": "Own organization and descendants",
+      "self_descendants": "Descendant organizations only",
       "initiated_by_self": "Initiated by the subject",
       "assigned_to_self": "Assigned to the subject"
     },

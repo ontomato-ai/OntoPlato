@@ -93,6 +93,46 @@ class PanelApplicationsTest {
             .contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString())).andExpect(status().isOk());
         verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-main")), eq(List.of()), any());
     }
+    @Test void candidateEntryResolutionAppliesCatalogueRulesWithoutPersisting() throws Exception {
+        var id = "app-panel-a";
+        var identity = mock(SaTokenIdentityService.class);
+        when(identity.getCurrentUser()).thenReturn(user);
+        var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
+            new WorkbenchServiceAuthentication("test-service"))).build();
+        var registration = JSONObject.parseObject("""
+            {"entry":{"path":"/applications/app-panel-a","renderer":"panels"},
+             "declaration":{"names":{"en":"Example"},"descriptions":{},"icon":"calendar",
+               "groups":[{"key":"main","names":{"en":"Main"},"sort":0},{"key":"unused","names":{"en":"Unused"},"sort":1}]},
+             "theme":{"light":{"--color-text-primary":"#223344"}},
+             "panelUses":[
+               {"id":"use-main","pageKey":"main","panelId":"panel-p","path":"/applications/app-panel-a/main","groupKey":"main","names":{"en":"Main"}},
+               {"id":"use-second","pageKey":"second","panelId":"panel-q","path":"/applications/app-panel-a/second","names":{"en":"Second"}},
+               {"id":"use-detail","pageKey":"detail","panelId":"panel-r","path":"/applications/app-panel-a/detail","names":{"en":"Detail"},"inMenu":false}
+             ]}
+            """);
+        var path = "/internal/platform/applications/" + id + "/entry-resolution?entryId=use-main";
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.applicationId").value(id))
+            .andExpect(jsonPath("$.data.use.id").value("use-main"))
+            .andExpect(jsonPath("$.data.framePanelId").value("builtin-product-platform-frame"))
+            .andExpect(jsonPath("$.data.theme.light['--color-text-primary']").value("#223344"))
+            .andExpect(jsonPath("$.data.menu.singleEntry").value(false))
+            .andExpect(jsonPath("$.data.menu.groups.length()").value(1))
+            .andExpect(jsonPath("$.data.menu.panelUses.length()").value(2))
+            .andExpect(jsonPath("$.data.uses.length()").value(3));
+        mvc.perform(post("/internal/platform/applications/" + id + "/entry-resolution")
+            .header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.use.id").value("use-main"));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
     private static JSONObject app(String id, String renderer, List<ApplicationPanelUse> uses) {
         return JSONObject.of("id", id, "domainId", "domain", "ownerUserId", "author",
             "entry", JSONObject.of("renderer", renderer, "path", renderer.equals("panels") ? "/applications/" + id : "/" + id, "entryKey", "main"), "panelUses", uses,

@@ -731,6 +731,7 @@ public class DomainConfigImportService {
         saveRows(SYS_ORG_ROLE_GRANT, rows, counts, row -> row.save(() -> organizations.insertDomainConfigRoleGrant(row.entity(SysOrgRoleGrant.class))));
         saveRows(SYS_ORG_GRANT_SCOPE, rows, counts, row -> row.save(() -> organizations.insertDomainConfigGrantScope(row.entity(SysOrgGrantScope.class))));
         saveRows(SYS_USER_PERMISSION_ATTR, rows, counts, row -> row.save(() -> users.restorePermissionAttribute(row.entity(SysUserPermissionAttr.class), domain)));
+        saveRows(SYS_PERMISSION_ATTR_SOURCE, rows, counts, row -> row.save(() -> users.restorePermissionAttributeSource(row.entity(SysPermissionAttrSource.class), domain)));
         saveRows(SYS_DATA_PERMISSION, rows, counts, row -> row.save(() -> permissions.restoreDataPermission(row.entity(SysDataPermission.class), domain)));
         saveGroup(SYS_ROLE_POST_RLT, rows, counts, SysRolePostRlt.class, group -> roles.restoreRolePosts(domain, group));
         saveGroup(SYS_ROLE_USER_RLT, rows, counts, SysRoleUserRlt.class, group -> roles.restoreRoleUsers(domain, group));

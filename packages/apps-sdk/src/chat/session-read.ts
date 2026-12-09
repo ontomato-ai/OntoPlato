@@ -366,7 +366,7 @@ export function createAgentSessionReadState(
       case "run_started": next.run = { ...value.run, status: "running" }; break;
       case "agent_end":
         next.run = { ...value.run, status: event.status, stopReason: event.stopReason, answerMessageId: event.answerMessageId,
-          ...("workspaceCommit" in event && { workspaceCommit: event.workspaceCommit, errorMessage: event.errorMessage, finishedAt: timestamp }),
+          ...("errorMessage" in event && { errorMessage: event.errorMessage, finishedAt: timestamp }),
           process: value.run.process.filter(entry => entry.kind !== "note" || entry.messageId !== event.answerMessageId)
             .map(entry => entry.kind === "tool" && entry.status === "running" ? { ...entry, status: "unknown" } : entry) };
         break;

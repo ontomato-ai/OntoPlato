@@ -98,7 +98,7 @@ export class ApplicationBuilderReadAdapter {
         published: item.published,
         workspaceId: item.workspaceId ?? "",
         busy: item.busy,
-        activeRunId: item.activeRunId ?? "",
+        activeRunCount: item.activeRunCount,
         updatedAt: item.updatedAt,
         canMaintain: true,
         canEditEntries: item.canEditEntries,
@@ -131,7 +131,7 @@ export class ApplicationBuilderReadAdapter {
       conflictCount: detail.conflictFiles.length,
                       canEditEntries: detail.canEditEntries,
       currentReleaseId: detail.currentReleaseId ?? "",
-      activeRunId: detail.activeRunId ?? "",
+      activeRunCount: detail.activeRunCount,
       driftItemsJson: JSON.stringify(detail.drift.items),
       conflictFilesJson: JSON.stringify(detail.conflictFiles),
       previewEntriesJson: JSON.stringify(detail.previewEntries),
@@ -249,7 +249,6 @@ export class ApplicationBuilderReadAdapter {
           parentId: commit.parentIds[0] ?? "",
           message: commit.message,
           isHead: commit.id === page.headCommit,
-          isPublishable: commit.parentIds.length > 0,
           createdAt: commit.createdAt,
         },
       })),
@@ -388,7 +387,7 @@ export class ApplicationBuilderReadAdapter {
   }
 
   presentBuilderPublishForm(
-    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues, defaultCommit?: string,
+    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -400,8 +399,6 @@ export class ApplicationBuilderReadAdapter {
         disabledReason,
       };
     });
-    const preferred = defaultCommit ? options.find(opt => opt.value === defaultCommit && !opt.disabled) : undefined;
-
     const block = builderPublishBlock(detail);
     const blocked = block && this.text(block);
 
@@ -453,7 +450,6 @@ export class ApplicationBuilderReadAdapter {
         appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
-        ...(preferred && { commit: preferred.value }),
         ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
@@ -539,7 +535,6 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const appId = builderPublishFieldsSchema.shape.appId.parse(params.appId);
     const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const values = builderFormValues(params);
-    const defaultCommit = paramsSchema.workspaceCommit.optional().parse(params.defaultCommit);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
@@ -547,7 +542,7 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
         const { items } = await readBuilderCommitPage(context, 0, 50);
-        return adapter.presentBuilderPublishForm(detail, items, values, defaultCommit);
+        return adapter.presentBuilderPublishForm(detail, items, values);
       },
     };
   }),

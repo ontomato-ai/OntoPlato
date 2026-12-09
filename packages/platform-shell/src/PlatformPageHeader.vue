@@ -33,7 +33,7 @@ const props = withDefaults(
     labels?: { save: string; discard: string; unsavedChanges: string; more?: string };
     /** The way back, named, for a page the reader reached from elsewhere; absent for a page its menu reaches. */
     backLabel?: string;
-    /** What the header's "more" holds (the entry's external link): items of the host's, behind one button. */
+    /** What the header's "more" holds: items of the host's, behind one button. */
     more?: readonly PlatformPageAction[];
     /** The "more" button's accessible name. */
     moreLabel?: string;

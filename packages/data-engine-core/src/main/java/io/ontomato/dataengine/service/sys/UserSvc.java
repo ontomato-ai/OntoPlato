@@ -7,7 +7,9 @@ import java.util.Set;
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
+import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
@@ -93,7 +95,18 @@ public interface UserSvc {
 
     /** Inserts a mapped attribute after old attributes are removed, within the caller's transaction. */
     String restorePermissionAttribute(SysUserPermissionAttr attribute, String domainId);
+    String restorePermissionAttributeSource(io.ontomato.dataengine.dao.sys.SysPermissionAttrSource source, String domainId);
     PermissionAttributeCatalog getPermissionAttributeCatalog(String domainId);
+
+    /**
+     * Every derived user attribute of the domain with the member's values, read from its source class now; values
+     * are read only for sources {@code valueReadable} admits and are null for the others.
+     */
+    List<DerivedPermissionAttribute> getDerivedPermissionAttributes(
+            String userId, String domainId, java.util.function.Predicate<PermissionAttributeSource> valueReadable);
+
+    /** Refuses member-stored attribute names that the domain derives from an ontology class. */
+    void requireStorablePermissionAttributes(Collection<String> attrNames, String domainId);
     /** Saves the given attribute keys of existing domain members in one transaction; returns the user count. */
     int importPermissionAttributes(List<PermissionAttributeImport> items, String domainId);
 

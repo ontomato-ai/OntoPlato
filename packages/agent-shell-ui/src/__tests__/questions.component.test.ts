@@ -44,8 +44,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mountConversation(busy = false) {
-  const answer = vi.fn(async () => true);
+function mountConversation(busy = false, answer: (requestId: string, text: string, selectedOption?: number) => Promise<boolean> = vi.fn(async () => true)) {
   const sent: string[] = [];
   const pending = ref([scope, period]);
   const root = document.createElement("div");
@@ -159,4 +158,35 @@ it("sends into a running reply, with the stop button beside the send button", as
   expect(button(root, "Send").disabled).toBe(false);
   root.querySelector<HTMLFormElement>("form.composer")!.dispatchEvent(new Event("submit"));
   expect(sent).toEqual(["Only count this year"]);
+});
+
+it("disables submit and prevents duplicate submission while an answer dispatch is still in flight", async () => {
+  let resolveAnswer!: (value: boolean) => void;
+  const answer = vi.fn(() => new Promise<boolean>((resolve) => { resolveAnswer = resolve; }));
+  const { root, pending } = mountConversation(false, answer);
+  pending.value = [scope];
+  await nextTick();
+
+  // Picking an option only selects it; it does not submit.
+  await click(root.querySelectorAll(".question-option")[1]!);
+  expect(answer).not.toHaveBeenCalled();
+
+  const submitBtn = root.querySelector<HTMLButtonElement>(".questions-submit")!;
+  expect(submitBtn.disabled).toBe(false);
+
+  // First submit starts the async answer (e.g. dispatching a confirmation before sending becomes true).
+  root.querySelector("form.questions-body")!.dispatchEvent(new Event("submit"));
+  await nextTick();
+  expect(submitBtn.disabled).toBe(true);
+
+  // Repeated submits while in flight are ignored.
+  root.querySelector("form.questions-body")!.dispatchEvent(new Event("submit"));
+  await nextTick();
+  expect(answer).toHaveBeenCalledTimes(1);
+
+  // After completion, the cleared draft keeps submit disabled until the question leaves pending.
+  resolveAnswer(true);
+  await Promise.resolve();
+  await nextTick();
+  expect(submitBtn.disabled).toBe(true);
 });

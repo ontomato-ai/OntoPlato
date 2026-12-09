@@ -19,7 +19,7 @@ const time = new Date(0).toISOString();
 
 const base: AgentSessionRunSnapshotValue = {
   run: { id: runId, status: "running", stopReason: null, errorMessage: null, answerMessageId: null,
-    workspaceCommit: null, createdAt: time, finishedAt: null, process: [] },
+    createdAt: time, finishedAt: null, process: [] },
   cursor: { runId, seq: 3, streamId },
   messages: [{ contextSeq: 0, id: userId, runId, messageSeq: 0, message: { role: "user", content: "hello", timestamp: 1 } }],
   pendingQuestions: [], pendingMessages: [], artifacts: [],
@@ -52,8 +52,7 @@ type ReplyEvent = Extract<AgentSessionReplyItem, { type: "event" }>["envelope"][
 const event = (seq: number, change: ReplyEvent): AgentSessionReplyItem =>
   ({ type: "event", envelope: { sessionId, cursor: { runId, streamId, seq }, timestamp: time, event: change } });
 const stopped: ReplyEvent = {
-  type: "agent_end", status: "stopped", stopReason: "aborted", errorMessage: null, answerMessageId: null, workspaceCommit: null,
-};
+  type: "agent_end", status: "stopped", stopReason: "aborted", errorMessage: null, answerMessageId: null,};
 
 describe("registered reply display invariants", () => {
   it("keeps the delegation step, follows it with the retrieval's card and reviews the reply", () => {

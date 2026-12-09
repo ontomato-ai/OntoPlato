@@ -163,7 +163,6 @@ export async function startPiSession(options: {
       stopReason: null,
       errorMessage: null,
       answerMessageId: null,
-      workspaceCommit: null,
       resolvedSkills: [],
       environment: { values: {}, secretNames: [] },
     };
@@ -195,6 +194,7 @@ export async function startPiSession(options: {
     };
     const persisted: RuntimeEventEnvelope[] = [];
     const store = {
+      session: async () => ({ workspaceId: null }),
       append: vi.fn(async (_s: Scope, targetRunId: string, event: RuntimeAgentEvent, _internal: boolean, seq: number) => {
         const envelope: RuntimeEventEnvelope = {
           sessionId,
@@ -226,7 +226,6 @@ export async function startPiSession(options: {
       sessionRunSubscribers: new Map(),
       files: new ArtifactFiles(path.join(root, "artifacts")),
       mcp: { resolve: async () => [] },
-      workspaces: { saveSession: async () => null },
       channel: {
         facts: { findIntent: async () => undefined },
         modelMessage: async (_domainId: string, message: RuntimeMessage) => message,

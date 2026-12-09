@@ -68,6 +68,9 @@ import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.EffectivePermissionView;
+import io.ontomato.dataengine.service.sys.bean.OrganizationRoleGrantView;
+import io.ontomato.dataengine.service.sys.bean.OrganizationShareSource;
+import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.LinkedHashSet;
@@ -183,7 +186,7 @@ class RoleAndUserGovernancePanelTest {
         assertFalse(roleOptionIds.contains("r-member"));
 
         // User form roleIds options exclude reserved role
-        JSONObject userForm = userPanelSvc.form(DOMAIN, null, null, COPY);
+        JSONObject userForm = userPanelSvc.form(DOMAIN, null, null, null, COPY);
         JSONObject roleIdsField = fieldByPath(userForm.getJSONArray("fields"), "/roleIds");
         List<String> userRoleOptionIds = roleIdsField.getJSONObject("control").getJSONArray("options").stream()
                 .map(JSONObject.class::cast)
@@ -317,6 +320,46 @@ class RoleAndUserGovernancePanelTest {
         JSONObject user = userPanelSvc.save(DOMAIN, JSONObject.of("id", "u-alice",
                 "roleIds", List.of("r-admin"), "submittedFields", List.of("/roleIds")), COPY);
         assertEquals(List.of("r-analyst", "r-admin"), user.get("changedRoleIds"));
+    }
+
+    @Test
+    void aMembersDerivedValuesShowOnlyToReadersOfTheSourceFieldAndAlwaysReadOnly() {
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice")));
+        when(userDao.getById("u-alice")).thenReturn(user("u-alice", "alice", "Alice"));
+        when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
+        when(userSvc.getPermissionAttributes(Set.of("u-alice"), DOMAIN))
+                .thenReturn(Map.of("u-alice", Map.of("region", List.of("north"))));
+        var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
+                "empNo", "Employee", "wecom", "loginCode", "empNo", "exact");
+        // As the owner does: values are read only where the reader's predicate admits the source.
+        when(userSvc.getDerivedPermissionAttributes(eq("u-alice"), eq(DOMAIN), any())).thenAnswer(call -> List.of(
+                new io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute(source,
+                        call.<java.util.function.Predicate<io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource>>getArgument(2)
+                                .test(source) ? List.of("E001", "E009") : null)));
+        var reader = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+        var employee = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("Employee");
+        employee.getVisibleFields().add("empNo");
+        reader.addFieldPermission(employee);
+        when(userPermissionSvc.getDataPermission("reader", DOMAIN)).thenReturn(reader);
+        when(userPermissionSvc.getDataPermission("outsider", DOMAIN))
+                .thenReturn(new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission());
+
+        JSONObject shown = userPanelSvc.form(DOMAIN, "u-alice", null, "reader", COPY);
+        JSONObject hidden = userPanelSvc.form(DOMAIN, "u-alice", null, "outsider", COPY);
+
+        JSONObject field = shown.getJSONArray("fields").stream().map(JSONObject.class::cast)
+                .filter(candidate -> "/derivedAttributes".equals(candidate.getString("path"))).findFirst().orElseThrow();
+        assertTrue(field.getBooleanValue("readOnly"));
+        assertEquals("domainAccess", field.getString("section"));
+        assertEquals(List.of(Map.of("name", "empNo", "values", List.of("E001", "E009"),
+                        "source", "Employee.empNo（wecom = 登录名，区分大小写）")),
+                shown.getJSONObject("values").get("derivedAttributes"));
+        assertEquals(List.of(Map.of("name", "empNo", "values", List.of(),
+                        "source", "Employee.empNo（wecom = 登录名，区分大小写）；你无权查看该来源字段，不显示值")),
+                hidden.getJSONObject("values").get("derivedAttributes"));
+        // Stored attributes stay in their own editable field.
+        assertEquals(List.of(Map.of("name", "region", "values", List.of("north"))),
+                shown.getJSONObject("values").get("permissionAttributes"));
     }
 
     @Test
@@ -515,6 +558,38 @@ class RoleAndUserGovernancePanelTest {
         role.setRoleName(name);
         role.setRoleType(type);
         return role;
+    }
+
+    /** Each organization grant reaching a member is one row naming whom it is given to and where it is edited. */
+    @Test
+    void memberGrantSourcesGroupRolesAndSharesByGrantAndNameTheGivingOrganization() {
+        var member = "u-alice";
+        when(userDao.getById(member)).thenReturn(user(member, "alice", "Alice"));
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership(member)));
+        var dataPermission = new UserDataPermission();
+        var leadShare = new OrganizationShareView("position", "pos-lead", "org-east", "self_subtree", "org-east", null);
+        when(userPermissionSvc.getEffectivePermissionView(member, DOMAIN)).thenReturn(new EffectivePermissionView(
+                List.of(), List.of(
+                        new OrganizationRoleGrantView("g1", "subtree", "org-sales", "org-sales", "r-analyst"),
+                        new OrganizationRoleGrantView("g2", "position", "pos-lead", "org-east", "r-analyst")),
+                List.of(regularRole), dataPermission, dataPermission, dataPermission,
+                List.of(new OrganizationShareSource(leadShare, List.of("org-east"), 3, List.of())),
+                Map.of("org-sales", List.of("公司", "销售部"), "org-east", List.of("公司", "销售部", "华东组")),
+                Map.of("pos-lead", List.of("公司", "销售部", "华东组", "组长")), Map.of()));
+
+        var rows = userPanelSvc.effectiveGrantSources(DOMAIN, member, COPY);
+
+        assertEquals(List.of("subtree:org-sales", "position:pos-lead"),
+                rows.stream().map(row -> row.getString("primaryKey")).toList());
+        var sales = rows.getFirst().getJSONObject("fields");
+        assertEquals("公司 / 销售部及下级全体成员", sales.getString("source"));
+        assertEquals(List.of(), sales.getJSONArray("shares"));
+        var lead = rows.get(1).getJSONObject("fields");
+        assertEquals("岗位「公司 / 销售部 / 华东组 / 组长」", lead.getString("source"));
+        assertEquals("r-analyst", lead.getJSONArray("roles").getJSONObject(0).getString("primaryKey"));
+        assertEquals(List.of("华东组及下级全体成员（3 人）"), lead.getJSONArray("shares"));
+        assertEquals("platform:OrgUnit", lead.getJSONObject("organization").getString("className"));
+        assertEquals("org-east", lead.getJSONObject("organization").getString("primaryKey"));
     }
 
     @Test

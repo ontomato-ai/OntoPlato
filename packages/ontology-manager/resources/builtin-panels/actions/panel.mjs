@@ -23,7 +23,6 @@ const ActionsCatalog = {
 
     function onSandboxChecked(outcome) {
       if (outcome.kind !== "success") return;
-      instance.refreshObjects();
       const capability = outcome.data.sandboxCapability;
       switch (capability.status) {
         case "passed":
