@@ -61,14 +61,6 @@
     flex: none;
   }
 
-  .roles-desc-text {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--sdk-text-color-regular);
-  }
-
   .roles-empty-value {
     color: var(--sdk-text-color-placeholder);
   }
@@ -172,11 +164,6 @@
               </svg>
             </sdk-button>
           </span>
-          <span v-else class="roles-empty-value">{{ t('common.emptyValue') }}</span>
-        </template>
-
-        <template #cell-roleDesc="{ value }">
-          <span v-if="value" class="roles-desc-text" :title="String(value)">{{ value }}</span>
           <span v-else class="roles-empty-value">{{ t('common.emptyValue') }}</span>
         </template>
       </projection>
