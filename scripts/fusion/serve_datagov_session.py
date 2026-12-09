@@ -150,7 +150,13 @@ class Handler(BaseHTTPRequestHandler):
             "sub": subject,
             "login": str(user.get("userName") or user.get("loginCode") or ""),
             "name": str(user.get("displayName") or user.get("userName") or ""),
-            "platformAdmin": bool(user.get("superuser") or user.get("isSuperuser")),
+            # The platform reports domain roles; a domain administrator maps to the
+            # backend administrator. Keep the check explicit rather than "any role".
+            "platformAdmin": bool(
+                user.get("superuser")
+                or user.get("isSuperuser")
+                or any(str(role).lower() in {"admin", "domain_admin", "domain-admin"} for role in (user.get("roles") or []))
+            ),
             "domainId": str(user.get("domainId") or ""),
         }
         try:
