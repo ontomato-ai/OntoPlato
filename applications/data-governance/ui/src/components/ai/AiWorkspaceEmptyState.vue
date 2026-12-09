@@ -15,6 +15,9 @@
     <!-- Migration note: the domain connections are the platform's, not DataGov's. -->
     <p v-if="platformSources.length" class="empty-platform-sources" data-platform-sources>
       {{ t('平台连接') }}：{{ platformSources.map(source => source.adapterType).join(' / ') }}
+      <span v-if="platformTables.length" data-platform-tables>
+        · {{ t('平台表') }}（{{ platformSchema }}）：{{ platformTables.length }} 张 · {{ platformTables.slice(0, 3).map(table => table.name).join(' / ') }}
+      </span>
     </p>
 
     <nav
@@ -257,7 +260,7 @@ import { t } from '@/i18n'
 import { gettingStartedDocs } from '@/content/getting-started'
 import { buildOntologyAdvanceOptions } from '@/utils/ontologyAdvancePlan'
 import { ontologyRollbackState } from '@/views/project-workbench/ontologyRollbackState.js'
-import { requestOntoPlatoSources } from '@/utils/ontoplatoSourcesHandoff.js'
+import { requestOntoPlatoSources, requestOntoPlatoSourceTables } from '@/utils/ontoplatoSourcesHandoff.js'
 import { railCounts, railOntologyRollbacks, railOntologyVersions } from '@/views/project-workbench/railCountsState'
 
 const openGettingStartedDoc = inject<((path: string) => void) | null>('openGettingStartedDoc', null)
@@ -273,12 +276,21 @@ const props = withDefaults(defineProps<{
 /** 用户 2026-09-30：无项目（"不选择项目"）时，依赖项目的动作要置灰 —— 判断依据就是 projectId。 */
 const projectReady = computed(() => Number(props.projectId || 0) > 0)
 const platformSources = ref([])
+const platformTables = ref([])
+const platformSchema = ref('')
 onMounted(async () => {
   try {
     const result = await requestOntoPlatoSources()
     platformSources.value = Array.isArray(result) ? result : []
   } catch {
     platformSources.value = []
+  }
+  try {
+    const listing = await requestOntoPlatoSourceTables({ limit: 8 })
+    platformTables.value = Array.isArray(listing?.tables) ? listing.tables : []
+    platformSchema.value = typeof listing?.schema === 'string' ? listing.schema : ''
+  } catch {
+    platformTables.value = []
   }
 })
 
