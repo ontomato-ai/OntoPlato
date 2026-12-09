@@ -136,4 +136,24 @@ class BusinessConfigControllerDataAdapterTest {
 		assertEquals("postgresql", businessConfig.getDataAdapter());
 		verify(businessConfigService, never()).set(any(), anyString());
 	}
+
+	@Test
+	void useDataAdapterRejectsCallerSuppliedEpistemeAndPreservesExistingEpisteme() {
+		var storage = new BusinessConfig.EpistemeStorage();
+		storage.setSchema("episteme_domain1");
+		businessConfig.setEpisteme(storage);
+
+		JSONObject rejected = controller.useDataAdapter(JSON.parseObject(
+				"{\"type\":\"duckdb\",\"url\":\"jdbc:duckdb:/data/a.db\",\"episteme\":{\"schema\":\"episteme_evil\"}}"));
+		assertFalse(rejected.getBooleanValue("success"));
+		assertTrue(rejected.getString("message").contains("episteme"), rejected.toJSONString());
+		verify(businessConfigService, never()).set(any(), anyString());
+
+		JSONObject saved = controller.useDataAdapter(JSON.parseObject(
+				"{\"type\":\"duckdb\",\"url\":\"jdbc:duckdb:/data/a.db\"}"));
+		assertTrue(saved.getBooleanValue("success"), saved.toJSONString());
+		assertEquals("duckdb", businessConfig.getDataAdapter());
+		assertEquals("episteme_domain1", businessConfig.getEpisteme().getSchema());
+		verify(businessConfigService).set(businessConfig, "d1");
+	}
 }

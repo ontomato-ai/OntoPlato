@@ -904,6 +904,57 @@ class DomainConfigImportServicePostgresTest {
                 Long.class, DOMAIN));
     }
 
+    @Test
+    void domainConfigExportAndImportNeverCopiesOrDropsEpistemeStorageMetadata() throws Exception {
+        String sourceDomain = "source-episteme-domain";
+        jdbc.update("INSERT INTO sys_domain(id) VALUES (?)", sourceDomain);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, sourceDomain, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_source_only","managedClasses":["source_fact"]}}
+                """);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, DOMAIN, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_target_own","managedClasses":["target_fact"]}}
+                """);
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", sourceDomain,
+                "{\"classDef\":[{\"className\":\"Order\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Order\"],\"relationship_rule\":{}}");
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN,
+                "{\"classDef\":[{\"className\":\"Legacy\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Legacy\"],\"relationship_rule\":{}}");
+
+        // Neither release nor backup snapshots ever carry business_config or source domain's episteme schema.
+        JsonNode sourceRelease = imports.snapshot(sourceDomain, "release", Locale.ENGLISH);
+        JsonNode sourceBackup = imports.snapshot(sourceDomain, "backup", Locale.ENGLISH);
+        assertFalse(sourceRelease.toString().contains("episteme_source_only"), sourceRelease.toString());
+        assertFalse(sourceRelease.toString().contains("\"episteme\""), sourceRelease.toString());
+        assertFalse(sourceBackup.toString().contains("episteme_source_only"), sourceBackup.toString());
+        assertFalse(sourceBackup.toString().contains("\"episteme\""), sourceBackup.toString());
+
+        // Publishing source domain's release bundle into target preserves target's own episteme block untouched.
+        String targetConfigBefore = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String targetConfigAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertEquals(targetConfigBefore, targetConfigAfter);
+        assertTrue(targetConfigAfter.contains("episteme_target_own"));
+        assertFalse(targetConfigAfter.contains("episteme_source_only"));
+
+        // Publishing into a target domain without Episteme does not inject source's episteme block either.
+        jdbc.update("UPDATE business_config SET content = ? WHERE id = ?",
+                "{\"dataAdapter\":\"postgresql\",\"embeddingModelProperties\":{\"baseUrl\":\"http://embed\",\"modelName\":\"bge\",\"dimensions\":1024}}",
+                DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String plainTargetAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertFalse(plainTargetAfter.contains("episteme"), plainTargetAfter);
+    }
+
     private ObjectNode makeReleaseBundleFrom(ObjectNode backupBundle, String sourceDomain) {
         var release = backupBundle.deepCopy();
         release.put("kind", "release");

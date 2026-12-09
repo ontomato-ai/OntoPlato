@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.config.multisource.ClassRoute;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.core.bean.User;
@@ -17,6 +18,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionTester;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
+import io.ontomato.dataengine.episteme.EpistemeSchema;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -238,6 +240,9 @@ public class BusinessConfigController {
         User user = management.require(CONNECTIONS_CHANGE);
     	JSONObject ret = new JSONObject();
     	try {
+    		if (input.containsKey("episteme")) {
+    			throw new IllegalArgumentException("episteme storage is managed internally and cannot be modified here");
+    		}
     		DataAdapterProvider provider = dataAdapterRegistry.provider(input.getString("type"));
     		if (MULTI.equals(provider.type())) {
     			throw new IllegalArgumentException("The multi data adapter is saved through /businessConfig/useMultiDataSource");
@@ -276,8 +281,15 @@ public class BusinessConfigController {
         User user = management.require(CONNECTIONS_CHANGE);
     	JSONObject ret = new JSONObject();
     	try {
-    		MultiDataSourceDefinition definition = input.to(MultiDataSourceDefinition.class);
-    		List<ConfigurationProblem> problems = resolveBuiltInSources(definition, user.getDomainId());
+    		List<ConfigurationProblem> problems = new ArrayList<>();
+    		if (input.containsKey("episteme")) {
+    			problems.add(new ConfigurationProblem("episteme",
+    					"episteme storage is managed internally and cannot be modified here"));
+    		}
+    		MultiDataSourceDefinition definition = problems.isEmpty() ? input.to(MultiDataSourceDefinition.class) : null;
+    		if (problems.isEmpty()) {
+    			problems = resolveBuiltInSources(definition, user.getDomainId());
+    		}
     		if (problems.isEmpty()) {
     			problems = MultiDataSourceValidator.problems(definition, dataAdapterRegistry);
     		}
@@ -288,19 +300,22 @@ public class BusinessConfigController {
     						given == null ? new JSONObject() : JSONObject.from(given)));
     			}
     			BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
-    			if (connectionSecretCodec != null) {
-    				connectionSecretCodec.keepMaskedMulti(businessConfig, definition);
-    			}
-    			businessConfig.setMultiDataSource(definition);
-    			businessConfig.setDataAdapter(MULTI);
-    			Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
-    			problems = dataAdapterRegistry.create(businessConfig, jsonRule).validateOntoMap(jsonRule);
+    			problems = checkEpistemeClassRoutes(businessConfig, definition);
     			if (problems.isEmpty()) {
-    				businessConfigService.set(businessConfig, user.getDomainId());
-                    ret.put("data", JSONObject.of("sandboxCapability",
-                            sandboxPermissions.check(user.getDomainId(), businessConfig)));
-    				ret.put("success", true);
-    				return ret;
+    				if (connectionSecretCodec != null) {
+    					connectionSecretCodec.keepMaskedMulti(businessConfig, definition);
+    				}
+    				businessConfig.setMultiDataSource(definition);
+    				businessConfig.setDataAdapter(MULTI);
+    				Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
+    				problems = dataAdapterRegistry.create(businessConfig, jsonRule).validateOntoMap(jsonRule);
+    				if (problems.isEmpty()) {
+    					businessConfigService.set(businessConfig, user.getDomainId());
+    					ret.put("data", JSONObject.of("sandboxCapability",
+    							sandboxPermissions.check(user.getDomainId(), businessConfig)));
+    					ret.put("success", true);
+    					return ret;
+    				}
     			}
     		}
     		ret.put("success", false);
@@ -313,6 +328,35 @@ public class BusinessConfigController {
     		ret.put("message", e.getMessage());
     	}
 		return ret;
+	}
+
+	private static List<ConfigurationProblem> checkEpistemeClassRoutes(
+			BusinessConfig businessConfig, MultiDataSourceDefinition definition) {
+		if (businessConfig == null || businessConfig.getEpisteme() == null || definition == null || definition.getClasses() == null) {
+			return List.of();
+		}
+		var managed = EpistemeSchema.managedClassNames(businessConfig.getEpisteme());
+		List<ConfigurationProblem> problems = new ArrayList<>();
+		for (ClassRoute route : definition.getClasses()) {
+			if (route == null || route.getForOntoMap() == null) {
+				continue;
+			}
+			String normalized = normalizeRouteKey(route.getForOntoMap());
+			if (managed.contains(normalized)) {
+				problems.add(new ConfigurationProblem("classes[" + route.getForOntoMap() + "]",
+						"the class `" + route.getForOntoMap()
+								+ "` is managed internally by Episteme and cannot be routed here"));
+			}
+		}
+		return problems;
+	}
+
+	private static String normalizeRouteKey(String name) {
+		String key = name.trim();
+		while (key.startsWith("/")) {
+			key = key.substring(1);
+		}
+		return key;
 	}
 
 	private List<ConfigurationProblem> resolveBuiltInSources(MultiDataSourceDefinition definition, String domainId) {
@@ -728,6 +772,7 @@ public class BusinessConfigController {
     private JSONObject readConnectionConfig(String domainId) {
         BusinessConfig businessConfig = businessConfigService.get(domainId);
         JSONObject data = JSONObject.from(connectionSecretCodec.maskedCopy(businessConfig));
+        data.remove("episteme");
         data.put("sandboxCapability", sandboxPermissions.read(domainId, businessConfig));
         return data;
     }
@@ -837,23 +882,35 @@ public class BusinessConfigController {
                 config.put("dataAdapterConnections", masked.getDataAdapterConnections());
             }
             var facts = JSONObject.of("config", config, "catalogue", readDataAdapterCatalogue(configuration.getDataAdapter()));
-            if (routing) facts.put("ontology", readDataAdapterOntologyOutline(domainId));
+            if (routing) facts.put("ontology", readDataAdapterOntologyOutline(domainId, configuration));
             return facts;
         });
     }
 
-    private JSONObject readDataAdapterOntologyOutline(String domainId) {
+    private JSONObject readDataAdapterOntologyOutline(String domainId, BusinessConfig configuration) {
         var schema = adminService.getPrettyJSONRule(domainId);
+        var epistemeClasses = configuration.getEpisteme() == null
+                ? java.util.Set.<String>of()
+                : EpistemeSchema.managedClassNames(configuration.getEpisteme());
         var classes = new JSONArray();
         for (Object value : schema.getJSONArray("classDefs")) {
             var definition = (JSONObject) value;
-            classes.add(JSONObject.of("name", definition.getString("name")));
+            String name = definition.getString("name");
+            if (name != null && epistemeClasses.contains(normalizeRouteKey(name))) {
+                continue;
+            }
+            classes.add(JSONObject.of("name", name));
         }
         var relationships = new JSONObject();
         schema.getJSONObject("relationshipDefs").forEach((name, value) -> {
             var definition = (JSONObject) value;
-            relationships.put(name, JSONObject.of("fromClass", definition.getString("fromClass"),
-                    "toClass", definition.getString("toClass")));
+            String fromClass = definition.getString("fromClass");
+            String toClass = definition.getString("toClass");
+            if ((fromClass != null && epistemeClasses.contains(normalizeRouteKey(fromClass)))
+                    || (toClass != null && epistemeClasses.contains(normalizeRouteKey(toClass)))) {
+                return;
+            }
+            relationships.put(name, JSONObject.of("fromClass", fromClass, "toClass", toClass));
         });
         return JSONObject.of("classDefs", classes, "relationshipDefs", relationships);
     }

@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.stream.Collectors;
 
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import jakarta.annotation.PreDestroy;
 
 /**
@@ -28,17 +30,25 @@ public class DataAdapterRegistry implements AutoCloseable {
 
 	private final Map<String, DataAdapterProvider> providers = new HashMap<>();
 	private final DataRagConfig dataRagConfig;
+	private final JdbcProps platformDatabase;
 	private final List<DataAdapterPluginLoader.SkippedPlugin> skippedPlugins;
 	private final DataAdapterPluginLoader.LoadResult pluginLoadResult;
 
 	@Autowired
-	public DataAdapterRegistry(DataRagConfig dataRagConfig) {
-		this(dataRagConfig, DataAdapterPluginLoader.resolvePluginsDir());
+	public DataAdapterRegistry(DataRagConfig dataRagConfig, JdbcProps platformDatabase) {
+		this(dataRagConfig, DataAdapterPluginLoader.resolvePluginsDir(),
+				Objects.requireNonNull(platformDatabase, "platformDatabase is required"));
 	}
 
 	/** Creates a registry discovering built-in adapters via SPI and external plugins from {@code pluginsDir}. */
 	public DataAdapterRegistry(DataRagConfig dataRagConfig, Path pluginsDir) {
+		this(dataRagConfig, pluginsDir, null);
+	}
+
+	/** Creates a registry discovering built-in adapters via SPI and external plugins with platform DB access. */
+	public DataAdapterRegistry(DataRagConfig dataRagConfig, Path pluginsDir, JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
+		this.platformDatabase = platformDatabase;
 		List<DataAdapterProvider> builtIn = new ArrayList<>();
 		for (DataAdapterProvider provider : ServiceLoader.load(
 				DataAdapterProvider.class, DataAdapterRegistry.class.getClassLoader())) {
@@ -57,7 +67,14 @@ public class DataAdapterRegistry implements AutoCloseable {
 
 	/** Explicit provider list constructor for unit tests that wire specific adapters directly. */
 	public DataAdapterRegistry(List<DataAdapterProvider> providers, DataRagConfig dataRagConfig) {
+		this(providers, dataRagConfig, null);
+	}
+
+	/** Explicit provider list constructor for unit tests that also exercise Episteme routing. */
+	public DataAdapterRegistry(List<DataAdapterProvider> providers, DataRagConfig dataRagConfig,
+			JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
+		this.platformDatabase = platformDatabase;
 		this.pluginLoadResult = DataAdapterPluginLoader.LoadResult.empty();
 		this.skippedPlugins = List.of();
 		registerAllStrict(providers);
@@ -101,8 +118,11 @@ public class DataAdapterRegistry implements AutoCloseable {
 		return skippedPlugins;
 	}
 
-	/** The adapter of the business config's current type, with that type's saved connection. */
+	/** The adapter of the business config's current type, with Episteme routing layered when installed. */
 	public DataAdapter create(BusinessConfig businessConfig, Map<String, Object> jsonRule) {
+		if (businessConfig.getEpisteme() != null) {
+			return new EpistemeRoutingAdapter(this, businessConfig, dataRagConfig, platformDatabase, jsonRule);
+		}
 		String type = businessConfig.getDataAdapter();
 		// The provider reads the whole config, so a type that needs more than one connection can build itself;
 		// the default implementation falls back to the connection saved under its own type, which keeps the
