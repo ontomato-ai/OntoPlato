@@ -1422,44 +1422,39 @@ class PermissionPolicyGovernancePanelSvcTest {
 
     @Test
     void objectPolicyOptionsReturnsOnlyNonReservedObjectPolicies() {
-        SysPost mgmt = new SysPost();
-        mgmt.setId("p-mgmt");
-        mgmt.setDomainId(DOMAIN);
-        mgmt.setPostName("Admin Management");
-        mgmt.setPostType(PolicyTypes.MANAGEMENT);
+        var jdbc = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", ""));
+        jdbc.execute("CREATE TABLE sys_post (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64) NOT NULL, post_type INT NOT NULL, post_name VARCHAR(255))");
+        jdbc.execute("CREATE TABLE sys_role (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64) NOT NULL, role_type INT NOT NULL)");
+        jdbc.execute("CREATE TABLE sys_role_post_rlt (role_id VARCHAR(64) NOT NULL, post_id VARCHAR(64) NOT NULL, post_type INT NOT NULL)");
+        jdbc.update("""
+                INSERT INTO sys_post (id, domain_id, post_type, post_name) VALUES
+                    ('p-mgmt', ?, ?, 'Admin Management'),
+                    ('p-data', ?, ?, 'Business Data'),
+                    ('p-domain-default', ?, ?, 'Domain Member Default'),
+                    ('p-obj-b', ?, ?, 'Beta Object Policy'),
+                    ('p-obj-a', ?, ?, 'Alpha Object Policy'),
+                    ('p-other-domain', 'other', ?, 'Other Domain Policy')
+                """,
+                DOMAIN, PolicyTypes.MANAGEMENT,
+                DOMAIN, PolicyTypes.BUSINESS_DATA,
+                DOMAIN, PolicyTypes.OBJECT,
+                DOMAIN, PolicyTypes.OBJECT,
+                DOMAIN, PolicyTypes.OBJECT,
+                PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role (id, domain_id, role_type) VALUES ('r-member', ?, ?)", DOMAIN, DomainMemberPolicy.ROLE_TYPE);
+        jdbc.update("INSERT INTO sys_role_post_rlt (role_id, post_id, post_type) VALUES ('r-member', 'p-domain-default', ?)", PolicyTypes.OBJECT);
 
-        SysPost data = new SysPost();
-        data.setId("p-data");
-        data.setDomainId(DOMAIN);
-        data.setPostName("Business Data");
-        data.setPostType(PolicyTypes.BUSINESS_DATA);
+        DomainMemberPolicy realMembers = new DomainMemberPolicy(jdbc);
+        JdbcAuthorizationStore realStore = new JdbcAuthorizationStore(jdbc, realMembers);
+        AuthorizationPolicies realPolicies = new AuthorizationPolicies(
+                realStore, managementOperations, authorizationService, actionDao, admin, null, null, null);
+        PermissionPolicyGovernancePanelSvc panelOwner = new PermissionPolicyGovernancePanelSvc(
+                posts, dataForm, objectForm, authorizationService, realPolicies, realStore, realMembers,
+                postDao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class));
 
-        SysPost reservedDefault = new SysPost();
-        reservedDefault.setId("p-domain-default");
-        reservedDefault.setDomainId(DOMAIN);
-        reservedDefault.setPostName("Domain Member Default");
-        reservedDefault.setPostType(PolicyTypes.OBJECT);
-
-        SysPost objectB = new SysPost();
-        objectB.setId("p-obj-b");
-        objectB.setDomainId(DOMAIN);
-        objectB.setPostName("Beta Object Policy");
-        objectB.setPostType(PolicyTypes.OBJECT);
-
-        SysPost objectA = new SysPost();
-        objectA.setId("p-obj-a");
-        objectA.setDomainId(DOMAIN);
-        objectA.setPostName("Alpha Object Policy");
-        objectA.setPostType(PolicyTypes.OBJECT);
-
-        when(postDao.queryList(any())).thenReturn(List.of(mgmt, data, reservedDefault, objectB, objectA));
-        when(domainMemberPolicy.reservedPolicyIds(eq(DOMAIN), eq(Set.of("p-obj-a", "p-obj-b", "p-domain-default"))))
-                .thenReturn(Set.of("p-domain-default"));
-
-        JSONObject all = owner.options(DOMAIN, COPY);
-        assertEquals(5, all.getIntValue("total"));
-
-        JSONObject result = owner.objectPolicyOptions(DOMAIN, COPY);
+        JSONObject result = panelOwner.objectPolicyOptions(DOMAIN, COPY);
         assertEquals(2, result.getIntValue("total"));
         List<String> values = result.getJSONArray("options").stream()
                 .map(JSONObject.class::cast)

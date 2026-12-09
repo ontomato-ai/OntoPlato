@@ -1592,6 +1592,46 @@
     "value": "Non utilizzato"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Ambito di accesso"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Scegli chi può utilizzare questa metrica alla prima pubblicazione"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Tutti i membri del dominio"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Criterio oggetto specifico"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Nessun criterio oggetto disponibile in questo dominio"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Seleziona un ambito di accesso per la prima pubblicazione"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "L'ambito di accesso deve essere dominio o criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Seleziona un criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Il criterio oggetto selezionato non esiste o non è un criterio oggetto"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Domande di corrispondenza"
   },

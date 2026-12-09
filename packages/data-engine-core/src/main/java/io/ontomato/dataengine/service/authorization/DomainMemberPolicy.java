@@ -117,6 +117,7 @@ public class DomainMemberPolicy {
     }
 
     public Set<String> reservedPolicyIds(String domainId, Collection<String> ids) {
+        if (ids.isEmpty()) return Set.of();
         var params = new ArrayList<Object>(ids.size() + 2);
         params.add(domainId);
         params.add(ROLE_TYPE);
