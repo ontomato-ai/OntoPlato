@@ -88,6 +88,7 @@ public class UserGovernancePanelSvc {
     private static final Pattern UPPER = Pattern.compile("[A-Z]");
     private static final Pattern LOWER = Pattern.compile("[a-z]");
     private static final Pattern SPECIAL = Pattern.compile("[^A-Za-z0-9]");
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     public enum MemberOperation {
         REMOVE("users.remove", true, false),
@@ -389,10 +390,11 @@ public class UserGovernancePanelSvc {
         toSave.setDomainId(domainId);
         toSave.setLoginCode(loginCode);
         toSave.setUserName(merged.getString("userName").trim());
-        toSave.setMobileNumber(nonBlank(merged.getString("mobileNumber")));
-        toSave.setEmail(nonBlank(merged.getString("email")));
-        toSave.setImsAdress(nonBlank(merged.getString("imsAdress")));
-        toSave.setNotes(nonBlank(merged.getString("notes")));
+        // An optional field left blank is stored as "": the account update skips null columns, so null would keep the old value.
+        toSave.setMobileNumber(optionalText(merged, "mobileNumber"));
+        toSave.setEmail(optionalText(merged, "email"));
+        toSave.setImsAdress(optionalText(merged, "imsAdress"));
+        toSave.setNotes(optionalText(merged, "notes"));
         if (creating) {
             toSave.setLoginPasswd(UserEncryptUtil.encrypt(merged.getString("loginPasswd")));
         }
@@ -1054,6 +1056,10 @@ public class UserGovernancePanelSvc {
         if (nonBlank(values.getString("userName")) == null) {
             errors.add(fieldError("/userName", "required", copy.get("user.error.userNameRequired")));
         }
+        String email = optionalText(values, "email");
+        if (!email.isEmpty() && !EMAIL.matcher(email).matches()) {
+            errors.add(fieldError("/email", "invalid_format", copy.get("user.error.emailInvalid")));
+        }
         if (creating) {
             String pwd = values.getString("loginPasswd");
             if (pwd == null || pwd.isBlank()) {
@@ -1088,6 +1094,10 @@ public class UserGovernancePanelSvc {
             }
         }
         return errors;
+    }
+
+    private static String optionalText(JSONObject values, String key) {
+        return Objects.toString(values.getString(key), "").trim();
     }
 
     private static JSONObject passwordSchema() {
