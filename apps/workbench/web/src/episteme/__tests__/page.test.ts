@@ -8,7 +8,7 @@ import ObjectPicker from "../ObjectPicker.vue";
 
 vi.mock("@ontomato/platform-auth", () => ({ getToken: () => null, getApiKey: () => null, getUserInfo: () => ({ userId: "reader" }) }));
 vi.mock("@ontomato/platform-web", () => ({ readRuntimeConfig: () => ({ apiBase: "/api" }) }));
-vi.mock("@ontomato/workbench-ui/features/episteme", () => ({ ObjectBacklinks: { template: "<div />" }, KnowledgeEvidence: { template: "<div />" }, ObjectKnowledge: { props: ["objectId"], template: '<div data-lookup-result>{{ objectId }}</div>' } }));
+vi.mock("@ontomato/workbench-ui/features/episteme", async importOriginal => ({ ...await importOriginal<Record<string, unknown>>(), ObjectBacklinks: { template: "<div />" }, KnowledgeEvidence: { template: "<div />" }, ObjectKnowledge: { props: ["objectId"], template: '<div data-lookup-result>{{ objectId }}</div>' } }));
 const doc = { id: "doc-1", title: "Inspection guide", space_id: "space-1", document_type: "manual", state: "active", owner_id: "reader", revision: 1, current_version_id: "v1" };
 const requests: { path: string; options?: RequestInit }[] = [];
 let mockDocumentPayload: Record<string, unknown> | undefined;

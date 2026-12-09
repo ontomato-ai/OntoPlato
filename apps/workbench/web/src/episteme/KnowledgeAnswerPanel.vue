@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { ArrowUpRight, MessageSquare, Search } from "lucide-vue-next";
@@ -119,7 +120,7 @@ async function ask() {
         <el-button text size="small" :disabled="feedbackSent" @click="feedback(false)">{{ t('sendFeedback') }}</el-button>
       </div>
     </article>
-    <el-empty v-else :description="t('answerEmpty')" />
+    <KnowledgeEmptyState v-else :description="t('answerEmpty')" />
   </div>
 </template>
 

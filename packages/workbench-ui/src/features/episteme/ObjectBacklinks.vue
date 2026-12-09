@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KnowledgeEmptyState from "./KnowledgeEmptyState.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ChevronRight, FileText, Search, RefreshCw } from "lucide-vue-next";
 import type { KnowledgeBacklink, KnowledgeBacklinks } from "@ontomato/contracts/episteme";
@@ -98,9 +99,9 @@ defineExpose({ refresh });
           </KnowledgeEvidence>
         </div>
       </section>
-      <el-empty v-if="!links.length" :description="filter || type ? text('没有匹配的提及', 'No matching mentions') : text('暂无相关提及', 'No mentions yet')">
+      <KnowledgeEmptyState v-if="!links.length" :description="filter || type ? text('没有匹配的提及', 'No matching mentions') : text('暂无相关提及', 'No mentions yet')">
         <el-button v-if="filter || type" @click="filter = ''; type = ''">{{ text('清除筛选', 'Clear filters') }}</el-button>
-      </el-empty>
+      </KnowledgeEmptyState>
       <el-pagination v-if="groups.length > 10" v-model:current-page="page" :page-size="10" :total="groups.length" layout="prev, pager, next" />
     </template>
   </section>

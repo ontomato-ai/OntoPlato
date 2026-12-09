@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
@@ -212,7 +213,7 @@ async function runRegression() {
         <el-table-column :label="t('state')" width="180">
           <template #default="{ row }"><el-tag size="small" effect="light" :type="['active', 'confirmed', 'current'].includes(row.state) ? 'success' : row.state === 'stale' ? 'warning' : 'info'">{{ t(({ recorded: 'recorded', current: 'currentVersions', active: 'active', proposed: 'pendingFeedback', unanswered: 'insufficientAnswer', confirmed: 'confirmed', rejected: 'rejected', stale: 'stale' } as const)[row.state as 'current'] ?? 'state') }}</el-tag></template>
         </el-table-column>
-        <template #empty><el-empty :description="t('noRecords')" /></template>
+        <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template>
       </el-table>
     </div>
     <el-drawer v-model="drawer" class="episteme-overlay" :title="t(activeKind)" size="min(640px, 100vw)" destroy-on-close :close-on-click-modal="!saving" :close-on-press-escape="!saving" :before-close="beforeClose">

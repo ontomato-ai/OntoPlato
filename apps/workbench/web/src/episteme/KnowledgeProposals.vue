@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { computed, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useRoute } from "vue-router";
@@ -135,7 +136,7 @@ function change(operation: string, state?: string) {
         <el-table-column :label="t('recordTitle')" min-width="220"><template #default="{ row }"><el-button link type="primary" @click="show(row)">{{ row.title }}</el-button></template></el-table-column>
         <el-table-column :label="t('proposalKind')" width="150"><template #default="{ row }">{{ t(localizedKinds[row.kind as keyof typeof localizedKinds]) }}</template></el-table-column>
         <el-table-column :label="t('state')" width="160"><template #default="{ row }"><el-tag size="small" effect="light" :type="row.state === 'applied' ? 'success' : row.state === 'stale' ? 'warning' : 'info'">{{ t(({ applied: 'proposalApplied', proposed: 'pendingFeedback', confirmed: 'confirmed', rejected: 'rejected', stale: 'stale' } as const)[row.state as 'applied'] ?? 'state') }}</el-tag></template></el-table-column>
-        <template #empty><el-empty :description="t('noRecords')" /></template>
+        <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template>
       </el-table>
     </div>
     <el-drawer v-model="drawer" class="episteme-overlay" :title="t(selected ? 'proposals' : 'generateProposals')" size="min(620px, 100vw)" destroy-on-close :close-on-click-modal="!working" :close-on-press-escape="!working" :before-close="beforeClose">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KnowledgeEmptyState from "./KnowledgeEmptyState.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import ObjectBacklinks from "./ObjectBacklinks.vue";
@@ -70,7 +71,7 @@ function claimValue(value: unknown) {
       </div>
     </template>
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon />
-    <el-empty v-else-if="!loading && !hasKnowledge" :description="text('暂无已确认的相关知识', 'No confirmed knowledge yet')"><p>{{ text('确认对象提及或属性挂载后，相关证据将显示在这里', 'Confirmed object mentions and property references will appear here') }}</p></el-empty>
+    <KnowledgeEmptyState v-else-if="!hidePassages && !loading && !hasKnowledge" :description="text('暂无已确认的相关知识', 'No confirmed knowledge yet')" :hint="text('确认对象提及或属性挂载后，相关证据将显示在这里', 'Confirmed object mentions and property references will appear here')"></KnowledgeEmptyState>
     <template v-if="summary.length">
       <h3>{{ text('对象知识综述', 'Object knowledge summary') }}</h3>
       <article class="passage">
@@ -83,7 +84,7 @@ function claimValue(value: unknown) {
       </article>
     </template>
     <ObjectBacklinks
-      v-if="!hidePassages" :space-id="spaceId" :class-name="className" :object-id="objectId" @open="emit('open', $event)" />
+      v-if="!hidePassages && (loading || error || hasKnowledge)" :space-id="spaceId" :class-name="className" :object-id="objectId" @open="emit('open', $event)" />
     <template v-if="knowledge.documentClaims.length"><h3>{{ text('文档声称', 'Document claims') }} <span>{{ knowledge.documentClaims.length }}</span></h3><article v-for="claim in knowledge.documentClaims" :key="claim.id" class="claim"><strong>{{ claim.predicate }}</strong><p>{{ claimValue(claim.value_json || claim.object_id) }}</p><el-tag v-if="claim.state" effect="light" :type="claim.state === 'confirmed' ? 'success' : 'info'" size="small">{{ claim.state === 'confirmed' ? text('已确认', 'Confirmed') : claim.state === 'proposed' ? text('待审阅', 'Proposed') : text('已驳回', 'Rejected') }}</el-tag></article></template>
     <template v-if="Object.keys(knowledge.propertyReferences).length"><h3>{{ text('属性引用', 'Property references') }}</h3><div v-for="(references, property) in knowledge.propertyReferences" :key="property" class="property-row"><strong>{{ property }}</strong><span>{{ references.length }} {{ text('条段落引用', 'passage references') }}</span></div></template>
   </section>
@@ -104,5 +105,5 @@ p { margin: 0 0 var(--manager-control-gap, var(--spacing-sm)); white-space: pre-
 .source-link:hover { text-decoration: underline; }
 .source-link:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 4px; }
 .property-row { display: flex; justify-content: space-between; gap: var(--manager-content-gap, var(--spacing-lg)); padding: var(--manager-content-gap, var(--spacing-lg)) 0; border-bottom: 1px solid var(--el-border-color-lighter); font-size: var(--text-sm); }
-.property-row span, .el-empty p { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
+.property-row span { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
 </style>

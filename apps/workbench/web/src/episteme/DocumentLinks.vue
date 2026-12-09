@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ArrowRight, FileText, Network, List, Search, Box, ChevronRight } from "lucide-vue-next";
 import { KnowledgeEvidence, groupBacklinks, useKnowledgeLabels } from "@ontomato/workbench-ui/features/episteme";
@@ -68,7 +69,7 @@ onBeforeUnmount(() => { generation++; expansion++; });
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon>
       <el-button link @click="selected ? expand(selected) : load()">{{ text('重试', 'Retry') }}</el-button>
     </el-alert>
-    <el-empty v-if="!loading && !error && !objects.length" :description="t('noConfirmedLinks')"><p class="hint">{{ text('在待审内容中确认对象提及后，即可沿对象发现相关文档。', 'Confirm an object mention in Review to discover documents through that object.') }}</p></el-empty>
+    <KnowledgeEmptyState v-if="!loading && !error && !objects.length" :description="t('noConfirmedLinks')" :hint="text('在待审内容中确认对象提及后，即可沿对象发现相关文档。', 'Confirm an object mention in Review to discover documents through that object.')"></KnowledgeEmptyState>
     <template v-if="objects.length">
       <div class="connections-toolbar">
         <el-input v-model="objectQuery" clearable :prefix-icon="Search" :placeholder="text('查找对象名称、类型或标识', 'Find an object by name, type or ID')" :aria-label="text('筛选关联对象', 'Filter linked objects')" />
@@ -118,7 +119,7 @@ onBeforeUnmount(() => { generation++; expansion++; });
             <p v-if="!shownDocuments.length" class="hint">{{ selected ? t('noRelatedDocuments') : text('选择左侧对象查看相关文档', 'Choose an object to see related documents') }}</p>
           </section>
         </div>
-        <el-empty v-if="!filteredObjects.length" :description="text('没有匹配的对象', 'No matching objects')"><el-button @click="objectQuery = ''">{{ text('清除筛选', 'Clear filters') }}</el-button></el-empty>
+        <KnowledgeEmptyState v-if="!filteredObjects.length" :description="text('没有匹配的对象', 'No matching objects')"><el-button @click="objectQuery = ''">{{ text('清除筛选', 'Clear filters') }}</el-button></KnowledgeEmptyState>
         <div v-if="filteredObjects.length > 8 || documents.length > 8" class="connection-pagination">
           <div v-if="filteredObjects.length > 8"><span>{{ t('object') }}</span><el-pagination v-model:current-page="objectPage" :page-size="8" :total="filteredObjects.length" layout="prev, pager, next" :pager-count="5" /></div>
           <div v-if="documents.length > 8"><span>{{ text('相关文档', 'Related documents') }}</span><el-pagination v-model:current-page="documentPage" :page-size="8" :total="documents.length" layout="prev, pager, next" :pager-count="5" /></div>

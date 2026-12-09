@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { KnowledgeCitation } from "@ontomato/contracts/episteme";
 import KnowledgeEvolution from "./KnowledgeEvolution.vue";
@@ -92,20 +93,20 @@ async function review(row: any) {
       <el-table v-if="tab === 'health'" :data="report?.issues ?? []" height="100%">
         <el-table-column :label="t('issueKind')" width="150"><template #default="{row}"><el-tag size="small" effect="light" :type="row.kind === 'conflict' ? 'danger' : 'warning'">{{ t(row.kind) }}</el-tag></template></el-table-column>
         <el-table-column :label="t('title')" min-width="220"><template #default="{row}"><el-button link type="primary" @click="emit('open', row.documentId)">{{ row.title }}</el-button></template></el-table-column>
-        <template #empty><el-empty :description="t('noHealthIssues')" /></template>
+        <template #empty><KnowledgeEmptyState :description="t('noHealthIssues')" /></template>
       </el-table>
       <el-table v-else-if="tab === 'feedback'" :data="feedback" height="100%">
         <el-table-column :label="t('feedbackComment')" prop="comment" min-width="220" />
         <el-table-column :label="t('query')" prop="query" min-width="180" />
         <el-table-column :label="t('state')" width="180"><template #default="{row}"><el-tag size="small" effect="light" :type="row.state === 'resolved' ? 'success' : 'info'">{{ t(row.state === 'resolved' ? 'resolved' : 'pendingFeedback') }}</el-tag></template></el-table-column>
         <el-table-column width="160"><template #default="{row}"><el-button v-if="row.state !== 'resolved'" link type="primary" :disabled="busy" @click="review(row)">{{ t('resolveFeedback') }}</el-button></template></el-table-column>
-        <template #empty><el-empty :description="t('noFeedback')" /></template>
+        <template #empty><KnowledgeEmptyState :description="t('noFeedback')" /></template>
       </el-table>
       <el-table v-else-if="tab === 'coverage'" v-loading="coverageLoading" :data="coverage" height="100%">
         <el-table-column :label="t('className')" prop="label" min-width="220" />
         <el-table-column :label="t('objectCoverage')" min-width="150"><template #default="{row}">{{ percent(row.total ? row.covered / row.total : null) }} · {{ row.covered }} / {{ row.total }}</template></el-table-column>
       </el-table>
-      <el-table v-else :data="report?.gaps ?? []" height="100%"><el-table-column prop="question" :label="t('query')" min-width="240" /><el-table-column prop="count" :label="t('occurrences')" width="100" /><template #empty><el-empty :description="t('noGaps')" /></template></el-table>
+      <el-table v-else :data="report?.gaps ?? []" height="100%"><el-table-column prop="question" :label="t('query')" min-width="240" /><el-table-column prop="count" :label="t('occurrences')" width="100" /><template #empty><KnowledgeEmptyState :description="t('noGaps')" /></template></el-table>
     </div>
   </section>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
 import { computed, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useEpistemeText } from "./text";
@@ -55,7 +56,7 @@ async function approve() {
         <el-table-column :label="t('claimValue')" min-width="200"><template #default="{ row }">{{ display(parse(row.value_json || row.object_id)) }}</template></el-table-column>
         <el-table-column :label="t('sourceDocument')" prop="documentTitle" min-width="180" show-overflow-tooltip />
         <el-table-column :label="t('state')" width="180"><template #default="{ row }"><el-tooltip :content="stateLabel(row.state)" placement="top"><el-tag size="small" effect="light" :type="['confirmed', 'applied'].includes(row.state) ? 'success' : row.state === 'conflict' ? 'danger' : 'info'">{{ stateLabel(row.state) }}</el-tag></el-tooltip></template></el-table-column>
-        <template #empty><el-empty :description="t('noRecords')" /></template>
+        <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template>
       </el-table>
     </div>
     <el-drawer v-model="drawer" class="episteme-overlay" :title="t('factAdoption')" size="min(620px, 100vw)" :close-on-click-modal="!working">

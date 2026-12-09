@@ -50,7 +50,6 @@
 }
 
 .episteme-table-surface .el-button.is-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; }
-.episteme-table-surface .el-table__empty-block { min-height: 200px; }
 .episteme-panel { display: flex; flex: 1; flex-direction: column; gap: var(--manager-module-gap, var(--spacing-lg)); min-width: 0; min-height: 0; }
 .episteme-panel-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--spacing-sm); flex-shrink: 0; }
 .episteme-panel-toolbar > .el-button + .el-button { margin-left: 0; }
@@ -89,6 +88,6 @@
 .episteme-overlay .el-descriptions + .el-alert { margin-top: var(--manager-content-gap, var(--spacing-lg)); }
 .episteme-overlay .el-drawer__body > h3 { margin: 0 0 var(--manager-content-gap, var(--spacing-lg)); font-size: var(--text-lg); }
 
-:is(.episteme, .episteme-overlay) .el-empty__image { width: 40px; }
-:is(.episteme, .episteme-overlay) .el-empty__description { margin-top: var(--spacing-lg); }
-:is(.episteme, .episteme-overlay) .el-empty__bottom { margin-top: var(--spacing-lg); }
+
+.episteme-table-surface .el-table__empty-block { width: 100% !important; min-height: 240px; }
+.episteme-table-surface .el-table__empty-text { width: 100%; line-height: var(--leading-base); }
