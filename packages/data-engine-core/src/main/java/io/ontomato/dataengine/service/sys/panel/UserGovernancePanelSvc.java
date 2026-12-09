@@ -261,8 +261,8 @@ public class UserGovernancePanelSvc {
         return toRecord(info, memberFieldLabels(copy, true), true, copy);
     }
 
-    /** {@code viewer} is the reader's data permission: derived values are shown only for source fields it may read in detail. */
-    public JSONObject form(String domainId, String userId, JSONObject draft, UserDataPermission viewer, GovernancePanelCopy copy) {
+    /** {@code viewerId} is the reader: derived values are shown only for source fields the reader may read in detail. */
+    public JSONObject form(String domainId, String userId, JSONObject draft, String viewerId, GovernancePanelCopy copy) {
         boolean creating = userId == null || userId.isBlank();
         UserInfo existing = creating ? null : requireMemberInfo(domainId, userId, copy);
         boolean builtInAdmin = existing != null && isBuiltInAccount(existing.getId());
@@ -341,8 +341,7 @@ public class UserGovernancePanelSvc {
                 null, null, List.of(), "domainAccess", false));
 
         List<DerivedPermissionAttribute> derived = creating
-                ? List.of() : userSvc.getDerivedPermissionAttributes(existing.getId(), domainId, source ->
-                        QueryPermissions.allowed(viewer, source.className(), source.valueField(), QueryPermissions.Use.DETAIL));
+                ? List.of() : derivedAttributes(existing.getId(), domainId, viewerId);
         if (!derived.isEmpty()) {
             fields.add(derivedAttributesField(copy));
             values.put("derivedAttributes", derivedAttributeEntries(derived, copy));
@@ -955,6 +954,16 @@ public class UserGovernancePanelSvc {
                 "notes", Objects.toString(existing.getNotes(), ""),
                 "roleIds", roleIds,
                 "permissionAttributes", toAttributeEntries(existing.getPermissionAttributes()));
+    }
+
+    /** The member's derived attributes; values are read only for source fields the viewer may read in detail. */
+    private List<DerivedPermissionAttribute> derivedAttributes(String userId, String domainId, String viewerId) {
+        // The viewer's data permission is computed only when the domain derives some attribute.
+        UserDataPermission[] viewer = new UserDataPermission[1];
+        return userSvc.getDerivedPermissionAttributes(userId, domainId, source -> {
+            if (viewer[0] == null) viewer[0] = userPermissionSvc.getDataPermission(viewerId, domainId);
+            return QueryPermissions.allowed(viewer[0], source.className(), source.valueField(), QueryPermissions.Use.DETAIL);
+        });
     }
 
     /** Read-only rows of the member's derived attributes: values come from the source class, not from this form. */

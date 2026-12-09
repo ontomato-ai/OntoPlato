@@ -90,13 +90,13 @@ class UserPanelReads {
     @Bean
     WorkbenchPanelRead memberForm() {
         return readSubject("form", UserController.Operations.READ, (subject, copy, p) -> members.form(
-                subject.identity().domainId(), primaryKey(p), draft(p), subject.liveDataPermission(), copy));
+                subject.identity().domainId(), primaryKey(p), draft(p), subject.identity().userId(), copy));
     }
 
     @Bean
     WorkbenchPanelRead memberCreateForm() {
         return readSubject("createForm", UserController.Operations.READ, (subject, copy, p) -> members.form(
-                subject.identity().domainId(), null, draft(p), subject.liveDataPermission(), copy));
+                subject.identity().domainId(), null, draft(p), subject.identity().userId(), copy));
     }
 
     @Bean

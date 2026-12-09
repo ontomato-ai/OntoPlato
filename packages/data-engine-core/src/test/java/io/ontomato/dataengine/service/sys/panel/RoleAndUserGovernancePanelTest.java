@@ -340,10 +340,12 @@ class RoleAndUserGovernancePanelTest {
         var employee = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("Employee");
         employee.getVisibleFields().add("empNo");
         reader.addFieldPermission(employee);
+        when(userPermissionSvc.getDataPermission("reader", DOMAIN)).thenReturn(reader);
+        when(userPermissionSvc.getDataPermission("outsider", DOMAIN))
+                .thenReturn(new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission());
 
-        JSONObject shown = userPanelSvc.form(DOMAIN, "u-alice", null, reader, COPY);
-        JSONObject hidden = userPanelSvc.form(DOMAIN, "u-alice", null,
-                new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission(), COPY);
+        JSONObject shown = userPanelSvc.form(DOMAIN, "u-alice", null, "reader", COPY);
+        JSONObject hidden = userPanelSvc.form(DOMAIN, "u-alice", null, "outsider", COPY);
 
         JSONObject field = shown.getJSONArray("fields").stream().map(JSONObject.class::cast)
                 .filter(candidate -> "/derivedAttributes".equals(candidate.getString("path"))).findFirst().orElseThrow();
