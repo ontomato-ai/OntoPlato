@@ -2,7 +2,6 @@ package io.ontomato.dataengine.service.authorization;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
@@ -10,6 +9,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGra
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PendingGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -22,11 +22,11 @@ public class ApplicationEntryPolicies {
 
     private final DomainMemberPolicy members;
     private final JdbcAuthorizationStore store;
-    private final SysPostDao policies;
+    private final PostSvc policies;
     private final SysRolePostRltDao rolePolicies;
 
     public ApplicationEntryPolicies(DomainMemberPolicy members, JdbcAuthorizationStore store,
-            SysPostDao policies, SysRolePostRltDao rolePolicies) {
+            PostSvc policies, SysRolePostRltDao rolePolicies) {
         this.members = members;
         this.store = store;
         this.policies = policies;
@@ -73,7 +73,7 @@ public class ApplicationEntryPolicies {
         policy.setPostType(PolicyTypes.OBJECT);
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        String policyId = policies.insert(policy);
+        String policyId = policies.createPresetPolicy(policy);
         rolePolicies.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.OBJECT).build());
         grantEntries(domainId, policyId, entryKeys);
         grantCreates(domainId, policyId, createKinds);

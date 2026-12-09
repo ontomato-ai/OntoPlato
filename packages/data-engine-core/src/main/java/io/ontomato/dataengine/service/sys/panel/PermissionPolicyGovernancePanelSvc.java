@@ -280,7 +280,6 @@ public class PermissionPolicyGovernancePanelSvc {
             JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         SysPost existing = nonBlank(policyId) == null ? null : requirePolicy(domainId, policyId, copy);
         JSONObject values = basicValues(existing);
-        List<SysPost> allPolicies = domainPolicies(domainId);
 
         JSONArray fields = JSONArray.of(
                 formField("/postName", copy.get("policy.field.postName"), textControl(false, 100),
@@ -334,7 +333,7 @@ public class PermissionPolicyGovernancePanelSvc {
 
         List<ObjectNode> errors = new ArrayList<>();
         if (draft != null) {
-            validateBasic(allPolicies, existing, values, errors, copy);
+            validateBasic(existing, values, errors, copy);
         }
 
         JSONObject properties = new JSONObject();
@@ -442,7 +441,7 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         boolean saveBasic = existing == null || BASIC_FIELDS.stream().anyMatch(patch::containsKey);
         if (saveBasic) {
-            validateBasic(domainPolicies(domainId), existing, basic, errors, copy);
+            validateBasic(existing, basic, errors, copy);
         }
 
         AuthorizationService.SubjectContext ctx = null;
@@ -481,7 +480,7 @@ public class PermissionPolicyGovernancePanelSvc {
             // The page carries no parent or sort control: both keep what the row already stores (root and 0 when new).
             post.setParentId(existing == null ? SystemUtils.ROOT_PARENT_ID : parentId(existing));
             post.setSort(existing == null || existing.getSort() == null ? 0 : existing.getSort());
-            id = postSvc.saveOrUpdate(post);
+            id = postSvc.saveOrUpdate(post, copy.tag());
         }
         if (managementOps != null) {
             authorizationPolicies.replaceManagementOperations(ctx, id, managementOps);
@@ -549,7 +548,6 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     private void validateBasic(
-            List<SysPost> allPolicies,
             SysPost existing,
             JSONObject values,
             List<ObjectNode> errors,
@@ -559,10 +557,6 @@ public class PermissionPolicyGovernancePanelSvc {
             errors.add(fieldError("/postName", "required", copy.get("policy.error.nameRequired")));
         } else if (name.length() > 100) {
             errors.add(fieldError("/postName", "invalid_value", copy.format("policy.error.textLength", Map.of("limit", 100))));
-        } else if (allPolicies.stream().anyMatch(p ->
-                name.trim().equals(p.getPostName())
-                        && (existing == null || !existing.getId().equals(p.getId())))) {
-            errors.add(fieldError("/postName", "already_exists", copy.get("policy.error.nameExists")));
         }
 
         Object desc = values.get("postDesc");

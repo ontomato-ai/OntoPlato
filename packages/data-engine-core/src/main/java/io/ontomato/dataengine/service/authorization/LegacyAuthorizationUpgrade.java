@@ -15,8 +15,10 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.migration.OfflineDataEngineMigration;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -76,6 +78,7 @@ public final class LegacyAuthorizationUpgrade {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final SysPostDao posts;
+    private final PostSvc postSvc;
     private final SysRolePostRltDao links;
     private final SysRoleUserRltDao assignments;
     private final JdbcAuthorizationStore store;
@@ -86,12 +89,14 @@ public final class LegacyAuthorizationUpgrade {
     private final ApplicationEntryPolicies entries;
 
     LegacyAuthorizationUpgrade(JdbcTemplate jdbc, TransactionTemplate transactions, SysPostDao posts,
-                               SysRolePostRltDao links, SysRoleUserRltDao assignments, JdbcAuthorizationStore store,
-                               AuthorizationService authorization, AuthorizationPolicies policies,
-                               PresetAgentPolicies presets, ActionDao actions, ApplicationEntryPolicies entries) {
+                               PostSvc postSvc, SysRolePostRltDao links, SysRoleUserRltDao assignments,
+                               JdbcAuthorizationStore store, AuthorizationService authorization,
+                               AuthorizationPolicies policies, PresetAgentPolicies presets,
+                               ActionDao actions, ApplicationEntryPolicies entries) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.posts = posts;
+        this.postSvc = postSvc;
         this.links = links;
         this.assignments = assignments;
         this.store = store;
@@ -105,10 +110,11 @@ public final class LegacyAuthorizationUpgrade {
     private static LegacyAuthorizationUpgrade assemble(ApplicationContext context) {
         return new LegacyAuthorizationUpgrade(context.getBean(JdbcTemplate.class),
                 context.getBean(TransactionTemplate.class), context.getBean(SysPostDao.class),
-                context.getBean(SysRolePostRltDao.class), context.getBean(SysRoleUserRltDao.class),
-                context.getBean(JdbcAuthorizationStore.class), context.getBean(AuthorizationService.class),
-                context.getBean(AuthorizationPolicies.class), context.getBean(PresetAgentPolicies.class),
-                context.getBean(ActionDao.class), context.getBean(ApplicationEntryPolicies.class));
+                context.getBean(PostSvc.class), context.getBean(SysRolePostRltDao.class),
+                context.getBean(SysRoleUserRltDao.class), context.getBean(JdbcAuthorizationStore.class),
+                context.getBean(AuthorizationService.class), context.getBean(AuthorizationPolicies.class),
+                context.getBean(PresetAgentPolicies.class), context.getBean(ActionDao.class),
+                context.getBean(ApplicationEntryPolicies.class));
     }
 
     public static void main(String[] args) throws Exception {
@@ -280,17 +286,22 @@ public final class LegacyAuthorizationUpgrade {
         var existing = posts.getById(id);
         if (existing == null) {
             var name = label;
-            for (int suffix = 2; nameExists(domain, parent, name); suffix++) name = label + " " + suffix;
-            var post = new SysPost();
-            post.setId(id);
-            post.setDomainId(domain);
-            post.setParentId(parent);
-            post.setPostName(name);
-            post.setPostType(PolicyTypes.OBJECT);
-            post.setFullData(0);
-            post.setCreateTime(new Date());
-            post.setModifyTime(post.getCreateTime());
-            posts.insertStoredRow(post);
+            for (int suffix = 2; ; suffix++) {
+                var post = new SysPost();
+                post.setId(id);
+                post.setDomainId(domain);
+                post.setParentId(parent);
+                post.setPostName(name);
+                post.setPostType(PolicyTypes.OBJECT);
+                post.setFullData(0);
+                try {
+                    postSvc.createPresetPolicy(post);
+                    break;
+                } catch (OwnerFieldRefusal conflict) {
+                    if (!PostSvc.POLICY_NAME_EXISTS.equals(conflict.code())) throw conflict;
+                    name = label + " " + suffix;
+                }
+            }
         } else {
             store.requireObjectPolicy(domain, id);
         }
@@ -301,13 +312,6 @@ public final class LegacyAuthorizationUpgrade {
                         .roleId(role).createTime(new Date()).build());
         }
         return id;
-    }
-
-    private boolean nameExists(String domain, String parent, String name) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM sys_post WHERE domain_id=? AND COALESCE(NULLIF(parent_id,''),'0')
-                = COALESCE(NULLIF(?,''),'0') AND post_name=?)
-                """, Boolean.class, domain, parent, name));
     }
 
     static String stableId(String... parts) {

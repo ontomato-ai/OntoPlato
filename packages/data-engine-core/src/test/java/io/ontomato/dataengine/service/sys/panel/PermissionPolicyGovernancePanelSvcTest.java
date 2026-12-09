@@ -42,6 +42,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
+import io.ontomato.dataengine.dao.sys.CSysPost;
 import io.ontomato.dataengine.dao.sys.SysDataPermission;
 import io.ontomato.dataengine.dao.sys.SysDataPermissionDao;
 import io.ontomato.dataengine.dao.sys.SysPost;
@@ -73,18 +74,21 @@ import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
+import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.impl.ParameterizedRowPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -166,6 +170,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         when(postDao.getById(POST)).thenReturn(post);
         when(postDao.queryList(any())).thenReturn(List.of(post));
         when(posts.saveOrUpdate(any())).thenReturn(POST);
+        when(posts.saveOrUpdate(any(), any())).thenReturn(POST);
         when(langService.get("zh-CN", "OntologyAgent.retrieval.name")).thenReturn("取数员");
         when(langService.get("zh-CN", "OntologyAgent.retrieval.description")).thenReturn("基于当前本体回答完整的数据问题");
         when(langService.get("en", "OntologyAgent.retrieval.name")).thenReturn("Data retrieval");
@@ -596,7 +601,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         owner.save(actor, JSONObject.of("id", POST, "postName", "Renamed",
                 "submittedFields", List.of("/postName")), COPY);
         ArgumentCaptor<SysPost> renamed = ArgumentCaptor.forClass(SysPost.class);
-        verify(posts).saveOrUpdate(renamed.capture());
+        verify(posts).saveOrUpdate(renamed.capture(), eq("zh-CN"));
         assertEquals("p0", renamed.getValue().getParentId());
         assertEquals(5, renamed.getValue().getSort());
 
@@ -609,9 +614,54 @@ class PermissionPolicyGovernancePanelSvcTest {
         // A new policy starts at the root with order 0.
         owner.save(actor, JSONObject.of("postName", "Brand New", "postType", 1), COPY);
         ArgumentCaptor<SysPost> created = ArgumentCaptor.forClass(SysPost.class);
-        verify(posts, org.mockito.Mockito.times(2)).saveOrUpdate(created.capture());
+        verify(posts, org.mockito.Mockito.times(2)).saveOrUpdate(created.capture(), eq("zh-CN"));
         assertEquals("0", created.getValue().getParentId());
         assertEquals(0, created.getValue().getSort());
+    }
+
+    @Test
+    void delegatesPolicyNameUniquenessSolelyToPostSvcAndAllowsSameNameAcrossTypes() {
+        SysPost existingObject = policy("p-obj", "对象权限", "0", 1);
+        existingObject.setPostType(PolicyTypes.OBJECT);
+        SysPostDao dao = mock(SysPostDao.class);
+        when(dao.queryList(any())).thenAnswer(invocation -> {
+            CSysPost query = invocation.getArgument(0);
+            if (query != null
+                    && DOMAIN.equals(query.getDomainIdEqual())
+                    && Objects.equals(existingObject.getPostType(), query.getPostType())
+                    && existingObject.getPostName().equals(query.getPostNameEqual())) {
+                return List.of(existingObject);
+            }
+            return List.of();
+        });
+        when(dao.saveOrUpdate(any())).thenReturn("p-new");
+
+        PostSvc realPostSvc = new PostSvcImpl(dao, grants, roles, domainMemberPolicy);
+        PermissionPolicyGovernancePanelSvc panel = new PermissionPolicyGovernancePanelSvc(
+                realPostSvc, dataForm, objectForm,
+                authorizationService, authorizationPolicies, store, domainMemberPolicy,
+                dao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class));
+
+        // Panel draft read does not self-check name uniqueness.
+        JSONObject createForm = panel.form(actor, null,
+                JSONObject.of("postName", "对象权限", "postType", PolicyTypes.OBJECT), COPY);
+        assertTrue(createForm.getJSONArray("errors").isEmpty());
+
+        // Same name with the same type is refused by PostSvc on /postName.
+        OwnerFieldRefusal refusal = assertThrows(OwnerFieldRefusal.class, () -> panel.save(actor,
+                JSONObject.of("postName", "对象权限", "postType", PolicyTypes.OBJECT), COPY));
+        assertEquals(PostSvc.POLICY_NAME_EXISTS, refusal.code());
+        assertEquals("该类型下已有同名策略", refusal.getMessage());
+        assertEquals(1, refusal.errors().size());
+        assertEquals("/postName", refusal.errors().getFirst().get("field").asText());
+        assertEquals("already_exists", refusal.errors().getFirst().get("code").asText());
+        assertEquals("该类型下已有同名策略", refusal.errors().getFirst().get("message").asText());
+
+        // Same name with a different type succeeds.
+        JSONObject saved = panel.save(actor,
+                JSONObject.of("postName", "对象权限", "postType", PolicyTypes.MANAGEMENT), COPY);
+        assertEquals("p-new", saved.getString("id"));
     }
 
     @Test
@@ -749,6 +799,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 JSONObject.of("id", POST, "managementOperationIds", List.of(AuthorizationPolicies.READ)), COPY));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
         verify(posts, never()).saveOrUpdate(any());
+        verify(posts, never()).saveOrUpdate(any(), any());
     }
 
     @Test
@@ -1034,7 +1085,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(rejected.getMessage().contains("top level"));
         var writes = inOrder(manager, posts, grants);
         writes.verify(manager).getTransaction(any());
-        writes.verify(posts).saveOrUpdate(any());
+        writes.verify(posts).saveOrUpdate(any(), eq("zh-CN"));
         writes.verify(grants).saveOrUpdateDataPermission(any(), eq(DOMAIN));
         writes.verify(manager).rollback(transaction);
 

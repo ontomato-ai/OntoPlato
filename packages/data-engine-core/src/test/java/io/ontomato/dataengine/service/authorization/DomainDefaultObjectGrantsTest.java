@@ -7,8 +7,8 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -81,8 +81,8 @@ class DomainDefaultObjectGrantsTest {
         var members = mock(DomainMemberPolicy.class);
         when(members.require("d")).thenReturn(new PolicyRef("member-role", "member-policy", PolicyKind.OBJECT));
         var newDomainStore = mock(JdbcAuthorizationStore.class);
-        var posts = mock(SysPostDao.class);
-        when(posts.insert(any(SysPost.class))).thenReturn("user-policy", "admin-policy");
+        var posts = mock(PostSvc.class);
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy");
         var links = mock(SysRolePostRltDao.class);
         var policies = new ApplicationEntryPolicies(members, newDomainStore, posts, links);
 

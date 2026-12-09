@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import java.sql.ResultSet;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +25,7 @@ class PresetAgentRolePoliciesTest {
     void presetsReceiveAllThreeVerbsInTheDomainsAdministratorObjectPolicy(String existingPolicyId) throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var store = mock(JdbcAuthorizationStore.class);
-        var posts = mock(SysPostDao.class);
+        var posts = mock(PostSvc.class);
         var links = mock(SysRolePostRltDao.class);
         var administrator = mock(ResultSet.class);
         when(administrator.getString("id")).thenReturn("admin-role");
@@ -37,14 +37,14 @@ class PresetAgentRolePoliciesTest {
                     RowMapper<?> mapper = call.getArgument(1);
                     return List.of(mapper.mapRow(administrator, 0));
                 });
-        when(posts.insert(any(SysPost.class))).thenReturn("admin-policy");
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("admin-policy");
         var policies = new PresetAgentRolePolicies(jdbc, store, posts, links);
 
         policies.initialize("domain", List.of("preset"), true);
 
         if (existingPolicyId == null) {
             var createdPolicy = ArgumentCaptor.forClass(SysPost.class);
-            verify(posts).insert(createdPolicy.capture());
+            verify(posts).createPresetPolicy(createdPolicy.capture());
             assertEquals("domain", createdPolicy.getValue().getDomainId());
             assertEquals(PolicyTypes.OBJECT, createdPolicy.getValue().getPostType());
             var createdLink = ArgumentCaptor.forClass(SysRolePostRlt.class);
