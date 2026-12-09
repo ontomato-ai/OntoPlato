@@ -322,6 +322,85 @@ class GovernancePanelReadsTest {
         assertEquals(Map.of(), empty.deleteReasons());
     }
 
+    @Test
+    void createUnitFormDefaultsToRootInAnEmptyOrganizationTree() {
+        var organizationSvc = mock(OrganizationSvc.class);
+        var domainMemberships = mock(SysDomainMembershipDao.class);
+        var users = mock(SysUserDao.class);
+        var roleDao = mock(SysRoleDao.class);
+        var owner = new OrganizationGovernancePanelSvc(organizationSvc, domainMemberships, users, roleDao);
+        var copy = GovernancePanelCopy.of("en");
+        when(organizationSvc.getSnapshot(DOMAIN)).thenReturn(new OrganizationSnapshot(
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
+        when(domainMemberships.queryList(any())).thenReturn(List.of());
+        when(roleDao.queryList(any())).thenReturn(List.of());
+
+        var form = owner.unitCreateForm(DOMAIN, "", null, copy);
+
+        assertEquals(SystemUtils.ROOT_PARENT_ID, form.getJSONObject("values").getString("parentId"));
+        var parentField = form.getJSONArray("fields").stream()
+                .map(item -> (JSONObject) item)
+                .filter(item -> "/parentId".equals(item.getString("path")))
+                .findFirst().orElseThrow();
+        var rootOption = parentField.getJSONObject("control").getJSONArray("options").stream()
+                .map(item -> (JSONObject) item)
+                .filter(item -> SystemUtils.ROOT_PARENT_ID.equals(item.getString("value")))
+                .findFirst().orElseThrow();
+        assertEquals(false, rootOption.getBoolean("disabled"));
+        assertNull(rootOption.getString("disabledReason"));
+    }
+
+    @Test
+    void createUnitFormAndSaveKeepTheRequestedParentContext() {
+        var organizationSvc = mock(OrganizationSvc.class);
+        var domainMemberships = mock(SysDomainMembershipDao.class);
+        var users = mock(SysUserDao.class);
+        var roleDao = mock(SysRoleDao.class);
+        var owner = new OrganizationGovernancePanelSvc(organizationSvc, domainMemberships, users, roleDao);
+        var copy = GovernancePanelCopy.of("en");
+        var root = SysOrgUnit.builder().id("root").parentId(SystemUtils.ROOT_PARENT_ID).name("Root").domainId(DOMAIN).sort(0).build();
+        var child = SysOrgUnit.builder().id("child").parentId("root").name("Child").domainId(DOMAIN).sort(0).build();
+        var created = SysOrgUnit.builder().id("new-org").parentId("child").name("New").domainId(DOMAIN).sort(0).build();
+        when(organizationSvc.getSnapshot(DOMAIN)).thenReturn(new OrganizationSnapshot(
+                List.of(root, child, created), List.of(), List.of(), List.of(), List.of(), List.of()));
+        when(domainMemberships.queryList(any())).thenReturn(List.of());
+        when(roleDao.queryList(any())).thenReturn(List.of());
+        when(organizationSvc.saveOrgUnit(any(), eq(DOMAIN))).thenReturn("new-org");
+
+        var form = owner.unitCreateForm(DOMAIN, "child", null, copy);
+        assertEquals("child", form.getJSONObject("values").getString("parentId"));
+        var parentField = form.getJSONArray("fields").stream()
+                .map(item -> (JSONObject) item)
+                .filter(item -> "/parentId".equals(item.getString("path")))
+                .findFirst().orElseThrow();
+        var rootOption = parentField.getJSONObject("control").getJSONArray("options").stream()
+                .map(item -> (JSONObject) item)
+                .filter(item -> SystemUtils.ROOT_PARENT_ID.equals(item.getString("value")))
+                .findFirst().orElseThrow();
+        assertEquals(true, rootOption.getBoolean("disabled"));
+        assertEquals(copy.get("org.unit.parent.rootDisabled"), rootOption.getString("disabledReason"));
+
+        var missingParent = assertThrows(GovernancePanelRefusal.class, () -> owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("parentId", "deleted-parent", "name", "New", "description", "", "sort", 0),
+                "submittedFields", List.of("/name")), copy));
+        assertEquals(true, missingParent.fieldErrors().stream().anyMatch(error ->
+                "/parentId".equals(error.get("field").asText())
+                        && copy.get("org.unit.error.parentNotFound").equals(error.get("message").asText())));
+        var implicitSecondRoot = assertThrows(GovernancePanelRefusal.class, () -> owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("name", "New", "description", "", "sort", 0),
+                "submittedFields", List.of("/name")), copy));
+        assertEquals(true, implicitSecondRoot.fieldErrors().stream().anyMatch(error ->
+                "/parentId".equals(error.get("field").asText())
+                        && copy.get("org.unit.error.singleRoot").equals(error.get("message").asText())));
+
+        owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("parentId", "child", "name", "New", "description", "", "sort", 0),
+                "submittedFields", List.of("/name")), copy);
+        var saved = org.mockito.ArgumentCaptor.forClass(SysOrgUnit.class);
+        org.mockito.Mockito.verify(organizationSvc).saveOrgUnit(saved.capture(), eq(DOMAIN));
+        assertEquals("child", saved.getValue().getParentId());
+    }
+
     /** A write's answer names the unit or position it belongs to, whose own reads change with it. */
     @Test
     void organizationWritesNameTheUnitOrPositionTheyBelongTo() {
