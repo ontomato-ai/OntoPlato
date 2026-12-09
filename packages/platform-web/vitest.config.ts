@@ -16,5 +16,7 @@ export default defineConfig(async () => ({
     ...vitestTimeouts(),
     environment: "happy-dom",
     include: ["src/**/__tests__/**/*.test.ts"],
+    // Time-zone assertions need the real process zone; forked workers honor a TZ change inside the test.
+    poolMatchGlobs: [["**/list-summary-overlay-parity.test.ts", "forks"]] as [string, "forks"][],
   },
 }));

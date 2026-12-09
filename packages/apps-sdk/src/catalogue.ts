@@ -77,7 +77,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "content",
     meaning: "Edits code or structured text such as JSON, in the page's light or dark theme; it validates nothing. In a panel, write `<code-editor>` in the template, without an import; the import is for an application page outside a panel.",
-    configProps: ["modelValue", "language", "placeholder", "minHeight", "readonly", "contentEndSpace"],
+    configProps: ["modelValue", "language", "placeholder", "minHeight", "readonly"],
   }),
   defineComponentMeta({
     componentId: "MarkdownView",

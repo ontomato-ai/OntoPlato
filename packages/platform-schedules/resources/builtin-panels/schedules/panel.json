@@ -362,7 +362,11 @@
             "lastRunSummary",
             "resultStateLabel",
             "notifyEmail"
-          ]
+          ],
+          "timeFields": [
+            "lastRunAt"
+          ],
+          "timeFormat": "datetime"
         },
         "id": "builtin-product-3e9c84d2-71b5-4c8a-9f14-6b2e5a8d10c3"
       },

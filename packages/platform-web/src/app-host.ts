@@ -8,7 +8,6 @@ import { HOME_PREFERENCES_CHANGED } from "./features/home/api";
 import type { Router } from "vue-router";
 import {
   APP_HOST_GLOBAL,
-  type AppFrameInsets,
   type AppHost,
   type AppHostRequestInit,
   type AppHostCredential,
@@ -30,9 +29,6 @@ import {servePageComposerKey,type PageComposerExpand,type PageComposerRequest,ty
 const executionBindings = new WeakMap<object, AppExecutionContext>();
 const publishedFrames=new WeakMap<object,string>();
 const executionListeners = new WeakMap<object, Set<(context: AppExecutionContext) => void>>();
-const frameInsets = new WeakMap<object, AppFrameInsets>();
-const insetListeners = new WeakMap<object, Set<(insets: AppFrameInsets) => void>>();
-const NO_INSETS: AppFrameInsets = { bottom: 0 };
 let bridge:ReturnType<typeof installAppBridge>|undefined;
 /**
  * Mounted after the shell installs its context, router and identity providers. The composers the shell draws register
@@ -61,13 +57,8 @@ function registerFrame(source: object, context: AppExecutionContext) {
       executionBindings.set(source,next);
       for(const listener of executionListeners.get(source) ?? []) listener(next);
     },
-    /** The room the shell's own controls now cover over the frame. */
-    setInsets(insets: AppFrameInsets) {
-      frameInsets.set(source, insets);
-      for (const listener of insetListeners.get(source) ?? []) listener(insets);
-    },
     // Keep the last binding until the Window is collected: detached frames must never become live.
-    dispose() { executionListeners.delete(source); insetListeners.delete(source); },
+    dispose() { executionListeners.delete(source); },
   };
 }
 
@@ -240,13 +231,5 @@ export function installAppHost(options: {
     },
     onAuthFailure: options.onAuthFailure,
     setPageContext() {},
-    subscribeFrameInsets(source, listener) {
-      executionContext(source);
-      const listeners = insetListeners.get(source) ?? new Set();
-      insetListeners.set(source, listeners);
-      listeners.add(listener);
-      listener(frameInsets.get(source) ?? NO_INSETS);
-      return () => { listeners.delete(listener); };
-    },
   };
 }

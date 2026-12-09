@@ -224,7 +224,7 @@ function headers(): Record<string, string> {
 async function request(path: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(`${api}/episteme${path}`, { signal, method: body === undefined ? "GET" : "POST", headers: { ...headers(), ...(body !== undefined ? { "Idempotency-Key": randomId(), ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }) } : {}) }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
   const data = await response.json();
-  if (!response.ok || data.success === false) throw new Error(data.error ?? data.message ?? t("requestFailed"));
+  if (!response.ok || data.success === false) throw new Error(data.error?.message ?? data.message ?? t("requestFailed"));
   return data;
 }
 async function run(operation: () => Promise<unknown>) { if (busy.value) return; busy.value = true; error.value = ""; try { await operation(); } catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason); } finally { busy.value = false; } }

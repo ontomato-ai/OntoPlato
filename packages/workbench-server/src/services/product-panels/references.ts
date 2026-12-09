@@ -432,8 +432,12 @@ async function requireProjection(domainId: string, id: string, client: QueryClie
   return projectionDefinition(id, row.definition);
 }
 
+function projectionDefinitionSchema(id: string) {
+  return isBuiltinProductId(id) ? builtinProductProjectionInputSchema : productProjectionInputSchema;
+}
+
 function projectionDefinition(id: string, definition: unknown) {
-  return (isBuiltinProductId(id) ? builtinProductProjectionInputSchema : productProjectionInputSchema).parse(definition);
+  return projectionDefinitionSchema(id).parse(definition);
 }
 
 function createMemberChecker(
@@ -470,9 +474,13 @@ function createMemberChecker(
  */
 export function standaloneProjectionFilter(owner: ProductOwner, credentials: AssistantCredentials) {
   const { checkMember } = createMemberChecker(owner, credentials, { componentUsable: () => true });
-  return async (id: string, definition: unknown) => await checkMember(
-    { state: {}, members: {} }, { key: id, target: { kind: "projection", id }, wiring: {} }, projectionDefinition(id, definition),
-  ) === undefined;
+  // A stored definition that no longer parses cannot fill a slot, since the panel save would reject it too.
+  return async (id: string, definition: unknown) => {
+    const parsed = projectionDefinitionSchema(id).safeParse(definition);
+    return parsed.success && await checkMember(
+      { state: {}, members: {} }, { key: id, target: { kind: "projection", id }, wiring: {} }, parsed.data,
+    ) === undefined;
+  };
 }
 
 export async function validateCurrentProductReferences(

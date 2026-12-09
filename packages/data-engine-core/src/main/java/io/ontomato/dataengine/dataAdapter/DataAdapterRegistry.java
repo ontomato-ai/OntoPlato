@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
+import io.ontomato.dataengine.util.DslUtil;
 import jakarta.annotation.PreDestroy;
 
 /**
@@ -107,8 +108,12 @@ public class DataAdapterRegistry implements AutoCloseable {
 		return skippedPlugins;
 	}
 
-	/** The adapter of the business config's current type, with Episteme routing layered when installed. */
-	public DataAdapter create(BusinessConfig businessConfig, Map<String, Object> jsonRule) {
+	/**
+	 * The adapter of the business config's current type, with Episteme routing layered when installed.
+	 * The single exit through which an ontomap reaches adapters: it is handed over as {@link DslUtil#adapterView}.
+	 */
+	public DataAdapter create(BusinessConfig businessConfig, Map<String, Object> storedJsonRule) {
+		Map<String, Object> jsonRule = DslUtil.adapterView(storedJsonRule);
 		if (businessConfig.getEpisteme() != null) {
 			return new EpistemeRoutingAdapter(this, businessConfig, dataRagConfig, platformDatabase, jsonRule);
 		}

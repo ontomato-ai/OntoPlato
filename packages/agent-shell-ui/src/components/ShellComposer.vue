@@ -205,9 +205,9 @@ function activateFab() {
 
 /**
  * The expanded floating box has its own remembered place, separate from the round button's. Its placement element is
- * the positioning reference and, while the box's bottom is on the page's bottom line, also the room the page leaves for
- * it. Dragged upward that element is zero high, so the measured dock leaves no room; dragged back down it is the box's
- * height again. There is no docked or floating mode to synchronize: the height follows the bottom distance directly.
+ * the positioning reference: as wide as the page's content and as high as the box, on the dock's bottom line, with the
+ * box at its bottom center until the reader drags it. It only lays out the dock (what is stacked above it); the page
+ * keeps no room for it.
  */
 const placement = ref<HTMLElement | null>(null);
 const box = ref<HTMLFormElement | null>(null);
@@ -224,18 +224,11 @@ let composerDrag: {
   target: HTMLElement;
 } | null = null;
 
-const composerAtBottom = computed(() => (composerPosition.value?.bottom ?? 0) === 0);
-const composerFootGap = ref(0);
-const placementStyle = computed(() => {
-  if (!props.floating) return undefined;
-  return { height: composerAtBottom.value ? `${composerHeight.value}px` : "0px" };
-});
-// The stored bottom counts upward from the box's resting bottom line. Off that line the foot's bottom padding is gone,
-// so the rendered CSS distance is shifted by the measured padding and the box does not jump as the room appears or disappears.
+const placementStyle = computed(() => (props.floating ? { height: `${composerHeight.value}px` } : undefined));
+// The stored distances count inward from the placement's lower right, the box's resting bottom line.
 const composerStyle = computed(() => {
   if (!props.floating || !composerPosition.value) return undefined;
-  const bottom = composerPosition.value.bottom + (composerAtBottom.value ? 0 : composerFootGap.value);
-  return { right: `${composerPosition.value.right}px`, bottom: `${bottom}px` };
+  return { right: `${composerPosition.value.right}px`, bottom: `${composerPosition.value.bottom}px` };
 });
 
 /**
@@ -251,23 +244,10 @@ function composerBoundary(): HTMLElement {
   return document.documentElement;
 }
 
-function readComposerFootGap() {
-  const parent = placement.value?.parentElement;
-  if (!parent) return composerFootGap.value;
-  const value = Number.parseFloat(getComputedStyle(parent).paddingBottom);
-  // The first measure happens before a remembered upward place is applied, so the foot's padding is still its baseline.
-  return Number.isFinite(value) && value > 0 ? value : composerFootGap.value;
-}
-
 const composerAreaSize = () => {
   const root = placement.value;
   if (!root) return { width: window.innerWidth, height: window.innerHeight };
-  const boundary = composerBoundary();
-  const parent = root.parentElement;
-  const gap = readComposerFootGap();
-  const presentGap = parent ? Number.parseFloat(getComputedStyle(parent).paddingBottom) || 0 : gap;
-  const restingBottom = root.getBoundingClientRect().bottom - Math.max(0, gap - presentGap);
-  const vertical = restingBottom - boundary.getBoundingClientRect().top;
+  const vertical = root.getBoundingClientRect().bottom - composerBoundary().getBoundingClientRect().top;
   return { width: root.clientWidth, height: Math.max(0, vertical) };
 };
 const composerSize = () => ({
@@ -287,7 +267,6 @@ function syncComposerPosition() {
   const element = box.value;
   if (!element || !placement.value || !props.floating || folded.value) return;
   composerHeight.value = Math.ceil(element.offsetHeight);
-  composerFootGap.value = readComposerFootGap();
   // Another visible page may have been dragged since this instance was drawn; storage is their shared place.
   rememberedComposerPosition = readComposerPosition() ?? rememberedComposerPosition;
   const current = rememberedComposerPosition ?? composerPosition.value;
@@ -436,8 +415,8 @@ defineExpose({ focus: () => input.value?.focus() });
 </script>
 
 <template>
-  <div v-if="folded" class="composer-folded-placement">
   <button
+    v-if="folded"
     ref="fab"
     type="button"
     class="composer-unfold"
@@ -450,12 +429,11 @@ defineExpose({ focus: () => input.value?.focus() });
   >
     <MessageSquare :size="20" :stroke-width="2.1" aria-hidden="true" />
   </button>
-  </div>
   <div
     v-else
     ref="placement"
     class="composer-placement"
-    :class="{ floating, 'off-bottom': floating && !composerAtBottom }"
+    :class="{ floating }"
     :style="placementStyle"
   >
   <form
@@ -534,9 +512,8 @@ defineExpose({ focus: () => input.value?.focus() });
 @keyframes composer-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sending-spinner { animation: none; } }
 /*
- * The placement element is invisible room. Floating, it is the box's positioning reference across the page's content
- * width; while the box is on the bottom line its height is the room the page leaves, and away from the bottom it is zero.
- * It never takes the pointer itself: only the box does.
+ * The placement element is invisible. Floating, it is the box's positioning reference across the page's content width
+ * and as high as the box; it never takes the pointer itself: only the box does.
  */
 .composer-placement {
   min-width: 0;
@@ -619,11 +596,6 @@ defineExpose({ focus: () => input.value?.focus() });
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-light);
 }
-.composer-folded-placement {
-  height: 44px;
-  flex: none;
-  pointer-events: none;
-}
 .composer-drag,
 .composer-fold,
 .composer-unfold {
@@ -662,9 +634,9 @@ defineExpose({ focus: () => input.value?.focus() });
   background: var(--el-fill-color);
 }
 /*
- * Folded: a prominent brand-filled round FAB floating at the page's lower right by default. It is absolute even then,
- * while the dock reserves its resting height; dragging only changes its inward distances inside the page area, and pointer
- * capture keeps the drag with the button above panel frames.
+ * Folded: a prominent brand-filled round FAB floating at the page's lower right by default. It is absolute and the page
+ * keeps no room for it; dragging only changes its inward distances inside the page area, and pointer capture keeps the
+ * drag with the button above panel frames.
  */
 .composer-unfold {
   position: absolute;

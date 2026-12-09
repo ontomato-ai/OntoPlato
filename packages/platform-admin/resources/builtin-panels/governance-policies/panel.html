@@ -15,7 +15,7 @@
 
   .policies-shell {
     min-width: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
     container-name: policies-shell;
     container-type: inline-size;
@@ -44,14 +44,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-  }
-
-  .policies-desc-text {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--sdk-text-color-regular);
   }
 
   .policies-empty-value {
@@ -135,7 +127,7 @@
 
   @container policies-shell (max-width: 640px) {
     .policies-shell {
-      padding: var(--spacing-sm) var(--spacing-sm) calc(var(--spacing-sm) + var(--pane-dock-space, 0px));
+      padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm);
     }
 
     .policies-search-input {
@@ -206,11 +198,6 @@
               </sdk-tag>
             </span>
             <span v-else class="policies-empty-value">{{ t("policies.summaryEmpty") }}</span>
-          </template>
-
-          <template #cell-postDesc="{ displayText }">
-            <span v-if="displayText" class="policies-desc-text" :title="displayText">{{ displayText }}</span>
-            <span v-else class="policies-empty-value">{{ t("common.emptyValue") }}</span>
           </template>
         </projection>
       </div>
