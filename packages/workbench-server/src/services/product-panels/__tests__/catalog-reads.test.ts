@@ -447,7 +447,7 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
   ]));
 });
 
-it("filters standaloneOnly projections via the save-time member check, keeping unused declared inputs and dropping unsatisfied inputs/params", async () => {
+it("filters standaloneOnly projections via the save-time member check, keeping unused declared inputs and dropping unsatisfied inputs/params or unparsable definitions", async () => {
   const rowOf = (id: string, definition: Record<string, unknown>) => ({
     id,
     ownerId: owner.userId,
@@ -516,8 +516,16 @@ it("filters standaloneOnly projections via the save-time member check, keeping u
     config: {},
   });
 
+  // A stored definition that the current schema rejects (here: no data or config) must not fail the whole page.
+  const unparsable = rowOf("proj-unparsable", {
+    name: "Outdated definition",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:ObjectList",
+  });
+
   mocks.query.mockResolvedValueOnce({
-    rows: [standalonePlain, unusedDeclaredInput, operationNeedsInput, readMissingRequiredParam],
+    rows: [standalonePlain, unparsable, unusedDeclaredInput, operationNeedsInput, readMissingRequiredParam],
   });
 
   const page = await listCurrentProducts(owner, credentials, "projection", {

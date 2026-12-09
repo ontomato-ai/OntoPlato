@@ -212,6 +212,20 @@ function formDescription(mode: "create" | "edit", key: string, includeMembersFie
         control: { kind: "text" },
         valueSchema: { type: "string" },
       },
+      ...(mode === "create" ? [{
+        path: "/publicationAccess/kind",
+        label: "Initial access",
+        required: false,
+        readOnly: false,
+        control: {
+          kind: "select",
+          options: [
+            { value: "private", label: "Only me", description: null, disabled: false, disabledReason: null },
+            { value: "domain", label: "Domain members", description: null, disabled: false, disabledReason: null },
+          ],
+        },
+        valueSchema: { type: "string", enum: ["private", "domain"] },
+      }] : []),
       {
         path: "/visibility",
         label: "Visibility",
@@ -891,11 +905,12 @@ describe("panels two-entry architecture (catalog + detail)", () => {
       await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog rendered");
       expect(display.page.value?.address).not.toContain("creating");
 
-      // Only the 5 basic fields are shown — HTML / Module code editors stay in detail edit mode.
+      // Only the basic fields, including the initial access choice, are shown — HTML / Module code editors stay in detail edit mode.
       const dialogText = document.querySelector(".el-dialog .pd-create-body")?.textContent ?? "";
       expect(dialogText).toContain("Name");
       expect(dialogText).toContain("ID");
       expect(dialogText).toContain("Description");
+      expect(dialogText).toContain("Initial access");
       expect(dialogText).not.toContain("HTML");
       expect(dialogText).not.toContain("Module");
 

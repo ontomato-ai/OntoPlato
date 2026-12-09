@@ -5,6 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./time": "./src/time.ts",
     "./overlay": "./src/overlay/index.ts",
     "./chart": "./src/chart/index.ts",
     "./clipboard": "./src/clipboard.ts",

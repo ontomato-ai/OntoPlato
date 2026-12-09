@@ -159,6 +159,7 @@ export default {
     "running": "قيد التشغيل",
     "notConnected": "غير متصل",
     "lastRefresh": "آخر تحديث",
+    "collectionTime": "وقت التجميع",
     "system": "النظام",
     "waiting": "بانتظار",
     "idle": "خامل",

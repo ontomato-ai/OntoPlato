@@ -3,7 +3,7 @@ import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/a
 import { generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
 import { knowledgeCapabilities } from "../../services/episteme/capabilities";
-import { Router, type RequestHandler } from "express";
+import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { context, wrap } from "../utils/agent-host";
@@ -20,16 +20,13 @@ import { listPublishedDefinitions } from "../../services/business-definitions/de
 
 export const epistemeRouter = Router();
 const uploadFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: 48 * 1024 * 1024, files: 10 } }).array("files", 10);
-const readUploadFiles: RequestHandler = (req, res, next) => uploadFiles(req, res, error => {
-  if (error instanceof multer.MulterError) {
-    const locale = context(req).credentials.locale;
-    next(error.code === "LIMIT_FILE_SIZE"
-      ? epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale)
-      : epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", locale));
-  } else {
-    next(error);
-  }
-});
+/** Reads the multipart body inside the route so upload refusals answer the same `{ error: { code, message } }` envelope. */
+const readUploadFiles = (req: Request, res: Response, locale?: string) => new Promise<void>((resolve, reject) => uploadFiles(req, res, error => {
+  if (!error) resolve();
+  else reject(error instanceof multer.MulterError
+    ? error.code === "LIMIT_FILE_SIZE" ? epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale) : epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", locale)
+    : error);
+}));
 const caller = (req: Parameters<typeof context>[0]): EpistemeCaller => {
   const current = context(req);
   return { ...current.owner, credentials: current.credentials };
@@ -141,8 +138,9 @@ epistemeRouter.post("/actions/:operation", wrap(async (req, res) => {
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
   res.json(await knowledgeAction(caller(req), String(req.params.operation), payload, key));
 }));
-epistemeRouter.post("/upload", readUploadFiles, wrap(async (req, res) => {
+epistemeRouter.post("/upload", wrap(async (req, res) => {
   const current = caller(req);
+  await readUploadFiles(req, res, current.credentials.locale);
   const files = req.files as Express.Multer.File[];
   if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
