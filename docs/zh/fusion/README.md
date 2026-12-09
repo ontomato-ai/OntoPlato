@@ -12,6 +12,7 @@
 | 4 | [旧数据源到平台连接迁移规则（草案）](2026-12-09-legacy-datasource-migration-rules.md) | 已有旧源的项目怎么迁、写入口怎么冻结 |
 | 5 | [融合需求总表](2026-12-09-fusion-requirement-backlog.md) | 前端/后端/数据同步/安全/工程的完整需求清单与台账 ID |
 | 6 | [部署前网络检查清单](2026-12-09-deployment-network-checklist.md) | 现场装之前先查什么，脚本怎么跑 |
+| 7 | [融合落地说明](2026-12-09-fusion-design-notes.md) | 权限映射、数据源页信息结构、发布清单、执行器基线的设计口径 |
 
 ## 一句话现状
 

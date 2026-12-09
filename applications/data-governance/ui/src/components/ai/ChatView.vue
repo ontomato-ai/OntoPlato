@@ -585,6 +585,7 @@ import HarnessApiCredentialCard from './HarnessApiCredentialCard.vue'
 import AiWorkspaceEmptyState from './AiWorkspaceEmptyState.vue'
 import AiQuickActions from './AiQuickActions.vue'
 import AiUsageStats from './AiUsageStats.vue'
+import { useProjectStore } from '@/stores/project'
 import ArtifactGroupCard from './ArtifactGroupCard.vue'
 import { formatAppTime, parseAppTimestamp } from '@/utils/time.js'
 import { resolveAiReplyDuration } from '@/utils/aiReplyDuration.js'
@@ -832,11 +833,18 @@ const handOffToPlatform = import.meta.env.VITE_DATAGOV_CHAT_HANDOFF === '1'
 /**
  * 明确的手势才进平台会话：普通发送留在本产品，这里由输入区的"平台智能体"按钮触发。
  */
+const projectStore = useProjectStore()
+
 function sendToPlatformAgent() {
   const content = input.value.trim()
   const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
   if (!content || !embed?.token || !embed?.origin || window.parent === window) return
-  window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: content }, embed.origin)
+  // 带上去重后的项目上下文：平台侧据此知道读者在哪个项目里提问，避免答非所问。
+  const project = projectStore.currentProject
+  const projectId = Number(project?.id || props.projectId || 0)
+  const projectName = project?.name ? String(project.name) : ''
+  const prefix = projectId ? `[当前项目：${projectName || '未命名'}（id=${projectId}）]\n` : ''
+  window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: prefix + content }, embed.origin)
   input.value = ''
   hasAutoPrefillDraft.value = false
 }
