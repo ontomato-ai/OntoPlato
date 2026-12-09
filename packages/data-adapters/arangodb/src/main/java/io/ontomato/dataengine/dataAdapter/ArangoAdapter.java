@@ -1037,10 +1037,6 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	// ----------------------------------------------------------------------------------
 
 	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
-	@Override
 	public void validatePrimaryKeyName(String attrName) throws Exception {
 	}
 

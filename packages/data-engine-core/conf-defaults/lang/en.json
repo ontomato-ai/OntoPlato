@@ -2124,6 +2124,14 @@
     "value": "An object class name starts with a letter or underscore and holds only letters, digits and underscores"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "This domain's data is in M3: write the object class name as /namespace/name, for example /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "This domain's data is in M3: write the object class name as /namespace/name, in the namespace of the existing classes: %s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "e.g. Nightly inventory check"
   },

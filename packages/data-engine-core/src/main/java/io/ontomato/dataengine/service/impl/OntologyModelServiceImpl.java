@@ -1672,16 +1672,17 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		return names;
 	}
 
+	/*
+	 * A class name's form belongs to the data source the class will live in (M3 names a class /namespace/name, the
+	 * table-backed sources take a plain identifier), so only that source's adapter judges it.
+	 */
 	private void validateClassName(DataAdapter adapter, String className, List<ObjectNode> errors, String lang) {
-		// A class name is a domain-level name, not only what one data source happens to accept: the same rule the page shows.
-		if (!className.matches(NAME_PATTERN)) {
-			errors.add(field("className", "invalid_format", langService.get(lang, "Admin.class.formatError")));
-			return;
-		}
 		try {
-			adapter.validateClassNameFormat(className);
-		} catch (Exception error) {
-			errors.add(field("className", "invalid_format", error.getMessage()));
+			adapter.rejectClassName(className).ifPresent(rejection -> errors.add(field("className", "invalid_format",
+					String.format(langService.get(lang, rejection.messageKey()), rejection.values().toArray()))));
+		} catch (IllegalArgumentException unrouted) {
+			// No business source this class would live in (none configured, or several and no route): none to judge it.
+			errors.add(field("className", "invalid_format", unrouted.getMessage()));
 		}
 	}
 

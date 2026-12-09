@@ -631,10 +631,6 @@ public class GaussDBAdapter implements DataAdapter {
 		return objectId;
 	}
 
-	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
 	private UnsupportedDataAdapterOperationException unsupported(String operation) {
 		return new UnsupportedDataAdapterOperationException("GaussDB", operation);
 	}

@@ -690,10 +690,6 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 		return objectId;
 	}
 
-	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
     @Override public JSONObject createRecordedClass(String namespace,Map<String,Object> definition) {
       createClass(namespace,definition);
       return JSONObject.of("kind","label","name",sandboxClassName(namespace,(String)definition.get("className")));
