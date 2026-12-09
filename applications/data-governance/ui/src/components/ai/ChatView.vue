@@ -537,6 +537,7 @@
           :mention-resource-total="mentionResourceTotal"
           :mention-resource-page-size="mentionResourcePageSize"
           @send="onSend"
+          @platformSend="sendToPlatformAgent"
           @queue="onQueue"
           @stop="$emit('stop')"
           @upload-files="$emit('uploadFiles', $event)"
@@ -828,6 +829,17 @@ const chatScrollSignature = computed(() => {
  */
 const handOffToPlatform = import.meta.env.VITE_DATAGOV_CHAT_HANDOFF === '1'
 
+/**
+ * 明确的手势才进平台会话：普通发送留在本产品，这里由输入区的"平台智能体"按钮触发。
+ */
+function sendToPlatformAgent() {
+  const content = input.value.trim()
+  const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
+  if (!content || !embed?.token || !embed?.origin || window.parent === window) return
+  window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: content }, embed.origin)
+  input.value = ''
+  hasAutoPrefillDraft.value = false
+}
 function onSend() {
   const content = input.value.trim()
   const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__

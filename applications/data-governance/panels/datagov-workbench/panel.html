@@ -25,6 +25,7 @@
 <section v-if="chatUrl" class="datagov-chat" role="dialog" aria-label="治理对话">
     <header class="datagov-chat-head">
       <strong>治理对话</strong>
+      <span class="datagov-chat-note">此对话由平台智能体回答，记录在平台会话里</span>
       <button type="button" @click="closeChat">返回工作台</button>
     </header>
     <iframe class="datagov-chat-frame" :src="chatUrl" title="治理对话"></iframe>
