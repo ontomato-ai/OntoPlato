@@ -21,8 +21,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -64,33 +67,60 @@ public class EpistemeActions implements NativeActionExecutor {
         return UUID.nameUUIDFromBytes(("episteme:1:" + domain + ":" + operation).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
+    /** Outcome of reconciling Episteme native actions for one domain. */
+    public record ReconcileResult(Map<String, String> ids, List<String> created, List<String> updated) {
+        public boolean changed() {
+            return !created.isEmpty() || !updated.isEmpty();
+        }
+    }
+
     public Map<String, String> install(User user) {
-        var ids = new java.util.LinkedHashMap<String, String>();
+        return reconcile(user.getDomainId(), user.getId()).ids();
+    }
+
+    /**
+     * Reconciles all enabled Episteme native actions for {@code domainId} using the same definition as
+     * {@link #install(User)}, writing nothing when an existing action already matches.
+     */
+    public ReconcileResult reconcile(String domainId, String actorUserId) {
+        var ids = new LinkedHashMap<String, String>();
+        var created = new ArrayList<String>();
+        var updated = new ArrayList<String>();
+        var expectedWriteClasses = new ArrayList<>(EpistemeSchema.TABLES.keySet());
         for (String operation : OPERATIONS) {
             if (knowledgeOperations != null && !knowledgeOperations.available(operation)) continue;
-            var id = actionId(user.getDomainId(), operation);
+            var id = actionId(domainId, operation);
+            String expectedName = "致知·" + EpistemeLabels.operation(operation);
+            String expectedDesc = "致知知识库：" + EpistemeLabels.operation(operation);
             var previous = findAction(id);
             if (previous != null) {
                 if (!supports(previous)) throw new IllegalArgumentException("Episteme Action ID is already in use");
-                previous.setName("致知·" + EpistemeLabels.operation(operation));
-                previous.setDescription("致知知识库：" + EpistemeLabels.operation(operation));
-                previous.getFunction().setName(previous.getName());
-                previous.getFunction().setDescription(previous.getDescription());
-                previous.getFunction().getParameters().forEach(parameter -> parameter.setDescription(EpistemeLabels.field(parameter.getName())));
-                previous.getFunction().setFrozenWriteClasses(new ArrayList<>(EpistemeSchema.TABLES.keySet()));
-                actions.saveDraft(previous, "zh-CN");
-                ids.put(operation, id); continue;
+                if (!matchesInstalledAction(previous, expectedName, expectedDesc, expectedWriteClasses)) {
+                    previous.setName(expectedName);
+                    previous.setDescription(expectedDesc);
+                    previous.getFunction().setName(expectedName);
+                    previous.getFunction().setDescription(expectedDesc);
+                    if (previous.getFunction().getParameters() != null) {
+                        previous.getFunction().getParameters().forEach(
+                                parameter -> parameter.setDescription(EpistemeLabels.field(parameter.getName())));
+                    }
+                    previous.getFunction().setFrozenWriteClasses(new ArrayList<>(expectedWriteClasses));
+                    actions.saveDraft(previous, "zh-CN");
+                    updated.add(operation);
+                }
+                ids.put(operation, id);
+                continue;
             }
             var function = new Function();
             function.setId(UUID.nameUUIDFromBytes((id + ":function").getBytes(StandardCharsets.UTF_8)).toString());
-            function.setDomainId(user.getDomainId()); function.setName("致知·" + EpistemeLabels.operation(operation));
-            function.setDescription("致知知识库：" + EpistemeLabels.operation(operation)); function.setOrigin(Function.ORIGIN_SYSTEM);
+            function.setDomainId(domainId); function.setName(expectedName);
+            function.setDescription(expectedDesc); function.setOrigin(Function.ORIGIN_SYSTEM);
             function.setOperation(Function.OPERATION_WRITE); function.setFiles(FILES);
             function.setCodeHash(FunctionPackage.hash(FILES)); function.setExplanationVersion(Function.EXPLANATION_VERSION);
             function.setCodeSegments(JSONArray.of(JSONObject.of("kind", "UPDATE_OBJECT", "className", "episteme_document")));
-            function.setFrozenWriteClasses(new ArrayList<>(EpistemeSchema.TABLES.keySet()));
+            function.setFrozenWriteClasses(new ArrayList<>(expectedWriteClasses));
             function.setSourceArtifact(JSONObject.of("kind", "episteme-native", "version", 1, "operation", operation));
-            function.setCreatedBy(user.getId());
+            function.setCreatedBy(actorUserId);
             var parameters = new ArrayList<Parameter>();
             var parameterNames = new ArrayList<>(List.of("document_id", "payload", "idempotency_key"));
             if (List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal").contains(operation)) parameterNames.add("decision");
@@ -99,15 +129,42 @@ public class EpistemeActions implements NativeActionExecutor {
                 parameter.setValue(""); parameter.setDescription(EpistemeLabels.field(name)); parameters.add(parameter);
             }
             function.setParameters(parameters);
-            var action = new Action(); action.setId(id); action.setDomainId(user.getDomainId());
+            var action = new Action(); action.setId(id); action.setDomainId(domainId);
             action.setName(function.getName()); action.setDescription(function.getDescription()); action.setFunction(function);
             action.setOrigin(Action.ORIGIN_SYSTEM); action.setStatus(Action.STATUS_PUBLISHED); action.setAdopted(true);
-            action.setApprovalMode(Action.APPROVAL_AUTO); action.setCreatedBy(user.getId()); action.setReviewedBy(user.getId());
+            action.setApprovalMode(Action.APPROVAL_AUTO); action.setCreatedBy(actorUserId); action.setReviewedBy(actorUserId);
             if (Set.of("update-document", "submit-parsed", "submit-extracted", "index", "review", "publish", "offline").contains(operation))
                 action.setTarget(new ActionTarget("episteme_document", "document_id"));
-            actions.saveDraft(action, "zh-CN"); ids.put(operation, id);
+            actions.saveDraft(action, "zh-CN");
+            created.add(operation);
+            ids.put(operation, id);
         }
-        return ids;
+        return new ReconcileResult(Map.copyOf(ids), List.copyOf(created), List.copyOf(updated));
+    }
+
+    private static boolean matchesInstalledAction(
+            Action previous, String expectedName, String expectedDesc, List<String> expectedWriteClasses) {
+        Function function = previous.getFunction();
+        if (function == null) return false;
+        if (!Objects.equals(expectedName, previous.getName())
+                || !Objects.equals(expectedDesc, previous.getDescription())
+                || !Objects.equals(expectedName, function.getName())
+                || !Objects.equals(expectedDesc, function.getDescription())) {
+            return false;
+        }
+        List<String> currentWriteClasses = function.getFrozenWriteClasses();
+        if (currentWriteClasses == null
+                || !new LinkedHashSet<>(currentWriteClasses).equals(new LinkedHashSet<>(expectedWriteClasses))) {
+            return false;
+        }
+        if (function.getParameters() != null) {
+            for (Parameter parameter : function.getParameters()) {
+                if (!Objects.equals(EpistemeLabels.field(parameter.getName()), parameter.getDescription())) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override public boolean supports(Action action) {

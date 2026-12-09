@@ -7,12 +7,15 @@ import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.CSysRole;
+import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +23,15 @@ import org.springframework.stereotype.Component;
 public class EpistemeWorkflow {
     static final String V2_SCHEMA = "ontomato.workflow.v2";
     static final List<String> INGESTION_OPERATIONS = List.of("submit-parsed", "submit-extracted", "index", "publish");
+    static final List<String> APPROVAL_OPERATIONS = List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal");
+
+    /** Outcome of reconciling Episteme workflows for one domain. */
+    public record ReconcileResult(String ingestionWorkflowId, boolean ingestionUpdated, List<String> approvalsCreated) {
+        public boolean changed() {
+            return ingestionUpdated || !approvalsCreated.isEmpty();
+        }
+    }
+
     private final WorkflowService workflows;
     private final SysRoleDao roles;
     private final ActionAuthorization authorization;
@@ -36,65 +48,116 @@ public class EpistemeWorkflow {
     }
 
     public String installApproval(User user, String operation) {
-        if (!List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal").contains(operation))
+        if (!APPROVAL_OPERATIONS.contains(operation))
             throw new IllegalArgumentException("Unknown knowledge approval workflow");
         var userRoles = authorization.subject(user).roles().effectiveRoleIds();
         var role = roles.queryList(CSysRole.builder().domainIdEqual(user.getDomainId()).build()).stream()
             .filter(value -> Integer.valueOf(1).equals(value.getRoleType()) && userRoles.contains(value.getId())).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("A domain administrator is required to install the extension workflow"));
-        String id = extensionId(user.getDomainId(), operation);
-        String action = EpistemeActions.actionId(user.getDomainId(), operation);
-        var previous = workflows.queryActiveById(id, user.getDomainId());
-        if (previous != null) {
-            if (previous.getSteps().size() != 1 || !action.equals(previous.getSteps().getFirst().getActionId()))
-                throw new IllegalArgumentException("Extension workflow ID is already in use");
-            return id;
-        }
-        var workflow = new Workflow();
-        workflow.setId(id); workflow.setDomainId(user.getDomainId());
-        workflow.setName("本体增强知识库·" + EpistemeLabels.operation(operation));
-        workflow.setCreatedBy(user.getId()); workflow.setStatus(Workflow.STATUS_DRAFT);
-        workflow.setRunClassName(operation.equals("adopt-claim") ? "episteme_assertion" : "episteme_proposal");
-        var step = new WorkflowStep();
-        step.setStepNo(1); step.setName(EpistemeLabels.operation(operation));
-        step.setActionId(action); step.setRoleCode(role.getRoleName());
-        step.setActionType(WorkflowStep.ACTION_TYPE_APPROVE); step.setScope(GrantScope.Kind.all);
-        step.setCaseScoped(true);
-        workflow.setSteps(List.of(step));
-        var draft = workflows.queryById(id, user.getDomainId());
-        if (draft == null) definitions.insertDraft(workflow);
-        else throw new IllegalArgumentException("Extension workflow draft ID is already in use");
-        workflows.activate(id, user.getDomainId(), user.getId());
-        return id;
+        installApprovalForRole(user.getDomainId(), user.getId(), role.getRoleName(), operation);
+        return extensionId(user.getDomainId(), operation);
     }
 
     public String install(User user) {
-        String id = id(user.getDomainId());
         var userRoles = authorization.subject(user).roles().effectiveRoleIds();
         String role = roles.queryList(CSysRole.builder().domainIdEqual(user.getDomainId()).build()).stream()
-            .filter(value -> Integer.valueOf(1).equals(value.getRoleType()) && userRoles.contains(value.getId())).map(value -> value.getRoleName()).findFirst()
+            .filter(value -> Integer.valueOf(1).equals(value.getRoleType()) && userRoles.contains(value.getId())).map(SysRole::getRoleName).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("An ingestion role is required"));
-        var previous = workflows.queryActiveById(id, user.getDomainId());
-        var actionIds = ingestionActionIds(user.getDomainId());
-        if (previous != null && "致知文档入库".equals(previous.getName())
-                && hasValidIngestionDefinition(previous.getDefinition(), role, actionIds)) {
-            return id;
+        installIngestionForRole(user.getDomainId(), user.getId(), role);
+        return id(user.getDomainId());
+    }
+
+    /**
+     * Reconciles the domain's Episteme ingestion workflow (and any enabled extension approval workflows)
+     * using the same canonical v2 definition and validation logic as {@link #install(User)}.
+     */
+    public ReconcileResult reconcile(String domainId, String actorUserId, Set<String> availableApprovalOperations) {
+        String roleName = resolveDomainAdminRoleName(domainId);
+        boolean ingestionUpdated = installIngestionForRole(domainId, actorUserId, roleName);
+        List<String> approvalsCreated = new ArrayList<>();
+        if (availableApprovalOperations != null) {
+            for (String operation : APPROVAL_OPERATIONS) {
+                if (availableApprovalOperations.contains(operation)
+                        && installApprovalForRole(domainId, actorUserId, roleName, operation)) {
+                    approvalsCreated.add(operation);
+                }
+            }
         }
-        var definition = ingestionDefinition(user.getDomainId(), role);
-        var workflow = new Workflow(); workflow.setId(id); workflow.setDomainId(user.getDomainId());
-        workflow.setName("致知文档入库"); workflow.setCreatedBy(user.getId()); workflow.setStatus(Workflow.STATUS_DRAFT);
+        return new ReconcileResult(id(domainId), ingestionUpdated, List.copyOf(approvalsCreated));
+    }
+
+    private String resolveDomainAdminRoleName(String domainId) {
+        List<SysRole> adminRoles = roles.queryList(CSysRole.builder().domainIdEqual(domainId).build()).stream()
+                .filter(value -> Integer.valueOf(1).equals(value.getRoleType())
+                        && value.getRoleName() != null && !value.getRoleName().isBlank())
+                .toList();
+        if (adminRoles.isEmpty()) {
+            throw new IllegalArgumentException("An ingestion role is required");
+        }
+        Workflow existing = workflows.queryById(id(domainId), domainId);
+        if (existing != null && existing.getSteps() != null) {
+            for (WorkflowStep step : existing.getSteps()) {
+                String existingRole = step == null ? null : step.getRoleCode();
+                if (existingRole != null && adminRoles.stream().anyMatch(r -> existingRole.equals(r.getRoleName()))) {
+                    return existingRole;
+                }
+            }
+        }
+        return adminRoles.getFirst().getRoleName();
+    }
+
+    private boolean installApprovalForRole(String domainId, String actorUserId, String roleName, String operation) {
+        if (!APPROVAL_OPERATIONS.contains(operation))
+            throw new IllegalArgumentException("Unknown knowledge approval workflow");
+        String id = extensionId(domainId, operation);
+        String action = EpistemeActions.actionId(domainId, operation);
+        var previous = workflows.queryActiveById(id, domainId);
+        if (previous != null) {
+            if (previous.getSteps().size() != 1 || !action.equals(previous.getSteps().getFirst().getActionId()))
+                throw new IllegalArgumentException("Extension workflow ID is already in use");
+            return false;
+        }
+        var workflow = new Workflow();
+        workflow.setId(id); workflow.setDomainId(domainId);
+        workflow.setName("本体增强知识库·" + EpistemeLabels.operation(operation));
+        workflow.setCreatedBy(actorUserId); workflow.setStatus(Workflow.STATUS_DRAFT);
+        workflow.setRunClassName(operation.equals("adopt-claim") ? "episteme_assertion" : "episteme_proposal");
+        var step = new WorkflowStep();
+        step.setStepNo(1); step.setName(EpistemeLabels.operation(operation));
+        step.setActionId(action); step.setRoleCode(roleName);
+        step.setActionType(WorkflowStep.ACTION_TYPE_APPROVE); step.setScope(GrantScope.Kind.all);
+        step.setCaseScoped(true);
+        workflow.setSteps(List.of(step));
+        var draft = workflows.queryById(id, domainId);
+        if (draft == null) definitions.insertDraft(workflow);
+        else throw new IllegalArgumentException("Extension workflow draft ID is already in use");
+        workflows.activate(id, domainId, actorUserId);
+        return true;
+    }
+
+    private boolean installIngestionForRole(String domainId, String actorUserId, String roleName) {
+        String id = id(domainId);
+        var previous = workflows.queryActiveById(id, domainId);
+        var actionIds = ingestionActionIds(domainId);
+        if (previous != null && "致知文档入库".equals(previous.getName())
+                && hasValidIngestionDefinition(previous.getDefinition(), roleName, actionIds)) {
+            return false;
+        }
+        var definition = ingestionDefinition(domainId, roleName);
+        var workflow = new Workflow(); workflow.setId(id); workflow.setDomainId(domainId);
+        workflow.setName("致知文档入库"); workflow.setCreatedBy(actorUserId); workflow.setStatus(Workflow.STATUS_DRAFT);
         workflow.setRunClassName("episteme_document");
         workflow.setDefinition(definition);
         workflow.setSteps(WorkflowDao.parseDefinitionSteps(definition));
         // Installing this fixed system asset must not grant general workflow creation to an old domain's administrator.
-        var draft = workflows.queryById(id, user.getDomainId());
+        var draft = workflows.queryById(id, domainId);
         if (draft != null && (!List.of("Episteme ingestion", "致知文档入库").contains(draft.getName())
                 || (draft.getSteps() != null && draft.getSteps().stream()
                     .anyMatch(step -> !actionIds.contains(step.getActionId())))))
             throw new IllegalArgumentException("Episteme workflow ID is already in use");
         if (draft == null) definitions.insertDraft(workflow); else definitions.updateDraft(workflow);
-        workflows.activate(id, user.getDomainId(), user.getId());
-        return id;
+        workflows.activate(id, domainId, actorUserId);
+        return true;
     }
 
     static List<String> ingestionActionIds(String domainId) {
