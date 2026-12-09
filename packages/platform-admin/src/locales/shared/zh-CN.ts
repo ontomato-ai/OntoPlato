@@ -159,6 +159,7 @@ export default {
     "running": "运行中",
     "notConnected": "未连接",
     "lastRefresh": "上次刷新",
+    "collectionTime": "采集时间",
     "system": "系统",
     "waiting": "等待中",
     "idle": "空闲",
