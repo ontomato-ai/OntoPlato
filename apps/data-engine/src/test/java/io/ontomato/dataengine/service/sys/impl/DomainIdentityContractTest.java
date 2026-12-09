@@ -504,7 +504,9 @@ public class DomainIdentityContractTest {
                     domains.proxy(SysDomainDao.class).deleteById(domainId);
                 }
             };
-            domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, posts.proxy(SysPostDao.class),
+            var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(
+                    posts.proxy(SysPostDao.class), null, rolePosts.proxy(SysRolePostRltDao.class), null);
+            domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, postSvc,
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
                     inMemoryCleaner, memberships, memberDao, agentPresets,
                     new PresetAgentPolicies(authorizationStore, presetRoles),

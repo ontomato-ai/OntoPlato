@@ -192,6 +192,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
           canEditEntries: { kind: "scalar", type: "boolean" },
+          canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },
         },
       },

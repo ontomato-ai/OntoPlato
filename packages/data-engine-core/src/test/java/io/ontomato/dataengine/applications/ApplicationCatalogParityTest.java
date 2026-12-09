@@ -2,6 +2,7 @@ package io.ontomato.dataengine.applications;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -124,12 +125,15 @@ class ApplicationCatalogParityTest {
         assertEquals(3, allPage1.getIntValue("total"));
         assertEquals(2, allPage1.getJSONArray("rows").size());
         assertEquals("app-mine", allPage1.getJSONArray("rows").getJSONObject(0).getString("id"));
+        assertTrue(allPage1.getJSONArray("rows").getJSONObject(0).getBooleanValue("canCopy"));
+        assertTrue(allPage1.getJSONArray("rows").getJSONObject(1).getBooleanValue("canCopy"));
         assertNotNull(allPage1.getString("nextCursor"));
 
         var allPage2 = catalog.catalogue(user, "", "visible", null, 2, 2, "id", Locale.ENGLISH);
         assertEquals(3, allPage2.getIntValue("total"));
         assertEquals(1, allPage2.getJSONArray("rows").size());
         assertEquals("builtin-ops", allPage2.getJSONArray("rows").getJSONObject(0).getString("id"));
+        assertFalse(allPage2.getJSONArray("rows").getJSONObject(0).getBooleanValue("canCopy"));
 
         var mineOnly = catalog.catalogue(user, "", "mine", null, 1, 20, "id", Locale.ENGLISH);
         assertEquals(1, mineOnly.getIntValue("total"));
@@ -355,6 +359,7 @@ class ApplicationCatalogParityTest {
         var draft = catalog.catalogueForm(formReq, user, Locale.ENGLISH);
         var values = draft.getJSONObject("values");
         assertNotNull(values);
+        assertFalse(values.containsKey("shared"));
         assertEquals(1, values.getJSONArray("panelUses").size());
         var copiedUse = values.getJSONArray("panelUses").getJSONObject(0);
         assertEquals("panel-visible", copiedUse.getString("panelId"));
@@ -363,6 +368,66 @@ class ApplicationCatalogParityTest {
         assertTrue(copiedUse.getString("pageKey").startsWith("app-"));
         assertFalse(copiedUse.containsKey("access"));
         assertNotNull(values.getJSONObject("theme"));
+        var fields = draft.getJSONArray("fields");
+        for (int i = 0; i < fields.size(); i++) {
+            var field = fields.getJSONObject(i);
+            assertNotEquals("/shared", field.getString("path"));
+            var control = field.getJSONObject("control");
+            if (control != null && "select".equals(control.getString("kind")) && control.getJSONArray("options") != null) {
+                for (int j = 0; j < control.getJSONArray("options").size(); j++) {
+                    var optionValue = control.getJSONArray("options").getJSONObject(j).get("value");
+                    assertFalse(optionValue instanceof Boolean, "Select option values must not be booleans");
+                }
+            }
+        }
+    }
+
+    @Test
+    void createFormOmitsRetiredSharedFieldAndCopyRejectsBuiltinApplications() {
+        var access = mock(ApplicationAccess.class);
+        var authorization = EntryAuthorizationFixture.allowEntries();
+        var grants = mock(MemberPrincipalDirectory.class);
+        var user = new QueryAccessService.GrantUser("reader", "domain-a");
+
+        var builtin = builtinApp("agents", "Agents Platform");
+        var custom = domainApp("app-custom", "domain-a", "other", "Custom App");
+        var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
+            "{}", mock(PanelResources.class), grants, authorization));
+        doReturn(List.of(builtin, custom)).when(catalog).all();
+
+        assertFalse(catalog.catalogueRecord("agents", user, Locale.ENGLISH).getBooleanValue("canCopy"));
+        assertTrue(catalog.catalogueRecord("app-custom", user, Locale.ENGLISH).getBooleanValue("canCopy"));
+
+        var createReq = new ApplicationController.CatalogueFormRequest(
+            "create",
+            new ApplicationController.CatalogueFormTarget("draft", null, null, null),
+            null,
+            null,
+            null);
+        var createForm = catalog.catalogueForm(createReq, user, Locale.ENGLISH);
+        assertFalse(createForm.getJSONObject("values").containsKey("shared"));
+        var createFields = createForm.getJSONArray("fields");
+        for (int i = 0; i < createFields.size(); i++) {
+            var field = createFields.getJSONObject(i);
+            assertNotEquals("/shared", field.getString("path"));
+        }
+        assertFalse(createForm.getJSONObject("save").getJSONObject("bodySchema").getJSONObject("properties").containsKey("shared"));
+
+        var builtinCopyReq = new ApplicationController.CatalogueFormRequest(
+            "create",
+            new ApplicationController.CatalogueFormTarget("object", null, "platform:Application", "agents"),
+            null,
+            null,
+            null);
+        var refusalEn = assertThrows(ResponseStatusException.class,
+            () -> catalog.catalogueForm(builtinCopyReq, user, Locale.ENGLISH));
+        assertEquals(400, refusalEn.getStatusCode().value());
+        assertEquals("Built-in applications cannot be copied", refusalEn.getReason());
+
+        var refusalZh = assertThrows(ResponseStatusException.class,
+            () -> catalog.catalogueForm(builtinCopyReq, user, Locale.SIMPLIFIED_CHINESE));
+        assertEquals(400, refusalZh.getStatusCode().value());
+        assertEquals("内置应用不支持复制", refusalZh.getReason());
     }
 
     private static JSONObject domainApp(String id, String domainId, String ownerUserId, String name) {

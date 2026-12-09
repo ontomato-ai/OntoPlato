@@ -17,6 +17,8 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.impl.MetricViewServiceImpl;
 import java.util.ArrayList;
@@ -33,15 +35,17 @@ class MetricViewFormTest {
   private final MetricViewDao metricViewDao = mock(MetricViewDao.class);
   private final FunctionDao functionDao = mock(FunctionDao.class);
   private final LangService langService = mock(LangService.class);
+  private final AuthorizationPolicies firstPublication = mock(AuthorizationPolicies.class);
 
   @BeforeEach
   void setup() {
     ReflectionTestUtils.setField(service, "definitions", allowedDefinitions("domain-a", "user-1"));
-    ReflectionTestUtils.setField(service, "firstPublication", mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class));
+    ReflectionTestUtils.setField(service, "firstPublication", firstPublication);
     ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
     ReflectionTestUtils.setField(service, "langService", langService);
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+    when(firstPublication.objectPolicyCandidates("domain-a")).thenReturn(List.of());
   }
 
   @Test
@@ -311,6 +315,121 @@ class MetricViewFormTest {
     assertTrue(wrongType.get(0).get("message").asText().contains("Parameter 'amount' requires TYPE_NUMBER"));
   }
 
+  @Test
+  void revealsFirstPublicationAccessScopeForNeverPublishedMetricsAndHidesItOncePublished() {
+    when(firstPublication.objectPolicyCandidates("domain-a")).thenReturn(List.of(
+        new ObjectPolicyCandidate("pol-finance", "Finance Team"),
+        new ObjectPolicyCandidate("pol-exec", "Executives")));
+
+    // Already published metric: /status does not refresh and publicationAccess never appears.
+    MetricView published = metric();
+    published.setStatus(MetricView.STATUS_PUBLISHED);
+    published.setPreviouslyPublished(true);
+    stubMetric(published);
+    JSONObject publishedForm = form(objectTarget("m1"));
+    assertFalse(field(publishedForm, "/status").getBooleanValue("refreshOnChange"));
+    assertNull(findField(publishedForm, "/publicationAccess/kind"));
+    assertNull(publishedForm.getJSONObject("values").get("publicationAccess"));
+
+    // Never-published existing metric: /status refreshes on change; no access scope until switched to PUBLISHED.
+    MetricView pending = metric();
+    pending.setStatus(MetricView.STATUS_PENDING_REVIEW);
+    pending.setPreviouslyPublished(false);
+    stubMetric(pending);
+
+    JSONObject pendingForm = form(objectTarget("m1"));
+    assertTrue(field(pendingForm, "/status").getBooleanValue("refreshOnChange"));
+    assertNull(findField(pendingForm, "/publicationAccess/kind"));
+    assertNull(pendingForm.getJSONObject("values").get("publicationAccess"));
+
+    // Switching status to PUBLISHED defaults publicationAccess to domain and reveals /publicationAccess/kind.
+    JSONObject switchToPublished = objectTarget("m1");
+    switchToPublished.put("values", JSONObject.of("status", MetricView.STATUS_PUBLISHED));
+    switchToPublished.put("changedField", "/status");
+    JSONObject firstPublishForm = form(switchToPublished);
+    assertEquals("domain", firstPublishForm.getJSONObject("values").getJSONObject("publicationAccess").getString("kind"));
+    JSONObject kindField = field(firstPublishForm, "/publicationAccess/kind");
+    assertTrue(kindField.getBooleanValue("required"));
+    assertTrue(kindField.getBooleanValue("refreshOnChange"));
+    JSONArray kindOptions = kindField.getJSONObject("control").getJSONArray("options");
+    assertEquals(List.of("domain", "policy"),
+        kindOptions.stream().map(o -> ((JSONObject) o).getString("value")).toList());
+    assertFalse(kindOptions.getJSONObject(1).getBooleanValue("disabled"));
+    assertNull(findField(firstPublishForm, "/publicationAccess/policyId"));
+
+    // Selecting policy reveals /publicationAccess/policyId populated with the domain's object policy candidates.
+    JSONObject switchToPolicy = objectTarget("m1");
+    switchToPolicy.put("values", JSONObject.of(
+        "status", MetricView.STATUS_PUBLISHED,
+        "publicationAccess", JSONObject.of("kind", "policy")));
+    switchToPolicy.put("changedField", "/publicationAccess/kind");
+    JSONObject policyForm = form(switchToPolicy);
+    JSONObject policyField = field(policyForm, "/publicationAccess/policyId");
+    assertTrue(policyField.getBooleanValue("required"));
+    JSONArray policyOptions = policyField.getJSONObject("control").getJSONArray("options");
+    assertEquals(List.of("pol-finance", "pol-exec"),
+        policyOptions.stream().map(o -> ((JSONObject) o).getString("value")).toList());
+    assertEquals(List.of("Finance Team", "Executives"),
+        policyOptions.stream().map(o -> ((JSONObject) o).getString("label")).toList());
+
+    // Switching back to domain strips stale policyId and hides /publicationAccess/policyId.
+    JSONObject backToDomain = objectTarget("m1");
+    backToDomain.put("values", JSONObject.of(
+        "status", MetricView.STATUS_PUBLISHED,
+        "publicationAccess", JSONObject.of("kind", "domain", "policyId", "pol-finance")));
+    backToDomain.put("changedField", "/publicationAccess/kind");
+    JSONObject domainAgainForm = form(backToDomain);
+    assertFalse(domainAgainForm.getJSONObject("values").getJSONObject("publicationAccess").containsKey("policyId"));
+    assertNull(findField(domainAgainForm, "/publicationAccess/policyId"));
+
+    // Switching status back to PENDING_REVIEW hides /publicationAccess/* and removes publicationAccess from values.
+    JSONObject backToPending = objectTarget("m1");
+    backToPending.put("values", JSONObject.of(
+        "status", MetricView.STATUS_PENDING_REVIEW,
+        "publicationAccess", JSONObject.of("kind", "policy", "policyId", "pol-finance")));
+    backToPending.put("changedField", "/status");
+    JSONObject pendingAgainForm = form(backToPending);
+    assertNull(findField(pendingAgainForm, "/publicationAccess/kind"));
+    assertNull(pendingAgainForm.getJSONObject("values").get("publicationAccess"));
+    assertTrue(firstPublishForm.getJSONObject("save").getJSONObject("bodySchema")
+        .getJSONObject("properties").containsKey("publicationAccess"));
+  }
+
+  @Test
+  void disablesPolicyOptionWhenDomainHasNoCustomObjectPoliciesAndValidatesDraftPolicy() {
+    when(firstPublication.objectPolicyCandidates("domain-a")).thenReturn(List.of());
+    JSONObject createPublish = JSONObject.of(
+        "target", JSONObject.of("kind", "draft"),
+        "values", JSONObject.of("status", MetricView.STATUS_PUBLISHED),
+        "changedField", "/status");
+    JSONObject noPolicyForm = form(createPublish);
+    JSONObject policyOption = field(noPolicyForm, "/publicationAccess/kind")
+        .getJSONObject("control").getJSONArray("options").getJSONObject(1);
+    assertTrue(policyOption.getBooleanValue("disabled"));
+    assertEquals("PanelForm.publicationAccess.noPolicies", policyOption.getString("disabledReason"));
+
+    when(firstPublication.objectPolicyCandidates("domain-a")).thenReturn(List.of(
+        new ObjectPolicyCandidate("pol-finance", "Finance Team")));
+
+    JSONObject missingPolicy = MetricViewForm.defaults();
+    missingPolicy.put("name", "Published Draft");
+    missingPolicy.put("status", MetricView.STATUS_PUBLISHED);
+    missingPolicy.put("publicationAccess", JSONObject.of("kind", "policy"));
+    assertError(draftErrors(missingPolicy), "/publicationAccess/policyId", "required");
+
+    JSONObject unknownPolicy = MetricViewForm.defaults();
+    unknownPolicy.put("name", "Published Draft");
+    unknownPolicy.put("status", MetricView.STATUS_PUBLISHED);
+    unknownPolicy.put("publicationAccess", JSONObject.of("kind", "policy", "policyId", "pol-missing"));
+    assertError(draftErrors(unknownPolicy), "/publicationAccess/policyId", "invalid_option");
+
+    JSONObject validPolicy = MetricViewForm.defaults();
+    validPolicy.put("name", "Published Draft");
+    validPolicy.put("status", MetricView.STATUS_PUBLISHED);
+    validPolicy.put("publicationAccess", JSONObject.of("kind", "policy", "policyId", "pol-finance"));
+    assertEquals(List.of(), draftErrors(validPolicy));
+  }
+
   /** A draft the owner does not accept is still a form read: its values come back with the errors. */
   private List<ObjectNode> draftErrors(JSONObject values) {
     JSONObject form = draft(values);
@@ -407,6 +526,12 @@ class MetricViewFormTest {
 
   private static JSONObject asset(Object value) {
     return JSON.parseObject(JSON.toJSONString(value, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+  }
+
+  private static JSONObject findField(JSONObject form, String path) {
+    for (Object item : form.getJSONArray("fields"))
+      if (path.equals(((JSONObject) item).getString("path"))) return (JSONObject) item;
+    return null;
   }
 
   private static JSONObject field(JSONObject form, String path) {

@@ -247,6 +247,7 @@ const layoutLabels = {
   more: "More",
   copyExternalLink: "Copy external link",
   externalLinkCopied: "Copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 const apps: PlatformAppDeclaration[] = [

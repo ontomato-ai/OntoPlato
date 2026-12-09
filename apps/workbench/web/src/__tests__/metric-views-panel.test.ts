@@ -14,7 +14,6 @@ import {
   EXPLAIN_FUNCTION_DRAFT,
   FUNCTION,
   METRIC_VIEW,
-  SET_METRIC_VIEW_STATUS,
   TEST_EXECUTE_METRIC_VIEW,
   TEST_METRIC_VIEW,
   platformObjectTypes,
@@ -81,14 +80,6 @@ const metricViewTypeEntry = platformTypeTableEntrySchema.parse({
       kind: "action",
       effect: "write",
       batch: false,
-      inputSchema: { type: "object" },
-      target: { source: "input", input: "metric" },
-    },
-    {
-      id: SET_METRIC_VIEW_STATUS,
-      kind: "action",
-      effect: "write",
-      batch: true,
       inputSchema: { type: "object" },
       target: { source: "input", input: "metric" },
     },
@@ -349,6 +340,7 @@ function mountMetricViewsApp(initialAddress: string = CATALOG_PATH) {
   let intentSeq = 0;
   const preparedIntents = new Map<string, { operationId: string; targetPrimaryKey: string | null; input: Record<string, unknown> }>();
   let headerOverride: ((key: string) => Record<string, unknown>) | null = null;
+  let formOverride: ((body: DataReadRequest) => Record<string, unknown>) | null = null;
   let deleteUnavailable: { reason: string } | null = null;
   let nextCreatedKey = "mv-created";
   let deleteOutcome: Record<string, unknown> = {
@@ -471,21 +463,11 @@ function mountMetricViewsApp(initialAddress: string = CATALOG_PATH) {
           },
         });
       }
-      if (entry?.operationId === "publishStatus.setStatus") {
         return Response.json({
           kind: "dispatched",
           intentId: intentDispatch[1],
-          outcome: {
-            kind: "batch",
-            items: [{ objectType: METRIC_VIEW, primaryKey: "mv-1", kind: "success", message: "Updated" }],
-          },
+          outcome: deleteOutcome,
         });
-      }
-      return Response.json({
-        kind: "dispatched",
-        intentId: intentDispatch[1],
-        outcome: deleteOutcome,
-      });
     }
     if (/^\/api\/panel-operations\/local-confirmations\/[^/]+\/claim$/.test(path)) {
       return Response.json({ ok: true });
@@ -586,23 +568,6 @@ function mountMetricViewsApp(initialAddress: string = CATALOG_PATH) {
             },
           });
         }
-        if (member === "publishStatus") {
-          return Response.json({
-            status: "ready",
-            value: {
-              setStatus: {
-                kind: "action",
-                handlerRef: SET_METRIC_VIEW_STATUS,
-                label: "Update status",
-                effect: "write",
-                target: { source: "input", input: "metric" },
-                inputSchema: {},
-                resultSchema: {},
-                batch: true,
-              },
-            },
-          });
-        }
         if (member === "remove") {
           const key = readTargetKey(body);
           if (!key) return Response.json({ status: "ready", value: {} });
@@ -673,6 +638,9 @@ function mountMetricViewsApp(initialAddress: string = CATALOG_PATH) {
         });
       }
       if (member === "definition") {
+        if (formOverride) {
+          return Response.json({ status: "ready", value: formOverride(body) });
+        }
         if (body.dataName === "createForm") {
           return Response.json({ status: "ready", value: metricFormDescription("create", "") });
         }
@@ -697,6 +665,9 @@ function mountMetricViewsApp(initialAddress: string = CATALOG_PATH) {
     },
     setHeaderOverride(fn: ((key: string) => Record<string, unknown>) | null) {
       headerOverride = fn;
+    },
+    setFormOverride(fn: ((body: DataReadRequest) => Record<string, unknown>) | null) {
+      formOverride = fn;
     },
     setDeleteUnavailable(next: { reason: string } | null) {
       deleteUnavailable = next;
@@ -749,7 +720,7 @@ afterEach(() => {
 });
 
 describe("metric-views two-entry builtin panels", () => {
-  it("renders full-width catalog with batch status, navigates to detail on row click, and navigates to create mode on New Metric View", async () => {
+  it("renders full-width catalog without batch status controls, navigates to detail on row click, and navigates to create mode on New Metric View", async () => {
     const harness = mountMetricViewsApp(CATALOG_PATH);
     const mounted = await harness.open();
     try {
@@ -761,30 +732,15 @@ describe("metric-views two-entry builtin panels", () => {
         "initial metric views catalog",
       );
 
-      // Catalog has a single PageHeader and never mounts detail projections.
+      // Catalog has a single PageHeader, no row checkboxes or batch status controls, and never mounts detail projections.
       expect(mounted.element.querySelectorAll(".sdk-page-header")).toHaveLength(1);
       expect(harness.reads.some((r) => r.memberPath[0]?.member === "definition")).toBe(false);
       expect(harness.reads.some((r) => r.memberPath[0]?.member === "header")).toBe(false);
-
-      // Checking a row reveals batch status selector & Update status OperationButton, and dispatches setStatus.
-      const rowCheckboxes = Array.from(
-        mounted.element.querySelectorAll<HTMLInputElement>("tbody input[type='checkbox']"),
-      );
-      expect(rowCheckboxes.length).toBeGreaterThan(0);
-      rowCheckboxes[0]!.click();
-      await waitFor(
-        () => mounted.element.textContent?.includes("Update status") === true,
-        "batch status controls revealed after checking a row",
-      );
-      const batchBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>("button")).find(
-        (b) => b.textContent?.trim() === "Update status",
-      );
-      expect(batchBtn).toBeTruthy();
-      batchBtn!.click();
-      await waitFor(
-        () => harness.dispatched.some((entry) => entry.operationId === "publishStatus.setStatus"),
-        "batch publishStatus.setStatus dispatched",
-      );
+      expect(mounted.element.querySelectorAll("tbody input[type='checkbox']")).toHaveLength(0);
+      expect(mounted.element.textContent).not.toContain("Update status");
+      expect(catalogSource.manifest.members).not.toHaveProperty("publishStatus");
+      expect(catalogSource.manifest.state).not.toHaveProperty("checked");
+      expect(catalogSource.manifest.state).not.toHaveProperty("batchStatus");
 
       // Clicking a row navigates to the dedicated non-menu detail entry with `?selected=mv-1`.
       const revenueRow = Array.from(mounted.element.querySelectorAll<HTMLTableRowElement>("tbody tr")).find((row) =>
@@ -1308,6 +1264,152 @@ describe("metric-views two-entry builtin panels", () => {
       });
     } finally {
       mounted.app.unmount();
+    }
+  });
+
+  it("assigns first-publication access scope fields inside the detail definition group right after /status", () => {
+    const definitionGroup = detailSource.manifest.members.definition.config.groups.find((group) => group.key === "definition");
+    expect(definitionGroup?.fields).toEqual([
+      "/name",
+      "/description",
+      "/status",
+      "/publicationAccess/kind",
+      "/publicationAccess/policyId",
+      "/matchQuestions",
+    ]);
+  });
+
+  it("reveals first-publication access scope on status change to PUBLISHED and submits chosen domain or policy scope", async () => {
+    function neverPublishedForm(body: DataReadRequest) {
+      const base = metricFormDescription("edit", "mv-draft");
+      const incoming = (
+        (body.runtimeParams?.values ?? body.inputs?.values) as Record<string, unknown> | undefined
+      ) ?? {};
+      const status = typeof incoming.status === "string" ? incoming.status : "PENDING_REVIEW";
+      const incomingAccess = (incoming.publicationAccess as Record<string, unknown> | undefined) ?? undefined;
+      const accessKind = typeof incomingAccess?.kind === "string" ? incomingAccess.kind : "domain";
+      const accessPolicyId = typeof incomingAccess?.policyId === "string" ? incomingAccess.policyId : undefined;
+      const fields: Array<Record<string, unknown>> = [
+        base.fields[0]!,
+        { ...base.fields[1]!, refreshOnChange: true },
+      ];
+      const values: Record<string, unknown> = { ...base.values, status };
+      if (status === "PUBLISHED") {
+        fields.push({
+          path: "/publicationAccess/kind",
+          label: "Access scope",
+          required: true,
+          readOnly: false,
+          refreshOnChange: true,
+          control: {
+            kind: "select",
+            options: [
+              { value: "domain", label: "All domain members", description: null, disabled: false, disabledReason: null },
+              { value: "policy", label: "Specific object policy", description: null, disabled: false, disabledReason: null },
+            ],
+          },
+          valueSchema: { type: "string", enum: ["domain", "policy"] },
+        });
+        if (accessKind === "policy") {
+          fields.push({
+            path: "/publicationAccess/policyId",
+            label: "Object policy",
+            required: true,
+            readOnly: false,
+            control: {
+              kind: "select",
+              options: [
+                { value: "pol-finance", label: "Finance Team", description: null, disabled: false, disabledReason: null },
+              ],
+            },
+            valueSchema: { type: "string", minLength: 1 },
+          });
+          values.publicationAccess = accessPolicyId ? { kind: "policy", policyId: accessPolicyId } : { kind: "policy" };
+        } else {
+          values.publicationAccess = { kind: "domain" };
+        }
+      }
+      fields.push(base.fields[2]!);
+      return { ...base, fields, values };
+    }
+
+    // 1. Switching status to PUBLISHED reveals /publicationAccess/kind (defaulting to domain) and saves with domain scope.
+    const domainHarness = mountMetricViewsApp(panelAddress(DETAIL_PATH, { selected: "mv-draft" }));
+    domainHarness.setFormOverride(neverPublishedForm);
+    const domainMounted = await domainHarness.open();
+    try {
+      await waitFor(
+        () => domainMounted.element.querySelector('[data-field="/status"]') !== null,
+        "never-published metric detail form rendered",
+      );
+      expect(domainMounted.element.querySelector('[data-field="/publicationAccess/kind"]')).toBeNull();
+
+      const fillStatus = await domainHarness.controller()!.fillForm!({
+        member: "definition",
+        values: { "/status": "PUBLISHED" },
+      });
+      expect(fillStatus).toMatchObject({ ok: true });
+      await waitFor(
+        () => domainMounted.element.querySelector('[data-field="/publicationAccess/kind"]') !== null,
+        "access scope field revealed after switching status to PUBLISHED",
+      );
+      expect(domainMounted.element.querySelector('[data-field="/publicationAccess/policyId"]')).toBeNull();
+
+      const saveBtn = domainMounted.element.querySelector<HTMLButtonElement>(".sdk-page-header button.sdk-page-header-action.primary")!;
+      expect(saveBtn.disabled).toBe(false);
+      saveBtn.click();
+      await waitFor(
+        () => domainHarness.dispatched.some((entry) => entry.operationId === "definition.save"),
+        "definition.save dispatched with default domain publicationAccess",
+      );
+      expect(domainHarness.dispatched.find((entry) => entry.operationId === "definition.save")?.input).toMatchObject({
+        values: expect.objectContaining({
+          status: "PUBLISHED",
+          publicationAccess: { kind: "domain" },
+        }),
+      });
+    } finally {
+      domainMounted.app.unmount();
+    }
+
+    // 2. Switching access scope to policy reveals /publicationAccess/policyId and submits the selected policy.
+    const policyHarness = mountMetricViewsApp(panelAddress(DETAIL_PATH, { selected: "mv-draft" }));
+    policyHarness.setFormOverride(neverPublishedForm);
+    const policyMounted = await policyHarness.open();
+    try {
+      await waitFor(
+        () => policyMounted.element.querySelector('[data-field="/status"]') !== null,
+        "never-published metric detail form rendered for policy flow",
+      );
+      const fillPolicy = await policyHarness.controller()!.fillForm!({
+        member: "definition",
+        values: {
+          "/status": "PUBLISHED",
+          "/publicationAccess/kind": "policy",
+          "/publicationAccess/policyId": "pol-finance",
+        },
+      });
+      expect(fillPolicy).toMatchObject({ ok: true });
+      await waitFor(
+        () => policyMounted.element.querySelector('[data-field="/publicationAccess/policyId"]') !== null,
+        "object policy field revealed after choosing policy scope",
+      );
+
+      const saveBtn = policyMounted.element.querySelector<HTMLButtonElement>(".sdk-page-header button.sdk-page-header-action.primary")!;
+      expect(saveBtn.disabled).toBe(false);
+      saveBtn.click();
+      await waitFor(
+        () => policyHarness.dispatched.some((entry) => entry.operationId === "definition.save"),
+        "definition.save dispatched with policy publicationAccess",
+      );
+      expect(policyHarness.dispatched.find((entry) => entry.operationId === "definition.save")?.input).toMatchObject({
+        values: expect.objectContaining({
+          status: "PUBLISHED",
+          publicationAccess: { kind: "policy", policyId: "pol-finance" },
+        }),
+      });
+    } finally {
+      policyMounted.app.unmount();
     }
   });
 });

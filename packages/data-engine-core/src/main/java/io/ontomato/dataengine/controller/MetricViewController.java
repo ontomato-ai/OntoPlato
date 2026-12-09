@@ -4,6 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
@@ -87,6 +88,9 @@ public class MetricViewController {
 	private MetricViewService metricViewService;
 
     @Autowired private CapabilityDefinitions definitions;
+
+	@Autowired
+	private AuthorizationPolicies authorizationPolicies;
 	
 	@Autowired
 	private LangService langService;
@@ -169,7 +173,15 @@ public class MetricViewController {
 			if (metricView.getFunction() != null) {
 				metricView.getFunction().setDomainId(user.getDomainId());
 			}
-			Selection publication = objectMapper.convertValue(param.get("publicationAccess"), Selection.class);
+			Object rawPublicationAccess = param.get("publicationAccess");
+			Selection publication = (rawPublicationAccess != null && MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()))
+					? MetricViewForm.validatePublicationAccess(
+							rawPublicationAccess,
+							() -> authorizationPolicies.objectPolicyCandidates(user.getDomainId()),
+							lang,
+							langService)
+						.requireSelection()
+					: null;
             MetricView saved = (explanationRef == null && publication == null)
                     ? metricViewService.save(metricView, lang)
                     : (explanationRef == null

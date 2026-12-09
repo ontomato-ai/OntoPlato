@@ -52,6 +52,7 @@ const layoutLabels = {
   more: "More",
   copyExternalLink: "Copy external link",
   externalLinkCopied: "Copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" };

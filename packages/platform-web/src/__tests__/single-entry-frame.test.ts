@@ -65,6 +65,7 @@ const labels: PlatformShellLabels = {
   more: "More",
   copyExternalLink: "Copy link",
   externalLinkCopied: "Copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 const preferences: PlatformPreferences = {
