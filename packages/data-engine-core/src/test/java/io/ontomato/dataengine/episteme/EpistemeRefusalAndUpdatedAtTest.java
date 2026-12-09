@@ -254,7 +254,7 @@ class EpistemeRefusalAndUpdatedAtTest {
         @SuppressWarnings("unchecked")
         HttpResponse<String> refused = mock(HttpResponse.class);
         when(refused.statusCode()).thenReturn(415);
-        when(refused.body()).thenReturn("{\"success\":false,\"error\":\"暫不支援解析該檔案格式\",\"code\":\"PARSER_FORMAT_UNSUPPORTED\"}");
+        when(refused.body()).thenReturn("{\"error\":{\"code\":\"PARSER_FORMAT_UNSUPPORTED\",\"message\":\"暫不支援解析該檔案格式\"}}");
         var error = EpistemeParser.parseFailure(refused);
         assertInstanceOf(OwnerRefusal.class, error);
         assertEquals("PARSER_FORMAT_UNSUPPORTED", ((OwnerRefusal) error).code());
@@ -264,6 +264,12 @@ class EpistemeRefusalAndUpdatedAtTest {
         HttpResponse<String> unavailable = mock(HttpResponse.class);
         when(unavailable.statusCode()).thenReturn(503);
         when(unavailable.body()).thenReturn("Service unavailable");
+        @SuppressWarnings("unchecked")
+        HttpResponse<String> forbidden = mock(HttpResponse.class);
+        when(forbidden.statusCode()).thenReturn(403);
+        when(forbidden.body()).thenReturn("{\"success\":false,\"error\":\"Platform service authorization required\",\"code\":\"FORBIDDEN\"}");
+        assertFalse(EpistemeParser.parseFailure(forbidden) instanceof OwnerRefusal);
+
         var serverError = EpistemeParser.parseFailure(unavailable);
         assertInstanceOf(IllegalStateException.class, serverError);
         assertFalse(serverError instanceof OwnerRefusal);

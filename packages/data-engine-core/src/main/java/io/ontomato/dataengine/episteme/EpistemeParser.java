@@ -100,13 +100,12 @@ public class EpistemeParser {
         } catch (java.io.IOException error) { throw new IllegalStateException("Document parser unavailable", error); }
     }
 
-    /** Passes Node's localized PARSER_* refusal ({success:false, error, code}) through verbatim; any other response is an execution failure. */
+    /** Passes Node's localized PARSER_* refusal ({error:{code, message}}) through verbatim; any other response is an execution failure. */
     static RuntimeException parseFailure(HttpResponse<String> response) {
-        if (response.statusCode() >= 400 && response.statusCode() < 500) {
-            var body = JSONObject.parseObject(response.body());
-            String code = body.getString("code");
-            if (code != null && code.startsWith("PARSER_")) return new OwnerRefusal(code, body.getString("error"));
-        }
+        if (response.statusCode() >= 400 && response.statusCode() < 500
+                && JSONObject.parseObject(response.body()).get("error") instanceof JSONObject error
+                && error.getString("code") instanceof String code && code.startsWith("PARSER_"))
+            return new OwnerRefusal(code, error.getString("message"));
         return new IllegalStateException("Document parsing failed (HTTP " + response.statusCode() + ")");
     }
 }
