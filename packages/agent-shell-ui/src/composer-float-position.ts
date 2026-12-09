@@ -78,8 +78,8 @@ export function writeComposerPosition(position: ComposerFloatPosition, storage: 
 }
 
 /**
- * The page area the folded button may cross. The two floating docks are absolute strips of zero height when folded;
- * the first relatively positioned ancestor above them is the page area in both hosts (the entry unit at a page's own
+ * The page area the folded button may cross. The two floating docks are absolute strips over the page's foot; the
+ * first relatively positioned ancestor above them is the page area in both hosts (the entry unit at a page's own
  * address, the page pane beside the conversation).
  */
 export function composerFloatArea(element: HTMLElement): HTMLElement {

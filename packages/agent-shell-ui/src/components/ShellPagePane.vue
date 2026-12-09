@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, provide, ref, useSlots, watch } from "vue";
+import { computed, inject, provide, ref, useSlots } from "vue";
 import { Columns2, Maximize, Menu, X } from "lucide-vue-next";
 import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
-import { pageDockSpaceKey, pagePaneElementKey, shellContextKey, useDisplayPlacement } from "../context";
+import { pagePaneElementKey, shellContextKey, useDisplayPlacement } from "../context";
 import type { ShellFeatureDeclaration } from "../types";
 import { usePanelWidth } from "../usePanelWidth";
 import ShellComposer from "./ShellComposer.vue";
@@ -16,9 +16,9 @@ import type { ComposerEntry } from "../page-composer-entry";
  *
  * The page may put its own controls in the header row (`header`, in place of its title). Full, the composer floats over
  * the bottom of the page, the host's `composer-context` inside it before the input and the conversation's questions over
- * it; the pane measures that dock and keeps as much room under the page's content, so multiline input or an open question
- * never covers the end of the page. A page that scrolls itself
- * keeps the room on its own (`scrollsItself`): the pane gives it its whole height and the measured space.
+ * it. The page and what floats over it do not touch: the page keeps no room for them, and the reader folds or drags the
+ * composer away from whatever it covers (the user's decision, 2026-12-09). A page that scrolls itself (`scrollsItself`)
+ * gets the pane's whole height.
  */
 const props = defineProps<{
   feature: ShellFeatureDeclaration | null;
@@ -49,20 +49,7 @@ const root = ref<HTMLElement | null>(null);
 useDisplayPlacement(root);
 provide(pagePaneElementKey, root);
 
-const dock = ref<HTMLElement | null>(null);
-const dockSpace = ref(0);
-const dockObserver = new ResizeObserver(([entry]) => (dockSpace.value = (entry!.target as HTMLElement).offsetHeight));
-watch(dock, (element, previous) => {
-  if (previous) dockObserver.unobserve(previous);
-  if (element) dockObserver.observe(element);
-  else dockSpace.value = 0;
-}, { flush: "post" });
-onBeforeUnmount(() => dockObserver.disconnect());
-provide(pageDockSpaceKey, dockSpace);
-const paneStyle = computed(() => ({
-  ...(props.view === "side" ? { "--panel-width": `${width.value}px` } : {}),
-  "--pane-dock-space": `${dockSpace.value}px`,
-}));
+const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${width.value}px` } : undefined));
 </script>
 
 <template>
@@ -90,7 +77,7 @@ const paneStyle = computed(() => ({
       </button>
     </header>
     <div class="pane-body"><slot /></div>
-    <div v-if="paired && view === 'full'" ref="dock" class="pane-dock">
+    <div v-if="paired && view === 'full'" class="pane-dock">
       <slot name="questions-dock" />
       <ShellComposer :key="draftScope" v-model:draft="draft" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :entry="entry" @send="emit('send', $event)" @stop="emit('stop')">
         <template v-if="slots['composer-context']" #context><slot name="composer-context" /></template>
@@ -210,12 +197,10 @@ const paneStyle = computed(() => ({
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding-bottom: var(--pane-dock-space);
 }
 .scrolls-itself .pane-body {
   display: flex;
   flex-direction: column;
-  padding-bottom: 0;
 }
 /* While the edge is dragged, a frame in the page (an app's preview) must not take the pointer from it. */
 .resizing .pane-body {
@@ -247,15 +232,6 @@ const paneStyle = computed(() => ({
 .pane-dock > .shell-questions {
   width: min(760px, 100%);
   margin-inline: auto;
-}
-/* Dragged away from the bottom, the composer's placement is zero high and the dock no longer leaves even its bottom room. */
-.pane-dock:has(> .composer-placement.off-bottom) {
-  padding-bottom: 0;
-}
-/* Folded with no pending questions, the dock leaves the page its whole height and pins the button to the corner. */
-.pane-dock:has(> .composer-unfold:only-child) {
-  padding: 0;
-  height: 0;
 }
 .pane-dock > :deep(.composer-unfold) {
   position: absolute;

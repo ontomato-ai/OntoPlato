@@ -3,9 +3,9 @@ import { createApp, h, nextTick, type App } from "vue";
 import ShellComposer from "../components/ShellComposer.vue";
 
 /*
- * The expanded floating composer drags from the grip in its upper bar. Its placement element is the room the page
- * leaves: exactly on the bottom line it is the composer's height, anywhere above it zero. happy-dom has no layout,
- * so the page, placement and box measurements are supplied here; the rendered page itself is checked in the browser.
+ * The expanded floating composer drags from the grip in its upper bar, inside the page area above its resting bottom
+ * line. happy-dom has no layout, so the page, placement and box measurements are supplied here; the rendered page itself
+ * is checked in the browser.
  */
 
 const labels = { placeholder: "Ask", send: "Send", stop: "Stop", collapseComposer: "Hide", expandComposer: "Ask about this page" };
@@ -127,10 +127,9 @@ async function mountExpanded(position?: { right: number; bottom: number }) {
 const storedPosition = () => JSON.parse(localStorage.getItem("ontomato.shell.composerPosition") ?? "null") as { right: number; bottom: number } | null;
 const storedFabPosition = () => localStorage.getItem("ontomato.shell.composerFabPosition");
 
-it("starts centered on the bottom line with the page's room, drags from the grip, and leaves no room above the bottom", async () => {
+it("starts centered on the bottom line, drags from the grip, and is drawn where it was left after a reload", async () => {
   const page = await mountExpanded();
   expect(page.placement()!.style.height).toBe("80px");
-  expect(page.placement()!.classList.contains("off-bottom")).toBe(false);
   expect(page.box()!.classList.contains("placed")).toBe(false);
 
   const grip = page.grip()!;
@@ -138,9 +137,8 @@ it("starts centered on the bottom line with the page's room, drags from the grip
   pointer(grip, "pointermove", 420, 330);
   await nextTick();
   expect(page.box()!.style.right).toBe("210px");
-  expect(page.box()!.style.bottom).toBe("86px");
-  expect(page.placement()!.style.height).toBe("0px");
-  expect(page.placement()!.classList.contains("off-bottom")).toBe(true);
+  expect(page.box()!.style.bottom).toBe("70px");
+  expect(page.placement()!.style.height).toBe("80px");
   pointer(grip, "pointerup", 420, 330);
   expect(storedPosition()).toEqual({ right: 210, bottom: 70 });
   expect(storedFabPosition()).toBeNull();
@@ -148,21 +146,17 @@ it("starts centered on the bottom line with the page's room, drags from the grip
   apps.splice(0).pop()!.unmount();
   const again = await mountExpanded();
   expect(again.box()!.style.right).toBe("210px");
-  expect(again.box()!.style.bottom).toBe("86px");
-  expect(again.placement()!.style.height).toBe("0px");
+  expect(again.box()!.style.bottom).toBe("70px");
 });
 
-it("returns the page's room when dragged back onto the bottom line", async () => {
+it("stops at the bottom line when dragged below it", async () => {
   const page = await mountExpanded({ right: 210, bottom: 170 });
-  expect(page.placement()!.style.height).toBe("0px");
   const grip = page.grip()!;
 
   pointer(grip, "pointerdown", 420, 330);
   pointer(grip, "pointermove", 420, 900);
   await nextTick();
   expect(page.box()!.style.bottom).toBe("0px");
-  expect(page.placement()!.style.height).toBe("80px");
-  expect(page.placement()!.classList.contains("off-bottom")).toBe(false);
   pointer(grip, "pointerup", 420, 900);
   expect(storedPosition()).toEqual({ right: 210, bottom: 0 });
 });
@@ -182,12 +176,12 @@ it("keeps the expanded box's place independent from the folded button's place", 
 it("pulls a remembered place back into the page area when the window shrinks", async () => {
   const page = await mountExpanded({ right: 700, bottom: 500 });
   expect(page.box()!.style.right).toBe("260px");
-  expect(page.box()!.style.bottom).toBe("516px");
+  expect(page.box()!.style.bottom).toBe("500px");
 
   page.resize(600, 300);
   await nextTick();
   await nextTick();
   expect(page.box()!.style.right).toBe("60px");
-  expect(page.box()!.style.bottom).toBe("220px");
+  expect(page.box()!.style.bottom).toBe("204px");
   expect(storedPosition()).toEqual({ right: 60, bottom: 204 });
 });

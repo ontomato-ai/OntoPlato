@@ -650,7 +650,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       const overviewLink = `[**${component.componentId}**](components/${component.componentId}.md)`;
       assert.ok(componentsDoc.includes(overviewLink), `${component.componentId} must appear in docs/components.md`);
     }
-    for (const removedShell of ["AgentShell", "ShellComposer", "PageComposer", "ShellColumn", "ShellNavBody", "ShellDockRoom", "ToolStep"]) {
+    for (const removedShell of ["AgentShell", "ShellComposer", "PageComposer", "ShellColumn", "ShellNavBody", "ToolStep"]) {
       assert.equal(
         catalogue.components.find((c) => c.componentId === removedShell),
         undefined,
@@ -659,7 +659,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     }
     const chatEntrySource = readFileSync(join(HERE, "src/entries/chat.ts"), "utf8");
     assert.doesNotMatch(chatEntrySource, /export\s+\*\s+from\s+"@ontomato\/agent-shell-ui"/u, "entries/chat.ts must not wildcard re-export agent-shell-ui");
-    for (const removedShell of ["AgentShell", "ShellComposer", "PageComposer", "ShellColumn", "ShellNavBody", "ShellDockRoom", "ToolStep"]) {
+    for (const removedShell of ["AgentShell", "ShellComposer", "PageComposer", "ShellColumn", "ShellNavBody", "ToolStep"]) {
       assert.doesNotMatch(chatEntrySource, new RegExp(`\\b${removedShell}\\b`, "u"), `entries/chat.ts must not export host shell ${removedShell}`);
     }
     for (const removed of ["DashboardMetricPreview", "ScheduledTaskAppFilterBar", "ScheduledTaskRunDetail", "DataAdapterTestReport"]) {
