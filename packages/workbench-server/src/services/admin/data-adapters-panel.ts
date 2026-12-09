@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { presentedRegisteredDataRead, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { z } from "zod";
 import {
@@ -138,6 +139,7 @@ const dataSourceEntrySchema = z.object({
   label: z.string().nullish().transform((v) => v ?? ""),
   adapterType: z.string().default(""),
   readOnly: z.boolean().optional().default(false),
+  builtin: z.boolean().optional(),
   connection: connectionMapSchema.nullish().transform((v) => v ?? {}),
 }).passthrough();
 
@@ -400,12 +402,31 @@ async function readOntologyOutline(host: DataQueryOperationHost): Promise<Ontolo
   );
 }
 
+/*
+ * Built-in sources (`builtin: true`) are recognized and resolved by the data engine
+ * (`BusinessConfigController.resolveBuiltInSources`). The panel shows them read-only and
+ * submits the saved entries back unchanged; only the remaining sources are editable.
+ */
+function builtinSourcesOf(stored: MultiDataSourceDefinition | null): DataSourceEntry[] {
+  return (stored?.dataSources ?? []).filter((entry) => entry.builtin === true);
+}
+
+function editableSourcesOf(stored: MultiDataSourceDefinition | null): DataSourceEntry[] {
+  return (stored?.dataSources ?? []).filter((entry) => entry.builtin !== true);
+}
+
+type BuiltinSourceRow = { id: string; label: string; adapterType: string };
+
+function builtinSourceRows(stored: MultiDataSourceDefinition | null): BuiltinSourceRow[] {
+  return builtinSourcesOf(stored).map(({ id, label, adapterType }) => ({ id, label, adapterType }));
+}
+
 function normalizeMultiSourceRowsFromStored(
   stored: MultiDataSourceDefinition | null,
   sourceAdapters: readonly DataAdapterInfo[],
 ): MultiSourceRowDraft[] {
   const byType = new Map(sourceAdapters.map((a) => [a.type, a]));
-  return (stored?.dataSources ?? []).map((entry) => ({
+  return editableSourcesOf(stored).map((entry) => ({
     id: entry.id ?? "",
     label: entry.label ?? "",
     readOnly: Boolean(entry.readOnly),
@@ -780,6 +801,50 @@ function dataAdapterConfigPresentation(locale?: string) {
           },
         };
 
+        const builtinSources = builtinSourceRows(storedMulti);
+        const builtinSourcesField: PanelFormField = {
+          path: "/builtinSources",
+          section: "builtinSources",
+          fullWidth: true,
+          label: t("panels.dataAdapters.fields.builtinSources"),
+          required: false,
+          readOnly: true,
+          valueSchema: cachedZodToRuntimeJsonSchema(z.array(z.object({ id: z.string(), label: z.string(), adapterType: z.string() }))),
+          control: {
+            kind: "object-array",
+            presentation: "table",
+            fixedRows: true,
+            reorderable: false,
+            itemKeyPath: "/id",
+            itemFields: [
+              {
+                path: "/id",
+                label: t("panels.dataAdapters.fields.sourceId"),
+                required: false,
+                readOnly: true,
+                valueSchema: cachedZodToRuntimeJsonSchema(z.string()),
+                control: { kind: "text" },
+              },
+              {
+                path: "/label",
+                label: t("panels.dataAdapters.fields.sourceLabel"),
+                required: false,
+                readOnly: true,
+                valueSchema: cachedZodToRuntimeJsonSchema(z.string()),
+                control: { kind: "text" },
+              },
+              {
+                path: "/adapterType",
+                label: t("panels.dataAdapters.fields.sourceAdapterType"),
+                required: false,
+                readOnly: true,
+                valueSchema: cachedZodToRuntimeJsonSchema(z.string()),
+                control: { kind: "select", options: sourceAdapterOptions },
+              },
+            ],
+          },
+        };
+
         const storedClassRoutes = (storedMulti?.classes ?? []).map((entry) => ({
           className: entry.forOntoMap,
           sourceId: entry.sourceId,
@@ -812,16 +877,31 @@ function dataAdapterConfigPresentation(locale?: string) {
           control: { kind: "hidden" },
         };
 
+        const hasBuiltinSources = builtinSources.length > 0;
         const sections: PanelFormSection[] = [
           { key: "mode", title: t("panels.dataAdapters.sections.mode") },
+          ...(hasBuiltinSources
+            ? [{
+                key: "builtinSources",
+                title: t("panels.dataAdapters.sections.builtinSources"),
+                hint: t("panels.dataAdapters.sections.builtinSourcesHint"),
+              }]
+            : []),
           { key: "dataSources", title: t("panels.dataAdapters.sections.dataSources") },
         ];
 
         return {
           sections,
-          fields: [modeField, dataSourcesField, hiddenClassRoutesField, hiddenRelationshipRoutesField],
+          fields: [
+            modeField,
+            ...(hasBuiltinSources ? [builtinSourcesField] : []),
+            dataSourcesField,
+            hiddenClassRoutesField,
+            hiddenRelationshipRoutesField,
+          ],
           values: {
             adapterMode: multiDataSourceType,
+            ...(hasBuiltinSources ? { builtinSources } : {}),
             dataSources,
             classRoutes,
             relationshipRoutes,
@@ -886,8 +966,12 @@ function dataAdapterConfigPresentation(locale?: string) {
       const incoming = inputs.values;
       const incomingSourceCatalog = incoming ? normalizeSourceCatalogFromIncoming(incoming.sourceCatalog) : null;
       const sourceCatalog = incomingSourceCatalog ?? normalizeSourceCatalogFromStored(storedMulti, sourceAdapters);
+      const routableCatalog = [
+        ...builtinSourcesOf(storedMulti).map(({ id, adapterType }) => ({ id, adapterType })),
+        ...sourceCatalog,
+      ];
 
-      const routableIds = [...new Set(sourceCatalog.map((s) => s.id).filter((id) => id.length > 0))];
+      const routableIds = [...new Set(routableCatalog.map((s) => s.id).filter((id) => id.length > 0))];
       const routableOptions: PanelFormOption[] = routableIds.map((id) => ({
         value: id,
         label: id,
@@ -934,7 +1018,7 @@ function dataAdapterConfigPresentation(locale?: string) {
 
       const adapterByType = new Map(sourceAdapters.map((a) => [a.type, a]));
       const sourceAdapterTypeById = new Map<string, string>();
-      for (const row of sourceCatalog) {
+      for (const row of routableCatalog) {
         if (row.id && !sourceAdapterTypeById.has(row.id)) {
           sourceAdapterTypeById.set(row.id, row.adapterType);
         }
@@ -1170,8 +1254,17 @@ export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
         const rows = normalizeMultiSourceRowsFromIncoming(values.dataSources, sourceAdapters);
 
         const errors: FormFieldError[] = [];
+        const storedBuiltinSources = builtinSourcesOf(config.multiDataSource);
+        const builtinIds = new Set(storedBuiltinSources.map((entry) => entry.id));
+        if (!isDeepStrictEqual(values.builtinSources ?? [], builtinSourceRows(config.multiDataSource))) {
+          errors.push({
+            field: "/builtinSources",
+            code: "invalid_array",
+            message: t("panels.dataAdapters.errors.builtinSourceLocked"),
+          });
+        }
         const storedSourcesById = new Map(
-          (config.multiDataSource?.dataSources ?? []).map((entry) => [entry.id, entry]),
+          editableSourcesOf(config.multiDataSource).map((entry) => [entry.id, entry]),
         );
         const seenIds = new Set<string>();
         const builtSources: DataSourceEntry[] = [];
@@ -1192,6 +1285,12 @@ export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
               field: `/dataSources/${index}/id`,
               code: "required",
               message: t("panels.dataAdapters.errors.sourceIdRequired"),
+            });
+          } else if (builtinIds.has(id)) {
+            errors.push({
+              field: `/dataSources/${index}/id`,
+              code: "already_exists",
+              message: t("panels.dataAdapters.errors.builtinSourceIdReserved", { id }),
             });
           } else if (seenIds.has(id)) {
             errors.push({
@@ -1259,8 +1358,10 @@ export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
             })
           : (config.multiDataSource?.relationships ?? []).map(({ forOntoMap, realEdge }) => ({ forOntoMap, realEdge }));
 
+        // Editable sources keep their submitted positions so data engine problems located by
+        // position still map to the submitted rows; built-in sources follow unchanged.
         const definition: MultiDataSourceDefinition = {
-          dataSources: builtSources,
+          dataSources: [...builtSources, ...storedBuiltinSources],
           classes,
           relationships,
         };
@@ -1332,13 +1433,7 @@ export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
         readDataAdapters(host),
         readOntologyOutline(host),
       ]);
-      const storedSources: DataSourceEntry[] = (config.multiDataSource?.dataSources ?? []).map((entry) => ({
-        id: entry.id,
-        label: entry.label,
-        adapterType: entry.adapterType,
-        readOnly: Boolean(entry.readOnly),
-        connection: entry.connection,
-      }));
+      const storedSources = config.multiDataSource?.dataSources ?? [];
       if (storedSources.length === 0) {
         return {
           kind: "refusal",
