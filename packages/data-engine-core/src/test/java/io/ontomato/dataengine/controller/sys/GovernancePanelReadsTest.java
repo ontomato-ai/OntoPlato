@@ -389,7 +389,7 @@ class GovernancePanelReadsTest {
         var subtree = owner.grantForm(DOMAIN, "subtree:sales",
                 JSONObject.of("relativeScope", SysOrgGrantScope.SELF_ORGANIZATION), copy);
         var subtreeFields = subtree.getJSONArray("fields");
-        assertEquals("Direct members of own organization", subtreeFields.getJSONObject(1).getJSONObject("control")
+        assertEquals("Own organization only", subtreeFields.getJSONObject(1).getJSONObject("control")
                 .getJSONArray("options").getJSONObject(1).getString("label"));
         assertEquals("After saving, this is counted from each person's own organization: "
                         + "Sales members: +1; East members: +2; South members: +1.",

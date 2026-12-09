@@ -443,9 +443,9 @@ export default {
     },
     "scopes": {
       "all": "全部資料",
-      "self_organization": "本人所在組織",
-      "self_subtree": "本人所在組織及下級",
-      "self_descendants": "本人所在組織的下級",
+      "self_organization": "僅所在組織",
+      "self_subtree": "所在組織及下級",
+      "self_descendants": "僅下級組織",
       "initiated_by_self": "本人發起",
       "assigned_to_self": "分配給本人"
     },

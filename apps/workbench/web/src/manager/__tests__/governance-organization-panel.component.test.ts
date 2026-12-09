@@ -226,7 +226,7 @@ const GRANTS_BY_ORG: Record<string, unknown[]> = {
         roles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-emp", label: "普通员工" }],
         scopes: { kind: "json", value: [{ scopeType: "self_descendants" }] },
       },
-      tags: { roles: ["普通员工"], scopes: ["所在组织的下级组织（不含本组织）"] },
+      tags: { roles: ["普通员工"], scopes: ["仅下级组织"] },
     },
   ],
   "org-rd": [
