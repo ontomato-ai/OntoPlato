@@ -147,11 +147,6 @@
     color: var(--sdk-text-color-secondary);
     word-break: break-all;
   }
-  .ops-cases-dock-room {
-    flex: none;
-    width: 100%;
-    height: var(--pane-dock-space, 0px);
-  }
   .ops-cases-import-code {
     width: 100%;
     max-height: 360px;
@@ -226,8 +221,6 @@
       </template>
     </two-pane-layout>
   </div>
-
-  <div class="ops-cases-dock-room" aria-hidden="true"></div>
 
   <sdk-dialog
     v-model="importOpen"

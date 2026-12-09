@@ -219,7 +219,7 @@ defineExpose({ clear: handleClear, scrollToBottom });
       <span v-if="resolvedEmptyHint" class="sdk-log-terminal-empty-hint">{{ resolvedEmptyHint }}</span>
     </div>
 
-    <pre v-else ref="container" class="sdk-log-terminal-pre shell-dock-room"><span
+    <pre v-else ref="container" class="sdk-log-terminal-pre"><span
       v-for="line in lines"
       :key="line.key"
       class="sdk-log-terminal-line"
