@@ -917,6 +917,12 @@ class DomainConfigImportServicePostgresTest {
                 sourceDomain);
         jdbc.update("INSERT INTO sys_role_user_rlt(id, user_id, role_id) VALUES ('src-episteme-admin-link', ?, 'src-episteme-admin-role')",
                 sourceAdmin);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-member-role', ?, ?, ?)",
+                sourceDomain, DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE);
+        jdbc.update("INSERT INTO sys_post(id, domain_id, parent_id, post_name, post_type, full_data) VALUES ('src-episteme-member-policy', ?, '0', 'Member policy', ?, 0)",
+                sourceDomain, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('src-episteme-member-link', 'src-episteme-member-role', 'src-episteme-member-policy', ?)",
+                PolicyTypes.OBJECT);
         jdbc.update("""
                 INSERT INTO business_config(id, content) VALUES (?, ?)
                 """, sourceDomain, """
