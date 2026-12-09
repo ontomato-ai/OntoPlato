@@ -10,14 +10,8 @@ type Row = Record<string, unknown>;
 export interface EpistemeCaller { domainId: string; userId: string; credentials: AssistantCredentials }
 const eq = (field: string, value: unknown) => ({ field, operator: "=", value });
 
-function extractCode(payload: unknown): string | undefined {
-  if (!payload || typeof payload !== "object") return undefined;
-  const record = payload as Record<string, unknown>;
-  const nested = record.error && typeof record.error === "object" ? (record.error as Record<string, unknown>).code : undefined;
-  if (typeof nested === "string" && nested.trim()) return nested.trim();
-  if (typeof record.code === "string" && record.code.trim()) return record.code.trim();
-  return undefined;
-}
+/** An upstream refusal carries its code at the top level (Java owner envelope) or under `error`. */
+const refusalCode = (payload: any): string | undefined => payload?.error?.code ?? payload?.code;
 
 export function callerHeaders(caller: EpistemeCaller) {
   return buildBackendHeaders(caller.credentials.token, undefined, caller.credentials.locale, caller.credentials.apiKey, caller.credentials.headers);
@@ -28,7 +22,7 @@ async function readKnowledgeResponse(response: Response, locale?: string): Promi
   try { result = JSON.parse(text); } catch { /* An upstream refusal can have an empty or non-JSON body. */ }
   if (!response.ok) {
     if (response.status === 413) throw epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale);
-    throw new HttpError(response.status, result?.error?.message ?? result?.message ?? "Knowledge service request failed", extractCode(result));
+    throw new HttpError(response.status, result?.error?.message ?? result?.message ?? "Knowledge service request failed", refusalCode(result));
   }
   if (!result || typeof result !== "object") throw epistemeError(502, "KNOWLEDGE_INVALID_RESPONSE", locale);
   return result;
@@ -37,13 +31,13 @@ export async function epistemePost(caller: EpistemeCaller, path: string, body: u
   const result = await backendPost(`episteme-${path}`, config.dataQuery.baseUrl + "/episteme/" + path, body,
     { headers: callerHeaders(caller), retries: 1 });
   const parsed = JSON.parse(result.text);
-  if (parsed?.success === false) throw new HttpError(422, parsed.message ?? "Knowledge request failed", extractCode(parsed));
+  if (parsed?.success === false) throw new HttpError(422, parsed.message ?? "Knowledge request failed", refusalCode(parsed));
   return parsed;
 }
 export async function configuration(caller: EpistemeCaller): Promise<{ workflowId: string; actions: Record<string, string>; extensionWorkflows?: Record<string, string> }> {
   const response = await fetch(config.dataQuery.baseUrl + "/episteme/configuration", { headers: callerHeaders(caller) });
   const result = await readKnowledgeResponse(response, caller.credentials.locale);
-  if (result.success === false || !result.actions) throw new HttpError(422, result.message ?? "Episteme configuration is unavailable", extractCode(result));
+  if (result.success === false || !result.actions) throw new HttpError(422, result.message ?? "Episteme configuration is unavailable", refusalCode(result));
   return result;
 }
 export async function queryKnowledge(caller: EpistemeCaller, kind: string, condition?: unknown): Promise<Row[]> {
@@ -59,7 +53,7 @@ export async function knowledgeAction(caller: EpistemeCaller, operation: string,
   const response = await fetch(config.dataQuery.baseUrl + "/action/execute", { method: "POST",
     headers: { ...callerHeaders(caller), "Content-Type": "application/json" }, body: JSON.stringify({ id: actions[operation], param }) });
   const result = await readKnowledgeResponse(response, locale);
-  if (result.success === false || result.data?.error) throw new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed", extractCode(result));
+  if (result.success === false || result.data?.error) throw new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed", refusalCode(result));
   const output = typeof result.data?.result === "string" ? JSON.parse(result.data.result) : result.data?.result;
   return output?.answer ?? output;
 }

@@ -218,13 +218,13 @@ function headers(): Record<string, string> {
   const token = getToken(), key = getApiKey();
   return {
     ...(key ? { "X-API-Key": key } : token ? { tk: token } : {}),
-    ...(locale.value ? { "Accept-Language": locale.value } : {}),
+    "Accept-Language": locale.value,
   };
 }
 async function request(path: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(`${api}/episteme${path}`, { signal, method: body === undefined ? "GET" : "POST", headers: { ...headers(), ...(body !== undefined ? { "Idempotency-Key": randomId(), ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }) } : {}) }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data || data.success === false) throw new Error(data?.error?.message ?? data?.message ?? t("requestFailed"));
+  const data = await response.json();
+  if (!response.ok || data.success === false) throw new Error(data.error ?? data.message ?? t("requestFailed"));
   return data;
 }
 async function run(operation: () => Promise<unknown>) { if (busy.value) return; busy.value = true; error.value = ""; try { await operation(); } catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason); } finally { busy.value = false; } }
@@ -244,7 +244,7 @@ async function loadDocument(id: string, passage?: string, preferredVersion?: str
   setSelected(await request(`/documents/${encodeURIComponent(id)}`));
   if (space.value !== selected.value!.document.space_id) { space.value = selected.value!.document.space_id; if (!props.embedded) await refresh(); }
   version.value = selected.value!.passages.find((row: Row) => row.id === passage)?.version_id
-    ?? (preferredVersion && selected.value!.versions.some((row: Row) => row.id === preferredVersion) ? preferredVersion : undefined)
+    ?? preferredVersion
     ?? selected.value!.document.current_version_id ?? versions.value[0]?.id ?? "";
   selectedPassage.value = passage ?? visiblePassages.value[0]?.id ?? "";
   diffFrom.value = ""; differences.value = []; compared.value = false; readerTab.value = "passages";
@@ -269,14 +269,14 @@ function addFiles(incoming: File[]) {
 function pick(event: Event) { const input = event.target as HTMLInputElement; addFiles(Array.from(input.files ?? [])); input.value = ""; }
 function drop(event: DragEvent) { dragging.value = false; addFiles(Array.from(event.dataTransfer?.files ?? [])); }
 async function saveDialog() {
-  let uploadedVersionId = "";
+  let uploadedVersionId: string | undefined;
   if (dialog.value === "upload") {
     if (!files.value.length || !metadata.value.document_type.trim()) throw new Error(t("required"));
     const form = new FormData(); files.value.forEach(file => form.append("files", file));
     const data = metadata.value;
     form.append("metadata", JSON.stringify({ space_id: space.value, title: data.title.trim() || files.value[0].name, document_type: data.document_type.trim(), labels: data.labels, activate: activate.value, ...(data.owner_id ? { owner_id: data.owner_id } : {}), ...dates(data), ...(uploadTarget.value ? { document_id: uploadTarget.value } : {}) }));
     const submission = await request("/upload", form);
-    if (uploadTarget.value) uploadedVersionId = String(submission.results?.[0]?.version_id ?? "");
+    if (uploadTarget.value) uploadedVersionId = submission.results[0].version_id;
     for (const task of submission.results ?? []) if (task.runId) knownTaskStates.set(task.runId, task.state);
     window.dispatchEvent(new CustomEvent("episteme-ingestion-submitted", { detail: { spaceId: space.value, tasks: submission.results } }));
 
@@ -290,7 +290,7 @@ async function saveDialog() {
   const imported = dialog.value === "upload";
   dialog.value = null; await refresh();
   if (imported && !isReader.value) page.value = 1;
-  if (isReader.value) await loadDocument(selected.value!.document.id, undefined, uploadedVersionId || undefined);
+  if (isReader.value) await loadDocument(selected.value!.document.id, undefined, uploadedVersionId);
   ElMessage.success(t(imported ? "submitted" : "saved"));
   if (imported) { if (taskTimer) clearTimeout(taskTimer); await pollTasks(); }
 }

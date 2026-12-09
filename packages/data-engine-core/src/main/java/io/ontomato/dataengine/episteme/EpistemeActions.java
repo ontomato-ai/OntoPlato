@@ -30,7 +30,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -53,7 +52,7 @@ public class EpistemeActions implements NativeActionExecutor {
     private final EpistemeExtraction extraction;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeParser parser;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
-    @org.springframework.beans.factory.annotation.Autowired(required = false) private LangService langService;
+    @org.springframework.beans.factory.annotation.Autowired private LangService langService;
 
     public EpistemeActions(JdbcTemplate jdbc, PlatformTransactionManager transactions, ActionDao actions, FunctionDao functions, AdminService ontology, EpistemeAuthority authority, EpistemeReadService reads, EpistemeExtraction extraction) {
         this.jdbc = jdbc;
@@ -209,17 +208,7 @@ public class EpistemeActions implements NativeActionExecutor {
             path instanceof io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep step ? step.runId() : null);
     }
 
-    @Override public Object executeAdmitted(Action action, JSONObject parameters, User user, ExecutionTarget target,
-            io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) {
-        return executeAdmitted(action, parameters, LocaleContextHolder.getLocale().toLanguageTag(), user, target, path);
-    }
-
-    @Override public Object execute(Action action, JSONObject parameters, User user, ExecutionTarget target, String workflowRunId) {
-        return execute(action, parameters, LocaleContextHolder.getLocale().toLanguageTag(), user, target, workflowRunId);
-    }
-
-    public Object execute(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target, String workflowRunId) {
-        String language = lang == null || lang.isBlank() ? LocaleContextHolder.getLocale().toLanguageTag() : lang;
+    @Override public Object execute(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target, String workflowRunId) {
         if (target.testing()) throw new IllegalArgumentException("Episteme native Actions require the live knowledge data source");
         String operation = action.getFunction().getSourceArtifact().getString("operation");
         String key = required(parameters, "idempotency_key");
@@ -253,13 +242,13 @@ public class EpistemeActions implements NativeActionExecutor {
                 stepEntered[0] = true;
                 Object result = switch (operation) {
                     case "save-space" -> saveSpace(domain, body, user);
-                    case "register" -> register(domain, body, user, language);
-                    case "update-document" -> updateDocument(domain, body, user, language);
-                    case "submit-parsed" -> parsed(domain, body, user, language);
+                    case "register" -> register(domain, body, user, lang);
+                    case "update-document" -> updateDocument(domain, body, user, lang);
+                    case "submit-parsed" -> parsed(domain, body, user, lang);
                     case "submit-extracted" -> body.getBooleanValue("extract") ? extractVersion(domain, body, user) : extracted(domain, body, user);
                     case "index" -> index(domain, body, user);
                     case "review" -> review(domain, body, user);
-                    case "publish", "offline" -> lifecycle(domain, body, operation, workflowRunId != null, language);
+                    case "publish", "offline" -> lifecycle(domain, body, operation, workflowRunId != null, lang);
                     case "save-term" -> saveTerm(domain, body, user);
                     case "feedback" -> feedback(domain, body, user);
                     default -> knowledgeOperations.execute(operation, body, user);
@@ -268,15 +257,9 @@ public class EpistemeActions implements NativeActionExecutor {
                 return result;
             });
         } catch (RuntimeException error) {
-            if (ingestionStep && stepEntered[0]) {
-                String versionId = body.getString("version_id");
-                String documentId = body.getString("document_id");
-                if (versionId != null && !versionId.isBlank() && documentId != null && !documentId.isBlank()) {
-                    String errorCode = error instanceof OwnerRefusal refusal && refusal.code() != null && !refusal.code().isBlank()
-                        ? refusal.code() : "EPISTEME_PROCESSING_FAILED";
-                    recordVersionFailure(domain, documentId, versionId, errorCode);
-                }
-            }
+            if (ingestionStep && stepEntered[0])
+                recordVersionFailure(domain, body.getString("document_id"), body.getString("version_id"),
+                    error instanceof OwnerRefusal refusal ? refusal.code() : "EPISTEME_PROCESSING_FAILED");
             throw error;
         }
     }
@@ -289,8 +272,7 @@ public class EpistemeActions implements NativeActionExecutor {
     }
 
     private OwnerRefusal refusal(String lang, String code) {
-        String message = langService == null ? code : langService.get(lang, "Episteme.errors." + code);
-        return new OwnerRefusal(code, message);
+        return new OwnerRefusal(code, langService.get(lang, "Episteme.errors." + code));
     }
 
     private Object saveSpace(String domain, JSONObject body, User user) {

@@ -9,12 +9,8 @@ public interface NativeActionExecutor {
     boolean supports(Action action);
     default Object executeAdmitted(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target,
             io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) throws Exception {
-        return executeAdmitted(action, parameters, user, target, path);
-    }
-    default Object executeAdmitted(Action action, JSONObject parameters, User user, ExecutionTarget target,
-            io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) throws Exception {
-        return execute(action, parameters, user, target,
+        return execute(action, parameters, lang, user, target,
             path instanceof io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep step ? step.runId() : null);
     }
-    Object execute(Action action, JSONObject parameters, User user, ExecutionTarget target, String workflowRunId) throws Exception;
+    Object execute(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target, String workflowRunId) throws Exception;
 }

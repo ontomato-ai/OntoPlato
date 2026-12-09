@@ -270,6 +270,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
     private static JSONObject write(EpistemeActions actions, Map<String, Action> definitions, QueryAccessService.GrantUser user,
             String operation, JSONObject payload, String key) {
         var action = definitions.get(EpistemeActions.actionId(user.getDomainId(), operation));
-        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), user, ExecutionTarget.LIVE, null));
+        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), "zh-CN", user, ExecutionTarget.LIVE, null));
     }
 }

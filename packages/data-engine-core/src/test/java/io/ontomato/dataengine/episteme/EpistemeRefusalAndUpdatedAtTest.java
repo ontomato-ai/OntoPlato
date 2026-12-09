@@ -254,7 +254,7 @@ class EpistemeRefusalAndUpdatedAtTest {
         @SuppressWarnings("unchecked")
         HttpResponse<String> refused = mock(HttpResponse.class);
         when(refused.statusCode()).thenReturn(415);
-        when(refused.body()).thenReturn("{\"error\":{\"code\":\"PARSER_FORMAT_UNSUPPORTED\",\"message\":\"暫不支援解析該檔案格式\"}}");
+        when(refused.body()).thenReturn("{\"success\":false,\"error\":\"暫不支援解析該檔案格式\",\"code\":\"PARSER_FORMAT_UNSUPPORTED\"}");
         var error = EpistemeParser.parseFailure(refused);
         assertInstanceOf(OwnerRefusal.class, error);
         assertEquals("PARSER_FORMAT_UNSUPPORTED", ((OwnerRefusal) error).code());

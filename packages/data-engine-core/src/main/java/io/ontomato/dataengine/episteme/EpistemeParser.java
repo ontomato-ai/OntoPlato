@@ -32,10 +32,6 @@ public class EpistemeParser {
             @Value("${ONTOMATO_QUERY_SERVICE_TOKEN:}") String token) {
         this.authority=authority; this.reads=reads; this.jdbc=jdbc; this.workbench=workbench; this.token=token; this.runtime=runtime;
     }
-    public void populate(User user, JSONObject body) {
-        populate(user, body, null);
-    }
-
     public void populate(User user, JSONObject body, String lang) {
         if (token.isBlank()) throw new IllegalStateException("Parser service credential is not configured");
         var access = authority.access(user);
@@ -47,11 +43,10 @@ public class EpistemeParser {
         var input = JSONObject.of("bytes", Base64.getEncoder().encodeToString(bytes), "filename", version.getString("filename"),
             "id", version.getString("id"), "documentId", document.getString("id"), "spaceId", document.getString("space_id"),
             "domainId", user.getDomainId(), "fileHash", version.getString("file_hash"), "parseRevision", body.getIntValue("parse_revision"));
-        var builder = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
+        var request = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
             .timeout(Duration.ofSeconds(240)).header("Content-Type", "application/json")
-            .header("X-Episteme-Parser-Token", token);
-        if (lang != null && !lang.isBlank()) builder.header("Accept-Language", lang);
-        var request = builder.POST(HttpRequest.BodyPublishers.ofString(input.toJSONString(JSONWriter.Feature.LargeObject))).build();
+            .header("X-Episteme-Parser-Token", token).header("Accept-Language", lang)
+            .POST(HttpRequest.BodyPublishers.ofString(input.toJSONString(JSONWriter.Feature.LargeObject))).build();
         try {
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) throw parseFailure(response);
@@ -105,20 +100,12 @@ public class EpistemeParser {
         } catch (java.io.IOException error) { throw new IllegalStateException("Document parser unavailable", error); }
     }
 
-    /** Preserves Node's localized 4xx parser refusal verbatim; all other responses stay execution failures. */
+    /** Passes Node's localized PARSER_* refusal ({success:false, error, code}) through verbatim; any other response is an execution failure. */
     static RuntimeException parseFailure(HttpResponse<String> response) {
         if (response.statusCode() >= 400 && response.statusCode() < 500) {
-            try {
-                var parsed = JSONObject.parseObject(response.body());
-                if (parsed != null) {
-                    var error = parsed.getJSONObject("error");
-                    String code = error != null ? error.getString("code") : parsed.getString("code");
-                    String message = error != null ? error.getString("message") : parsed.getString("message");
-                    if (code != null && !code.isBlank() && message != null && !message.isBlank()) {
-                        return new OwnerRefusal(code, message);
-                    }
-                }
-            } catch (RuntimeException ignored) { /* Non-JSON response stays an execution failure. */ }
+            var body = JSONObject.parseObject(response.body());
+            String code = body.getString("code");
+            if (code != null && code.startsWith("PARSER_")) return new OwnerRefusal(code, body.getString("error"));
         }
         return new IllegalStateException("Document parsing failed (HTTP " + response.statusCode() + ")");
     }

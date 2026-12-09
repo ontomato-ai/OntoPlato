@@ -147,7 +147,7 @@ describe("Episteme user workflows", () => {
     mockErrorResponse = {
       path: "/actions/publish",
       status: 422,
-      body: { error: { code: "EPISTEME_DOCUMENT_REVISION_CHANGED", message: "文档已被更新，请刷新后重试" } },
+      body: { success: false, code: "EPISTEME_DOCUMENT_REVISION_CHANGED", error: "文档已被更新，请刷新后重试" },
     };
     await render("/episteme?documentId=doc-1", "zh-CN");
     await button("发布版本").trigger("click");

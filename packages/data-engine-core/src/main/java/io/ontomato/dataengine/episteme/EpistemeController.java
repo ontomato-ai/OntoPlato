@@ -49,7 +49,7 @@ public class EpistemeController {
     private final EpistemeAuthority authority;
     private final EpistemeGovernance governance;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
-    @org.springframework.beans.factory.annotation.Autowired(required = false) private LangService langService;
+    @org.springframework.beans.factory.annotation.Autowired private LangService langService;
 
     public EpistemeController(EpistemeSchema schema, EpistemeActions actions, SaTokenIdentityService identity,
             ActionAuthorization authorization, ActionDao actionDao, EpistemeReadService reads, QueryAccessService queryAccess, EpistemeWorkflow workflow, JdbcTemplate jdbc, EpistemeAuthority authority, EpistemeGovernance governance) {
@@ -119,16 +119,13 @@ public class EpistemeController {
         var body = JSONObject.from(input);
         String kind = body.getString("kind");
         var rows = reads.query(queryAccess.access(request), kind, body.getJSONObject("condition"), body.getIntValue("limit", 1000));
-        if ("version".equals(kind) && langService != null && rows != null) {
+        if ("version".equals(kind)) {
             String lang = request.getHeader(ControllerConst.LANG_HEADER_KEY);
             for (int index = 0; index < rows.size(); index++) {
                 var row = rows.getJSONObject(index);
-                if (row == null) continue;
-                rows.set(index, row);
                 String errorCode = row.getString("processing_error_code");
-                if (errorCode != null && errorCode.startsWith("EPISTEME_")) {
+                if (errorCode != null && errorCode.startsWith("EPISTEME_"))
                     row.put("processing_error", langService.get(lang, "Episteme.errors." + errorCode));
-                }
             }
         }
         return rows;

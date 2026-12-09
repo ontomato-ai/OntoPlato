@@ -52,7 +52,8 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
         if (output.error?.startsWith("PARSER_DEPENDENCY_MISSING")) code = "PARSER_DEPENDENCY_MISSING";
       } catch { /* Subprocess output is never returned as document content. */ }
     }
-    throw epistemeError(422, code, locale);
+    // A missing parser dependency is an unavailable service, not a refusal the uploader can correct.
+    throw epistemeError(code === "PARSER_DEPENDENCY_MISSING" ? 503 : 422, code, locale);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

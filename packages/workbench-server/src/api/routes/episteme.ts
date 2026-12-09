@@ -55,7 +55,7 @@ epistemeRouter.get("/documents", wrap(async (req, res) => {
   const space = z.string().min(1).parse(req.query.space_id);
   const current = caller(req);
   const documents = (await queryKnowledge(current, "document", eq("space_id", space)))
-    .sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")));
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   const now = Date.now();
   res.json(documents.map(document => {
     const overdue = document.state === "active" && [document.review_at, document.effective_to]
