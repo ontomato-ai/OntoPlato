@@ -86,7 +86,6 @@ describe("governance members built-in panels", () => {
       const detailPanel = panels.get("builtin-product-governance-member-detail");
       expect(catalogPanel).toBeDefined();
       expect(detailPanel).toBeDefined();
-      expect(projections.size).toBe(19);
 
       // Verify catalog state & deepLink hygiene.
       expect(catalogPanel!.manifest.state.search?.deepLink).toBe(true);

@@ -57,11 +57,11 @@ class ApiKeyTableMigrationPostgresTest {
     }
 
     @Test
-    void aDatabaseCreatedWithoutTheColumnOnlyGetsTheIndexes() {
+    void aDatabaseCreatedWithoutTheColumnStillRefusesASecondKeyWithTheSameHash() {
         new ApiKeyTableMigration(jdbc).run();
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_api_key", Integer.class));
-        assertEquals(2, jdbc.queryForObject(
-                "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'sys_api_key' AND indexname <> 'sys_api_key_pkey'",
-                Integer.class));
+        jdbc.update("INSERT INTO sys_api_key (id, user_id, domain_id, name, key_hash) VALUES ('k1', 'alice', 'A', 'x', 'h')");
+        assertThrows(RuntimeException.class, () -> jdbc.update(
+                "INSERT INTO sys_api_key (id, user_id, domain_id, name, key_hash) VALUES ('k2', 'bob', 'A', 'y', 'h')"));
     }
 }

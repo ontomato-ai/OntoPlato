@@ -196,7 +196,7 @@ class PermissionAttributeImportTest {
         context.getBeanFactory().registerSingleton("identity", identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
 
         mvc.perform(post("/user/importPermissionAttributes").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"userId":"u1","attributes":{"region":["north","south"]}},

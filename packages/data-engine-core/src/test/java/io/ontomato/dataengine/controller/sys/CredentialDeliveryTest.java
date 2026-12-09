@@ -10,10 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
+import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -29,7 +29,7 @@ class CredentialDeliveryTest {
         SSOSvc sso = mock(SSOSvc.class);
         UserGovernancePanelSvc panel = mock(UserGovernancePanelSvc.class);
         var mvc = MockMvcBuilders.standaloneSetup(
-                new UserController(users, null, null, null),
+                new UserController(users, null, null),
                 new GovernancePanelController(panel, null, null, null, null),
                 new SSOController(null, sso, users, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
@@ -50,18 +50,18 @@ class CredentialDeliveryTest {
     @Test
     void aMemberSignedInInteractivelyReceivesTheirNewKeyOnce() throws Exception {
         UserSvc users = mock(UserSvc.class);
-        ScheduleIdentity identity = mock(ScheduleIdentity.class);
         User caller = mock(User.class);
         when(caller.getId()).thenReturn("u1");
         when(caller.getDomainId()).thenReturn("d1");
-        when(identity.interactiveLogin()).thenReturn(true);
         when(users.createApiKey("u1", "d1", "ci"))
                 .thenReturn(new UserSvc.CreatedApiKey("k1", "ci", 1L, null, "fixture-generated-key"));
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, identity))
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
-        try (var current = Mockito.mockStatic(SystemUtils.class, Mockito.CALLS_REAL_METHODS)) {
+        try (var current = Mockito.mockStatic(SystemUtils.class, Mockito.CALLS_REAL_METHODS);
+                var session = Mockito.mockStatic(SaTokenSession.class)) {
             current.when(SystemUtils::getCurUser).thenReturn(caller);
+            session.when(SaTokenSession::isInteractiveLogin).thenReturn(true);
             mvc.perform(post("/user/apiKeys/create").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"name\":\"ci\"}")).andExpect(status().isOk())
                     .andExpect(content().json("{\"data\":{\"id\":\"k1\",\"apiKey\":\"fixture-generated-key\"}}"));
@@ -71,14 +71,15 @@ class CredentialDeliveryTest {
     @Test
     void aKeyOrAKeySessionCannotCreateOrDeleteKeys() throws Exception {
         UserSvc users = mock(UserSvc.class);
-        ScheduleIdentity identity = mock(ScheduleIdentity.class);
-        when(identity.interactiveLogin()).thenReturn(false);
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, identity))
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
-        for (var request : java.util.List.of(post("/user/apiKeys/create"), post("/user/apiKeys/delete"))) {
-            mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"ci\",\"id\":\"k1\"}"))
-                    .andExpect(status().isForbidden());
+        try (var session = Mockito.mockStatic(SaTokenSession.class)) {
+            session.when(SaTokenSession::isInteractiveLogin).thenReturn(false);
+            for (var request : java.util.List.of(post("/user/apiKeys/create"), post("/user/apiKeys/delete"))) {
+                mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"ci\",\"id\":\"k1\"}"))
+                        .andExpect(status().isForbidden());
+            }
         }
         verifyNoInteractions(users);
     }

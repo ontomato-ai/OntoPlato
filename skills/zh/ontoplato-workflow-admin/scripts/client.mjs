@@ -1058,8 +1058,7 @@ if (cmd === "login") {
   const userId = requireArg(args, 0, "user-apikey <userId> [--regenerate]");
   const results = await post("/user/issueApiKeyBatch", {
     userIds: [userId],
-    regenerate: args.includes("--regenerate"),
-    name: "workflow-admin"
+    regenerate: args.includes("--regenerate")
   });
   if (!DRY) {
     const [result] = results;

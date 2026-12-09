@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,11 +34,10 @@ import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
 import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
-import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -91,7 +91,6 @@ public class UserController {
     final UserSvc userSvc;
     final UserPermissionSvc userPermissionSvc;
     final AuthorizationPolicies authorizationPolicies;
-    final ScheduleIdentity identity;
     @GetMapping("/getCur")
     public R<User> getCurUser() {
         return R.of(SystemUtils.getCurUser());
@@ -153,7 +152,7 @@ public class UserController {
     @Operation(summary = "Create an API Key for the signed-in member (the plaintext is returned only once)")
     @PostMapping("/apiKeys/create")
     public R<UserSvc.CreatedApiKey> createOwnApiKey(@RequestBody CreateApiKey body, HttpServletRequest httpRequest) {
-        requireInteractiveLogin(httpRequest);
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
         User user = currentMember();
         return R.ok(userSvc.createApiKey(user.getId(), user.getDomainId(), body.name()));
     }
@@ -163,7 +162,7 @@ public class UserController {
     @Operation(summary = "Delete one of the signed-in member's own API Keys")
     @PostMapping("/apiKeys/delete")
     public R<Boolean> deleteOwnApiKey(@RequestBody DeleteApiKey body, HttpServletRequest httpRequest) {
-        requireInteractiveLogin(httpRequest);
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
         User user = currentMember();
         userSvc.deleteApiKey(user.getId(), user.getDomainId(), body.id());
         return R.ok(true);
@@ -176,14 +175,6 @@ public class UserController {
         return user;
     }
 
-    /** A member manages Keys only from an interactive login: never with a Key, and never as an agent acting for them. */
-    private void requireInteractiveLogin(HttpServletRequest request) {
-        CredentialDelivery.requireHuman(request);
-        if (!identity.interactiveLogin()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "API Keys can only be managed from an interactive login");
-        }
-    }
-
     public record AddMember(String userId, Set<String> roleIds) {}
 
     @Operation(summary = "Batch create or update accounts by loginCode and join the current domain")
@@ -193,17 +184,19 @@ public class UserController {
         return R.ok(userSvc.importUserBatch(items, SystemUtils.getCurUser().getDomainId()));
     }
 
-    public record ApiKeyBatchRequest(List<String> userIds, boolean regenerate, String name) {}
+    public record ApiKeyBatchRequest(List<String> userIds, boolean regenerate) {}
 
-    @Operation(summary = "Batch issue one API Key named `name` to explicit members; without regenerate only members holding no Key are issued, with regenerate each member's existing Keys are revoked first")
+    @Operation(summary = "Batch issue one API Key, named as issued by an administrator, to explicit members; without regenerate only members holding no Key are issued, with regenerate each member's existing Keys are revoked first")
     @ManagementEndpoint(Operations.API_KEYS_ISSUE_BATCH)
     @PostMapping("/issueApiKeyBatch")
-    public R<List<ApiKeyBatchResult>> issueApiKeyBatch(@RequestBody ApiKeyBatchRequest request, HttpServletRequest httpRequest) {
+    public R<List<ApiKeyBatchResult>> issueApiKeyBatch(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody ApiKeyBatchRequest request, HttpServletRequest httpRequest) {
         CredentialDelivery.requireHuman(httpRequest);
         boolean regenerate = request != null && request.regenerate();
         List<String> userIds = request == null ? null : request.userIds();
-        String name = request == null ? null : request.name();
-        return R.ok(userSvc.issueApiKeyBatch(userIds, regenerate, name, SystemUtils.getCurUser().getDomainId()));
+        return R.ok(userSvc.issueApiKeyBatch(userIds, regenerate,
+                GovernancePanelCopy.of(lang).get("user.apiKey.adminIssuedName"), SystemUtils.getCurUser().getDomainId()));
     }
 
     public record GlobalUserEnabled(String userId, com.fasterxml.jackson.databind.JsonNode enabled) {}

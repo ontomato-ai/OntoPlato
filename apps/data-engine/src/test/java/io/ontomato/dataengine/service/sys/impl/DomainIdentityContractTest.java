@@ -176,7 +176,7 @@ public class DomainIdentityContractTest {
         UserInfo created = new UserInfo();
         created.setLoginCode("new-user"); created.setUserName("New"); created.setLoginPasswd(UserEncryptUtil.encrypt("pw"));
         created.setDomainId("B"); created.setIsAdmin(1); created.setRoles(List.of(f.roleDao.getById("role-a")));
-        UserDetail saved = new UserController(f.userSvc, f.permissions, null, null).saveOrUpdate(null, null, created).getData();
+        UserDetail saved = new UserController(f.userSvc, f.permissions, null).saveOrUpdate(null, null, created).getData();
         assertEquals("A", saved.getDomainId());
         assertEquals(0, saved.getIsAdmin());
         String originalPassword = f.userDao.getById(saved.getId()).getLoginPasswd();
@@ -214,7 +214,7 @@ public class DomainIdentityContractTest {
     private static void builtInAdminCannotJoinAnotherDomain() throws Exception {
         Fixture f = new Fixture();
         f.userDao.insert(account("admin-b")); f.memberships.add("admin-b", "B", true);
-        UserController controller = new UserController(f.userSvc, f.permissions, null, null);
+        UserController controller = new UserController(f.userSvc, f.permissions, null);
         String aToken = f.login("admin-a", "A");
         String aPassword = f.userDao.getById("admin-a").getLoginPasswd();
         f.login("admin-b", "B");

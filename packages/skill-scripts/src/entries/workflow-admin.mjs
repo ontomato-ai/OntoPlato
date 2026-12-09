@@ -837,7 +837,7 @@ if (cmd === 'login') {
 } else if (cmd === 'user-apikey') {
   const userId = requireArg(args, 0, 'user-apikey <userId> [--regenerate]');
   const results = await post('/user/issueApiKeyBatch', {
-    userIds: [userId], regenerate: args.includes('--regenerate'), name: 'workflow-admin',
+    userIds: [userId], regenerate: args.includes('--regenerate'),
   });
   // A dry run has already printed the request and has no results.
   if (!DRY) {

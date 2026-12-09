@@ -95,10 +95,10 @@ created 表示新账号，joined 表示新加入当前域。相同输入重试�
 管理员批量签发 `POST /user/issueApiKeyBatch`：
 
 ```json
-{"userIds":["u1","u2"],"regenerate":false,"name":"批量签发"}
+{"userIds":["u1","u2"],"regenerate":false}
 ```
 
-userIds 为非空且不重复的当前域有效成员 ID；name 必填，作为签发出的 Key 的名称。regenerate 缺省/false 时只给没有任何 Key 的成员签发一个，已有者跳过；true 先吊销所列成员已有的全部 Key，再各签发一个新的。无效目标整批不写。并发默认签发不会相互覆盖。
+userIds 为非空且不重复的当前域有效成员 ID；签发出的 Key 由服务端按请求语言命名为“管理员签发”。regenerate 缺省/false 时只给没有任何 Key 的成员签发一个，已有者跳过；true 先吊销所列成员已有的全部 Key，再各签发一个新的。无效目标整批不写。并发默认签发不会相互覆盖。
 
 ```json
 {"success":true,"data":[

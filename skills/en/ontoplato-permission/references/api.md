@@ -95,10 +95,10 @@ Creating and deleting accept only an interactive login; API Key sessions and age
 Administrator batch issuance `POST /user/issueApiKeyBatch`:
 
 ```json
-{"userIds":["u1","u2"],"regenerate":false,"name":"batch"}
+{"userIds":["u1","u2"],"regenerate":false}
 ```
 
-`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain; `name` is required and names the issued Keys. When `regenerate` is omitted or `false`, one Key is issued only to members without any Key, skipping the others; `true` first revokes all existing Keys of each listed member, then issues one new Key each. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
+`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain; the server names each issued Key "Issued by administrator" in the request language. When `regenerate` is omitted or `false`, one Key is issued only to members without any Key, skipping the others; `true` first revokes all existing Keys of each listed member, then issues one new Key each. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
 
 ```json
 {"success":true,"data":[

@@ -207,7 +207,7 @@ class MemberApiBatchTest {
     @Test
     void reviewMissingEnabledFieldMustNotDisableAnAccount() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
         boolean rejected;
         try {
             rejected = mvc.perform(post("/user/setGlobalUserEnabled").contentType(MediaType.APPLICATION_JSON)
@@ -467,7 +467,7 @@ class MemberApiBatchTest {
     @Test
     void setGlobalUserEnabledRequiresAnExplicitBoolean() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
         for (String body : List.of("{\"userId\":\"alice\"}",
                 "{\"userId\":\"alice\",\"enabled\":null}",
                 "{\"userId\":\"alice\",\"enabled\":\"yes\"}",
@@ -533,7 +533,7 @@ class MemberApiBatchTest {
     @Test
     void theHttpEntriesTakeJsonInTheCallersDomain() throws Exception {
         withCurrentUser("admin", "A", () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
 
         mvc.perform(post("/user/importUserBatch").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"loginCode":"http-user","userName":"Http User","email":"http@corp.example"},
@@ -557,7 +557,7 @@ class MemberApiBatchTest {
         }
 
         mvc.perform(post("/user/issueApiKeyBatch").contentType(MediaType.APPLICATION_JSON).content("""
-                {"userIds":["alice"],"regenerate":false,"name":"onboarding"}"""))
+                {"userIds":["alice"],"regenerate":false}"""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].issued").value(true))
                 .andExpect(jsonPath("$.data[0].apiKey").exists());
