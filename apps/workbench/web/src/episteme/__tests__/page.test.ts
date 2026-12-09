@@ -26,7 +26,7 @@ beforeEach(() => {
     }
     const value = path.endsWith("/spaces") ? [{ id: "space-1", title: "Knowledge space" }]
       : path.includes("/documents?") ? [doc]
-      : path.endsWith("/documents/doc-1") ? (mockDocumentPayload ?? { document: doc, versions: [{ id: "v1", version_no: 1, filename: "guide.md", parse_revision: 1, processing_state: "indexed", processing_status: "completed" }], passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Inspect the pump weekly.", location: '{"startLine":1,"endLine":2}', heading_path: '["Inspection"]' }], mentions: [{ id: "m1", passage_id: "p1", target_class: "Pump", target_id: "P-1", state: "proposed" }], assertions: [] })
+      : path.endsWith("/documents/doc-1") ? (mockDocumentPayload ?? { document: doc, versions: [{ id: "v1", version_no: 1, filename: "guide.md", parse_revision: 1, processing_state: "indexed" }], passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Inspect the pump weekly.", location: '{"startLine":1,"endLine":2}', heading_path: '["Inspection"]' }], mentions: [{ id: "m1", passage_id: "p1", target_class: "Pump", target_id: "P-1", state: "proposed" }], assertions: [] })
       : path.endsWith("/object-options") ? { items: [] }
       : path.endsWith("/search") ? [{ id: "p1", document_id: "doc-1", text: "Inspect the pump weekly.", location: "{}" }]
       : [];
@@ -96,13 +96,13 @@ describe("Episteme user workflows", () => {
     expect(metadata.document_id).toBe("doc-1");
   });
 
-  it("shows per-version processing and failed states and enables publish only for completed non-active versions", async () => {
+  it("shows per-version processing and failed states from processing_state and enables publish only for indexed non-active versions", async () => {
     mockDocumentPayload = {
       document: { ...doc, state: "draft", current_version_id: null },
       versions: [
-        { id: "v3", version_no: 3, filename: "v3.pdf", parse_revision: 0, processing_state: "registered", processing_status: "processing", processing_error: null },
-        { id: "v2", version_no: 2, filename: "v2.pdf", parse_revision: 0, processing_state: "registered", processing_status: "failed", processing_error: "文档解析失败，请检查文件内容或格式后重试" },
-        { id: "v1", version_no: 1, filename: "v1.md", parse_revision: 1, processing_state: "indexed", processing_status: "completed", processing_error: null },
+        { id: "v3", version_no: 3, filename: "v3.pdf", parse_revision: 0, processing_state: "registered", processing_error: null },
+        { id: "v2", version_no: 2, filename: "v2.pdf", parse_revision: 0, processing_state: "failed", processing_error_code: "PARSER_FAILED", processing_error: "文档解析失败，请检查文件内容或格式后重试" },
+        { id: "v1", version_no: 1, filename: "v1.md", parse_revision: 1, processing_state: "indexed", processing_error: null },
       ],
       passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Ready passage", location: '{"startLine":1,"endLine":2}', heading_path: "[]" }],
       mentions: [],
@@ -139,7 +139,7 @@ describe("Episteme user workflows", () => {
   it("renders the server's localized refusal message directly on action failure", async () => {
     mockDocumentPayload = {
       document: { ...doc, state: "draft", current_version_id: null },
-      versions: [{ id: "v1", version_no: 1, filename: "v1.md", parse_revision: 1, processing_state: "indexed", processing_status: "completed" }],
+      versions: [{ id: "v1", version_no: 1, filename: "v1.md", parse_revision: 1, processing_state: "indexed" }],
       passages: [],
       mentions: [],
       assertions: [],

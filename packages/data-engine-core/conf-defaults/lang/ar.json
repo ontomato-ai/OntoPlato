@@ -2790,5 +2790,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "بانتظار شرح الشيفرة"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "يتجاوز حجم الملف الحد الأقصى البالغ 48 ميجابايت"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "يجب أن يكون وقت الانتهاء بعد وقت بدء السريان"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "لم تكتمل معالجة هذا الإصدار بعد ولا يمكن نشره حاليًا"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "فشلت معالجة هذا الإصدار ولا يمكن نشره"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "تم تحديث المستند في مكان آخر. يرجى التحديث والمحاولة مرة أخرى"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "فشلت معالجة المستند"
   }
 ]

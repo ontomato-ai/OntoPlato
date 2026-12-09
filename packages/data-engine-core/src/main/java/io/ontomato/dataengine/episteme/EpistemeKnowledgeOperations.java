@@ -55,7 +55,7 @@ public class EpistemeKnowledgeOperations {
         String domain = user.getDomainId();
         String space = required(body, "space_id");
         authority.require(user, "episteme_space", space);
-        if (!available(operation)) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_EXTENSION_DISABLED");
+        if (!available(operation)) throw new IllegalArgumentException("The Episteme extension is disabled");
         if (operation.equals("adopt-claim")) return adoptClaim(body, user, space);
         if (operation.equals("review-proposal") || operation.equals("apply-schema-proposal") || operation.equals("adopt-proposal"))
             return reviewProposal(operation, body, user, space);
@@ -64,19 +64,19 @@ public class EpistemeKnowledgeOperations {
             String id = required(body, "id"), state = required(body, "state");
             boolean qa = kind.equals("qa");
             if (!(qa ? List.of("confirmed", "rejected") : List.of("resolved")).contains(state))
-                throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_REVIEW_INVALID");
+                throw new IllegalArgumentException("Invalid review state");
             authority.require(user, "episteme_" + kind, id);
             if (qa) {
                 var record = jdbc.queryForMap("SELECT sources_json FROM " + table(domain, kind) + " WHERE id=? AND space_id=? FOR UPDATE", id, space);
                 var sources = JSON.parseArray((String) record.get("sources_json"), JSONObject.class);
-                if ("confirmed".equals(state) && sources.isEmpty()) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_EVIDENCE_REQUIRED");
+                if ("confirmed".equals(state) && sources.isEmpty()) throw new IllegalArgumentException("Confirmation requires evidence");
                 for (var source : sources) {
                     authority.require(user, "episteme_document", source.getString("document_id"));
                     authority.require(user, "episteme_passage", source.getString("passage_id"));
                 }
             }
             if (jdbc.update("UPDATE " + table(domain, kind) + " SET state=?,reviewed_by=? WHERE id=? AND space_id=? AND state='proposed'", state, user.getId(), id, space) != 1)
-                throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_RECORD_NOT_PENDING");
+                throw new IllegalArgumentException("Only pending records can be reviewed");
             return JSONObject.of("id", id, "state", state);
         }
         String kind = switch (operation) {

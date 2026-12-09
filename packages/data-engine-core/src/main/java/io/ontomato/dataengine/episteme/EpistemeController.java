@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.episteme;
 
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -23,8 +25,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
-import io.ontomato.dataengine.service.OwnerRefusal;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Installs the knowledge package; application requests execute its registered Actions. */
@@ -49,6 +49,7 @@ public class EpistemeController {
     private final EpistemeAuthority authority;
     private final EpistemeGovernance governance;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private LangService langService;
 
     public EpistemeController(EpistemeSchema schema, EpistemeActions actions, SaTokenIdentityService identity,
             ActionAuthorization authorization, ActionDao actionDao, EpistemeReadService reads, QueryAccessService queryAccess, EpistemeWorkflow workflow, JdbcTemplate jdbc, EpistemeAuthority authority, EpistemeGovernance governance) {
@@ -116,7 +117,21 @@ public class EpistemeController {
     @PostMapping("/episteme/query")
     public Object query(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var body = JSONObject.from(input);
-        return reads.query(queryAccess.access(request), body.getString("kind"), body.getJSONObject("condition"), body.getIntValue("limit", 1000));
+        String kind = body.getString("kind");
+        var rows = reads.query(queryAccess.access(request), kind, body.getJSONObject("condition"), body.getIntValue("limit", 1000));
+        if ("version".equals(kind) && langService != null && rows != null) {
+            String lang = request.getHeader(ControllerConst.LANG_HEADER_KEY);
+            for (int index = 0; index < rows.size(); index++) {
+                var row = rows.getJSONObject(index);
+                if (row == null) continue;
+                rows.set(index, row);
+                String errorCode = row.getString("processing_error_code");
+                if (errorCode != null && errorCode.startsWith("EPISTEME_")) {
+                    row.put("processing_error", langService.get(lang, "Episteme.errors." + errorCode));
+                }
+            }
+        }
+        return rows;
     }
 
     @PostMapping("/episteme/search")
@@ -256,18 +271,10 @@ public class EpistemeController {
         var texts = new java.util.HashMap<String, String>();
         for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
         if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, EpistemeMessages.message(EpistemeMessages.currentLanguage(), "EPISTEME_SOURCE_FORBIDDEN"));
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
         byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
             .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(version.getString("filename"), java.nio.charset.StandardCharsets.UTF_8).build().toString())
             .body(bytes);
-    }
-
-    @ExceptionHandler(OwnerRefusal.class)
-    public ResponseEntity<Map<String, Object>> handleOwnerRefusal(OwnerRefusal refusal) {
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(Map.of(
-            "success", false,
-            "code", refusal.code(),
-            "message", refusal.getMessage()));
     }
 }

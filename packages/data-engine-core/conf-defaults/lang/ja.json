@@ -2790,5 +2790,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "コード説明待ち"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "ファイルサイズが 48 MiB の上限を超えています"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "失効日時は有効開始日時より後である必要があります"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "このバージョンは処理が完了していないため、まだ公開できません"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "このバージョンは処理に失敗したため公開できません"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "ドキュメントが別の操作で更新されました。再読み込みしてから再試行してください"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "ドキュメントの処理に失敗しました"
   }
 ]

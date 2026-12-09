@@ -47,7 +47,7 @@ public class EpistemeReadService {
     public JSONArray query(QueryAccessService.Access access, String kind, JSONObject condition, int limit) {
         String type = "episteme_" + kind;
         var fields = EpistemeSchema.TABLES.get(type);
-        if (fields == null || limit < 1 || limit > 10000) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_QUERY_INVALID");
+        if (fields == null || limit < 1 || limit > 10000) throw new IllegalArgumentException("Invalid knowledge query");
         var object = JSONObject.of("idx", 0, "variable", "member", "class", type);
         if (condition != null) object.put("conditions", JSONObject.of("properties", condition));
         var outputs = new JSONArray();
@@ -578,16 +578,16 @@ public class EpistemeReadService {
 
     public JSONArray search(QueryAccessService.Access access, JSONObject input) {
         String space = input.getString("space_id"), query = input.getString("query");
-        if (space == null || query == null || query.isBlank()) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_SEARCH_INVALID");
+        if (space == null || query == null || query.isBlank()) throw new IllegalArgumentException("space_id and query are required");
         int limit = input.getIntValue("limit", 10);
-        if (limit < 1 || limit > 50) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_SEARCH_INVALID");
+        if (limit < 1 || limit > 50) throw new IllegalArgumentException("Invalid search limit");
         String state = input.getString("state"); if (state == null) state = "active";
         var passages = filteredPassages(access, input);
         if (passages.isEmpty()) return new JSONArray();
         var ids = passages.stream().map(row -> row.getString("id")).toList();
         String table = EpistemeSchema.table(access.user().getDomainId(), "episteme_index");
         String mode = input.getString("mode"); if (mode == null) mode = "hybrid";
-        if (!Set.of("keyword", "vector", "hybrid").contains(mode)) throw EpistemeMessages.refusal(EpistemeMessages.currentLanguage(), "EPISTEME_SEARCH_INVALID");
+        if (!Set.of("keyword", "vector", "hybrid").contains(mode)) throw new IllegalArgumentException("Invalid search mode");
         var scores = new HashMap<String, Double>();
         if (!"vector".equals(mode)) {
             var terms = tokenize(query).trim().split("\\s+");

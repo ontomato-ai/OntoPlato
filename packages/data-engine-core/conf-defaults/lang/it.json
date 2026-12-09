@@ -2790,5 +2790,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "In attesa della spiegazione"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "Il file supera il limite di 48 MiB"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "La data di fine validità deve essere successiva alla data di inizio"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Questa versione non ha ancora completato l'elaborazione e non può essere pubblicata"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "L'elaborazione di questa versione non è riuscita e non può essere pubblicata"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Questo documento è stato aggiornato altrove. Aggiorna e riprova"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Elaborazione del documento non riuscita"
   }
 ]

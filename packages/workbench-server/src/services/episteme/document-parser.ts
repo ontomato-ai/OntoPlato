@@ -59,9 +59,9 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
 }
 
 /** The source has already passed full-file authorization in the kernel. */
-export async function previewKnowledgePage(bytes: Uint8Array, filename: string, page: number, locale?: string) {
+export async function previewKnowledgePage(bytes: Uint8Array, filename: string, page: number) {
   const extension = filename.slice(filename.lastIndexOf(".")).toLowerCase();
-  if (![".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"].includes(extension)) throw epistemeError(415, "PARSER_PREVIEW_UNSUPPORTED", locale);
+  if (![".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"].includes(extension)) throw new HttpError(415, "This source uses structured text locations");
   const directory = await mkdtemp(join(tmpdir(), "episteme-preview-"));
   try {
     const source = join(directory, `source${extension}`), target = join(directory, "page.png");

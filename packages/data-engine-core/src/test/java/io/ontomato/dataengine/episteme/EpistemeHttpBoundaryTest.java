@@ -3,7 +3,6 @@ package io.ontomato.dataengine.episteme;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -50,20 +49,5 @@ class EpistemeHttpBoundaryTest {
             .content("{\"query\":\"pump\",\"object_ids\":[\"P-100\"],\"filters\":{\"state\":\"active\"}}"))
             .andExpect(status().isOk());
         verify(reads).search(any(), any());
-    }
-
-    @Test void controllerReturnsCodeAndLocalizedMessageOnOwnerRefusal() throws Exception {
-        var reads = mock(EpistemeReadService.class);
-        var controller = new EpistemeController(null, null, null, null, null, reads, mock(QueryAccessService.class), null, null, null, null);
-        when(reads.search(any(), any())).thenThrow(EpistemeMessages.refusal("zh-CN", "EPISTEME_SEARCH_INVALID"));
-        var mvc = MockMvcBuilders.standaloneSetup(controller)
-            .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
-        mvc.perform(post("/episteme/search").contentType(MediaType.APPLICATION_JSON)
-            .header("Accept-Language", "zh-CN")
-            .content("{\"query\":\"\"}"))
-            .andExpect(status().isUnprocessableEntity())
-            .andExpect(jsonPath("$.success").value(false))
-            .andExpect(jsonPath("$.code").value("EPISTEME_SEARCH_INVALID"))
-            .andExpect(jsonPath("$.message").value("知识库检索参数无效"));
     }
 }

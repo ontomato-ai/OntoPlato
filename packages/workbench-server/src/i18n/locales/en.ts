@@ -1447,6 +1447,17 @@ export const en = {
   "panels.dashboard.errors.invalidParameters": "Some parameter values are invalid.",
   "panels.dashboard.errors.metricSpecChanged": "The metric definition has changed; reload parameters and try again.",
   "panels.appBuilder.commitNotPublishable": "This commit has no publishable application files.",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "The knowledge service rejected the upload size. Check its configured request limit.",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "Knowledge service returned an invalid response",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "Knowledge action is unavailable",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "Upload 1 to 10 files totaling at most 64 MiB",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "Upload one file when creating a new version",
+  "episteme.errors.INGESTION_INCOMPLETE": "Knowledge ingestion has not completed",
+  "episteme.errors.PARSER_FILE_LIMIT": "Document exceeds the parser size limit",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Unsupported document format",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "No readable text was found in the document",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "Document parser dependency is missing",
+  "episteme.errors.PARSER_FAILED": "Document parsing failed",
 } satisfies import("../index").TranslationMessages;
 
 export const enLocaleMeta = {

@@ -1686,6 +1686,17 @@ export const zhTW = {
   "panels.appBuilder.commitNotPublishable": "此提交沒有可發布的應用檔案。",
   "viz.noDataChartMessage": "查詢未傳回符合所選條件的資料。",
   "viz.noDataChartTitle": "未產生圖表",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "知識服務拒絕了檔案大小，請檢查服務上傳限制",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "知識服務回應異常，請稍後重試",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "目前無權執行該知識庫操作",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "請上傳 1 至 10 個檔案，總大小不超過 64 MB",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "上傳新版本一次只能選擇一個檔案",
+  "episteme.errors.INGESTION_INCOMPLETE": "文件入庫尚未完成",
+  "episteme.errors.PARSER_FILE_LIMIT": "檔案大小超過解析服務限制",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "暫不支援解析該檔案格式",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "未在文件中擷取到可讀文字內容",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "文件解析相依元件未就緒，請聯絡管理員檢查執行環境",
+  "episteme.errors.PARSER_FAILED": "文件解析失敗，請檢查檔案內容或格式後重試",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const zhTWLocaleMeta = {

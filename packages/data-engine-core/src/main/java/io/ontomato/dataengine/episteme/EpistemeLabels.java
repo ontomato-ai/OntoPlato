@@ -26,7 +26,7 @@ public final class EpistemeLabels {
         Map.entry("effective_to", "失效时间"), Map.entry("review_at", "复审日期"), Map.entry("revision", "修订号"), Map.entry("updated_at", "更新时间"),
         Map.entry("filename", "文件名称"), Map.entry("mime", "媒体类型"), Map.entry("file_hash", "文件摘要"),
         Map.entry("media_ref", "原文件引用"), Map.entry("version_no", "版本号"), Map.entry("parse_revision", "解析修订号"),
-        Map.entry("parser_version", "解析器版本"), Map.entry("processing_state", "处理状态"), Map.entry("run_ref", "入库运行"),
+        Map.entry("parser_version", "解析器版本"), Map.entry("processing_state", "处理状态"), Map.entry("processing_error_code", "处理失败码"), Map.entry("run_ref", "入库运行"),
         Map.entry("created_by", "创建人"), Map.entry("created_at", "创建时间"), Map.entry("ordinal", "段落顺序"),
         Map.entry("text", "正文"), Map.entry("content_hash", "内容摘要"), Map.entry("heading_path", "标题路径"),
         Map.entry("location", "原文位置"), Map.entry("lineage_id", "段落沿革标识"), Map.entry("target_domain", "关联业务域"),

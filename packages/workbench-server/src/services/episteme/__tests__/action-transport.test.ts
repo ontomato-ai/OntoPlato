@@ -43,12 +43,21 @@ describe("knowledge Action transport", () => {
     responses(new Response(null, { status: 413 }));
     await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
       .rejects.toMatchObject({ status: 413, code: "KNOWLEDGE_UPLOAD_LIMIT", message: "知识服务拒绝了文件大小，请检查服务上传限制" });
+
+    responses(new Response(null, { status: 413 }));
+    await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-TW" } }, "register", {}, "request-1"))
+      .rejects.toMatchObject({ status: 413, code: "KNOWLEDGE_UPLOAD_LIMIT", message: "知識服務拒絕了檔案大小，請檢查服務上傳限制" });
   });
 
-  it("preserves upstream refusal error code and localized message from action execution", async () => {
+  it("preserves upstream refusal error code and localized message without inventing codes for uncoded failures", async () => {
     responses(Response.json({ success: false, code: "EPISTEME_VERSION_NOT_READY", message: "该版本尚未处理完成，暂不能发布" }));
     await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
       .rejects.toMatchObject({ status: 422, code: "EPISTEME_VERSION_NOT_READY", message: "该版本尚未处理完成，暂不能发布" });
+
+    responses(Response.json({ success: false, message: "Database timeout" }));
+    const uncoded = await knowledgeAction(caller, "register", {}, "request-1").catch(err => err);
+    expect(uncoded).toMatchObject({ status: 422, message: "Database timeout" });
+    expect(uncoded.code).toBeUndefined();
   });
 
   it("preserves upstream authorization failures without requiring JSON", async () => {

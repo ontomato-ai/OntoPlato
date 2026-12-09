@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
 import { z } from "zod";
 import { environment } from "../../config/environment";
+import { HttpError } from "../../utils/errors";
 import { wrap } from "../utils/agent-host";
 import { epistemeError } from "../../services/episteme/errors";
 import { parseEvidence } from "../../services/episteme/parse-evidence";
@@ -12,7 +13,7 @@ epistemeParserRouter.use((req, _res, next) => {
   const expected = Buffer.from(environment.agentRuntime().queryServiceToken);
   const supplied = Buffer.from(req.header("X-Episteme-Parser-Token") ?? "");
   if (!expected.length || expected.length !== supplied.length || !timingSafeEqual(expected, supplied))
-    return next(epistemeError(401, "PARSER_AUTH_REQUIRED", req.header("accept-language")));
+    return next(new HttpError(401, "Parser service authentication required"));
   next();
 });
 epistemeParserRouter.post("/", express.json({ limit: "72mb" }), wrap(async (req, res) => {

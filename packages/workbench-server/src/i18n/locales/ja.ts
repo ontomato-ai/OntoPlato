@@ -1631,6 +1631,17 @@ export const ja = {
   "query.retrieval.startFailed": "データの取得を開始できませんでした。もう一度お試しください。",
   "viz.noDataChartMessage": "選択した条件に一致する行がありません。",
   "viz.noDataChartTitle": "グラフは生成されませんでした",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "ナレッジサービスがファイルサイズを拒否しました。アップロード上限設定を確認してください",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "ナレッジサービスから無効な応答が返されました",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "このナレッジベース操作を実行する権限がありません",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "1〜10 個のファイル（合計 64 MiB 以下）をアップロードしてください",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "新しいバージョンを作成するときは 1 つのファイルのみアップロードしてください",
+  "episteme.errors.INGESTION_INCOMPLETE": "ドキュメントの取り込みが完了していません",
+  "episteme.errors.PARSER_FILE_LIMIT": "ドキュメントのサイズが解析サービスの上限を超えています",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "サポートされていないドキュメント形式です",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "ドキュメントから読み取り可能なテキストが見つかりませんでした",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "ドキュメント解析の依存コンポーネントが不足しています",
+  "episteme.errors.PARSER_FAILED": "ドキュメントの解析に失敗しました",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const jaLocaleMeta = {
