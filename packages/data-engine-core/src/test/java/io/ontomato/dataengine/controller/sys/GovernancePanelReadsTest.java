@@ -380,6 +380,19 @@ class GovernancePanelReadsTest {
         assertEquals(true, rootOption.getBoolean("disabled"));
         assertEquals(copy.get("org.unit.parent.rootDisabled"), rootOption.getString("disabledReason"));
 
+        var missingParent = assertThrows(GovernancePanelRefusal.class, () -> owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("parentId", "deleted-parent", "name", "New", "description", "", "sort", 0),
+                "submittedFields", List.of("/name")), copy));
+        assertEquals(true, missingParent.fieldErrors().stream().anyMatch(error ->
+                "/parentId".equals(error.get("field").asText())
+                        && copy.get("org.unit.error.parentNotFound").equals(error.get("message").asText())));
+        var implicitSecondRoot = assertThrows(GovernancePanelRefusal.class, () -> owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("name", "New", "description", "", "sort", 0),
+                "submittedFields", List.of("/name")), copy));
+        assertEquals(true, implicitSecondRoot.fieldErrors().stream().anyMatch(error ->
+                "/parentId".equals(error.get("field").asText())
+                        && copy.get("org.unit.error.singleRoot").equals(error.get("message").asText())));
+
         owner.saveUnit(DOMAIN, null, JSONObject.of(
                 "values", JSONObject.of("parentId", "child", "name", "New", "description", "", "sort", 0),
                 "submittedFields", List.of("/name")), copy);

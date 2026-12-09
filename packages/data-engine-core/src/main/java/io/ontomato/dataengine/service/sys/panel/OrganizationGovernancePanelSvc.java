@@ -159,8 +159,13 @@ public class OrganizationGovernancePanelSvc {
         JSONObject incomingValues = request != null && request.getJSONObject("values") != null
                 ? request.getJSONObject("values")
                 : (request == null ? new JSONObject() : request);
-        String requestedParentId = existing == null ? nonBlank(incomingValues.getString("parentId")) : null;
-        JSONObject saved = existing == null ? defaultUnitValues(ctx, requestedParentId) : unitFormValues(existing);
+        JSONObject saved = existing == null
+                ? JSONObject.of(
+                        "parentId", normalizeParentId(incomingValues.getString("parentId")),
+                        "name", "",
+                        "description", "",
+                        "sort", 0)
+                : unitFormValues(existing);
         List<String> submitted = stringList(request == null ? null : request.get("submittedFields"));
         JSONObject merged = applyDraftOrSubmitted(saved, incomingValues, submitted);
         List<ObjectNode> errors = validateUnitForm(ctx, existing, merged, copy);

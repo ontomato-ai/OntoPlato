@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { awaitsInputs, readParams } from "../../../../../apps-sdk/src/panel/read-params";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
@@ -121,7 +122,6 @@ describe("governance-organization built-in panel contract & packaging", () => {
       read: "createForm",
       params: { parentId: { state: "createParentId" } },
     });
-    expect(mod).toContain('createParentId: selectedOrg.value?.primaryKey ?? ""');
     expect(desc.manifest.members.commonGrantsList.config.columns[0].key).toBe("recipientDisplay");
     expect(desc.manifest.members.commonGrantsList.config.rowActions.items.every((item: { when?: { field: string; equals: boolean } }) => item.when?.field === "inherited" && item.when?.equals === false)).toBe(true);
     expect(html).toContain("<two-pane-layout");
@@ -250,6 +250,13 @@ describe("governance-organization built-in panel contract & packaging", () => {
       await validateProjectionComponent(projId, proj, readCatalogue as never);
     }
     await validateBuiltinProductReferences(panels, projections, readCatalogue as never);
+
+    const createProjection = projections.get(desc.manifest.members.createUnitForm.id)!;
+    const createData = createProjection.data.createForm;
+    const createPlacement = placements.createUnitForm;
+    expect(awaitsInputs(createProjection as never, createData as never, createPlacement as never, { parentId: "" }, {})).toBe(false);
+    expect(readParams(createProjection as never, createData as never, createPlacement as never, { parentId: "" }, {}).values)
+      .toMatchObject({ parentId: "" });
 
     // 6. Verify permissions.json panelUses registration
     const permissionsApp = builtinApplicationSchema.parse(
