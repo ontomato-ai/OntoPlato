@@ -16,9 +16,16 @@
     <p v-if="platformSources.length" class="empty-platform-sources" data-platform-sources>
       {{ t('平台连接') }}：{{ platformSources.map(source => source.adapterType).join(' / ') }}
       <span v-if="platformTables.length" data-platform-tables>
-        · {{ t('平台表') }}（{{ platformSchema }}）：{{ platformTables.length }} 张 · {{ platformTables.slice(0, 3).map(table => table.name).join(' / ') }}
+        · {{ t('平台表') }}（{{ platformSchema }}）：{{ platformTables.length }} 张
       </span>
     </p>
+
+    <ul v-if="platformTables.length" class="empty-platform-tables" data-platform-table-list>
+      <li v-for="table in platformTables" :key="table.name">
+        <span class="empty-platform-table-name">{{ table.name }}</span>
+        <span class="empty-platform-table-meta">{{ (table.columns || []).length }} 字段</span>
+      </li>
+    </ul>
 
     <nav
       v-if="variant === 'modeling' && openGettingStartedDoc"
@@ -967,3 +974,23 @@ function revealSuggestionDelay(index: number) {
   .advance-hint { display: none; }
 }
 </style>
+
+.empty-platform-tables {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.empty-platform-table-name {
+  color: #334155;
+}
+
+.empty-platform-table-meta {
+  margin-left: 4px;
+  color: #94a3b8;
+}

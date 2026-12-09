@@ -3265,6 +3265,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
          用户菜单也能随时重开；引导状态改为用户级，不再每个项目弹一次。无项目外壳里
          左栏模块行不可点，传 menu-navigation-enabled=false 让 spot 节只高亮、不点开模块。） -->
     <OnboardingGuide
+      v-if="!usesOntoPlatoShell"
       ref="onboardingRef"
       :menu-navigation-enabled="!projectless"
       @completed="handleGuideCompleted"
