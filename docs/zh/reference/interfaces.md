@@ -20,12 +20,12 @@
 | 分析智能体服务 | `/mcp/analysis-agents` | 列出本域内**已启用且当前身份具备使用权（`USE`）的业务智能体**，提交问题并立即返回任务 ID，按任务 ID 轮询状态与最终回答；若产出报告，可取得需携同凭据下载的 PDF 链接 |
 | 运维智能体服务 | `/mcp/ops-agent` | 发送消息发起诊断、携会话 ID 续聊或仅凭会话 ID 取回最近一轮结果；单次调用最多等待 50 秒，未完时返回 `running` 供后续查询。仅提供只读取证能力，要求调用方具备本域 `ops-diagnosis` 智能体的使用权 |
 
-- **认证方式**：携带目标域的 **API Key**（由域管理员在 **权限管理 → 成员** 签发）或有效登录令牌（`tk`）；两者同时提供时优先使用 API Key。认证或权限校验失败时，错误以 JSON 字符串 `{success: false, error}` 写在工具结果的 `content[].text` 中返回（调用方需二次解析 JSON），不中断 MCP 连接。
+- **认证方式**：携带目标域的 **API Key**（成员在左下角头像菜单的 **API Key** 里自己创建，或由域管理员在 **权限管理 → 成员** 批量签发）或有效登录令牌（`tk`）；两者同时提供时优先使用 API Key。认证或权限校验失败时，错误以 JSON 字符串 `{success: false, error}` 写在工具结果的 `content[].text` 中返回（调用方需二次解析 JSON），不中断 MCP 连接。
 - **会话与历史互通**：通过对外 MCP 创建的会话与平台页面共享存储，可在工作台或运维诊断页的「最近对话」中查看并继续提问。
 
 ## 直接对接本体 HTTP 接口
 
-本节的本体查询接口是面向集成方的稳定 HTTP 契约。用目标域的 `X-API-Key` 或登录令牌 `tk` 请求 `GET <ONTOMATO_URL>/api/data-query/openapi.json`，获取该实例的接口路径、请求与响应结构。域管理员可以为集成方签发 API Key。本体 DSL 语法见本仓 `skills/zh/ontoplato-query/SKILL.md` 的「本体 DSL 规范」。
+本节的本体查询接口是面向集成方的稳定 HTTP 契约。用目标域的 `X-API-Key` 或登录令牌 `tk` 请求 `GET <ONTOMATO_URL>/api/data-query/openapi.json`，获取该实例的接口路径、请求与响应结构。集成方可用自己成员账号在头像菜单的 **API Key** 里创建 Key，也可由域管理员批量签发。本体 DSL 语法见本仓 `skills/zh/ontoplato-query/SKILL.md` 的「本体 DSL 规范」。
 
 从仓库下载规范时，将基础地址设为自己实例的网关地址，包含实例配置的部署前缀。
 

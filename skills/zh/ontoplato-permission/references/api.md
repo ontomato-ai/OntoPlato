@@ -76,19 +76,29 @@ created 表示新账号，joined 表示新加入当前域。相同输入重试�
 | 全局启停 | POST `/user/setGlobalUserEnabled` | `{"userId":"u1","enabled":false}`；enabled 必须显式 JSON 布尔，缺失/null/字符串/数字均失败；仅无域 superAdmin，内置账号不能停用 |
 | 全局删除 | POST `/user/deleteGlobalByIds` | `["u1"]`；仅无域 superAdmin，沿用原全局删除保护，不是本域移出 |
 
-停用保留组织关系、会话和 Key 哈希，但后续 token/Key 身份准入失败。重新启用后，仍有效且未撤销的原凭据可恢复。用 searchGlobalAccounts 按稳定ID核对 enabled，停用账号的实际域关系仍会返回。这只能核对账号状态和域成员关系。要核对具体组织及岗位关系是否保留，使用对应域合法凭据比较启停前后的 `/organization/snapshot`；无域查询不返回组织/岗位。永久撤 Key 使用下节撤销接口；不要用资料导入隐式修改 enabled。
+停用保留组织关系、会话和 Key 哈希，但后续 token/Key 身份准入失败。重新启用后，仍有效且未撤销的原凭据可恢复。用 searchGlobalAccounts 按稳定ID核对 enabled，停用账号的实际域关系仍会返回。这只能核对账号状态和域成员关系。要核对具体组织及岗位关系是否保留，使用对应域合法凭据比较启停前后的 `/organization/snapshot`；无域查询不返回组织/岗位。吊销 Key 使用下节撤销接口；不要用资料导入隐式修改 enabled。
 
 原 `/user/saveOrUpdate` 仍供完整成员表单保存/手工创建使用，会写完整资料与直接角色，创建需要加密密码。零散资料修改使用新批量入口，不以遗漏字段的完整表单覆盖无关状态。
 
-### 批量 API Key
+### API Key
 
-`POST /user/issueApiKeyBatch`：
+每个成员在每个域可有多个 Key，Key 以本人在该域的身份与权限执行（请求头 `X-API-Key`）。成员自己的 Key 由本人管理：
+
+| 操作 | 方法与路径 | 请求体与说明 |
+| --- | --- | --- |
+| 列出自己在本域的 Key | GET `/user/apiKeys` | 返回 `id`、`name`、`createdAt`、`lastUsedAt`，不含明文 |
+| 新建 | POST `/user/apiKeys/create` | `{"name":"脚本"}`；响应含 `apiKey` 明文，仅此一次 |
+| 删除 | POST `/user/apiKeys/delete` | `{"id":"k1"}`；立即失效 |
+
+新建、删除只接受交互登录，API Key 会话与智能体执行都会被拒绝；替他人取得 Key 只能由管理员批量签发。
+
+管理员批量签发 `POST /user/issueApiKeyBatch`：
 
 ```json
-{"userIds":["u1","u2"],"regenerate":false}
+{"userIds":["u1","u2"],"regenerate":false,"name":"批量签发"}
 ```
 
-userIds 为非空且不重复的当前域有效成员 ID。regenerate 缺省/false 时只签发无 Key 者，已有者跳过；true 明确重签所列成员，旧 Key 立即失效。无效目标整批不写。并发默认签发不会相互覆盖。
+userIds 为非空且不重复的当前域有效成员 ID；name 必填，作为签发出的 Key 的名称。regenerate 缺省/false 时只给没有任何 Key 的成员签发一个，已有者跳过；true 先吊销所列成员已有的全部 Key，再各签发一个新的。无效目标整批不写。并发默认签发不会相互覆盖。
 
 ```json
 {"success":true,"data":[
@@ -99,7 +109,7 @@ userIds 为非空且不重复的当前域有效成员 ID。regenerate 缺省/fal
 
 仅 issued=true 的结果含明文。直接将结果写入本地交付文件：有用户指定路径则使用，否则在非公开任务输出目录创建仅当前用户可读的文件并报告位置，不因文件名缺失阻塞签发；不要在控制台展开；服务器不保存可恢复明文。响应丢失时再次默认调用可能显示跳过，不能从哈希恢复，明确重签才得到新明文。
 
-单个 `/user/generateApiKey`、`/user/regenerateApiKey`、`/user/revokeApiKey` 都接收 `{"userId":"u1"}`。前两个旧接口均会替换原 Key，不要循环调用 generateApiKey 冒充“仅签发缺失 Key”；新增批量默认模式才保证跳过。revoke 清空当前域 Key，其他域不受影响。
+`POST /user/revokeApiKey` 接收 `{"userId":"u1"}`，吊销该成员在当前域的全部 Key，其他域不受影响。
 
 ## 组织结构与成员
 

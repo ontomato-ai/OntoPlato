@@ -8,10 +8,10 @@ import {
   AUTOTEST_RUN, BUSINESS_KNOWLEDGE, CLEAR_OBJECT_DETAIL_PANEL, DASHBOARD, DASHBOARD_CARD, DATA_ADAPTER_CONFIG, DEACTIVATE_WORKFLOW,
   DELETE_ACTION, DELETE_AGENT, DELETE_ATTRIBUTE, DELETE_AUTOTEST_RUN, DELETE_FUNCTION, DELETE_METRIC_VIEW, DELETE_ORG_UNIT,
   DELETE_ORG_POSITION, DELETE_PERMISSION_POLICY, DELETE_ROLE, DELETE_SKILL, DELETE_WORKFLOW, DOWNLOAD_AUTOTEST_CASE_ARTIFACT, EXPORT_SKILL, DOWNLOAD_TURN_EVIDENCE, DSL_QUERY,
-  EXTERNAL_MCP_SERVICE, FAVORITE, FEEDBACK_RECORD, FUNCTION, GENERAL_SETTINGS, GENERATE_USER_API_KEY, KEEP_AUTOTEST_RUN,
+  EXTERNAL_MCP_SERVICE, FAVORITE, FEEDBACK_RECORD, FUNCTION, GENERAL_SETTINGS, KEEP_AUTOTEST_RUN,
   KEEP_TURN_EVIDENCE, METRIC_VIEW, MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, OBJECT_TYPE,
   ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, OPS_KNOWLEDGE, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
-  PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, PUBLISHED_MCP_SERVICE, RECENT_VISIT, REGENERATE_USER_API_KEY,
+  PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, PUBLISHED_MCP_SERVICE, RECENT_VISIT,
   RELATIONSHIP, REMOVE_ORG_MEMBERSHIP, REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, REVOKE_USER_API_KEY, ROLE, SDK_COMPONENT, SET_ACTION_STATUS,
   SET_PRIMARY_KEY, SKILL, TRIGGER, TURN_EVIDENCE, UNKEEP_AUTOTEST_RUN, UNKEEP_TURN_EVIDENCE, USER, WORKFLOW, platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
@@ -4059,8 +4059,6 @@ it("presents admitted application forms with existing draft IDs and domain agent
 it("passes through Java model records and presents member row operations from the same registered batch", async () => {
   const rowOperations = Object.fromEntries(Object.entries({
     deleteMember: REMOVE_USER,
-    issue: GENERATE_USER_API_KEY,
-    resend: REGENERATE_USER_API_KEY,
     revoke: REVOKE_USER_API_KEY,
     reset: RESET_USER_PASSWORD,
   }).map(([name, id]) => [name, { operation: { kind: "PlatformOperation", id }, target: { row: true } }]));
@@ -4090,9 +4088,7 @@ it("passes through Java model records and presents member row operations from th
     { status: "ready", payload: withReadDirective(record, { rereadAfterMs: 500 }) },
     { status: "ready", payload: query, rowOperations: { [USER]: { u1: {
       [REMOVE_USER]: { available: false, unavailable: { reason: "Built-in administrator" } },
-      [GENERATE_USER_API_KEY]: { available: false, unavailable: { reason: "Key exists" } },
-      [REGENERATE_USER_API_KEY]: { available: true },
-      [REVOKE_USER_API_KEY]: { available: true },
+      [REVOKE_USER_API_KEY]: { available: false, unavailable: { reason: "No API key" } },
     } } } },
   ] });
 
@@ -4101,14 +4097,13 @@ it("passes through Java model records and presents member row operations from th
     { status: "ready", rereadAfterMs: 500, value: record },
     { status: "ready", value: query, rowOperations: { "platform:User:u1": {
       deleteMember: { available: false, unavailable: { reason: "Built-in administrator" } },
-      issue: { available: false, unavailable: { reason: "Key exists" } },
-      resend: { available: true }, revoke: { available: true }, reset: { available: true },
+      revoke: { available: false, unavailable: { reason: "No API key" } }, reset: { available: true },
     } } },
   ]);
   expect(mocks.read.mock.lastCall?.[1][1]).toMatchObject({
     call: {
       type: USER, name: "query", parameters: { page: { number: 1, size: 20 } },
-      rowOperations: [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY, REMOVE_USER, REVOKE_USER_API_KEY],
+      rowOperations: [REMOVE_USER, REVOKE_USER_API_KEY],
     },
   });
   expect(mocks.read.mock.lastCall?.[1][1].call.parameters).not.toHaveProperty("fixedRowTargets");

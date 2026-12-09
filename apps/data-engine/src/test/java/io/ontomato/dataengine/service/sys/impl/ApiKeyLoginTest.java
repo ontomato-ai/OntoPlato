@@ -19,7 +19,7 @@ class ApiKeyLoginTest {
     void repeatedApiKeyCallsReuseOneTokenAndKeepThePageLoggedIn() throws Exception {
         var f = new DomainIdentityContractTest.Fixture();
         String page = f.login("alice", "A");
-        String key = f.userSvc.generateApiKey("alice", "A");
+        String key = f.userSvc.createApiKey("alice", "A", "test").apiKey();
         SaServletFilter filter = f.loginFilter("");
         Set<String> keyTokens = new HashSet<>();
         for (int i = 0; i < 30; i++) {
@@ -34,7 +34,7 @@ class ApiKeyLoginTest {
     void expiredApiKeyTokensDoNotAccumulateUntilThePageIsLoggedOut() throws Exception {
         var f = new DomainIdentityContractTest.Fixture();
         String page = f.login("alice", "A");
-        String key = f.userSvc.generateApiKey("alice", "A");
+        String key = f.userSvc.createApiKey("alice", "A", "test").apiKey();
         SaServletFilter filter = f.loginFilter("");
         for (int i = 0; i < 30; i++) {
             String token = callWithApiKey(f, filter, key);

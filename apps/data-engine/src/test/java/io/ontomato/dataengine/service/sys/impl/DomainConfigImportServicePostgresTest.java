@@ -107,7 +107,7 @@ class DomainConfigImportServicePostgresTest {
         for (Class<? extends Entity> entity : List.of(SysDomain.class, SysUser.class, SysDomainMembership.class,
                 SysRole.class, SysPost.class, SysRolePostRlt.class, SysRoleUserRlt.class, SysOrgUnit.class,
                 SysOrgMembership.class, SysOrgPosition.class, SysOrgPositionAssignment.class, SysOrgRoleGrant.class,
-                SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class))
+                SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class, SysApiKey.class))
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
@@ -200,7 +200,7 @@ class DomainConfigImportServicePostgresTest {
         var roles = new RoleSvcImpl(userDao, roleDao, roleUsers, rolePosts, postDao,
                 new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, membershipDao);
         users = new UserSvcImpl(userDao, roles, attrDao, organizations, memberships, membershipDao,
-                transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
                 GovernanceProviders.noop(), mock(io.ontomato.dataengine.schedules.TaskStore.class));
         var rowPermissions = new ParameterizedRowPermissionSvc(admin, users, userDao, memberships, organizations);
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);

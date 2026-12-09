@@ -12,6 +12,7 @@ const labels: PlatformShellLabels = {
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out",
   opensInNewTab: "Opens in a new tab",
   openStandalone: "Open standalone",
@@ -453,6 +454,27 @@ describe("account menu", () => {
     // Exactly one sign-out: the account owns it, the menu does not also report one of its own.
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the account's API keys only when the host provides them, between the theme and sign out", async () => {
+    const without = await mount(PlatformAccountMenu, { account, preferences: preferences(), labels });
+    expect(without.textContent).not.toContain("API keys");
+    app?.unmount();
+
+    const openApiKeys = vi.fn();
+    const onClose = vi.fn();
+    const root = await mount(PlatformAccountMenu, {
+      account: { userName: "Ada", signOut: vi.fn(), openApiKeys },
+      preferences: preferences(),
+      labels,
+      onClose,
+    });
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('.platform-account-menu > [role="menuitem"]')];
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(["Dark", "API keys", "Sign out"]);
+    rows[1]?.click();
+    // The host opens its own dialog; the menu only closes.
+    expect(openApiKeys).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

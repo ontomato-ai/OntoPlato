@@ -8,6 +8,7 @@ import type { PlatformCredential } from "./api";
 import { platformAdminContextKey, platformHostKey, type PlatformPreferences, type PlatformTheme } from "./context";
 import { installPageGuard } from "./router";
 import { platformAdminPageRoutes, platformGroups, platformNativePages } from "./pages";
+import { openApiKeysDialog } from "./components/open-api-keys-dialog";
 import type { PlatformAccess, PlatformEntryRow, PlatformGroup, PlatformPage } from "./navigation";
 import "./styles/platform.css";
 import "./styles/admin-common.css";
@@ -106,6 +107,8 @@ export function installPlatformAdmin(app: App, router: Router, options: Platform
         }
         await auth.signOut();
       },
+      // Keys belong to a member of a domain; a domain-less super admin holds none.
+      ...(userInfo?.domainId ? { openApiKeys: () => openApiKeysDialog(app) } : {}),
     },
     links: [],
     separators: { detail: "：" },

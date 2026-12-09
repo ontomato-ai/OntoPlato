@@ -31,7 +31,9 @@ import io.ontomato.dataengine.controller.sys.UserController;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl;
 import io.ontomato.dataengine.dao.sys.impl.SysDomainMembershipDaoJdbcImpl;
+import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.dao.sys.impl.SysUserDaoJdbcImpl;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
@@ -52,6 +54,7 @@ class MemberApiBatchTest {
     TransactionTemplate transactions;
     SysUserDao userDao;
     SysDomainMembershipDao membershipDao;
+    SysApiKeyDao apiKeyDao;
     DomainMembershipSvc memberships;
 
     @BeforeEach
@@ -63,8 +66,10 @@ class MemberApiBatchTest {
         transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(SysUser.class).ddl());
         jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());
+        jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(SysApiKey.class).ddl());
         userDao = new SysUserDaoJdbcImpl(jdbc);
         membershipDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
+        apiKeyDao = new SysApiKeyDaoJdbcImpl(jdbc);
         memberships = new DomainMembershipSvc(membershipDao,
                 new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", ""))).proxy(SysDomainDao.class),
                 userDao);
@@ -87,7 +92,7 @@ class MemberApiBatchTest {
     }
 
     UserSvcImpl service() {
-        return new UserSvcImpl(userDao, null, null, null, memberships, membershipDao, transactions, jdbc,
+        return new UserSvcImpl(userDao, null, null, null, memberships, membershipDao, apiKeyDao, transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
     }
 
@@ -202,7 +207,7 @@ class MemberApiBatchTest {
     @Test
     void reviewMissingEnabledFieldMustNotDisableAnAccount() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
         boolean rejected;
         try {
             rejected = mvc.perform(post("/user/setGlobalUserEnabled").contentType(MediaType.APPLICATION_JSON)
@@ -283,69 +288,102 @@ class MemberApiBatchTest {
     }
 
     @Test
-    void apiKeyBatchSkipsByDefaultAndReissuesExplicitly() {
+    void apiKeyBatchSkipsHoldersByDefaultAndReplacesTheirKeysExplicitly() {
         UserSvcImpl svc = service();
-        List<ApiKeyBatchResult> issued = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "A");
+        List<ApiKeyBatchResult> issued = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "Issued by administrator", "A");
         assertEquals(2, issued.size());
         assertTrue(issued.get(0).issued());
         assertNotNull(issued.get(0).apiKey());
         assertEquals("alice", issued.get(0).loginCode());
 
-        // The plaintext is stored only as a hash.
-        String hash = memberships.get("alice", "A").getApiKeyHash();
-        assertNotEquals(issued.get(0).apiKey(), hash);
-        assertEquals(hash, ApiKeyUtil.hashApiKey(issued.get(0).apiKey()));
-        assertNotNull(svc.getUserByApiKeyHash(hash));
+        // The plaintext is stored only as a hash, under the given name.
+        SysApiKey stored = keysOf("alice").getFirst();
+        assertNotEquals(issued.get(0).apiKey(), stored.getKeyHash());
+        assertEquals(stored.getKeyHash(), ApiKeyUtil.hashApiKey(issued.get(0).apiKey()));
+        assertEquals("Issued by administrator", stored.getName());
+        assertNotNull(svc.getUserByApiKeyHash(stored.getKeyHash()));
 
-        List<ApiKeyBatchResult> skipped = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "A");
+        // A member who created a Key personally is a holder too.
+        String own = svc.createApiKey("alice", "A", "laptop").apiKey();
+        List<ApiKeyBatchResult> skipped = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "Issued by administrator", "A");
         assertFalse(skipped.get(0).issued());
         assertNull(skipped.get(0).apiKey());
+        assertEquals(2, keysOf("alice").size());
 
-        List<ApiKeyBatchResult> reissued = svc.issueApiKeyBatch(List.of("alice"), true, "A");
+        List<ApiKeyBatchResult> reissued = svc.issueApiKeyBatch(List.of("alice"), true, "Issued by administrator", "A");
         assertTrue(reissued.get(0).issued());
-        assertNull(svc.getUserByApiKeyHash(hash));
+        assertNull(svc.getUserByApiKeyHash(stored.getKeyHash()));
+        assertNull(svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(own)));
+        assertEquals(1, keysOf("alice").size());
         assertNotNull(svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(reissued.get(0).apiKey())));
 
-        // Revocation leaves an empty hash; the next default batch issues again.
-        svc.revokeApiKey("alice", "A");
-        assertEquals("", memberships.get("alice", "A").getApiKeyHash());
-        List<ApiKeyBatchResult> afterRevoke = svc.issueApiKeyBatch(List.of("alice"), false, "A");
+        // Revocation removes every Key; the next default batch issues again.
+        svc.revokeApiKeys("alice", "A");
+        assertTrue(keysOf("alice").isEmpty());
+        List<ApiKeyBatchResult> afterRevoke = svc.issueApiKeyBatch(List.of("alice"), false, "Issued by administrator", "A");
         assertTrue(afterRevoke.get(0).issued());
+        assertThrows(RuntimeException.class, () -> svc.issueApiKeyBatch(List.of("alice"), false, " ", "A"));
+    }
+
+    @Test
+    void membersManageOnlyTheirOwnKeys() {
+        UserSvcImpl svc = service();
+        var laptop = svc.createApiKey("alice", "A", "  laptop  ");
+        var ci = svc.createApiKey("alice", "A", "ci");
+        assertEquals("laptop", laptop.name());
+        assertNotEquals(laptop.apiKey(), ci.apiKey());
+        assertEquals(List.of("laptop", "ci"), svc.listApiKeys("alice", "A").stream().map(UserSvc.ApiKeyView::name).sorted(
+                java.util.Comparator.reverseOrder()).toList());
+        assertTrue(svc.listApiKeys("alice", "B").isEmpty());
+
+        // A use is recorded on the Key, and only on that Key.
+        assertEquals("alice", svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(ci.apiKey())).getId());
+        assertNotNull(apiKeyDao.getById(ci.id()).getLastUsedTime());
+        assertNull(apiKeyDao.getById(laptop.id()).getLastUsedTime());
+
+        // Another member's Key, or one of the same member in another domain, counts as missing.
+        assertThrows(RuntimeException.class, () -> svc.deleteApiKey("admin-a", "A", ci.id()));
+        assertThrows(RuntimeException.class, () -> svc.deleteApiKey("alice", "B", ci.id()));
+        svc.deleteApiKey("alice", "A", ci.id());
+        assertNull(svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(ci.apiKey())));
+        assertNotNull(svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(laptop.apiKey())));
+
+        assertThrows(RuntimeException.class, () -> svc.createApiKey("alice", "A", ""));
+        assertThrows(RuntimeException.class, () -> svc.createApiKey("alice", "A", "x".repeat(65)));
+        assertThrows(RuntimeException.class, () -> svc.createApiKey("only-b", "A", "laptop"));
+    }
+
+    List<SysApiKey> keysOf(String userId) {
+        return apiKeyDao.queryList(CSysApiKey.builder().userIdEqual(userId).domainIdEqual("A").build());
     }
 
     @Test
     void apiKeyBatchWithAnInvalidMemberWritesNothing() {
         UserSvcImpl svc = service();
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "only-b"), false, "A"));
+                () -> svc.issueApiKeyBatch(List.of("alice", "only-b"), false, "batch", "A"));
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "alice"), false, "A"));
+                () -> svc.issueApiKeyBatch(List.of("alice", "alice"), false, "batch", "A"));
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "ghost"), false, "A"));
-        assertTrue(SystemUtilsForTest.isEmpty(memberships.get("alice", "A").getApiKeyHash()));
-    }
-
-    static final class SystemUtilsForTest {
-        static boolean isEmpty(Object value) {
-            return value == null || (value instanceof String text && text.isBlank());
-        }
+                () -> svc.issueApiKeyBatch(List.of("alice", "ghost"), false, "batch", "A"));
+        assertTrue(keysOf("alice").isEmpty());
     }
 
     @Test
-    void concurrentDefaultIssuesDoNotOverwriteEachOther() throws Exception {
+    void concurrentDefaultIssuesDoNotBothIssue() throws Exception {
         // Positive first: real row locks serialize the two racers; exactly one issues.
-        SysDomainMembershipDao realMembers = membershipDao;
+        SysApiKeyDao realKeys = apiKeyDao;
         CountDownLatch paused = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
         AtomicBoolean firstWrite = new AtomicBoolean(true);
-        membershipDao = (SysDomainMembershipDao) Proxy.newProxyInstance(SysDomainMembershipDao.class.getClassLoader(),
-                new Class<?>[] { SysDomainMembershipDao.class }, (proxy, method, args) -> {
-                    if (method.getName().equals("updateSelective") && firstWrite.compareAndSet(true, false)) {
+        apiKeyDao = (SysApiKeyDao) Proxy.newProxyInstance(SysApiKeyDao.class.getClassLoader(),
+                new Class<?>[] { SysApiKeyDao.class }, (proxy, method, args) -> {
+                    if (method.getName().equals("insert") && firstWrite.compareAndSet(true, false)) {
                         paused.countDown();
                         assertTrue(resume.await(10, TimeUnit.SECONDS));
                     }
                     try {
-                        return method.invoke(realMembers, args);
+                        return method.invoke(realKeys, args);
                     } catch (InvocationTargetException error) {
                         throw error.getCause();
                     }
@@ -355,10 +393,10 @@ class MemberApiBatchTest {
         List<ApiKeyBatchResult> second;
         try (var pool = Executors.newFixedThreadPool(2)) {
             Future<List<ApiKeyBatchResult>> firstCall = pool.submit(
-                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "A"));
+                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
             assertTrue(paused.await(10, TimeUnit.SECONDS));
             Future<List<ApiKeyBatchResult>> secondCall = pool.submit(
-                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "A"));
+                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
             Thread.sleep(500);
             resume.countDown();
             first = firstCall.get(10, TimeUnit.SECONDS);
@@ -370,46 +408,38 @@ class MemberApiBatchTest {
         assertNotNull(first.getFirst().apiKey());
         assertFalse(second.getFirst().issued());
         assertNull(second.getFirst().apiKey());
-        assertEquals(ApiKeyUtil.hashApiKey(first.getFirst().apiKey()),
-                memberships.get("alice", "A").getApiKeyHash());
+        apiKeyDao = realKeys;
+        assertEquals(1, keysOf("alice").size());
 
-        // Negative control: without row locks both racers read the empty hash and both issue,
-        // so exactly one of the two returned Keys ends up orphaned by the overwrite.
-        svc.revokeApiKey("alice", "A");
+        // Negative control: without row locks both racers see no Key and both issue one.
+        svc.revokeApiKeys("alice", "A");
         java.util.concurrent.CyclicBarrier bothAtWrite = new java.util.concurrent.CyclicBarrier(2);
-        SysDomainMembershipDao racyMembers = (SysDomainMembershipDao) Proxy.newProxyInstance(
-                SysDomainMembershipDao.class.getClassLoader(), new Class<?>[] { SysDomainMembershipDao.class },
+        SysApiKeyDao racyKeys = (SysApiKeyDao) Proxy.newProxyInstance(
+                SysApiKeyDao.class.getClassLoader(), new Class<?>[] { SysApiKeyDao.class },
                 (proxy, method, args) -> {
-                    if (method.getName().equals("updateSelective")) {
+                    if (method.getName().equals("insert")) {
                         bothAtWrite.await(10, TimeUnit.SECONDS);
                     }
                     try {
-                        return method.invoke(realMembers, args);
+                        return method.invoke(realKeys, args);
                     } catch (InvocationTargetException error) {
                         throw error.getCause();
                     }
                 });
-        DomainMembershipSvc racyMemberships = new DomainMembershipSvc(racyMembers,
-                new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")))
-                        .proxy(SysDomainDao.class),
-                userDao);
-        UserSvcImpl racy = new UserSvcImpl(userDao, null, null, null, racyMemberships, racyMembers,
+        UserSvcImpl racy = new UserSvcImpl(userDao, null, null, null, memberships, membershipDao, racyKeys,
                 transactions, io.ontomato.dataengine.test.EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
         List<ApiKeyBatchResult> racyFirst;
         List<ApiKeyBatchResult> racySecond;
         try (var pool = Executors.newFixedThreadPool(2)) {
             Future<List<ApiKeyBatchResult>> racyCall = pool.submit(
-                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "A"));
+                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
             Future<List<ApiKeyBatchResult>> racyCall2 = pool.submit(
-                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "A"));
+                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
             racyFirst = racyCall.get(10, TimeUnit.SECONDS);
             racySecond = racyCall2.get(10, TimeUnit.SECONDS);
         }
         assertTrue(racyFirst.getFirst().issued() && racySecond.getFirst().issued());
-        boolean firstSurvives = racy.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(racyFirst.getFirst().apiKey())) != null;
-        boolean secondSurvives = racy.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(racySecond.getFirst().apiKey())) != null;
-        assertTrue(firstSurvives != secondSurvives,
-                "without the row lock one of the two issued Keys must be overwritten");
+        assertEquals(2, keysOf("alice").size(), "without the row lock both racers issue a Key");
     }
 
     @Test
@@ -437,7 +467,7 @@ class MemberApiBatchTest {
     @Test
     void setGlobalUserEnabledRequiresAnExplicitBoolean() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
         for (String body : List.of("{\"userId\":\"alice\"}",
                 "{\"userId\":\"alice\",\"enabled\":null}",
                 "{\"userId\":\"alice\",\"enabled\":\"yes\"}",
@@ -466,7 +496,7 @@ class MemberApiBatchTest {
         DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
         String token = f.login("alice", "A");
         assertNotNull(SaTokenSession.getUserByToken(token));
-        String key = f.userSvc.generateApiKey("alice", "A");
+        String key = f.userSvc.createApiKey("alice", "A", "laptop").apiKey();
         assertNotNull(f.keyIdentity(key));
         f.login("superAdmin", null);
         f.userSvc.setGlobalUserEnabled("alice", false);
@@ -503,7 +533,7 @@ class MemberApiBatchTest {
     @Test
     void theHttpEntriesTakeJsonInTheCallersDomain() throws Exception {
         withCurrentUser("admin", "A", () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
 
         mvc.perform(post("/user/importUserBatch").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"loginCode":"http-user","userName":"Http User","email":"http@corp.example"},
@@ -527,7 +557,7 @@ class MemberApiBatchTest {
         }
 
         mvc.perform(post("/user/issueApiKeyBatch").contentType(MediaType.APPLICATION_JSON).content("""
-                {"userIds":["alice"],"regenerate":false}"""))
+                {"userIds":["alice"],"regenerate":false,"name":"onboarding"}"""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].issued").value(true))
                 .andExpect(jsonPath("$.data[0].apiKey").exists());

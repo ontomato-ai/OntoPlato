@@ -270,7 +270,6 @@ class GovernancePanelCopyAndHelperTest {
         m2.setDomainId("d1");
         m2.setUserId("u2");
         m2.setIsAdmin(0);
-        m2.setApiKeyHash("existing-hash");
         when(membershipDao.queryList(any())).thenReturn(List.of(m1, m2));
 
         SysUser u1 = new SysUser();
@@ -292,7 +291,7 @@ class GovernancePanelCopyAndHelperTest {
         domain.setId("d1");
         domain.setName("Default");
         when(domainDao.getById("d1")).thenReturn(domain);
-        when(userSvc.issueApiKeyBatch(eq(List.of("u1", "u2")), eq(false), eq("d1")))
+        when(userSvc.issueApiKeyBatch(eq(List.of("u1", "u2")), eq(false), eq("Issued by administrator"), eq("d1")))
                 .thenReturn(List.of(
                         new ApiKeyBatchResult("u1", "alice_ops", true, "otm_new"),
                         new ApiKeyBatchResult("u2", "bob_dev", false, null)));

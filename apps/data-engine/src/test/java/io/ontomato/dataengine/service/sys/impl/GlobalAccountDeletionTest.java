@@ -54,7 +54,7 @@ class GlobalAccountDeletionTest {
         for (Class<? extends Entity> table : List.of(SysUser.class, SysDomainMembership.class, SysRole.class,
                 SysRoleUserRlt.class, SysRolePostRlt.class, SysPost.class, SysOrgUnit.class, SysOrgMembership.class,
                 SysOrgPosition.class, SysOrgPositionAssignment.class, SysOrgRoleGrant.class, SysOrgGrantScope.class,
-                SysUserPermissionAttr.class)) {
+                SysUserPermissionAttr.class, SysApiKey.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(table).ddl());
         }
         SysUserDao realUsers = new SysUserDaoJdbcImpl(jdbc);
@@ -92,7 +92,8 @@ class GlobalAccountDeletionTest {
                         throw error.getCause();
                     }
                 });
-        UserSvcImpl failing = new UserSvcImpl(failingDelete, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
+        UserSvcImpl failing = new UserSvcImpl(failingDelete, roles, attrs, organization, memberships, memberDao,
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
         String rows = "SELECT (SELECT COUNT(*) FROM sys_user WHERE id = 'alice') || '/'"
                 + " || (SELECT COUNT(*) FROM sys_domain_membership WHERE user_id = 'alice') || '/'"
@@ -105,7 +106,8 @@ class GlobalAccountDeletionTest {
         assertEquals("1/2/2/2/2", jdbc.queryForObject(rows, String.class), "nothing of either domain is lost");
         assertNotNull(memberships.get("alice", "A"));
 
-        new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
+        new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao,
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class))
                 .deleteGlobalAccounts(Set.of("alice"));
         assertEquals("0/0/0/0/0", jdbc.queryForObject(rows, String.class));
@@ -125,7 +127,7 @@ class GlobalAccountDeletionTest {
         for (Class<? extends Entity> table : List.of(SysDomain.class, SysUser.class, SysDomainMembership.class,
                 SysRole.class, SysRoleUserRlt.class, SysRolePostRlt.class, SysPost.class, SysOrgUnit.class,
                 SysOrgMembership.class, SysOrgPosition.class, SysOrgPositionAssignment.class, SysOrgRoleGrant.class,
-                SysOrgGrantScope.class, SysUserPermissionAttr.class)) {
+                SysOrgGrantScope.class, SysUserPermissionAttr.class, SysApiKey.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(table).ddl());
         }
         jdbc.update("INSERT INTO sys_domain (id, name) VALUES ('A', 'A')");
@@ -147,7 +149,8 @@ class GlobalAccountDeletionTest {
                 memberships, transactions, jdbc);
         RoleSvcImpl roles = new RoleSvcImpl(realUsers, roleDao, roleUsers, new SysRolePostRltDaoJdbcImpl(jdbc),
                 new SysPostDaoJdbcImpl(jdbc), new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, memberDao);
-        UserSvcImpl userSvc = new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao, transactions, jdbc,
+        UserSvcImpl userSvc = new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao,
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(),
                 org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
 

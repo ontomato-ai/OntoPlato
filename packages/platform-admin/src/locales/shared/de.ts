@@ -93,6 +93,26 @@ export default {
       "lang": "Backend-Sprache"
     }
   },
+  "apiKeys": {
+    "title": "API-Schlüssel",
+    "intro": "Ein API-Schlüssel ruft die Plattform mit Ihrer eigenen Identität und Ihren Berechtigungen in der aktuellen Domäne auf. Senden Sie ihn im Request-Header X-API-Key.",
+    "new": "Neuer API-Schlüssel",
+    "name": "Name",
+    "namePlaceholder": "Verwendungszweck, z. B. MCP-Client",
+    "create": "Erstellen",
+    "createdAt": "Erstellt",
+    "lastUsedAt": "Zuletzt verwendet",
+    "neverUsed": "Nie verwendet",
+    "empty": "Sie haben in dieser Domäne keine API-Schlüssel.",
+    "loadFailed": "Ihre API-Schlüssel konnten nicht geladen werden.",
+    "createFailed": "Der API-Schlüssel konnte nicht erstellt werden",
+    "deleteFailed": "Der API-Schlüssel konnte nicht gelöscht werden",
+    "shownOnce": "Kopieren Sie den Schlüssel jetzt. Er wird nur einmal angezeigt und kann später nicht mehr eingesehen werden.",
+    "done": "Fertig",
+    "deleteTitle": "API-Schlüssel löschen",
+    "deleteConfirm": "„{name}“ löschen? Alles, was diesen Schlüssel verwendet, funktioniert sofort nicht mehr.",
+    "deleted": "API-Schlüssel gelöscht"
+  },
   "user": {
     "logout": "Abmelden",
     "logoutConfirm": "Wirklich abmelden?"

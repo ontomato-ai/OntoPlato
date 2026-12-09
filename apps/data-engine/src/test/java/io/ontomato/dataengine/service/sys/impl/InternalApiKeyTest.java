@@ -30,7 +30,7 @@ class InternalApiKeyTest {
     void internalAndExternalKeysAreIssuedAndRevokedIndependently() throws Exception {
         var f = new DomainIdentityContractTest.Fixture();
         String token = f.login("alice", "A");
-        String external = f.userSvc.generateApiKey("alice", "A");
+        String external = f.userSvc.createApiKey("alice", "A", "test").apiKey();
         String internal = issue(f, token).getBody().getData();
 
         User viaInternal = f.keyIdentity(internal);
@@ -39,10 +39,10 @@ class InternalApiKeyTest {
         assertNotNull(f.keyIdentity(external));
 
         // Managing the external Key, singly or in batch, leaves the internal one working.
-        f.userSvc.revokeApiKey("alice", "A");
+        f.userSvc.revokeApiKeys("alice", "A");
         assertNull(f.keyIdentity(external));
         assertNotNull(f.keyIdentity(internal));
-        String batchKey = f.userSvc.issueApiKeyBatch(List.of("alice"), true, "A").getFirst().apiKey();
+        String batchKey = f.userSvc.issueApiKeyBatch(List.of("alice"), true, "batch", "A").getFirst().apiKey();
         assertNotNull(f.keyIdentity(internal));
 
         // Reissuing the internal Key replaces only the internal one.
@@ -57,7 +57,7 @@ class InternalApiKeyTest {
         var f = new DomainIdentityContractTest.Fixture();
         String internalA = issue(f, f.login("alice", "A")).getBody().getData();
         String internalB = issue(f, f.login("alice", "B")).getBody().getData();
-        String externalA = f.userSvc.generateApiKey("alice", "A");
+        String externalA = f.userSvc.createApiKey("alice", "A", "test").apiKey();
 
         f.userSvc.deleteByIds(Set.of("alice"), "A");
         assertNull(f.keyIdentity(internalA));
@@ -77,7 +77,7 @@ class InternalApiKeyTest {
         assertEquals(HttpStatus.FORBIDDEN, issue(f, f.login("superAdmin", null)).getStatusCode());
 
         // A session that a Key opened cannot mint the internal Key, even though it names the member.
-        String external = f.userSvc.generateApiKey("alice", "A");
+        String external = f.userSvc.createApiKey("alice", "A", "test").apiKey();
         String keySession = f.login("alice", "A");
         StpUtil.getTokenSessionByToken(keySession).set(SaTokenSession.API_KEY_HASH, ApiKeyUtil.hashApiKey(external));
         assertEquals(HttpStatus.FORBIDDEN, issue(f, keySession).getStatusCode());

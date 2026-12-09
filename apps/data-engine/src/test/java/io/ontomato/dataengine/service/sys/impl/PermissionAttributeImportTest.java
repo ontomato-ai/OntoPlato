@@ -57,6 +57,7 @@ class PermissionAttributeImportTest {
         jdbc = new JdbcTemplate(dataSource);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());
+        jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(io.ontomato.dataengine.dao.sys.SysApiKey.class).ddl());
         jdbc.execute(io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao.get(SysUserPermissionAttr.class).ddl());
         membershipDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
         memberships = new DomainMembershipSvc(membershipDao,
@@ -71,7 +72,8 @@ class PermissionAttributeImportTest {
     }
 
     UserSvcImpl service(SysUserPermissionAttrDao attrs) {
-        return new UserSvcImpl(users.proxy(SysUserDao.class), null, attrs, null, memberships, membershipDao, transactions, jdbc,
+        return new UserSvcImpl(users.proxy(SysUserDao.class), null, attrs, null, memberships, membershipDao,
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
     }
 
@@ -194,7 +196,7 @@ class PermissionAttributeImportTest {
         context.getBeanFactory().registerSingleton("identity", identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
 
         mvc.perform(post("/user/importPermissionAttributes").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"userId":"u1","attributes":{"region":["north","south"]}},
