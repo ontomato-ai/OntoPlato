@@ -93,6 +93,26 @@ export default {
       "lang": "后端语言"
     }
   },
+  "apiKeys": {
+    "title": "API Key",
+    "intro": "API Key 以你在当前域的身份和权限调用平台接口，调用时放在请求头 X-API-Key 中。",
+    "new": "新建 API Key",
+    "name": "名称",
+    "namePlaceholder": "用途，例如 MCP 客户端",
+    "create": "创建",
+    "createdAt": "创建时间",
+    "lastUsedAt": "最后使用",
+    "neverUsed": "从未使用",
+    "empty": "你在当前域还没有 API Key。",
+    "loadFailed": "API Key 列表加载失败。",
+    "createFailed": "API Key 创建失败",
+    "deleteFailed": "API Key 删除失败",
+    "shownOnce": "请立即复制并妥善保存。此 Key 只显示这一次，之后无法再查看。",
+    "done": "完成",
+    "deleteTitle": "删除 API Key",
+    "deleteConfirm": "确定删除“{name}”？使用它的调用会立即失效。",
+    "deleted": "API Key 已删除"
+  },
   "user": {
     "logout": "退出登录",
     "logoutConfirm": "确定要退出登录吗？"

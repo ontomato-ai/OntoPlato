@@ -22,8 +22,11 @@ export interface PlatformPageHost<Api extends PlatformApi = PlatformApi> {
   preferences: PlatformPreferences;
   /** Navigation as displayed: the same pages and permissions the router guards. */
   navigation: ComputedRef<PlatformNavigation>;
-  /** Signed-in account display name and sign-out. */
-  account: { readonly userName: string; signOut(): void } | null;
+  /**
+   * Signed-in account display name and sign-out, and the account's own API keys when it belongs to a domain (a
+   * domain-less super admin holds none).
+   */
+  account: { readonly userName: string; signOut(): void; openApiKeys?(): void } | null;
   /** Links to the other applications at the top of the sidebar, in display order. */
   links: readonly PlatformLink[];
   /**

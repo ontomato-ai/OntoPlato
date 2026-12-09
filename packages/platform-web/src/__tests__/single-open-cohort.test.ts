@@ -130,6 +130,7 @@ const layoutLabels = {
   expandRail: "Expand", collapseRail: "Collapse",
   applications: "Apps", home: "Home", builtApplication: "Built", brand: "Ontomato",
   account: "Account", language: "Language", theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out", opensInNewTab: "New tab", openStandalone: "Open standalone",
   pages: "Pages", save: "Save", discard: "Discard", unsavedChanges: "Unsaved",
 };

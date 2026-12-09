@@ -54,6 +54,7 @@ public enum DomainDataTable {
     // --- Additional backend domain-owned tables (deleted with domain; excluded from config package) ---
     PENDING_POLICY_GRANT,
     SYS_DOMAIN_MEMBERSHIP,
+    SYS_API_KEY,
     SYS_APPLICATION,
     BUSINESS_CONFIG,
     VECTOR_REBUILD_STATE,
@@ -130,6 +131,7 @@ public enum DomainDataTable {
             SYS_ORG_UNIT,
             SYS_POST,
             SYS_ROLE,
+            SYS_API_KEY,
             SYS_DOMAIN_MEMBERSHIP,
             // Applications and entry dependency publication state
             ENTRY_DEPENDENCY_PUBLICATION_CURSOR,

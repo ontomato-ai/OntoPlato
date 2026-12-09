@@ -237,6 +237,7 @@ const layoutLabels = {
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out",
   opensInNewTab: "Opens in a new tab",
   pages: "Pages",

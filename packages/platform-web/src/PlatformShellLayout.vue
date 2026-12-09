@@ -165,8 +165,15 @@ const shownPage = computed<PlatformShownPage | null>(() => {
   };
 });
 
-/** The account's name in the rail's menu; null in an edition without sign-in. */
-const account = computed(() => host.account && { userName: host.account.userName, signOut: host.account.signOut });
+/** The account in the rail's menu (name, sign-out, own API keys); null in an edition without sign-in. */
+const account = computed(
+  () =>
+    host.account && {
+      userName: host.account.userName,
+      signOut: host.account.signOut,
+      openApiKeys: host.account.openApiKeys,
+    }
+);
 
 const preferences = computed(() => ({
   locales: host.preferences.locales,
@@ -188,6 +195,7 @@ const labels = computed(() => ({
   account: t("platform.account"),
   language: t("platform.language"),
   theme: { light: t("platform.themeLight"), dark: t("platform.themeDark") },
+  apiKeys: t("apiKeys.title"),
   signOut: t("platform.signOut"),
   opensInNewTab: t("platform.openInNewTab"),
   openStandalone: t("platform.openStandalone"),

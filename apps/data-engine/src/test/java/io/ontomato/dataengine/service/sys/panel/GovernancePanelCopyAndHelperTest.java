@@ -270,7 +270,6 @@ class GovernancePanelCopyAndHelperTest {
         m2.setDomainId("d1");
         m2.setUserId("u2");
         m2.setIsAdmin(0);
-        m2.setApiKeyHash("existing-hash");
         when(membershipDao.queryList(any())).thenReturn(List.of(m1, m2));
 
         SysUser u1 = new SysUser();

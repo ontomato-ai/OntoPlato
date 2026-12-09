@@ -43,6 +43,8 @@ export interface PlatformShortcutReadFailure {
 export interface PlatformAccount {
   userName: string;
   signOut(): void;
+  /** Opens the account's own API keys; the host owns the dialog. Without it the menu has no API key row. */
+  openApiKeys?(): void;
 }
 
 /** Theme and language, owned by the host; the account menu changes them. */
@@ -136,6 +138,8 @@ export interface PlatformShellLabels {
   account: string;
   language: string;
   theme: { light: string; dark: string };
+  /** The account menu's row that opens the account's own API keys. */
+  apiKeys: string;
   signOut: string;
   /** Accessible name of the mark on rows that open in a new tab; without it the mark is decorative. */
   opensInNewTab?: string;
