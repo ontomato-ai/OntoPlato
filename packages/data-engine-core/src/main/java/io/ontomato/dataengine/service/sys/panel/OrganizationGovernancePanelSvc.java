@@ -156,11 +156,12 @@ public class OrganizationGovernancePanelSvc {
         DomainOrgContext ctx = loadContext(domainId);
         String resolvedId = nonBlank(orgId) != null ? nonBlank(orgId) : (request == null ? null : nonBlank(request.getString("id")));
         SysOrgUnit existing = resolvedId == null ? null : requireUnit(ctx, resolvedId, copy);
-        JSONObject saved = existing == null ? defaultUnitValues(ctx, null) : unitFormValues(existing);
-        List<String> submitted = stringList(request == null ? null : request.get("submittedFields"));
         JSONObject incomingValues = request != null && request.getJSONObject("values") != null
                 ? request.getJSONObject("values")
                 : (request == null ? new JSONObject() : request);
+        String requestedParentId = existing == null ? nonBlank(incomingValues.getString("parentId")) : null;
+        JSONObject saved = existing == null ? defaultUnitValues(ctx, requestedParentId) : unitFormValues(existing);
+        List<String> submitted = stringList(request == null ? null : request.get("submittedFields"));
         JSONObject merged = applyDraftOrSubmitted(saved, incomingValues, submitted);
         List<ObjectNode> errors = validateUnitForm(ctx, existing, merged, copy);
         if (!errors.isEmpty()) {

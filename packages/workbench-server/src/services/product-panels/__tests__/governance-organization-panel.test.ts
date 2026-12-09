@@ -113,6 +113,15 @@ describe("governance-organization built-in panel contract & packaging", () => {
     expect(desc.manifest.members.unitsList.component).toBe("ObjectTree");
     expect(desc.manifest.members.unitsList.config.parentField).toBe("parentId");
     expect(desc.manifest.members.unitsList.config.searchable).toBe(true);
+    expect(desc.manifest.state.createParentId).toEqual({
+      type: { kind: "scalar", type: "string" },
+      default: "",
+    });
+    expect(desc.manifest.members.createUnitForm.data.createForm).toEqual({
+      read: "createForm",
+      params: { parentId: { state: "createParentId" } },
+    });
+    expect(mod).toContain('createParentId: selectedOrg.value?.primaryKey ?? ""');
     expect(desc.manifest.members.commonGrantsList.config.columns[0].key).toBe("recipientDisplay");
     expect(desc.manifest.members.commonGrantsList.config.rowActions.items.every((item: { when?: { field: string; equals: boolean } }) => item.when?.field === "inherited" && item.when?.equals === false)).toBe(true);
     expect(html).toContain("<two-pane-layout");
