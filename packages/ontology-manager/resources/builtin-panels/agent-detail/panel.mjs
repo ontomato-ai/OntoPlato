@@ -1,12 +1,14 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   appIcon,
+  jsonValuesEqual,
   mountPanel,
   panelAddress,
   usePanelContext,
   usePanelFormDraft,
   usePanelOperation,
   usePanelOutput,
+  valueAt,
 } from "@ontomato/sdk/panel";
 
 const DEFAULT_CATALOG_PATH = "/ontology/agents";
@@ -300,15 +302,20 @@ await mountPanel({
       const ownerSection = OWNER_SECTION_BY_KEY[activeSection.value];
       return handle.fields.value.filter((field) => field.section === ownerSection);
     });
-    const activeSectionHasDefaults = computed(() =>
-      activeSectionFields.value.some((field) => field.defaultValue !== undefined && !field.readOnly),
+    const activeSectionDefaultFields = computed(() =>
+      activeSectionFields.value.filter((field) => field.defaultValue !== undefined && !field.readOnly),
     );
+    const activeSectionHasDefaults = computed(() => activeSectionDefaultFields.value.length > 0);
+    const activeSectionAtDefaults = computed(() => {
+      const values = formHandle.value?.values.value ?? null;
+      return activeSectionDefaultFields.value.length > 0
+        && activeSectionDefaultFields.value.every((field) => jsonValuesEqual(valueAt(values, field.path), field.defaultValue));
+    });
 
     function resetActiveSectionDefaults() {
       const handle = formHandle.value;
       if (!handle) return;
-      for (const field of activeSectionFields.value) {
-        if (field.defaultValue === undefined || field.readOnly) continue;
+      for (const field of activeSectionDefaultFields.value) {
         handle.set(field.path, JSON.parse(JSON.stringify(field.defaultValue)));
       }
     }
@@ -953,6 +960,7 @@ await mountPanel({
       enabledStatusOptions,
       dirtySectionKeys,
       activeSectionHasDefaults,
+      activeSectionAtDefaults,
       resetActiveSectionDefaults,
       liveIcon,
       liveTitle,

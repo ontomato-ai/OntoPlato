@@ -207,10 +207,11 @@ export const agentDefinitionOperations = [
           }
         }
         const selection = { credentials: host.initiator.credentials, view: host.skillView! };
+        const locale = host.locale ?? credentials.locale;
         const saved = target.kind === "draft"
-          ? await createAgentDefinitionSnapshot(intentId, parseAgentDefinitionForm(values), owner, credentials, selection)
+          ? await createAgentDefinitionSnapshot(intentId, parseAgentDefinitionForm(values, locale), owner, credentials, selection)
           : await saveAgentDefinitionSnapshot(target.primaryKey,
-            submittedFields === undefined ? parseAgentDefinitionUpdateForm(values) : { values, submittedFields },
+            submittedFields === undefined ? parseAgentDefinitionUpdateForm(values, locale) : { values, submittedFields },
             owner, credentials, selection);
         return {
           kind: "success", data: saved.definition,

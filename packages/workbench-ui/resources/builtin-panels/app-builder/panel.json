@@ -155,7 +155,7 @@
         "id": "builtin-product-app-builder-project",
         "component": "ObjectSummary",
         "target": "app",
-        "data": { "record": "builderProject" },
+        "data": { "record": { "read": "builderProject", "params": { "session": { "state": "session" } } } },
         "operations": {
           "sync": "applications.syncBuilderSource"
         },

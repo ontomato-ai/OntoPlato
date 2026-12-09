@@ -35,6 +35,7 @@ import {
   prepareBuilderProjectMetadataRead,
   readBuilderCommitPage,
   readBuilderProjectDetail,
+  readOtherActiveRunCount,
   readBuilderProjectStatus,
   readBuilderSourceCommits,
   readBuilderSourceDiff,
@@ -111,7 +112,7 @@ export class ApplicationBuilderReadAdapter {
     }));
   }
 
-  presentBuilderProject(detail: BuilderProjectDetail): PanelRecord {
+  presentBuilderProject(detail: BuilderProjectDetail, otherActiveRunCount: number): PanelRecord {
     const outputs = {
       appId: detail.appId,
       name: detail.name,
@@ -132,6 +133,7 @@ export class ApplicationBuilderReadAdapter {
                       canEditEntries: detail.canEditEntries,
       currentReleaseId: detail.currentReleaseId ?? "",
       activeRunCount: detail.activeRunCount,
+      otherActiveRunCount,
       driftItemsJson: JSON.stringify(detail.drift.items),
       conflictFilesJson: JSON.stringify(detail.conflictFiles),
       previewEntriesJson: JSON.stringify(detail.previewEntries),
@@ -319,7 +321,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -327,7 +329,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -358,7 +360,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -366,7 +368,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -418,7 +420,7 @@ export class ApplicationBuilderReadAdapter {
             required: true,
             readOnly: false,
             valueSchema: jsonSchema(workspaceNameSchema.shape.name),
-            control: { kind: "text" as const, maxLength: 200 },
+            control: { kind: "text" as const },
           }]
         : []),
       {
@@ -520,14 +522,16 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
       },
     };
   }),
-  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection }) => {
+  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection, params }) => {
+    const viewerSession = paramsSchema.agentSessionId.nullish().parse(params.session) ?? null;
     const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
       async present(_viewer, results) {
         const context = await project.context(results);
-        return adapter.presentBuilderProject(await readBuilderProjectDetail(owner.domainId, context, credentials.locale));
+        const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
+        return adapter.presentBuilderProject(detail, await readOtherActiveRunCount(owner, detail, viewerSession));
       },
     };
   }),

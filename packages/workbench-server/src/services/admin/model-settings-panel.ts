@@ -64,6 +64,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import {
@@ -301,37 +302,19 @@ async function saveOntologyAgentModel(
   return { ok: true, data: ontologyAgentModelSchema.parse(envelope.data) };
 }
 
-function issueCode(issue: z.ZodIssue): FormFieldError["code"] {
-  if (
-    issue.code === z.ZodIssueCode.invalid_enum_value
-    || issue.code === z.ZodIssueCode.invalid_literal
-    || issue.code === z.ZodIssueCode.invalid_union_discriminator
-  ) {
-    return "invalid_option";
-  }
-  if (issue.code === z.ZodIssueCode.invalid_type) {
-    if (issue.received === "undefined" || issue.received === "null") return "required";
-    if (issue.expected === "number") return "invalid_number";
-    if (issue.expected === "array") return "invalid_array";
-    if (issue.expected === "object") return "invalid_object";
-  }
-  if (issue.code === z.ZodIssueCode.too_small && issue.type === "string" && issue.minimum === 1) return "required";
-  if ((issue.code === z.ZodIssueCode.too_small || issue.code === z.ZodIssueCode.too_big) && issue.type === "number") {
-    return "invalid_number";
-  }
-  if (issue.code === z.ZodIssueCode.too_big && issue.type === "string") return "value_too_long";
-  return "invalid_format";
-}
-
 function mapZodIssues(
   issues: readonly z.ZodIssue[],
-  fieldFor: (path: readonly (string | number)[]) => string = (path) => `/${path.join("/")}`,
+  fieldFor: (path: readonly (string | number)[]) => string | undefined = (path) => `/${path.join("/")}`,
+  locale?: string,
 ): FormFieldError[] {
-  return issues.map((issue) => ({
-    field: fieldFor(issue.path),
-    code: issueCode(issue),
-    message: issue.message,
-  }));
+  return zodIssuesToFieldErrors(issues, { locale, fieldFor, issueMessages: "panels.modelSettings.errors" });
+}
+
+/** A format error on a field this panel explains in its own words. */
+function withFormatMessage(errors: readonly FormFieldError[], field: string, key: string, locale?: string): FormFieldError[] {
+  return errors.map((error) => error.field === field && error.code === "invalid_format"
+    ? { ...error, message: tForLocale(locale, `panels.modelSettings.errors.${key}`) }
+    : error);
 }
 
 function parseExtraHeaders(rawHeaders: unknown, locale?: string): {
@@ -345,7 +328,7 @@ function parseExtraHeaders(rawHeaders: unknown, locale?: string): {
   if (!rows.success) {
     return {
       headerIndexByName,
-      errors: mapZodIssues(rows.error.issues, (path) => `/extraHeaders${path.length ? `/${path.join("/")}` : ""}`),
+      errors: mapZodIssues(rows.error.issues, (path) => `/extraHeaders${path.length ? `/${path.join("/")}` : ""}`, locale),
     };
   }
   const errors: FormFieldError[] = [];
@@ -413,7 +396,7 @@ function parseConnectionDraft(
   if (creating) {
     const parsedName = modelConnectionNameSchema.safeParse(values.name);
     if (!parsedName.success) {
-      errors.push(...mapZodIssues(parsedName.error.issues, () => "/name"));
+      errors.push(...withFormatMessage(mapZodIssues(parsedName.error.issues, () => "/name", locale), "/name", "connectionNameFormat", locale));
     } else if (Object.hasOwn(settings.connections, parsedName.data)) {
       errors.push({
         field: "/name",
@@ -434,13 +417,11 @@ function parseConnectionDraft(
     apiKey: connectionDraftApiKey(values.apiKey, existingName === null ? undefined : settings.connections[existingName]),
   });
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      const field = issue.path.length > 0 ? `/${issue.path.join("/")}` : "/apiKey";
-      const code = issue.code === z.ZodIssueCode.custom && issue.path[0] === "apiBase" && apiBase === undefined
-        ? "required"
-        : issueCode(issue);
-      errors.push({ field, code, message: issue.message });
-    }
+    errors.push(...withFormatMessage(mapZodIssues(
+      parsed.error.issues,
+      (path) => (path.length > 0 ? `/${path.join("/")}` : "/apiKey"),
+      locale,
+    ), "/apiBase", "invalidUrl", locale));
   }
 
   if (!creating && existingName && parsed.success && !supportsEmbeddings(parsed.data.provider)) {
@@ -462,7 +443,7 @@ function buildConnectionForm(
   creating: boolean,
   existingName: string | null,
   settings: ModelSettingsData,
-  inputs: Pick<PanelFormRequest, "values">,
+  inputs: Partial<Pick<PanelFormRequest, "values" | "changedField">>,
   locale?: string,
 ): PanelFormDescription {
   const baseValues: ConnectionFormValues = creating
@@ -540,8 +521,7 @@ function buildConnectionForm(
 
   ];
 
-  // Report errors only once the user has started editing (or on existing invalid values).
-  const errors = inputs.values ? evaluated.errors : [];
+  const errors = inputs.values ? [...evaluated.errors] : [];
   return {
     values: evaluated.values as Record<string, RuntimeJsonValue>,
     fields,
@@ -625,12 +605,16 @@ function parseModelEntryDraft(raw: Record<string, unknown>, connectionName: stri
   let additionalRequestParameters: RuntimeJsonValue | undefined;
   const requestParameters = z.string().optional().safeParse(raw.additionalRequestParameters);
   if (!requestParameters.success) {
-    errors.push(...mapZodIssues(requestParameters.error.issues, () => "/additionalRequestParameters"));
+    errors.push(...mapZodIssues(requestParameters.error.issues, () => "/additionalRequestParameters", locale));
   } else if (requestParameters.data?.trim()) {
     try {
       additionalRequestParameters = JSON.parse(requestParameters.data);
-    } catch (error) {
-      errors.push({ field: "/additionalRequestParameters", code: "invalid_format", message: (error as SyntaxError).message });
+    } catch {
+      errors.push({
+        field: "/additionalRequestParameters",
+        code: "invalid_format",
+        message: tForLocale(locale, "validation.field.invalidJson"),
+      });
     }
   }
   const overrides = {
@@ -672,7 +656,7 @@ function parseModelEntryDraft(raw: Record<string, unknown>, connectionName: stri
         return `/extraHeaders/${headers.headerIndexByName.get(second)}/value`;
       if (first === "overrides") return `/${second}`;
       return `/${path.length ? path.join("/") : "type"}`;
-    }));
+    }, locale));
   }
 
   return { parsedEntry, errors };
@@ -694,7 +678,7 @@ function parseModelDraft(
   const parsedName = modelNameSchema.safeParse(raw.name);
   let modelName = "";
   if (!parsedName.success) {
-    errors.push(...mapZodIssues(parsedName.error.issues, () => "/name"));
+    errors.push(...mapZodIssues(parsedName.error.issues, () => "/name", locale));
   } else if (parsedName.data !== existingModelName && Object.hasOwn(settings.models, parsedName.data)) {
     errors.push({
       field: "/name",
@@ -716,16 +700,9 @@ function parseModelDraft(
       embeddingModel: null,
     });
     if (!check.success) {
-      for (const issue of check.error.issues) {
-        if (issue.path[0] === "models" && issue.path[1] === modelName && issue.path.length > 2) {
-          const rest = issue.path.slice(2);
-          errors.push({
-            field: `/${rest.join("/")}`,
-            code: rest[0] === "type" ? "invalid_option" : issueCode(issue),
-            message: issue.message,
-          });
-        }
-      }
+      errors.push(...mapZodIssues(check.error.issues, (path) => (
+        path[0] === "models" && path[1] === modelName && path.length > 2 ? `/${path.slice(2).join("/")}` : undefined
+      ), locale));
     }
   }
 
@@ -1076,7 +1053,7 @@ function buildModelForm(
     },
   ];
 
-  const errors = inputs.values ? evaluated.errors : [];
+  const errors = inputs.values ? [...evaluated.errors] : [];
   return {
     values: {
       ...draftValues,
@@ -1101,7 +1078,7 @@ function buildModelForm(
   };
 }
 
-type ModelSettingsReadParams = Pick<PanelFormRequest, "values"> & { primaryKey: string };
+type ModelSettingsReadParams = Partial<Pick<PanelFormRequest, "values" | "changedField">> & { primaryKey: string };
 
 function presentModelConnectionForms(locale?: string) {
   return {
@@ -1111,15 +1088,16 @@ function presentModelConnectionForms(locale?: string) {
       return buildConnectionForm(false, primaryKey, settings, inputs, locale);
     },
 
-    createForm(settings: ModelSettingsData, inputs: Pick<PanelFormRequest, "values">): PanelFormDescription {
+    createForm(settings: ModelSettingsData, inputs: Partial<Pick<PanelFormRequest, "values" | "changedField">>): PanelFormDescription {
       return buildConnectionForm(true, null, settings, inputs, locale);
     },
   };
 }
 
-function modelSettingsFormInputs(params: Record<string, unknown>): Pick<PanelFormRequest, "values"> {
+function modelSettingsFormInputs(params: Record<string, unknown>): Partial<Pick<PanelFormRequest, "values" | "changedField">> {
   const values = panelFormValuesSchema.optional().parse(params.values);
-  return { values };
+  const changedField = z.string().nullish().parse(params.changedField);
+  return { values, changedField: changedField ?? null };
 }
 
 function prepareModelSettingsRead(
@@ -1186,7 +1164,7 @@ async function parseUsageDraft(
   if (!form.success) {
     return {
       taskUpdates,
-      errors: form.error.issues.map(issue => ({ field: usageField(issue.path), code: "invalid_option", message: issue.message })),
+      errors: mapZodIssues(form.error.issues, usageField, locale),
     };
   }
   const submitted = (field: string, parent?: string) => submittedFields === undefined
@@ -1205,11 +1183,7 @@ async function parseUsageDraft(
   if (!checked.success) {
     return {
       taskUpdates,
-      errors: checked.error.issues.map(issue => ({
-        field: usageField(issue.path),
-        code: issue.code === z.ZodIssueCode.custom ? "invalid_option" : issueCode(issue),
-        message: issue.message,
-      })),
+      errors: mapZodIssues(checked.error.issues, usageField, locale),
     };
   }
 
@@ -1262,6 +1236,7 @@ async function parseUsageDraft(
 function buildConnectionDraftFromForm(
   draft: Record<string, unknown>,
   settings: ModelSettingsData,
+  locale?: string,
 ): { connectionName: string; connection: ModelConnectionWrite } {
   const apiBase = draft.apiBase === "" || draft.apiBase === null || draft.apiBase === undefined
     ? undefined
@@ -1276,7 +1251,7 @@ function buildConnectionDraftFromForm(
     },
   });
   if (!parsed.success) {
-    throw new HttpError(400, parsed.error.issues[0]?.message ?? "Invalid connection draft", "INVALID_REQUEST");
+    throw new HttpError(400, mapZodIssues(parsed.error.issues, undefined, locale)[0]!.message, "INVALID_REQUEST");
   }
   return { connectionName: parsed.data.connectionName, connection: parsed.data.connection };
 }
@@ -1483,12 +1458,13 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
         return { kind: "refusal", code: "NOT_FOUND", message: `Connection '${existingName}' not found` };
       }
       const base = creating ? {} : toConnectionFormValues(existingName!, settings.connections[existingName!]!);
-      const evaluated = parseConnectionDraft({ ...base, ...values }, creating, existingName, settings, host.locale);
+      const locale = host.locale ?? host.executor.credentials.locale;
+      const evaluated = parseConnectionDraft({ ...base, ...values }, creating, existingName, settings, locale);
       if (evaluated.errors.length > 0 || !evaluated.connection) {
         return {
           kind: "refusal",
           code: "INVALID_CONNECTION",
-          message: evaluated.errors[0]?.message ?? "Invalid connection",
+          message: evaluated.errors[0]?.message ?? tForLocale(locale, "panels.productCatalog.inputInvalid"),
           errors: evaluated.errors,
         };
       }
@@ -1496,7 +1472,8 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       next.connections[evaluated.connectionName] = evaluated.connection;
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message: checked.error.issues[0]?.message ?? "Invalid model settings" };
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
+        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);
       if (!saved.ok) return saved.outcome;
@@ -1565,7 +1542,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
     async execute(host: PanelOperationHost, call) {
       const settings = await readSettings(host);
       const { draft } = discoverInputSchema.parse(call.input);
-      const request = buildConnectionDraftFromForm(draft, settings);
+      const request = buildConnectionDraftFromForm(draft, settings, host.locale);
       const value = await ownerData(host, "/model-settings/discover", runtimeModelDiscoveryResponseSchema, request);
       return { kind: "json", value };
     },
@@ -1589,7 +1566,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       let modelName: string;
       let prompt: string | undefined;
       if ("draft" in parsed) {
-        const built = buildConnectionDraftFromForm(parsed.draft, settings);
+        const built = buildConnectionDraftFromForm(parsed.draft, settings, host.locale);
         connectionName = built.connectionName;
         connection = built.connection;
         modelName = parsed.parameters.modelName;
@@ -1635,12 +1612,13 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
         return { kind: "refusal", code: "NOT_FOUND", message: `Connection '${target.primaryKey}' not found` };
       }
       const { values } = saveInputSchema.parse(input);
-      const evaluated = parseModelDraft(values, target.primaryKey, null, settings, host.locale);
+      const locale = host.locale ?? host.executor.credentials.locale;
+      const evaluated = parseModelDraft(values, target.primaryKey, null, settings, locale);
       if (evaluated.errors.length > 0 || !evaluated.entry) {
         return {
           kind: "refusal",
           code: "INVALID_MODEL",
-          message: evaluated.errors[0]?.message ?? "Invalid model",
+          message: evaluated.errors[0]?.message ?? tForLocale(locale, "panels.productCatalog.inputInvalid"),
           errors: evaluated.errors,
         };
       }
@@ -1648,7 +1626,8 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       next.models[evaluated.modelName] = await normalizeSavedOverrides(host, { kind: "connection", name: target.primaryKey }, evaluated.entry);
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message: checked.error.issues[0]?.message ?? "Invalid model settings" };
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
+        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);
       if (!saved.ok) return saved.outcome;
@@ -1682,13 +1661,14 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
         return { kind: "refusal", code: "NOT_FOUND", message: `Connection '${existing.connection}' not found` };
       }
       const { values } = saveInputSchema.parse(input);
+      const locale = host.locale ?? host.executor.credentials.locale;
       const merged = { ...toModelFormValues(target.primaryKey, existing), ...values };
-      const evaluated = parseModelDraft(merged, existing.connection, target.primaryKey, settings, host.locale);
+      const evaluated = parseModelDraft(merged, existing.connection, target.primaryKey, settings, locale);
       if (evaluated.errors.length > 0 || !evaluated.entry) {
         return {
           kind: "refusal",
           code: "INVALID_MODEL",
-          message: evaluated.errors[0]?.message ?? "Invalid model",
+          message: evaluated.errors[0]?.message ?? tForLocale(locale, "panels.productCatalog.inputInvalid"),
           errors: evaluated.errors,
         };
       }
@@ -1704,7 +1684,8 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
 
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message: checked.error.issues[0]?.message ?? "Invalid model settings" };
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
+        return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);
       if (!saved.ok) return saved.outcome;
@@ -1781,13 +1762,14 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
         readOntologyAgents(host),
       ]);
       const { values, submittedFields } = saveInputSchema.parse(input);
+      const locale = host.locale ?? host.executor.credentials.locale;
       const evaluated = await parseUsageDraft(values, settings, ontologyAgents,
-        new RuntimeClient(host.executor.owner.domainId), submittedFields, host.locale);
+        new RuntimeClient(host.executor.owner.domainId), submittedFields, locale);
       if (evaluated.errors.length > 0 || !evaluated.next) {
         return {
           kind: "refusal",
           code: "INVALID_MODEL_USAGE",
-          message: evaluated.errors[0]?.message ?? "Invalid model selection",
+          message: evaluated.errors[0]?.message ?? tForLocale(locale, "panels.productCatalog.inputInvalid"),
           errors: evaluated.errors,
         };
       }

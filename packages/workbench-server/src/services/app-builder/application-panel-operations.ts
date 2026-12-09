@@ -17,6 +17,7 @@ import {
 import { workspaceCommitSchema, workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
 import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { applicationCatalogueClient, formatApplicationOpeningAccess } from "../product-panels/application-catalogue";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type {
@@ -92,7 +93,7 @@ function success(appId: string, data: RuntimeJsonObject = {}): SinglePanelOperat
   };
 }
 
-async function execute(run: () => Promise<SinglePanelOperationOutcome>): Promise<SinglePanelOperationOutcome> {
+async function execute(locale: string | undefined, run: () => Promise<SinglePanelOperationOutcome>): Promise<SinglePanelOperationOutcome> {
   try {
     return await run();
   } catch (error) {
@@ -100,7 +101,8 @@ async function execute(run: () => Promise<SinglePanelOperationOutcome>): Promise
       return { kind: "refusal", code: error.code ?? "INVALID_REQUEST", message: error.message };
     }
     if (error instanceof z.ZodError) {
-      return { kind: "refusal", code: "INVALID_REQUEST", message: error.message };
+      const errors = zodIssuesToFieldErrors(error.issues, { locale });
+      return { kind: "refusal", code: "INVALID_REQUEST", message: errors[0]!.message, errors };
     }
     throw error;
   }
@@ -232,8 +234,8 @@ export const applicationBuilderServerOperations = [
     binding: binding(APPLICATION_CREATE_DRAFT),
     labelKey: "panels.appBuilder.createDraft",
     resultSchema: z.object({ id: appIdSchema }).strict(),
-    async execute({ executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
+      return execute(locale, async () => {
         const body = builderDraftFieldsSchema.parse(draftInput(input));
         const created = await createDraftProject(executor.owner, executor.credentials, body);
         return {
@@ -249,8 +251,8 @@ export const applicationBuilderServerOperations = [
     binding: binding(APPLICATION_UPDATE_BUILDER_META),
     labelKey: "panels.appBuilder.updateMeta",
     resultSchema: empty,
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
+      return execute(locale, async () => {
         const { primaryKey } = appTarget.parse(target);
         const body = builderDraftFieldsSchema.parse(draftInput(input));
         const ctx = await authorizeBuilderProject(executor.owner, executor.credentials, primaryKey, { skipLiveRead: true });
@@ -312,8 +314,8 @@ export const applicationBuilderServerOperations = [
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget) {
+      return execute(locale, async () => {
         const { primaryKey } = appTarget.parse(target);
         await deleteApplicationBuilderDraft(executor.owner, executor.credentials, primaryKey);
         return {
@@ -357,8 +359,8 @@ export const applicationBuilderServerOperations = [
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, _intentId: string, basis?: unknown) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, _intentId: string, basis?: unknown) {
+      return execute(locale, async () => {
         const { primaryKey } = appTarget.parse(target);
         const { commit } = workspaceRestoreSchema.parse(input);
         const discard = confirmedDiscard(basis, executor.credentials.locale);
@@ -395,8 +397,8 @@ export const applicationBuilderServerOperations = [
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, _input: Record<string, unknown>, _intentId: string, basis?: unknown) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget, _input: Record<string, unknown>, _intentId: string, basis?: unknown) {
+      return execute(locale, async () => {
         const { primaryKey } = appTarget.parse(target);
         const discard = confirmedDiscard(basis, executor.credentials.locale);
         const result = await syncApplicationBuilderSource(executor.owner, executor.credentials, primaryKey, discard);
@@ -457,8 +459,8 @@ export const applicationBuilderServerOperations = [
         message: tForLocale(locale ?? executor.credentials.locale, "panels.confirmation.completedInDrawer"),
       };
     },
-    async execute({ executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
+      return execute(locale, async () => {
         const { appId, ...body } = builderPublishFieldsSchema.parse(draftInput(input));
         let release;
         try {
@@ -509,8 +511,8 @@ export const applicationBuilderServerOperations = [
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(async () => {
+    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
+      return execute(locale, async () => {
         const { primaryKey } = appTarget.parse(target);
         const { releaseId } = releaseInput.parse(input);
         const release = await rollbackApplicationBuilderRelease(executor.owner, executor.credentials, primaryKey, releaseId);

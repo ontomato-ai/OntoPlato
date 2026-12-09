@@ -3,6 +3,7 @@ import { CREATE_TRIGGER, DELETE_TRIGGER, RUN_NOW, SET_TRIGGER_STATUS, TRIGGER } 
 import { platformSchedulesPath, platformTaskSchema } from "@ontomato/contracts/platform-schedules";
 import examples from "../../../contracts/examples/platform-schedules.json";
 import { createScheduledTaskServerOperations } from "../panel-server-operations";
+import { ownerTranslate } from "./owner-translate";
 
 const operations = createScheduledTaskServerOperations((_, key) => key);
 const example = examples.creates[0];
@@ -50,6 +51,21 @@ it.each([
   expect(request).toHaveBeenCalledOnce();
   expect(result).toMatchObject({ kind: "refusal", code: "FIELD_VALIDATION_FAILED",
     errors: [{ field: "/task/frequency/every", code: "invalid_format", message }] });
+});
+
+it.each([
+  ["", { field: "/task/title", code: "required", message: "此项必填。" }],
+  ["x".repeat(256), { field: "/task/title", code: "value_too_long", message: "最多 255 个字符。" }],
+])("refuses an invalid task title in the caller's language, stating the limit, before calling the owner (%#)", async (title, error) => {
+  const zh = ownerTranslate("zh-CN");
+  const create = createScheduledTaskServerOperations((_, key, params) => zh(key, params))
+    .find(operation => operation.handlerRef === CREATE_TRIGGER)!;
+  const request = vi.fn();
+  const result = await create.execute({ request, locale: "zh-CN" }, { kind: "draft" }, { values: {
+    task: { title, targetKind: "action", targetId: "correct-status", frequency: { kind: "interval", every: 1, unit: "hour" }, timeZone: "UTC" },
+  } }, idempotencyKey);
+  expect(request).not.toHaveBeenCalled();
+  expect(result).toEqual({ kind: "refusal", code: "FIELD_VALIDATION_FAILED", message: error.message, errors: [error] });
 });
 
 it("edits and publishes a trigger with a text ID, preserving the observed revision and unedited typed parameters", async () => {

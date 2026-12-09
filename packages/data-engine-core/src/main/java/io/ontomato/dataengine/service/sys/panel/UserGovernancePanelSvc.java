@@ -56,6 +56,7 @@ import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
+import io.ontomato.dataengine.util.EmailAddress;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -315,13 +316,13 @@ public class UserGovernancePanelSvc {
         fields.add(field(
                 "/roleIds", copy.get("user.field.roleIds"), selectControl(roleOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null,
-                null, null, List.of(), "domainAccess", false));
+                null, null, null, "domainAccess", false));
 
         JSONArray attrItemFields = JSONArray.of(
                 field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
                         PanelFormFields.schema("string"), true, false, null, null, null, null, null, false),
                 field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
-                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, List.of(), null, false));
+                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, null, null, false));
         JSONObject attrItemSchema = JSONObject.of(
                 "type", "object",
                 "properties", JSONObject.of(
@@ -338,7 +339,7 @@ public class UserGovernancePanelSvc {
                 "/permissionAttributes", copy.get("user.field.permissionAttributes"),
                 attrControl,
                 PanelFormFields.arraySchema(attrItemSchema), false, false, null,
-                null, null, List.of(), "domainAccess", false));
+                null, null, null, "domainAccess", false));
 
         List<DerivedPermissionAttribute> derived = creating
                 ? List.of() : derivedAttributes(existing.getId(), domainId, viewerId);
@@ -389,10 +390,11 @@ public class UserGovernancePanelSvc {
         toSave.setDomainId(domainId);
         toSave.setLoginCode(loginCode);
         toSave.setUserName(merged.getString("userName").trim());
-        toSave.setMobileNumber(nonBlank(merged.getString("mobileNumber")));
-        toSave.setEmail(nonBlank(merged.getString("email")));
-        toSave.setImsAdress(nonBlank(merged.getString("imsAdress")));
-        toSave.setNotes(nonBlank(merged.getString("notes")));
+        // An optional field left blank is stored as "": the account update skips null columns, so null would keep the old value.
+        toSave.setMobileNumber(optionalText(merged, "mobileNumber"));
+        toSave.setEmail(optionalText(merged, "email"));
+        toSave.setImsAdress(optionalText(merged, "imsAdress"));
+        toSave.setNotes(optionalText(merged, "notes"));
         if (creating) {
             toSave.setLoginPasswd(UserEncryptUtil.encrypt(merged.getString("loginPasswd")));
         }
@@ -972,7 +974,7 @@ public class UserGovernancePanelSvc {
                 field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
                         PanelFormFields.schema("string"), false, true, null, null, null, null, null, false),
                 field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
-                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, true, null, null, null, List.of(), null, false),
+                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, true, null, null, null, null, null, false),
                 field("/source", copy.get("user.field.derivedAttributes.source"), textControl(false, 300),
                         PanelFormFields.schema("string"), false, true, null, null, null, null, null, false));
         JSONObject control = inlineObjectArrayControl(null, null, null);
@@ -984,7 +986,7 @@ public class UserGovernancePanelSvc {
                 "source", PanelFormFields.schema("string")));
         return field("/derivedAttributes", copy.get("user.field.derivedAttributes"), control,
                 PanelFormFields.arraySchema(itemSchema), false, true, copy.get("user.field.derivedAttributes.readOnly"),
-                null, null, List.of(), "domainAccess", false);
+                null, null, null, "domainAccess", false);
     }
 
     private static List<Map<String, Object>> derivedAttributeEntries(
@@ -1054,6 +1056,10 @@ public class UserGovernancePanelSvc {
         if (nonBlank(values.getString("userName")) == null) {
             errors.add(fieldError("/userName", "required", copy.get("user.error.userNameRequired")));
         }
+        String email = optionalText(values, "email");
+        if (!email.isEmpty() && !EmailAddress.isValid(email)) {
+            errors.add(fieldError("/email", "invalid_format", copy.get("user.error.emailInvalid")));
+        }
         if (creating) {
             String pwd = values.getString("loginPasswd");
             if (pwd == null || pwd.isBlank()) {
@@ -1088,6 +1094,10 @@ public class UserGovernancePanelSvc {
             }
         }
         return errors;
+    }
+
+    private static String optionalText(JSONObject values, String key) {
+        return Objects.toString(values.getString(key), "").trim();
     }
 
     private static JSONObject passwordSchema() {

@@ -783,7 +783,7 @@ it.each([
   const form = {
     submitOn: "manual",
     fields: [{
-      path: "/name", label: "Name", required: true, defaultValue: null, help: null, readOnly: false,
+      path: "/name", label: "Name", required: true, help: null, readOnly: false,
       control: { kind: "text" }, valueSchema: { type: "string" },
     }],
     values: initialParams.values ?? { name: "Approve order" },
