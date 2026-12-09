@@ -27,6 +27,7 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.DataService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -84,6 +85,18 @@ public class DataServiceImpl implements DataService {
 				}
 			}
 			
+			if (classDef == null) {
+				ret.put("code", "OBJECT_NOT_FOUND");
+				ret.put("message", langService.get(lang, "Data.object.notExist"));
+				ret.put("success", false);
+				return ret;
+			}
+			try {
+				OntologyModelService.validateClassAttributeNames(classDef);
+			} catch (IllegalArgumentException invalid) {
+				throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, invalid.getMessage(), invalid);
+			}
+			
 			// The instance graph names a node className:primaryKeyValue.
 			String pkField = DslUtil.getPrimaryKey(classDef);
 			String pkValue = node.getString("id").substring(node.getString("class").length() + 1);
@@ -127,6 +140,13 @@ public class DataServiceImpl implements DataService {
 					fields.add(field);
 				}
 			}
+			if (fields.isEmpty()) {
+				JSONObject field = new JSONObject();
+				field.put("variable", "variable");
+				field.put("field", pkField);
+				field.put("as", pkField);
+				fields.add(field);
+			}
 			output.put("fields", fields);
 			step.put("output", output);
 			steps.add(step);
@@ -162,6 +182,8 @@ public class DataServiceImpl implements DataService {
 				ret.put("message", langService.get(lang, "Data.object.notExist"));
 				ret.put("success", false);
 			}
+		} catch (ResponseStatusException refusal) {
+			throw refusal;
 		} catch (Exception e) {
 			log.error(e.getMessage(), e);
 			ret.put("code", "QUERY_FAILED");
@@ -187,14 +209,7 @@ public class DataServiceImpl implements DataService {
 		for(Map<String, Object> classDef : classDefs){
 			String classDesc = (String)classDef.get("showName");
 			String className = (String)classDef.get("className");
-			String pk = "id";
-			for (Map<String, Object> attrDef : (List<Map<String, Object>>)classDef.get("attrs")) {
-	        	if ((attrDef.get("enable") == null || (Boolean)attrDef.get("enable"))) {
-	        		if (attrDef.get("primaryKey") != null && (Boolean)attrDef.get("primaryKey")) {
-	        			pk = (String)attrDef.get("name");
-	        		}
-	        	}
-	        }
+			String pk = DslUtil.getPrimaryKey(classDef);
 			
 			FieldPermission fieldPermission = permission.getFieldPermissionByClassName(className);
 			if (permission.isFullData() || fieldPermission != null && !fieldPermission.isEmpty()) {
@@ -460,19 +475,19 @@ public class DataServiceImpl implements DataService {
 		return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
 	}
 
-	private static Map<String, Object> requirePageField(Object field, List<Map<String, Object>> attributes,
+	private static Map<String, Object> requirePageField(Object field, Map<String, Object> classDef,
 			String className, UserDataPermission permission) {
 		if (!(field instanceof String name) || name.isBlank()) throw invalidClassPage("Expected a field name");
-		var attribute = attributes.stream().filter(attr -> name.equals(attr.get("name"))).findFirst()
-				.orElseThrow(() -> invalidClassPage("Unknown or disabled field: " + name));
+		var attribute = DslUtil.resolveAttribute(classDef, name);
+		if (attribute == null) throw invalidClassPage("Unknown or disabled field: " + name);
 		QueryPermissions.requireField(permission, className, name, QueryPermissions.Use.DETAIL);
 		return attribute;
 	}
 
 	private static JSONObject pageFilter(Map<?, ?> filter, String className,
-			List<Map<String, Object>> attributes, UserDataPermission permission) {
+			Map<String, Object> classDef, UserDataPermission permission) {
 		Object field = filter.get("field");
-		var attribute = requirePageField(field, attributes, className, permission);
+		var attribute = requirePageField(field, classDef, className, permission);
 		if (!(filter.get("operator") instanceof String operator)) throw invalidClassPage("Expected a filter operator");
 		Object value = filter.get("value");
 		String dslOperator = switch (operator) {
@@ -513,12 +528,12 @@ public class DataServiceImpl implements DataService {
 	}
 
 	private static void applyPageFilters(JSONObject queryObject, Object filters, String className,
-			List<Map<String, Object>> attributes, UserDataPermission permission) {
+			Map<String, Object> classDef, UserDataPermission permission) {
 		if (!(filters instanceof List<?> list)) throw invalidClassPage("Expected a filters array");
 		JSONArray clauses = new JSONArray();
 		for (Object item : list) {
 			if (!(item instanceof Map<?, ?> filter)) throw invalidClassPage("Expected a filter object");
-			clauses.add(pageFilter(filter, className, attributes, permission));
+			clauses.add(pageFilter(filter, className, classDef, permission));
 		}
 		if (clauses.isEmpty()) return;
 		JSONObject conditions = queryObject.getJSONObject("conditions");
@@ -567,17 +582,22 @@ public class DataServiceImpl implements DataService {
 			}
 		}
 		if (classDef == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown class: " + className);
+		try {
+			OntologyModelService.validateClassAttributeNames(classDef);
+		} catch (IllegalArgumentException invalid) {
+			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, invalid.getMessage(), invalid);
+		}
 		List<Map<String, Object>> attributes = ((List<Map<String, Object>>)classDef.get("attrs")).stream()
 				.filter(attr -> !Boolean.FALSE.equals(attr.get("enable"))).toList();
 		String pk = DslUtil.getPrimaryKey(classDef);
 		JSONObject queryObject = buildClassQueryObject(className, searchTerm);
 		if (!withBizzKey && classSearch.containsKey("filters"))
-			applyPageFilters(queryObject, classSearch.get("filters"), className, attributes, permission);
+			applyPageFilters(queryObject, classSearch.get("filters"), className, classDef, permission);
 		JSONArray sortFields = JSONArray.of(JSONObject.of("variable", "variable", "field", pk, "order", "asc"));
 		if (!withBizzKey && classSearch.containsKey("sort")) {
 			if (!(classSearch.get("sort") instanceof Map<?, ?> sort)) throw invalidClassPage("Expected a sort object");
 			Object field = sort.get("field");
-			requirePageField(field, attributes, className, permission);
+			requirePageField(field, classDef, className, permission);
 			Object order = sort.get("order");
 			if (!"asc".equals(order) && !"desc".equals(order)) throw invalidClassPage("Expected sort order asc or desc");
 			if (pk.equals(field) || !QueryPermissions.allowed(permission, className, pk, QueryPermissions.Use.DETAIL))
@@ -586,10 +606,20 @@ public class DataServiceImpl implements DataService {
 		}
 
 		FieldPermission fieldPermission = permission.getFieldPermissionByClassName(className);
-		List<String> readableFields = withBizzKey ? List.of() : attributes.stream()
-				.map(attribute -> (String) attribute.get("name"))
-				.filter(field -> QueryPermissions.allowed(permission, className, field, QueryPermissions.Use.DETAIL))
-				.toList();
+		List<String> readableFields = new ArrayList<>();
+		if (!withBizzKey) {
+			for (Map<String, Object> attribute : attributes) {
+				String field = (String) attribute.get("name");
+				if (QueryPermissions.allowed(permission, className, field, QueryPermissions.Use.DETAIL)) {
+					readableFields.add(field);
+				}
+			}
+			if (!readableFields.contains(pk)
+					&& DslUtil.resolveAttribute(classDef, pk) != null
+					&& QueryPermissions.allowed(permission, className, pk, QueryPermissions.Use.DETAIL)) {
+				readableFields.add(pk);
+			}
+		}
 		boolean canRead = withBizzKey
 				? permission.isFullData() || fieldPermission != null && !fieldPermission.isEmpty()
 				: !readableFields.isEmpty();
@@ -648,8 +678,11 @@ public class DataServiceImpl implements DataService {
             steps.add(step0);
             answer.put("steps", steps);
             dsl.put("answer", answer);
+            JSONObject analysis;
             try {
                 QueryPermissions.resolveTextConditions(dsl, classDefs, permission);
+                analysis = io.ontomato.dataengine.service.QuerySourceAnalysis.fromDsl(
+                        dsl, classDefs, io.ontomato.dataengine.service.QuerySourceAnalysis.relationships(jsonRule));
             } catch (DslContractViolationException violation) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorText.queryError(violation), violation);
             }
@@ -659,9 +692,7 @@ public class DataServiceImpl implements DataService {
             JSONArray rows = classPageRows(results[1]);
 			Integer totalCount = getCountByClassName(queryObject, pk, jsonRule, permission, domainId);
             int totalPage = totalCount % pagecount == 0 ? totalCount / pagecount : totalCount / pagecount + 1;
-            rows = io.ontomato.dataengine.service.QueryPermissions.mask(rows,
-                io.ontomato.dataengine.service.QuerySourceAnalysis.fromDsl(
-                    dsl, classDefs, io.ontomato.dataengine.service.QuerySourceAnalysis.relationships(jsonRule)), permission);
+            rows = io.ontomato.dataengine.service.QueryPermissions.mask(rows, analysis, permission);
             ret.put("data", rows);
             if (!withBizzKey) {
                 ret.put("readable_fields", readableFields);

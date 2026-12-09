@@ -360,6 +360,7 @@ public class AdminServiceImpl implements AdminService {
 		}
 		if (rule == null) throw new IllegalStateException("The initial ontology rule is empty");
 		OntologyModelService.normalizeRuleAttributeTypes(rule, true);
+		OntologyModelService.validateUniqueAttributeNames(rule);
 		validatePrimaryKey(rule);
 		jsonRuleDao.initialize(rule, domainId);
 	}
@@ -580,6 +581,7 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	public void writeJSONRule(Map<String, Object> jsonRule, String domainId) {
 		OntologyModelService.normalizeRuleAttributeTypes(jsonRule, true);
+		OntologyModelService.validateUniqueAttributeNames(jsonRule);
 		validatePrimaryKey(jsonRule);
 		jsonRuleDao.save(jsonRule, domainId);
 	}

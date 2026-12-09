@@ -7,9 +7,15 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
+import io.ontomato.dataengine.config.multisource.ClassRoute;
+import io.ontomato.dataengine.config.multisource.DataSourceEntry;
+import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
+import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
+import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
+import io.ontomato.dataengine.dataAdapter.MultiDataSourceAdapter;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -172,6 +178,129 @@ class DataServiceImplClassPageTest {
                 () -> service.getWholeClassDataByPage(request, "en", permission, "domain"));
         assertEquals(422, refusal.getStatusCode().value());
         assertTrue(refusal.getReason().contains("M3 cannot match a literal %"), refusal.getReason());
+    }
+
+    @Test
+    void classWithoutDeclaredPrimaryKeyReadsWithImplicitIdAcrossSingleAndMultiSourceAdapters() throws Exception {
+        var rule = JSONObject.parseObject("""
+                {"classDef":[
+                    {"className":"org","showName":"Organization","attrs":[
+                        {"name":"name","type":"varchar","bizzkey":true,"enable":true},
+                        {"name":"code","type":"varchar","enable":true}
+                    ]}
+                ],"relationship_rule":{}}
+                """);
+        var admin = mock(AdminService.class);
+        when(admin.getJSONRule("domain")).thenReturn(rule);
+
+        var multiConfig = new BusinessConfig();
+        multiConfig.setDataAdapter("multi");
+        var source = new DataSourceEntry();
+        source.setId("m3_primary");
+        source.setAdapterType("m3");
+        source.setConnection(new DataAdapterConnection());
+        var route = new ClassRoute();
+        route.setForOntoMap("org");
+        route.setSourceId("m3_primary");
+        var multiDef = new MultiDataSourceDefinition();
+        multiDef.setDataSources(List.of(source));
+        multiDef.setClasses(List.of(route));
+        multiConfig.setMultiDataSource(multiDef);
+
+        var delegate = mock(DataAdapter.class);
+        when(delegate.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
+            var step = JSONArray.parseArray(call.getArgument(0)).getJSONObject(0)
+                    .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
+            queries.add(step);
+            var output = step.getJSONObject("output");
+            var answer = output.containsKey("limit")
+                    ? JSONArray.of(JSONObject.of("name", "Engineering", "code", "ENG", "id", "org-1"))
+                    : JSONArray.of(JSONObject.of("count_id", 1));
+            return JSONArray.of(JSONObject.of("answer", answer)).toJSONString();
+        });
+
+        var provider = mock(DataAdapterProvider.class);
+        when(provider.type()).thenReturn("m3");
+        when(provider.create(any(DataAdapterConnection.class), any(), any())).thenReturn(delegate);
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get("domain")).thenReturn(multiConfig);
+        var registry = mock(DataAdapterRegistry.class);
+        when(registry.isInstalled("m3")).thenReturn(true);
+        when(registry.provider("m3")).thenReturn(provider);
+        var multiAdapter = new MultiDataSourceAdapter(registry, multiConfig, null, rule);
+        when(registry.create(multiConfig, rule)).thenReturn(multiAdapter);
+
+        var localService = new DataServiceImpl();
+        ReflectionTestUtils.setField(localService, "adminService", admin);
+        ReflectionTestUtils.setField(localService, "businessConfigService", configs);
+        ReflectionTestUtils.setField(localService, "dataAdapterRegistry", registry);
+
+        var fullAdmin = new UserDataPermission();
+        fullAdmin.setFullData(true);
+        var response = localService.getWholeClassDataByPage(
+                JSONObject.of("classname", "org", "pagenum", 1, "pagecount", 20,
+                        "filters", List.of(JSONObject.of("field", "id", "operator", "eq", "value", "org-1")),
+                        "sort", JSONObject.of("field", "id", "order", "desc")),
+                "en", fullAdmin, "domain");
+
+        assertTrue(response.getBooleanValue("success"));
+        assertEquals(1, response.getIntValue("total_count"));
+        assertEquals(List.of("name", "code", "id"), response.getList("readable_fields", String.class));
+        assertEquals("org-1", response.getJSONArray("data").getJSONObject(0).getString("id"));
+        assertEquals("Engineering", response.getJSONArray("data").getJSONObject(0).getString("name"));
+
+        // Non-admin without permission on implicit id does not receive id in readable_fields.
+        var limited = new UserDataPermission();
+        var fields = new FieldPermission("org");
+        fields.getVisibleFields().add("name");
+        limited.addFieldPermission(fields);
+        limited.getFullRowPermissions().add("org");
+        var limitedResponse = localService.getWholeClassDataByPage(
+                JSONObject.of("classname", "org", "pagenum", 1, "pagecount", 20), "en", limited, "domain");
+        assertEquals(List.of("name"), limitedResponse.getList("readable_fields", String.class));
+        assertEquals("****", limitedResponse.getJSONArray("data").getJSONObject(0).getString("id"));
+    }
+
+    @Test
+    void duplicateAttributeInStoredModelReportsClassAndAttributeAs422BeforeQueryingAdapter() {
+        var admin = mock(AdminService.class);
+        when(admin.getJSONRule("domain")).thenReturn(JSONObject.parseObject("""
+                {"classDef":[{"className":"person","attrs":[
+                    {"name":"sex","type":"varchar","enable":true},
+                    {"name":"sex","type":"varchar","enable":true}
+                ]}],"relationship_rule":{}}
+                """));
+        ReflectionTestUtils.setField(service, "adminService", admin);
+
+        var fullAdmin = new UserDataPermission();
+        fullAdmin.setFullData(true);
+        var refusal = assertThrows(ResponseStatusException.class, () -> service.getWholeClassDataByPage(
+                JSONObject.of("classname", "person", "pagenum", 1, "pagecount", 20), "en", fullAdmin, "domain"));
+        assertEquals(422, refusal.getStatusCode().value());
+        assertTrue(refusal.getReason().contains("person"), refusal.getReason());
+        assertTrue(refusal.getReason().contains("sex"), refusal.getReason());
+        verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void explicitlyDisabledIdWithoutPrimaryKeyIsNotBypassedAndReportsClassAndAttributeAs422() {
+        var admin = mock(AdminService.class);
+        when(admin.getJSONRule("domain")).thenReturn(JSONObject.parseObject("""
+                {"classDef":[{"className":"legacy_org","attrs":[
+                    {"name":"id","type":"varchar","enable":false},
+                    {"name":"name","type":"varchar","enable":true}
+                ]}],"relationship_rule":{}}
+                """));
+        ReflectionTestUtils.setField(service, "adminService", admin);
+
+        var fullAdmin = new UserDataPermission();
+        fullAdmin.setFullData(true);
+        var refusal = assertThrows(ResponseStatusException.class, () -> service.getWholeClassDataByPage(
+                JSONObject.of("classname", "legacy_org", "pagenum", 1, "pagecount", 20), "en", fullAdmin, "domain"));
+        assertEquals(422, refusal.getStatusCode().value());
+        assertTrue(refusal.getReason().contains("legacy_org"), refusal.getReason());
+        assertTrue(refusal.getReason().contains("id"), refusal.getReason());
+        verifyNoInteractions(adapter);
     }
 
     private static JSONObject conditions(JSONObject step) {

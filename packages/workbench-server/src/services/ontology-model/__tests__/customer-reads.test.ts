@@ -269,3 +269,19 @@ it("accepts and saves a value outside an attribute's declared options without re
   });
   expect(notANumber.errors).toEqual([expect.objectContaining({ field: "/amount", code: "invalid_number" })]);
 });
+
+it("presents an edit form using the owner-resolved primaryKeyField when no attribute is marked primaryKey", () => {
+  const attributes = [
+    { className: "org", name: "name", showName: "Organization", type: "varchar", attrDesc: "", enable: true, businessKey: true, primaryKey: false },
+    { className: "org", name: "code", showName: "Code", type: "varchar", attrDesc: "", enable: true, businessKey: false, primaryKey: false },
+  ];
+  const recordFacts = {
+    attributes,
+    primaryKeyField: "id",
+    answer: { success: true, data: { data: { name: "Academic Affairs", code: "AA" } } },
+  };
+
+  const form = presentCustomerEditForm("org", "o-1", recordFacts, {});
+  expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
+  expect(form.values).toEqual({ name: "Academic Affairs", code: "AA" });
+});

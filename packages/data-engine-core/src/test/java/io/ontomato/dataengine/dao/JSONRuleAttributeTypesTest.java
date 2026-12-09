@@ -54,6 +54,50 @@ class JSONRuleAttributeTypesTest {
 		verifyNoInteractions(dao);
 	}
 
+	@Test
+	void rejectsDuplicateAndEmptyAttributeNamesOnSaveAndImportNamingClassAndAttribute() {
+		var dao = mock(JSONRuleDao.class);
+		var admin = new AdminServiceImpl();
+		ReflectionTestUtils.setField(admin, "jsonRuleDao", dao);
+
+		var duplicateImport = JSONObject.parseObject("""
+				{"classDefs":[{"name":"person","attrs":[
+				  {"name":"id","type":"varchar","primaryKey":true},
+				  {"name":"sex","type":"varchar"},
+				  {"name":"sex ","type":"varchar"}
+				]}]}
+				""");
+		var importError = assertThrows(IllegalArgumentException.class,
+				() -> admin.setPrettyJSONRule(duplicateImport, "domain-1"));
+		assertTrue(importError.getMessage().contains("person"), importError.getMessage());
+		assertTrue(importError.getMessage().contains("sex"), importError.getMessage());
+		verifyNoInteractions(dao);
+
+		var duplicateWrite = JSONObject.parseObject("""
+				{"classDef":[{"className":"org","attrs":[
+				  {"name":"id","type":"varchar","primaryKey":true},
+				  {"name":"code","type":"varchar"},
+				  {"name":"code","type":"varchar"}
+				]}]}
+				""");
+		var writeError = assertThrows(IllegalArgumentException.class,
+				() -> admin.writeJSONRule(duplicateWrite, "domain-1"));
+		assertTrue(writeError.getMessage().contains("org"), writeError.getMessage());
+		assertTrue(writeError.getMessage().contains("code"), writeError.getMessage());
+		verifyNoInteractions(dao);
+
+		var blankName = JSONObject.parseObject("""
+				{"classDef":[{"className":"org","attrs":[
+				  {"name":"id","type":"varchar","primaryKey":true},
+				  {"name":"   ","type":"varchar"}
+				]}]}
+				""");
+		var blankError = assertThrows(IllegalArgumentException.class,
+				() -> admin.writeJSONRule(blankName, "domain-1"));
+		assertTrue(blankError.getMessage().contains("org"), blankError.getMessage());
+		verifyNoInteractions(dao);
+	}
+
 	private static void assertLedgerTypes(Map<String, Object> rule) {
 		var attributes = new JSONObject(rule).getJSONArray("classDef").getJSONObject(0).getJSONArray("attrs");
 		assertEquals("long", attributes.getJSONObject(1).getString("type"));
