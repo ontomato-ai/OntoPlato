@@ -30,3 +30,16 @@ curl -H "tk: <platform token>" \
 ```
 
 The ping endpoint exists only to prove the mechanism; real endpoints replace it.
+## Physical tables endpoint
+
+`GET /api/data-query/platform/fusion/tables` lists the domain's PostgreSQL
+tables and columns. `FusionTables` reaches the engine's configuration through
+reflection (it cannot be imported at compile time), reads the plaintext
+connection for the current domain, and returns the contract the governance
+data-source page expects (`schema`, `tables[].columns[]`, `asOf`).
+
+The controller field must be typed as the engine interface
+(`Lio/ontomato/dataengine/service/BusinessConfigService;`) so Spring resolves it
+by type; autowiring by bean name fails because the implementation bean is named
+differently. Column sizes of 1,000,000 or more are sentinel values and are
+omitted.

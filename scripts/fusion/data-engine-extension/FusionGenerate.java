@@ -36,6 +36,28 @@ public final class FusionGenerate implements Opcodes {
         init.visitMaxs(0, 0);
         init.visitEnd();
 
+        // The engine resolves this bean by name; the field type stays Object so
+        // nothing here depends on engine classes at compile time.
+        org.objectweb.asm.FieldVisitor bean = writer.visitField(ACC_PRIVATE, "businessConfigService",
+                "Lio/ontomato/dataengine/service/BusinessConfigService;", null, null);
+        bean.visitAnnotation("Lorg/springframework/beans/factory/annotation/Autowired;", true).visitEnd();
+        bean.visitEnd();
+
+        MethodVisitor tables = writer.visitMethod(ACC_PUBLIC, "tables", "()Ljava/util/Map;", null, null);
+        arrayAnnotation(tables, "org/springframework/web/bind/annotation/GetMapping", "/tables");
+        simpleAnnotation(tables, "io/ontomato/dataengine/service/authorization/ManagementEndpoint", "members.read");
+        tables.visitCode();
+        tables.visitVarInsn(ALOAD, 0);
+        tables.visitFieldInsn(GETFIELD, "io/ontomato/dataengine/fusion/FusionPingController",
+                "businessConfigService", "Lio/ontomato/dataengine/service/BusinessConfigService;");
+        tables.visitInsn(ACONST_NULL);
+        tables.visitIntInsn(BIPUSH, 100);
+        tables.visitMethodInsn(INVOKESTATIC, "io/ontomato/dataengine/fusion/FusionTables", "tables",
+                "(Ljava/lang/Object;Ljava/lang/String;I)Ljava/util/Map;", false);
+        tables.visitInsn(ARETURN);
+        tables.visitMaxs(0, 0);
+        tables.visitEnd();
+
         MethodVisitor method = writer.visitMethod(ACC_PUBLIC, "ping", "()Ljava/util/Map;", null, null);
         arrayAnnotation(method, "org/springframework/web/bind/annotation/GetMapping", "/ping");
         simpleAnnotation(method, "io/ontomato/dataengine/service/authorization/ManagementEndpoint", "members.read");
