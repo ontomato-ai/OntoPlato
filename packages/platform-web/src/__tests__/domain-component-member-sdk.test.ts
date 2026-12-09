@@ -87,7 +87,7 @@ it("handles write receipts and observation lifecycles in a mounted member", asyn
     type: "snapshot" as const,
     snapshot: agentSessionRunSnapshotValueSchema.parse({
       cursor: { runId, streamId, seq }, run: { id: runId, status: stopped ? "stopped" : "running", stopReason: stopped ? "stop" : null,
-        errorMessage: null, answerMessageId: null, workspaceCommit: null, createdAt: date, finishedAt: stopped ? date : null, process: [] },
+        errorMessage: null, answerMessageId: null, createdAt: date, finishedAt: stopped ? date : null, process: [] },
       messages: [], pendingQuestions: [], pendingMessages: [], artifacts: [],
     }),
   });
@@ -249,7 +249,7 @@ it("handles write receipts and observation lifecycles in a mounted member", asyn
     const endItem = agentSessionReplyItemSchema.parse({ type: "event", envelope: {
       sessionId, cursor: { runId, streamId, seq: 4 }, timestamp: date,
       event: { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null,
-        answerMessageId: record.id, workspaceCommit: null },
+        answerMessageId: record.id },
     } });
     resumed.handlers.append([finalItem, endItem, endItem], "terminal-owner-position");
     await vi.waitFor(() => {
@@ -403,7 +403,7 @@ it("reads and writes only the bound member and passes the history seed unchanged
     latestRun: {
       cursor: { runId, streamId, seq: 1 },
       run: { id: runId, status: "running", stopReason: null, errorMessage: null,
-        answerMessageId: null, workspaceCommit: null, createdAt: date, finishedAt: null, process: [] },
+        answerMessageId: null, createdAt: date, finishedAt: null, process: [] },
       messages: [], pendingQuestions: [], pendingMessages: [], artifacts: [],
     },
     replyPosition: seed,

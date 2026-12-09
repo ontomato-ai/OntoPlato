@@ -144,7 +144,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   const taskFrames = new Map<string, () => void>();
   const runId = randomUUID();
   const running: AgentSessionHistoryValue["latestRun"] = options.activeRun ? {
-    run: { id: runId, status: "running", stopReason: null, answerMessageId: null, errorMessage: null, workspaceCommit: null, createdAt: date, finishedAt: null, process: [] },
+    run: { id: runId, status: "running", stopReason: null, answerMessageId: null, errorMessage: null, createdAt: date, finishedAt: null, process: [] },
     cursor: { runId, streamId: randomUUID(), seq: 1 }, messages: [], pendingMessages: [], pendingQuestions: [], artifacts: [],
   } : null;
   const directory = options.pageCandidates ? [...agents, outsidePageAgent] : agents;
@@ -225,7 +225,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
         return ready({
           session: { ...data, origin: "user", ...(latestRun && { latestRun: { id: latestRun.run.id, status: latestRun.run.status, stopReason: latestRun.run.stopReason } }) },
           messages, runs: report ? [{ id: reportFile.runId, status: "stopped", stopReason: "stop",
-            answerMessageId: reportMessageId, errorMessage: null, workspaceCommit: null, createdAt: date, finishedAt: date, process: [] }] : [],
+            answerMessageId: reportMessageId, errorMessage: null, createdAt: date, finishedAt: date, process: [] }] : [],
           pendingQuestions: questions.get(sessionId) ?? [], latestRun,
           replyPosition: latestRun ? encodeAgentSessionRunPosition(latestRun.cursor) : null,
           page: { olderCursor: null, nextCursor: null, throughCursor: sessionId + ":" + messages.length, messageSeq: messages.length },

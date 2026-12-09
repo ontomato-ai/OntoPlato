@@ -8,7 +8,7 @@ describe("session row projection", () => {
       id: "11111111-1111-4111-8111-111111111111",
       status: "stopped",
       stopReason: "stop",
-      errorMessage: null, workspaceCommit: null,
+      errorMessage: null,
       finishedAt: "2026-10-30T00:00:01.000Z",
     } as never);
     expect(view).toMatchObject({ id: "11111111-1111-4111-8111-111111111111", status: "stopped", stopReason: "stop" });
@@ -27,7 +27,7 @@ describe("session row projection", () => {
     expect(() =>
       agentHostSessionSchema.parse({
         ...session,
-        latestRun: { ...view, errorMessage: null, workspaceCommit: null },
+        latestRun: { ...view, errorMessage: null },
       }),
     ).toThrow();
   });

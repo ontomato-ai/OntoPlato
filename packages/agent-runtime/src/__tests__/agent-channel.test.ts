@@ -1999,7 +1999,7 @@ it.each([
   const wake = vi.fn();
   const held = new Map<string, Promise<unknown>>();
   Object.assign(runtime, {
-    channel: port, workspaces: { saveSession: async () => null }, sessionEngines: { settled: async () => {} },
+    channel: port, sessionEngines: { settled: async () => {} },
     locked: AgentRuntime.prototype.locked, locks: held, waiters: new Map([[canonical([scope.hostId, scope.domainId, runId]), new Set([wake])]]),
   });
   const directory = mockStartDirectory(port);

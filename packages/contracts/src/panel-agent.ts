@@ -320,6 +320,11 @@ const humanIntentFactsSchema = commonIntentFactsSchema.extend({
   ]),
   /** The host reads the frozen decision and names from Node for the same request. */
   confirmation: panelHumanOperationConfirmationSchema,
+  /**
+   * Owner facts a single call's confirmation was decided on, kept off the preparation and handed back to the owner when
+   * it executes, so it can refuse instead of acting on facts that changed after the person confirmed.
+   */
+  basis: runtimeJsonValueSchema.optional(),
   /** Set when an unexecuted confirmation is cancelled or invalidated because page/form state changed. */
   invalidated: z.object({ code: key, message: z.string() }).strict().optional(),
 });

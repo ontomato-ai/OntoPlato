@@ -3827,7 +3827,7 @@ it("admits the builder create form and merges only batch-maintainable projects w
   }]);
   const projects = vi.spyOn(appBuilderProjectStore, "listByAppIds").mockResolvedValue(new Map());
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    states: [{ id: workspaceId, activeRunId: workspaceId, updatedAt }],
+    states: [{ id: workspaceId, activeRunCount: 1, updatedAt }],
   });
   const navigation = {
     id: "app-builder", kind: "native", names: { en: "App Builder" }, descriptions: {}, icon: "box",
@@ -3911,7 +3911,7 @@ it("keeps selected builder reads on their original draft or published authority 
   const insert = vi.spyOn(appBuilderProjectStore, "insertProject").mockRejectedValue(new Error("Unexpected project creation"));
   const sessions = vi.spyOn(assistantService, "list").mockResolvedValue({ sessions: [], nextCursor: null });
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    id: workspaceId, name: "My draft", headCommit: "a".repeat(40), activeRunId: null, createdAt: time, updatedAt: time,
+    id: workspaceId, name: "My draft", headCommit: "a".repeat(40), activeRunCount: 0, createdAt: time, updatedAt: time,
   });
   const cases = [
     { method: "builderMetaForm", primaryKey: draft.appId, result: "panelFormDescription", params: { values: { name: "Edited draft" } },
@@ -5899,7 +5899,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
     if (path.endsWith("/tree")) return { files: [] };
     if (path.includes("/commits?")) return { items: [{ id: headCommit, parentIds: ["b".repeat(40)], message: "Saved source" }] };
     expect(path).toBe("/v1/workspaces/" + workspaceId);
-    return { id: workspaceId, name: "Workspace", headCommit, activeRunId: null, createdAt: when, updatedAt: when };
+    return { id: workspaceId, name: "Workspace", headCommit, activeRunCount: 0, createdAt: when, updatedAt: when };
   });
   const catalog = (id: string, canMaintain = true) => ({
     ...draftMeta, names: { en: "Live application" }, id, source: "domain", canMaintain, canEditEntries: canMaintain, canCopy: true,
@@ -6120,7 +6120,7 @@ it("reads builder source panes from admitted application facts and the original 
       { id: "b".repeat(40), parentIds: [], message: "Initial source", createdAt: time },
     ] };
     expect(path).toBe("/v1/workspaces/" + workspaceId);
-    return { id: workspaceId, name: "Draft", headCommit, activeRunId: null, createdAt: time, updatedAt: time };
+    return { id: workspaceId, name: "Draft", headCommit, activeRunCount: 0, createdAt: time, updatedAt: time };
   });
   const cases = [
     { method: "sourceFiles", id: appId, params: {}, result: "panelRecordList" },
@@ -6208,7 +6208,7 @@ it("describes builder history row actions from the admitted workspace, drift and
     ] };
     const id = path.split("/").at(-1);
     expect([idleWorkspace, busyWorkspace]).toContain(id);
-    return { id, name: "Workspace", headCommit: head, activeRunId: id === busyWorkspace ? busyWorkspace : null,
+    return { id, name: "Workspace", headCommit: head, activeRunCount: id === busyWorkspace ? 1 : 0,
       createdAt: time, updatedAt: time };
   });
   const cases = [
@@ -6272,8 +6272,8 @@ it("describes builder history row actions from the admitted workspace, drift and
         [`${APPLICATION}:${older}`]: { restore: { available: true } },
       } },
       { status: "ready", rowOperations: {
-        [`${APPLICATION}:${head}`]: { restore: unavailable("busy") },
-        [`${APPLICATION}:${older}`]: { restore: unavailable("busy") },
+        [`${APPLICATION}:${head}`]: { restore: unavailable("busyRestore") },
+        [`${APPLICATION}:${older}`]: { restore: unavailable("busyRestore") },
       } },
       { status: "ready", rowOperations: {
         [`${APPLICATION}:${currentRelease}`]: { rollback: unavailable("currentRelease") },
@@ -6291,8 +6291,8 @@ it("describes builder history row actions from the admitted workspace, drift and
       { type: APPLICATION, name: "builderProjectMetadata", parameters: { primaryKey } },
       { type: APPLICATION, name: "builderProjectRecord", parameters: { primaryKey } },
     ]));
-    // The commit pages' workspaces, then each fixed application's workspace for its restore or rollback rule.
-    expect(runtime.mock.calls.filter(([path]) => !path.includes("/commits?"))).toHaveLength(6);
+    // The commit pages' workspaces, then each fixed application's workspace for its restore rule (rollback reads drift and releases only).
+    expect(runtime.mock.calls.filter(([path]) => !path.includes("/commits?"))).toHaveLength(4);
     // The release list for each history page, and again for each rollback's current release.
     expect(releases).toHaveBeenCalledTimes(4);
     expect(mocks.read).toHaveBeenCalledTimes(1);

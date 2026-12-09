@@ -1,5 +1,4 @@
 import { agentPendingQuestionSchema } from "./agent-channel";
-import { workspaceCommitSchema } from "./workspaces";
 import { runtimeArtifactSchema } from "./agent-runtime-artifacts";
 import { runtimeRunDetailSchema } from "./agent-runtime-details";
 import { z } from "zod";
@@ -76,7 +75,6 @@ export const runtimeAgentEventSchema = z.discriminatedUnion("type", [
       stopReason: runtimeStopReasonSchema,
       errorMessage: z.string().nullable(),
       answerMessageId: runtimeIdSchema.nullable(),
-      workspaceCommit: workspaceCommitSchema.nullable(),
       outcome: runtimeJsonValueSchema.optional(),
     })
     .strict(),

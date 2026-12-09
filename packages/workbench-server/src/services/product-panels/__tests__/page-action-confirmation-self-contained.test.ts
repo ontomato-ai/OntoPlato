@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   pages: vi.fn(),
   restore: vi.fn(),
   sessionActor: vi.fn(),
-  preparePublishCommit: vi.fn(),
   publishBuilderSource: vi.fn(),
   getBuilderProjectStatus: vi.fn(),
 }));
@@ -91,7 +90,6 @@ vi.mock("../current", () => ({
 }));
 vi.mock("../../app-builder/project-service", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../app-builder/project-service")>(),
-  prepareApplicationBuilderPublishCommit: mocks.preparePublishCommit,
   publishApplicationBuilderSource: mocks.publishBuilderSource,
   getBuilderProjectStatus: mocks.getBuilderProjectStatus,
 }));
@@ -179,8 +177,9 @@ beforeEach(() => {
     appId,
     name: appId === "app-demo" ? "示例应用" : "其他应用",
     icon: "box",
+    materialized: true,
+    headCommit: commitFrozen,
   }));
-  mocks.preparePublishCommit.mockResolvedValue(commitFrozen);
   mocks.publishBuilderSource.mockImplementation(async (_o: unknown, _c: unknown, appId: string, body: { commit?: string | null }) => ({
     appId,
     releaseId,
@@ -301,7 +300,7 @@ afterEach(() => {
 });
 
 describe("self-contained agent page action confirmations", () => {
-  it("commits the active run and freezes a concrete commit SHA into the publish intent, stating app name and commit hash in the prompt", async () => {
+  it("freezes the latest committed SHA into the publish intent without committing, stating app name and commit hash in the prompt", async () => {
     const prepared = await operationsModule.prepareHumanPanelOperation(
       owner,
       credentials,
@@ -309,7 +308,7 @@ describe("self-contained agent page action confirmations", () => {
       "Alice",
     );
 
-    expect(mocks.preparePublishCommit).toHaveBeenCalledWith(owner, credentials, "app-demo", undefined, runId);
+    expect(mocks.getBuilderProjectStatus).toHaveBeenCalledWith(owner, credentials, "app-demo");
     const stored = intents.get(prepared.intentId)!;
     expect("call" in stored && (stored.call.input.values as Record<string, unknown>).commit).toBe(commitFrozen);
 
@@ -341,7 +340,6 @@ describe("self-contained agent page action confirmations", () => {
       credentials,
       "app-demo",
       expect.objectContaining({ icon: "box", commit: commitFrozen }),
-      runId,
     );
   });
 

@@ -236,7 +236,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           conflictCount: { kind: "scalar", type: "number" },
           canEditEntries: { kind: "scalar", type: "boolean" },
           currentReleaseId: { kind: "scalar", type: "string" },
-          activeRunId: { kind: "scalar", type: "string" },
+          activeRunCount: { kind: "scalar", type: "number" },
           driftItemsJson: { kind: "scalar", type: "string" },
           conflictFilesJson: { kind: "scalar", type: "string" },
           previewEntriesJson: { kind: "scalar", type: "string" },
