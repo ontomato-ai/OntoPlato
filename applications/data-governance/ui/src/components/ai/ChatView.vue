@@ -821,12 +821,17 @@ const chatScrollSignature = computed(() => {
   ].join('::')
 })
 
+/**
+ * 普通对话留在本产品里。早先融合期把每条消息转交给平台会话，导致"发一条就弹平台层"；
+ * 中栏既然是本产品对话，就不能在发送时改换界面。真正需要平台能力的入口（知识点、治理）
+ * 由明确的手势触发，见面板的 datagov:knowledge-draft。
+ */
+const handOffToPlatform = import.meta.env.VITE_DATAGOV_CHAT_HANDOFF === '1'
+
 function onSend() {
   const content = input.value.trim()
-  // Inside OntoPlato the workbench has no model of its own: hand the prompt to the
-  // platform's own conversation so identity, Skills and history stay on the platform.
   const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
-  if (embed?.token && embed?.origin && content && !waitingForUserInput.value && window.parent !== window) {
+  if (handOffToPlatform && embed?.token && embed?.origin && content && !waitingForUserInput.value && window.parent !== window) {
     window.parent.postMessage({ type: 'datagov:chat-open', token: embed.token, prompt: content }, embed.origin)
     input.value = ''
     hasAutoPrefillDraft.value = false
