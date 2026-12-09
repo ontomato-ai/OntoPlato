@@ -11,6 +11,7 @@ import { cachedZodToJsonSchema } from "../../utils/zod-json-schema";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { registeredPanelOperation } from "./server-operations";
 import { allowsOperationDraft, boundProjectionOperations } from "./operation-bindings";
+import type { PortMismatchIssue } from "./port-mismatch";
 
 async function customerTypeCatalogue(owner: ProductOwner, viewer: AssistantCredentials):
   Promise<{ names: string[] } | { unavailable: { reason: string } }> {
@@ -88,42 +89,52 @@ export async function readPanelTypeTable(owner: ProductOwner, viewer: AssistantC
 
 function operationTargetCheck(loadActions?: () => ReturnType<ReturnType<typeof createActionReadAdapter>["objectActions"]>) {
   let objectActions: ReturnType<ReturnType<typeof createActionReadAdapter>["objectActions"]> | undefined;
-  return async (projection: Pick<ProductProjectionInput, "inputs" | "operations" | "data">, wiring?: Pick<PanelMember, "inputs" | "readOperationInputs" | "operationDrafts">) => {
+  return async (
+    projection: Pick<ProductProjectionInput, "inputs" | "operations" | "data">,
+    wiring?: Pick<PanelMember, "inputs" | "readOperationInputs" | "operationDrafts">,
+  ): Promise<PortMismatchIssue | undefined> => {
     for (const { name, binding, owner: platform } of boundProjectionOperations(projection)) {
       const ref = binding.operation;
-      if (ref.kind === "Action" && !loadActions) return `operation '${name}' requires a domain action`;
+      if (ref.kind === "Action" && !loadActions) {
+        return { code: "operationRequiresDomainAction", params: { operation: name } };
+      }
       const catalog = ref.kind === "Action"
         ? await (objectActions ??= loadActions!()) : undefined;
       const operation = catalog ? catalog.actions.find(action => action.declaration.id === ref.id) : platform;
       if (!operation) {
         const unavailable = catalog?.unavailableActions.find(action => action.id === ref.id);
-        return `operation '${name}' refers to unavailable owner operation '${ref.id}'${unavailable ? `: ${unavailable.reason}` : ""}`;
+        return unavailable
+          ? { code: "operationUnavailableReason", params: { operation: name, operationId: ref.id, reason: unavailable.reason } }
+          : { code: "operationUnavailable", params: { operation: name, operationId: ref.id } };
       }
       const type = "className" in operation ? (operation.className ?? undefined) : operation.targetType;
       const { target } = binding;
       if (!projectionOperationTargetMatches(projection, binding, operation.declaration, type)) {
         const expectedType = formatOperationTargetTypes(type, operation.declaration.targetTypes);
         return expectedType
-          ? `operation '${name}' takes a target of type '${expectedType}'`
-          : `operation '${name}' takes no target`;
+          ? { code: "operationTargetType", params: { operation: name, expectedType } }
+          : { code: "operationNoTarget", params: { operation: name } };
       }
       const allowsCreateDraftSlot = platform?.handler.kind === "form.save"
         && platform.handler.create === true
         && (wiring ? Boolean(wiring.operationDrafts?.[name]?.slot) : Object.keys(projection.data).length === 0);
-      if (!target && platform?.handler.kind === "form.save" && !allowsOperationDraft(projection, platform.handler) && !allowsCreateDraftSlot)
-        return `operation '${name}' needs an edit target or the owner's create form`;
-      if (wiring && target && "input" in target && !Object.hasOwn(wiring.inputs ?? {}, target.input))
-        return `operation '${name}' expects input '${target.input}', but it is not connected`;
+      if (!target && platform?.handler.kind === "form.save" && !allowsOperationDraft(projection, platform.handler) && !allowsCreateDraftSlot) {
+        return { code: "operationNeedsTargetOrCreateForm", params: { operation: name } };
+      }
+      if (wiring && target && "input" in target && !Object.hasOwn(wiring.inputs ?? {}, target.input)) {
+        return { code: "operationMissingInput", params: { operation: name, input: target.input } };
+      }
       if (wiring) {
         for (const [param, source] of Object.entries(binding.params ?? {})) {
           if ("input" in source && !Object.hasOwn(wiring.inputs ?? {}, source.input)) {
-            return `operation '${name}' param '${param}' expects input '${source.input}', but it is not connected`;
+            return { code: "operationParamMissingInput", params: { operation: name, param, input: source.input } };
           }
         }
       }
       if (wiring && platform?.handler.effect === "read" && platform.handler.target.source === "draft" &&
-        !wiring.readOperationInputs?.[name]?.draft)
-        return `operation '${name}' must declare a form member in readOperationInputs.${name}.draft.slot`;
+        !wiring.readOperationInputs?.[name]?.draft) {
+        return { code: "operationMissingDraftSlot", params: { operation: name } };
+      }
     }
   };
 }

@@ -4,53 +4,56 @@ import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { backendPost, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { resolveKnowledgeDefinitionScope } from "./definition-scope";
+import { epistemeError, versionProcessingError } from "./errors";
 
 type Row = Record<string, unknown>;
 export interface EpistemeCaller { domainId: string; userId: string; credentials: AssistantCredentials }
 const eq = (field: string, value: unknown) => ({ field, operator: "=", value });
 
+/** An upstream refusal carries its code at the top level (Java owner envelope) or under `error`. */
+const refusalCode = (payload: any): string | undefined => payload?.error?.code ?? payload?.code;
+
 export function callerHeaders(caller: EpistemeCaller) {
   return buildBackendHeaders(caller.credentials.token, undefined, caller.credentials.locale, caller.credentials.apiKey, caller.credentials.headers);
 }
-async function readKnowledgeResponse(response: Response): Promise<any> {
+async function readKnowledgeResponse(response: Response, locale?: string): Promise<any> {
   const text = await response.text();
   let result: any;
   try { result = JSON.parse(text); } catch { /* An upstream refusal can have an empty or non-JSON body. */ }
   if (!response.ok) {
-    if (response.status === 413) throw new HttpError(413,
-      "The knowledge service rejected the upload size. Check its configured request limit.", "KNOWLEDGE_UPLOAD_LIMIT");
-    throw new HttpError(response.status, result?.error?.message ?? result?.message ?? "Knowledge service request failed", result?.error?.code);
+    if (response.status === 413) throw epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale);
+    throw new HttpError(response.status, result?.error?.message ?? result?.message ?? "Knowledge service request failed", refusalCode(result));
   }
-  if (!result || typeof result !== "object") throw new HttpError(502,
-    "Knowledge service returned an invalid response", "KNOWLEDGE_INVALID_RESPONSE");
+  if (!result || typeof result !== "object") throw epistemeError(502, "KNOWLEDGE_INVALID_RESPONSE", locale);
   return result;
 }
 export async function epistemePost(caller: EpistemeCaller, path: string, body: unknown): Promise<any> {
   const result = await backendPost(`episteme-${path}`, config.dataQuery.baseUrl + "/episteme/" + path, body,
     { headers: callerHeaders(caller), retries: 1 });
   const parsed = JSON.parse(result.text);
-  if (parsed?.success === false) throw new HttpError(422, parsed.message ?? "Knowledge request failed");
+  if (parsed?.success === false) throw new HttpError(422, parsed.message ?? "Knowledge request failed", refusalCode(parsed));
   return parsed;
 }
 export async function configuration(caller: EpistemeCaller): Promise<{ workflowId: string; actions: Record<string, string>; extensionWorkflows?: Record<string, string> }> {
   const response = await fetch(config.dataQuery.baseUrl + "/episteme/configuration", { headers: callerHeaders(caller) });
-  const result = await readKnowledgeResponse(response);
-  if (result.success === false || !result.actions) throw new HttpError(422, result.message ?? "Episteme configuration is unavailable");
+  const result = await readKnowledgeResponse(response, caller.credentials.locale);
+  if (result.success === false || !result.actions) throw new HttpError(422, result.message ?? "Episteme configuration is unavailable", refusalCode(result));
   return result;
 }
 export async function queryKnowledge(caller: EpistemeCaller, kind: string, condition?: unknown): Promise<Row[]> {
   return epistemePost(caller, "query", { kind, condition, limit: 10000 });
 }
 export async function knowledgeAction(caller: EpistemeCaller, operation: string, payload: Row, key: string): Promise<any> {
+  const locale = caller.credentials.locale;
   if (caller.credentials.executionKind === "preview") throw new HttpError(403, "Preview cannot write knowledge");
   const { actions } = await configuration(caller);
-  if (!actions[operation]) throw new HttpError(403, "Knowledge Action is unavailable", "KNOWLEDGE_ACTION_FORBIDDEN");
+  if (!actions[operation]) throw epistemeError(403, "KNOWLEDGE_ACTION_FORBIDDEN", locale);
   const param = { document_id: payload.document_id ?? "", payload: JSON.stringify(payload), idempotency_key: key };
   // Base64 source bytes can exceed servlet multipart field limits while the original file remains valid.
   const response = await fetch(config.dataQuery.baseUrl + "/action/execute", { method: "POST",
     headers: { ...callerHeaders(caller), "Content-Type": "application/json" }, body: JSON.stringify({ id: actions[operation], param }) });
-  const result = await readKnowledgeResponse(response);
-  if (result.success === false || result.data?.error) throw new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed");
+  const result = await readKnowledgeResponse(response, locale);
+  if (result.success === false || result.data?.error) throw new HttpError(422, result.message ?? result.data?.error ?? "Knowledge Action failed", refusalCode(result));
   const output = typeof result.data?.result === "string" ? JSON.parse(result.data.result) : result.data?.result;
   return output?.answer ?? output;
 }
@@ -61,7 +64,7 @@ export async function praxisRequest(caller: EpistemeCaller, path: string, body?:
     headers: { ...callerHeaders(caller), "Content-Type": "application/json", "x-ontomato-domain-id": caller.domainId },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return readKnowledgeResponse(response);
+  return readKnowledgeResponse(response, caller.credentials.locale);
 }
 
 export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array, filename: string, metadata: Row, key: string, background = false) {
@@ -94,7 +97,7 @@ export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array,
       run_ref: run.id, queue_only: true }, `${key}:track:${run.id}`);
     return { ...registered, runId: run.id, state: run.status };
   }
-  if (run.status !== "completed") throw new HttpError(422, "Knowledge ingestion has not completed", "INGESTION_INCOMPLETE", { runId: run.id, state: run.status, reason: run.error });
+  if (run.status !== "completed") throw epistemeError(422, "INGESTION_INCOMPLETE", caller.credentials.locale, { runId: run.id, state: run.status, reason: run.error });
   return { ...registered, runId: run.id, state: run.status, passages: run.steps?.[0]?.output?.passages };
 }
 
@@ -112,7 +115,8 @@ export async function listIngestions(caller: EpistemeCaller, spaceId: string) {
     return { id: run.id, documentId: version.document_id, versionId: version.id, filename: version.filename,
       title: byId.get(String(version.document_id))?.title, state: run.status, stage: current?.stepRef,
       completedSteps: run.steps?.filter((step: Row) => step.status === "done").length ?? 0,
-      totalSteps: run.steps?.length ?? 4, error: run.error ?? run.steps?.find((step: Row) => step.error)?.error ?? null,
+      totalSteps: run.steps?.length ?? 4,
+      error: versionProcessingError(version, caller.credentials.locale) ?? run.error ?? run.steps?.find((step: Row) => step.error)?.error ?? null,
       createdAt: version.created_at };
   }));
 }

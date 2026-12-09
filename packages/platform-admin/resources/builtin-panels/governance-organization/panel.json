@@ -23,6 +23,13 @@
         },
         "default": ""
       },
+      "createParentId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": ""
+      },
       "addMemberDialog": {
         "type": {
           "kind": "scalar",
@@ -368,8 +375,7 @@
             "read": "createForm",
             "params": {
               "parentId": {
-                "state": "selectedOrg",
-                "field": "primaryKey"
+                "state": "createParentId"
               }
             }
           }

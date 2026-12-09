@@ -104,7 +104,7 @@ it.each(["app-ops-model", "sample-ontology-graph-panel", "missing-manifest"])("r
   const parent = { ...leaf, manifest: definePanel({ state: {}, members: { child: { target } } }) };
   const unavailable = { status: 404, code: "PRODUCT_UNAVAILABLE" };
   await expect(validateCurrentProductReferences(owner, viewer, "panel", "new-parent", parent, client)).rejects.toMatchObject(unavailable);
-  await expect(validateObjectDetailPanelMapping(owner.domainId, "Example", panelId, client)).rejects.toMatchObject(unavailable);
+  await expect(validateObjectDetailPanelMapping(owner.domainId, "Example", panelId, client, undefined)).rejects.toMatchObject(unavailable);
   await expect(validatePersonalPlacement(owner, viewer, parent, new Set(), "child", { id: "placement", target }, client)).rejects.toMatchObject(unavailable);
 });
 

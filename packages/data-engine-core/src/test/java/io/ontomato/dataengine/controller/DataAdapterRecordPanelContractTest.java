@@ -65,7 +65,7 @@ class DataAdapterRecordPanelContractTest {
         when(postgres.label()).thenReturn("PostgreSQL");
         when(postgres.connectionFieldDefinitions()).thenReturn(List.of(
                 new DataAdapterConnectionField("url", null, true, true, null, true)));
-        var registry = new DataAdapterRegistry(List.of(postgres, new MultiDataSourceAdapterProvider()), null);
+        var registry = new DataAdapterRegistry(List.of(postgres, new MultiDataSourceAdapterProvider()), null, new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
         for (var message : json.readTree(Path.of("conf-defaults/lang/en.json").toFile())) {
             messages.put(message.get("key").asText(), message.get("value").asText());
         }

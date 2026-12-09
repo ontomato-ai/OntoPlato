@@ -456,7 +456,7 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     type: { kind: "object", objectType: "platform:ProductProjection" }, deepLink: true,
   });
   expect(projectionDetail.manifest.state.detailMode).toMatchObject({
-    type: { kind: "scalar", type: "string" }, deepLink: false,
+    type: { kind: "scalar", type: "string" }, deepLink: true,
   });
   expect(projectionDetail.manifest.members.preview?.target).toEqual({ fromState: "selected", candidates: { rule: "usable" } });
   const panelDetailResponse = await request("GET", "product-panels/builtin-product-ontology-panel-detail");
@@ -467,7 +467,7 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     type: { kind: "object", objectType: "platform:ProductPanel" }, deepLink: true,
   });
   expect(panelDetail.manifest.state.detailMode).toMatchObject({
-    type: { kind: "scalar", type: "string" }, deepLink: false,
+    type: { kind: "scalar", type: "string" }, deepLink: true,
   });
   expect(panelDetail.manifest.members.preview?.target).toEqual({ fromState: "previewTarget", candidates: { rule: "usable" } });
   const application = definitions.get("applications")!;

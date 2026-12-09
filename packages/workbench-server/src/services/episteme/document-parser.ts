@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
+import { epistemeError } from "./errors";
 
 const execute = promisify(execFile);
 const parser = fileURLToPath(new URL("../../../resources/episteme/parser.py", import.meta.url));
@@ -29,10 +30,10 @@ export const documentParseResultSchema = z.object({
 export type DocumentParseResult = z.infer<typeof documentParseResultSchema>;
 
 /** Files stay in a server-owned temporary directory; no user path or shell command is executed. */
-export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string): Promise<DocumentParseResult> {
-  if (bytes.byteLength > 64 * 1024 * 1024) throw new HttpError(413, "Document exceeds 64 MiB", "PARSER_FILE_LIMIT");
+export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string): Promise<DocumentParseResult> {
+  if (bytes.byteLength > 64 * 1024 * 1024) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
   if (!/\.(pdf|docx?|pptx?|xlsx?|md|markdown|html?|txt|png|jpe?g|tiff?|bmp|webp)$/i.test(filename)) {
-    throw new HttpError(415, "Unsupported document format", "PARSER_FORMAT_UNSUPPORTED");
+    throw epistemeError(415, "PARSER_FORMAT_UNSUPPORTED", locale);
   }
   const directory = await mkdtemp(join(tmpdir(), "episteme-upload-"));
   try {
@@ -44,14 +45,15 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
     return documentParseResultSchema.parse(JSON.parse(stdout));
   } catch (error) {
     if (error instanceof HttpError) throw error;
-    let code = "PARSER_FAILED";
+    let code: "PARSER_FAILED" | "PARSER_DEPENDENCY_MISSING" = "PARSER_FAILED";
     if (error && typeof error === "object" && "stdout" in error && typeof error.stdout === "string") {
       try {
         const output = JSON.parse(error.stdout) as { error?: string };
         if (output.error?.startsWith("PARSER_DEPENDENCY_MISSING")) code = "PARSER_DEPENDENCY_MISSING";
       } catch { /* Subprocess output is never returned as document content. */ }
     }
-    throw new HttpError(422, "Document parsing failed", code);
+    // A missing parser dependency is an unavailable service, not a refusal the uploader can correct.
+    throw epistemeError(code === "PARSER_DEPENDENCY_MISSING" ? 503 : 422, code, locale);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

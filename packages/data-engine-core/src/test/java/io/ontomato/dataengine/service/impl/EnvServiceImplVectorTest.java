@@ -280,5 +280,7 @@ class EnvServiceImplVectorTest {
 
 		verify(vectorResourceDao).clearByDomain("d1");
 		verify(dataAdapter).createNamespace("ns");
+		verify(businessConfigService, org.mockito.Mockito.never()).set(any(), anyString());
+		verify(businessConfigService, org.mockito.Mockito.never()).setEpisteme(any(), anyString());
 	}
 }

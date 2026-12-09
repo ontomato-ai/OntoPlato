@@ -932,6 +932,72 @@ class DomainConfigImportServicePostgresTest {
                 Long.class, DOMAIN));
     }
 
+    @Test
+    void domainConfigExportAndImportNeverCopiesOrDropsEpistemeStorageMetadata() throws Exception {
+        String sourceDomain = "source-episteme-domain";
+        String sourceAdmin = "source-episteme-admin";
+        jdbc.update("INSERT INTO sys_domain(id) VALUES (?)", sourceDomain);
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, ?, ?, 1, 1)",
+                sourceAdmin, sourceAdmin, sourceAdmin);
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('src-episteme-member', ?, ?, 1)",
+                sourceAdmin, sourceDomain);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-admin-role', ?, 'Admin', 1)",
+                sourceDomain);
+        jdbc.update("INSERT INTO sys_role_user_rlt(id, user_id, role_id) VALUES ('src-episteme-admin-link', ?, 'src-episteme-admin-role')",
+                sourceAdmin);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-member-role', ?, ?, ?)",
+                sourceDomain, DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE);
+        jdbc.update("INSERT INTO sys_post(id, domain_id, parent_id, post_name, post_type, full_data) VALUES ('src-episteme-member-policy', ?, '0', 'Member policy', ?, 0)",
+                sourceDomain, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('src-episteme-member-link', 'src-episteme-member-role', 'src-episteme-member-policy', ?)",
+                PolicyTypes.OBJECT);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, sourceDomain, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_source_only","managedClasses":["source_fact"]}}
+                """);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, DOMAIN, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_target_own","managedClasses":["target_fact"]}}
+                """);
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", sourceDomain,
+                "{\"classDef\":[{\"className\":\"Order\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Order\"],\"relationship_rule\":{}}");
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN,
+                "{\"classDef\":[{\"className\":\"Legacy\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Legacy\"],\"relationship_rule\":{}}");
+
+        // Neither release nor backup snapshots ever carry business_config or source domain's episteme schema.
+        JsonNode sourceRelease = imports.snapshot(sourceDomain, "release", Locale.ENGLISH);
+        JsonNode sourceBackup = imports.snapshot(sourceDomain, "backup", Locale.ENGLISH);
+        assertFalse(sourceRelease.toString().contains("episteme_source_only"), sourceRelease.toString());
+        assertFalse(sourceRelease.toString().contains("\"episteme\""), sourceRelease.toString());
+        assertFalse(sourceBackup.toString().contains("episteme_source_only"), sourceBackup.toString());
+        assertFalse(sourceBackup.toString().contains("\"episteme\""), sourceBackup.toString());
+
+        // Publishing source domain's release bundle into target preserves target's own episteme block untouched.
+        String targetConfigBefore = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String targetConfigAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertEquals(targetConfigBefore, targetConfigAfter);
+        assertTrue(targetConfigAfter.contains("episteme_target_own"));
+        assertFalse(targetConfigAfter.contains("episteme_source_only"));
+
+        // Publishing into a target domain without Episteme does not inject source's episteme block either.
+        jdbc.update("UPDATE business_config SET content = ? WHERE id = ?",
+                "{\"dataAdapter\":\"postgresql\",\"embeddingModelProperties\":{\"baseUrl\":\"http://embed\",\"modelName\":\"bge\",\"dimensions\":1024}}",
+                DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String plainTargetAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertFalse(plainTargetAfter.contains("episteme"), plainTargetAfter);
+    }
+
     private ObjectNode makeReleaseBundleFrom(ObjectNode backupBundle, String sourceDomain) {
         var release = backupBundle.deepCopy();
         release.put("kind", "release");

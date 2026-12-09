@@ -34,7 +34,7 @@ public final class DslAdapterExecution {
 	 */
 	public static String execute(DataAdapter adapter, String queryJson, String sessionId,
 			DslExecutionMode mode, List<String> generatedMqls) throws Exception {
-		if (adapter instanceof MultiDataSourceAdapter) {
+		if (adapter instanceof MultiDataSourceAdapter || adapter instanceof EpistemeRoutingAdapter) {
 			return adapter.executeDsl(queryJson, sessionId, mode, generatedMqls);
 		}
 		String prepared = prepare(adapter, queryJson);

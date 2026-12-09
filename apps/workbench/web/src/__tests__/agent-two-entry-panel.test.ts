@@ -1047,7 +1047,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       back.click();
       await answerLeaveConfirm("keep");
       expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Forecast Helper");
-      const save = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-savebar button")]
+      const save = [...page.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header-draft button")]
         .find(btn => btn.textContent?.trim() === "Save")!;
       expect(save).toBeTruthy();
       save.click();
@@ -1179,19 +1179,20 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst");
       });
       expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+      expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
 
-      // Dirty edit appears in the sticky save bar and guards Back navigation.
+      // Dirty edit appears in the page header draft controls and guards Back navigation.
       const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
       nameInput.value = "Sales Analyst v2";
       nameInput.dispatchEvent(new Event("input"));
-      const savebar = await vi.waitFor(() => {
-        const found = page.element.querySelector<HTMLElement>(".agent-detail-savebar");
-        if (!found) throw new Error("Expected sticky save bar for the dirty form");
+      const headerDraft = await vi.waitFor(() => {
+        const found = page.element.querySelector<HTMLElement>(".sdk-page-header-draft");
+        if (!found || !found.querySelector(".sdk-page-header-unsaved")) {
+          throw new Error("Expected page header draft controls for the dirty form");
+        }
         return found;
       });
-      expect(savebar.textContent).toContain("1 unsaved change");
-      expect(savebar.textContent).toContain("Name");
-      expect([...savebar.querySelectorAll<HTMLButtonElement>("button")].map((button) => button.textContent?.trim()))
+      expect([...headerDraft.querySelectorAll<HTMLButtonElement>("button")].map((button) => button.textContent?.trim()))
         .toEqual(expect.arrayContaining(["Discard", "Save"]));
 
       const backBtn = page.element.querySelector<HTMLButtonElement>(".sdk-page-header-back")!;
@@ -1202,8 +1203,8 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       expect(app.router.currentRoute.value.path).toBe("/ontology/agents/detail");
       expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst v2");
 
-      // Discard through the save bar so we can test View class and Delete cleanly.
-      const discardBtn = [...savebar.querySelectorAll<HTMLButtonElement>("button")]
+      // Discard through the page header so we can test View class and Delete cleanly.
+      const discardBtn = [...headerDraft.querySelectorAll<HTMLButtonElement>("button")]
         .find((btn) => btn.textContent?.trim() === "Discard")!;
       expect(discardBtn).toBeTruthy();
       discardBtn.click();
@@ -1215,7 +1216,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       [...discardBox.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Discard")!.click();
       await vi.waitFor(() => {
         expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst");
-        expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+        expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
       });
 
       // View class button is omitted from the editor header in both entries (AG-13).
@@ -1424,6 +1425,9 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.textContent).toContain("feature access gate");
         expect(page.element.textContent).toContain("Domain Admin");
       });
+      const screenHead = page.element.querySelector(".agent-detail-screen-head")?.textContent ?? "";
+      expect(screenHead).toContain("Manage audience and policy access.");
+      expect(screenHead).not.toContain("execution identity");
       expect(detailSectionButton(page, "Permissions & sharing").getAttribute("aria-current")).toBe("page");
       expect(page.element.querySelector('[data-tab="grants"]')).toBeNull();
     } finally {
@@ -1463,9 +1467,11 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
         nameInput.value = "Encoded Agent v2";
         nameInput.dispatchEvent(new Event("input"));
-        const savebar = await vi.waitFor(() => {
-          const found = page.element.querySelector<HTMLElement>(".agent-detail-savebar");
-          if (!found) throw new Error("Expected sticky save bar for dirty form");
+        const headerDraft = await vi.waitFor(() => {
+          const found = page.element.querySelector<HTMLElement>(".sdk-page-header-draft");
+          if (!found || !found.querySelector(".sdk-page-header-unsaved")) {
+            throw new Error("Expected page header draft controls for dirty form");
+          }
           return found;
         });
 
@@ -1476,7 +1482,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(app.router.currentRoute.value.path).toBe("/ontology/agents/detail");
 
         // Discard changes, then navigate to chat.
-        const discardBtn = [...savebar.querySelectorAll<HTMLButtonElement>("button")]
+        const discardBtn = [...headerDraft.querySelectorAll<HTMLButtonElement>("button")]
           .find((btn) => btn.textContent?.trim() === "Discard")!;
         discardBtn.click();
         const discardBox = await vi.waitFor(() => {
@@ -1486,7 +1492,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         });
         [...discardBox.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Discard")!.click();
         await vi.waitFor(() => {
-          expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+          expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
         });
 
         chatBtn.click();

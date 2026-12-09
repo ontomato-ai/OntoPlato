@@ -40,7 +40,7 @@ describe("agent-settings and agent-detail builtin panels", () => {
     expect(module).toContain("data.use(\"createForm\")");
   });
 
-  it("wire live header draft, section navigation, save bar, capability pickers, prompt preview, and clean header", async () => {
+  it("wire live header draft, section navigation, capability pickers, prompt preview, and clean header", async () => {
     const dir = path.join(panelsRoot, "agent-detail");
     const [json, html, module] = await Promise.all([
       readFile(path.join(dir, "panel.json"), "utf8").then((raw) => JSON.parse(raw)),
@@ -57,13 +57,10 @@ describe("agent-settings and agent-detail builtin panels", () => {
     expect(html).toContain(':values="{ title: liveTitle, fallbackTitle: selectedKey }"');
     expect(html).toContain("#leading");
 
-    expect(html).toContain('class="agent-detail-savebar"');
-    for (const key of ["savebar.unsaved", "savebar.save", "savebar.discard"]) {
-      expect(html, `expected ${key} in the save bar template`).toContain(key);
-    }
-    for (const hook of ["dirtyItemCount", "saveDraft", "discardDraft"]) {
-      expect(module, `expected ${hook} in the save bar wiring`).toContain(hook);
-    }
+    expect(html).toContain(':draft="detailDraft"');
+    expect(html).not.toContain("agent-detail-savebar");
+    expect(module).not.toContain("dirtyItemCount");
+    expect(module).toContain("sectionHint.sharingSystem");
 
     expect(module).toContain(
       'const SECTION_KEYS = ["basics", "model", "prompt", "capabilities", "data", "sharing"];',
