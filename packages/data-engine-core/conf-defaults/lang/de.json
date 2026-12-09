@@ -2549,15 +2549,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "Meine Organisation"
+    "value": "Nur eigene Organisation"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "Meine Organisation und ihre Untereinheiten"
+    "value": "Eigene und untergeordnete Organisationen"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Untereinheiten meiner Organisation"
+    "value": "Nur untergeordnete Organisationen"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",

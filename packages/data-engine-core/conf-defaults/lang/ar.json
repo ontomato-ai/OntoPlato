@@ -2549,15 +2549,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "مؤسستي"
+    "value": "المؤسسة الخاصة فقط"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "مؤسستي ووحداتها الفرعية"
+    "value": "المؤسسة الخاصة والتابعة لها"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "الوحدات التابعة لمؤسستي"
+    "value": "المؤسسات التابعة فقط"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",

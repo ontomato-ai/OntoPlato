@@ -176,6 +176,7 @@ async function mountMemberDetailPanel() {
         policiesPath: "/permissions/policies",
         policyDetailPath: "/permissions/policies/detail",
         roleDetailPath: "/permissions/roles/detail",
+        organizationPath: "/permissions/organization",
       },
       state: () => {},
       context: () => {},
@@ -279,6 +280,24 @@ async function mountMemberDetailPanel() {
       }
       if (slot === "editForm") {
         return { status: "ready", value: { fields: [], values: {} } as never };
+      }
+      if (slot === "grantSources") {
+        return {
+          status: "ready",
+          value: [
+            {
+              primaryKey: "position:pos-lead",
+              label: "岗位「公司 / 华东组 / 组长」",
+              subtitle: "公司 / 华东组",
+              fields: {
+                source: "岗位「公司 / 华东组 / 组长」",
+                organization: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-east", label: "公司 / 华东组" },
+                roles: [{ kind: "reference", className: ROLE, primaryKey: "r-lead", label: "组长角色" }],
+                shares: ["华东组直属成员（3 人）"],
+              },
+            },
+          ] as never,
+        };
       }
       if (slot === "effectiveSummary" || slot === "effectiveSourceBanner") {
         return {
@@ -417,6 +436,19 @@ describe("governance-member-detail built-in panel component", () => {
     summaryRoleLink.click();
     await flushPromises();
     expect(navigateMock).toHaveBeenCalledWith("/permissions/roles/detail?selected=r-member");
+
+    // Grants from organizations and positions: each names whose data it shares and opens the giving organization.
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("来自组织和岗位的授权");
+      expect(element.textContent).toContain("岗位「公司 / 华东组 / 组长」");
+      expect(element.textContent).toContain("华东组直属成员（3 人）");
+    }, { timeout: 5_000 });
+    const organizationLink = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-ref-link")].find(
+      (btn) => btn.textContent?.trim() === "公司 / 华东组",
+    )!;
+    organizationLink.click();
+    await flushPromises();
+    expect(navigateMock).toHaveBeenCalledWith("/permissions/organization?selectedOrg=org-east&tab=grants");
   }, 20_000);
 
   it("localizes distribution rules and decision reasons in the access inspection result", async () => {

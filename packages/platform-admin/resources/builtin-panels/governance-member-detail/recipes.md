@@ -7,7 +7,7 @@ Full-width detail page for one domain member (`platform:User`).
 - `tab` (`deepLink: true`): `"profile"` (default, basic account fields), `"roles"` (roles, organization and permission attributes), or `"permissions"` (access check plus effective permissions).
 - `accessCategory` (`deepLink: true`): active permission category filter on `tab: "permissions"` (`"entry"`, `"systemInterface"`, `"productObject"`, `"capabilityObject"`, `"businessData"`, `"workflowStep"`; defaults to `"entry"`).
 - `inspectPolicy` (`deepLink: true`): a permission policy the reader arrived with from the policy page.
-- `catalogPath` / `policiesPath` / `policyDetailPath` / `roleDetailPath` (`external: true`): sibling paths wired by the hosting application entry.
+- `catalogPath` / `policiesPath` / `policyDetailPath` / `roleDetailPath` / `organizationPath` (`external: true`): sibling paths wired by the hosting application entry.
 - Returning to `<catalogPath>` checks `editForm` via `usePanelBack` + `usePanelFormDraft` and prompts when there are unsaved changes.
 
 ## Header operations
@@ -24,7 +24,8 @@ Full-width detail page for one domain member (`platform:User`).
 ## Inspecting effective permissions
 - `tab: "permissions"` opens with the entry access check (`accessInspect`) above `effectiveAccessList` (`ObjectList` bound to `platform:User.effectiveAccess` with `category: accessCategory`) and `effectiveAccessCounts` (`platform:User.effectiveAccessCounts`) for category counts (`entry`, `systemInterface`, `productObject`, `capabilityObject`, `businessData`, `workflowStep`).
 - Each row's `sources` column renders clickable `platform:Role` and `platform:PermissionPolicy` references that navigate to `<roleDetailPath>` and `<policyDetailPath>`.
-- `effectiveSourceBanner` + `effectiveSummary` (`platform:User.effectivePermissions`) and `effectiveOrgShares` (`platform:User.effectiveOrgShares`) summarize roles, organization paths, and organization data shares on `tab: "roles"` (see `ontoplato-permission` for full permission semantics).
+- `effectiveSummary` (`platform:User.effectivePermissions`) summarizes direct and effective roles and organization paths on `tab: "roles"`; below it `grantSources` (`platform:User.effectiveGrantSources`) lists every organization or position grant reaching the member, once each, with the roles it brings and whose data it shares. Its `organization` column is a `platform:OrgUnit` reference that opens `<organizationPath>` on that organization's `grants` tab, where the grant is edited.
+- `effectiveSourceBanner` and `effectiveOrgShares` (`platform:User.effectiveOrgShares`) on `tab: "permissions"` show how each shared scope is computed (covered organizations, head count, contributed rows); see `ontoplato-permission` for full permission semantics.
 
 ## Checking access to an entry
 - `accessInspect.accessContext` (`users.accessContext`) loads entries and candidate policies; `inspectPolicy` is preselected when reached through the member's own roles.

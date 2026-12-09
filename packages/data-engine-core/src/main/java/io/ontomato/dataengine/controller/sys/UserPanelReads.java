@@ -123,6 +123,11 @@ class UserPanelReads {
     }
 
     @Bean
+    WorkbenchPanelRead memberEffectiveGrantSources() {
+        return effective("effectiveGrantSources", (domain, copy, p) -> members.effectiveGrantSources(domain, primaryKey(p), copy));
+    }
+
+    @Bean
     WorkbenchPanelRead memberEffectiveOrgShares() {
         return effective("effectiveOrgShares", (domain, copy, p) -> members.effectiveOrgShares(domain, primaryKey(p), copy));
     }
