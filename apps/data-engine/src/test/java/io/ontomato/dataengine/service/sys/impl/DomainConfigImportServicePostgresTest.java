@@ -176,9 +176,10 @@ class DomainConfigImportServicePostgresTest {
         var userDao = new SysUserDaoJdbcImpl(jdbc);
         var membershipDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
         var memberships = new DomainMembershipSvc(membershipDao, new SysDomainDaoJdbcImpl(jdbc), userDao);
-        new AuthorizationSchemaUpgrade(jdbc, roleDao, postDao, rolePosts).run();
-        jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var domainPolicy = new DomainMemberPolicy(jdbc);
+        var postSvc = new PostSvcImpl(postDao, null, rolePosts, domainPolicy);
+        new AuthorizationSchemaUpgrade(jdbc, roleDao, postSvc, rolePosts).run();
+        jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var managementOps = new ManagementOperations(List.of(() -> List.of(
                 new ManagementOperations.Operation(MGMT_OP, "Read settings", ManagementOperations.Access.READ))));
         var authorization = new AuthorizationPolicies(new JdbcAuthorizationStore(jdbc, domainPolicy),

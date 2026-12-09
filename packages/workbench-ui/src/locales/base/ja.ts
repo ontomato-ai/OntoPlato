@@ -109,6 +109,7 @@ export default {
     "import": "インポート",
     "copy": "コピー",
     "copied": "コピーしました",
+    "copyFailedManual": "コピーに失敗しました。手動で選択してコピーしてください。",
     "noDescription": "説明なし",
     "enable": "有効化",
     "ok": "OK",

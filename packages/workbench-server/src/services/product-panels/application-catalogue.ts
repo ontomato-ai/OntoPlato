@@ -124,6 +124,7 @@ export function toApplicationPanelRecord(
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
     canEditEntries: row.canEditEntries,
+    canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
     sourceKind: row.source,
     source: word(row.source),
@@ -195,6 +196,7 @@ export function toApplicationPanelRecord(
     ? {
         canMaintain: row.canMaintain,
         canEditEntries: row.canEditEntries,
+        canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,
       }
     : undefined;

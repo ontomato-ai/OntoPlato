@@ -196,6 +196,7 @@ const labels = computed(() => ({
   collapse: t("common.collapse"),
   copyExternalLink: t("platform.copyExternalLink"),
   externalLinkCopied: t("platform.externalLinkCopied"),
+  copyFailedManual: t("common.copyFailedManual"),
   expandRail: t("platform.expandRail"),
   collapseRail: t("platform.collapseRail"),
   applications: t("platform.apps"),

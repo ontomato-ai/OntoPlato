@@ -109,6 +109,7 @@ export default {
     "import": "导入",
     "copy": "复制",
     "copied": "已复制",
+    "copyFailedManual": "复制失败，请手动选取复制",
     "noDescription": "暂无描述",
     "enable": "启用",
     "ok": "确定",
