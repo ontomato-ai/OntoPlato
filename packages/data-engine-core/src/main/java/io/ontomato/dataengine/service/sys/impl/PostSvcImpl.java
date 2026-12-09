@@ -1,13 +1,15 @@
 package io.ontomato.dataengine.service.sys.impl;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -81,15 +83,15 @@ public class PostSvcImpl implements PostSvc {
 
     @Override
     public String saveOrUpdate(SysPost post, String lang) {
-        return persistPolicy(post, lang, false, false);
+        return persistPolicy(post, lang, false);
     }
 
     @Override
     public String createPresetPolicy(SysPost post) {
-        return persistPolicy(post, null, true, true);
+        return persistPolicy(post, null, true);
     }
 
-    private String persistPolicy(SysPost post, String lang, boolean allowFullData, boolean alwaysInsert) {
+    private String persistPolicy(SysPost post, String lang, boolean preset) {
         try {
             SystemUtils.assertParamNotEmpty(post, "SysPost");
             validatePolicyName(post);
@@ -109,7 +111,7 @@ public class PostSvcImpl implements PostSvc {
                 requireAcyclicParentChain(post, key -> key.equals(parent.getId()) ? parent
                         : findDomainPost(post.getDomainId(), key), new HashSet<>());
             }
-            if (!alwaysInsert && !SystemUtils.isEmpty(post.getId())) {
+            if (!preset && !SystemUtils.isEmpty(post.getId())) {
                 SysPost oldPost = postDao.getById(post.getId());
                 if (oldPost != null && !oldPost.getDomainId().equals(post.getDomainId())) {
                     oldPost = null;
@@ -117,21 +119,22 @@ public class PostSvcImpl implements PostSvc {
                 SystemUtils.assertNotEmpty(oldPost, "Position not found!");
                 domainMemberPolicy.requirePolicyTypeOnEdit(oldPost, post.getPostType());
                 post.setFullData(oldPost.getFullData());
-            } else if (!allowFullData || post.getFullData() == null) {
+            } else if (!preset || post.getFullData() == null) {
                 post.setFullData(0);
             }
 
             requireKnownPolicyType(post);
-            CSysPost cdt = CSysPost.builder()
-                    .domainIdEqual(post.getDomainId())
-                    .postType(post.getPostType())
-                    .postNameEqual(post.getPostName())
-                    .build();
-            List<SysPost> existingPosts = postDao.queryList(cdt);
+            if (preset) {
+                String baseName = post.getPostName();
+                String candidate = baseName;
+                for (int suffix = 2; hasNameConflict(post.getDomainId(), post.getPostType(), candidate, null, true); suffix++) {
+                    candidate = baseName + " " + suffix;
+                }
+                post.setPostName(candidate);
+                return postDao.insert(post);
+            }
 
-            boolean hasConflict = existingPosts.stream()
-                    .anyMatch(p -> alwaysInsert || !Objects.equals(p.getId(), post.getId()));
-            if (hasConflict) {
+            if (hasNameConflict(post.getDomainId(), post.getPostType(), post.getPostName(), post.getId(), false)) {
                 throw new OwnerFieldRefusal(
                         POLICY_NAME_EXISTS,
                         "/postName",
@@ -139,23 +142,41 @@ public class PostSvcImpl implements PostSvc {
                         GovernancePanelCopy.of(lang).get("policy.error.nameExists"));
             }
 
-            return alwaysInsert ? postDao.insert(post) : postDao.saveOrUpdate(post);
+            return postDao.saveOrUpdate(post);
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }
     }
 
+    private boolean hasNameConflict(
+            String domainId, Integer postType, String postName, String selfId, boolean alwaysInsert) {
+        CSysPost cdt = CSysPost.builder()
+                .domainIdEqual(domainId)
+                .postType(postType)
+                .postNameEqual(postName)
+                .build();
+        return postDao.queryList(cdt).stream()
+                .anyMatch(p -> alwaysInsert || !Objects.equals(p.getId(), selfId));
+    }
+
     @Override
     public void restorePolicies(String domainId, List<SysPost> policies) {
         Map<String, SysPost> byId = new HashMap<>();
-        Set<TypedPolicyName> names = new HashSet<>();
+        Map<TypedPolicyName, List<SysPost>> byTypedName = new LinkedHashMap<>();
         StoredConfigurationRows.forEach(policies, post -> {
             SystemUtils.assertTrue(domainId.equals(post.getDomainId()), "Invalid domain_id for policy " + post.getId());
             SystemUtils.assertParamNotEmpty(post.getId(), "id");
             validatePolicyName(post);
             requireKnownPolicyType(post);
             SystemUtils.assertTrue(byId.putIfAbsent(post.getId(), post) == null, "Duplicate policy id " + post.getId());
-            requireUniqueName(post, !names.add(new TypedPolicyName(post.getPostType(), post.getPostName().trim())));
+            byTypedName.computeIfAbsent(new TypedPolicyName(post.getPostType(), post.getPostName().trim()),
+                    ignored -> new ArrayList<>()).add(post);
+        });
+        StoredConfigurationRows.forEach(policies, post -> {
+            List<SysPost> duplicates = byTypedName.get(new TypedPolicyName(post.getPostType(), post.getPostName().trim()));
+            if (duplicates != null && duplicates.size() > 1 && !duplicates.getFirst().getId().equals(post.getId())) {
+                requireUniqueName(post, duplicates);
+            }
         });
         Set<String> checked = new HashSet<>();
         StoredConfigurationRows.forEach(policies, post -> {
@@ -204,9 +225,10 @@ public class PostSvcImpl implements PostSvc {
         checked.addAll(path);
     }
 
-    private static void requireUniqueName(SysPost post, boolean conflict) {
-        SystemUtils.assertTrue(!conflict, "Duplicate post_name '" + post.getPostName() + "' for post_type "
-                + post.getPostType() + " (policy " + post.getId() + "). Change post_name.");
+    private static void requireUniqueName(SysPost post, List<SysPost> duplicates) {
+        String ids = duplicates.stream().map(SysPost::getId).collect(Collectors.joining(", "));
+        SystemUtils.assertTrue(false, "Duplicate post_name '" + post.getPostName().trim() + "' for post_type "
+                + post.getPostType() + " across policies [" + ids + "]. Change post_name.");
     }
 
     private List<SysPostInfo> fill(List<SysPost> posts) {

@@ -15,7 +15,6 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.migration.OfflineDataEngineMigration;
 import io.ontomato.dataengine.service.ExecutionTarget;
-import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.sys.PostSvc;
@@ -285,23 +284,14 @@ public final class LegacyAuthorizationUpgrade {
     private String objectPolicy(String domain, String id, String label, String parent, List<String> roles) {
         var existing = posts.getById(id);
         if (existing == null) {
-            var name = label;
-            for (int suffix = 2; ; suffix++) {
-                var post = new SysPost();
-                post.setId(id);
-                post.setDomainId(domain);
-                post.setParentId(parent);
-                post.setPostName(name);
-                post.setPostType(PolicyTypes.OBJECT);
-                post.setFullData(0);
-                try {
-                    postSvc.createPresetPolicy(post);
-                    break;
-                } catch (OwnerFieldRefusal conflict) {
-                    if (!PostSvc.POLICY_NAME_EXISTS.equals(conflict.code())) throw conflict;
-                    name = label + " " + suffix;
-                }
-            }
+            var post = new SysPost();
+            post.setId(id);
+            post.setDomainId(domain);
+            post.setParentId(parent);
+            post.setPostName(label);
+            post.setPostType(PolicyTypes.OBJECT);
+            post.setFullData(0);
+            postSvc.createPresetPolicy(post);
         } else {
             store.requireObjectPolicy(domain, id);
         }

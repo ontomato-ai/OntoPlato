@@ -169,20 +169,24 @@ class RoleAndPolicyStoredValidationTest {
     }
 
     @Test
-    void createPresetPolicyEnforcesPerTypeUniquenessAndPreservesFullData() {
+    void createPresetPolicySuffixesDuplicateNamesWithinSameTypeAndPreservesFullData() {
         var existingData = namedPolicy("p-data", ROOT, PolicyTypes.BUSINESS_DATA, "All Data Permissions");
-        existingPolicies(Map.of("p-data", existingData));
+        var existingData2 = namedPolicy("p-data-2", ROOT, PolicyTypes.BUSINESS_DATA, "All Data Permissions 2");
+        existingPolicies(Map.of("p-data", existingData, "p-data-2", existingData2));
 
         var duplicate = namedPolicy(null, ROOT, PolicyTypes.BUSINESS_DATA, "All Data Permissions");
         duplicate.setFullData(1);
-        var refusal = assertThrows(OwnerFieldRefusal.class, () -> policies.createPresetPolicy(duplicate));
-        assertEquals(PostSvc.POLICY_NAME_EXISTS, refusal.code());
-        assertEquals("/postName", refusal.errors().getFirst().get("field").asText());
+        when(postDao.insert(duplicate)).thenReturn("p-preset-3");
+        assertEquals("p-preset-3", policies.createPresetPolicy(duplicate));
+        assertEquals("All Data Permissions 3", duplicate.getPostName());
+        assertEquals(1, duplicate.getFullData());
+        verify(postDao).insert(duplicate);
 
         var otherType = namedPolicy(null, ROOT, PolicyTypes.OBJECT, "All Data Permissions");
         otherType.setFullData(1);
-        when(postDao.insert(otherType)).thenReturn("p-preset");
-        assertEquals("p-preset", policies.createPresetPolicy(otherType));
+        when(postDao.insert(otherType)).thenReturn("p-preset-obj");
+        assertEquals("p-preset-obj", policies.createPresetPolicy(otherType));
+        assertEquals("All Data Permissions", otherType.getPostName());
         assertEquals(1, otherType.getFullData());
         verify(postDao).insert(otherType);
     }
@@ -198,11 +202,15 @@ class RoleAndPolicyStoredValidationTest {
         verify(postDao).insertStoredRow(mgmt);
 
         var parent = namedPolicy("p-parent", ROOT, PolicyTypes.OBJECT, "Parent");
-        var dupUnderOtherParent = namedPolicy("p-dup", "p-parent", PolicyTypes.OBJECT, "Shared Name");
+        var dupUnderOtherParent = namedPolicy("p-dup-1", "p-parent", PolicyTypes.OBJECT, "Shared Name");
+        var dupWithSpaces = namedPolicy("p-dup-2", ROOT, PolicyTypes.OBJECT, " Shared Name ");
         var refusal = assertThrows(OwnerFieldRefusal.class,
-                () -> policies.restorePolicies(DOMAIN, List.of(obj, parent, dupUnderOtherParent)));
+                () -> policies.restorePolicies(DOMAIN, List.of(obj, parent, dupUnderOtherParent, dupWithSpaces)));
         assertEquals("/rows/2", rowField(refusal));
         assertTrue(refusal.getMessage().contains("Duplicate post_name 'Shared Name'"));
+        assertTrue(refusal.getMessage().contains("p-obj"), refusal::getMessage);
+        assertTrue(refusal.getMessage().contains("p-dup-1"), refusal::getMessage);
+        assertTrue(refusal.getMessage().contains("p-dup-2"), refusal::getMessage);
     }
 
     @Test
