@@ -102,7 +102,7 @@ async function agentDefinitionFormRead(
 
   const { parameters, present } = prepareAgentDefinitionFormFromFacts(
     { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: agent.id }, ...inputs },
-    agentDefinitionFromRow(agent, credentials.locale), owner, credentials,
+    agentDefinitionFromRow(agent, credentials.locale), owner, credentials, agent.kind,
   );
   return {
     call: { type: AGENT_DEFINITION, name: "form", parameters: { ...ownerFacts, ...parameters } as Record<string, RuntimeJsonValue> },

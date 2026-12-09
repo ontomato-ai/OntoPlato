@@ -404,6 +404,7 @@ const fieldShape = z.object({
   help: z.string().nullish(),
   /** Non-blocking owner warning shown on this field (for example deprecation or side-effect guidance). */
   warning: z.string().min(1).optional(),
+  /** Real owner-defined default value for resetting an edited field; omit when empty and never shown on create forms. */
   defaultValue: runtimeJsonValueSchema.optional(),
   readOnly: z.boolean(),
   readOnlyReason: z.string().min(1).optional(),

@@ -723,6 +723,33 @@ class RoleAndUserGovernancePanelTest {
         assertEquals(2, memberEntries.size());
     }
 
+    @Test
+    void roleAndMemberFormsOmitDefaultValueOnAllFields() {
+        SysUser alice = user("u-alice", "alice", "Alice");
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice")));
+        when(userDao.getById("u-alice")).thenReturn(alice);
+        when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
+        when(userSvc.getPermissionAttributes(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of());
+
+        assertNoDefaultValues(rolePanelSvc.form(DOMAIN, null, null, COPY).getJSONArray("fields"));
+        assertNoDefaultValues(rolePanelSvc.form(DOMAIN, regularRole.getId(), null, COPY).getJSONArray("fields"));
+        assertNoDefaultValues(rolePanelSvc.form(DOMAIN, adminRole.getId(), null, COPY).getJSONArray("fields"));
+        assertNoDefaultValues(userPanelSvc.form(DOMAIN, null, null, COPY).getJSONArray("fields"));
+        assertNoDefaultValues(userPanelSvc.form(DOMAIN, "u-alice", null, COPY).getJSONArray("fields"));
+    }
+
+    private static void assertNoDefaultValues(JSONArray fields) {
+        for (Object raw : fields) {
+            JSONObject field = (JSONObject) raw;
+            assertFalse(field.containsKey("defaultValue"),
+                    "Governance field " + field.getString("path") + " must not declare defaultValue");
+            JSONObject control = field.getJSONObject("control");
+            if (control != null && control.containsKey("itemFields")) {
+                assertNoDefaultValues(control.getJSONArray("itemFields"));
+            }
+        }
+    }
+
     private static JSONObject fieldByPath(JSONArray fields, String path) {
         return fields.stream().map(JSONObject.class::cast)
                 .filter(f -> path.equals(f.getString("path")))

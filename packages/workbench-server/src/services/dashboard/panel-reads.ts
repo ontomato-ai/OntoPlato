@@ -269,7 +269,7 @@ function presentCardParameterForm(loaded: DashboardParameterForm, overrides?: Pa
       required: field.required,
       readOnly: readOnlySet.has(field.key),
       ...(field.help !== null ? { help: field.help } : {}),
-      ...(field.defaultValue !== null ? { defaultValue: field.defaultValue } : {}),
+      ...(field.defaultValue !== null && field.defaultValue.trim() !== "" ? { defaultValue: field.defaultValue } : {}),
     };
     if (field.type === "select") {
       const enumValues = field.options.map(option => option.value);

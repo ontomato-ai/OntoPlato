@@ -1222,6 +1222,8 @@ class PermissionPolicyGovernancePanelSvcTest {
     private static void assertControlsMatchFormContract(JSONArray fields) {
         for (Object item : fields) {
             JSONObject field = (JSONObject) item;
+            assertFalse(field.containsKey("defaultValue"),
+                    "Policy governance field " + field.getString("path") + " must not declare defaultValue");
             JSONObject control = field.getJSONObject("control");
             assertNotNull(control, "Field " + field.getString("path") + " has no control");
             String kind = control.getString("kind");

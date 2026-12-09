@@ -24,7 +24,9 @@ export interface FormControls {
   readonly labelPosition?: Readonly<Ref<"top" | "left" | "right">>;
   /** Whether required fields render the red required asterisk marker. */
   readonly showRequiredMark?: Readonly<Ref<boolean>>;
-  /** Whether any visible top-level field declares `defaultValue`, reserving the reset column in `rows` layout. */
+  /** Whether fields may offer a "Reset to default" action (disabled on create forms). */
+  readonly allowFieldReset?: Readonly<Ref<boolean>>;
+  /** Whether any visible top-level field exposes a resettable `defaultValue`, reserving the reset column in `rows` layout. */
   readonly hasDefaults: Readonly<Ref<boolean>>;
   /** Read-only reasons the form says once for itself, because its owner gives them to several fields; a field skips them. */
   readonly sharedReadOnlyReasons: Readonly<Ref<ReadonlySet<string>>>;
@@ -82,6 +84,19 @@ export interface FormControls {
 }
 
 export const formControlsKey: InjectionKey<FormControls> = Symbol("form-controls");
+
+/**
+ * Whether an owner-declared `defaultValue` carries a real default rather than an empty value.
+ * Empty values (`null`, blank strings, `[]`, `{}`) do not offer a "Reset to default" action;
+ * structured sentinels such as `{ modelId: null }` retain keys and stay resettable.
+ */
+export function hasFieldDefaultValue(value: RuntimeJsonValue | undefined): value is RuntimeJsonValue {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return true;
+}
 
 export function useFormControls(): FormControls {
   const controls = inject(formControlsKey, null);

@@ -270,6 +270,28 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(html, /agent-detail-class-picker \{[\s\S]*?padding-bottom: var\(--spacing-md\)/u);
 });
 
+test("preset section reset only targets non-empty preset defaults and hides when a section has none", () => {
+  assert.match(html, /v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"/u);
+  assert.match(html, /:disabled="activeSectionAtDefaults"/u);
+
+  const helpers = vm.runInNewContext(
+    `${extractFunctionSource(moduleSource, "hasFieldDefault")}
+${extractFunctionSource(moduleSource, "pointerValue")}
+${extractFunctionSource(moduleSource, "jsonEqual")}
+({ hasFieldDefault, pointerValue, jsonEqual })`,
+    {},
+  );
+  for (const empty of [undefined, null, "", "   ", [], {}]) {
+    assert.equal(helpers.hasFieldDefault(empty), false, `expected ${JSON.stringify(empty)} not to be resettable`);
+  }
+  for (const real of ["Assistant", true, { modelId: null }, [{ name: "ontoplato-query" }]]) {
+    assert.equal(helpers.hasFieldDefault(real), true, `expected ${JSON.stringify(real)} to be resettable`);
+  }
+  assert.equal(helpers.pointerValue({ name: "Assistant", modelSelection: { modelId: null } }, "/name"), "Assistant");
+  assert.equal(helpers.jsonEqual({ modelId: null }, { modelId: null }), true);
+  assert.equal(helpers.jsonEqual({ modelId: "gpt-4o" }, { modelId: null }), false);
+});
+
 test("all panel messages keep the same keys in every locale", () => {
   const messages = panel.content.messages;
   const locales = Object.keys(messages);

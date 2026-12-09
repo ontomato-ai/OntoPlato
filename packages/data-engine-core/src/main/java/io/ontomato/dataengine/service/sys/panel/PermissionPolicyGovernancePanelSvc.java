@@ -300,7 +300,7 @@ public class PermissionPolicyGovernancePanelSvc {
                                 "multiple", false, "presentation", "radio"),
                         TYPE_SCHEMA, true, existing != null,
                         existing == null ? null : copy.get("policy.readonly.postTypeImmutable"),
-                        null, null, 1, null, false),
+                        null, null, null, null, false),
                 formField("/postDesc", copy.get("policy.field.postDesc"), textControl(true, 500, 3),
                         JSONObject.of("type", "string", "maxLength", 500), false));
 

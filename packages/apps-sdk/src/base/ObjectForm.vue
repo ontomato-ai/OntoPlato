@@ -66,7 +66,7 @@ import {
   type FormSource,
   type FormSaveResult,
 } from "../panel/member-forms";
-import { formControlsKey } from "./form-controls";
+import { formControlsKey, hasFieldDefaultValue } from "./form-controls";
 import { collectFormChangeSummary, type FormChangeSummaryEntry } from "./form-change-summary";
 import { formSecretPaths } from "./form-secret-fields";
 import FormAdvancedSection from "./FormAdvancedSection.vue";
@@ -1744,7 +1744,11 @@ provide(formFieldsContextKey, {
 });
 
 const topLevelPaths = computed(() => new Set(fields.value.map((field) => field.path)));
-const hasDefaults = computed(() => fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined));
+const allowFieldReset = computed(() => !isCreate.value);
+const hasDefaults = computed(() =>
+  allowFieldReset.value
+  && fields.value.some((field) => field.control.kind !== "hidden" && hasFieldDefaultValue(field.defaultValue)),
+);
 
 function hasRenderedNodes(nodes: readonly VNode[]): boolean {
   return nodes.some((node) => {
@@ -1801,6 +1805,7 @@ provide(formControlsKey, {
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
+  allowFieldReset,
   hasDefaults,
   sharedReadOnlyReasons,
   isTopLevel: (path) => topLevelPaths.value.has(path),

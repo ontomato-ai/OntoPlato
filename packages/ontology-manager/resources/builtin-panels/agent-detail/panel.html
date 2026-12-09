@@ -747,9 +747,9 @@
               <p v-if="activeSectionHint">{{ activeSectionHint }}</p>
             </div>
             <sdk-button
-              v-if="agentCategory === 'preset' && canEdit"
+              v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"
               size="small"
-              :disabled="!activeSectionHasDefaults"
+              :disabled="activeSectionAtDefaults"
               @click="resetActiveSectionDefaults"
             >
               {{ t("action.resetDefaults") }}

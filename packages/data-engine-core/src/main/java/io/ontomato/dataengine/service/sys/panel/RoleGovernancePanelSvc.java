@@ -1167,16 +1167,16 @@ public class RoleGovernancePanelSvc {
         fields.add(field(
                 "/roleDesc", copy.get("role.field.roleDesc"), textControl(true, 200, 3),
                 PanelFormFields.schema("string"), false, isDomainMemberRole, memberReadonlyReason,
-                null, null, "", null, false));
+                null, null, null, null, false));
         fields.add(field(
                 "/userIds", copy.get("role.field.userIds"), selectControl(userOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, isDomainMemberRole, memberReadonlyReason,
                 null, isAdminRole ? copy.get("role.warning.builtinAdminUsers") : null,
-                List.of(), null, false));
+                null, null, false));
         fields.add(field(
                 "/postIds", copy.get("role.field.postIds"), selectControl(policyOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, isDomainMemberRole, memberReadonlyReason,
-                null, null, List.of(), null, false));
+                null, null, null, null, false));
 
         JSONObject bodyProperties = JSONObject.of(
                 "roleName", PanelFormFields.schema("string"),
@@ -1200,7 +1200,7 @@ public class RoleGovernancePanelSvc {
                     PanelFormFields.arraySchema(PanelFormFields.schema("string")),
                     false, true, copy.get("role.readonly.adminFixedManagement"),
                     copy.format("role.adminFixedManagement.help", Map.of("count", fixedOpIds.size())),
-                    null, fixedOpIds, null, false));
+                    null, null, null, false));
             values.put("fixedManagementOperations", fixedOpIds);
             bodyProperties.put("fixedManagementOperations", PanelFormFields.arraySchema(PanelFormFields.schema("string")));
         }

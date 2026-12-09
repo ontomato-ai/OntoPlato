@@ -6,13 +6,13 @@ import { ElFormItem } from "element-plus/es/components/form/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import { cloneJsonValue, jsonValuesEqual, valueAt } from "../panel/form-values";
-import { formControlsKey } from "./form-controls";
+import { formControlsKey, hasFieldDefaultValue } from "./form-controls";
 
 /**
  * The shared presentation frame of one form field — whether drawn by `FormFieldControl` or by a `formField` member
  * (`ReferencePicker`, `RecordGraph`). It owns the field's label, required/changed markers, help/read-only note,
- * validation error placement, non-blocking `warning`, optional "Reset to default" action (when `defaultValue !==
- * undefined`, including `null`), and switches top-level fields between `stacked` and settings `rows` layouts.
+ * validation error placement, non-blocking `warning`, optional "Reset to default" action (on edit forms when the owner
+ * declares a real non-empty `defaultValue`), and switches top-level fields between `stacked` and settings `rows` layouts.
  */
 const props = withDefaults(defineProps<{
   field: PanelFormField;
@@ -41,7 +41,10 @@ const helpText = computed(() => {
   return props.field.help || null;
 });
 const warningText = computed(() => props.field.warning?.trim() || null);
-const hasDefault = computed(() => props.field.defaultValue !== undefined);
+const hasDefault = computed(() =>
+  (controls?.allowFieldReset?.value ?? true)
+  && hasFieldDefaultValue(props.field.defaultValue),
+);
 const currentValue = computed(() => (controls ? valueAt(controls.prunedValues.value, props.path) : props.value));
 const atDefault = computed(() =>
   hasDefault.value
@@ -59,7 +62,7 @@ function fieldFocusOut(event: FocusEvent) {
 }
 
 function resetToDefault() {
-  if (resetDisabled.value || props.field.defaultValue === undefined) return;
+  if (resetDisabled.value || !hasDefault.value || props.field.defaultValue === undefined) return;
   const next = cloneJsonValue(props.field.defaultValue);
   if (controls) {
     if (controls.hasInvalid(props.path)) controls.invalid(props.path, null);
