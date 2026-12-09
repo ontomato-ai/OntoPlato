@@ -25,6 +25,7 @@ import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -161,6 +162,7 @@ class ProductionEnvironmentLoginTest {
                 factory.registerResolvableDependency(BusinessConfigService.class, unused(BusinessConfigService.class));
                 factory.registerResolvableDependency(io.ontomato.dataengine.dataAdapter.DataAdapterRegistry.class, new io.ontomato.dataengine.dataAdapter.DataAdapterRegistry(List.of(), config, new io.ontomato.dataengine.core.db.jdbc.JdbcProps()));
                 factory.registerResolvableDependency(AdminService.class, unused(AdminService.class));
+                factory.registerResolvableDependency(JSONRuleDao.class, mock(JSONRuleDao.class));
                 factory.registerResolvableDependency(SchemaPermissionServiceImpl.class, mock(SchemaPermissionServiceImpl.class));
                 factory.registerResolvableDependency(VectorResourceDao.class, vectorResourceDao);
                 factory.registerResolvableDependency(VectorResourceService.class, unused(VectorResourceService.class));

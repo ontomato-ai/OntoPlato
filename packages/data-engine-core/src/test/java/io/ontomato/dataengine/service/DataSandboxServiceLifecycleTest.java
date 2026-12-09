@@ -48,6 +48,7 @@ class DataSandboxServiceLifecycleTest {
         var configs = mock(BusinessConfigService.class);
         when(configs.get("domain")).thenReturn(config);
         var schemas = mock(JSONRuleDao.class);
+        when(schemas.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
         when(schemas.query("domain")).thenReturn(JSON.parseObject("""
             {"classDef":[{"className":"item","attrs":[{"name":"id","type":"int","primaryKey":true}]},
                          {"className":"order","attrs":[{"name":"id","type":"int","primaryKey":true}]}],
