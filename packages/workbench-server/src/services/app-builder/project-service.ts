@@ -1114,22 +1114,16 @@ export function readBuilderSourceReleases(domainId: string, ctx: AuthorizedProje
   return appBuilderProjectStore.listReleases(domainId, ctx.appId);
 }
 
-async function assertBuilderWorkspaceIdle(
-  runtime: RuntimeClient,
-  workspaceId: string,
-  locale: string | undefined,
-  reasonKey: BusyReasonKey,
-) {
-  const workspace = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}`));
-  if (workspace.activeRunCount > 0) throw busyError(locale, reasonKey);
-}
-
-export async function assertPublishedBuilderWorkspaceIdle(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
+export async function deletePublishedApplication(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
+  const catalogue = applicationCatalogueClient(credentials);
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
-  if (!project || project.draftMeta) return;
-  const application = await applicationCatalogueClient(credentials).record(appId);
-  if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
-  await assertBuilderWorkspaceIdle(appRuntimeClient(owner, appId), project.workspaceId, credentials.locale, "busyDeleteApp");
+  if (project) {
+    const application = await catalogue.record(appId);
+    if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+    await deleteBuilderWorkspace(owner, credentials, project, "busyDeleteApp");
+  }
+  await catalogue.remove(appId);
+  await deleteBuilderRecords(owner.domainId, appId);
 }
 
 /** Deletes an unpublished draft project (creator-only). */
@@ -1142,31 +1136,44 @@ export async function deleteApplicationBuilderDraft(
   if (ctx.published || !ctx.project?.draftMeta) {
     throw new HttpError(409, "Use applications.delete to remove a published application", "APPLICATION_PUBLISHED");
   }
-  await cleanupApplicationBuilderArtifacts(owner, credentials, appId);
+  await deleteBuilderWorkspace(owner, credentials, ctx.project, "busyDeleteDraft");
+  await deleteBuilderRecords(owner.domainId, appId);
 }
 
-/**
- * Cleans up any builder project, workspace, sessions and owned-resource claims
- * for `appId`. Invoked both when deleting a draft and by `applications.delete` after removing a
- * published application from Java `ApplicationCatalog`.
- */
-export async function cleanupApplicationBuilderArtifacts(
+function runtimeResourceMissing(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 404 && error.code === "NOT_FOUND";
+}
+
+async function deleteBuilderWorkspace(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
-  appId: string,
+  project: AppBuilderProjectRow,
+  reasonKey: "busyDeleteDraft" | "busyDeleteApp",
 ): Promise<void> {
-  const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
-  if (project) {
-    const runtime = appRuntimeClient(owner, appId);
-    const reasonKey: BusyReasonKey = project.draftMeta ? "busyDeleteDraft" : "busyDeleteApp";
-    await rethrowWorkspaceBusy(credentials.locale, reasonKey, () =>
-      runtime.request(`/v1/workspaces/${project.workspaceId}`, "DELETE"));
-    const { assistantService } = await import("../assistant/service");
-    await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
+  const runtime = appRuntimeClient(owner, project.appId);
+  const resource = `/v1/workspaces/${project.workspaceId}`;
+  try {
+    await rethrowWorkspaceBusy(credentials.locale, reasonKey, () => runtime.request(resource, "DELETE"));
+  } catch (error) {
+    if (!runtimeResourceMissing(error)) throw error;
+    // A retry can find the workspace already gone. DELETE can also return NOT_FOUND for a session.
+    const workspaceExists = await runtime.request(resource).then(
+      () => true,
+      lookupError => {
+        if (runtimeResourceMissing(lookupError)) return false;
+        throw lookupError;
+      },
+    );
+    if (workspaceExists) throw error;
   }
+  const { assistantService } = await import("../assistant/service");
+  await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
+}
+
+async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
   await transaction(async client => {
-    await applicationAssetsStore.deleteAll(owner.domainId, appId, client);
-    await appBuilderProjectStore.deleteProject(owner.domainId, appId, client);
+    await applicationAssetsStore.deleteAll(domainId, appId, client);
+    await appBuilderProjectStore.deleteProject(domainId, appId, client);
   });
 }
 

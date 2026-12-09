@@ -660,10 +660,8 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
     "delete",
     noData,
     async ({ owner, credentials }, id) => {
-      const { assertPublishedBuilderWorkspaceIdle, cleanupApplicationBuilderArtifacts } = await import("../app-builder/project-service");
-      await assertPublishedBuilderWorkspaceIdle(owner, credentials, id);
-      await applicationCatalogueClient(credentials).remove(id);
-      await cleanupApplicationBuilderArtifacts(owner, credentials, id);
+      const { deletePublishedApplication } = await import("../app-builder/project-service");
+      await deletePublishedApplication(owner, credentials, id);
     },
     {
       inspectImpact: {
@@ -674,10 +672,6 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
           if (!detail.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
           const { appBuilderProjectStore } = await import("../app-builder/project-store");
           const project = await appBuilderProjectStore.findByAppId(initiator.owner.domainId, primaryKey);
-          if (project && !project.draftMeta) {
-            const { assertPublishedBuilderWorkspaceIdle } = await import("../app-builder/project-service");
-            await assertPublishedBuilderWorkspaceIdle(initiator.owner, { ...initiator.credentials, locale: locale ?? initiator.credentials.locale }, primaryKey);
-          }
           const language = locale ?? initiator.credentials.locale;
           const label = localizedApplicationText(detail.names, language) ?? primaryKey;
           return {
