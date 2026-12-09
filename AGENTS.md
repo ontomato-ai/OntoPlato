@@ -2,6 +2,10 @@
 
 This repository is the unified OntoPlato monorepo.
 
+> **Before any non-trivial change**: register the task in the requirement ledger, and close the
+> record out (status, progress, note) when the work lands. Details in
+> [Requirement Ledger](#requirement-ledger-task-bookkeeping).
+
 ## Directory Layout
 
 | Directory / File | Role |
