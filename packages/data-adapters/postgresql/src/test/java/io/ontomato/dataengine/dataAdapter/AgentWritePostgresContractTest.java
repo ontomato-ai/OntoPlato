@@ -202,6 +202,7 @@ class AgentWritePostgresContractTest {
       var registry = mock(DataAdapterRegistry.class);
       when(registry.create(any(), any())).thenReturn(adapter);
       var rules = mock(JSONRuleDao.class);
+      when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
       when(rules.query("contract")).thenReturn(rule);
       var writes = new WriteFunctionOperationServiceImpl();
       ReflectionTestUtils.setField(writes, "jsonRuleDao", rules);

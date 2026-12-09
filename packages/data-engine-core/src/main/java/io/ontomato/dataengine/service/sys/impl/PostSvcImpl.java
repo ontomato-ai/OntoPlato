@@ -160,7 +160,7 @@ public class PostSvcImpl implements PostSvc {
     }
 
     @Override
-    public void restorePolicies(String domainId, List<SysPost> policies) {
+    public void restorePolicies(String domainId, List<SysPost> policies, Map<String, String> packageIds) {
         Map<String, SysPost> byId = new HashMap<>();
         Map<TypedPolicyName, List<SysPost>> byTypedName = new LinkedHashMap<>();
         StoredConfigurationRows.forEach(policies, post -> {
@@ -175,7 +175,7 @@ public class PostSvcImpl implements PostSvc {
         StoredConfigurationRows.forEach(policies, post -> {
             List<SysPost> duplicates = byTypedName.get(new TypedPolicyName(post.getPostType(), post.getPostName().trim()));
             if (duplicates != null && duplicates.size() > 1 && !duplicates.getFirst().getId().equals(post.getId())) {
-                requireUniqueName(post, duplicates);
+                requireUniqueName(post, duplicates, packageIds);
             }
         });
         Set<String> checked = new HashSet<>();
@@ -225,10 +225,19 @@ public class PostSvcImpl implements PostSvc {
         checked.addAll(path);
     }
 
-    private static void requireUniqueName(SysPost post, List<SysPost> duplicates) {
-        String ids = duplicates.stream().map(SysPost::getId).collect(Collectors.joining(", "));
-        SystemUtils.assertTrue(false, "Duplicate post_name '" + post.getPostName().trim() + "' for post_type "
-                + post.getPostType() + " across policies [" + ids + "]. Change post_name.");
+    private static void requireUniqueName(SysPost post, List<SysPost> duplicates, Map<String, String> packageIds) {
+        String ids = duplicates.stream().map(duplicate -> packageIds.get(duplicate.getId())).collect(Collectors.joining(", "));
+        SystemUtils.assertTrue(false, "Duplicate policy name '" + post.getPostName().trim() + "' for policy type "
+                + post.getPostType() + " (" + policyTypeName(post.getPostType()) + ") across package policies [" + ids
+                + "]. Rename all but one of them in the source domain and export the package again.");
+    }
+
+    private static String policyTypeName(int type) {
+        return switch (type) {
+            case PolicyTypes.MANAGEMENT -> "management";
+            case PolicyTypes.BUSINESS_DATA -> "business data";
+            default -> "entry-and-object";
+        };
     }
 
     private List<SysPostInfo> fill(List<SysPost> posts) {

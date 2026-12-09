@@ -28,7 +28,9 @@ class DataSandboxRelationTest {
         when(configs.get("d1")).thenReturn(first.config);
         when(configs.get("d2")).thenReturn(second.config);
         JSONRuleDao rules = mock(JSONRuleDao.class);
+        when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
         when(rules.query("d1")).thenReturn(first.rule);
+        when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
         when(rules.query("d2")).thenReturn(second.rule);
         var target = new SandboxTarget("registered", "dep001", "12345678",
                 Map.of("pump", "ot_sb_dep001_12345678_c01", "tank", "ot_sb_dep001_12345678_c02"),
@@ -56,6 +58,7 @@ class DataSandboxRelationTest {
         var configs = mock(BusinessConfigService.class);
         when(configs.get("business")).thenReturn(fixture.config);
         var rules = mock(JSONRuleDao.class);
+        when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
         when(rules.query("business")).thenReturn(fixture.rule);
         var registry = mock(JdbcTemplate.class);
         when(registry.queryForList(contains("SELECT short_id"), eq(String.class), anyLong()))

@@ -365,7 +365,8 @@ The page and what floats over it do not touch (decided 2026-12-09). The floating
 the questions over it float above a full page; no page keeps room for them at its foot, measures them or moves its own
 content out of their way, whether they are folded, expanded or resting on the bottom line. When they cover something —
 the last rows, a pagination bar — the reader folds the composer or drags it or its button elsewhere, and the browser
-remembers that place for every page.
+remembers that place for every page. Until it is dragged, the folded button starts high enough to clear a full-page
+list's pagination row (`--shell-composer-fab-foot`), so a list's next-page control is never under it by default.
 
 Read-only continuation suggestions show at most three short business-labelled buttons after an answer. They retain
 source run and dataset references, scope and decisions. Analysis and comparison never authorize a write; mutations still
