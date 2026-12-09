@@ -332,31 +332,18 @@ public class BusinessConfigController {
 
 	private static List<ConfigurationProblem> checkEpistemeClassRoutes(
 			BusinessConfig businessConfig, MultiDataSourceDefinition definition) {
-		if (businessConfig == null || businessConfig.getEpisteme() == null || definition == null || definition.getClasses() == null) {
+		if (businessConfig.getEpisteme() == null || definition == null || definition.getClasses() == null) {
 			return List.of();
 		}
-		var managed = EpistemeSchema.managedClassNames(businessConfig.getEpisteme());
 		List<ConfigurationProblem> problems = new ArrayList<>();
 		for (ClassRoute route : definition.getClasses()) {
-			if (route == null || route.getForOntoMap() == null) {
-				continue;
-			}
-			String normalized = normalizeRouteKey(route.getForOntoMap());
-			if (managed.contains(normalized)) {
+			if (route != null && EpistemeSchema.isManagedClass(businessConfig.getEpisteme(), route.getForOntoMap())) {
 				problems.add(new ConfigurationProblem("classes[" + route.getForOntoMap() + "]",
 						"the class `" + route.getForOntoMap()
 								+ "` is managed internally by Episteme and cannot be routed here"));
 			}
 		}
 		return problems;
-	}
-
-	private static String normalizeRouteKey(String name) {
-		String key = name.trim();
-		while (key.startsWith("/")) {
-			key = key.substring(1);
-		}
-		return key;
 	}
 
 	private List<ConfigurationProblem> resolveBuiltInSources(MultiDataSourceDefinition definition, String domainId) {
@@ -889,14 +876,12 @@ public class BusinessConfigController {
 
     private JSONObject readDataAdapterOntologyOutline(String domainId, BusinessConfig configuration) {
         var schema = adminService.getPrettyJSONRule(domainId);
-        var epistemeClasses = configuration.getEpisteme() == null
-                ? java.util.Set.<String>of()
-                : EpistemeSchema.managedClassNames(configuration.getEpisteme());
+        var episteme = configuration.getEpisteme();
         var classes = new JSONArray();
         for (Object value : schema.getJSONArray("classDefs")) {
             var definition = (JSONObject) value;
             String name = definition.getString("name");
-            if (name != null && epistemeClasses.contains(normalizeRouteKey(name))) {
+            if (EpistemeSchema.isManagedClass(episteme, name)) {
                 continue;
             }
             classes.add(JSONObject.of("name", name));
@@ -906,8 +891,8 @@ public class BusinessConfigController {
             var definition = (JSONObject) value;
             String fromClass = definition.getString("fromClass");
             String toClass = definition.getString("toClass");
-            if ((fromClass != null && epistemeClasses.contains(normalizeRouteKey(fromClass)))
-                    || (toClass != null && epistemeClasses.contains(normalizeRouteKey(toClass)))) {
+            if (EpistemeSchema.isManagedClass(episteme, fromClass)
+                    || EpistemeSchema.isManagedClass(episteme, toClass)) {
                 return;
             }
             relationships.put(name, JSONObject.of("fromClass", fromClass, "toClass", toClass));

@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
+import io.ontomato.dataengine.dataAdapter.DataSourceRouter;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import java.nio.charset.StandardCharsets;
@@ -95,23 +96,13 @@ public class EpistemeSchema {
         return '"' + schema(domain) + "\".\"" + name + '"';
     }
 
-    /** Exact normalized class names routed to Episteme's managed schema (never guessed by prefix). */
-    public static Set<String> managedClassNames(BusinessConfig.EpistemeStorage storage) {
-        Set<String> names = new LinkedHashSet<>(TABLES.keySet());
-        if (storage != null && storage.getManagedClasses() != null) {
-            for (String managed : storage.getManagedClasses()) {
-                if (managed != null) {
-                    String key = managed.trim();
-                    while (key.startsWith("/")) {
-                        key = key.substring(1);
-                    }
-                    if (!key.isEmpty()) {
-                        names.add(key);
-                    }
-                }
-            }
+    /** Returns true iff {@code className} is routed to Episteme's managed schema (never guessed by prefix). */
+    public static boolean isManagedClass(BusinessConfig.EpistemeStorage storage, String className) {
+        if (storage == null) {
+            return false;
         }
-        return Set.copyOf(names);
+        String key = DataSourceRouter.key(className);
+        return key != null && (TABLES.containsKey(key) || storage.getManagedClasses().contains(key));
     }
 
     /** Builds the runtime PostgreSQL connection for a domain's Episteme schema from platform DB props. */
@@ -269,15 +260,12 @@ public class EpistemeSchema {
     }
 
     private boolean hasStorageDrift(String domain) {
-        var config = configurations.get(domain);
-        var storage = config == null ? null : config.getEpisteme();
+        var storage = configurations.get(domain).getEpisteme();
         return storage == null || !schema(domain).equals(storage.getSchema());
     }
 
     public void install(String domain) {
         var config = configurations.get(domain);
-        if ("m3".equalsIgnoreCase(config.getDataAdapter()))
-            throw new IllegalArgumentException("Episteme requires a domain supporting PostgreSQL knowledge storage");
         var existing = ontology.getPrettyJSONRule(domain);
         var definitions = existing.getJSONArray("classDefs");
         if (definitions == null) definitions = new JSONArray();
@@ -330,9 +318,6 @@ public class EpistemeSchema {
         ontology.setPrettyJSONRule(existing, domain);
         var storage = config.getEpisteme() == null ? new BusinessConfig.EpistemeStorage() : config.getEpisteme();
         storage.setSchema(schema(domain));
-        if (storage.getManagedClasses() == null) {
-            storage.setManagedClasses(new ArrayList<>());
-        }
         configurations.setEpisteme(storage, domain);
     }
 
@@ -342,25 +327,20 @@ public class EpistemeSchema {
             throw new IllegalArgumentException("Use a new lower-case model name of 3 to 63 characters");
         var config = configurations.get(domain);
         var storage = config.getEpisteme();
-        if (storage == null || managedClassNames(storage).contains(name))
+        if (storage == null || isManagedClass(storage, name))
             throw new IllegalArgumentException("A new model type requires an available managed source");
         if (config.getMultiDataSource() != null
-                && config.getMultiDataSource().getClasses().stream().anyMatch(route -> route.getForOntoMap() != null
-                        && name.equals(stripLeadingSlashes(route.getForOntoMap()))))
+                && config.getMultiDataSource().getClasses().stream()
+                        .anyMatch(route -> name.equals(DataSourceRouter.key(route.getForOntoMap()))))
             throw new IllegalArgumentException("A new model type requires an available managed source");
-        var existing = ontology.getPrettyJSONRule(domain);
-        var definitions = existing == null ? null : existing.getJSONArray("classDefs");
+        var definitions = ontology.getPrettyJSONRule(domain).getJSONArray("classDefs");
         if (definitions != null && definitions.stream().map(JSONObject::from)
-                .anyMatch(item -> item != null && item.getString("name") != null
-                        && name.equals(stripLeadingSlashes(item.getString("name")))))
+                .anyMatch(item -> name.equals(DataSourceRouter.key(item.getString("name")))))
             throw new IllegalArgumentException("A new model type requires a class name not already in the ontology");
         jdbc.execute("CREATE TABLE \"" + schema(domain) + "\".\"" + name + "\" (id text PRIMARY KEY)");
         var updated = new BusinessConfig.EpistemeStorage();
-        updated.setSchema(storage.getSchema() == null || storage.getSchema().isBlank() ? schema(domain) : storage.getSchema());
-        var managed = new ArrayList<String>();
-        if (storage.getManagedClasses() != null) {
-            managed.addAll(storage.getManagedClasses());
-        }
+        updated.setSchema(schema(domain));
+        var managed = new ArrayList<>(storage.getManagedClasses());
         managed.add(name);
         updated.setManagedClasses(managed);
         configurations.setEpisteme(updated, domain);
@@ -371,21 +351,13 @@ public class EpistemeSchema {
             !name.matches("[a-z][a-z0-9_]{0,62}") || "id".equals(name))
             throw new IllegalArgumentException("Property storage requires a managed model type and a valid column name");
         var storage = configurations.get(domain).getEpisteme();
-        if (storage == null || storage.getManagedClasses() == null || !storage.getManagedClasses().contains(owner))
+        if (storage == null || !storage.getManagedClasses().contains(owner))
             throw new IllegalArgumentException("Add the column through its owning data source before applying the model change");
         String sqlType = switch (type) {
             case "int" -> "integer"; case "double" -> "double precision"; case "boolean" -> "boolean";
             case "date" -> "date"; case "text", "varchar" -> "text"; default -> throw new IllegalArgumentException("Invalid property type");
         };
         jdbc.execute("ALTER TABLE \"" + schema(domain) + "\".\"" + owner + "\" ADD COLUMN \"" + name + "\" " + sqlType);
-    }
-
-    private static String stripLeadingSlashes(String value) {
-        String key = value.trim();
-        while (key.startsWith("/")) {
-            key = key.substring(1);
-        }
-        return key;
     }
 
     public static String referenceField(String type) {

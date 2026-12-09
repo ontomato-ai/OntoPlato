@@ -10,6 +10,7 @@ import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.dataAdapter.ConnectionSecretCodec;
+import java.util.Objects;
 
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -57,14 +58,7 @@ public class BusinessConfigDao {
 
 	/** Persist only Episteme's managed storage block without touching other domain configuration. */
 	public void saveEpisteme(BusinessConfig.EpistemeStorage episteme, String domainId) {
-		if (episteme == null) {
-			jdbcTemplate.update(
-					"UPDATE " + TABLE_NAME
-							+ " SET content = (CASE WHEN jsonb_typeof(content::jsonb) = 'object' THEN content::jsonb - 'episteme' ELSE '{}'::jsonb END)::text"
-							+ " WHERE id = ?",
-					domainId);
-			return;
-		}
+		Objects.requireNonNull(episteme, "episteme is required");
 		String epistemeJson = JSON.toJSONString(episteme, Feature.WriteMapNullValue);
 		int updated = jdbcTemplate.update(
 				"UPDATE " + TABLE_NAME

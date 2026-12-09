@@ -37,6 +37,8 @@ class EpistemeRoutingAdapterTest {
 		final List<Map<String, Object>> rules = new ArrayList<>();
 		final List<String> executedUrls = new ArrayList<>();
 		final List<String> validatedClasses = new ArrayList<>();
+		final List<String> validatedPrimaryKeys = new ArrayList<>();
+		final List<String> createdEdgeTypes = new ArrayList<>();
 		final List<String> lastExecutedDsls = new ArrayList<>();
 
 		RecordingProvider(String type) {
@@ -94,6 +96,14 @@ class EpistemeRoutingAdapterTest {
 					validatedClasses.add(url + "|" + call.getArgument(0));
 					return null;
 				}).when(delegate).validateClassNameFormat(anyString());
+				org.mockito.Mockito.doAnswer(call -> {
+					validatedPrimaryKeys.add(url + "|" + call.getArgument(0));
+					return null;
+				}).when(delegate).validatePrimaryKeyName(anyString());
+				org.mockito.Mockito.doAnswer(call -> {
+					createdEdgeTypes.add(url + "|" + call.getArgument(1));
+					return null;
+				}).when(delegate).createEdgeType(anyString(), anyString());
 			} catch (Exception e) {
 				throw new RuntimeException(e);
 			}
@@ -223,24 +233,56 @@ class EpistemeRoutingAdapterTest {
 		assertEquals(List.of("|Customer"), pg.validatedClasses,
 				"empty domain business class must route to empty business connection, never to episteme schema");
 
-		// Subcase B: unconfigured empty domain has dataAdapter=null.
+		// Subcase B: missing business dataAdapter fails explicitly rather than falling back to Episteme.
 		var unconfigured = new BusinessConfig();
 		unconfigured.setDataAdapter(null);
 		unconfigured.setEpisteme(episteme("episteme_empty2"));
 		DataAdapter unconfiguredAdapter = registry.create(unconfigured, Map.of("classDef", List.of(), "relationship_rule", Map.of()));
 
-		// Episteme queries and metadata queries still work cleanly without a business adapter.
-		assertFalse(unconfiguredAdapter.timeConditionsAsEpochMillis());
-		assertFalse(unconfiguredAdapter.supportsSandbox());
-		assertFalse(unconfiguredAdapter.probeSandboxPermission("dep1").supported());
-		assertTrue(unconfiguredAdapter.listSandboxArtifacts("ot_sb_").isEmpty());
 		String docRes = DslAdapterExecution.execute(unconfiguredAdapter, dslFor("episteme_document"), "s1", DslExecutionMode.RAW, new ArrayList<>());
 		assertTrue(docRes.contains("currentSchema=episteme_empty2"), docRes);
 
-		// Business class validation/query fails cleanly on missing business adapter — never falls into Episteme schema.
+		// Business operations fail cleanly on missing business adapter — never fall back to Episteme schema.
 		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validateClassNameFormat("Customer"));
+		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validatePrimaryKeyName("id"));
+		assertThrows(IllegalArgumentException.class, unconfiguredAdapter::supportsSandbox);
+		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validateOntoMap(Map.of()));
 		assertThrows(IllegalArgumentException.class,
 				() -> DslAdapterExecution.execute(unconfiguredAdapter, dslFor("Customer"), "s1", DslExecutionMode.RAW, new ArrayList<>()));
+	}
+
+	@Test
+	void createEdgeTypeRejectsMissingOntomapOrUndefinedRelationAndRoutesDefinedEdges() {
+		var pg = new RecordingProvider("postgresql");
+		var registry = registryWith(pg, null, platformDb());
+		var config = new BusinessConfig();
+		config.setDataAdapter("postgresql");
+		config.getDataAdapterConnections().put("postgresql", conn("jdbc:postgresql://biz-pg:5432/univ"));
+		config.setEpisteme(episteme("episteme_edges1"));
+
+		// Without jsonRule: fails with IllegalStateException (matching MultiDataSourceAdapter).
+		DataAdapter withoutRule = registry.create(config, null);
+		assertThrows(IllegalStateException.class, () -> withoutRule.createEdgeType("ns", "enrolled_in"));
+
+		// With jsonRule: undefined relation fails explicitly; cross-boundary fails explicitly; defined edges route properly.
+		Map<String, Object> rule = ruleWithEpistemeAndBusiness();
+		@SuppressWarnings("unchecked")
+		Map<String, Object> rels = new LinkedHashMap<>((Map<String, Object>) rule.get("relationship_rule"));
+		rels.put("enrolled_in", Map.of("fromclass", "Course", "toclass", "Course"));
+		rule.put("relationship_rule", rels);
+
+		DataAdapter adapter = registry.create(config, rule);
+		var missingErr = assertThrows(IllegalArgumentException.class, () -> adapter.createEdgeType("ns", "missing_edge"));
+		assertTrue(missingErr.getMessage().contains("not defined in the ontomap"), missingErr.getMessage());
+		var crossErr = assertThrows(IllegalArgumentException.class, () -> adapter.createEdgeType("ns", "episteme_business_ref_course"));
+		assertTrue(crossErr.getMessage().contains("spans Episteme and business data sources"), crossErr.getMessage());
+
+		adapter.createEdgeType("ns", "episteme_mention_doc");
+		adapter.createEdgeType("ns", "enrolled_in");
+		assertEquals(List.of(
+				"jdbc:postgresql://platform-pg:5432/ontoplato_engine?currentSchema=episteme_edges1|episteme_mention_doc",
+				"jdbc:postgresql://biz-pg:5432/univ|enrolled_in"),
+				pg.createdEdgeTypes);
 	}
 
 	@Test
@@ -377,13 +419,89 @@ class EpistemeRoutingAdapterTest {
 	@Test
 	void platformJdbcPropsIsRequiredNonOptional() {
 		assertThrows(NullPointerException.class, () -> new DataAdapterRegistry(new DataRagConfig(), (JdbcProps) null));
+		assertThrows(NullPointerException.class,
+				() -> new DataAdapterRegistry(new DataRagConfig(), java.nio.file.Path.of("nonexistent"), null));
+		assertThrows(NullPointerException.class,
+				() -> new DataAdapterRegistry(List.of(new RecordingProvider("postgresql")), new DataRagConfig(), null));
+	}
 
+	@Test
+	void m3DomainInstallsEpistemeAndRoutesManagedClassesToPlatformPostgresWhileKeepingBusinessClassesOnM3() throws Exception {
+		var m3 = new RecordingProvider("m3");
 		var pg = new RecordingProvider("postgresql");
-		var registryWithoutDb = new DataAdapterRegistry(List.of(pg), new DataRagConfig());
-		var config = new BusinessConfig();
-		config.setDataAdapter("postgresql");
-		config.setEpisteme(episteme("episteme_nodb"));
-		assertThrows(NullPointerException.class, () -> registryWithoutDb.create(config, Map.of()));
+		var registry = registryWith(pg, m3, platformDb());
+
+		var domainConfig = new BusinessConfig();
+		domainConfig.setDataAdapter("m3");
+		domainConfig.getDataAdapterConnections().put("m3", conn("http://m3-biz:8080"));
+
+		var storedRule = new JSONObject(Map.of(
+				"datasetdesc", "",
+				"classlist", JSONArray.of("Device"),
+				"classDef", JSONArray.of(JSONObject.of(
+						"className", "Device",
+						"attrs", JSONArray.of(JSONObject.of("name", "id", "type", "varchar", "enable", true, "primaryKey", true)))),
+				"relationship_rule", new JSONObject()));
+		var jsonRuleDao = mock(io.ontomato.dataengine.dao.JSONRuleDao.class);
+		when(jsonRuleDao.query("m3-domain")).thenAnswer(call -> JSONObject.parseObject(storedRule.toJSONString()));
+		org.mockito.Mockito.doAnswer(call -> {
+			storedRule.clear();
+			storedRule.putAll(JSONObject.parseObject(com.alibaba.fastjson2.JSON.toJSONString(call.getArgument(0))));
+			return null;
+		}).when(jsonRuleDao).save(any(), org.mockito.ArgumentMatchers.eq("m3-domain"));
+
+		var configs = mock(io.ontomato.dataengine.service.BusinessConfigService.class);
+		when(configs.get("m3-domain")).thenReturn(domainConfig);
+		org.mockito.Mockito.doAnswer(call -> {
+			domainConfig.setEpisteme(call.getArgument(0));
+			return null;
+		}).when(configs).setEpisteme(any(), org.mockito.ArgumentMatchers.eq("m3-domain"));
+
+		var langService = mock(io.ontomato.dataengine.service.LangService.class);
+		when(langService.get(any(), anyString())).thenAnswer(call -> call.getArgument(1));
+		var adminService = new io.ontomato.dataengine.service.impl.AdminServiceImpl();
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "jsonRuleDao", jsonRuleDao);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "businessConfigService", configs);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "dataAdapterRegistry", registry);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "langService", langService);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "auditLogDao",
+				mock(io.ontomato.dataengine.dao.AuditLogDao.class));
+
+		// Installing Episteme on an M3 domain succeeds without mutating business dataAdapter.
+		var schema = new io.ontomato.dataengine.episteme.EpistemeSchema(
+				mock(org.springframework.jdbc.core.JdbcTemplate.class), adminService, configs);
+		schema.install("m3-domain");
+		assertEquals("m3", domainConfig.getDataAdapter());
+		assertEquals(null, domainConfig.getMultiDataSource());
+		String expectedSchema = io.ontomato.dataengine.episteme.EpistemeSchema.schema("m3-domain");
+		assertEquals(expectedSchema, domainConfig.getEpisteme().getSchema());
+		domainConfig.getEpisteme().setManagedClasses(new ArrayList<>(List.of("proposed_fact")));
+
+		DataAdapter adapter = registry.create(domainConfig, adminService.getJSONRule("m3-domain"));
+		assertInstanceOf(EpistemeRoutingAdapter.class, adapter);
+
+		// Managed Episteme classes route to platform PostgreSQL schema; never touch M3.
+		String docRes = DslAdapterExecution.execute(adapter, dslFor("episteme_document"), "s1", DslExecutionMode.RAW, new ArrayList<>());
+		assertTrue(docRes.contains("jdbc:postgresql://platform-pg:5432/ontoplato_engine?currentSchema=" + expectedSchema), docRes);
+		String proposedRes = DslAdapterExecution.execute(adapter, dslFor("proposed_fact"), "s1", DslExecutionMode.RAW, new ArrayList<>());
+		assertTrue(proposedRes.contains("currentSchema=" + expectedSchema), proposedRes);
+		assertTrue(m3.executedUrls.isEmpty(), "Episteme managed classes must not touch M3");
+
+		// Business classes and primary-key validation route to M3; never touch platform PG.
+		adapter.validateClassNameFormat("Device");
+		adapter.validatePrimaryKeyName("id");
+		String deviceRes = DslAdapterExecution.execute(adapter, dslFor("Device"), "s1", DslExecutionMode.RAW, new ArrayList<>());
+		assertTrue(deviceRes.contains("http://m3-biz:8080"), deviceRes);
+		assertEquals(List.of("http://m3-biz:8080|Device"), m3.validatedClasses);
+		assertEquals(List.of("http://m3-biz:8080|id"), m3.validatedPrimaryKeys);
+		assertTrue(pg.validatedClasses.isEmpty());
+		assertTrue(pg.validatedPrimaryKeys.isEmpty());
+
+		// Cross-boundary single-step DSL between Episteme and M3 business class is still rejected.
+		var crossError = assertThrows(DslContractViolationException.class,
+				() -> DslAdapterExecution.execute(adapter, dslFor("episteme_mention", "Device"), "s1", DslExecutionMode.RAW, new ArrayList<>()));
+		assertEquals(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+				crossError.getViolations().get(0).getCode());
 	}
 
 	@Test

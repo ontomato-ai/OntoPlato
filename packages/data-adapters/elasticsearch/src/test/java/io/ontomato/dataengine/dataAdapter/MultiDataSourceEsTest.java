@@ -164,7 +164,7 @@ class MultiDataSourceEsTest {
 		definition.getClasses().add(route(PERSON, "crm"));
 		definition.getClasses().add(route(INVOICE, "erp"));
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		return new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 	}
 
@@ -177,7 +177,7 @@ class MultiDataSourceEsTest {
 		JSONObject jsonRule = jsonRule(PERSON);
 		DataAdapter direct = new EsAdapter(connection(), jsonRule, EsDialect.ELASTICSEARCH);
 		MultiDataSourceAdapter wrapped = new MultiDataSourceAdapter(
-				new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig()),
+				new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps()),
 				businessConfigOneSource(), new DataRagConfig(), jsonRule);
 
 		String directResult = direct.executeDsl(dsl(PERSON), "s", null, new ArrayList<>());

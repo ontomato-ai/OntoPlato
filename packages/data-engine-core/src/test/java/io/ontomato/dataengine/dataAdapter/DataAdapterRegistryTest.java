@@ -41,7 +41,7 @@ class DataAdapterRegistryTest {
 	void aDuplicateTypeFailsStartup() {
 		IllegalStateException failure = assertThrows(IllegalStateException.class, () -> new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS),
-				new FakeDataAdapterProvider("postgresql", "Other", SQL_FIELDS)), new DataRagConfig()));
+				new FakeDataAdapterProvider("postgresql", "Other", SQL_FIELDS)), new DataRagConfig(), new JdbcProps()));
 		assertTrue(failure.getMessage().contains("postgresql"), failure.getMessage());
 	}
 
@@ -50,7 +50,7 @@ class DataAdapterRegistryTest {
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS),
 				new FakeDataAdapterProvider("m3", "M3", List.of()),
-				new FakeDataAdapterProvider("duckdb", "DuckDB", List.of("url"))), new DataRagConfig());
+				new FakeDataAdapterProvider("duckdb", "DuckDB", List.of("url"))), new DataRagConfig(), new JdbcProps());
 
 		assertEquals(List.of("duckdb", "m3", "postgresql"),
 				registry.installed().stream().map(DataAdapterProvider::type).toList());
@@ -61,7 +61,7 @@ class DataAdapterRegistryTest {
 		FakeDataAdapterProvider postgresql = new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS);
 		FakeDataAdapterProvider mysql = new FakeDataAdapterProvider("mysql", "MySQL", SQL_FIELDS);
 		DataRagConfig dataRagConfig = new DataRagConfig();
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgresql, mysql), dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgresql, mysql), dataRagConfig, new JdbcProps());
 		BusinessConfig businessConfig = new BusinessConfig();
 		DataAdapterConnection pg = new DataAdapterConnection();
 		pg.put("url", "jdbc:postgresql://pg");
@@ -80,7 +80,7 @@ class DataAdapterRegistryTest {
 	@Test
 	void aTypeWithoutSavedConnectionGetsAnEmptyOne() {
 		FakeDataAdapterProvider mysql = new FakeDataAdapterProvider("mysql", "MySQL", SQL_FIELDS);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(mysql), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(mysql), new DataRagConfig(), new JdbcProps());
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("mysql");
 
@@ -93,7 +93,7 @@ class DataAdapterRegistryTest {
 	void createForTestHandsTheCandidateConnectionWithNullRule() {
 		FakeDataAdapterProvider postgresql = new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS);
 		DataRagConfig dataRagConfig = new DataRagConfig();
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgresql), dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgresql), dataRagConfig, new JdbcProps());
 		DataAdapterConnection candidate = new DataAdapterConnection();
 		candidate.put("url", "jdbc:postgresql://candidate");
 
@@ -107,7 +107,7 @@ class DataAdapterRegistryTest {
 	@Test
 	void aTypeThatIsNotInstalledIsReportedWithoutFallback() {
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
-				new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS)), new DataRagConfig());
+				new FakeDataAdapterProvider("postgresql", "PostgreSQL", SQL_FIELDS)), new DataRagConfig(), new JdbcProps());
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("m3");
 

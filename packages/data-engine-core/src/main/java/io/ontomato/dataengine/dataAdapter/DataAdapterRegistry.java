@@ -36,19 +36,13 @@ public class DataAdapterRegistry implements AutoCloseable {
 
 	@Autowired
 	public DataAdapterRegistry(DataRagConfig dataRagConfig, JdbcProps platformDatabase) {
-		this(dataRagConfig, DataAdapterPluginLoader.resolvePluginsDir(),
-				Objects.requireNonNull(platformDatabase, "platformDatabase is required"));
-	}
-
-	/** Creates a registry discovering built-in adapters via SPI and external plugins from {@code pluginsDir}. */
-	public DataAdapterRegistry(DataRagConfig dataRagConfig, Path pluginsDir) {
-		this(dataRagConfig, pluginsDir, null);
+		this(dataRagConfig, DataAdapterPluginLoader.resolvePluginsDir(), platformDatabase);
 	}
 
 	/** Creates a registry discovering built-in adapters via SPI and external plugins with platform DB access. */
 	public DataAdapterRegistry(DataRagConfig dataRagConfig, Path pluginsDir, JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
-		this.platformDatabase = platformDatabase;
+		this.platformDatabase = Objects.requireNonNull(platformDatabase, "platformDatabase is required");
 		List<DataAdapterProvider> builtIn = new ArrayList<>();
 		for (DataAdapterProvider provider : ServiceLoader.load(
 				DataAdapterProvider.class, DataAdapterRegistry.class.getClassLoader())) {
@@ -66,15 +60,10 @@ public class DataAdapterRegistry implements AutoCloseable {
 	}
 
 	/** Explicit provider list constructor for unit tests that wire specific adapters directly. */
-	public DataAdapterRegistry(List<DataAdapterProvider> providers, DataRagConfig dataRagConfig) {
-		this(providers, dataRagConfig, null);
-	}
-
-	/** Explicit provider list constructor for unit tests that also exercise Episteme routing. */
 	public DataAdapterRegistry(List<DataAdapterProvider> providers, DataRagConfig dataRagConfig,
 			JdbcProps platformDatabase) {
 		this.dataRagConfig = dataRagConfig;
-		this.platformDatabase = platformDatabase;
+		this.platformDatabase = Objects.requireNonNull(platformDatabase, "platformDatabase is required");
 		this.pluginLoadResult = DataAdapterPluginLoader.LoadResult.empty();
 		this.skippedPlugins = List.of();
 		registerAllStrict(providers);

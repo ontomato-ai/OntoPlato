@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
@@ -37,7 +36,6 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	private final JdbcProps platformDatabase;
 	private final Map<String, Object> jsonRule;
 	private final BusinessConfig.EpistemeStorage episteme;
-	private final Set<String> epistemeClasses;
 
 	private DataAdapter businessAdapter;
 	private DataAdapter epistemeAdapter;
@@ -52,23 +50,15 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 		this.jsonRule = jsonRule;
 		this.episteme = Objects.requireNonNull(businessConfig.getEpisteme(),
 				"Episteme storage configuration is required");
-		this.epistemeClasses = EpistemeSchema.managedClassNames(this.episteme);
 	}
 
 	private boolean isEpistemeClass(String className) {
-		String key = DataSourceRouter.key(className);
-		return key != null && epistemeClasses.contains(key);
-	}
-
-	private boolean hasBusinessAdapter() {
-		String type = businessConfig.getDataAdapter();
-		return type != null && !type.isBlank();
+		return EpistemeSchema.isManagedClass(episteme, className);
 	}
 
 	private DataAdapter businessAdapter() {
 		if (businessAdapter == null) {
-			String type = businessConfig.getDataAdapter();
-			businessAdapter = registry.provider(type)
+			businessAdapter = registry.provider(businessConfig.getDataAdapter())
 					.create(businessConfig, dataRagConfig, filteredView(jsonRule, false));
 		}
 		return sandboxTarget == null ? businessAdapter : businessAdapter.forSandbox(sandboxTarget);
@@ -76,11 +66,7 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 
 	private DataAdapter epistemeAdapter() {
 		if (epistemeAdapter == null) {
-			String schema = episteme.getSchema();
-			if (schema == null || schema.isBlank()) {
-				throw new IllegalStateException("Episteme storage schema is not configured");
-			}
-			DataAdapterConnection connection = EpistemeSchema.connection(platformDatabase, schema);
+			DataAdapterConnection connection = EpistemeSchema.connection(platformDatabase, episteme.getSchema());
 			epistemeAdapter = registry.provider("postgresql")
 					.create(connection, dataRagConfig, filteredView(jsonRule, true));
 		}
@@ -202,12 +188,12 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 
 	@Override
 	public boolean timeConditionsAsEpochMillis() {
-		return hasBusinessAdapter() && businessAdapter().timeConditionsAsEpochMillis();
+		return businessAdapter().timeConditionsAsEpochMillis();
 	}
 
 	@Override
 	public TimeZone timeConditionZone() {
-		return hasBusinessAdapter() ? businessAdapter().timeConditionZone() : null;
+		return businessAdapter().timeConditionZone();
 	}
 
 	@Override
@@ -246,31 +232,27 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 
 	@Override
 	public void validatePrimaryKeyName(String attrName) throws Exception {
-		if (hasBusinessAdapter()) {
-			businessAdapter().validatePrimaryKeyName(attrName);
-		} else {
-			epistemeAdapter().validatePrimaryKeyName(attrName);
-		}
+		businessAdapter().validatePrimaryKeyName(attrName);
 	}
 
 	@Override
 	public boolean supportsSandbox() {
-		return hasBusinessAdapter() && businessAdapter().supportsSandbox();
+		return businessAdapter().supportsSandbox();
 	}
 
 	@Override
 	public boolean supportsWriteActions() {
-		return hasBusinessAdapter() && businessAdapter().supportsWriteActions();
+		return businessAdapter().supportsWriteActions();
 	}
 
 	@Override
 	public SandboxCapability probeSandboxPermission(String deployTag) {
-		return hasBusinessAdapter() ? businessAdapter().probeSandboxPermission(deployTag) : SandboxCapability.unsupported();
+		return businessAdapter().probeSandboxPermission(deployTag);
 	}
 
 	@Override
 	public List<JSONObject> listSandboxArtifacts(String deploymentPrefix) {
-		return hasBusinessAdapter() ? businessAdapter().listSandboxArtifacts(deploymentPrefix) : List.of();
+		return businessAdapter().listSandboxArtifacts(deploymentPrefix);
 	}
 
 	@Override
@@ -278,7 +260,7 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 		if (classes.stream().anyMatch(this::isEpistemeClass)) {
 			return false;
 		}
-		return hasBusinessAdapter() && businessAdapter().supportsSandbox(classes);
+		return businessAdapter().supportsSandbox(classes);
 	}
 
 	@Override
@@ -377,14 +359,14 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	@Override
 	@SuppressWarnings("unchecked")
 	public void createEdgeType(String namespace, String edgeName) {
-		if (jsonRule == null || !(jsonRule.get("relationship_rule") instanceof Map<?, ?> rels)) {
-			businessAdapter().createEdgeType(namespace, edgeName);
-			return;
+		if (jsonRule == null) {
+			throw new IllegalStateException("Routing the relationship `" + edgeName
+					+ "` needs the domain's ontomap, and this Episteme routing adapter was built without one");
 		}
-		Map<String, Object> def = (Map<String, Object>) rels.get(edgeName);
+		Map<String, Object> rels = (Map<String, Object>) jsonRule.get("relationship_rule");
+		Map<String, Object> def = rels == null ? null : (Map<String, Object>) rels.get(edgeName);
 		if (def == null) {
-			businessAdapter().createEdgeType(namespace, edgeName);
-			return;
+			throw new IllegalArgumentException("The relationship `" + edgeName + "` is not defined in the ontomap");
 		}
 		delegateForEdge(edgeName, (String) def.get("fromclass"), (String) def.get("toclass"))
 				.createEdgeType(namespace, edgeName);
@@ -440,9 +422,6 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 
 	@Override
 	public String sandboxClassName(String sandboxId, String className) {
-		if (className == null || className.isBlank()) {
-			return businessAdapter().sandboxClassName(sandboxId, className);
-		}
 		return delegateForClass(className).sandboxClassName(sandboxId, className);
 	}
 
@@ -458,6 +437,6 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 
 	@Override
 	public List<ConfigurationProblem> validateOntoMap(Map<String, Object> jsonRule) {
-		return hasBusinessAdapter() ? businessAdapter().validateOntoMap(filteredView(jsonRule, false)) : List.of();
+		return businessAdapter().validateOntoMap(filteredView(jsonRule, false));
 	}
 }
