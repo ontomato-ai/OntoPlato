@@ -315,7 +315,7 @@ class DataEngineAccessBaselineTest {
         }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || ("ApplicationController".equals(controller)
-                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource").contains(method))
+                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution").contains(method))
                 || ("AuthorizationPolicyGovernanceController".equals(controller)
                     && SERVICE_METHODS.get(controller).contains(method))) {
             return "service-token-and-user";

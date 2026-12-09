@@ -311,6 +311,12 @@ export const applicationEntryResolutionSchema = z.object({
 }).strict();
 export type ApplicationEntryResolution = z.infer<typeof applicationEntryResolutionSchema>;
 
+/** Internal candidate resolution additionally returns every active entry, including entries hidden from the menu. */
+export const applicationCandidateEntryResolutionSchema = applicationEntryResolutionSchema.extend({
+  uses: z.array(applicationMenuEntrySchema),
+}).strict();
+export type ApplicationCandidateEntryResolution = z.infer<typeof applicationCandidateEntryResolutionSchema>;
+
 /** Only the host hands this context to an application's frame. */
 export const currentApplicationEntrySchema = panelUseRefSchema.extend({
   pageKey: applicationPanelUseSchema.shape.pageKey,

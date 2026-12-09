@@ -260,6 +260,7 @@ export default {
       "errorTitle": "Preview unavailable",
       "retry": "Retry",
       "hostUnavailable": "Application preview is not available in this container",
+      "conversationUnavailable": "Conversation entries are not available in application preview.",
       "iframeTitle": "Application preview"
     },
     "graphIncludeAdjacent": "Include adjacent ({count})",
