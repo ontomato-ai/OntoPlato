@@ -15,6 +15,11 @@
       </div>
     </header>
 
+    <!-- 融合只读：当前批次来自隔离同步引擎的演练夹具，不是正式发布回执。 -->
+    <p v-if="fusionReadOnly" class="v2-fusion-notice" data-fusion-notice>
+      演练数据：本页批次为合成夹具，不代表正式发布结果；正式发布对象与回执待平台提供。
+    </p>
+
     <div class="v2-filter-bar">
       <a-select
         v-if="activeSource !== 'flow'"
@@ -1319,3 +1324,13 @@ onBeforeUnmount(() => {
 
 }
 </style>
+
+.v2-fusion-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fff7e6;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.6;
+}
