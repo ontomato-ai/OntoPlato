@@ -2009,8 +2009,6 @@ onBeforeUnmount(() => {
   }
 });
 
-/** From this many characters a text column shrinks to the table's room and ends in an ellipsis rather than set its width. */
-const LONG_TEXT = 24;
 /** A column's text in a row, as the cell shows it. */
 function columnText(row: PlatformObjectRecord, column: ObjectListColumn): string {
   const derived = resolveResultFromCell(row, column);
@@ -2029,16 +2027,14 @@ function columnSubtitleText(row: PlatformObjectRecord, column: ObjectListColumn)
   return column.subtitleEmptyKey ? panel.t(column.subtitleEmptyKey) : "";
 }
 /**
- * How a column is laid out, with no width of its own: one line at its own width by default, so a short value never
- * breaks; a text column whose values (including its optional `subtitleKey` line) run long shrinks to the room left and
- * ends in an ellipsis; a column the panel marks `wrap` runs onto several lines. A table wider than its frame scrolls
- * inside it.
+ * How a column is laid out, with no width of its own: values stay on one line by default; text and reference columns
+ * shrink to the table's room and end in an ellipsis, with the full text in the cell title. A column the panel marks
+ * `wrap` runs onto several lines. A table wider than its frame scrolls inside it.
  */
 const columnFit = computed(() => new Map(visibleColumns.value.map((column) => [column.key,
   columnCellSlot(column.key) ? (column.wrap ? "sdk-object-list-col-wrap" : "")
     : column.wrap ? "sdk-object-list-col-wrap"
-      : (column.kind === undefined || column.kind === "text" || column.kind === "reference")
-        && rows.value.some((row) => columnText(row, column).length > LONG_TEXT || columnSubtitleText(row, column).length > LONG_TEXT)
+      : column.kind === undefined || column.kind === "text" || column.kind === "reference"
         ? "sdk-object-list-col-shrink" : ""])));
 /**
  * Format a time column's ISO value in the reader's locale and time zone: relative by default (`formatListTime`), or
@@ -2531,6 +2527,11 @@ function onSearchInput(event: Event) {
   if (!searchParam || !isWritableParam("search")) return;
   const next = (event.target as HTMLInputElement).value;
   searchParam.set(next === "" ? null : next);
+}
+
+function clearSearch() {
+  if (!searchParam || !isWritableParam("search")) return;
+  searchParam.set(null);
 }
 
 function goPage(nextPage: number) {
@@ -4110,7 +4111,13 @@ async function executeRowOperation(
       t,
     });
     if (descriptor.effect === "read") {
-      const readResult = await panel.instance.readOperation(operationId, { target, input }, agentContext?.agentRun);
+      const resultDisplayedInRow = resultFromOperations.value.has(operationName) || effectiveRowResultDisplay.value === "expand";
+      const readResult = await panel.instance.readOperation(
+        operationId,
+        { target, input },
+        agentContext?.agentRun,
+        resultDisplayedInRow ? { notifySuccess: false } : undefined,
+      );
       setRowOpState(rowIdKey, operationName, { running: false, result: readResult });
       if (effectiveRowResultDisplay.value === "expand") {
         expandRowKey(rowIdKey);
@@ -4677,13 +4684,26 @@ defineExpose({
           <path d="m21 21-4.3-4.3" />
         </svg>
         <input
-          type="search"
+          type="text"
           class="sdk-object-list-search"
           :value="searchText"
           :placeholder="searchPlaceholderText"
           :aria-label="searchPlaceholderText"
           @input="onSearchInput"
         />
+        <button
+          v-if="searchText !== ''"
+          type="button"
+          class="sdk-object-list-search-clear"
+          :aria-label="t('platform.clear')"
+          :title="t('platform.clear')"
+          @click="clearSearch"
+        >
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
       </div>
       <div v-if="$slots.filters" class="sdk-object-list-filters">
         <slot name="filters"></slot>
@@ -6489,7 +6509,9 @@ defineExpose({
         >
           ‹
         </button>
-        <span class="sdk-object-list-page-current" aria-current="page">{{ currentPage }}</span>
+        <span class="sdk-object-list-page-current" aria-current="page">
+          {{ footerHasTotal ? t("platform.listPagination", { page: currentPage, pages: totalPages }) : currentPage }}
+        </span>
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-arrow"
@@ -6644,8 +6666,31 @@ defineExpose({
   width: 100%;
   font-size: var(--text-sm);
   height: var(--control-height);
-  padding: 0 var(--spacing-md) 0 30px;
+  padding: 0 30px;
   transition: box-shadow var(--transition-fast);
+}
+.sdk-object-list-search-clear {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--el-text-color-placeholder);
+  cursor: pointer;
+  display: inline-flex;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 6px;
+  width: 20px;
+}
+.sdk-object-list-search-clear:hover {
+  color: var(--el-text-color-primary);
+}
+.sdk-object-list-search-clear:focus-visible {
+  box-shadow: var(--focus-ring);
+  color: var(--el-text-color-primary);
+  outline: none;
 }
 .sdk-object-list-search::placeholder {
   color: var(--el-text-color-placeholder);
