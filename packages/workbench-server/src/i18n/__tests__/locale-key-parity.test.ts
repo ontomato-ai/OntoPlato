@@ -91,6 +91,17 @@ describe("权限策略面板操作词包", () => {
   );
 });
 
+describe("表单校验与模型设置错误词包", () => {
+  it.each(nonEnglishLocales)(
+    "%s 覆盖全部 validation.field 与 panels.modelSettings.errors 词条和占位符",
+    (_locale, messages: Readonly<Record<string, unknown>>) => {
+      const english = Object.entries(en).filter(([key]) =>
+        key.startsWith("validation.field.") || key.startsWith("panels.modelSettings.errors."));
+      expectContainsEnglish(messages, english);
+    },
+  );
+});
+
 describe("知识库拒绝词包", () => {
   it.each(nonEnglishLocales)(
     "%s 含全部知识库拒绝词条和占位符",

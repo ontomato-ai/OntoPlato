@@ -20,7 +20,7 @@ function prepareRead(method: string, type: string, parameters: object, present: 
   return { call: { type, name: method, parameters: runtimeJsonObjectSchema.parse(parameters) }, present };
 }
 
-function prepareCustomerObjectRead(selection: PanelReadSelection, params: Record<string, unknown>) {
+function prepareCustomerObjectRead(selection: PanelReadSelection, params: Record<string, unknown>, locale?: string) {
   const { kind, typeId, method } = selection;
   const read = (type: string, parameters: object, present: (payload: unknown) => unknown) =>
     prepareRead(method, type, parameters, present);
@@ -31,7 +31,7 @@ function prepareCustomerObjectRead(selection: PanelReadSelection, params: Record
       return read(type, customerClassPageRequest(typeId, customerQueryParams(params)), passThrough);
     if (method === "createForm") {
       const form = formParams(params);
-      return read(type, { className: typeId }, raw => presentCustomerCreateForm(typeId, raw, form));
+      return read(type, { className: typeId }, raw => presentCustomerCreateForm(typeId, raw, form, locale));
     }
     if (method === "record" || method === "form") {
       const primaryKey = selection.primaryKey!;
@@ -40,7 +40,7 @@ function prepareCustomerObjectRead(selection: PanelReadSelection, params: Record
         present: passThrough,
       };
       const form = formParams(params);
-      return read(type, { className: typeId, primaryKey }, raw => presentCustomerEditForm(typeId, primaryKey, raw, form));
+      return read(type, { className: typeId, primaryKey }, raw => presentCustomerEditForm(typeId, primaryKey, raw, form, locale));
     }
     return;
   }
@@ -59,7 +59,7 @@ function prepareCustomerObjectRead(selection: PanelReadSelection, params: Record
 export function prepareCustomerDataRead(selection: PanelReadSelection, params: Record<string, unknown>, locale?: string) {
   const { kind, typeId, method } = selection;
   if (kind === "customer" && method === "neighbors") return prepareCustomerNeighborsRead(typeId, params, locale);
-  return prepareCustomerObjectRead(selection, params);
+  return prepareCustomerObjectRead(selection, params, locale);
 }
 
 

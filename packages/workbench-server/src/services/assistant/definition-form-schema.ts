@@ -1,10 +1,12 @@
 import type { z } from "zod";
 import { assistantAgentPanelValuesSchema as inputSchema, assistantAgentPanelUpdateValuesSchema as updateSchema } from "@ontomato/contracts/assistant-chat";
-import { formFieldPointer, type FormFieldError } from "@ontomato/contracts/form-fields";
+import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
 import type { PanelFormTarget } from "@ontomato/contracts/panel-manifest";
+import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 
 export const agentFormJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(
   schema,
@@ -34,26 +36,18 @@ export function agentDefinitionSave(target: PanelFormTarget): PanelFormDescripti
     : { method: "PUT", path: `${formPath}/${target.primaryKey}`, bodySchema: updateBody };
 }
 
-export function parseAgentDefinitionForm(values: unknown) {
-  return parseForm(inputSchema, values);
+export function parseAgentDefinitionForm(values: unknown, locale?: string) {
+  return parseForm(inputSchema, values, locale);
 }
 
-export function parseAgentDefinitionUpdateForm(values: unknown) {
-  return parseForm(updateSchema, values);
+export function parseAgentDefinitionUpdateForm(values: unknown, locale?: string) {
+  return parseForm(updateSchema, values, locale);
 }
 
-function parseForm<T extends z.ZodTypeAny>(schema: T, values: unknown): z.output<T> {
+function parseForm<T extends z.ZodTypeAny>(schema: T, values: unknown, locale?: string): z.output<T> {
   const parsed = schema.safeParse(values);
   if (parsed.success) return parsed.data;
-  const errors = parsed.error.issues.flatMap<FormFieldError>(issue => {
-    const path = issue.path.map(key => formFieldPointer("/", String(key))).join("");
-    return issue.code === "unrecognized_keys"
-      ? issue.keys.map(key => ({ field: path + formFieldPointer("/", key), code: "invalid_option", message: issue.message }))
-      : [{
-        field: path || "/",
-        code: issue.code === "invalid_type" && issue.received === "undefined" ? "required" : "invalid_option",
-        message: issue.message,
-      }];
-  });
-  throw new AgentDefinitionFieldError(400, "Invalid agent definition form", "INVALID_REQUEST", errors);
+  const errors = zodIssuesToFieldErrors(parsed.error.issues, { locale, input: values });
+  const message = errors[0]?.message ?? tForLocale(locale, "panels.productCatalog.inputInvalid");
+  throw new AgentDefinitionFieldError(400, message, "INVALID_REQUEST", errors);
 }

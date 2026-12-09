@@ -9,6 +9,7 @@ import { ElForm } from "element-plus/es/components/form/index";
 import { confirmDanger } from "@ontomato/platform-shell";
 import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelFormTarget } from "@ontomato/contracts/panel-manifest";
 import {
@@ -627,10 +628,88 @@ const controlsBusy = computed(() => saving.value || props.disabled);
 
 /** Whether this form component has mounted and performed its initial load. */
 let mounted = false;
+/** Whether the reader has attempted to save this form since the current target was adopted. */
+const hasSubmittedAttempt = ref(false);
+/** Ref-counted set of field paths currently mounted in the DOM (used to know whether errored fields are visible). */
+const mountedFieldCounts = new Map<string, number>();
+const mountedFieldPaths = shallowRef<ReadonlySet<string>>(new Set());
 
-/** The owner's field errors, by the field each names. */
-const fieldMessages = (list: readonly { field: string; message: string }[]) =>
-  Object.fromEntries(list.map(({ field, message }) => [field, message]));
+function registerMountedField(path: string): () => void {
+  const nextCount = (mountedFieldCounts.get(path) ?? 0) + 1;
+  mountedFieldCounts.set(path, nextCount);
+  if (nextCount === 1) mountedFieldPaths.value = new Set(mountedFieldCounts.keys());
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const count = (mountedFieldCounts.get(path) ?? 1) - 1;
+    if (count <= 0) {
+      mountedFieldCounts.delete(path);
+      mountedFieldPaths.value = new Set(mountedFieldCounts.keys());
+    } else {
+      mountedFieldCounts.set(path, count);
+    }
+  };
+}
+
+function isPathTouched(path: string): boolean {
+  for (const edited of editedPaths.value) {
+    if (pathsOverlap(edited, path)) return true;
+  }
+  for (const marked of changed.value) {
+    if (pathsOverlap(marked, path)) return true;
+  }
+  for (const sub of submitted.value) {
+    if (pathsOverlap(sub, path)) return true;
+  }
+  return false;
+}
+
+/**
+ * The owner's field errors eligible for display: before a submit attempt, untouched fields do not show `required`
+ * errors, and responses to an in-flight `refreshOnChange` ask drop errors on fields edited after that ask started.
+ */
+function visibleOwnerErrors(
+  list: readonly FormFieldError[],
+  options?: { afterAskAt?: number },
+): Readonly<Record<string, string>> {
+  const afterAskAt = options?.afterAskAt;
+  const entries: [string, string][] = [];
+  for (const item of list) {
+    if (afterAskAt !== undefined) {
+      let editedAfter = false;
+      for (const [editedPath, at] of editedAt) {
+        if (at > afterAskAt && pathsOverlap(editedPath, item.field)) {
+          editedAfter = true;
+          break;
+        }
+      }
+      if (editedAfter) continue;
+    }
+    if (item.code === "required" && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
+      continue;
+    }
+    entries.push([item.field, item.message]);
+  }
+  return Object.fromEntries(entries);
+}
+
+/** Clears stale server errors overlapping an edited field immediately; clears field-only refusal once all are gone. */
+function clearFieldErrors(path: string) {
+  const current = Object.entries(errors.value);
+  if (!current.length) return;
+  const remaining = current.filter(([at]) => !pathsOverlap(at, path));
+  if (remaining.length === current.length) return;
+  errors.value = Object.fromEntries(remaining);
+  if (
+    remaining.length === 0
+    && refusal.value instanceof PlatformObjectRefusal
+    && Object.keys(refusal.value.fields).length > 0
+    && refusal.value.details.length === 0
+  ) {
+    refusal.value = null;
+  }
+}
 
 function adopt(
   baseline: PanelFormDescription,
@@ -640,6 +719,7 @@ function adopt(
 ) {
   branchDrafts.clear();
   humanBlurEdits.clear();
+  hasSubmittedAttempt.value = false;
   submitted.value = written;
   editedPaths.value = new Set();
   userEditedPaths.value = new Set();
@@ -653,7 +733,7 @@ function adopt(
   changed.value = marked;
   refusal.value = null;
   // The owner's verdict on the values it returned: a field it does not accept says why, on that field.
-  errors.value = fieldMessages(shown.errors);
+  errors.value = visibleOwnerErrors(shown.errors);
   invalid.value = {};
   failure.value = null;
   loading.value = false;
@@ -1139,7 +1219,8 @@ function reread() {
         pendingRefresh = true;
         return;
       }
-      adopt(answer);
+      // Refreshing a create-form draft never triggers validation errors.
+      adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
     },
     (reason: unknown) => {
       if (reading !== latestRead) return;
@@ -1160,7 +1241,7 @@ async function refreshDraft(): Promise<void> {
   const answer = await forms.describe({ target: current, values: prunedValues.value, changedField: null });
   if (reading !== latestRead) return;
   if (!canSettle.value && generation === editGeneration) {
-    adopt(answer);
+    adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
     return;
   }
   const previouslyPruned = prunedValues.value;
@@ -1170,7 +1251,8 @@ async function refreshDraft(): Promise<void> {
     values.value = prunedValues.value;
     editGeneration += 1;
   }
-  errors.value = fieldMessages(answer.errors);
+  // Refreshing a create-form draft never triggers validation errors.
+  if (current.kind !== "draft") errors.value = visibleOwnerErrors(answer.errors);
 }
 onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   const into = target.value;
@@ -1375,6 +1457,7 @@ function edit(path: string, next: PanelFormValues, source: "user" | "agent" = "u
   editGeneration += 1;
   values.value = next;
   editedAt.set(path, ++edits);
+  clearFieldErrors(path);
   syncLocalDraft();
   if (field?.refreshOnChange) askOwner(path, previousBranchKey);
 }
@@ -1480,7 +1563,7 @@ function askOwner(changedField: string, previousBranchKey: string | null = null)
     const nextValues = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
     if (!jsonValuesEqual(localDraft, nextValues)) editGeneration += 1;
     values.value = nextValues;
-    errors.value = fieldMessages(answer.errors);
+    errors.value = visibleOwnerErrors(answer.errors, { afterAskAt: askedAt });
     syncLocalDraft();
   }, (reason) => {
     if (reading === latestRead) fail(reason, () => askOwner(changedField, previousBranchKey));
@@ -1520,6 +1603,7 @@ function markInvalid(path: string, text: InvalidFormText | null) {
     );
     return;
   }
+  clearFieldErrors(path);
   userEditedPaths.value = new Set([...userEditedPaths.value, path]);
   const field = activeFieldAt(fields.value, values.value, path);
   if (field && submitMode(field) === "blur") humanBlurEdits.add(path);
@@ -1811,6 +1895,7 @@ provide(formControlsKey, {
   remove,
   reorder,
   invalid: markInvalid,
+  registerMountedField,
   resolveFieldSlot(field, absolutePath, disabled, arrayPath, index) {
     const { dotName, rawName } = fieldSlotNames("field", field, absolutePath, arrayPath);
     const exactSlot = slots[dotName] ?? slots[rawName];
@@ -2314,12 +2399,18 @@ const refusalFoot = computed(() => {
       problems.push(detail.path !== undefined ? { path: detail.path, message: detail.message } : { message: detail.message });
     }
   }
-  return { title: refusal.value.message, fields: [...onFields], said, problems };
+  // Only show the footer "N fields need changing" counter when at least one errored field is not currently visible
+  // (for example on an inactive tab or step). When every errored field is already on screen, avoid duplicate noise.
+  const hiddenFields = [...onFields].filter((field) => !mountedFieldPaths.value.has(field));
+  const footFields = hiddenFields.length > 0 ? [...onFields] : [];
+  if (!footFields.length && !said.length && !problems.length) return null;
+  return { title: refusal.value.message, fields: footFields, hiddenFields, said, problems };
 });
 const formElement = ref<HTMLElement | null>(null);
 /** Takes the reader to the first field, in the form's order, that the refusal's messages are on. */
 async function showFirstRefused() {
-  const refused = new Set(refusalFoot.value?.fields ?? []);
+  const hidden = new Set(refusalFoot.value?.hiddenFields ?? []);
+  const refused = hidden.size ? hidden : new Set(refusalFoot.value?.fields ?? []);
   if (!refused.size) return;
   if ((effectivePresentation.value === "tabs" || effectivePresentation.value === "steps") && resolvedGroups.value.length > 0) {
     const targetGroup = resolvedGroups.value.find((group) =>
@@ -2338,6 +2429,7 @@ async function showFirstRefused() {
 }
 
 function showRefusal(reason: unknown) {
+  hasSubmittedAttempt.value = true;
   refusal.value = reason instanceof Error ? reason : new Error(String(reason));
   errors.value = reason instanceof PlatformObjectRefusal ? reason.fields : {};
 }
@@ -3175,7 +3267,7 @@ const slotScope = computed<ObjectFormSlotScope>(() => ({
           :discard="confirmDiscard"
           :cancel="cancelCreate"
         >
-          <span v-if="canSettle" class="sdk-owner-form-unsaved" role="status">
+          <span v-if="canSettle && !isCreate" class="sdk-owner-form-unsaved" role="status">
             {{ t("platform.formChangedCount", { count: changedCount }, changedCount) }}
           </span>
           <template v-if="isCreate">

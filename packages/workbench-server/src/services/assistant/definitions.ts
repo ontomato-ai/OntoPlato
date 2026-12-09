@@ -278,7 +278,7 @@ export async function saveAgentDefinitionSnapshot(
         const { id: _id, sortOrder: _sortOrder, applicationId: _applicationId, ...stored } = current;
         const values = applySubmittedFields(stored, update.values, update.submittedFields);
         if (!changed("skills")) delete values.skills;
-        input = parseAgentDefinitionUpdateForm(values);
+        input = parseAgentDefinitionUpdateForm(values, locale);
       } else {
         input = update;
       }
