@@ -159,6 +159,54 @@
         "cm.modeLabel": "Display mode",
         "cm.modeType": "Type mode",
         "cm.modeInstance": "Instance mode"
+      },
+      "zh-TW": {
+        "panel.name": "能力圖譜",
+        "cm.pageDescription": "瀏覽平台四層能力模型與物件實例關係",
+        "cm.refresh": "重新整理",
+        "cm.modeLabel": "顯示模式",
+        "cm.modeType": "類型模式",
+        "cm.modeInstance": "實例模式"
+      },
+      "ja": {
+        "panel.name": "ケイパビリティマップ",
+        "cm.pageDescription": "プラットフォームの4層ケイパビリティモデルとオブジェクトインスタンス間の関係を参照",
+        "cm.refresh": "更新",
+        "cm.modeLabel": "表示モード",
+        "cm.modeType": "タイプモード",
+        "cm.modeInstance": "インスタンスモード"
+      },
+      "ar": {
+        "panel.name": "خريطة القدرات",
+        "cm.pageDescription": "استكشف نموذج قدرات المنصة رباعي الطبقات والعلاقات بين مثيلات الكائنات",
+        "cm.refresh": "تحديث",
+        "cm.modeLabel": "وضع العرض",
+        "cm.modeType": "وضع الأنواع",
+        "cm.modeInstance": "وضع المثيلات"
+      },
+      "fr": {
+        "panel.name": "Carte des capacités",
+        "cm.pageDescription": "Explorer le modèle de capacités à quatre couches de la plateforme et les relations entre instances d'objets",
+        "cm.refresh": "Actualiser",
+        "cm.modeLabel": "Mode d'affichage",
+        "cm.modeType": "Mode types",
+        "cm.modeInstance": "Mode instances"
+      },
+      "de": {
+        "panel.name": "Fähigkeitskarte",
+        "cm.pageDescription": "Das Fähigkeitsmodell der Plattform mit vier Ebenen und die Beziehungen zwischen Objektinstanzen erkunden",
+        "cm.refresh": "Aktualisieren",
+        "cm.modeLabel": "Anzeigemodus",
+        "cm.modeType": "Typmodus",
+        "cm.modeInstance": "Instanzmodus"
+      },
+      "it": {
+        "panel.name": "Mappa delle capacità",
+        "cm.pageDescription": "Esplora il modello di capacità a quattro livelli della piattaforma e le relazioni tra istanze di oggetti",
+        "cm.refresh": "Aggiorna",
+        "cm.modeLabel": "Modalità di visualizzazione",
+        "cm.modeType": "Modalità tipi",
+        "cm.modeInstance": "Modalità istanze"
       }
     }
   }
