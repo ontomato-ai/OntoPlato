@@ -1611,6 +1611,36 @@ public class ApplicationCatalog {
         return putPanelUses(id, body, user, createOnly, locale, false, null);
     }
 
+    /**
+     * Resolve a candidate panel-application declaration by the same catalogue rules as a published panels application.
+     * The candidate itself is not admitted or persisted: every declared entry remains visible to the builder preview,
+     * while menu shape, built-in page-key reservations, the default frame, and theme projection stay Java-owned.
+     */
+    public JSONObject candidateEntryResolution(String id, ApplicationController.PanelRegistration body, String entryId, User user) {
+        validateId(id);
+        if (user.getDomainId() == null || !id.startsWith("app-")) throw bad("A panel application requires an app- ID and domain");
+        if (body == null || body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
+            throw bad("A panels entry and local path are required");
+        var declaration = body.declaration();
+        if (declaration == null) throw bad("Candidate entry resolution requires application metadata");
+        validate(declaration);
+        var settings = new PanelSettings(body.framePanelId(), body.theme(), body.delivery());
+        validatePanelSettings(settings);
+        var uses = ApplicationPanelUse.canonical(body.panelUses());
+        var candidate = JSONObject.of("id", id, "domainId", user.getDomainId(), "kind", "product",
+            "names", declaration.names(), "descriptions", declaration.descriptions(), "icon", declaration.icon(),
+            "groups", declaration.groups(), "entry", JSONObject.of("path", ApplicationPanelUse.canonicalPath(body.entry().path()), "renderer", "panels"),
+            "panelUses", uses, "panelSettings", settings.json(), "allowStandalone", body.allowStandalone() == null || body.allowStandalone());
+        var pageKeys = new BuiltinPageKeys(all());
+        var entries = actualEntries(candidate, pageKeys);
+        var use = (entryId == null ? entries.stream().findFirst()
+            : entries.stream().filter(entry -> entry.id().equals(entryId)).findFirst())
+            .orElseThrow(ApplicationCatalog::entryNotFound);
+        var resolution = entryResolution(candidate, use, entries, pageKeys, false);
+        resolution.put("uses", entries);
+        return resolution;
+    }
+
     JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
         panels.registrationHeaders(user.getDomainId());
         return putPanelUses(id, body, user, createOnly, null, true, null);

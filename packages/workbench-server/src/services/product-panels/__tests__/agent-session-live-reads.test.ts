@@ -184,7 +184,6 @@ function internalRun() {
     stopReason: null,
     errorMessage: null,
     answerMessageId: null,
-    workspaceCommit: null,
     createdAt: "2026-11-29T00:00:00.000Z",
     finishedAt: null,
     resolvedSkills: [],
@@ -267,7 +266,6 @@ describe("platform:AgentSession history and reply reads", () => {
       stopReason: null,
       errorMessage: null,
       answerMessageId: null,
-      workspaceCommit: null,
       createdAt: "2026-11-29T00:00:00.000Z",
       finishedAt: null,
       process: [],
@@ -519,7 +517,6 @@ describe("platform:AgentSession history and reply reads", () => {
         stopReason: null,
         errorMessage: null,
         answerMessageId: null,
-        workspaceCommit: null,
         createdAt: "2026-11-29T00:00:00.000Z",
         finishedAt: null,
         resolvedSkills: [],
@@ -756,7 +753,7 @@ describe("platform:AgentSession history and reply reads", () => {
   it("keeps unprojected business result properties out of the public end item", async () => {
     runtime.frameSets = [[envelope(14, {
       type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null,
-      answerMessageId: null, workspaceCommit: null, messages: [], outcome: { ownerOnlyProbe: 123 },
+      answerMessageId: null, messages: [], outcome: { ownerOnlyProbe: 123 },
     })]];
     const reader = sink();
     const position = encodeAgentSessionRunPosition({ runId, streamId, seq: 13 });

@@ -172,8 +172,6 @@ export default {
     "collectionGridTruncatedWithTotal": "Visualizzati {loaded} di {total} record; alcuni gruppi o elementi potrebbero non essere mostrati",
     "collectionGridTruncated": "Visualizzati i primi {loaded} record (ne esistono altri); alcuni gruppi o elementi potrebbero non essere mostrati",
     "collectionGridTruncatedLockHint": "La modifica del layout è bloccata finché è caricata solo una parte della raccolta",
-    "copyExternalLink": "Copia link esterno",
-    "externalLinkCopied": "Link esterno copiato",
     "openStandalone": "Apri in modalità autonoma",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "{total} interessati in totale",

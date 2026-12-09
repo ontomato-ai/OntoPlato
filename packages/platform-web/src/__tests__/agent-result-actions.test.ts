@@ -8,7 +8,7 @@ import { replyResultFiles, replyResultPaths } from "../../../apps-sdk/src/chat/r
 import { panelContextKey } from "../../../apps-sdk/src/panel/context";
 import en from "../../../workbench-ui/src/locales/en";
 
-const scope: MessageActionContext = { sessionId: "s", runId: "r", messageId: "m", text: "[Report](outputs/reports/first.md)", workspaceCommit: null };
+const scope: MessageActionContext = { sessionId: "s", runId: "r", messageId: "m", text: "[Report](outputs/reports/first.md)" };
 const file = (path: string, runId = "r", seq = 1): RuntimeArtifact => ({
   id: path, sessionId: "s", runId, path, seq, toolCallId: null, sha256: "a".repeat(64),
   size: 100, mediaType: "text/markdown", createdAt: "2026-12-01T00:00:00Z",

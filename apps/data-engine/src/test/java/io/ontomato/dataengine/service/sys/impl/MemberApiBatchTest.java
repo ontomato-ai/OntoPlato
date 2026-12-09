@@ -88,7 +88,7 @@ class MemberApiBatchTest {
 
     UserSvcImpl service() {
         return new UserSvcImpl(userDao, null, null, null, memberships, membershipDao, transactions, jdbc,
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources());
     }
 
     SysUser stored(String id) {
@@ -202,7 +202,7 @@ class MemberApiBatchTest {
     @Test
     void reviewMissingEnabledFieldMustNotDisableAnAccount() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
         boolean rejected;
         try {
             rejected = mvc.perform(post("/user/setGlobalUserEnabled").contentType(MediaType.APPLICATION_JSON)
@@ -394,7 +394,7 @@ class MemberApiBatchTest {
                         .proxy(SysDomainDao.class),
                 userDao);
         UserSvcImpl racy = new UserSvcImpl(userDao, null, null, null, racyMemberships, racyMembers,
-                transactions, io.ontomato.dataengine.test.EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                transactions, io.ontomato.dataengine.test.EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources());
         List<ApiKeyBatchResult> racyFirst;
         List<ApiKeyBatchResult> racySecond;
         try (var pool = Executors.newFixedThreadPool(2)) {
@@ -437,7 +437,7 @@ class MemberApiBatchTest {
     @Test
     void setGlobalUserEnabledRequiresAnExplicitBoolean() throws Exception {
         withCurrentUser("superAdmin", null, () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
         for (String body : List.of("{\"userId\":\"alice\"}",
                 "{\"userId\":\"alice\",\"enabled\":null}",
                 "{\"userId\":\"alice\",\"enabled\":\"yes\"}",
@@ -503,7 +503,7 @@ class MemberApiBatchTest {
     @Test
     void theHttpEntriesTakeJsonInTheCallersDomain() throws Exception {
         withCurrentUser("admin", "A", () -> {});
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(service(), null, null, null)).build();
 
         mvc.perform(post("/user/importUserBatch").contentType(MediaType.APPLICATION_JSON).content("""
                 [{"loginCode":"http-user","userName":"Http User","email":"http@corp.example"},

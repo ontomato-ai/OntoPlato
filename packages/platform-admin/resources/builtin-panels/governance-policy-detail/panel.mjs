@@ -634,7 +634,6 @@ await mountPanel({
         if (isWriteSuccess(answer)) {
           notify({ kind: "success", text: t("detail.entryRevokeSuccess") });
           revokeOpen.value = false;
-          instance.refreshObjects();
         }
       } finally {
         revokeSubmitting.value = false;
@@ -1042,7 +1041,6 @@ await mountPanel({
             }),
           });
           entryPreviewOpen.value = false;
-          instance.refreshObjects();
           void loadPendingGrants();
         } else {
           const err = writeOutcomeError(answer);
@@ -1165,7 +1163,6 @@ await mountPanel({
         if (isWriteSuccess(answer)) {
           const count = answer.response.outcome.data.resolvedCount;
           notify({ kind: "success", text: t("detail.pendingResolved", { count }) });
-          instance.refreshObjects();
           await loadPendingGrants();
         } else {
           const err = writeOutcomeError(answer);

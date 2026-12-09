@@ -1,6 +1,3 @@
-import { ElMessage, ElMessageBox } from "element-plus";
-import { copyText } from "@ontomato/foundation-ui/clipboard";
-
 /*
  * An application's external link (big main's ruling, 2026-11-21): the entry's own address with `standalone=1`. Opened in
  * a tab, the platform draws the application without its rail, and keeps doing so in that tab as the reader goes on; in
@@ -43,14 +40,4 @@ export function externalLinkOf(address: string, location: Pick<Location, "origin
   const query = new URLSearchParams(search);
   query.set("standalone", "1");
   return `${location.origin}${location.pathname}#${path}?${query}`;
-}
-
-/**
- * Copies an entry's external link and says so. Where the browser copies nothing, the link is shown for the reader to copy
- * by hand, so the action never ends in silence.
- */
-export async function copyExternalLink(address: string, labels: { copied: string; title: string; failed: string }) {
-  const link = externalLinkOf(address);
-  if (await copyText(link)) ElMessage.success(labels.copied);
-  else await ElMessageBox.alert(`${labels.failed}\n${link}`, labels.title).catch(() => undefined);
 }

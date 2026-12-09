@@ -326,12 +326,10 @@ await mountPanel({
       if (routingHandle?.dirty.value) {
         void routingHandle.reset({ confirm: false });
       }
-      instance.refreshObjects();
       notifySaved(outcome);
     }
 
     function onRoutingSaved(outcome) {
-      instance.refreshObjects();
       notifySaved(outcome);
     }
 

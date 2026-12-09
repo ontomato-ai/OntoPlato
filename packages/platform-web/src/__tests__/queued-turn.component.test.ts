@@ -71,8 +71,7 @@ const input = (id: string, text: string, messageSeq: number): AgentSessionMessag
 });
 const running: AgentSessionRunValue = {
   id: queuedRunId, status: "running",
-  stopReason: null, errorMessage: null, answerMessageId: null, workspaceCommit: null,
-  createdAt: time, finishedAt: null, process: [],
+  stopReason: null, errorMessage: null, answerMessageId: null,  createdAt: time, finishedAt: null, process: [],
 };
 const position = (seq: number) => ({ runId: queuedRunId, streamId, seq });
 
@@ -201,8 +200,7 @@ it("shows a queued waiting indicator on delivery status 'starting' and transitio
   member.history.value = page(consumed, { ...running, status: "stopped", stopReason: "stop", finishedAt: time }, 4);
   const end: AgentSessionReplyItem = {
     type: "event", envelope: { sessionId, cursor: position(4), timestamp: time, event: {
-      type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: null, workspaceCommit: null,
-    } },
+      type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: null,    } },
   };
   member.observed.get("reply")!([end], { position: encodeAgentSessionRunPosition(position(4)) });
   await vi.waitFor(() => expect(member.chat.conversation.value.busy).toBe(false));

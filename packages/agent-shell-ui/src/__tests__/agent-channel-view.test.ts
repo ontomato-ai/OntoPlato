@@ -24,7 +24,7 @@ const input: AgentSessionMessageRecord = {
 const cut: AgentSessionRunSnapshotValue = {
   run: {
     id: runId, status: "running", stopReason: null, errorMessage: null, answerMessageId: null,
-    workspaceCommit: null, createdAt: time, finishedAt: null, process: [],
+    createdAt: time, finishedAt: null, process: [],
   },
   cursor: { seq: 1, streamId, runId },
   messages: [], pendingMessages: [], artifacts: [], pendingQuestions: [],

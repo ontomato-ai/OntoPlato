@@ -15,7 +15,6 @@ await mountPanel({
     const generalDraft = usePanelFormDraft("generalForm");
 
     function onSettingsSaved() {
-      instance.refreshObjects();
       notify({ kind: "success", text: t("settings.saved") });
     }
 

@@ -379,6 +379,13 @@ interface MountDetailOptions {
   headerResponse?: ProductPanelReadResponse | (() => Promise<ProductPanelReadResponse>);
   removeUnavailable?: { reason: string } | null;
   trialSummaryOutputs?: Record<string, RuntimeJsonValue>;
+  trialSummaryResponse?: () => ProductPanelReadResponse;
+  onConfirmOperation?: (operationId: string) => {
+    kind: "success";
+    message?: string;
+    data: Record<string, RuntimeJsonValue>;
+    affected: { objects: Array<{ objectType: string; primaryKey: string }>; objectTypes: string[] };
+  } | null;
   formFiles?: Array<{ path: string; content: string }>;
   derivedData?: {
     summary?: unknown;
@@ -458,6 +465,18 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
     navigate,
     nested: noOperations.nested,
     confirmOperation: async (preparation) => {
+      const custom = options.onConfirmOperation?.(preparation.operationId);
+      if (custom) {
+        currentMount?.refresh(null, custom.affected);
+        return {
+          decision: "confirm",
+          response: {
+            kind: "dispatched",
+            intentId: preparation.intentId,
+            outcome: custom,
+          },
+        };
+      }
       if (preparation.operationId === "form.save") {
         return {
           decision: "confirm",
@@ -566,6 +585,7 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
         return { status: "ready", value: catalogRows[0] as never };
       }
       if (member === "trialSummary") {
+        if (options.trialSummaryResponse) return options.trialSummaryResponse();
         return {
           status: "ready",
           value: {
@@ -1321,5 +1341,80 @@ describe("builtin action-detail panel (action-detail)", () => {
       expect(driftMount.element.querySelector('.ac-explain-banner.is-warning[role="alert"]')?.textContent)
         .toContain("frozen publish scope (Order)");
     });
+  });
+
+  it("refreshes trial and publish status via owner affected receipts without manual refreshObjects", async () => {
+    let actionStatus = "PENDING_REVIEW";
+    let trialStatus = "notRun";
+    let publishBlockedCode: string | null = "ACTION_TRIAL_REQUIRED";
+    let publishBlockedReason: string | null = "Sandbox trial required.";
+
+    const mounted = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryResponse: () => ({
+        status: "ready",
+        value: {
+          primaryKey: "approve-order",
+          label: "Approve order",
+          fields: { trialStatus: trialStatus === "passed" ? "Passed" : "Not yet run" },
+          outputs: {
+            actionStatus,
+            trialStatus,
+            publishBlockedCode,
+            publishBlockedReason,
+          },
+        },
+      }),
+      onConfirmOperation(operationId) {
+        if (operationId === "trial.trial") {
+          trialStatus = "passed";
+          publishBlockedCode = null;
+          publishBlockedReason = null;
+          return {
+            kind: "success",
+            data: { passed: true } as Record<string, RuntimeJsonValue>,
+            affected: {
+              objects: [{ objectType: ACTION, primaryKey: "approve-order" }],
+              objectTypes: [ACTION],
+            },
+          };
+        }
+        if (operationId === "publish.setStatus") {
+          actionStatus = "PUBLISHED";
+          return {
+            kind: "success",
+            data: { id: "approve-order", status: "PUBLISHED" } as Record<string, RuntimeJsonValue>,
+            affected: {
+              objects: [{ objectType: ACTION, primaryKey: "approve-order" }],
+              objectTypes: [ACTION],
+            },
+          };
+        }
+        return null;
+      },
+    });
+
+    const refreshSpy = vi.spyOn(mounted.mount.instance, "refreshObjects");
+
+    const trialButton = await vi.waitFor(() => {
+      const btn = mounted.element.querySelector<HTMLButtonElement>('[data-member="trial"] button');
+      const pub = mounted.element.querySelector<HTMLButtonElement>('[data-member="publish"] button');
+      if (!btn || btn.disabled || !pub || !pub.disabled) throw new Error("Initial trial/publish buttons not ready");
+      return btn;
+    });
+    trialButton.click();
+
+    const publishButton = await vi.waitFor(() => {
+      const pub = mounted.element.querySelector<HTMLButtonElement>('[data-member="publish"] button');
+      if (!pub || pub.disabled) throw new Error("Publish button not enabled after affected refresh");
+      expect(mounted.element.textContent).toContain("Passed");
+      return pub;
+    });
+    publishButton.click();
+
+    await vi.waitFor(() => {
+      expect(mounted.element.querySelector('[data-member="publish"]')).toBeNull();
+    });
+    expect(refreshSpy).not.toHaveBeenCalled();
   });
 });

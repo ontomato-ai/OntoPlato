@@ -59,6 +59,9 @@ class PermissionPolicyDataForm {
         JSONObject org = JSONObject.of(
                 "label", copy.get("policy.variable.org"),
                 "items", parameters(catalog.org(), "policy.variable.org.", copy));
+        JSONObject derived = catalog.derived().isEmpty() ? null : JSONObject.of(
+                "label", copy.get("policy.variable.derived"),
+                "items", derivedParameters(catalog.derived(), copy));
 
         Map<String, List<SysDataPermission>> saved = savedRules(domainId, postId);
         JSONArray classes = new JSONArray();
@@ -81,12 +84,11 @@ class PermissionPolicyDataForm {
                 if (classDraft.containsKey(ROW)) classValue.put(ROW, classDraft.get(ROW));
             }
             classValues.put(className, classValue);
-            JSONObject rowControl = JSONObject.of("kind", "text", "multiline", true, "rows", 10,
-                    "variables", JSONArray.of(
-                            account,
-                            custom,
-                            org,
-                            JSONObject.of("label", copy.get("policy.variable.object"), "items", type.variables())));
+            JSONArray variables = JSONArray.of(account, custom);
+            if (derived != null) variables.add(derived);
+            variables.add(org);
+            variables.add(JSONObject.of("label", copy.get("policy.variable.object"), "items", type.variables()));
+            JSONObject rowControl = JSONObject.of("kind", "text", "multiline", true, "rows", 10, "variables", variables);
             JSONObject matrixControl = JSONObject.of("kind", "choice-matrix",
                     "options", JSONArray.of(option(0, copy.get("policy.level.none")),
                             option(1, copy.get("policy.level.visible")), option(2, copy.get("policy.level.groupOnly"))),
@@ -321,6 +323,18 @@ class PermissionPolicyDataForm {
         for (Parameter parameter : parameters) {
             // The reference is inserted inside a JSON string, as in the original condition editor.
             result.add(variable(labelPrefix == null ? parameter.name() : copy.get(labelPrefix + parameter.name()),
+                    parameter.reference(), copy.get("policy.variable.type." + parameter.type())));
+        }
+        return result;
+    }
+
+    /** A derived attribute is labelled with the class field it is read from. */
+    private static JSONArray derivedParameters(List<Parameter> parameters, GovernancePanelCopy copy) {
+        JSONArray result = new JSONArray();
+        for (Parameter parameter : parameters) {
+            var source = parameter.source();
+            result.add(variable(copy.format("policy.variable.derivedItem", Map.of("name", parameter.name(),
+                            "className", source.className(), "valueField", source.valueField())),
                     parameter.reference(), copy.get("policy.variable.type." + parameter.type())));
         }
         return result;

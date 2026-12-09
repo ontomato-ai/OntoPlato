@@ -172,8 +172,6 @@ export default {
     "collectionGridTruncatedWithTotal": "عرض {loaded} من أصل {total} سجل؛ قد لا تظهر بعض المجموعات أو العناصر",
     "collectionGridTruncated": "عرض أول {loaded} سجل (يوجد المزيد)؛ قد لا تظهر بعض المجموعات أو العناصر",
     "collectionGridTruncatedLockHint": "تحرير التخطيط مقفل أثناء تحميل جزء من المجموعة فقط",
-    "copyExternalLink": "نسخ الرابط الخارجي",
-    "externalLinkCopied": "تم نسخ الرابط الخارجي",
     "openStandalone": "فتح مستقل",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "إجمالي العناصر المتأثرة: {total}",

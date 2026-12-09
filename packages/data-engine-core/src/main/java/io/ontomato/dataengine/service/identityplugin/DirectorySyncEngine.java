@@ -279,6 +279,8 @@ public class DirectorySyncEngine {
         for (PluginSkipped ps : domainSnapshot.skipped()) {
             skipped.add(new SyncSkippedItem(ps.who(), domainId, ps.reason()));
         }
+        // Checked before anything else so a preview reports what the sync would fail on.
+        userSvc.requireStorablePermissionAttributes(scope.managedAttributeKeys(), domainId);
 
         // Acquire org table write lock plus domain, unit, position, and domain-member locks before reading
         // the snapshot so the whole domain transaction observes one consistent tree and membership state

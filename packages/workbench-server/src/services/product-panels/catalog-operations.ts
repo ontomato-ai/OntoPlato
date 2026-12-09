@@ -682,6 +682,10 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
           if (!detail.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
           const { appBuilderProjectStore } = await import("../app-builder/project-store");
           const project = await appBuilderProjectStore.findByAppId(initiator.owner.domainId, primaryKey);
+          if (project && !project.draftMeta) {
+            const { assertPublishedBuilderWorkspaceIdle } = await import("../app-builder/project-service");
+            await assertPublishedBuilderWorkspaceIdle(initiator.owner, { ...initiator.credentials, locale: locale ?? initiator.credentials.locale }, primaryKey);
+          }
           const language = locale ?? initiator.credentials.locale;
           const label = localizedApplicationText(detail.names, language) ?? primaryKey;
           return {

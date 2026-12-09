@@ -2,10 +2,31 @@ import { execFile, type ExecFileException } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, chmod, chown, readdir, lstat, readFile, writeFile, rm, realpath } from "node:fs/promises";
 import path from "node:path";
-import { workspacePathSchema, WORKSPACE_FILE_BYTES, WORKSPACE_TOTAL_BYTES, type WorkspaceFile } from "@ontomato/contracts/workspaces";
+import { workspaceCommitSchema, workspacePathSchema, WORKSPACE_FILE_BYTES, WORKSPACE_TOTAL_BYTES, type WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { RuntimeError } from "./errors";
 const execute = promisify(execFile);
 const HISTORY_FORMAT = "--format=%H%x00%P%x00%aI%x00%s";
+
+function gitErrorOutput(error: unknown): string {
+  const failure = error as { stdout?: Buffer | string; stderr?: Buffer | string; message?: string };
+  return [
+    typeof failure.stdout === "string" ? failure.stdout : failure.stdout?.toString("utf8") ?? "",
+    typeof failure.stderr === "string" ? failure.stderr : failure.stderr?.toString("utf8") ?? "",
+    failure.message ?? "",
+  ].join("\n");
+}
+
+function isGitLockError(error: unknown): boolean {
+  return /index\.lock|Another git process seems to be running|Unable to create '[^']*\.lock'|cannot lock ref/i.test(
+    gitErrorOutput(error),
+  );
+}
+
+function isNothingToCommitError(error: unknown): boolean {
+  const failure = error as ExecFileException;
+  return failure.code === 1
+    && /nothing to commit|nothing added to commit|no changes added to commit/i.test(gitErrorOutput(error));
+}
 
 function historyEntry(line: string) {
   const [id, parents, createdAt, message] = line.split("\0");
@@ -36,6 +57,8 @@ export class WorkspaceGit {
     await chmod(this.repository, 0o700);
     await this.git("commit", "--allow-empty", "-m", "Initialize workspace");
   }
+  /** Removes an index.lock left by a git process that died with the runtime; callers ensure no live process holds it. */
+  async releaseStaleIndexLock() { await rm(path.join(this.repository, "index.lock"), { force: true }); }
   async head() { return (await this.git("rev-parse", "HEAD")).toString().trim(); }
   async commit(message: string) {
     await this.scanFiles(() => true);
@@ -43,6 +66,127 @@ export class WorkspaceGit {
     if ((await this.git("diff", "--cached", "--name-only", "-z")).length)
       await this.git("commit", "--allow-empty-message", "-m", message);
     return this.head();
+  }
+  /**
+   * Commits only the specified relative file paths (created, modified, or deleted) without pulling
+   * in unrelated files or other staged index entries. Concurrent commits rely on git's own lock.
+   */
+  async commitFiles(files: readonly string[], message: string): Promise<string> {
+    if (!files.length) {
+      throw new RuntimeError(400, "INVALID_SOURCE", "At least one file path is required to commit");
+    }
+    const trimmedMessage = message.trim();
+    if (!trimmedMessage) {
+      throw new RuntimeError(400, "INVALID_SOURCE", "Commit message is required");
+    }
+    const uniqueFiles = [...new Set(files)];
+    const treeReal = await realpath(this.tree);
+    const validated: Array<{ name: string; exists: boolean; size: number }> = [];
+    for (const name of uniqueFiles) {
+      const checked = await this.validateCommitPath(name, treeReal);
+      if (checked.size > WORKSPACE_FILE_BYTES) {
+        throw new RuntimeError(413, "SOURCE_TOO_LARGE", "Workspace size limit exceeded");
+      }
+      validated.push({ name, ...checked });
+    }
+    const headFiles = await this.committedFiles(await this.head());
+    const headSet = new Set(headFiles.map(file => file.path));
+    const uniqueSet = new Set(uniqueFiles);
+    let total = 0;
+    for (const file of headFiles) {
+      if (!uniqueSet.has(file.path)) total += file.size;
+    }
+    for (const entry of validated) {
+      if (!entry.exists && !headSet.has(entry.name)) {
+        throw new RuntimeError(
+          400,
+          "NOTHING_TO_COMMIT",
+          `No changes to commit: "${entry.name}" does not exist in the workspace or HEAD`,
+        );
+      }
+      total += entry.size;
+      this.limit(entry.size, total);
+    }
+    const env = { LC_ALL: "C", GIT_LITERAL_PATHSPECS: "1" };
+    try {
+      await this.runGit(this.tree, env, ["add", "-A", "--", ...uniqueFiles]);
+      const stdout = await this.runGit(this.tree, env, [
+        "-c", "core.abbrev=40", "commit", "--only", "-m", trimmedMessage, "--", ...uniqueFiles,
+      ]);
+      const match = /^\[[^\]]+\s+([0-9a-f]{40})\]/m.exec(stdout.toString("utf8"));
+      if (!match) {
+        throw new Error("Failed to read commit hash from git commit output");
+      }
+      return workspaceCommitSchema.parse(match[1]);
+    } catch (error) {
+      if (isGitLockError(error)) {
+        throw new RuntimeError(
+          409,
+          "COMMIT_LOCKED",
+          "Another commit is currently in progress (git lock is busy); please retry commit_files.",
+        );
+      }
+      if (isNothingToCommitError(error)) {
+        throw new RuntimeError(400, "NOTHING_TO_COMMIT", "No changes to commit for the specified files");
+      }
+      throw error;
+    }
+  }
+  private async validateCommitPath(name: string, treeReal: string): Promise<{ exists: boolean; size: number }> {
+    if (!workspacePathSchema.safeParse(name).success) {
+      throw new RuntimeError(400, "INVALID_SOURCE", `Path escapes or is invalid for workspace: ${name}`);
+    }
+    const parts = name.split("/");
+    let current = this.tree;
+    for (let i = 0; i < parts.length; i++) {
+      current = path.join(current, parts[i]!);
+      let stat;
+      try {
+        stat = await lstat(current);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") return { exists: false, size: 0 };
+        throw error;
+      }
+      let resolvedSize = stat.size;
+      if (stat.isSymbolicLink()) {
+        let resolved: string;
+        try {
+          resolved = await realpath(current);
+        } catch {
+          throw new RuntimeError(400, "INVALID_SOURCE", `Path escapes workspace: ${name}`);
+        }
+        if (resolved !== treeReal && !resolved.startsWith(treeReal + path.sep)) {
+          throw new RuntimeError(400, "INVALID_SOURCE", `Path escapes workspace: ${name}`);
+        }
+        const targetStat = await lstat(resolved);
+        if (i === parts.length - 1 && targetStat.isDirectory()) {
+          throw new RuntimeError(400, "INVALID_SOURCE", `Path is a directory; specify individual file paths: ${name}`);
+        }
+        resolvedSize = Math.max(stat.size, targetStat.size);
+      }
+      if (i === parts.length - 1) {
+        if (stat.isDirectory()) {
+          throw new RuntimeError(400, "INVALID_SOURCE", `Path is a directory; specify individual file paths: ${name}`);
+        }
+        return { exists: true, size: resolvedSize };
+      }
+    }
+    return { exists: false, size: 0 };
+  }
+  /** Lists all relative paths in the working tree that differ from HEAD (modified, deleted, or untracked). */
+  async uncommittedFiles(): Promise<string[]> {
+    const [diffOut, untrackedOut] = await Promise.all([
+      this.git("diff", "--name-only", "-z", "HEAD", "--"),
+      this.git("ls-files", "--others", "-z"),
+    ]);
+    const files = new Set<string>();
+    for (const buffer of [diffOut, untrackedOut]) {
+      for (const name of buffer.toString("utf8").split("\0")) {
+        if (name && workspacePathSchema.safeParse(name).success) files.add(name);
+      }
+    }
+    return [...files].sort((a, b) => a.localeCompare(b));
   }
   /** Preserve the incoming snapshot as an ancestor alongside the prior working history. */
   async importMerge(files: WorkspaceFile[], baseline: WorkspaceFile[], message: string, uid?: number) {

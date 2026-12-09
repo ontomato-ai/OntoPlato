@@ -302,7 +302,7 @@ Editable schedule defaults use the owner's field pointers. The common task field
 Read `sdk read docs/components/AgentChat.md` and `AgentArtifactPreview.md` before authoring. In particular:
 
 - `#welcome` and `#conversation-empty` customize the first visible state without replacing the conversation.
-- `#message-actions` renders in the response footer and receives the standard message context, including the run and session identifiers. For actions on a committed workspace revision, use the named `workspaceCommit` when present.
+- `#message-actions` renders in the response footer and receives the standard message context, including the run and session identifiers.
 - `#artifact-link` customizes Markdown artifact cards and `#artifact` customizes the rendered body. Render `<component :is="scope.fallback.component" v-bind="scope.fallback.props" />` for artifacts using the platform rendering.
 - `#artifact-actions` receives `{ artifact, title, caption? }`. A custom slot replaces the host-provided artifact action component. When host actions are sufficient, omit the slot; both `AgentChat` and `AgentArtifactPreview` then render the host component supplied by the mounted conversation.
 - On `AgentChat`, `customInput(text) => boolean` selects which user messages use `#input`. The slot receives `{ inputId, text, queued, run, preparationFailed }`. `inlineArtifactAlreadyShown(runId, path)` can reduce a Markdown artifact link to its label when the application already renders that artifact inline.

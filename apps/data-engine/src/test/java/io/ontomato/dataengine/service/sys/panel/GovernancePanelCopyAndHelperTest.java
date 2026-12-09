@@ -220,7 +220,7 @@ class GovernancePanelCopyAndHelperTest {
         String entered = "FixturePassword!";
         JSONObject draft = JSONObject.of("loginPasswd", entered);
 
-        JSONObject create = svc.form("d1", null, draft, copy);
+        JSONObject create = svc.form("d1", null, draft, null, copy);
         JSONObject passwordField = create.getJSONArray("fields").stream()
                 .map(JSONObject.class::cast)
                 .filter(field -> "/loginPasswd".equals(field.getString("path")))
@@ -231,7 +231,7 @@ class GovernancePanelCopyAndHelperTest {
         assertEquals("password", schema.getString("format"));
         assertTrue(schema.getBooleanValue("x-secret"));
         assertFalse(create.toJSONString().contains(entered));
-        String edit = svc.form("d1", "u1", draft, copy).toJSONString();
+        String edit = svc.form("d1", "u1", draft, null, copy).toJSONString();
         assertFalse(edit.contains("loginPasswd"));
         assertFalse(edit.contains(entered));
         assertFalse(edit.contains("stored-password-hash"));
@@ -418,7 +418,7 @@ class GovernancePanelCopyAndHelperTest {
                 mock(UserSvc.class), mock(RoleSvc.class), mock(UserPermissionSvc.class), mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class),
                 mock(RoleGovernancePanelSvc.class), mock(SysUserDao.class), mock(SysRoleDao.class),
                 mock(SysDomainDao.class), mock(SysDomainMembershipDao.class), mock(TransactionTemplate.class));
-        JSONObject create = svc.form("d1", null, null, GovernancePanelCopy.of("zh-CN"));
+        JSONObject create = svc.form("d1", null, null, null, GovernancePanelCopy.of("zh-CN"));
         JSONObject accountSection = create.getJSONArray("sections").getJSONObject(0);
         assertEquals("account", accountSection.getString("key"));
         assertNull(accountSection.getString("hint"));
