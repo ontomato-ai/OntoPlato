@@ -22,8 +22,15 @@
 
     <ul v-if="platformTables.length" class="empty-platform-tables" data-platform-table-list>
       <li v-for="table in platformTables" :key="table.name">
-        <span class="empty-platform-table-name">{{ table.name }}</span>
-        <span class="empty-platform-table-meta">{{ (table.columns || []).length }} 字段</span>
+        <button type="button" class="empty-platform-table-row" @click="togglePlatformTable(table.name)">
+          <span class="empty-platform-table-name">{{ table.name }}</span>
+          <span class="empty-platform-table-meta">{{ (table.columns || []).length }} 字段</span>
+        </button>
+        <ul v-if="expandedPlatformTable === table.name" class="empty-platform-columns" data-platform-column-list>
+          <li v-for="column in table.columns || []" :key="column.name">
+            {{ column.name }} · {{ column.type }}<template v-if="column.nullable"> · 可空</template>
+          </li>
+        </ul>
       </li>
     </ul>
 
@@ -284,6 +291,10 @@ const props = withDefaults(defineProps<{
 const projectReady = computed(() => Number(props.projectId || 0) > 0)
 const platformSources = ref([])
 const platformTables = ref([])
+const expandedPlatformTable = ref('')
+function togglePlatformTable(name) {
+  expandedPlatformTable.value = expandedPlatformTable.value === name ? '' : name
+}
 const platformSchema = ref('')
 onMounted(async () => {
   try {
@@ -993,4 +1004,30 @@ function revealSuggestionDelay(index: number) {
 .empty-platform-table-meta {
   margin-left: 4px;
   color: #94a3b8;
+}
+
+.empty-platform-table-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.empty-platform-table-row:hover .empty-platform-table-name {
+  color: #1d4ed8;
+}
+
+.empty-platform-columns {
+  list-style: none;
+  margin: 4px 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: #475569;
 }
