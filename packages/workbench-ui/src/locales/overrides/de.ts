@@ -443,9 +443,9 @@ export default {
     },
     "scopes": {
       "all": "Alle Daten",
-      "self_organization": "Eigene Organisation",
-      "self_subtree": "Eigene Organisation und Untereinheiten",
-      "self_descendants": "Eigene Untereinheiten",
+      "self_organization": "Nur eigene Organisation",
+      "self_subtree": "Eigene und untergeordnete Organisationen",
+      "self_descendants": "Nur untergeordnete Organisationen",
       "initiated_by_self": "Vom Subjekt initiiert",
       "assigned_to_self": "Dem Subjekt zugewiesen"
     },
