@@ -22,6 +22,7 @@ const labels: PlatformShellLabels = {
   more: "More",
   copyExternalLink: "Copy external link",
   externalLinkCopied: "External link copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 /** The product rail in display order: the ontology applications, the business ones, the platform's own settings. */
