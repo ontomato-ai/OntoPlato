@@ -20,6 +20,7 @@
 | 给平台内或外部 Agent 选接入方式，定位接口契约 | [接入接口](reference/interfaces.md) |
 | 使用 Docker Compose 与 GHCR 镜像部署全新实例、首次登录并创建业务域 | [安装 OntoPlato](deployment/install.md) |
 | 配置访问地址、初始超管、认证密钥、模型、数据源或可选扩展 | [配置 OntoPlato](deployment/configuration.md) |
+| 把 DataGov 治理模块接入平台、了解融合现状与双人分工 | [DataGov 融合](fusion/README.md) |
 | 查当前版本、看服务日志、备份数据并定位故障 | [运维](deployment/operations.md) |
 | 在同实例不同域之间发布配置包，或从备份恢复 | [域配置](deployment/operations.md#发布备份与恢复域配置) |
 | 拉取新镜像更新现有部署，或配置可选自动更新 | [更新部署](deployment/operations.md#更新部署) |
