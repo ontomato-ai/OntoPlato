@@ -52,3 +52,25 @@ it("keeps the default send icon as the shared platform action", () => {
   expect(composer).toContain('<ArrowUp v-else :size="16" aria-hidden="true" />');
   expect(composer).toContain('<Send v-else-if="sendIcon === \'plane\'" :size="13" aria-hidden="true" />');
 });
+
+/*
+ * Until the reader drags it, the folded button starts above a full-page list's pagination row, not on it: measured on the
+ * deployed member, panel and projection lists from 800px to 1920px wide, that row's top stands at most 56px above the page
+ * area's bottom (a 24px gutter and a 32px row). The button's default is defined once, in its own rule; the page pane only
+ * moves it sideways. (The test page has no layout, so this resolves the stylesheet's distance from the tokens.)
+ */
+const LIST_PAGINATION_TOP = 56;
+
+it("starts the folded button above a full-page list's pagination row", () => {
+  const tokens = source("../../../design-tokens/src/foundation.css");
+  const resolve = (value: string): number => {
+    const reference = /^var\((--[\w-]+)\)$/.exec(value.trim());
+    if (!reference) return Number.parseFloat(/^(\d+(?:\.\d+)?)px$/.exec(value.trim())![1]!);
+    return resolve(new RegExp(`${reference[1]}:\\s*([^;]+);`).exec(tokens)![1]!);
+  };
+  const unfold = [...style("../components/ShellComposer.vue").matchAll(/\n\.composer-unfold \{([^}]*)\}/g)].map((rule) => rule[1]).join("");
+  const bottom = /\bbottom:\s*([^;]+);/.exec(unfold)![1]!;
+  expect(resolve(bottom)).toBeGreaterThanOrEqual(LIST_PAGINATION_TOP);
+  const besidePage = style("../components/ShellPagePane.vue").split(".pane-dock > :deep(.composer-unfold) {")[1]!.split("}")[0]!;
+  expect(besidePage).not.toMatch(/\bbottom:/);
+});

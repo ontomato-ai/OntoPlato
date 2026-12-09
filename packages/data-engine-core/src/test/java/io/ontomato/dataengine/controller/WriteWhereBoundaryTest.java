@@ -22,6 +22,7 @@ class WriteWhereBoundaryTest {
         rules = mock(JSONRuleDao.class);
         ReflectionTestUtils.setField(controller, "writeFunctionOperationService", writes);
         ReflectionTestUtils.setField(controller, "jsonRuleDao", rules);
+        when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
         when(rules.query("d")).thenReturn(Map.of("classDef", List.of(Map.of("className", "person", "attrs",
                 List.of(Map.of("name", "id", "primaryKey", true), Map.of("name", "photo", "type", "vector"), Map.of("name", "age"), Map.of("name", "disabled", "enable", false))))));
         var request = new MockHttpServletRequest();

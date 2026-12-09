@@ -35,6 +35,7 @@ import {
   prepareBuilderProjectMetadataRead,
   readBuilderCommitPage,
   readBuilderProjectDetail,
+  readOtherActiveRunCount,
   readBuilderProjectStatus,
   readBuilderSourceCommits,
   readBuilderSourceDiff,
@@ -111,7 +112,7 @@ export class ApplicationBuilderReadAdapter {
     }));
   }
 
-  presentBuilderProject(detail: BuilderProjectDetail): PanelRecord {
+  presentBuilderProject(detail: BuilderProjectDetail, otherActiveRunCount: number): PanelRecord {
     const outputs = {
       appId: detail.appId,
       name: detail.name,
@@ -132,6 +133,7 @@ export class ApplicationBuilderReadAdapter {
                       canEditEntries: detail.canEditEntries,
       currentReleaseId: detail.currentReleaseId ?? "",
       activeRunCount: detail.activeRunCount,
+      otherActiveRunCount,
       driftItemsJson: JSON.stringify(detail.drift.items),
       conflictFilesJson: JSON.stringify(detail.conflictFiles),
       previewEntriesJson: JSON.stringify(detail.previewEntries),
@@ -520,14 +522,16 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
       },
     };
   }),
-  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection }) => {
+  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection, params }) => {
+    const viewerSession = paramsSchema.agentSessionId.nullish().parse(params.session) ?? null;
     const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
       async present(_viewer, results) {
         const context = await project.context(results);
-        return adapter.presentBuilderProject(await readBuilderProjectDetail(owner.domainId, context, credentials.locale));
+        const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
+        return adapter.presentBuilderProject(detail, await readOtherActiveRunCount(owner, detail, viewerSession));
       },
     };
   }),

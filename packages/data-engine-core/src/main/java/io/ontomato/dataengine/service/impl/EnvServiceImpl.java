@@ -37,6 +37,7 @@ import io.ontomato.dataengine.core.utils.ProductionLoginCipher;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.util.SystemUtils;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
@@ -67,6 +68,9 @@ public class EnvServiceImpl implements EnvService {
 	
 	@Autowired
 	private AdminService adminService;
+
+	@Autowired
+	private JSONRuleDao jsonRuleDao;
 	
 	@Autowired
 	private SchemaPermissionServiceImpl schemaPermissionService;
@@ -110,7 +114,7 @@ public class EnvServiceImpl implements EnvService {
 			adminService.setPrettyJSONRule(ret.getJSONObject("data"), domainId);
 
 			// Create namespace
-			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
+			Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			String namespace = ((String)classDefs.get(0).get("className")).trim();
 			if (namespace.startsWith("/")) {
@@ -280,7 +284,7 @@ public class EnvServiceImpl implements EnvService {
 			JSONArray relDatas = data.getJSONArray("relDatas");
 
 			// Check object data
-			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
+			Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
 			for (Map<String, Object> classDef : classDefs) {

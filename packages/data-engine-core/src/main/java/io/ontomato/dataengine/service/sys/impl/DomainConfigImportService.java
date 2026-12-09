@@ -575,7 +575,7 @@ public class DomainConfigImportService {
         var memberIds = restoreMembers(bundle, actor);
         remapRows(bundle, domain, ids, memberIds);
         deleteReplacedRows(bundle, domain);
-        var counts = restoreRows(bundle, domain, memberIds, locale);
+        var counts = restoreRows(bundle, domain, ids, memberIds, locale);
         List<SkippedGrant> skipped = restoreGrants(prepared.grants(), domain, ids, bundle);
         if (dryRun) return null;
 
@@ -691,7 +691,8 @@ public class DomainConfigImportService {
         }
     }
 
-    private Map<String, Integer> restoreRows(DomainConfigPackage bundle, String domain, Map<String, String> memberIds, Locale locale) {
+    private Map<String, Integer> restoreRows(DomainConfigPackage bundle, String domain, Map<DomainDataTable, Map<String, String>> ids,
+                                             Map<String, String> memberIds, Locale locale) {
         var rows = bundle.tables();
         String lang = locale.toLanguageTag();
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -719,7 +720,9 @@ public class DomainConfigImportService {
             var knowledgeRow = knowledge(row);
             row.save(() -> knowledge.insertDomainConfig(knowledgeRow, domain, row.timestamp("modify_time"), row.text("knowledge_vector")));
         });
-        saveGroup(SYS_POST, rows, counts, SysPost.class, group -> posts.restorePolicies(domain, group));
+        Map<String, String> packagePolicyIds = ids.get(SYS_POST).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey));
+        saveGroup(SYS_POST, rows, counts, SysPost.class, group -> posts.restorePolicies(domain, group, packagePolicyIds));
         saveGroup(SYS_ROLE, rows, counts, SysRole.class, group -> roles.restoreRoles(domain, group));
 
         var units = parentFirst(rows.get(SYS_ORG_UNIT));

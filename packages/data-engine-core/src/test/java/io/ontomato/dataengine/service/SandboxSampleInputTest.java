@@ -30,6 +30,7 @@ class SandboxSampleInputTest {
   @Test void acceptsAnExplicitEmptyRowsArrayWithoutLegacyAliases() {
     var schemas = mock(JSONRuleDao.class);
     var loader = new DataSandboxService(null, null, schemas, null, null, null, null);
+    when(schemas.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
     when(schemas.query("domain")).thenReturn(JSON.parseObject("{\"classDef\":[{\"className\":\"item\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"primaryKey\":true}]}],\"relationship_rule\":{}}"));
     JSONObject result=loader.validateSample(JSON.parseObject("{\"objDatas\":[{\"className\":\"item\",\"rows\":[]}],\"relDatas\":[],\"vectorDatas\":[]}"),Map.of(),"domain");
     assertTrue(result.getJSONArray("objDatas").getJSONObject(0).getJSONArray("rows").isEmpty());

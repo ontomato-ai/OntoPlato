@@ -216,7 +216,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       builderProject: {
         source: "object",
         parameterMode: "fixed",
-        params: {},
+        // The viewer's own conversation, left out of otherActiveRunCount.
+        params: { session: "agentSessionId" },
         result: sdkResults.panelRecord,
         outputs: {
           appId: { kind: "scalar", type: "string" },
@@ -238,6 +239,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           canEditEntries: { kind: "scalar", type: "boolean" },
           currentReleaseId: { kind: "scalar", type: "string" },
           activeRunCount: { kind: "scalar", type: "number" },
+          otherActiveRunCount: { kind: "scalar", type: "number" },
           driftItemsJson: { kind: "scalar", type: "string" },
           conflictFilesJson: { kind: "scalar", type: "string" },
           previewEntriesJson: { kind: "scalar", type: "string" },

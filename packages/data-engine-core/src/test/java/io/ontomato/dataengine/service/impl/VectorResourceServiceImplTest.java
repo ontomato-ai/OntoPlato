@@ -51,6 +51,7 @@ class VectorResourceServiceImplTest {
 	@BeforeEach
 	void wire() throws Exception {
 		JSONRuleDao jsonRuleDao = mock(JSONRuleDao.class);
+		when(jsonRuleDao.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 		when(jsonRuleDao.query("d1")).thenReturn(jsonRule);
 		BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);

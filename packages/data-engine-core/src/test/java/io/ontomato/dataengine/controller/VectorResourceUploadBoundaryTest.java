@@ -158,6 +158,7 @@ class VectorResourceUploadBoundaryTest {
 		var sandboxAdapter = mock(DataAdapter.class);
 		var config = new BusinessConfig();
 
+		when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 		when(rules.query("d1")).thenReturn(Map.of("classDef", List.of(docClass)));
 		when(configs.get("d1")).thenReturn(config);
 		when(registry.create(config, null)).thenReturn(adapter);

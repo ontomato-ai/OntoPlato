@@ -236,7 +236,6 @@ const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${
 .pane-dock > :deep(.composer-unfold) {
   position: absolute;
   right: var(--spacing-lg);
-  bottom: var(--shell-composer-foot);
   pointer-events: auto;
 }
 @media (max-width: 1100px) {

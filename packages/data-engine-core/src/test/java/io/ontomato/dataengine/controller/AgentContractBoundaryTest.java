@@ -63,6 +63,7 @@ class AgentContractBoundaryTest {
     var registry = mock(DataAdapterRegistry.class);
     ReflectionTestUtils.setField(service, "jsonRuleDao", rules);
     ReflectionTestUtils.setField(service, "dataAdapterRegistry", registry);
+    when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
     when(rules.query("d")).thenReturn(Map.of("classDef", List.of(Map.of(
         "className", "person", "attrs", List.of(Map.of("name", "photo", "type", "vector"))))));
     var objects = JSONArray.of(JSONObject.of("id", "a"), JSONObject.of("id", "b", "photo", "must-stay"));

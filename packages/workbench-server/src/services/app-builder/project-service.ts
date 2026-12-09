@@ -454,6 +454,25 @@ export async function readBuilderProjectDetail(
   };
 }
 
+/**
+ * Conversations running in the workspace other than the viewer's own. The owner answers it, not the page: the page
+ * cannot tell whether its own turn is already counted, because a turn is counted only once it has started.
+ */
+export async function readOtherActiveRunCount(
+  owner: AssistantOwner, detail: BuilderProjectDetail, viewerSessionId: string | null,
+): Promise<number> {
+  if (!viewerSessionId || !detail.workspaceId || detail.activeRunCount === 0) return detail.activeRunCount;
+  const { readOwnedSessionDirectoryRecord } = await import("../assistant/session-directory");
+  const viewer = await readOwnedSessionDirectoryRecord(owner, viewerSessionId).catch((error: unknown) => {
+    // A session the viewer no longer has, or never had, is not one of the counted conversations.
+    if (error instanceof HttpError && error.status === 404) return null;
+    throw error;
+  });
+  const viewerRunning = viewer?.session.workspace_id === detail.workspaceId && viewer.latestRun?.status === "running";
+  // The count and the viewer's status are two reads; a turn starting between them must not make the count negative.
+  return Math.max(0, detail.activeRunCount - Number(viewerRunning));
+}
+
 export function readBuilderProjectDrift(ctx: AuthorizedProjectContext, locale?: string): DriftReport {
   const { appId, live, project } = ctx;
   if (!live || !project?.lastSyncedFingerprint) return { hasDrift: false, items: [] };

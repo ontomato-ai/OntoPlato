@@ -40,6 +40,7 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.core.utils.ProductionLoginCipher;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
@@ -54,6 +55,7 @@ class EnvServiceImplVectorTest {
 
 	private final EnvServiceImpl envService = new EnvServiceImpl();
 	private final AdminService adminService = mock(AdminService.class);
+	private final JSONRuleDao jsonRuleDao = mock(JSONRuleDao.class);
 	private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
 	private final DataAdapterRegistry dataAdapterRegistry = mock(DataAdapterRegistry.class);
 	private final DataAdapter dataAdapter = mock(DataAdapter.class);
@@ -80,6 +82,7 @@ class EnvServiceImplVectorTest {
 		dataRagConfig.setProductionEnvUser("admin");
 
 		ReflectionTestUtils.setField(envService, "adminService", adminService);
+		ReflectionTestUtils.setField(envService, "jsonRuleDao", jsonRuleDao);
 		ReflectionTestUtils.setField(envService, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(envService, "dataAdapterRegistry", dataAdapterRegistry);
 		ReflectionTestUtils.setField(envService, "vectorResourceDao", vectorResourceDao);
@@ -89,7 +92,8 @@ class EnvServiceImplVectorTest {
 
 		when(businessConfigService.get("d1")).thenReturn(new BusinessConfig());
 		when(dataAdapterRegistry.create(any(), any())).thenReturn(dataAdapter);
-		when(adminService.getJSONRule("d1")).thenReturn(Map.of(
+		when(jsonRuleDao.adapterView(anyString())).thenCallRealMethod();
+		when(jsonRuleDao.query("d1")).thenReturn(Map.of(
 				"classDef", List.of(productClassDef),
 				"relationship_rule", Map.of()
 		));
@@ -268,7 +272,7 @@ class EnvServiceImplVectorTest {
 				.thenReturn(prodSchema.toJSONString());
 
 		when(schemaPermissionService.prepareImport(user)).thenReturn(mock(SchemaImportAuthorization.class));
-		when(adminService.getJSONRule("d1")).thenReturn(Map.of(
+		when(jsonRuleDao.query("d1")).thenReturn(Map.of(
 				"classDef", List.of(Map.of("className", "/ns/Product", "attrs", List.of(Map.of("name", "id", "primaryKey", true)))),
 				"relationship_rule", Map.of()
 		));
