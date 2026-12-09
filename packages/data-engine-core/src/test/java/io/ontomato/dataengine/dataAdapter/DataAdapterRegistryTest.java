@@ -15,6 +15,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
+import io.ontomato.dataengine.util.DslUtil;
 
 class DataAdapterRegistryTest {
 
@@ -68,13 +69,22 @@ class DataAdapterRegistryTest {
 		businessConfig.getDataAdapterConnections().put("postgresql", pg);
 		businessConfig.getDataAdapterConnections().put("mysql", new DataAdapterConnection());
 		businessConfig.setDataAdapter("postgresql");
-		Map<String, Object> jsonRule = Map.of("classDef", List.of());
+		Map<String, Object> name = Map.of("name", "name", "type", "varchar");
+		Map<String, Object> jsonRule = Map.of("classDef", List.of(Map.of("className", "org", "attrs", List.of(name))));
 
 		registry.create(businessConfig, jsonRule);
 
 		assertSame(pg, postgresql.lastConnection);
 		assertSame(dataRagConfig, postgresql.lastDataRagConfig);
-		assertSame(jsonRule, postgresql.lastJsonRule);
+		assertEquals(DslUtil.adapterView(jsonRule), postgresql.lastJsonRule);
+		assertEquals(List.of("name", "id"), attrNames(postgresql.lastJsonRule));
+		assertEquals(List.of("name"), attrNames(jsonRule));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object> attrNames(Map<String, Object> rule) {
+		Map<String, Object> classDef = ((List<Map<String, Object>>) rule.get("classDef")).get(0);
+		return ((List<Map<String, Object>>) classDef.get("attrs")).stream().map(attr -> attr.get("name")).toList();
 	}
 
 	@Test

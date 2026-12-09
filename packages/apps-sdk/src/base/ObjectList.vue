@@ -2008,8 +2008,6 @@ onBeforeUnmount(() => {
   }
 });
 
-/** From this many characters a text column shrinks to the table's room and ends in an ellipsis rather than set its width. */
-const LONG_TEXT = 24;
 /** A column's text in a row, as the cell shows it. */
 function columnText(row: PlatformObjectRecord, column: ObjectListColumn): string {
   const derived = resolveResultFromCell(row, column);
@@ -2028,17 +2026,14 @@ function columnSubtitleText(row: PlatformObjectRecord, column: ObjectListColumn)
   return column.subtitleEmptyKey ? panel.t(column.subtitleEmptyKey) : "";
 }
 /**
- * How a column is laid out, with no width of its own: one line at its own width by default, so a short value never
- * breaks; a text column whose values (including its optional `subtitleKey` line) run long shrinks to the room left and
- * ends in an ellipsis; a column the panel marks `wrap` runs onto several lines. A table wider than its frame scrolls
- * inside it.
+ * How a column is laid out, with no width of its own: values stay on one line by default; text and reference columns
+ * shrink to the table's room and end in an ellipsis, with the full text in the cell title. A column the panel marks
+ * `wrap` runs onto several lines. A table wider than its frame scrolls inside it.
  */
 const columnFit = computed(() => new Map(visibleColumns.value.map((column) => [column.key,
-  columnCellSlot(column.key) ? (column.wrap ? "sdk-object-list-col-wrap" : "")
-    : column.wrap ? "sdk-object-list-col-wrap"
-      : (column.kind === undefined || column.kind === "text" || column.kind === "reference")
-        && rows.value.some((row) => columnText(row, column).length > LONG_TEXT || columnSubtitleText(row, column).length > LONG_TEXT)
-        ? "sdk-object-list-col-shrink" : ""])));
+  column.wrap ? "sdk-object-list-col-wrap"
+    : column.kind === undefined || column.kind === "text" || column.kind === "reference"
+      ? "sdk-object-list-col-shrink" : ""])));
 /**
  * Format a declared time column through the shared typed-time implementation. `relative` is ObjectList's
  * column-contract spelling of the typed-value `relative-time` kind.
@@ -3426,7 +3421,7 @@ function resolveResultFromCell(row: PlatformObjectRecord, column: ObjectListColu
 
 const resultFromOperations = computed<ReadonlySet<string>>(() => {
   const names = new Set<string>();
-  for (const col of allColumns.value) {
+  for (const col of visibleColumns.value) {
     if (col.resultFrom?.operation) names.add(col.resultFrom.operation);
   }
   return names;
@@ -3828,6 +3823,7 @@ const saidRowOp = (single: SingleOperationOutcome) => formatOperationOutcome(sin
 
 const topRowActionErrorMessage = computed<string | null>(() => {
   if (props.actionErrorPlacement !== "top") return null;
+  if (lastNoneModeFeedbackConsumedByColumn.value) return null;
   const feedback = noneModeFeedbackState.value;
   if (!feedback) return null;
   if (feedback.error) return feedback.error;
@@ -4094,7 +4090,13 @@ async function executeRowOperation(
       t,
     });
     if (descriptor.effect === "read") {
-      const readResult = await panel.instance.readOperation(operationId, { target, input }, agentContext?.agentRun);
+      const resultDisplayedInRow = resultFromOperations.value.has(operationName) || effectiveRowResultDisplay.value === "expand";
+      const readResult = await panel.instance.readOperation(
+        operationId,
+        { target, input },
+        agentContext?.agentRun,
+        resultDisplayedInRow ? { notifySuccess: false } : undefined,
+      );
       setRowOpState(rowIdKey, operationName, { running: false, result: readResult });
       if (effectiveRowResultDisplay.value === "expand") {
         expandRowKey(rowIdKey);
@@ -4962,7 +4964,7 @@ defineExpose({
                     :key="column.key"
                     :class="[columnFit.get(column.key), { 'sdk-object-list-col-pinned-left': isPinnedPrimaryColumn(colIndex) }]"
                     :style="columnStyle(column)"
-                    :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)"
+                    :title="cellTitle(entry.row, column)"
                   >
                     <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }">
                       <span
@@ -5801,7 +5803,7 @@ defineExpose({
               <dl v-if="visibleColumns.length" class="sdk-object-list-card-fields">
                 <template v-for="column in visibleColumns" :key="column.key">
                   <dt class="sdk-object-list-card-field-label">{{ columnLabel(column) }}</dt>
-                  <dd class="sdk-object-list-card-field-value" :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)">
+                  <dd class="sdk-object-list-card-field-value" :title="cellTitle(entry.row, column)">
                     <list-row-slot-host
                       v-if="columnCellSlot(column.key)"
                       :list-slot="member.key"
@@ -6473,7 +6475,9 @@ defineExpose({
         >
           ‹
         </button>
-        <span class="sdk-object-list-page-current" aria-current="page">{{ currentPage }}</span>
+        <span class="sdk-object-list-page-current" aria-current="page">
+          {{ footerHasTotal ? t("platform.listPagination", { page: currentPage, pages: totalPages }) : currentPage }}
+        </span>
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-arrow"
@@ -6507,10 +6511,10 @@ defineExpose({
     ></operation-input-dialog>
 
     <div
-      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
+      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
       class="sdk-object-list-op-feedback"
     >
-      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
+      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error && !lastNoneModeFeedbackConsumedByColumn" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
       <OperationResult
         v-if="noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn"
         :result="noneModeFeedbackState.result"
@@ -6519,7 +6523,7 @@ defineExpose({
       />
       <template v-if="noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')">
         <OperationBatchReceipt v-if="noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch'" :items="noneModeFeedbackState.receipt.outcome.items" :named="noneModeFeedbackState.named ?? []" />
-        <template v-else-if="actionErrorPlacement !== 'top'">
+        <template v-else-if="actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn">
           <p v-if="noneModeFeedbackState.receipt.kind === 'not-dispatched'" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.receipt.message }}</p>
           <p v-else-if="!noneModeFeedbackState.receipt.outcome" class="sdk-object-list-op-alert" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
           <p v-else-if="noneModeFeedbackState.receipt.outcome.kind !== 'batch'" class="sdk-object-list-op-alert" role="alert" :data-outcome="noneModeFeedbackState.receipt.outcome.kind">{{ saidRowOp(noneModeFeedbackState.receipt.outcome) }}</p>
@@ -6754,6 +6758,8 @@ defineExpose({
 .sdk-object-list-table .sdk-object-list-col-shrink {
   max-width: 28rem;
   min-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sdk-object-list-col-shrink :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link) {
   display: block;
@@ -7629,6 +7635,7 @@ defineExpose({
 .sdk-object-list-page-current {
   min-width: 28px;
   height: 28px;
+  padding-inline: var(--spacing-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1,5 +1,5 @@
 import {APP_BRIDGE_CHANNEL,type AppBridgeLiveReadComplete,type AppBridgeResponse} from '@ontomato/contracts/app-bridge';
-import type {AppHost,AppHostSnapshot,AppHostPreferences,AppFrameInsets} from '@ontomato/contracts/app-host';
+import type {AppHost,AppHostSnapshot,AppHostPreferences} from '@ontomato/contracts/app-host';
 import type {AppExecutionContext} from '@ontomato/contracts/execution-context';
 import {randomId} from '@ontomato/contracts/random-id';
 
@@ -13,7 +13,7 @@ export async function connectAppBridge():Promise<AppHost>{
   const channel=new MessageChannel();
   const pending=new Map<string,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>|undefined}>();
   const streams=new Map<string,ReadableStreamDefaultController<Uint8Array>>(),streamCleanup=new Map<string,()=>void>();
-  const preferenceListeners=new Set<(preferences:AppHostPreferences)=>void>(),insetListeners=new Set<(insets:AppFrameInsets)=>void>();
+  const preferenceListeners=new Set<(preferences:AppHostPreferences)=>void>();
   let snapshot:AppHostSnapshot,execution:AppExecutionContext,closed=false;
   const notify=(operation:string,payload?:unknown)=>{void invoke(operation,payload).catch(()=>{});};
   channel.port1.onmessage=event=>{
@@ -52,7 +52,6 @@ export async function connectAppBridge():Promise<AppHost>{
     snapshot:()=>snapshot,credential:()=>({type:'anonymous'}),executionContext:()=>execution,
     subscribeExecutionContext:(_source,listener)=>{listener(execution);return ()=>{};},
     subscribePreferences:listener=>{preferenceListeners.add(listener);return ()=>preferenceListeners.delete(listener);},
-    subscribeFrameInsets:(_source,listener)=>{insetListeners.add(listener);listener({bottom:0});return ()=>insetListeners.delete(listener);},
     navigate:path=>notify('navigate',path),
     onAuthFailure:status=>notify('authFailure',status),setPageContext:(_source,context)=>notify('pageContext',context),
     invalidateProductData:(_source,event)=>notify('invalidate',event),
