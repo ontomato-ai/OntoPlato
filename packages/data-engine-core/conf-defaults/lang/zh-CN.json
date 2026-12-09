@@ -860,6 +860,14 @@
     "value": "属性类型错误"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "类“%s”（%s）的属性“%s”重名。"
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "类“%s”（%s）有一个属性名为空。"
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "属性已存在"
   },
@@ -1590,6 +1598,46 @@
   {
     "key": "PanelForm.status.unused",
     "value": "未使用"
+  },
+  {
+    "key": "PanelForm.publicationAccess",
+    "value": "使用范围"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "首次发布时决定谁可以使用此指标"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "本域全员"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "指定对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "当前域暂无可选的对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "首次发布请选择使用范围"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "使用范围仅支持本域全员或指定对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "请选择一个对象策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "所选对象策略不存在或不是入口与对象权限策略"
   },
   {
     "key": "PanelForm.matchQuestions",
@@ -2509,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "本人所属组织"
+    "value": "仅所在组织"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "本人所属组织及下级"
+    "value": "所在组织及下级"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "本人下级组织"
+    "value": "仅下级组织"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2790,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "待代码解读生成"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "文件大小超过 48 MB 限制"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "失效时间必须晚于生效时间"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "该版本尚未处理完成，暂不能发布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "该版本处理失败，无法发布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "文档已被更新，请刷新后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "文档处理失败，请检查文档后重试"
   }
 ]

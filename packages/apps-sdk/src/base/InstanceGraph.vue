@@ -37,6 +37,7 @@ import { usePanelContext } from "../panel/context";
 import type { MemberDataState } from "../panel/direct";
 import { useMember, useMemberOutput, useMemberParam, useMemberRead, type PanelMemberContext } from "../panel/member";
 import { savePanelFile } from "../panel/save-file";
+import GraphRelayoutButton from "./GraphRelayoutButton.vue";
 import type {
   PlatformGraphEdge,
   PlatformGraphNeighborsQuery,
@@ -51,16 +52,15 @@ import {
   placeExpandedNeighbors,
   summarizeGraphRelations,
 } from "./ontology-graph-layout";
+import { mergeNodePositions, sanitizeSavedPositions } from "./graph-positions";
 import {
   buildAggregatedOverviewEdges,
   isLargeGraph,
   isOverviewGroupAnchorId,
   layoutGrid,
   layoutGroupedOverview,
-  mergeNodePositions,
   placeGroupHeadings,
   placeRadialNeighbor,
-  sanitizeSavedPositions,
   type OverviewEdgeInput,
   type OverviewHeadingInput,
   type OverviewHeadingPlacement,
@@ -2630,19 +2630,12 @@ onMounted(() => {
           </div>
         </el-popover>
 
-        <button
-          type="button"
+        <GraphRelayoutButton
           class="sdk-ontology-graph-tool"
-          data-graph-action="relayout"
+          :positions="positionsParam.value.value"
           :disabled="loading || rendering || expanding"
-          :title="t('platform.graphRelayout')"
-          :aria-label="t('platform.graphRelayout')"
           @click="relayout"
-        >
-          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M13.5 8a5.5 5.5 0 1 1-1.3-3.55M13.5 2.5v2.75h-2.75" />
-          </svg>
-        </button>
+        />
 
         <span class="sdk-ontology-graph-tool-sep" aria-hidden="true" />
 

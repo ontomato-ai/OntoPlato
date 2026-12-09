@@ -11,7 +11,10 @@ import { panelFormDescriptionSchema, panelReadParameterSchemas, panelRecordField
 import { APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { applicationCatalogSchema, applicationRootPath, isPlatformCatalogApplication } from "@ontomato/contracts/platform-identity";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { applicationPanelUseSchema, isApplicationPanelUse, registerApplicationPanelUsesRequestSchema, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
+import {
+  applicationCandidateEntryResolutionSchema, applicationPanelUseSchema, isApplicationPanelUse,
+  registerApplicationPanelUsesRequestSchema, type ApplicationPanelUse,
+} from "@ontomato/contracts/product-panels";
 import { applicationCatalogueSortSchema } from "@ontomato/contracts/product-catalog-query";
 import { config } from "../../config/application";
 import { resolveLocale, tForLocale } from "../../i18n";
@@ -124,6 +127,7 @@ export function toApplicationPanelRecord(
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
     canEditEntries: row.canEditEntries,
+    canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
     sourceKind: row.source,
     source: word(row.source),
@@ -195,6 +199,7 @@ export function toApplicationPanelRecord(
     ? {
         canMaintain: row.canMaintain,
         canEditEntries: row.canEditEntries,
+        canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,
       }
     : undefined;
@@ -423,6 +428,18 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       const response = await backendPut("application-catalogue-entries", url(`${entryPath(id)}/panel-uses`),
         applicationEntriesUpdateSchema.parse(values), options());
       ownerSuccessSchema.parse(JSON.parse(response.text));
+    },
+    async candidateEntryResolution(id: string, values: unknown, entryId?: string) {
+      const registration = registerApplicationPanelUsesRequestSchema.parse(values);
+      const query = new URLSearchParams();
+      if (entryId) query.set("entryId", entryId);
+      const response = await backendPost(
+        "application-candidate-entry-resolution",
+        url(`/internal${entryPath(id)}/entry-resolution?${query}`),
+        registration,
+        sourceOptions(),
+      );
+      return ownerData(response.text, applicationCandidateEntryResolutionSchema);
     },
     async prepareSourcePublication(id: string, values: unknown, create: boolean) {
       const registration = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);

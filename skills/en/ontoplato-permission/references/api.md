@@ -76,19 +76,29 @@ A batch succeeds or fails as a whole; errors identify corresponding accounts or 
 | Global enable/disable | POST `/user/setGlobalUserEnabled` | `{"userId":"u1","enabled":false}`; `enabled` must be an explicit JSON boolean; missing/null/string/number will fail; domain-free `superAdmin` only; built-in accounts cannot be disabled |
 | Global deletion | POST `/user/deleteGlobalByIds` | `["u1"]`; domain-free `superAdmin` only; follows original global deletion protections; not a current domain removal |
 
-Disabling retains organization affiliations, sessions, and Key hashes, but subsequent token/Key identity admission fails. After re-enabling, valid and unrevoked original credentials can be restored. Use `searchGlobalAccounts` to verify `enabled` by stable ID; actual domain affiliations of disabled accounts are still returned. This can only verify account status and domain membership. To verify whether specific organization and position relationships are retained, compare `/organization/snapshot` before and after operations under valid credentials for the corresponding domain; domain-free queries do not return organizations/positions. Permanent Key revocation uses the revocation endpoint in the next section; do not implicitly modify `enabled` via profile imports.
+Disabling retains organization affiliations, sessions, and Key hashes, but subsequent token/Key identity admission fails. After re-enabling, valid and unrevoked original credentials can be restored. Use `searchGlobalAccounts` to verify `enabled` by stable ID; actual domain affiliations of disabled accounts are still returned. This can only verify account status and domain membership. To verify whether specific organization and position relationships are retained, compare `/organization/snapshot` before and after operations under valid credentials for the corresponding domain; domain-free queries do not return organizations/positions. Key revocation uses the revocation endpoint in the next section; do not implicitly modify `enabled` via profile imports.
 
 The legacy `/user/saveOrUpdate` remains available for full member form saving/manual creation, writing complete profiles and direct roles; creation requires an encrypted password. Scattered profile modifications should use the new batch entry point without overwriting unrelated states with a full form that omits fields.
 
-### Batch API Keys
+### API Keys
 
-`POST /user/issueApiKeyBatch`:
+Each member can hold several Keys per domain; a Key acts with that member's identity and permissions in the domain (request header `X-API-Key`). Members manage their own Keys:
+
+| Operation | Method and path | Body and notes |
+| --- | --- | --- |
+| List own Keys in this domain | GET `/user/apiKeys` | Returns `id`, `name`, `createdAt`, `lastUsedAt`; never plaintext |
+| Create | POST `/user/apiKeys/create` | `{"name":"scripts"}`; the response carries the plaintext `apiKey` this once only |
+| Delete | POST `/user/apiKeys/delete` | `{"id":"k1"}`; stops working immediately |
+
+Creating and deleting accept only an interactive login; API Key sessions and agent executions are refused. Getting a Key for someone else goes through administrator batch issuance, which likewise accepts only the administrator's interactive login (`tk`).
+
+Administrator batch issuance `POST /user/issueApiKeyBatch`:
 
 ```json
 {"userIds":["u1","u2"],"regenerate":false}
 ```
 
-`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain. When `regenerate` is omitted or `false`, Keys are issued only to those without Keys, skipping those who already have one; `true` explicitly re-issues Keys for listed members, invalidating old Keys immediately. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
+`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain; the server names each issued Key "Issued by administrator" in the request language. When `regenerate` is omitted or `false`, one Key is issued only to members without any Key, skipping the others; `true` first revokes all existing Keys of each listed member, then issues one new Key each. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
 
 ```json
 {"success":true,"data":[
@@ -99,7 +109,7 @@ The legacy `/user/saveOrUpdate` remains available for full member form saving/ma
 
 Only results with `issued=true` contain plaintext. Write results directly to a local delivery file: use the user-specified path if provided; otherwise, create a file readable only by the current user in a non-public task output directory and report its location; do not block issuance due to a missing filename; do not expand in the console; the server does not store recoverable plaintext. When a response is lost, calling again with default parameters may show skipped, and plaintext cannot be recovered from hashes—explicit re-issuance is required to obtain new plaintext.
 
-Individual endpoints `/user/generateApiKey`, `/user/regenerateApiKey`, and `/user/revokeApiKey` all accept `{"userId":"u1"}`. Both legacy generation endpoints replace the original Key—do not loop calls to `generateApiKey` to pretend to "only issue missing Keys"; only the newly added batch default mode guarantees skipping. `revoke` clears the Key for the current domain without affecting other domains.
+`POST /user/revokeApiKey` accepts `{"userId":"u1"}` and revokes all of that member's Keys in the current domain without affecting other domains.
 
 ## Organizational Structure and Members
 
@@ -232,6 +242,28 @@ The response `data` indicates the count of updated users, returning `2` in the s
 
 Do not use `/user/saveOrUpdate` for batch attribute maintenance in skills: it saves full profiles and direct roles simultaneously, where omitted fields may clear unrelated data. Member editing on UI pages continues to use that full save interface, but attribute tasks in skills must use the dedicated import endpoint exclusively.
 
+## Deriving User Attributes from an Ontology Class
+
+When the values already live in an ontology class (for example, an employee class holding both the employee number and the enterprise WeChat account), do not import a copy as attributes. Define a derived attribute instead: when permissions are checked, the platform reads the values from that class for the current account. Requests act only on the domain bound to the calling identity.
+
+- `GET /user/getPermissionAttributeSources`: lists the domain's definitions (same view permission as the parameter catalog).
+- `POST /user/savePermissionAttributeSource`: creates a definition or replaces the one with the same name. Requires the "Define derived member permission attributes" management operation, and the caller must be a domain administrator or hold full data access: a definition reads the source class with full data access, so a narrower reader must not use it to read fields they cannot see.
+- `POST /user/deletePermissionAttributeSource` with body `{"attrName":"工号"}`: deletes a definition; same permission.
+
+```json
+{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}
+```
+
+Meaning: a member's `工号` is the `工号` of every `员工` record whose `企业微信账号` equals the member's login name ignoring case; several records all count, as an array.
+
+- `accountField` must identify one account: `loginCode` or `id` (names or emails can be shared and would hand one person's values to another); `matchField` and `valueField` must be existing varchar/text fields of the class, checked on save.
+- An attribute name has one source only: a definition is refused while members of the domain still store values under that name (clear them first by importing `[]`); once defined, imports, page edits, and identity-plugin directory synchronization that write the same name are refused.
+- Conditions still reference `{{principal.工号}}`. Values are read when permissions are checked, so a changed source record applies on the next request without any synchronization.
+- The source class is read regardless of the current user's own data permissions; the values only bind conditions and are never returned to the user.
+- `match` is the match mode: `exact` (case-sensitive, the default when omitted) or `ignoreCase` (both sides lowercased before comparing; stored values are not changed, and records differing only in case all count). The enterprise WeChat plugin lowercases login names by default while the source class usually keeps the original spelling; use `ignoreCase` then. `ignoreCase` reads every record of the source class before comparing (once per derived attribute in one permission computation), and fails when the class holds more records than one read returns; the error names the attribute and class. Then use `exact`, or store the source field in lowercase and use `exact`.
+- When the source class cannot be read (data source failure, deleted class or field, more matching records than one read returns), queries that reference the attribute fail with an error instead of treating it as missing.
+- The member page's "Roles and Organization" tab shows each derived attribute's source read-only, and its values only to readers with column permission on the source field. They cannot be edited there.
+
 ## User Parameter Catalog
 
 ```json
@@ -243,11 +275,15 @@ Do not use `/user/saveOrUpdate` for batch attribute maintenance in skills: it sa
   ],
   "custom": [
     {"name":"负责区域","reference":"{{principal.负责区域}}","type":"array"}
+  ],
+  "derived": [
+    {"name":"工号","reference":"{{principal.工号}}","type":"array",
+     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}}
   ]
 }
 ```
 
-`account` is fixed to seven account fields: `id/loginCode/userName/mobileNumber/email/imsAdress/notes` (example only lists the first three), with `type:"string"`, retrieving global profile data of the subject account, trimmed of leading/trailing whitespace, with whitespace treated as missing. `custom` contains custom attributes already saved by existing members in the current domain, with `type:"array"`, retrieving the subject's attribute value array in the domain where the rule resides, with empty arrays treated as missing; attribute names never saved by anyone will not appear in the catalog, but can still be written into conditions, where they will be evaluated as missing values. `reference` already escapes `{`, `}`, and `\`; write them into conditions as-is without manual assembly.
+`account` is fixed to seven account fields: `id/loginCode/userName/mobileNumber/email/imsAdress/notes` (example only lists the first three), with `type:"string"`, retrieving global profile data of the subject account, trimmed of leading/trailing whitespace, with whitespace treated as missing. `custom` contains custom attributes already saved by existing members in the current domain, with `type:"array"`, retrieving the subject's attribute value array in the domain where the rule resides, with empty arrays treated as missing; attribute names never saved by anyone will not appear in the catalog, but can still be written into conditions, where they will be evaluated as missing values. `derived` lists the domain's derived attributes; they are referenced like `custom`, and `source` says which class field they are read from. `reference` already escapes `{`, `}`, and `\`; write them into conditions as-is without manual assembly.
 
 The two sources are independent; a custom `email` will not be overwritten by the account's `email`. `id` and `name` under `principal` (case-insensitive) are reserved and unavailable; reference `{{account.id}}` and `{{account.userName}}` instead.
 

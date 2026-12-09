@@ -93,6 +93,26 @@ export default {
       "lang": "لغة الواجهة الخلفية"
     }
   },
+  "apiKeys": {
+    "title": "مفاتيح API",
+    "intro": "يستدعي مفتاح API المنصة بهويتك وصلاحياتك أنت في النطاق الحالي. أرسله في ترويسة الطلب X-API-Key.",
+    "new": "مفتاح API جديد",
+    "name": "الاسم",
+    "namePlaceholder": "الغرض، مثل عميل MCP",
+    "create": "إنشاء",
+    "createdAt": "تاريخ الإنشاء",
+    "lastUsedAt": "آخر استخدام",
+    "neverUsed": "لم يُستخدم قط",
+    "empty": "ليس لديك أي مفاتيح API في هذا النطاق.",
+    "loadFailed": "تعذّر تحميل مفاتيح API الخاصة بك.",
+    "createFailed": "تعذّر إنشاء مفتاح API",
+    "deleteFailed": "تعذّر حذف مفتاح API",
+    "shownOnce": "انسخ هذا المفتاح الآن. يُعرض مرة واحدة فقط ولا يمكن عرضه مرة أخرى.",
+    "done": "تم",
+    "deleteTitle": "حذف مفتاح API",
+    "deleteConfirm": "هل تريد حذف \"{name}\"؟ سيتوقف كل ما يستخدم هذا المفتاح عن العمل فورًا.",
+    "deleted": "تم حذف مفتاح API"
+  },
   "user": {
     "logout": "تسجيل الخروج",
     "logoutConfirm": "هل أنت متأكد من تسجيل الخروج؟"
@@ -139,6 +159,7 @@ export default {
     "running": "قيد التشغيل",
     "notConnected": "غير متصل",
     "lastRefresh": "آخر تحديث",
+    "collectionTime": "وقت التجميع",
     "system": "النظام",
     "waiting": "بانتظار",
     "idle": "خامل",

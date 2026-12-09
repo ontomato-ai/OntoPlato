@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -18,6 +19,10 @@ import {
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
+  ANSWER_AGENT_SESSION,
+  CANCEL_AGENT_SESSION,
+  CREATE_AGENT_SESSION,
+  SEND_AGENT_SESSION,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -29,6 +34,9 @@ import source from "../../../../../packages/workbench-ui/resources/builtin-panel
 import html from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.html?raw";
 import module from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.mjs?raw";
 import projectionSources from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/projections.json";
+import platformFrameSource from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.json";
+import platformFrameHtml from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.html?raw";
+import platformFrameModule from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.mjs?raw";
 import {
   frameDatum,
   installPlatform,
@@ -122,7 +130,7 @@ const members = Object.fromEntries(
 
 const chatProjection = projections.get("builtin-product-app-builder-chat")!;
 
-function readBuilderChat(request: Sent) {
+function readBuilderChat(request: Sent, options: { running?: boolean } = {}) {
   const read = frameDatum(request, "chat", chatProjection);
   if (!read) return;
   if (read.dataName === "candidates") {
@@ -135,31 +143,48 @@ function readBuilderChat(request: Sent) {
       outputs: { applicationId: APP_ID, kind: "app-builder" },
     }]);
   }
-  expect(read.inputs.sessionTarget).toEqual({ className: AGENT_SESSION, primaryKey: SESSION_ID });
+  const sessionTarget = read.inputs.sessionTarget as { primaryKey?: string } | undefined;
+  const sessionId = sessionTarget?.primaryKey ?? SESSION_ID;
   if (read.dataName === "taskSnapshot") {
-    return read.ready({ sessionId: SESSION_ID, tasks: [], queuedRuns: [], preparationFailures: [] });
+    return read.ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
   }
   if (read.dataName === "runArtifacts") return read.ready([]);
   if (read.dataName !== "history") return;
 
+  if (sessionId !== SESSION_ID) {
+    return read.ready(agentSessionHistoryValueSchema.parse({
+      session: {
+        id: sessionId, agentId: AGENT_ID, applicationId: APP_ID, title: "New orders conversation",
+        createdAt: TIMESTAMP, updatedAt: TIMESTAMP, latestRun: null,
+      },
+      messages: [], pendingQuestions: [], runs: [], latestRun: null, replyPosition: null,
+      page: { messageSeq: 0, olderCursor: null, nextCursor: null, throughCursor: "new-cursor" },
+    }));
+  }
+
+  const running = options.running === true;
   const run = {
-    id: "33333333-3333-4333-8333-333333333333", status: "stopped", stopReason: "stop", errorMessage: null,
-    answerMessageId: "44444444-4444-4444-8444-444444444444", workspaceCommit: WORKSPACE_COMMIT,
-    createdAt: TIMESTAMP, finishedAt: TIMESTAMP, process: [],
+    id: "33333333-3333-4333-8333-333333333333",
+    status: running ? "running" : "stopped",
+    stopReason: running ? null : "stop",
+    errorMessage: null,
+    answerMessageId: running ? null : "44444444-4444-4444-8444-444444444444",
+    createdAt: TIMESTAMP,
+    finishedAt: running ? null : TIMESTAMP,
+    process: [],
   };
-  const messages = [
-    {
-      id: "55555555-5555-4555-8555-555555555555", runId: run.id, messageSeq: 1, contextSeq: 1,
-      message: { role: "user", content: "Build an orders list", timestamp: 1 },
-    },
-    {
-      id: run.answerMessageId, runId: run.id, messageSeq: 2, contextSeq: 2,
-      message: { role: "assistant", content: [{ type: "text", text: "Built the orders list" }], stopReason: "stop", timestamp: 2 },
-    },
-  ];
+  const userMessage = {
+    id: "55555555-5555-4555-8555-555555555555", runId: run.id, messageSeq: 1, contextSeq: 1,
+    message: { role: "user", content: "Build an orders list", timestamp: 1 },
+  };
+  const assistantMessage = {
+    id: "44444444-4444-4444-8444-444444444444", runId: run.id, messageSeq: 2, contextSeq: 2,
+    message: { role: "assistant", content: [{ type: "text", text: "Built the orders list" }], stopReason: "stop", timestamp: 2 },
+  };
+  const messages = running ? [userMessage] : [userMessage, assistantMessage];
   const pendingQuestion = {
     requestId: "77777777-7777-4777-8777-777777777777",
-    source: { session: { providerId: "workbench", sessionId: SESSION_ID }, runId: run.id },
+    source: { session: { providerId: "workbench", sessionId }, runId: run.id },
     message: "Publish this application?",
     defaultAssumption: "Publish it",
     options: [
@@ -167,21 +192,22 @@ function readBuilderChat(request: Sent) {
       { label: "Do not publish", isDefault: false },
     ],
   };
+  const pendingQuestions = running ? [] : [pendingQuestion];
   return read.ready(agentSessionHistoryValueSchema.parse({
     session: {
-      id: SESSION_ID, agentId: AGENT_ID, applicationId: APP_ID, title: "Build orders list",
+      id: sessionId, agentId: AGENT_ID, applicationId: APP_ID, title: "Build orders list",
       createdAt: TIMESTAMP, updatedAt: TIMESTAMP,
       latestRun: { id: run.id, status: run.status, stopReason: run.stopReason },
     },
     messages,
-    pendingQuestions: [pendingQuestion],
+    pendingQuestions,
     runs: [run],
     latestRun: {
-      run, cursor: { runId: run.id, streamId: "66666666-6666-4666-8666-666666666666", seq: 2 }, messages,
-      pendingQuestions: [pendingQuestion], pendingMessages: [], artifacts: [],
+      run, cursor: { runId: run.id, streamId: "66666666-6666-4666-8666-666666666666", seq: running ? 1 : 2 }, messages,
+      pendingQuestions, pendingMessages: [], artifacts: [],
     },
     replyPosition: null,
-    page: { messageSeq: 2, olderCursor: null, nextCursor: null, throughCursor: "orders-cursor" },
+    page: { messageSeq: running ? 1 : 2, olderCursor: null, nextCursor: null, throughCursor: "orders-cursor" },
   }));
 }
 
@@ -202,6 +228,83 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
   throw new Error(`Timed out waiting for: ${label}`);
 }
 
+
+const previewOrdersUse = {
+  id: "orders",
+  pageKey: "orders",
+  panelId: "orders-panel",
+  path: "/applications/app-orders/orders",
+  names: { en: "Orders" },
+};
+const previewCustomersUse = {
+  id: "customers",
+  pageKey: "customers",
+  panelId: "customers-panel",
+  path: "/applications/app-orders/customers",
+  names: { en: "Customers" },
+};
+const previewHiddenUse = {
+  id: "hidden-detail",
+  pageKey: "hidden-detail",
+  panelId: "detail-panel",
+  path: "/applications/app-orders/detail",
+  names: { en: "Hidden detail" },
+  inMenu: false,
+};
+
+function previewEntryPanel(label: string) {
+  return {
+    manifest: { components: {}, state: {}, members: {} },
+    content: {
+      html: `<div id="app" class="preview-entry">${label} working tree</div>`,
+      messages: { en: { "panel.name": label } },
+    },
+  };
+}
+
+function framedPreviewAnswer(activeId: string) {
+  const uses = [previewOrdersUse, previewCustomersUse, previewHiddenUse];
+  const activeUse = uses.find(entry => entry.id === activeId) ?? previewOrdersUse;
+  const label = activeUse.id === "customers" ? "Customers" : "Orders";
+  const entryCandidate = {
+    kind: "app-candidate",
+    app: { id: "app-orders", ref: "working", entryId: activeUse.id },
+    panel: previewEntryPanel(label),
+    previewContext: { kind: "preview" },
+  };
+  return {
+    kind: "panel",
+    appId: "app-orders",
+    materialized: true,
+    workspaceId: "workspace-orders",
+    entries: uses.map(entry => ({ id: entry.id, panelId: entry.panelId, label: entry.names.en, path: entry.path })),
+    activeEntryId: activeUse.id,
+    candidate: entryCandidate,
+    uses,
+    use: activeUse,
+    menu: {
+      names: { en: "Orders Portal" },
+      singleEntry: false,
+      groups: [],
+      panelUses: [previewOrdersUse, previewCustomersUse],
+    },
+    framePanelId: "builtin-product-platform-frame",
+    frameCandidate: {
+      kind: "app-candidate",
+      app: { id: "app-orders", ref: "working", entryId: activeUse.id, panel: "frame" },
+      panel: {
+        manifest: platformFrameSource.manifest,
+        content: {
+          html: platformFrameHtml,
+          module: platformFrameModule,
+          messages: platformFrameSource.content.messages,
+        },
+      },
+      previewContext: { kind: "preview" },
+    },
+  };
+}
+
 afterEach(() => {
   leaveFrame();
   useApplicationCatalog().applications.value = [];
@@ -209,7 +312,328 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const NEW_CHAT_SESSION_ID = "88888888-8888-4888-8888-888888888888";
+const NEW_CHAT_RUN_ID = "99999999-9999-4999-9999-999999999999";
+const NEW_CHAT_MESSAGE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+function builderChatOperations() {
+  const descriptor = (handlerRef: string, input: "agentTarget" | "sessionTarget") => ({
+    handlerRef,
+    kind: "action",
+    effect: "write",
+    batch: false,
+    label: handlerRef,
+    target: { source: "input", input },
+    inputSchema: { type: "object" },
+    resultSchema: { type: "object" },
+  });
+  return {
+    createSession: descriptor(CREATE_AGENT_SESSION, "agentTarget"),
+    send: descriptor(SEND_AGENT_SESSION, "sessionTarget"),
+    cancel: descriptor(CANCEL_AGENT_SESSION, "sessionTarget"),
+    answer: descriptor(ANSWER_AGENT_SESSION, "sessionTarget"),
+  };
+}
+
+interface ConcurrentPanelOptions {
+  /** The live definition changed outside the builder, so the publish drawer offers sync. */
+  drift?: boolean;
+  /** The owner's refusal when sync is prepared. */
+  refuseSync?: string;
+  /** The project row's delete operation is offered and succeeds. */
+  deletable?: boolean;
+}
+
+function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
+  return {
+    handlerRef, kind: "action", effect: "write", batch: false, label: handlerRef, target,
+    inputSchema: { type: "object" }, resultSchema: { type: "object" },
+  };
+}
+
+async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
+  const projectReads: Array<Record<string, unknown>> = [];
+  let projectsReads = 0;
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: use.path, component: { template: "<div />" } }],
+  });
+  const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown> } }>();
+  const sent = installPlatform((request: Sent) => {
+    const { path } = request;
+    if (path === `/api/assistant/sessions/${SESSION_ID}/feedback` && request.method === "GET") {
+      return Response.json({ feedback: [] });
+    }
+    if (path === `/api/data-query/platform/applications/${APP_ID}/panel-uses`) {
+      return Response.json({
+        data: { applicationId: APP_ID, entry: { path: ENTRY_PATH, renderer: "panels" }, panelUses: [use] },
+      });
+    }
+    if (path === `/api/product-panels/${appBuilderPanel.id}`) return panelAnswer(appBuilderPanel, request);
+    if (path === `/api/product-panels/${appBuilderPanel.id}/snapshot`) {
+      return panelSnapshot(appBuilderPanel, Object.fromEntries(projections), request);
+    }
+    if (path.startsWith("/api/product-projections/")) {
+      return Response.json({ projection: projections.get(path.split("/").at(-1)!) });
+    }
+    if (path.startsWith("/api/product-panels/preview/app/")) {
+      return Response.json({
+        kind: "empty", appId: "app-orders", materialized: true, workspaceId: "workspace-orders",
+        entries: [], activeEntryId: null, previewContext: { kind: "preview" },
+      });
+    }
+    if (request.method === "POST" && path === "/api/panel-operations/intents") {
+      const body = request.body as { operationId: string; call: { input?: Record<string, unknown> } };
+      if (body.operationId === "project.sync" && options.refuseSync) {
+        return Response.json({ success: false, error: options.refuseSync, code: "WORKSPACE_BUSY" }, { status: 409 });
+      }
+      const intentId = randomUUID();
+      preparations.set(intentId, body);
+      return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+    }
+    if (request.method === "GET" && path.startsWith("/api/panel-operation-intents/")) {
+      const intentId = path.split("/").at(-1)!;
+      const preparation = preparations.get(intentId);
+      if (!preparation) return nothingAt(request);
+      return Response.json({
+        intentId,
+        operationId: preparation.operationId,
+        label: preparation.operationId,
+        confirmation: { kind: "none" },
+      });
+    }
+    if (request.method === "POST" && path.startsWith("/api/panel-operations/intents/") && path.endsWith("/dispatch")) {
+      const intentId = path.split("/").at(-2)!;
+      const preparation = preparations.get(intentId);
+      if (!preparation) return nothingAt(request);
+      const data = preparation.operationId === "chat.createSession"
+        ? { sessionId: NEW_CHAT_SESSION_ID }
+        : preparation.operationId === "chat.send"
+          ? {
+              sessionId: NEW_CHAT_SESSION_ID,
+              delivery: { messageId: NEW_CHAT_MESSAGE_ID, runId: NEW_CHAT_RUN_ID, delivery: "run", status: "running" },
+            }
+          : {};
+      return Response.json({
+        kind: "dispatched",
+        intentId,
+        outcome: { kind: "success", data, affected: { objects: [], objectTypes: [] } },
+      });
+    }
+    if (path === "/api/product-panels/read") {
+      const body = request.body as ProductPanelReadRequest;
+      const member = body.memberPath[0]?.member;
+      if ("operations" in body) {
+        if (member === "chat") return Response.json({ status: "ready", value: builderChatOperations() });
+        if (member === "project" && options.drift) {
+          return Response.json({ status: "ready", value: {
+            sync: ownerOperation("applications.syncBuilderSource", {
+              source: "literal", literal: { className: APPLICATION, primaryKey: "app-orders" },
+            }),
+          } });
+        }
+        if (member === "projects" && options.deletable) {
+          return Response.json({ status: "ready", value: {
+            deleteDraft: ownerOperation("applications.deleteDraft", { source: "row" }),
+          } });
+        }
+        return Response.json({ status: "ready", value: {} });
+      }
+      if (member === "chat") return readBuilderChat(request, { running: true }) ?? nothingAt(request);
+      if (member === "projects") {
+        projectsReads += 1;
+        return Response.json({
+          status: "ready",
+          value: [{
+            className: APPLICATION,
+            primaryKey: "app-orders",
+            label: "Orders Portal",
+            fields: { icon: "package", statusTag: "Draft", published: false },
+          }],
+        });
+      }
+      if (member === "sessions") {
+        return Response.json({
+          status: "ready",
+          sourceObjectTypes: [AGENT_SESSION],
+          value: {
+            rows: [{
+              className: AGENT_SESSION,
+              primaryKey: SESSION_ID,
+              label: "Build orders list",
+              fields: { runningDot: "Session is running" },
+            }],
+            hasMore: false,
+          },
+        });
+      }
+      if (member === "project") {
+        projectReads.push(body.inputs);
+        // The owner leaves the viewer's running session out; in this fixture SESSION_ID is the running one.
+        const otherActiveRunCount = activeRunCount - Number(body.inputs.session === SESSION_ID);
+        return Response.json({
+          status: "ready",
+          value: {
+            className: APPLICATION,
+            primaryKey: "app-orders",
+            label: "Orders Portal",
+            fields: { shortHeadCommit: "abc1234", busyLabel: "Busy" },
+            outputs: {
+              name: "Orders Portal",
+              icon: "package",
+              published: false,
+              openPath: "",
+              managePath: "",
+              headCommit: "abc1234567890",
+              busy: activeRunCount > 0,
+              activeRunCount,
+              otherActiveRunCount,
+              hasDrift: options.drift === true,
+              driftCount: options.drift ? 1 : 0,
+              driftItemsJson: options.drift ? JSON.stringify([{ kind: "panel", id: "orders", name: "Orders", status: "modified" }]) : "[]",
+              hasConflicts: false,
+              conflictCount: 0,
+              conflictFilesJson: "[]",
+              previewEntriesJson: JSON.stringify([{ id: "orders", label: "Orders" }]),
+            },
+          },
+        });
+      }
+      if (member === "releases" || member === "sourceFiles") return Response.json({ status: "ready", value: [] });
+      return Response.json({ status: "empty" });
+    }
+    return nothingAt(request);
+  }, router);
+
+  useApplicationCatalog().applications.value = [{
+    id: APP_ID,
+    kind: "product",
+    names: { en: "App builder" },
+    descriptions: {},
+    icon: "builder",
+    rail: "apps",
+    category: "build",
+    sort: 0,
+    entry: { path: ENTRY_PATH, renderer: "panels" },
+    scheduleAdapter: null,
+    releaseId: null,
+    panelUses: [use],
+  }];
+
+  await router.push(panelAddress(
+    use.path,
+    { app: { className: APPLICATION, primaryKey: "app-orders" }, session: SESSION_ID },
+    appBuilderPanel.manifest,
+  ));
+  const mounted = mountPlatformPage(() => h(PanelApplicationRoute, { applicationId: APP_ID }), router);
+  await waitFor(
+    () => mounted.element.querySelector(".ab-chat-col textarea") !== null,
+    "embedded app-builder composer rendered",
+  );
+  await waitFor(
+    () => mounted.element.querySelector(".ab-composer-context .ab-context-row") !== null,
+    "project detail loaded into the composer context",
+  );
+  await waitFor(
+    () => mounted.element.querySelector(".composer-button.stop") !== null,
+    "the current conversation is running",
+  );
+  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads };
+}
+
 describe("builtin-product-app-builder three-column panel", () => {
+  it.each([
+    { activeRunCount: 2, showsBanner: true, label: "another conversation is running too" },
+    { activeRunCount: 1, showsBanner: false, label: "only this conversation is running" },
+  ])("shows the non-blocking concurrent-edit notice only when $label", async ({ activeRunCount, showsBanner }) => {
+    const { mounted, projectReads } = await mountConcurrentBuilderPanel(activeRunCount);
+    // The owner is asked about the other conversations for the session this page shows.
+    expect(projectReads.at(-1)).toMatchObject({ session: SESSION_ID });
+    if (showsBanner) {
+      await waitFor(
+        () => (mounted.element.querySelector(".ab-busy-banner")?.textContent ?? "").includes("Another conversation is also editing this application"),
+        "concurrent-edit notice shown while another conversation runs",
+      );
+    } else {
+      expect(mounted.element.querySelector(".ab-busy-banner")).toBeNull();
+    }
+    expect(mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!.disabled).toBe(false);
+  });
+
+  it("lets a new conversation submit while another conversation is running", async () => {
+    const { mounted, preparations, projectReads, projectsReads } = await mountConcurrentBuilderPanel(1);
+    const newConversation = mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary");
+    expect(newConversation).not.toBeNull();
+    expect(newConversation!.disabled).toBe(false);
+    const listReadsBefore = projectsReads();
+    newConversation!.click();
+    await waitFor(
+      () => projectReads.at(-1)?.session === null,
+      "who else is running read again for the new conversation",
+    );
+    await waitFor(() => projectsReads() > listReadsBefore, "the rail's run state read again with it");
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") === null,
+      "the new conversation is no longer bound to the running session",
+    );
+    await waitFor(
+      () => (mounted.element.querySelector(".ab-busy-banner")?.textContent ?? "").includes("Another conversation is also editing this application"),
+      "the single running conversation is another conversation once this one is new",
+    );
+
+    const textarea = mounted.element.querySelector<HTMLTextAreaElement>(".ab-chat-col textarea")!;
+    textarea.value = "Add a customers page";
+    textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await waitFor(() => {
+      const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
+      return button !== null && !button.disabled;
+    }, "new conversation submit button enabled");
+    const readsBeforeTurn = projectReads.length;
+    mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
+
+    await waitFor(
+      () => [...preparations.values()].map(({ operationId }) => operationId).join(",") === "chat.createSession,chat.send",
+      "new conversation create and send operations prepared",
+    );
+    await waitFor(() => projectReads.length > readsBeforeTurn, "who else is running read again when this turn starts");
+    const [create, send] = [...preparations.values()];
+    expect(create!.call.input).toMatchObject({ context: { appId: "app-orders" } });
+    expect(send!.call.input).toMatchObject({ message: "Add a customers page" });
+  });
+
+  it("tells a refused sync as a notice and keeps the builder on screen", async () => {
+    const refusal = "A conversation is editing this application. Sync after it finishes.";
+    const { mounted } = await mountConcurrentBuilderPanel(2, { drift: true, refuseSync: refusal });
+    const syncButton = () => [...document.body.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Sync from live definition");
+    const publish = () => [...mounted.element.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Publish");
+    await waitFor(() => publish() !== undefined, "the publish drawer entry");
+    publish()!.click();
+    await waitFor(() => syncButton() !== undefined && !syncButton()!.disabled, "sync offered in the open publish drawer");
+    syncButton()!.click();
+    await waitFor(() => (document.body.textContent ?? "").includes(refusal), "the refusal told to the person");
+    expect(mounted.element.querySelector(".ab-chat-col textarea")).not.toBeNull();
+    expect(syncButton()).toBeDefined();
+  });
+
+  it("leaves the application once the open one is deleted", async () => {
+    const { mounted, router, preparations } = await mountConcurrentBuilderPanel(1, { deletable: true });
+    const more = () => mounted.element.querySelector<HTMLButtonElement>('button[aria-label="More actions for Orders Portal"]');
+    await waitFor(() => more() !== null, "the open application's row actions");
+    more()!.click();
+    const deleteItem = () => [...document.body.querySelectorAll<HTMLElement>("li, [role='menuitem']")]
+      .find((item) => item.textContent?.trim() === "Delete");
+    await waitFor(() => deleteItem() !== undefined, "delete offered for the open application");
+    deleteItem()!.click();
+    await waitFor(
+      () => [...preparations.values()].some(({ operationId }) => operationId === "projects.deleteDraft"),
+      "the delete dispatched",
+    );
+    await waitFor(() => !router.currentRoute.value.fullPath.includes("app-orders"), "the deleted application left");
+  });
+
   it("mounts without Vue warnings, renders left rail, AgentChat, AppPreview, tabs, and publish drawer", async () => {
     const vueWarnings: string[] = [];
     vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
@@ -242,8 +666,9 @@ describe("builtin-product-app-builder three-column panel", () => {
         return Response.json({ projection: projections.get(path.split("/").at(-1)!) });
       }
       if (path.startsWith("/api/product-panels/preview/app/")) {
-        previewRequests.push(path);
-        return Response.json({ kind: "empty", appId: "app-orders" });
+        previewRequests.push(`${path}${request.search}`);
+        const entryId = new URLSearchParams(request.search).get("entryId") ?? "orders";
+        return Response.json(framedPreviewAnswer(entryId));
       }
       if (path === "/api/product-panels/read") {
         const body = request.body as ProductPanelReadRequest;
@@ -329,13 +754,14 @@ describe("builtin-product-app-builder three-column panel", () => {
                 managePath: "",
                 headCommit: "abc1234567890",
                 busy: false,
+                activeRunCount: 0,
                 hasDrift: true,
                 driftCount: 1,
                 driftItemsJson: JSON.stringify([{ kind: "panel", id: "panel-orders", label: "Orders Panel", status: "modified" }]),
                 hasConflicts: false,
                 conflictCount: 0,
                 conflictFilesJson: "[]",
-                previewEntriesJson: JSON.stringify([{ id: "main", label: "Main" }]),
+                previewEntriesJson: JSON.stringify([{ id: "orders", label: "Orders" }, { id: "customers", label: "Customers" }]),
               },
             },
           });
@@ -395,7 +821,6 @@ describe("builtin-product-app-builder three-column panel", () => {
                     shortId: "abc1234",
                     message: "Initial scaffold",
                     createdAt: "2026-11-25T10:00:00Z",
-                    isPublishable: true,
                     isHead: true,
                   },
                 },
@@ -463,12 +888,40 @@ describe("builtin-product-app-builder three-column panel", () => {
       "embedded AgentChat resolved app-builder preset and rendered composer",
     );
 
-    // Default entry keeps the right workspace pane closed and places the reopen button at top-right of chat.
-    expect(mounted.element.querySelector(".ab-pane")).toBeNull();
-    expect(previewRequests).toEqual([]);
+    // An app with previewable entries opens the right workspace on the preview by default.
+    await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane opened by default for a previewable app");
+    expect(mounted.element.querySelector(".ab-preview-tab")).not.toBeNull();
+    await waitFor(
+      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
+      "AppPreview queried preview descriptor for app-orders",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".platform-app-menu") !== null
+        && (mounted.element.querySelector(".ab-preview-stage")?.textContent ?? "").includes("Orders working tree"),
+      "preview renders the application frame and working-tree entry",
+    );
+    const menuText = mounted.element.querySelector(".platform-app-menu")?.textContent ?? "";
+    expect(menuText).toContain("Orders Portal");
+    expect(menuText).toContain("Orders");
+    expect(menuText).toContain("Customers");
+    expect(menuText).not.toContain("Hidden detail");
+    const outerPathBeforeMenuNavigation = router.currentRoute.value.fullPath;
+    const customersRow = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".platform-app-menu .page-row"))
+      .find(row => (row.textContent ?? "").includes("Customers"));
+    expect(customersRow).toBeDefined();
+    customersRow!.click();
+    await waitFor(
+      () => (mounted.element.querySelector(".ab-preview-stage")?.textContent ?? "").includes("Customers working tree"),
+      "menu switches the preview to the customers working-tree entry",
+    );
+    await waitFor(
+      () => previewRequests.some((url) => url.includes("entryId=customers") || new URLSearchParams(url.split("?")[1] ?? "").get("entryId") === "customers"),
+      "switching entries reads the customers candidate definition",
+    );
+    expect(router.currentRoute.value.fullPath).toBe(outerPathBeforeMenuNavigation);
     const initialReopenBtn = mounted.element.querySelector<HTMLButtonElement>(".ab-chat-col > .ab-reopen-pane");
-    expect(initialReopenBtn).not.toBeNull();
-    expect(mounted.element.querySelector(".ab-composer-context")).toBeNull();
+    expect(initialReopenBtn).toBeNull();
+    expect(mounted.element.querySelector(".ab-composer-context")).not.toBeNull();
     expect(mounted.element.querySelector(".ab-chat-col")?.textContent ?? "").not.toContain("This agent is not available");
 
     // Left rail renders a Codex-style project tree: no search bar, no leading expand column, active app auto-expanded.
@@ -516,24 +969,15 @@ describe("builtin-product-app-builder three-column panel", () => {
     expect(orderSessionBtn).toBeDefined();
     orderSessionBtn!.click();
 
-    // Open the right workspace pane from the top-right reopen button.
-    initialReopenBtn!.click();
-    await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane opened from top-right button");
+    // The workspace is already open by default for this previewable app.
     await waitFor(
-      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
-      "AppPreview queried preview descriptor for app-orders",
+      () => (mounted.element.querySelector(".ab-composer-context")?.textContent ?? "").includes("app-preview/app-orders"),
+      "carried page chip follows the previewed application page",
     );
     await waitFor(
-      () => (mounted.element.querySelector(".ab-composer-context")?.textContent ?? "").includes("Orders Portal"),
-      "carried page chip shows Orders Portal once pane is open",
+      () => (mounted.element.textContent ?? "").includes("Built the orders list"),
+      "the finished reply is rendered",
     );
-
-    await waitFor(
-      () => mounted.element.querySelector(".ab-commit-hash") !== null,
-      "the reply footer shows its public workspace commit",
-    );
-    mounted.element.querySelector<HTMLButtonElement>(".ab-commit-hash")!.click();
-    await waitFor(() => router.currentRoute.value.query.commit === WORKSPACE_COMMIT, "reply footer opens the matching commit");
     const chatRequests = sent.filter(({ path }) => path === "/api/assistant/agents" || path.startsWith("/api/assistant/sessions"));
     expect(chatRequests.map(({ method, path }) => ({ method, path }))).toEqual([{ method: "GET", path: feedbackPath }]);
 
@@ -571,10 +1015,15 @@ describe("builtin-product-app-builder three-column panel", () => {
     const closeBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-tool-btn")).at(-1)!;
     closeBtn.click();
     await waitFor(() => mounted.element.querySelector(".ab-pane") === null, "pane closed");
+    const personalWrites = () => sent.filter(({ method, path }) => method === "PUT" && path === "/api/product-panels/personal-state");
+    await waitFor(() => personalWrites().length === 1, "closing the workspace saves the reader's choice for this app");
+    expect(personalWrites()[0]!.body).toMatchObject({ values: { workspaceClosedApps: ["app-orders"] } });
     await waitFor(() => mounted.element.querySelector(".ab-chat-col > .ab-reopen-pane") !== null, "top-right reopen button rendered");
     const reopenBtn = mounted.element.querySelector<HTMLButtonElement>(".ab-chat-col > .ab-reopen-pane")!;
     reopenBtn.click();
     await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane re-expanded");
+    await waitFor(() => personalWrites().length === 2, "reopening the workspace clears the reader's closed mark for this app");
+    expect(personalWrites()[1]!.body).toMatchObject({ values: { workspaceClosedApps: [] } });
 
     // Open Publish Drawer and verify live-definition drift banner and enabled Publish submit button appear.
     const publishBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-pane-tools button"))
@@ -633,6 +1082,32 @@ describe("builtin-product-app-builder three-column panel", () => {
     );
     expect(publishDrawer!.contains(document.activeElement)).toBe(false);
 
+    // Closing again is remembered when the same app is entered again from its bare address.
+    document.querySelector<HTMLButtonElement>(".el-drawer__close-btn")?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const personalReadsBeforeRemount = sent.filter(({ method, path }) =>
+      method === "POST" && path === "/api/product-panels/personal-state/read",
+    ).length;
+    const previewRequestsBeforeRemount = previewRequests.length;
+    Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-tool-btn")).at(-1)!.click();
+    await waitFor(() => personalWrites().length === 3, "closing the workspace again saves the closed mark again");
+    expect(personalWrites()[2]!.body).toMatchObject({ values: { workspaceClosedApps: ["app-orders"] } });
+    mounted.app.unmount();
+    mounted.element.remove();
+    await router.push(use.path);
+    const remounted = mountPlatformPage(() => h(Host), router);
+    await waitFor(() => remounted.element.querySelector(".ab-rail") !== null, "app-builder rail rendered again");
+    await waitFor(
+      () => sent.filter(({ method, path }) =>
+        method === "POST" && path === "/api/product-panels/personal-state/read",
+      ).length > personalReadsBeforeRemount,
+      "saved workspace choice read after returning to the same app",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(remounted.element.querySelector(".ab-pane")).toBeNull();
+    expect(previewRequests.length).toBe(previewRequestsBeforeRemount);
+    remounted.app.unmount();
+
     // Assert zero Vue undefined-property warnings occurred.
     expect(vueWarnings.filter((w) => w.includes("was accessed during render"))).toEqual([]);
   });
@@ -660,7 +1135,10 @@ describe("builtin-product-app-builder three-column panel", () => {
       }
       if (path.startsWith("/api/product-panels/preview/app/")) {
         previewRequests.push(path);
-        return Response.json({ kind: "empty", appId: path.split("/").at(-1) });
+        return Response.json({
+          kind: "empty", appId: path.split("/").at(-1), materialized: true, workspaceId: "workspace-orders",
+          entries: [], activeEntryId: null, previewContext: { kind: "preview" },
+        });
       }
       if (path === "/api/product-panels/read") {
         const body = request.body as ProductPanelReadRequest;
@@ -700,6 +1178,7 @@ describe("builtin-product-app-builder three-column panel", () => {
                 managePath: "",
                 headCommit: "abc1234567890",
                 busy: false,
+                activeRunCount: 0,
                 hasDrift: false,
                 driftCount: 0,
                 driftItemsJson: "[]",
@@ -754,9 +1233,8 @@ describe("builtin-product-app-builder three-column panel", () => {
     });
     const mounted = mountPlatformPage(() => h(Host), router);
     await waitFor(
-      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
+      () => (mounted.element.textContent ?? "").includes("Orders Portal"),
       "stale app state reconciled to first available project app-orders",
     );
-    expect(mounted.element.textContent ?? "").toContain("Orders Portal");
   });
 });

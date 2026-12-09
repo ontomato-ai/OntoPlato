@@ -44,7 +44,7 @@ beforeEach(() => {
     throw new Error(sql);
   });
   vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    id: workspaceId, name: "App workspace", activeRunId: null, headCommit: "a".repeat(40),
+    id: workspaceId, name: "App workspace", activeRunCount: 0, headCommit: "a".repeat(40),
     createdAt: now.toISOString(), updatedAt: now.toISOString(),
   });
   const recordRuntime = (client: RuntimeClient) => { sessionRuntime = client; };

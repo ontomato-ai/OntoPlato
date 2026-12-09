@@ -138,13 +138,13 @@ public class EpistemeStartupReconciler implements ApplicationRunner {
             return;
         }
         log.info(
-                "Episteme startup reconciliation updated domain {}: schemaUpdated={} (missingTables={}, addedColumns={}, jsonRuleDrift={}, routeDrift={}), actionsCreated={}, actionsUpdated={}, operatorGrantsAdded={}, readPoliciesUpdated={}, ingestionWorkflowUpdated={}, approvalWorkflowsCreated={}",
+                "Episteme startup reconciliation updated domain {}: schemaUpdated={} (missingTables={}, addedColumns={}, jsonRuleDrift={}, storageDrift={}), actionsCreated={}, actionsUpdated={}, operatorGrantsAdded={}, readPoliciesUpdated={}, ingestionWorkflowUpdated={}, approvalWorkflowsCreated={}",
                 domainId,
                 drift.needsInstall(),
                 drift.missingTables(),
                 drift.newlyAddedColumnsByTable(),
                 drift.jsonRuleDrift(),
-                drift.routeDrift(),
+                drift.storageDrift(),
                 actionResult.created(),
                 actionResult.updated(),
                 governanceResult.addedOperatorGrants(),

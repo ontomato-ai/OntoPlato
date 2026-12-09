@@ -8,7 +8,6 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.config.BusinessConfig;
-import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.sys.*;
@@ -40,9 +39,7 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
         var configs = mock(BusinessConfigService.class);
         when(configs.get(domain)).thenReturn(new BusinessConfig());
         when(ontology.getPrettyJSONRule(domain)).thenReturn(new JSONObject());
-        var database = new JdbcProps(); database.setUrl(dataSource.getUrl());
-        database.setUsername(dataSource.getUsername()); database.setPassword(dataSource.getPassword());
-        var schema = new EpistemeSchema(jdbc, ontology, configs, database);
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
         try {
             schema.install(domain);
             schema.initializeDefaultSpace(domain, "admin-1");
@@ -66,11 +63,13 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
         var user = new QueryAccessService.GrantUser("owner", domain);
         var ontology = mock(AdminService.class);
         when(ontology.getPrettyJSONRule(domain)).thenReturn(JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject()));
+        var storedConfig = new BusinessConfig();
+        storedConfig.setDataAdapter("postgresql");
         var configs = mock(BusinessConfigService.class);
-        when(configs.get(domain)).thenReturn(new BusinessConfig());
-        var database = new JdbcProps(); database.setUrl(System.getenv("ONTOMATO_TEST_POSTGRES_URL"));
-        database.setUsername(System.getenv("ONTOMATO_TEST_POSTGRES_USER")); database.setPassword(System.getenv("ONTOMATO_TEST_POSTGRES_PASSWORD"));
-        var schema = new EpistemeSchema(jdbc, ontology, configs, database);
+        when(configs.get(domain)).thenReturn(storedConfig);
+        doAnswer(call -> { storedConfig.setEpisteme(call.getArgument(0)); return null; })
+                .when(configs).setEpisteme(any(), eq(domain));
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
         var authority = mock(EpistemeAuthority.class);
         var dao = mock(ActionDao.class); var functions = mock(FunctionDao.class);
         var definitions = new java.util.HashMap<String, Action>();
@@ -82,8 +81,14 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             .filter(function -> function.getId().equals(call.getArgument(0))).findFirst().orElse(null));
         when(dao.saveDraft(any(), any())).thenAnswer(call -> { Action action = call.getArgument(0); definitions.put(action.getId(), action); return action; });
         var actions = new EpistemeActions(jdbc, new DataSourceTransactionManager(dataSource), dao, functions, ontology, authority, mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+        actions.setLangService((lang, key) -> key);
         try {
             schema.install(domain);
+            assertEquals("postgresql", storedConfig.getDataAdapter());
+            assertNull(storedConfig.getMultiDataSource());
+            assertNotNull(storedConfig.getEpisteme());
+            assertEquals(EpistemeSchema.schema(domain), storedConfig.getEpisteme().getSchema());
+            verify(configs, never()).set(any(), anyString());
             actions.install(user);
             var space = write(actions, definitions, user, "save-space", JSONObject.of("title", "Maintenance"), "space");
             var upload = JSONObject.of("space_id", space.get("id"), "title", "Pump manual", "filename", "manual.txt", "bytes", Base64.getEncoder().encodeToString("Pump A".getBytes()));
@@ -149,18 +154,16 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
                 .when(ontology).setPrettyJSONRule(any(), anyString());
 
         var storedConfigs = new HashMap<String, BusinessConfig>();
-        storedConfigs.put(installedDomain, new BusinessConfig());
+        var installedCfg = new BusinessConfig();
+        installedCfg.setDataAdapter("postgresql");
+        storedConfigs.put(installedDomain, installedCfg);
 
         var configs = mock(BusinessConfigService.class);
         when(configs.get(anyString())).thenAnswer(call -> storedConfigs.get(call.getArgument(0)));
-        doAnswer(call -> { storedConfigs.put(call.getArgument(1), call.getArgument(0)); return null; })
-                .when(configs).set(any(), anyString());
+        doAnswer(call -> { storedConfigs.get(call.getArgument(1)).setEpisteme(call.getArgument(0)); return null; })
+                .when(configs).setEpisteme(any(), anyString());
 
-        var database = new JdbcProps();
-        database.setUrl(System.getenv("ONTOMATO_TEST_POSTGRES_URL"));
-        database.setUsername(System.getenv("ONTOMATO_TEST_POSTGRES_USER"));
-        database.setPassword(System.getenv("ONTOMATO_TEST_POSTGRES_PASSWORD"));
-        var schema = new EpistemeSchema(jdbc, ontology, configs, database);
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
 
         try {
             // Install current schema first, then simulate pre-9edb4d8d drift (dropped columns + dropped new table).
@@ -281,15 +284,68 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             reconciler.reconcileAllDomains();
             verify(ontology, never()).setPrettyJSONRule(any(), anyString());
             verify(configs, never()).set(any(), anyString());
+            verify(configs, never()).setEpisteme(any(), anyString());
             verify(dataPermissions, never()).saveOrUpdateDataPermission(any(), anyString());
+
+            // Presence of config.episteme is the sole installation signal: even if the PG schema is
+            // dropped externally, isInstalled remains true and startup reconciler recreates it.
+            jdbc.execute("DROP SCHEMA \"" + EpistemeSchema.schema(installedDomain) + "\" CASCADE");
+            assertTrue(schema.isInstalled(installedDomain));
+            assertTrue(schema.inspectDrift(installedDomain).needsInstall());
+            reconciler.reconcileAllDomains();
+            assertFalse(schema.inspectDrift(installedDomain).needsInstall());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + EpistemeSchema.table(installedDomain, "episteme_document"), Integer.class));
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(installedDomain) + "\" CASCADE");
+        }
+    }
+
+    @Test void provisionProposedTypeAndPropertyStoreMetadataInEpistemeBlockWithoutMutatingBusinessSources() {
+        String domain = "episteme-proposal-" + UUID.randomUUID();
+        var storedRule = JSONObject.of(
+                "classDefs", JSONArray.of(JSONObject.of("name", "existing_biz", "attrs",
+                        JSONArray.of(JSONObject.of("name", "id", "type", "varchar", "enable", true, "primaryKey", true)))),
+                "classList", JSONArray.of("existing_biz"),
+                "relationshipDefs", new JSONObject());
+        var ontology = mock(AdminService.class);
+        when(ontology.getPrettyJSONRule(domain)).thenAnswer(call -> JSON.parseObject(storedRule.toJSONString()));
+        doAnswer(call -> {
+            JSONObject updated = call.getArgument(0);
+            storedRule.clear();
+            storedRule.putAll(JSON.parseObject(updated.toJSONString()));
+            return null;
+        }).when(ontology).setPrettyJSONRule(any(), eq(domain));
+
+        var config = new BusinessConfig();
+        config.setDataAdapter("postgresql");
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get(domain)).thenReturn(config);
+        doAnswer(call -> { config.setEpisteme(call.getArgument(0)); return null; })
+                .when(configs).setEpisteme(any(), eq(domain));
+
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
+        try {
+            schema.install(domain);
+            assertThrows(IllegalArgumentException.class, () -> schema.provisionProposedType(domain, "existing_biz"));
+            schema.provisionProposedType(domain, "proposed_fact");
+            schema.provisionProposedProperty(domain, "proposed_fact", "score", "double");
+
+            assertEquals("postgresql", config.getDataAdapter());
+            assertNull(config.getMultiDataSource());
+            assertEquals(List.of("proposed_fact"), config.getEpisteme().getManagedClasses());
+            assertDoesNotThrow(() -> jdbc.queryForList(
+                    "SELECT id, score FROM \"" + EpistemeSchema.schema(domain) + "\".\"proposed_fact\""));
+            assertThrows(IllegalArgumentException.class,
+                    () -> schema.provisionProposedProperty(domain, "existing_biz", "score", "double"));
+            verify(configs, never()).set(any(), anyString());
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
         }
     }
 
     private static JSONObject write(EpistemeActions actions, Map<String, Action> definitions, QueryAccessService.GrantUser user,
             String operation, JSONObject payload, String key) {
         var action = definitions.get(EpistemeActions.actionId(user.getDomainId(), operation));
-        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), user, ExecutionTarget.LIVE, null));
+        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), "zh-CN", user, ExecutionTarget.LIVE, null));
     }
 }

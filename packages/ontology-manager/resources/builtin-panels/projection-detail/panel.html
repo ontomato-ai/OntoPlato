@@ -23,7 +23,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-md);
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     min-width: 0;
   }
 
@@ -275,7 +275,7 @@
           <sdk-button v-if="isEditMode && !(headerDraft && headerDraft.dirty)" :disabled="Boolean(headerDraft && headerDraft.saving)" @click="cancelEdit">{{ t('action.cancel') }}</sdk-button>
           <template v-else-if="!isEditMode">
             <sdk-button v-if="canStartEdit" type="primary" @click="startEdit">{{ t('action.edit') }}</sdk-button>
-            <sdk-dropdown v-if="canOpenCopy || canOpenGrant || canTriggerDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
+            <sdk-dropdown v-if="canOpenCopy || canTriggerDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
               <sdk-button :aria-label="t('action.more')">
                 <span>{{ t('action.more') }}</span>
                 <svg class="proj-caret-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -285,11 +285,10 @@
               <template #dropdown>
                 <sdk-dropdown-menu>
                   <sdk-dropdown-item v-if="canOpenCopy" command="copy">{{ t('action.copy') }}</sdk-dropdown-item>
-                  <sdk-dropdown-item v-if="canOpenGrant" command="grants">{{ t('tab.grants') }}</sdk-dropdown-item>
                   <sdk-dropdown-item
                     v-if="canTriggerDelete"
                     command="delete"
-                    :divided="canOpenCopy || canOpenGrant"
+                    :divided="canOpenCopy"
                     :disabled="deleteRevision == null || deleteRunning"
                     class="proj-dropdown-danger"
                   >

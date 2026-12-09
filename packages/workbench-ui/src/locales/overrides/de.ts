@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Vorschau nicht verfügbar",
       "retry": "Erneut versuchen",
       "hostUnavailable": "Die Anwendungsvorschau ist in diesem Container nicht verfügbar",
+      "conversationUnavailable": "Konversationseinträge sind in der Anwendungsvorschau nicht verfügbar.",
       "iframeTitle": "Anwendungsvorschau"
     },
     "graphIncludeAdjacent": "Benachbarte einbeziehen ({count})",
@@ -190,7 +191,8 @@ export default {
     "graphFullscreen": "Vollbild",
     "graphExitFullscreen": "Vollbild verlassen",
     "graphFullscreenFailed": "Vollbild konnte nicht geöffnet werden. Bitte erneut versuchen.",
-    "graphRelayout": "Neu anordnen",
+    "graphRelayout": "Automatische Anordnung wiederherstellen",
+    "graphRelayoutHint": "Macht von Ihnen gezogene Knotenpositionen rückgängig und ordnet den Graphen anhand seiner Beziehungen neu an",
     "graphZoomIn": "Vergrößern",
     "graphZoomOut": "Verkleinern",
     "graphFocusSelected": "Gewählten Knoten zentrieren",
@@ -442,9 +444,9 @@ export default {
     },
     "scopes": {
       "all": "Alle Daten",
-      "self_organization": "Eigene Organisation",
-      "self_subtree": "Eigene Organisation und Untereinheiten",
-      "self_descendants": "Eigene Untereinheiten",
+      "self_organization": "Nur eigene Organisation",
+      "self_subtree": "Eigene und untergeordnete Organisationen",
+      "self_descendants": "Nur untergeordnete Organisationen",
       "initiated_by_self": "Vom Subjekt initiiert",
       "assigned_to_self": "Dem Subjekt zugewiesen"
     },

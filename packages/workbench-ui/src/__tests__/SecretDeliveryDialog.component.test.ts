@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
 import SecretDeliveryDialog from "../../../apps-sdk/src/base/SecretDeliveryDialog.vue";
+import { panelContextKey } from "../../../apps-sdk/src/panel/context";
 import { workbenchI18n } from "../i18n";
 
 enableAutoUnmount(afterEach);
@@ -37,6 +38,7 @@ describe("SecretDeliveryDialog", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    Reflect.deleteProperty(document, "execCommand");
   });
 
   it("auto-downloads once when download.autoDownload is true and closes without confirmation", async () => {
@@ -141,4 +143,49 @@ describe("SecretDeliveryDialog", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(wrapper.emitted("close")).toHaveLength(1);
   });
+  it("copies a secret through the fallback without the clipboard API and warns when nothing copies", async () => {
+    vi.spyOn(navigator, "clipboard", "get").mockReturnValue(undefined as unknown as Clipboard);
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => true), configurable: true });
+    mount(SecretDeliveryDialog, {
+      props: {
+        deliveries: [{
+          title: "API key",
+          items: [{ label: "Key", value: "sk-once" }],
+        }],
+      },
+      attachTo: document.body,
+      global: { plugins: [workbenchI18n()] },
+    });
+    await flushPromises();
+
+    const copyBtn = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>(".sdk-secret-value button"))[0]!;
+    copyBtn().click();
+    await flushPromises();
+    expect(copyBtn().textContent).toBe("Copied");
+
+    // When neither path copies, the panel is told to warn and no copy is claimed.
+    const notify = vi.fn();
+    (document.execCommand as unknown as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    const second = mount(SecretDeliveryDialog, {
+      props: {
+        deliveries: [{
+          title: "API key",
+          items: [{ label: "Key", value: "sk-twice" }],
+        }],
+      },
+      attachTo: document.body,
+      global: {
+        plugins: [workbenchI18n()],
+        provide: { [panelContextKey as symbol]: { notify } },
+      },
+    });
+    await flushPromises();
+    const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>(".sdk-secret-value button"));
+    buttons.at(-1)!.click();
+    await flushPromises();
+    expect(notify).toHaveBeenCalledWith({ kind: "warning", text: "Copy failed. Select and copy it manually." });
+    expect(buttons.at(-1)!.textContent).toBe("Copy");
+    second.unmount();
+  });
+
 });

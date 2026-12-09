@@ -110,6 +110,7 @@ export default {
       "errorTitle": "プレビューを利用できません",
       "retry": "再試行",
       "hostUnavailable": "このコンテナーではアプリケーションのプレビューを利用できません",
+      "conversationUnavailable": "会話エントリはアプリケーションプレビューでは利用できません。",
       "iframeTitle": "アプリケーションプレビュー"
     },
     "graphIncludeAdjacent": "隣接するものを含める（{count}）",
@@ -190,7 +191,8 @@ export default {
     "graphFullscreen": "全画面表示",
     "graphExitFullscreen": "全画面表示を終了",
     "graphFullscreenFailed": "全画面表示にできませんでした。もう一度お試しください。",
-    "graphRelayout": "再レイアウト",
+    "graphRelayout": "自動レイアウトに戻す",
+    "graphRelayoutHint": "ドラッグしたノード位置を取り消し、関係に沿って自動で並べ直します",
     "graphZoomIn": "拡大",
     "graphZoomOut": "縮小",
     "graphFocusSelected": "選択したノードを中央に表示",
@@ -442,9 +444,9 @@ export default {
     },
     "scopes": {
       "all": "すべてのデータ",
-      "self_organization": "自組織",
-      "self_subtree": "自組織と下位組織",
-      "self_descendants": "下位組織",
+      "self_organization": "所属組織のみ",
+      "self_subtree": "所属組織とその下位組織",
+      "self_descendants": "下位組織のみ",
       "initiated_by_self": "本人が起案",
       "assigned_to_self": "本人に割当"
     },

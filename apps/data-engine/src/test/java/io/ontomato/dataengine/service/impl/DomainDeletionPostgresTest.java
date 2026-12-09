@@ -80,11 +80,15 @@ class DomainDeletionPostgresTest {
                 SysDomain.class, SysUser.class, SysDomainMembership.class, SysSaTokenKV.class,
                 SysRole.class, SysPost.class, SysRolePostRlt.class, SysRoleUserRlt.class,
                 SysOrgUnit.class, SysOrgMembership.class, SysOrgPosition.class, SysOrgPositionAssignment.class,
-                SysOrgRoleGrant.class, SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class)) {
+                SysOrgRoleGrant.class, SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class,
+                SysApiKey.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         }
-        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), new SysPostDaoJdbcImpl(jdbc),
-                new SysRolePostRltDaoJdbcImpl(jdbc)).run();
+        var postDao = new SysPostDaoJdbcImpl(jdbc);
+        var rolePostDao = new SysRolePostRltDaoJdbcImpl(jdbc);
+        var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(
+                postDao, null, rolePostDao, new io.ontomato.dataengine.service.authorization.DomainMemberPolicy(jdbc));
+        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
         new io.ontomato.dataengine.applications.ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         new WorkflowStepGrantUpgrade(jdbc).run();
         platformEvents = new PlatformEvents(jdbc);
@@ -216,6 +220,8 @@ class DomainDeletionPostgresTest {
         assertNotNull(sealed);
         assertEquals("Name-" + victim, sealed.getName());
         assertEquals(0, count("SELECT count(*) FROM sys_domain_membership WHERE domain_id = ?", victim));
+        assertEquals(0, count("SELECT count(*) FROM sys_api_key WHERE domain_id = ?", victim));
+        assertEquals(1, count("SELECT count(*) FROM sys_api_key WHERE domain_id = ?", survivor));
         assertEquals(0, count("SELECT count(*) FROM trigger_def WHERE domain_id = ? AND enabled", victim));
         assertEquals(0, count("SELECT count(*) FROM query_runtime_grants WHERE domain_id = ? AND NOT revoked", victim));
         assertEquals(0, count("SELECT count(*) FROM platform_task_credential WHERE domain_id = ?", victim));
@@ -328,6 +334,7 @@ class DomainDeletionPostgresTest {
         String oId = outputUuid(d);
         jdbc.update("INSERT INTO sys_domain(id, name, description) VALUES (?, ?, '')", d, "Name-" + d);
         jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES (?, 'u1', ?, 1)", "mem-" + d, d);
+        jdbc.update("INSERT INTO sys_api_key(id, user_id, domain_id, name, key_hash) VALUES (?, 'u1', ?, 'k', ?)", "key-" + d, d, "hash-" + d);
         jdbc.update("INSERT INTO sys_role(id, role_name, role_type, domain_id) VALUES (?, 'admin', 1, ?)", "role-" + d, d);
         jdbc.update("INSERT INTO sys_post(id, post_name, post_type, domain_id) VALUES (?, 'p', 1, ?)", "post-" + d, d);
         jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES (?, ?, ?, 1)", "rp-" + d, "role-" + d, "post-" + d);

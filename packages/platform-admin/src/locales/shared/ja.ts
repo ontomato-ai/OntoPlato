@@ -93,6 +93,26 @@ export default {
       "lang": "バックエンド言語"
     }
   },
+  "apiKeys": {
+    "title": "API キー",
+    "intro": "API キーは、現在のドメインでのあなた自身の ID と権限でプラットフォームを呼び出します。リクエストヘッダー X-API-Key に設定してください。",
+    "new": "API キーを新規作成",
+    "name": "名前",
+    "namePlaceholder": "用途（例: MCP クライアント）",
+    "create": "作成",
+    "createdAt": "作成日時",
+    "lastUsedAt": "最終使用",
+    "neverUsed": "未使用",
+    "empty": "このドメインには API キーがありません。",
+    "loadFailed": "API キーを読み込めませんでした。",
+    "createFailed": "API キーを作成できませんでした",
+    "deleteFailed": "API キーを削除できませんでした",
+    "shownOnce": "今すぐコピーしてください。このキーは一度しか表示されず、後から確認できません。",
+    "done": "完了",
+    "deleteTitle": "API キーを削除",
+    "deleteConfirm": "「{name}」を削除しますか？このキーを使う呼び出しはすぐに使えなくなります。",
+    "deleted": "API キーを削除しました"
+  },
   "user": {
     "logout": "ログアウト",
     "logoutConfirm": "ログアウトしてもよろしいですか？"
@@ -139,6 +159,7 @@ export default {
     "running": "実行中",
     "notConnected": "未接続",
     "lastRefresh": "最終更新",
+    "collectionTime": "収集時刻",
     "system": "システム",
     "waiting": "待機中",
     "idle": "アイドル",

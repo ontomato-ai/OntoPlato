@@ -23,6 +23,10 @@ import { requireCurrentDefinitionUse } from "./access";
 import { readPanelComponentCatalogue, readPanelDomainComponents, readProjectionComponent, type ComponentScope } from "./component-catalogue";
 import { listObjectDetailPanelMappings } from "./object-detail";
 import { panelStateDomainPrefix, panelStateKeyNamespace } from "./personal-state-key";
+import {
+  formatConnectedPortInUse, formatPanelMemberPortMismatch, formatPersonalPlacementPortMismatch,
+  formatPortMismatchIssue, formatProjectionOperationMismatch, type PortMismatchIssue,
+} from "./port-mismatch";
 import type { panelOperationTargetCheck } from "./type-table";
 
 type QueryClient = Pick<PoolClient, "query">;
@@ -330,7 +334,7 @@ function narrowCandidateInput(
 
 async function checkReferences(
   references: readonly Reference[],
-  check: (reference: Reference, uncovered?: CandidateInputs) => Promise<string | undefined>,
+  check: (reference: Reference, uncovered?: CandidateInputs) => Promise<PortMismatchIssue | undefined>,
 ) {
   const candidates = new Map<Wiring, { key: string; uncovered: CandidateInputs }>();
   for (const reference of references) {
@@ -344,8 +348,9 @@ async function checkReferences(
   }
   for (const { key, uncovered } of candidates.values()) {
     for (const [name, remaining] of uncovered) {
-      const issue = remaining === null ? `input '${name}' was removed or is not exposed by any candidate`
-        : `input '${name}' has no candidate for object types ${[...remaining].join(", ")}`;
+      const issue: PortMismatchIssue = remaining === null
+        ? { code: "candidateInputMissing", params: { input: name } }
+        : { code: "candidateInputUncovered", params: { input: name, types: [...remaining].join(", ") } };
       return { key, issue };
     }
   }
@@ -354,12 +359,12 @@ async function checkReferences(
 async function incompatiblePort(
   source: ReferenceManifest, { wiring, fromObjectDetail }: Reference, definition: PanelDefinition | ProjectionDefinition,
   readCatalogue = readPanelComponentCatalogue, scope?: ComponentScope, uncovered?: CandidateInputs,
-) {
+): Promise<PortMismatchIssue | undefined> {
   const target = ports(definition);
   let component;
   if ("data" in definition && isDomainComponentId(definition.componentId)) {
     component = await readProjectionComponent(definition.componentId, readCatalogue, scope);
-    if (!component) return `component '${definition.componentId}' is unavailable`;
+    if (!component) return { code: "componentUnavailable", params: { componentId: definition.componentId } };
   }
   let implicit = new Set<string>();
   const reads = "data" in definition ? Object.entries(definition.data).map(([name, datum]) => ({
@@ -374,7 +379,7 @@ async function incompatiblePort(
       { hasCandidates: uncovered !== undefined },
     );
     if (resolved.invalidStateParameter) {
-      return `read parameter '${resolved.invalidStateParameter.name}' does not accept its connected state field`;
+      return { code: "invalidReadParameterState", params: { param: resolved.invalidStateParameter.name } };
     }
     implicit = resolved.implicit;
     for (const name of resolved.coveredFixedInputs) uncovered?.delete(name);
@@ -383,7 +388,7 @@ async function incompatiblePort(
     const type = target.inputs[name];
     if (!type) {
       if (!uncovered && !(("state" in value || "output" in value) && implicit.has(name)))
-        return `input '${name}' was removed or is not exposed`;
+        return { code: "inputNotExposed", params: { input: name } };
       continue;
     }
     if ("item" in value || "output" in value) {
@@ -396,19 +401,19 @@ async function incompatiblePort(
         : source.state[value.state]?.type)
       : undefined;
     const offered = "state" in value ? panelStateInputType(value, rawStateType) : undefined;
-    if (!("literal" in value) && offered === undefined) return `input '${name}' has no declared value source`;
+    if (!("literal" in value) && offered === undefined) return { code: "inputNoSource", params: { input: name } };
     const accepts = "literal" in value ? type.kind === "json" || matchesDirectPanelValue(type, value.literal)
       : offered !== undefined && directProjectionInputAccepts(type, offered);
     if (accepts) uncovered?.delete(name);
     else if (!uncovered || !narrowCandidateInput(type, offered, name, uncovered))
-      return `input '${name}' does not accept its connected value`;
+      return { code: "inputTypeMismatch", params: { input: name } };
   }
   for (const [name, value] of Object.entries(wiring.outputs ?? {})) {
     const type = target.outputs[name];
     const field = source.state[value.state];
     if (!type && implicit.has(name)) continue;
     if (!type || !field || !panelPortAccepts(field.type, type))
-      return `output '${name}' does not match its connected field`;
+      return { code: "outputTypeMismatch", params: { output: name } };
   }
   if ("data" in definition) {
     for (const { name, datum, declaration } of reads) {
@@ -416,7 +421,7 @@ async function incompatiblePort(
       component ??= await readProjectionComponent(definition.componentId, readCatalogue, scope);
       const runtimeParams = appsSdkComponentDatum(component?.data, name)?.runtimeParams;
       const [missing] = missingRequiredReadParameters(declaration, datum.params, runtimeParams, normalizedWiring);
-      if (missing !== undefined) return `data '${name}' requires parameter '${missing}'`;
+      if (missing !== undefined) return { code: "dataMissingParam", params: { data: name, param: missing } };
     }
   }
 }
@@ -427,8 +432,55 @@ async function requireProjection(domainId: string, id: string, client: QueryClie
   return projectionDefinition(id, row.definition);
 }
 
+function projectionDefinitionSchema(id: string) {
+  return isBuiltinProductId(id) ? builtinProductProjectionInputSchema : productProjectionInputSchema;
+}
+
 function projectionDefinition(id: string, definition: unknown) {
-  return (isBuiltinProductId(id) ? builtinProductProjectionInputSchema : productProjectionInputSchema).parse(definition);
+  return projectionDefinitionSchema(id).parse(definition);
+}
+
+function createMemberChecker(
+  owner: ProductOwner,
+  credentials: AssistantCredentials,
+  options?: { client?: PoolClient; componentUsable?: ComponentScope["componentUsable"] },
+) {
+  let catalogue: ReturnType<typeof readPanelComponentCatalogue> | undefined;
+  const readCatalogue = () => catalogue ??= readPanelComponentCatalogue();
+  let checkOperationTarget: ReturnType<typeof panelOperationTargetCheck> | undefined;
+  const getOperationTargetCheck = async () =>
+    checkOperationTarget ??= (await import("./type-table")).panelOperationTargetCheck(owner, credentials);
+  const checkMember = async (
+    manifest: ReferenceManifest, reference: Reference, definition: PanelDefinition | ProjectionDefinition, uncovered?: CandidateInputs,
+  ): Promise<PortMismatchIssue | undefined> => {
+    if ("componentId" in definition && definition.operations) {
+      const check = await getOperationTargetCheck();
+      const issue = await check(definition, toMemberWiring(reference.wiring));
+      if (issue) return issue;
+    }
+    return incompatiblePort(manifest, reference, definition, readCatalogue, {
+      domainId: isBuiltinProductId(reference.target.id) ? null : owner.domainId,
+      credentials,
+      client: options?.client,
+      componentUsable: options?.componentUsable,
+    }, uncovered);
+  };
+  return { checkMember, getOperationTargetCheck };
+}
+
+/**
+ * Whether a projection fills a panel slot with no wiring at all, judged by the same member check a panel save runs.
+ * Use rights are enforced when the panel is saved, so component access does not hide projections here.
+ */
+export function standaloneProjectionFilter(owner: ProductOwner, credentials: AssistantCredentials) {
+  const { checkMember } = createMemberChecker(owner, credentials, { componentUsable: () => true });
+  // A stored definition that no longer parses cannot fill a slot, since the panel save would reject it too.
+  return async (id: string, definition: unknown) => {
+    const parsed = projectionDefinitionSchema(id).safeParse(definition);
+    return parsed.success && await checkMember(
+      { state: {}, members: {} }, { key: id, target: { kind: "projection", id }, wiring: {} }, parsed.data,
+    ) === undefined;
+  };
 }
 
 export async function validateCurrentProductReferences(
@@ -436,26 +488,19 @@ export async function validateCurrentProductReferences(
   input: ProductPanelInput | ProductProjectionInput, client: PoolClient,
 ) {
   const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(owner.domainId, client), loadDetails(owner.domainId, client)]);
-  let catalogue: ReturnType<typeof readPanelComponentCatalogue> | undefined;
-  const readCatalogue = () => catalogue ??= readPanelComponentCatalogue();
-  let checkOperationTarget: ReturnType<typeof panelOperationTargetCheck> | undefined;
+  const { checkMember, getOperationTargetCheck } = createMemberChecker(owner, credentials, { client });
   if ("componentId" in input && input.operations) {
-    checkOperationTarget = (await import("./type-table")).panelOperationTargetCheck(owner, credentials);
-    const issue = await checkOperationTarget(input);
-    if (issue) throw new HttpError(400, `Projection '${id}': ${issue}`, "PANEL_OPERATION_TARGET_MISMATCH");
-  }
-  const checkMember = async (
-    manifest: ReferenceManifest, reference: Reference, definition: PanelDefinition | ProjectionDefinition, uncovered?: CandidateInputs,
-  ) => {
-    if ("componentId" in definition && definition.operations) {
-      checkOperationTarget ??= (await import("./type-table")).panelOperationTargetCheck(owner, credentials);
-      const issue = await checkOperationTarget(definition, toMemberWiring(reference.wiring));
-      if (issue) return issue;
+    const check = await getOperationTargetCheck();
+    const issue = await check(input);
+    if (issue) {
+      throw new HttpError(
+        400,
+        formatProjectionOperationMismatch(id, issue, credentials.locale),
+        "PANEL_OPERATION_TARGET_MISMATCH",
+        { issueCode: issue.code, params: issue.params },
+      );
     }
-    return incompatiblePort(manifest, reference, definition, readCatalogue, {
-      domainId: isBuiltinProductId(reference.target.id) ? null : owner.domainId, credentials, client,
-    }, uncovered);
-  };
+  }
   if ("manifest" in input) {
     panels.set(id, input);
     invalidIds.delete(id);
@@ -490,7 +535,14 @@ export async function validateCurrentProductReferences(
       inspected.set(target.id, definition);
       return checkMember(input.manifest, reference, definition, uncovered);
     });
-    if (invalid) throw new HttpError(400, `Panel '${id}', member '${invalid.key}' – ${invalid.issue}`, "PANEL_PORT_MISMATCH");
+    if (invalid) {
+      throw new HttpError(
+        400,
+        formatPanelMemberPortMismatch(invalid.key, invalid.issue, credentials.locale),
+        "PANEL_PORT_MISMATCH",
+        { slot: invalid.key, issueCode: invalid.issue.code, params: invalid.issue.params },
+      );
+    }
   }
 
   for (const [parentId, panel] of panels) {
@@ -502,11 +554,20 @@ export async function validateCurrentProductReferences(
       const definition = matches(reference) ? input : await requireProjection(owner.domainId, reference.target.id, client);
       return checkMember(panel.manifest, reference, definition, uncovered);
     });
-    if (invalid) throw new HttpError(409, `Connected ${invalid.issue}`, "PRODUCT_PORT_IN_USE");
+    if (invalid) {
+      throw new HttpError(
+        409,
+        formatConnectedPortInUse(invalid.issue, credentials.locale),
+        "PRODUCT_PORT_IN_USE",
+        { slot: invalid.key, issueCode: invalid.issue.code, params: invalid.issue.params },
+      );
+    }
   }
 }
 
-export async function validateObjectDetailPanelMapping(domainId: string, className: string, panelId: string, client: PoolClient) {
+export async function validateObjectDetailPanelMapping(
+  domainId: string, className: string, panelId: string, client: PoolClient, locale: string | undefined,
+) {
   const [{ panels, invalidIds }, details] = await Promise.all([loadPanels(domainId, client), loadDetails(domainId, client)]);
   const target = panels.get(panelId);
   if (!target || invalidIds.has(panelId)) throw new HttpError(404, "Current detail panel definition not found", "PRODUCT_UNAVAILABLE");
@@ -519,7 +580,14 @@ export async function validateObjectDetailPanelMapping(domainId: string, classNa
     for (const reference of collectReferences(panel, details, saved.get(parentId))) {
       if (reference.target.kind !== "panel" || reference.target.id !== panelId) continue;
       const issue = await incompatiblePort(panel.manifest, reference, target);
-      if (issue) throw new HttpError(409, `Connected ${issue}`, "PRODUCT_PORT_IN_USE");
+      if (issue) {
+        throw new HttpError(
+          409,
+          formatConnectedPortInUse(issue, locale),
+          "PRODUCT_PORT_IN_USE",
+          { issueCode: issue.code, params: issue.params },
+        );
+      }
     }
   }
 }
@@ -540,7 +608,14 @@ export async function validatePersonalPlacement(
 
   const issue = await incompatiblePort(panel.manifest, { key: field, target, wiring: placement }, definition, undefined,
     { domainId: isBuiltinProductId(target.id) ? null : owner.domainId, credentials: viewer, client });
-  if (issue) throw new HttpError(400, `Personal placement '${field}': ${issue}`, "PANEL_PORT_MISMATCH");
+  if (issue) {
+    throw new HttpError(
+      400,
+      formatPersonalPlacementPortMismatch(field, issue, viewer.locale),
+      "PANEL_PORT_MISMATCH",
+      { slot: field, issueCode: issue.code, params: issue.params },
+    );
+  }
 
   if (target.kind === "panel") rejectCycles(panels, details, [target.id], ancestors);
 }
@@ -554,7 +629,7 @@ export async function validateBuiltinProductReferences(
   const checkOperationTarget = (await import("./type-table")).builtinPanelOperationTargetCheck();
   for (const [id, projection] of projections) {
     const issue = await checkOperationTarget(projection);
-    if (issue) throw new Error(`Platform projection '${id}': ${issue}`);
+    if (issue) throw new Error(`Platform projection '${id}': ${formatPortMismatchIssue(issue)}`);
   }
   for (const [id, panel] of panels) {
     const invalid = await checkReferences(collectReferences(panel, details), async (reference, uncovered) => {
@@ -570,6 +645,6 @@ export async function validateBuiltinProductReferences(
         if (missing) throw new Error(`Platform panel '${id}', member '${key}': prefillKey '${missing.key}' is not in content.messages (${missing.locale ?? "any locale"})`);
       }
     });
-    if (invalid) throw new Error(`Platform panel '${id}', member '${invalid.key}': ${invalid.issue}`);
+    if (invalid) throw new Error(`Platform panel '${id}', member '${invalid.key}': ${formatPortMismatchIssue(invalid.issue)}`);
   }
 }

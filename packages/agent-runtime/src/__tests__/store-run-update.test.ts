@@ -27,7 +27,6 @@ function createHarness() {
     stopReason: null,
     errorMessage: null,
     answerMessageId: null,
-    workspaceCommit: null,
     resolvedSkills: [],
     environment: { values: {}, secretNames: [] },
   };
@@ -123,7 +122,7 @@ it("rewrites runs.run only when an event actually mutates run fields", async () 
     { type: "message_end", messageId: "m-a3", messageSeq: 0, contextSeq: null, message: assistantMessage("stop", "Done") },
     { type: "usage_updated", usage: usageEvent("m-a3", "3") },
     { type: "turn_end", turnIndex: 3, message: assistantMessage("stop", "Done"), toolResults: [] },
-    { type: "agent_end", messages: [], status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "m-a3", workspaceCommit: null },
+    { type: "agent_end", messages: [], status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: "m-a3" },
   ];
 
   for (const event of events) {

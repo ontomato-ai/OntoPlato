@@ -856,6 +856,14 @@
     "value": "Tipo attributo non valido"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "La classe «%s» (%s) contiene più attributi denominati «%s»."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "La classe «%s» (%s) contiene un attributo senza nome."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "L'attributo esiste già"
   },
@@ -1590,6 +1598,46 @@
   {
     "key": "PanelForm.status.unused",
     "value": "Non utilizzato"
+  },
+  {
+    "key": "PanelForm.publicationAccess",
+    "value": "Ambito di accesso"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Scegli chi può utilizzare questa metrica alla prima pubblicazione"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Tutti i membri del dominio"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Criterio oggetto specifico"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Nessun criterio oggetto disponibile in questo dominio"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Seleziona un ambito di accesso per la prima pubblicazione"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "L'ambito di accesso deve essere dominio o criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Seleziona un criterio oggetto"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Il criterio oggetto selezionato non esiste o non è un criterio oggetto"
   },
   {
     "key": "PanelForm.matchQuestions",
@@ -2509,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "La mia organizzazione"
+    "value": "Solo la propria organizzazione"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "La mia organizzazione e le sue unità subordinate"
+    "value": "Propria organizzazione e sottostanti"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Unità subordinate alla mia organizzazione"
+    "value": "Solo organizzazioni sottostanti"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2790,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "In attesa della spiegazione"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "Il file supera il limite di 48 MiB"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "La data di fine validità deve essere successiva alla data di inizio"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Questa versione non ha ancora completato l'elaborazione e non può essere pubblicata"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "L'elaborazione di questa versione non è riuscita e non può essere pubblicata"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Questo documento è stato aggiornato altrove. Aggiorna e riprova"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Elaborazione del documento non riuscita"
   }
 ]

@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     ...vitestTimeouts(),
     environment: "happy-dom",
+    // Inject the menu components' real scoped styles so layout rules can be asserted through computed styles.
+    css: { include: [/\/(AppMenu|AppPanelPages)\.vue/] },
     include: ["src/**/__tests__/**/*.test.ts"],
   },
 });

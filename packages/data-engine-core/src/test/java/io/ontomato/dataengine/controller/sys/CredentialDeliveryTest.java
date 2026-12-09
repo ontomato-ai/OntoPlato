@@ -13,6 +13,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
+import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -28,15 +29,13 @@ class CredentialDeliveryTest {
         SSOSvc sso = mock(SSOSvc.class);
         UserGovernancePanelSvc panel = mock(UserGovernancePanelSvc.class);
         var mvc = MockMvcBuilders.standaloneSetup(
-                new UserController(users, null, null),
+                new UserController(users, null, null, null),
                 new GovernancePanelController(panel, null, null, null, null),
                 new SSOController(null, sso, users, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         var requests = java.util.List.of(
-                post("/user/generateApiKey"), post("/user/regenerateApiKey"), post("/user/issueApiKeyBatch"),
-                post("/panel/governance/users/generate-api-key"),
-                post("/panel/governance/users/regenerate-api-key"),
+                post("/user/apiKeys/create"), post("/user/apiKeys/delete"), post("/user/issueApiKeyBatch"),
                 post("/panel/governance/users/issue-api-key-batch"),
                 get("/sso/login"), post("/sso/doLogin"), post("/sso/verifyTicket"), post("/sso/issueInternalApiKey"));
         for (var request : requests) {
@@ -49,19 +48,39 @@ class CredentialDeliveryTest {
     }
 
     @Test
-    void aDirectOperatorCanStillReceiveTheGeneratedKey() throws Exception {
+    void aMemberSignedInInteractivelyReceivesTheirNewKeyOnce() throws Exception {
         UserSvc users = mock(UserSvc.class);
         User caller = mock(User.class);
+        when(caller.getId()).thenReturn("u1");
         when(caller.getDomainId()).thenReturn("d1");
-        when(users.generateApiKey("u1", "d1")).thenReturn("fixture-generated-key");
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
+        when(users.createApiKey("u1", "d1", "ci"))
+                .thenReturn(new UserSvc.CreatedApiKey("k1", "ci", 1L, null, "fixture-generated-key"));
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
-        try (var identity = Mockito.mockStatic(SystemUtils.class)) {
-            identity.when(SystemUtils::getCurUser).thenReturn(caller);
-            mvc.perform(post("/user/generateApiKey").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"userId\":\"u1\"}")).andExpect(status().isOk())
-                    .andExpect(content().json("{\"data\":\"fixture-generated-key\"}"));
+        try (var current = Mockito.mockStatic(SystemUtils.class, Mockito.CALLS_REAL_METHODS);
+                var session = Mockito.mockStatic(SaTokenSession.class)) {
+            current.when(SystemUtils::getCurUser).thenReturn(caller);
+            session.when(SaTokenSession::isInteractiveLogin).thenReturn(true);
+            mvc.perform(post("/user/apiKeys/create").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"name\":\"ci\"}")).andExpect(status().isOk())
+                    .andExpect(content().json("{\"data\":{\"id\":\"k1\",\"apiKey\":\"fixture-generated-key\"}}"));
         }
+    }
+
+    @Test
+    void aKeyOrAKeySessionCannotCreateOrDeleteKeys() throws Exception {
+        UserSvc users = mock(UserSvc.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, null))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var session = Mockito.mockStatic(SaTokenSession.class)) {
+            session.when(SaTokenSession::isInteractiveLogin).thenReturn(false);
+            for (var request : java.util.List.of(post("/user/apiKeys/create"), post("/user/apiKeys/delete"))) {
+                mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"ci\",\"id\":\"k1\"}"))
+                        .andExpect(status().isForbidden());
+            }
+        }
+        verifyNoInteractions(users);
     }
 }

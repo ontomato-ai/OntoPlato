@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { ElNotification } from "element-plus";
 import { getToken, getApiKey, getUserInfo } from "@ontomato/platform-auth";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { useEpistemeText } from "./text";
 
-const t = useEpistemeText(), router = useRouter();
+const t = useEpistemeText(), { locale } = useI18n(), router = useRouter();
 type Pending = { id: string; spaceId: string; state: string };
 const user = getUserInfo(), key = `episteme-pending:${user?.domainId}:${user?.userId}`;
 let pending: Pending[] = [];
@@ -26,7 +27,10 @@ async function poll() {
     for (const spaceId of new Set(pending.map(row => row.spaceId))) {
       const token = getToken(), apiKey = getApiKey();
       const response = await fetch(`${readRuntimeConfig().apiBase}/episteme/ingestions?space_id=${encodeURIComponent(spaceId)}`, {
-        headers: apiKey ? { "X-API-Key": apiKey } : token ? { tk: token } : {},
+        headers: {
+          ...(apiKey ? { "X-API-Key": apiKey } : token ? { tk: token } : {}),
+          ...(locale.value ? { "Accept-Language": locale.value } : {}),
+        },
       });
       if (!response.ok) continue;
       const tasks = await response.json();

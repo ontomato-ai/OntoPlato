@@ -80,11 +80,6 @@ function displayText(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-/** The class's primary-key attribute name; every stored class carries exactly one. */
-function primaryKeyName(attributes: readonly ClassAttribute[]): string {
-  return attributes.find(attribute => attribute.primaryKey)!.name;
-}
-
 /** The owner's reason for an unreadable object, by its code: a permission refusal answers forbidden, a missing object keeps its reason. */
 function objectFailure(code: "DATA_PERMISSION_DENIED" | "OBJECT_NOT_FOUND" | "QUERY_FAILED", message: string): HttpError {
   if (code === "DATA_PERMISSION_DENIED") return new HttpError(403, message, "CUSTOMER_DATA_PERMISSION");
@@ -269,47 +264,49 @@ function validateAttributeValue(
   field: PanelFormField,
   value: RuntimeJsonValue | undefined,
   checkRequired: boolean,
+  locale?: string,
 ): FormFieldError | null {
+  const t = (key: string) => tForLocale(locale, `validation.field.${key}`);
   const isEmpty = value === undefined || value === null || (typeof value === "string" && value.trim() === "");
   if (checkRequired && field.required && !field.readOnly && isEmpty) {
-    return { field: field.path, code: "required", message: `${field.label} is required` };
+    return { field: field.path, code: "required", message: t("required") };
   }
   if (value === undefined || value === null) return null;
   const type = normalizedAttributeType(attribute.type);
   const options = attributeSelectOptions(attribute);
   if (options && !hasDeclaredOptions(attribute)) {
     if (!options.some(option => option.value === value)) {
-      return { field: field.path, code: "invalid_option", message: `${field.label} must match one of the declared options` };
+      return { field: field.path, code: "invalid_option", message: t("invalidOption") };
     }
     return null;
   }
   if (INTEGER_TYPES.has(type)) {
     if (typeof value !== "number" || !Number.isInteger(value)) {
-      return { field: field.path, code: "invalid_number", message: `${field.label} must be an integer` };
+      return { field: field.path, code: "invalid_number", message: t("invalidInteger") };
     }
     return null;
   }
   if (NUMBER_TYPES.has(type)) {
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      return { field: field.path, code: "invalid_number", message: `${field.label} must be a number` };
+      return { field: field.path, code: "invalid_number", message: t("invalidNumber") };
     }
     return null;
   }
   if (BOOLEAN_TYPES.has(type)) {
     if (typeof value !== "boolean") {
-      return { field: field.path, code: "invalid_format", message: `${field.label} must be a boolean` };
+      return { field: field.path, code: "invalid_format", message: t("invalidBoolean") };
     }
     return null;
   }
   if (ARRAY_TYPES.has(type)) {
     if (!Array.isArray(value) || value.some(item => typeof item !== "string")) {
-      return { field: field.path, code: "invalid_array", message: `${field.label} must be a list of strings` };
+      return { field: field.path, code: "invalid_array", message: t("invalidArray") };
     }
     return null;
   }
   if (JSON_TYPES.has(type)) return null;
   if (typeof value !== "string") {
-    return { field: field.path, code: type === "time" ? "invalid_time" : "invalid_format", message: `${field.label} must be a string` };
+    return { field: field.path, code: type === "time" ? "invalid_time" : "invalid_format", message: t("invalidFormat") };
   }
   return null;
 }
@@ -320,6 +317,7 @@ function buildCustomerFormDescription(
   mode: "edit" | "create",
   rawRow?: Readonly<Record<string, unknown>>,
   params?: CustomerOntologyFormParams,
+  locale?: string,
 ): PanelFormDescription {
   const enabledAttributes = attributes.filter(attribute => attribute.enable);
   const fields = enabledAttributes.map(attribute => buildAttributeFormField(attribute, mode));
@@ -344,7 +342,7 @@ function buildCustomerFormDescription(
           ? normalizeAttributeValue(attribute, submitted[attribute.name])
           : submitted[attribute.name]!;
       }
-      const error = validateAttributeValue(attribute, field, values[attribute.name], checkRequired);
+      const error = validateAttributeValue(attribute, field, values[attribute.name], checkRequired, locale);
       if (error) errors.push(error);
     }
   }
@@ -484,14 +482,18 @@ export function customerObjectRecordCall(className: string, primaryKey: string) 
   return { type: "customer:ObjectType", name: "record", parameters: { className, primaryKey } };
 }
 
-function customerFormRow(primaryKey: string, attributes: readonly ClassAttribute[], payload: unknown) {
+function customerFormRow(primaryKey: string, keyField: string, payload: unknown) {
   const answer = objectRecordSchema.parse(payload);
   if (!answer.success) throw objectFailure(answer.code, answer.message);
   // Java omits a primary-key column named "id"; the requested value is authoritative.
-  return { ...answer.data.data, [primaryKeyName(attributes)]: primaryKey };
+  return { ...answer.data.data, [keyField]: primaryKey };
 }
 
-const customerReadFacts = z.object({ attributes: classAttributesSchema, answer: z.unknown() });
+const customerReadFacts = z.object({
+  attributes: classAttributesSchema,
+  answer: z.unknown(),
+  primaryKeyField: z.string().min(1),
+});
 const customerCreateFormFacts = customerReadFacts.pick({ attributes: true });
 
 const directionFacts = z.object({ direction: z.enum(["outgoing", "incoming"]), targetClass: z.string() })
@@ -536,25 +538,19 @@ export function prepareCustomerNeighborsRead(relationshipId: string, params: Rec
 }
 
 
-function requireEditFormPrimaryKey(typeId: string, attributes: readonly ClassAttribute[]) {
-  if (!attributes.some(attribute => attribute.primaryKey))
-    throw new HttpError(404, `Object type '${typeId}' has no primary key attribute`, "OBJECT_NOT_FOUND");
-}
-
-function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[], params?: CustomerOntologyFormParams) {
+function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[], params?: CustomerOntologyFormParams, locale?: string) {
   if (attributes.length === 0)
     throw new HttpError(404, `Object type '${typeId}' has no attributes`, "OBJECT_NOT_FOUND");
-  return buildCustomerFormDescription(typeId, attributes, "create", undefined, params);
+  return buildCustomerFormDescription(typeId, attributes, "create", undefined, params, locale);
 }
 
-export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams) {
-  const { attributes, answer } = customerReadFacts.parse(payload);
-  requireEditFormPrimaryKey(typeId, attributes);
-  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, attributes, answer), params);
+export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {
+  const { attributes, answer, primaryKeyField } = customerReadFacts.parse(payload);
+  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, primaryKeyField, answer), params, locale);
 }
 
-export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams) {
-  return customerCreateForm(typeId, customerCreateFormFacts.parse(payload).attributes, params);
+export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {
+  return customerCreateForm(typeId, customerCreateFormFacts.parse(payload).attributes, params, locale);
 }
 
 /** Decode the same owner result for operation titles and favorites read in a batch. */

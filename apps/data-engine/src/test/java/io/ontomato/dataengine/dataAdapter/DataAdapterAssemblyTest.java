@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 
 /** Built-in adapters are discovered via Java SPI; proprietary adapters are loaded only when installed as plugins. */
 class DataAdapterAssemblyTest {
@@ -16,7 +17,7 @@ class DataAdapterAssemblyTest {
 	@Test
 	void installsBuiltInAdaptersWithoutProprietaryPlugins() {
 		try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
-			ctx.register(DataRagConfig.class);
+			ctx.register(DataRagConfig.class, JdbcProps.class);
 			ctx.scan("io.ontomato.dataengine.dataAdapter");
 			ctx.refresh();
 			List<DataAdapterProvider> installed = ctx.getBean(DataAdapterRegistry.class).installed();

@@ -904,9 +904,12 @@ describe("governance-roles list built-in panel component", () => {
     expect(writeText).toHaveBeenCalledWith("10001");
     expect(navigateMock).not.toHaveBeenCalled();
 
-    // Description preserves full text in hover title
+    // Description uses ObjectList's shared single-line truncation and full-text hover title.
     const thirdRow = element.querySelectorAll("tbody tr")[2]!;
-    expect(thirdRow.querySelector(".roles-desc-text")?.getAttribute("title")).toBe(
+    const descCell = thirdRow.querySelector<HTMLTableCellElement>("td:nth-child(3)");
+    expect(thirdRow.querySelector(".roles-desc-text")).toBeNull();
+    expect(descCell?.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+    expect(descCell?.getAttribute("title")).toBe(
       "被组织授权引用的角色，长描述用于验证单行省略和悬停全文展示是否完整保留",
     );
 

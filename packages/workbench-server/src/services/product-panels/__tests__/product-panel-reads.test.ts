@@ -485,6 +485,7 @@ describe("createProductPanelReadAdapter", () => {
       cursor: undefined,
       componentId: "@ontomato/sdk:ObjectList",
       objectType: TRIGGER,
+      standaloneOnly: undefined,
     });
     expect(result.total).toBe(2);
     expect(result.rows[0]?.fields.objectTypes).toContain("Student");
@@ -506,5 +507,39 @@ describe("createProductPanelReadAdapter", () => {
       { key: "Student", className: ONTOLOGY_TYPE, group: en["panels.productCatalog.projection.objectTypeGroupCustom"] },
       { key: TRIGGER, className: ONTOLOGY_TYPE, group: en["platformOntology.layers.capability"] },
     ]);
+
+    listCurrentProductsMock.mockClear();
+    listCurrentProductsMock.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
+    await adapter.query({ scope: "all", sort: "name", standaloneOnly: true });
+    expect(listCurrentProductsMock).toHaveBeenCalledWith(owner, viewer, "projection", expect.objectContaining({
+      standaloneOnly: true,
+    }));
+  });
+
+  it("offers only private and domain publicationAccess options on panel and projection create forms without policyId", async () => {
+    const panelAdapter = createProductPanelReadAdapter(owner, viewer);
+    const projectionAdapter = createProductProjectionReadAdapter(owner, viewer, {
+      record: vi.fn(),
+      facets: vi.fn(),
+      components: vi.fn(async () => new Map()),
+      usage: vi.fn(),
+      graphUsage: vi.fn(),
+    });
+
+    const panelForm = panelAdapter.presentCreateForm({});
+    const projectionForm = await projectionAdapter.presentCreateForm({});
+
+    for (const form of [panelForm, projectionForm]) {
+      expect(form.values.publicationAccess).toEqual({ kind: "private" });
+      const accessField = form.fields.find(field => field.path === "/publicationAccess/kind");
+      expect(accessField?.control).toMatchObject({
+        kind: "select",
+        options: [
+          expect.objectContaining({ value: "private", label: en["panels.agentForm.publication.private"] }),
+          expect.objectContaining({ value: "domain", label: en["panels.agentForm.publication.domain"] }),
+        ],
+      });
+      expect(form.fields.find(field => field.path === "/publicationAccess/policyId")).toBeUndefined();
+    }
   });
 });

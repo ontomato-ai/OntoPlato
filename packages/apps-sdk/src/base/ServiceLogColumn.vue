@@ -151,7 +151,7 @@ function formatLogLine(entry: LogEntry): string {
     </div>
 
     <div v-if="endMessage" class="end-state" role="status">{{ endMessage }}</div>
-    <div ref="container" class="log-content" :class="{ 'shell-dock-room': logs.length > 0 }">
+    <div ref="container" class="log-content">
       <div v-for="entry in logs" :key="entry.key" class="log-line" :class="logLevelClass(entry.level)">
         {{ formatLogLine(entry) }}
       </div>

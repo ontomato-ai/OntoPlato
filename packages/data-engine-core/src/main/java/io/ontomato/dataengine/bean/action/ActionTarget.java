@@ -3,13 +3,14 @@ package io.ontomato.dataengine.bean.action;
 import java.util.List;
 import java.util.Map;
 import io.ontomato.dataengine.bean.function.Parameter;
+import io.ontomato.dataengine.util.DslUtil;
 
 /** One existing object identified by an explicit string parameter of the write function. */
 public record ActionTarget(String className, String keyParameter) {
     public void validate(Action action, Map<String, Object> rule) {
         var definition = definition(rule);
         var attrs = (List<Map<String, Object>>) definition.get("attrs");
-        if (attrs.stream().filter(a -> !Boolean.FALSE.equals(a.get("enable")) && Boolean.TRUE.equals(a.get("primaryKey"))).count() != 1)
+        if (attrs.stream().filter(a -> !Boolean.FALSE.equals(a.get("enable")) && DslUtil.isDeclaredPrimaryKey(a)).count() != 1)
             throw new IllegalArgumentException("Action.target.className requires one primary key: " + className);
         var parameters = action.getFunction().getParameters();
         if (parameters == null || parameters.stream().noneMatch(p -> p.getName().equals(keyParameter) && Parameter.TYPE_STRING.equals(p.getType())))

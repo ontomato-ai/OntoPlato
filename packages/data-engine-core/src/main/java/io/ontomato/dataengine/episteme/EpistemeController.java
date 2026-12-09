@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.episteme;
 
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -47,6 +49,7 @@ public class EpistemeController {
     private final EpistemeAuthority authority;
     private final EpistemeGovernance governance;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
+    @org.springframework.beans.factory.annotation.Autowired private LangService langService;
 
     public EpistemeController(EpistemeSchema schema, EpistemeActions actions, SaTokenIdentityService identity,
             ActionAuthorization authorization, ActionDao actionDao, EpistemeReadService reads, QueryAccessService queryAccess, EpistemeWorkflow workflow, JdbcTemplate jdbc, EpistemeAuthority authority, EpistemeGovernance governance) {
@@ -121,7 +124,18 @@ public class EpistemeController {
     @PostMapping("/episteme/query")
     public Object query(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var body = JSONObject.from(input);
-        return reads.query(queryAccess.access(request), body.getString("kind"), body.getJSONObject("condition"), body.getIntValue("limit", 1000));
+        String kind = body.getString("kind");
+        var rows = reads.query(queryAccess.access(request), kind, body.getJSONObject("condition"), body.getIntValue("limit", 1000));
+        if ("version".equals(kind)) {
+            String lang = request.getHeader(ControllerConst.LANG_HEADER_KEY);
+            for (int index = 0; index < rows.size(); index++) {
+                var row = rows.getJSONObject(index);
+                String errorCode = row.getString("processing_error_code");
+                if (errorCode != null && errorCode.startsWith("EPISTEME_"))
+                    row.put("processing_error", langService.get(lang, "Episteme.errors." + errorCode));
+            }
+        }
+        return rows;
     }
 
     @PostMapping("/episteme/search")

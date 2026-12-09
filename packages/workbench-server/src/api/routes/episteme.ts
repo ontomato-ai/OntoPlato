@@ -5,12 +5,13 @@ import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/a
 import { exportCapabilityProposal, generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
 import { knowledgeCapabilities } from "../../services/episteme/capabilities";
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { context, wrap } from "../utils/agent-host";
 import { HttpError } from "../../utils/errors";
 import { configuration, callerHeaders, praxisRequest, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
+import { epistemeError, versionProcessingError } from "../../services/episteme/errors";
 import { epistemeSearchSchema, epistemeMetadataSchema } from "../../services/episteme/schemas";
 import { config } from "../../config/application";
 import { previewKnowledgePage } from "../../services/episteme/document-parser";
@@ -20,7 +21,14 @@ import { readKnowledgeHealth, sourcePassageIds } from "../../services/episteme/g
 import { listPublishedDefinitions } from "../../services/business-definitions/definitions";
 
 export const epistemeRouter = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 48 * 1024 * 1024, files: 10 } });
+const uploadFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: 48 * 1024 * 1024, files: 10 } }).array("files", 10);
+/** Reads the multipart body inside the route so upload refusals answer the same `{ error: { code, message } }` envelope. */
+const readUploadFiles = (req: Request, res: Response, locale?: string) => new Promise<void>((resolve, reject) => uploadFiles(req, res, error => {
+  if (!error) resolve();
+  else reject(error instanceof multer.MulterError
+    ? error.code === "LIMIT_FILE_SIZE" ? epistemeError(413, "KNOWLEDGE_UPLOAD_LIMIT", locale) : epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", locale)
+    : error);
+}));
 const caller = (req: Parameters<typeof context>[0]): EpistemeCaller => {
   const current = context(req);
   return { ...current.owner, credentials: current.credentials };
@@ -45,7 +53,8 @@ epistemeRouter.get("/ingestions", wrap(async (req, res) => {
 epistemeRouter.get("/documents", wrap(async (req, res) => {
   const space = z.string().min(1).parse(req.query.space_id);
   const current = caller(req);
-  const documents = await queryKnowledge(current, "document", eq("space_id", space));
+  const documents = (await queryKnowledge(current, "document", eq("space_id", space)))
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   const now = Date.now();
   res.json(documents.map(document => {
     const overdue = document.state === "active" && [document.review_at, document.effective_to]
@@ -62,7 +71,11 @@ epistemeRouter.get("/documents/:id", wrap(async (req, res) => {
     queryKnowledge(c, "mention", eq("document_id", id)), queryKnowledge(c, "assertion", eq("document_id", id)),
   ]);
   res.json({ document: { ...documents[0], title: readableFilename(String(documents[0].title)) },
-    versions: versions.map(version => ({ ...version, filename: readableFilename(String(version.filename)) })), passages, mentions, assertions });
+    versions: versions.map(version => ({
+      ...version,
+      filename: readableFilename(String(version.filename)),
+      processing_error: versionProcessingError(version, c.credentials.locale),
+    })), passages, mentions, assertions });
 }));
 epistemeRouter.get("/versions/:id/source", wrap(async (req, res) => {
   const c = caller(req), id = String(req.params.id);
@@ -127,16 +140,18 @@ epistemeRouter.post("/actions/:operation", wrap(async (req, res) => {
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
   res.json(await knowledgeAction(caller(req), String(req.params.operation), payload, key));
 }));
-epistemeRouter.post("/upload", upload.array("files", 10), wrap(async (req, res) => {
+epistemeRouter.post("/upload", wrap(async (req, res) => {
+  const current = caller(req);
+  await readUploadFiles(req, res, current.credentials.locale);
   const files = req.files as Express.Multer.File[];
-  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw new HttpError(400, "Upload 1–10 files totaling at most 64 MiB");
+  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
-  if (metadata.document_id && files.length !== 1) throw new HttpError(400, "Upload one file when creating a new version");
+  if (metadata.document_id && files.length !== 1) throw epistemeError(400, "KNOWLEDGE_NEW_VERSION_SINGLE_FILE", current.credentials.locale);
   const results = [];
   for (const [index, file] of files.entries()) {
     const filename = readableFilename(file.originalname);
-    results.push(await uploadKnowledge(caller(req), file.buffer, filename,
+    results.push(await uploadKnowledge(current, file.buffer, filename,
       { ...metadata, title: files.length > 1 ? filename : metadata.title }, `${key}:${index}`, req.query.wait !== "true"));
   }
   res.status(req.query.wait === "true" ? 200 : 202).json({ results });

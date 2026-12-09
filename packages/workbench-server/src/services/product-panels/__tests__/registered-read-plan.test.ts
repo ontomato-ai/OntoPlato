@@ -8,10 +8,10 @@ import {
   AUTOTEST_RUN, BUSINESS_KNOWLEDGE, CLEAR_OBJECT_DETAIL_PANEL, DASHBOARD, DASHBOARD_CARD, DATA_ADAPTER_CONFIG, DEACTIVATE_WORKFLOW,
   DELETE_ACTION, DELETE_AGENT, DELETE_ATTRIBUTE, DELETE_AUTOTEST_RUN, DELETE_FUNCTION, DELETE_METRIC_VIEW, DELETE_ORG_UNIT,
   DELETE_ORG_POSITION, DELETE_PERMISSION_POLICY, DELETE_ROLE, DELETE_SKILL, DELETE_WORKFLOW, DOWNLOAD_AUTOTEST_CASE_ARTIFACT, EXPORT_SKILL, DOWNLOAD_TURN_EVIDENCE, DSL_QUERY,
-  EXTERNAL_MCP_SERVICE, FAVORITE, FEEDBACK_RECORD, FUNCTION, GENERAL_SETTINGS, GENERATE_USER_API_KEY, KEEP_AUTOTEST_RUN,
+  EXTERNAL_MCP_SERVICE, FAVORITE, FEEDBACK_RECORD, FUNCTION, GENERAL_SETTINGS, KEEP_AUTOTEST_RUN,
   KEEP_TURN_EVIDENCE, METRIC_VIEW, MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, OBJECT_TYPE,
   ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, OPS_KNOWLEDGE, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
-  PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, PUBLISHED_MCP_SERVICE, RECENT_VISIT, REGENERATE_USER_API_KEY,
+  PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, PUBLISHED_MCP_SERVICE, RECENT_VISIT,
   RELATIONSHIP, REMOVE_ORG_MEMBERSHIP, REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, REVOKE_USER_API_KEY, ROLE, SDK_COMPONENT, SET_ACTION_STATUS,
   SET_PRIMARY_KEY, SKILL, TRIGGER, TURN_EVIDENCE, UNKEEP_AUTOTEST_RUN, UNKEEP_TURN_EVIDENCE, USER, WORKFLOW, platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
@@ -645,6 +645,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
   const reads = [
     ["form", "p1", { values }], ["form", "p2", {}], ["createForm", undefined, { values }],
     ["query", undefined, { page }], ["record", "p1", {}], ["options", undefined, {}],
+    ["objectPolicyOptions", undefined, {}],
     ["resolve", undefined, { values: choices }], ["form", "p3", { values: { "/postName": "Invalid" } }],
   ] as const;
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
@@ -660,7 +661,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
     save: { method: "POST", path: "/panel/governance/policies/save", bodySchema: {} } };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     { status: "ready", payload: { form } }, { status: "forbidden", error: "No policy access" },
-    ...Array.from({ length: 5 }, () => ({ status: "empty" })), { status: "ready" },
+    ...Array.from({ length: 6 }, () => ({ status: "empty" })), { status: "ready" },
   ] });
 
   const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
@@ -677,6 +678,7 @@ it("sends the Workbench policy catalog only to edit forms and shares it within t
     { type: PERMISSION_POLICY, name: "query", parameters: { page } },
     { type: PERMISSION_POLICY, name: "record", parameters: { primaryKey: "p1" } },
     { type: PERMISSION_POLICY, name: "options", parameters: {} },
+    { type: PERMISSION_POLICY, name: "objectPolicyOptions", parameters: {} },
     { type: PERMISSION_POLICY, name: "resolve", parameters: { values: choices } },
     undefined,
   ]);
@@ -781,7 +783,7 @@ it.each([
   const form = {
     submitOn: "manual",
     fields: [{
-      path: "/name", label: "Name", required: true, defaultValue: null, help: null, readOnly: false,
+      path: "/name", label: "Name", required: true, help: null, readOnly: false,
       control: { kind: "text" }, valueSchema: { type: "string" },
     }],
     values: initialParams.values ?? { name: "Approve order" },
@@ -2922,7 +2924,7 @@ it("presents one authorized application catalogue page without a second owner re
   const raw = {
     rows: [{
       id: "app-shipping", names: { en: "Shipping" }, descriptions: { en: "Shipment catalogue" },
-      icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
+      icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
     }],
     total: 3, nextCursor: "name-en.app-shipping.U2hpcHBpbmc",
   };
@@ -2940,7 +2942,7 @@ it("presents one authorized application catalogue page without a second owner re
     status: "ready", value: {
       total: 3, nextCursor: raw.nextCursor, rows: [{
         primaryKey: "app-shipping", label: "Shipping", subtitle: "Shipment catalogue",
-        fields: { canMaintain: true, canEditEntries: true, owner: "Owner" },
+        fields: { canMaintain: true, canEditEntries: true, canCopy: true, owner: "Owner" },
       }],
     },
   }]);
@@ -2955,7 +2957,7 @@ it("reads application detail with the admitted frame label and preserves masked 
   const framePanelId = "frame-shipping";
   const detail = {
     id: primaryKey, names: { en: "Shipping" }, descriptions: { en: "Shipment catalogue" },
-    icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
+    icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
     entry: { path: "/applications/app-shipping", home: "/applications/app-shipping/overview" },
     panelUses: [{ id: "overview", names: { en: "overview" }, pageKey: "shipping:overview", panelId: "panel-shipping", path: "/applications/app-shipping/overview" }],
     groups: [], framePanelId, theme: { light: { accent: "#123456" } },
@@ -2986,7 +2988,7 @@ it("reads application detail with the admitted frame label and preserves masked 
     { status: "ready", value: {
       primaryKey, label: "Shipping", subtitle: "Shipment catalogue", fields: {
         entryCount: 1, owner: "Owner", framePanel: { primaryKey: framePanelId, label: "Shipping frame" },
-      }, outputs: { canMaintain: true, canEditEntries: true, openPath: detail.entry.home },
+      }, outputs: { canMaintain: true, canEditEntries: true, canCopy: true, openPath: detail.entry.home },
     } },
     { status: "error", message: "Application unavailable" },
     { status: "error", message: "Application unavailable" },
@@ -3825,7 +3827,7 @@ it("admits the builder create form and merges only batch-maintainable projects w
   }]);
   const projects = vi.spyOn(appBuilderProjectStore, "listByAppIds").mockResolvedValue(new Map());
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    states: [{ id: workspaceId, activeRunId: workspaceId, updatedAt }],
+    states: [{ id: workspaceId, activeRunCount: 1, updatedAt }],
   });
   const navigation = {
     id: "app-builder", kind: "native", names: { en: "App Builder" }, descriptions: {}, icon: "box",
@@ -3909,7 +3911,7 @@ it("keeps selected builder reads on their original draft or published authority 
   const insert = vi.spyOn(appBuilderProjectStore, "insertProject").mockRejectedValue(new Error("Unexpected project creation"));
   const sessions = vi.spyOn(assistantService, "list").mockResolvedValue({ sessions: [], nextCursor: null });
   const workspace = vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    id: workspaceId, name: "My draft", headCommit: "a".repeat(40), activeRunId: null, createdAt: time, updatedAt: time,
+    id: workspaceId, name: "My draft", headCommit: "a".repeat(40), activeRunCount: 0, createdAt: time, updatedAt: time,
   });
   const cases = [
     { method: "builderMetaForm", primaryKey: draft.appId, result: "panelFormDescription", params: { values: { name: "Edited draft" } },
@@ -4057,8 +4059,6 @@ it("presents admitted application forms with existing draft IDs and domain agent
 it("passes through Java model records and presents member row operations from the same registered batch", async () => {
   const rowOperations = Object.fromEntries(Object.entries({
     deleteMember: REMOVE_USER,
-    issue: GENERATE_USER_API_KEY,
-    resend: REGENERATE_USER_API_KEY,
     revoke: REVOKE_USER_API_KEY,
     reset: RESET_USER_PASSWORD,
   }).map(([name, id]) => [name, { operation: { kind: "PlatformOperation", id }, target: { row: true } }]));
@@ -4088,9 +4088,7 @@ it("passes through Java model records and presents member row operations from th
     { status: "ready", payload: withReadDirective(record, { rereadAfterMs: 500 }) },
     { status: "ready", payload: query, rowOperations: { [USER]: { u1: {
       [REMOVE_USER]: { available: false, unavailable: { reason: "Built-in administrator" } },
-      [GENERATE_USER_API_KEY]: { available: false, unavailable: { reason: "Key exists" } },
-      [REGENERATE_USER_API_KEY]: { available: true },
-      [REVOKE_USER_API_KEY]: { available: true },
+      [REVOKE_USER_API_KEY]: { available: false, unavailable: { reason: "No API key" } },
     } } } },
   ] });
 
@@ -4099,14 +4097,13 @@ it("passes through Java model records and presents member row operations from th
     { status: "ready", rereadAfterMs: 500, value: record },
     { status: "ready", value: query, rowOperations: { "platform:User:u1": {
       deleteMember: { available: false, unavailable: { reason: "Built-in administrator" } },
-      issue: { available: false, unavailable: { reason: "Key exists" } },
-      resend: { available: true }, revoke: { available: true }, reset: { available: true },
+      revoke: { available: false, unavailable: { reason: "No API key" } }, reset: { available: true },
     } } },
   ]);
   expect(mocks.read.mock.lastCall?.[1][1]).toMatchObject({
     call: {
       type: USER, name: "query", parameters: { page: { number: 1, size: 20 } },
-      rowOperations: [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY, REMOVE_USER, REVOKE_USER_API_KEY],
+      rowOperations: [REMOVE_USER, REVOKE_USER_API_KEY],
     },
   });
   expect(mocks.read.mock.lastCall?.[1][1].call.parameters).not.toHaveProperty("fixedRowTargets");
@@ -5307,10 +5304,10 @@ it("uses captured object facts for edit forms and only model facts for create fo
   for (let i = 0; i < 6; i++) mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
   for (const plan of [edit, create, edit, edit, create, create]) mocks.prepare.mockResolvedValueOnce(plan);
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: { attributes, answer: { success: true, data: { data: { name: "Stored", note: "Owner value" } } } } },
+    { status: "ready", payload: { attributes, primaryKeyField: "id", answer: { success: true, data: { data: { name: "Stored", note: "Owner value" } } } } },
     { status: "ready", payload: { attributes } },
     { status: "error", error: "Object type 'Person' has no primary key attribute" },
-    { status: "ready", payload: { attributes, answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "Owner denied this row" } } },
+    { status: "ready", payload: { attributes, primaryKeyField: "id", answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "Owner denied this row" } } },
     { status: "ready", payload: { attributes: [] } },
     { status: "error", error: "Owner could not find this class" },
   ] });
@@ -5897,10 +5894,10 @@ it("uses admitted builder project facts for detail, publish and operations witho
     if (path.endsWith("/tree")) return { files: [] };
     if (path.includes("/commits?")) return { items: [{ id: headCommit, parentIds: ["b".repeat(40)], message: "Saved source" }] };
     expect(path).toBe("/v1/workspaces/" + workspaceId);
-    return { id: workspaceId, name: "Workspace", headCommit, activeRunId: null, createdAt: when, updatedAt: when };
+    return { id: workspaceId, name: "Workspace", headCommit, activeRunCount: 0, createdAt: when, updatedAt: when };
   });
   const catalog = (id: string, canMaintain = true) => ({
-    ...draftMeta, names: { en: "Live application" }, id, source: "domain", canMaintain, canEditEntries: canMaintain,
+    ...draftMeta, names: { en: "Live application" }, id, source: "domain", canMaintain, canEditEntries: canMaintain, canCopy: true,
     allowStandalone: true, entryCount: 1, groups: [],
     entry: { path: `/applications/${id}`, renderer: "panels", home: `/applications/${id}/main` },
     panelUses: [{ id: "main", pageKey: "main", panelId: "builtin-product-2fb20dd5-c6b9-4cfa-aeaf-c3b22c01765e",
@@ -5914,7 +5911,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
   const detail = (id: string) => ({ declaration: { result: "panelRecord" },
     params: { workspaceId: "ignored-browser-field" }, selection: { typeId: APPLICATION, method: "builderProject", primaryKey: id } });
   const publish = { declaration: { result: "panelFormDescription" },
-    params: { appId: draftId, values: { icon: "box" }, defaultCommit: headCommit },
+    params: { appId: draftId, values: { icon: "box" } },
     selection: { typeId: APPLICATION, method: "builderPublishForm" } };
   const ready = (payload?: object): JavaPanelReadResult => ({ status: "ready", payload });
 
@@ -5946,7 +5943,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
       { status: "ready", value: { label: "Live application", outputs: {
         workspaceId, materialized: true, hasDrift: true,
       } } },
-      { status: "ready", value: { values: { appId: draftId, name: "My draft", commit: headCommit, icon: "box" },
+      { status: "ready", value: { values: { appId: draftId, name: "My draft", icon: "box" },
         save: { path: "/api/app-builder/projects/app-draft/publish" } } },
       { status: "ready", value: { outputs: { materialized: false, sourceKind: "panel" },
         fields: { previewEntries: { value: [{ id: "main", label: "Main preview" }] } } } },
@@ -6118,7 +6115,7 @@ it("reads builder source panes from admitted application facts and the original 
       { id: "b".repeat(40), parentIds: [], message: "Initial source", createdAt: time },
     ] };
     expect(path).toBe("/v1/workspaces/" + workspaceId);
-    return { id: workspaceId, name: "Draft", headCommit, activeRunId: null, createdAt: time, updatedAt: time };
+    return { id: workspaceId, name: "Draft", headCommit, activeRunCount: 0, createdAt: time, updatedAt: time };
   });
   const cases = [
     { method: "sourceFiles", id: appId, params: {}, result: "panelRecordList" },
@@ -6133,7 +6130,7 @@ it("reads builder source panes from admitted application facts and the original 
     mocks.prepare.mockResolvedValueOnce({ declaration: { result }, params, selection: { typeId: APPLICATION, method, primaryKey: id } });
   }
   const catalogue = {
-    ...meta, id: appId, source: "domain", canMaintain: true, canEditEntries: true, allowStandalone: true,
+    ...meta, id: appId, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, allowStandalone: true,
     includePlatformAgentsInChat: false,
     entryCount: 0, entry: { path: "/applications/app-live", renderer: "panels" }, groups: [], panelUses: [],
   };
@@ -6206,7 +6203,7 @@ it("describes builder history row actions from the admitted workspace, drift and
     ] };
     const id = path.split("/").at(-1);
     expect([idleWorkspace, busyWorkspace]).toContain(id);
-    return { id, name: "Workspace", headCommit: head, activeRunId: id === busyWorkspace ? busyWorkspace : null,
+    return { id, name: "Workspace", headCommit: head, activeRunCount: id === busyWorkspace ? 1 : 0,
       createdAt: time, updatedAt: time };
   });
   const cases = [
@@ -6245,7 +6242,7 @@ it("describes builder history row actions from the admitted workspace, drift and
     .mockResolvedValueOnce(placement("app-clean", "sourceReleases"));
   const ready = (payload?: object) => ({ status: "ready", payload });
   const record = (id: string) => ready({
-    ...draftMeta, id, source: "domain", canMaintain: true, canEditEntries: true, allowStandalone: true,
+    ...draftMeta, id, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, allowStandalone: true,
     entryCount: 0, entry: { path: "/applications/" + id, renderer: "panels" }, groups: [], panelUses: [],
   });
   // A history list reads its project's metadata; the fixed application's facts for each row's rollback join the batch.
@@ -6270,8 +6267,8 @@ it("describes builder history row actions from the admitted workspace, drift and
         [`${APPLICATION}:${older}`]: { restore: { available: true } },
       } },
       { status: "ready", rowOperations: {
-        [`${APPLICATION}:${head}`]: { restore: unavailable("busy") },
-        [`${APPLICATION}:${older}`]: { restore: unavailable("busy") },
+        [`${APPLICATION}:${head}`]: { restore: unavailable("busyRestore") },
+        [`${APPLICATION}:${older}`]: { restore: unavailable("busyRestore") },
       } },
       { status: "ready", rowOperations: {
         [`${APPLICATION}:${currentRelease}`]: { rollback: unavailable("currentRelease") },
@@ -6289,8 +6286,8 @@ it("describes builder history row actions from the admitted workspace, drift and
       { type: APPLICATION, name: "builderProjectMetadata", parameters: { primaryKey } },
       { type: APPLICATION, name: "builderProjectRecord", parameters: { primaryKey } },
     ]));
-    // The commit pages' workspaces, then each fixed application's workspace for its restore or rollback rule.
-    expect(runtime.mock.calls.filter(([path]) => !path.includes("/commits?"))).toHaveLength(6);
+    // The commit pages' workspaces, then each fixed application's workspace for its restore rule (rollback reads drift and releases only).
+    expect(runtime.mock.calls.filter(([path]) => !path.includes("/commits?"))).toHaveLength(4);
     // The release list for each history page, and again for each rollback's current release.
     expect(releases).toHaveBeenCalledTimes(4);
     expect(mocks.read).toHaveBeenCalledTimes(1);

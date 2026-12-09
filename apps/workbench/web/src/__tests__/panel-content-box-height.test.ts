@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { h, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
-import { provideApplicationFrame, providePageHeading } from "@ontomato/platform-shell";
+import { provideApplicationFrame } from "@ontomato/platform-shell";
 import PlatformLayout from "../../../../../packages/platform-web/src/PlatformLayout.vue";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import {
@@ -37,21 +37,19 @@ const stylesOf = (relative: string) =>
 const layoutLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
   signOut: "Sign out",
+  apiKeys: "API keys",
   opensInNewTab: "Opens in a new tab",
   pages: "Pages",
   save: "Save",
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "Copied",
 };
 
 const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" };
@@ -110,12 +108,8 @@ describe("host content-box height stylesheets", () => {
 
     const routeCss = stylesOf("../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue");
     expect(routeCss).toMatch(/\.panel-application-area\s*\{[^}]*position:\s*relative;/s);
-    expect(routeCss).not.toContain("--pane-dock-space");
     expect(routeCss).not.toContain("--panel-host-padding-");
     expect(routeCss).not.toContain(".panel-page-foot");
-
-    const paneCss = stylesOf("../../../../../packages/agent-shell-ui/src/components/ShellPagePane.vue");
-    expect(paneCss).toContain(".pane-dock:has(> .composer-unfold:only-child)");
   });
 });
 
@@ -179,12 +173,11 @@ describe("host content-box structure across full-page, beside-conversation, and 
       () =>
         h({
           setup() {
-            const heading = providePageHeading();
             const framed = provideApplicationFrame();
             return () =>
               h(PlatformLayout, {
                 apps: [],
-                shownPage: heading.value ? { title: heading.value.title, named: true } : null,
+                shownPage: null,
                 account: null,
                 preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
                 labels: layoutLabels,
@@ -279,12 +272,11 @@ describe("host content-box structure across full-page, beside-conversation, and 
       () =>
         h({
           setup() {
-            const heading = providePageHeading();
             const framed = provideApplicationFrame();
             return () =>
               h(PlatformLayout, {
                 apps: [],
-                shownPage: heading.value ? { title: heading.value.title, named: true } : null,
+                shownPage: null,
                 account: null,
                 preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
                 labels: layoutLabels,

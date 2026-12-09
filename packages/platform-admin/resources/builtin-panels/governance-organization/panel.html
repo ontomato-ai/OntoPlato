@@ -3,9 +3,11 @@
   Two-pane master-detail workspace built exclusively from official SDK components:
   left organization tree (`ObjectTree` parent hierarchy) and right workspace in `TwoPaneLayout`, with selected
   organization fixed header (`ObjectHeader` + `OperationButton` delete + optional `TypedValue` description), underline
-  `members` / `positions` / `orgPermissions` tabs (`ObjectList` tables for direct members, positions, and one merged
-  direct-plus-inherited organization permission table), and standard modal dialogs (`ObjectForm`, `ReferencePicker` + `OperationButton`, bordered `ObjectSummary`)
-  for every mutation and permission view.
+  `members` / `positions` / `grants` tabs: the first two hold the structure (direct members, positions and who holds
+  them), the third every grant the organization gives (subtree members, direct members, each position) plus the grants
+  inherited from parent organizations. Standard modal dialogs (`ObjectForm`, `ReferencePicker` + `OperationButton`)
+  carry every mutation; one grant form edits a grant's roles and shared data together. A member's effective permissions
+  open on the member detail page.
 -->
 <style>
   .org-page {
@@ -24,7 +26,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--spacing-lg) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--spacing-lg);
     box-sizing: border-box;
     container-name: org-shell;
     container-type: inline-size;
@@ -58,14 +60,6 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-  }
-
-  .org-help-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--sdk-text-color-secondary);
-    cursor: help;
   }
 
   .org-tree-list {
@@ -222,6 +216,18 @@
     flex-shrink: 0;
   }
 
+  .org-grant-who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .org-grant-people {
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+
   .org-section {
     display: flex;
     flex-direction: column;
@@ -240,39 +246,9 @@
     margin-bottom: var(--spacing-md);
   }
 
-  .org-section-title {
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    color: var(--sdk-text-color-primary);
-  }
-
   .org-section-hint {
     font-size: var(--text-xs);
     color: var(--sdk-text-color-secondary);
-  }
-
-  .org-code-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-sm);
-    max-height: min(65vh, 36rem);
-    overflow-y: auto;
-  }
-
-  .org-code-block {
-    margin: 0;
-    padding: var(--spacing-md);
-    border: 1px solid var(--sdk-border-color-light);
-    border-radius: var(--radius-sm);
-    background: var(--sdk-fill-color-lighter);
-    color: var(--sdk-text-color-primary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: var(--text-xs);
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-    overflow-x: auto;
   }
 
   .org-btn-icon {
@@ -300,36 +276,6 @@
     gap: var(--spacing-sm);
   }
 
-  .org-permissions-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-sm);
-    margin-bottom: var(--spacing-md);
-  }
-
-  .org-permissions-subbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-sm);
-    margin-bottom: var(--spacing-md);
-  }
-
-  .org-permissions-body {
-    max-height: 56vh;
-    overflow-y: auto;
-    min-width: 0;
-  }
-
-  .org-permissions-alert {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-xs);
-    margin-top: var(--spacing-md);
-  }
-
   @container org-shell (max-width: 680px) {
     .org-shell {
       padding-inline: var(--spacing-md);
@@ -354,21 +300,12 @@
         <template #aside>
           <div class="org-tree-heading">
             <h2 class="org-tree-title">{{ t("tree.title") }}</h2>
-            <sdk-tooltip :content="t('tree.ruleHint')" placement="bottom-start">
-              <span class="org-help-trigger" tabindex="0" :aria-label="t('tree.ruleHint')">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                  <path d="M12 17h.01" />
-                </svg>
-              </span>
-            </sdk-tooltip>
             <span class="org-heading-actions">
               <sdk-button
                 text
                 size="small"
-                :aria-label="hasUnits ? t('tree.addChild') : t('tree.addRoot')"
-                :title="hasUnits ? t('tree.addChild') : t('tree.addRoot')"
+                :aria-label="t('dialogs.createOrg')"
+                :title="t('dialogs.createOrg')"
                 @click="openCreateUnit"
               >
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -480,16 +417,7 @@
 
           <section v-else-if="activeTab === 'positions'" class="org-section">
             <div class="org-section-toolbar">
-              <h3 class="org-section-title">{{ t("positions.title") }}</h3>
-              <sdk-tooltip :content="t('positions.hint')" placement="bottom-start">
-                <span class="org-help-trigger" tabindex="0" :aria-label="t('positions.hint')">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                    <path d="M12 17h.01" />
-                  </svg>
-                </span>
-              </sdk-tooltip>
+              <span class="org-section-hint">{{ t("positions.hint") }}</span>
               <span class="org-heading-actions">
                 <sdk-button type="primary" size="small" @click="openCreatePosition">
                   <svg class="org-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -514,46 +442,32 @@
                 </div>
                 <span v-else class="org-muted">{{ t("common.none") }}</span>
               </template>
-              <template #cell-roles="{ value }">
-                <div v-if="Array.isArray(value) && value.length > 0" class="org-tag-list">
-                  <sdk-tag v-for="(role, idx) in value" :key="role?.primaryKey ?? idx" type="success" size="small">
-                    {{ role?.label ?? role?.primaryKey ?? String(role ?? "") }}
-                  </sdk-tag>
-                </div>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
             </projection>
           </section>
 
-          <section v-else-if="activeTab === 'orgPermissions'" class="org-section">
+          <section v-else-if="activeTab === 'grants'" class="org-section">
             <div class="org-section-toolbar">
-              <h3 class="org-section-title">{{ t("grants.title") }}</h3>
-              <sdk-tooltip :content="t('grants.hint')" placement="bottom-start">
-                <span class="org-help-trigger" tabindex="0" :aria-label="t('grants.hint')">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                    <path d="M12 17h.01" />
-                  </svg>
-                </span>
-              </sdk-tooltip>
+              <span class="org-section-hint">{{ t("grants.model") }}</span>
             </div>
             <projection
-              slot="commonGrantsList"
-              @row-action="onCommonGrantRowAction"
+              slot="grantsList"
+              @row-action="onGrantRowAction"
             >
               <template #cell-recipientDisplay="{ value }">
-                <div class="org-grant-recipient">
-                  <span>{{ value?.value?.label ?? "" }}</span>
-                  <sdk-tag
-                    v-if="value?.value?.inherited"
-                    class="org-grant-inherited-tag"
-                    type="info"
-                    effect="plain"
-                    size="small"
-                  >
-                    {{ t("grants.inheritedFrom", { org: value?.value?.source ?? "" }) }}
-                  </sdk-tag>
+                <div class="org-grant-who">
+                  <div class="org-grant-recipient">
+                    <span>{{ value?.value?.label ?? "" }}</span>
+                    <sdk-tag
+                      v-if="value?.value?.inherited"
+                      class="org-grant-inherited-tag"
+                      type="info"
+                      effect="plain"
+                      size="small"
+                    >
+                      {{ t("grants.inheritedFrom", { org: value?.value?.source ?? "" }) }}
+                    </sdk-tag>
+                  </div>
+                  <span class="org-grant-people">{{ value?.value?.people ?? "" }}</span>
                 </div>
               </template>
             </projection>
@@ -649,11 +563,11 @@
       ></projection>
     </sdk-dialog>
 
-    <!-- Set roles / Set data scope grant dialog -->
+    <!-- Grant dialog: roles and shared data in one form -->
     <sdk-dialog
       :model-value="grantDialogOpen"
-      :title="grantDialog === 'scopes' ? t('dialogs.setDataScope') : t('dialogs.setRoles')"
-      :width="grantDialog === 'scopes' ? '640px' : '560px'"
+      :title="t('dialogs.editGrant')"
+      width="680px"
       :before-close="handleGrantDialogClose"
       :close-on-click-modal="!grantSaving"
       :close-on-press-escape="!grantSaving"
@@ -661,189 +575,15 @@
       append-to-body
       destroy-on-close
     >
-      <div v-if="grantDialogOpen && editingGrant" class="org-dialog-header-summary">
+      <div v-if="grantDialogOpen" class="org-dialog-header-summary">
         <projection slot="grantHeader"></projection>
       </div>
       <projection
-        v-if="grantDialog === 'roles' && editingGrant"
-        slot="grantRolesForm"
+        v-if="grantDialogOpen"
+        slot="grantForm"
         @saved="onGrantSaved"
         @discarded="closeGrantDialog"
       ></projection>
-      <projection
-        v-else-if="grantDialog === 'scopes' && editingGrant"
-        slot="grantScopesForm"
-        @saved="onGrantSaved"
-        @discarded="closeGrantDialog"
-      ></projection>
-    </sdk-dialog>
-
-    <!-- Member effective permissions dialog -->
-    <sdk-dialog
-      v-model="permissionDialogOpen"
-      :title="t('dialogs.effectivePermissions')"
-      width="min(920px, 94vw)"
-      append-to-body
-      destroy-on-close
-    >
-      <template v-if="permissionDialogOpen && permissionUser">
-        <div class="org-dialog-header-summary">
-          <projection slot="userEffectiveHeader"></projection>
-        </div>
-        <div class="org-permissions-tabs">
-          <sdk-segmented v-model="activePermissionTab" :options="permissionTabOptions"></sdk-segmented>
-        </div>
-        <div class="org-permissions-body">
-          <projection
-            v-if="activePermissionTab === 'overview'"
-            slot="userEffectivePermissions"
-          ></projection>
-          <projection
-            v-else-if="activePermissionTab === 'orgShares'"
-            slot="userEffectiveOrgShares"
-          ></projection>
-          <projection
-            v-else-if="activePermissionTab === 'api'"
-            slot="userEffectiveManagementOperations"
-          ></projection>
-          <div v-else>
-            <div class="org-permissions-subbar">
-              <sdk-segmented
-                v-model="activePermissionDataScope"
-                :options="permissionDataScopeOptions"
-                size="small"
-              ></sdk-segmented>
-            </div>
-            <projection
-              v-if="activePermissionDataScope === 'effective'"
-              slot="userEffectiveDataPermissions"
-            >
-              <template #cell-rowFilter="{ value }">
-                <sdk-button
-                  v-if="Array.isArray(value) && value.length > 0"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="openRuleDialog(value)"
-                >
-                  {{ t("permissions.viewRowRules", { count: value.length }) }}
-                </sdk-button>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-              <template #cell-columnDetails="{ value }">
-                <div v-if="Array.isArray(value) && value.length > 0" class="org-tag-list">
-                  <sdk-tag
-                    v-for="(item, idx) in parseColumnDetails(value)"
-                    :key="idx"
-                    :type="item.type"
-                    :effect="item.effect"
-                    :title="item.title"
-                    size="small"
-                  >
-                    {{ item.text }}
-                  </sdk-tag>
-                </div>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-            </projection>
-            <projection
-              v-else-if="activePermissionDataScope === 'subject'"
-              slot="userEffectiveSubjectDataPermissions"
-            >
-              <template #cell-rowFilter="{ value }">
-                <sdk-button
-                  v-if="Array.isArray(value) && value.length > 0"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="openRuleDialog(value)"
-                >
-                  {{ t("permissions.viewRowRules", { count: value.length }) }}
-                </sdk-button>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-              <template #cell-columnDetails="{ value }">
-                <div v-if="Array.isArray(value) && value.length > 0" class="org-tag-list">
-                  <sdk-tag
-                    v-for="(item, idx) in parseColumnDetails(value)"
-                    :key="idx"
-                    :type="item.type"
-                    :effect="item.effect"
-                    :title="item.title"
-                    size="small"
-                  >
-                    {{ item.text }}
-                  </sdk-tag>
-                </div>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-            </projection>
-            <projection
-              v-else
-              slot="userEffectiveManagedDataPermissions"
-            >
-              <template #cell-rowFilter="{ value }">
-                <sdk-button
-                  v-if="Array.isArray(value) && value.length > 0"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="openRuleDialog(value)"
-                >
-                  {{ t("permissions.viewRowRules", { count: value.length }) }}
-                </sdk-button>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-              <template #cell-columnDetails="{ value }">
-                <div v-if="Array.isArray(value) && value.length > 0" class="org-tag-list">
-                  <sdk-tag
-                    v-for="(item, idx) in parseColumnDetails(value)"
-                    :key="idx"
-                    :type="item.type"
-                    :effect="item.effect"
-                    :title="item.title"
-                    size="small"
-                  >
-                    {{ item.text }}
-                  </sdk-tag>
-                </div>
-                <span v-else class="org-muted">{{ t("common.none") }}</span>
-              </template>
-            </projection>
-          </div>
-        </div>
-        <sdk-alert type="info" :closable="false" class="org-permissions-alert">
-          <span>{{ t("permissions.hint") }}</span>
-          <sdk-button type="primary" link size="small" @click="goToPolicies">
-            {{ t("permissions.goToPolicies") }}
-          </sdk-button>
-        </sdk-alert>
-      </template>
-      <template #footer>
-        <div class="org-dialog-footer">
-          <sdk-button @click="closePermissions">{{ t("common.close") }}</sdk-button>
-        </div>
-      </template>
-    </sdk-dialog>
-
-    <!-- Read-only MQL row filter rules modal -->
-    <sdk-dialog
-      :model-value="ruleDialogOpen"
-      :before-close="closeRuleDialog"
-      :title="t('permissions.ruleDialogTitle')"
-      width="min(680px, calc(100% - 2rem))"
-      append-to-body
-      destroy-on-close
-      @update:model-value="onRuleDialogChange"
-    >
-      <div class="org-code-stack">
-        <pre v-for="(rule, index) in formattedRowRules" :key="index" class="org-code-block">{{ rule }}</pre>
-      </div>
-      <template #footer>
-        <div class="org-dialog-footer">
-          <sdk-button type="primary" @click="closeRuleDialog">{{ t("common.close") }}</sdk-button>
-        </div>
-      </template>
     </sdk-dialog>
   </div>
 </div>

@@ -14,7 +14,9 @@ import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.NativeActionExecutor;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -31,6 +33,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The knowledge package's only fact writer; normal Action admission precedes every invocation. */
@@ -40,6 +43,7 @@ public class EpistemeActions implements NativeActionExecutor {
     private static final List<FunctionFile> FILES = List.of(new FunctionFile("main.py", "# ontomato-python:2\nraise RuntimeError('This system Action requires the Episteme native executor')\n"));
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final TransactionTemplate failureTransaction;
     private final ActionDao actions;
     private final FunctionDao functions;
     private final AdminService ontology;
@@ -49,11 +53,24 @@ public class EpistemeActions implements NativeActionExecutor {
     @org.springframework.beans.factory.annotation.Autowired private EpistemeEvolution evolution;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeParser parser;
     @org.springframework.beans.factory.annotation.Autowired private EpistemeKnowledgeOperations knowledgeOperations;
+    @org.springframework.beans.factory.annotation.Autowired private LangService langService;
 
     public EpistemeActions(JdbcTemplate jdbc, PlatformTransactionManager transactions, ActionDao actions, FunctionDao functions, AdminService ontology, EpistemeAuthority authority, EpistemeReadService reads, EpistemeExtraction extraction) {
-        this.jdbc = jdbc; this.transaction = new TransactionTemplate(transactions); this.actions = actions; this.functions = functions; this.ontology = ontology; this.authority = authority;
+        this.jdbc = jdbc;
+        this.transaction = new TransactionTemplate(transactions);
+        this.failureTransaction = new TransactionTemplate(transactions);
+        this.failureTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.actions = actions; this.functions = functions; this.ontology = ontology; this.authority = authority;
         this.reads = reads;
         this.extraction = extraction;
+    }
+
+    void setLangService(LangService langService) {
+        this.langService = langService;
+    }
+
+    void setParser(EpistemeParser parser) {
+        this.parser = parser;
     }
 
     public Action findAction(String id) {
@@ -177,7 +194,7 @@ public class EpistemeActions implements NativeActionExecutor {
             && FunctionPackage.hash(FILES).equals(FunctionPackage.hash(function.getFiles()));
     }
 
-    @Override public Object executeAdmitted(Action action, JSONObject parameters, User user, ExecutionTarget target,
+    @Override public Object executeAdmitted(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target,
             io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) {
         String operation = action.getFunction().getSourceArtifact().getString("operation");
         var input = JSON.parseObject(parameters.getString("payload"));
@@ -194,11 +211,11 @@ public class EpistemeActions implements NativeActionExecutor {
             if ("rejected".equals(decision)) return JSONObject.of("state", "rejected");
             if (!"approved".equals(decision)) throw new IllegalArgumentException("An approved human decision is required");
         }
-        return execute(action, parameters, user, target,
+        return execute(action, parameters, lang, user, target,
             path instanceof io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep step ? step.runId() : null);
     }
 
-    @Override public Object execute(Action action, JSONObject parameters, User user, ExecutionTarget target, String workflowRunId) {
+    @Override public Object execute(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target, String workflowRunId) {
         if (target.testing()) throw new IllegalArgumentException("Episteme native Actions require the live knowledge data source");
         String operation = action.getFunction().getSourceArtifact().getString("operation");
         String key = required(parameters, "idempotency_key");
@@ -219,33 +236,56 @@ public class EpistemeActions implements NativeActionExecutor {
         if (Set.of("register", "save-term", "feedback").contains(operation)) authority.require(user, "episteme_space", required(body, "space_id"));
         if ("register".equals(operation) && body.getString("document_id") != null)
             authority.require(user, "episteme_document", body.getString("document_id"));
-        return transaction.execute(status -> {
-            jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + receipt);
-            var found = jdbc.queryForList("SELECT request_hash,result FROM " + table(domain, "receipt") + " WHERE id=?", receipt);
-            if (!found.isEmpty()) {
-                if (!hash.equals(found.getFirst().get("request_hash"))) throw new IllegalArgumentException("Idempotency key was reused for different input");
-                return JSON.parseObject((String) found.getFirst().get("result"));
-            }
-            var previousRefs = evolution != null && body.getString("document_id") != null && "review".equals(operation)
-                ? evolution.objectRefs(domain, body.getString("document_id")) : List.<Map<String, Object>>of();
-            Object result = switch (operation) {
-                case "save-space" -> saveSpace(domain, body, user);
-                case "register" -> register(domain, body, user);
-                case "update-document" -> updateDocument(domain, body, user);
-                case "submit-parsed" -> parsed(domain, body, user);
-                case "submit-extracted" -> body.getBooleanValue("extract") ? extractVersion(domain, body, user) : extracted(domain, body, user);
-                case "index" -> index(domain, body, user);
-                case "review" -> review(domain, body, user);
-                case "publish", "offline" -> lifecycle(domain, body, operation, workflowRunId != null, user);
-                case "save-term" -> saveTerm(domain, body, user);
-                case "feedback" -> feedback(domain, body, user);
-                default -> EpistemeEvolution.OPERATIONS.contains(operation) ? evolution.execute(operation, body, user) : knowledgeOperations.execute(operation, body, user);
-            };
-            if (evolution != null && body.getString("document_id") != null && Set.of("update-document", "review").contains(operation))
-                evolution.recordChange(user, body.getString("document_id"), operation, previousRefs);
-            jdbc.update("INSERT INTO " + table(domain, "receipt") + " (id,request_hash,result) VALUES (?,?,?)", receipt, hash, JSON.toJSONString(result));
-            return result;
-        });
+        boolean ingestionStep = ("submit-parsed".equals(operation) && !body.getBooleanValue("queue_only"))
+            || "submit-extracted".equals(operation)
+            || "index".equals(operation);
+        boolean[] stepEntered = { false };
+        try {
+            return transaction.execute(status -> {
+                jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + receipt);
+                var found = jdbc.queryForList("SELECT request_hash,result FROM " + table(domain, "receipt") + " WHERE id=?", receipt);
+                if (!found.isEmpty()) {
+                    if (!hash.equals(found.getFirst().get("request_hash"))) throw new IllegalArgumentException("Idempotency key was reused for different input");
+                    return JSON.parseObject((String) found.getFirst().get("result"));
+                }
+                stepEntered[0] = true;
+                var previousRefs = evolution != null && body.getString("document_id") != null && "review".equals(operation)
+                    ? evolution.objectRefs(domain, body.getString("document_id")) : List.<Map<String, Object>>of();
+                Object result = switch (operation) {
+                    case "save-space" -> saveSpace(domain, body, user);
+                    case "register" -> register(domain, body, user, lang);
+                    case "update-document" -> updateDocument(domain, body, user, lang);
+                    case "submit-parsed" -> parsed(domain, body, user, lang);
+                    case "submit-extracted" -> body.getBooleanValue("extract") ? extractVersion(domain, body, user) : extracted(domain, body, user);
+                    case "index" -> index(domain, body, user);
+                    case "review" -> review(domain, body, user);
+                    case "publish", "offline" -> lifecycle(domain, body, operation, workflowRunId != null, user, lang);
+                    case "save-term" -> saveTerm(domain, body, user);
+                    case "feedback" -> feedback(domain, body, user);
+                    default -> EpistemeEvolution.OPERATIONS.contains(operation) ? evolution.execute(operation, body, user) : knowledgeOperations.execute(operation, body, user);
+                };
+                if (evolution != null && body.getString("document_id") != null && Set.of("update-document", "review").contains(operation))
+                    evolution.recordChange(user, body.getString("document_id"), operation, previousRefs);
+                jdbc.update("INSERT INTO " + table(domain, "receipt") + " (id,request_hash,result) VALUES (?,?,?)", receipt, hash, JSON.toJSONString(result));
+                return result;
+            });
+        } catch (RuntimeException error) {
+            if (ingestionStep && stepEntered[0])
+                recordVersionFailure(domain, body.getString("document_id"), body.getString("version_id"),
+                    error instanceof OwnerRefusal refusal ? refusal.code() : "EPISTEME_PROCESSING_FAILED");
+            throw error;
+        }
+    }
+
+    private void recordVersionFailure(String domain, String documentId, String versionId, String errorCode) {
+        failureTransaction.executeWithoutResult(status ->
+            jdbc.update("UPDATE " + table(domain, "version")
+                + " SET processing_state='failed',processing_error_code=? WHERE id=? AND document_id=? AND processing_state<>'indexed'",
+                errorCode, versionId, documentId));
+    }
+
+    private OwnerRefusal refusal(String lang, String code) {
+        return new OwnerRefusal(code, langService.get(lang, "Episteme.errors." + code));
     }
 
     private Object saveSpace(String domain, JSONObject body, User user) {
@@ -268,14 +308,14 @@ public class EpistemeActions implements NativeActionExecutor {
         return row;
     }
 
-    private Object register(String domain, JSONObject body, User user) {
+    private Object register(String domain, JSONObject body, User user, String lang) {
         String space = required(body, "space_id"); var spaceRecord = one(domain, "space", space);
         for (String key : List.of("effective_from", "effective_to", "review_at")) {
             String date = body.getString(key); if (date != null && !date.isBlank()) Instant.parse(date);
         }
-        validateDates(body);
+        validateDates(body, lang);
         byte[] bytes = Base64.getDecoder().decode(required(body, "bytes"));
-        if (bytes.length > 48 * 1024 * 1024) throw new IllegalArgumentException("File exceeds 48 MiB");
+        if (bytes.length > 48 * 1024 * 1024) throw refusal(lang, "EPISTEME_FILE_TOO_LARGE");
         String hash = digest(bytes);
         String documentId = body.getString("document_id");
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + space + hash);
@@ -294,7 +334,9 @@ public class EpistemeActions implements NativeActionExecutor {
         if (documentId == null || documentId.isBlank()) documentId = UUID.randomUUID().toString();
         jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, domain + documentId);
         var docs = jdbc.queryForList("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", documentId);
-        if (docs.isEmpty()) {
+        String now = Instant.now().toString();
+        boolean existingDocument = !docs.isEmpty();
+        if (!existingDocument) {
             var inherited = new java.util.LinkedHashSet<String>();
             if (spaceRecord.get("labels") instanceof String labels) inherited.addAll(JSON.parseArray(labels, String.class));
             if (body.getJSONArray("labels") != null) inherited.addAll(body.getList("labels", String.class));
@@ -302,7 +344,8 @@ public class EpistemeActions implements NativeActionExecutor {
             authority.requireMember(user, owner);
             insert(domain, "document", JSONObject.of("id", documentId, "space_id", space, "title", required(body, "title"),
                 "document_type", body.getString("document_type"), "owner_id", owner, "labels", JSON.toJSONString(inherited),
-                "state", "draft", "revision", 0, "effective_from", body.getString("effective_from"), "effective_to", body.getString("effective_to"), "review_at", body.getString("review_at")));
+                "state", "draft", "revision", 0, "effective_from", body.getString("effective_from"), "effective_to", body.getString("effective_to"),
+                "review_at", body.getString("review_at"), "updated_at", now));
         } else if (!space.equals(docs.getFirst().get("space_id"))) throw new IllegalArgumentException("Document belongs to a different space");
         var duplicate = jdbc.queryForList("SELECT * FROM " + table(domain, "version") + " WHERE document_id=? AND file_hash=?", documentId, hash);
         if (!duplicate.isEmpty()) return JSONObject.of("document_id", documentId, "version_id", duplicate.getFirst().get("id"), "duplicate", true);
@@ -310,11 +353,14 @@ public class EpistemeActions implements NativeActionExecutor {
         Integer number = jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM " + table(domain, "version") + " WHERE document_id=?", Integer.class, documentId);
         jdbc.update("INSERT INTO " + table(domain, "media") + " (id,bytes) VALUES (?,?)", version, bytes);
         insert(domain, "version", JSONObject.of("id", version, "document_id", documentId, "filename", required(body, "filename"), "mime", body.getString("mime"),
-            "file_hash", hash, "media_ref", version, "version_no", number, "parse_revision", 0, "processing_state", "registered", "state", "draft", "created_by", user.getId(), "created_at", Instant.now().toString()));
+            "file_hash", hash, "media_ref", version, "version_no", number, "parse_revision", 0, "processing_state", "registered", "state", "draft", "created_by", user.getId(), "created_at", now));
+        if (existingDocument) {
+            jdbc.update("UPDATE " + table(domain, "document") + " SET \"updated_at\"=? WHERE id=?", now, documentId);
+        }
         return JSONObject.of("document_id", documentId, "version_id", version, "file_hash", hash, "duplicate", false);
     }
 
-    private Object updateDocument(String domain, JSONObject body, User user) {
+    private Object updateDocument(String domain, JSONObject body, User user, String lang) {
         String id = required(body, "document_id"); var original = one(domain, "document", id);
         int revision = body.getIntValue("revision");
         var updates = new java.util.LinkedHashMap<String, Object>();
@@ -324,17 +370,18 @@ public class EpistemeActions implements NativeActionExecutor {
             updates.put(field, body.get(field));
         }
         if (updates.get("owner_id") instanceof String owner) authority.requireMember(user, owner);
-        var merged = new JSONObject(original); merged.putAll(updates); validateDates(merged);
+        var merged = new JSONObject(original); merged.putAll(updates); validateDates(merged, lang);
         if (body.containsKey("labels")) {
             var space = one(domain, "space", (String) original.get("space_id"));
             var labels = new java.util.LinkedHashSet<>(body.getList("labels", String.class));
             if (space.get("labels") instanceof String inherited) labels.addAll(JSON.parseArray(inherited, String.class));
             updates.put("labels", JSON.toJSONString(labels));
         }
+        updates.put("updated_at", Instant.now().toString());
         var values = new ArrayList<Object>(updates.values()); values.add(id); values.add(revision);
         String fields = updates.isEmpty() ? "" : String.join(",", updates.keySet().stream().map(field -> '"' + field + "\"=?").toList()) + ",";
         if (jdbc.update("UPDATE " + table(domain, "document") + " SET " + fields + "revision=revision+1 WHERE id=? AND revision=?", values.toArray()) != 1)
-            throw new IllegalArgumentException("Document revision changed");
+            throw refusal(lang, "EPISTEME_DOCUMENT_REVISION_CHANGED");
         if (updates.containsKey("labels")) for (String kind : List.of("passage", "mention", "assertion", "extraction", "feedback"))
             jdbc.update("UPDATE " + table(domain, kind) + " SET labels=? WHERE document_id=?", updates.get("labels"), id);
         return JSONObject.of("document_id", id, "revision", revision + 1);
@@ -346,11 +393,14 @@ public class EpistemeActions implements NativeActionExecutor {
         return versions.getFirst();
     }
 
-    private Object parsed(String domain, JSONObject body, User user) {
+    private Object parsed(String domain, JSONObject body, User user, String lang) {
         String document = required(body, "document_id"), version = required(body, "version_id");
         var ver = lockVersion(domain, document, version);
         if (body.getBooleanValue("queue_only")) {
-            jdbc.update("UPDATE " + table(domain, "version") + " SET run_ref=? WHERE id=?", required(body, "run_ref"), version);
+            jdbc.update("UPDATE " + table(domain, "version")
+                + " SET run_ref=?,processing_state=CASE WHEN processing_state='failed' THEN 'registered' ELSE processing_state END,"
+                + "processing_error_code=CASE WHEN processing_state='failed' THEN NULL ELSE processing_error_code END WHERE id=?",
+                required(body, "run_ref"), version);
             return JSONObject.of("version_id", version, "run_ref", body.getString("run_ref"));
         }
         int revision = body.getIntValue("parse_revision");
@@ -360,7 +410,7 @@ public class EpistemeActions implements NativeActionExecutor {
                 int count = jdbc.queryForObject("SELECT COUNT(*) FROM " + table(domain, "passage") + " WHERE version_id=? AND parse_revision=?", Integer.class, version, current);
                 return JSONObject.of("version_id", version, "passages", count);
             }
-            parser.populate(user, body);
+            parser.populate(user, body, lang);
         }
         if (revision <= ((Number) ver.get("parse_revision")).intValue()) throw new IllegalArgumentException("Parse revision must advance");
         var doc = one(domain, "document", document);
@@ -383,7 +433,7 @@ public class EpistemeActions implements NativeActionExecutor {
             for (var match : EpistemeLineage.match(previous, current))
                 jdbc.update("UPDATE " + table(domain, "passage") + " SET lineage_id=? WHERE id=?", match.before().get("lineage_id"), match.after().get("id"));
         }
-        jdbc.update("UPDATE " + table(domain, "version") + " SET parse_revision=?,parser_version=?,processing_state='parsed',run_ref=? WHERE id=?",
+        jdbc.update("UPDATE " + table(domain, "version") + " SET parse_revision=?,parser_version=?,processing_state='parsed',processing_error_code=NULL,run_ref=? WHERE id=?",
             revision, required(body, "parser_version"), required(body, "run_ref"), version);
         return JSONObject.of("version_id", version, "passages", rows.size());
     }
@@ -426,7 +476,7 @@ public class EpistemeActions implements NativeActionExecutor {
         }
         output.put("reextract", reextract);
         var result = extracted(domain, output, user);
-        jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='extracted',model_snapshot=?,run_ref=? WHERE id=?",
+        jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='extracted',processing_error_code=NULL,model_snapshot=?,run_ref=? WHERE id=?",
             snapshot, body.getString("run_ref"), version);
         if (reextract) evolution.recordChange(user, body.getString("document_id"), "reextract");
         return result;
@@ -550,7 +600,7 @@ public class EpistemeActions implements NativeActionExecutor {
         }
     }
 
-    private Object lifecycle(String domain, JSONObject body, String operation, boolean workflow, User user) {
+    private Object lifecycle(String domain, JSONObject body, String operation, boolean workflow, User user, String lang) {
         String document = required(body, "document_id");
         var original = jdbc.queryForMap("SELECT * FROM " + table(domain, "document") + " WHERE id=? FOR UPDATE", document);
         var previousRefs = evolution == null ? List.<Map<String, Object>>of() : evolution.objectRefs(domain, document);
@@ -559,16 +609,19 @@ public class EpistemeActions implements NativeActionExecutor {
         Integer parseRevision = null;
         if ("publish".equals(operation)) {
             var candidate = one(domain, "version", required(body, "version_id"));
-            if (!document.equals(candidate.get("document_id")) || !"indexed".equals(candidate.get("processing_state"))) throw new IllegalArgumentException("Version is not ready to publish");
+            if (!document.equals(candidate.get("document_id"))) throw new IllegalArgumentException("Version is not ready to publish");
+            if ("failed".equals(candidate.get("processing_state"))) throw refusal(lang, "EPISTEME_VERSION_FAILED");
+            if (!"indexed".equals(candidate.get("processing_state"))) throw refusal(lang, "EPISTEME_VERSION_NOT_READY");
             parseRevision = ((Number) candidate.get("parse_revision")).intValue();
             if (Boolean.FALSE.equals(body.getBoolean("activate"))) return JSONObject.of("document_id", document, "state", "draft", "revision", original.get("revision"));
             if (workflow && "active".equals(original.get("state")) && version.equals(original.get("current_version_id"))
                 && parseRevision.equals(original.get("current_parse_revision")))
                 return JSONObject.of("document_id", document, "revision", original.get("revision"));
         }
-        int changed = jdbc.update("UPDATE " + table(domain, "document") + " SET state=?,current_version_id=COALESCE(?,current_version_id),current_parse_revision=COALESCE(?,current_parse_revision),revision=revision+1 WHERE id=? AND revision=?",
-            "publish".equals(operation) ? "active" : "offline", version, parseRevision, document, revision);
-        if (changed != 1) throw new IllegalArgumentException("Document revision changed; reload before publishing");
+        String now = Instant.now().toString();
+        int changed = jdbc.update("UPDATE " + table(domain, "document") + " SET state=?,current_version_id=COALESCE(?,current_version_id),current_parse_revision=COALESCE(?,current_parse_revision),\"updated_at\"=?,revision=revision+1 WHERE id=? AND revision=?",
+            "publish".equals(operation) ? "active" : "offline", version, parseRevision, now, document, revision);
+        if (changed != 1) throw refusal(lang, "EPISTEME_DOCUMENT_REVISION_CHANGED");
         if ("publish".equals(operation)) {
             if (original.get("current_version_id") != null && !version.equals(original.get("current_version_id")))
                 continueEvidence(domain, original, version, parseRevision);
@@ -635,7 +688,7 @@ public class EpistemeActions implements NativeActionExecutor {
         var current = lockVersion(domain, document, version);
         if ("indexed".equals(current.get("processing_state"))) return JSONObject.of("version_id", version, "duplicate", true);
         Object result = reads.indexVersion(authority.access(user), document, version);
-        jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='indexed' WHERE id=?", version);
+        jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='indexed',processing_error_code=NULL WHERE id=?", version);
         return result;
     }
 
@@ -697,10 +750,10 @@ public class EpistemeActions implements NativeActionExecutor {
     }
 
     private static String table(String domain, String kind) { return EpistemeSchema.table(domain, "episteme_" + kind); }
-    private static void validateDates(JSONObject body) {
+    private void validateDates(JSONObject body, String lang) {
         String from = body.getString("effective_from"), to = body.getString("effective_to");
         if (from != null && !from.isBlank() && to != null && !to.isBlank() && !Instant.parse(from).isBefore(Instant.parse(to)))
-            throw new IllegalArgumentException("The effective end must be after its start");
+            throw refusal(lang, "EPISTEME_INVALID_DATE_RANGE");
     }
     private static String required(JSONObject value, String key) {
         Object item = value.get(key);

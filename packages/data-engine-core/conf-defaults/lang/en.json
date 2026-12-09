@@ -852,6 +852,14 @@
     "value": "Invalid attribute type"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "Class “%s” (%s) contains duplicate attribute “%s”."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "Class “%s” (%s) contains an attribute with an empty name."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "Attribute already exists"
   },
@@ -1744,6 +1752,46 @@
     "value": "Unused"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Access scope"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Choose who can use this metric on first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "All domain members"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Specific object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "No object policies available in this domain"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Choose an access scope for first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "Access scope must be domain or policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Select an object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Selected object policy does not exist or is not an object policy"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Match questions"
   },
@@ -2501,15 +2549,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "My organization"
+    "value": "Own organization only"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "My organization and its subunits"
+    "value": "Own organization and descendants"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Subunits of my organization"
+    "value": "Descendant organizations only"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2782,5 +2830,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "Pending code explanation"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "File exceeds the 48 MiB limit"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "Effective end time must be after the start time"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "This version has not finished processing and cannot be published yet"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "This version failed processing and cannot be published"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "This document was updated elsewhere. Refresh and try again"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Document processing failed"
   }
 ]

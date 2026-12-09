@@ -107,7 +107,7 @@ class DomainConfigImportServicePostgresTest {
         for (Class<? extends Entity> entity : List.of(SysDomain.class, SysUser.class, SysDomainMembership.class,
                 SysRole.class, SysPost.class, SysRolePostRlt.class, SysRoleUserRlt.class, SysOrgUnit.class,
                 SysOrgMembership.class, SysOrgPosition.class, SysOrgPositionAssignment.class, SysOrgRoleGrant.class,
-                SysOrgGrantScope.class, SysUserPermissionAttr.class, SysDataPermission.class))
+                SysOrgGrantScope.class, SysUserPermissionAttr.class, SysPermissionAttrSource.class, SysDataPermission.class, SysApiKey.class))
             jdbc.execute(AbsJdbcBaseDao.get(entity).ddl());
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
@@ -176,9 +176,10 @@ class DomainConfigImportServicePostgresTest {
         var userDao = new SysUserDaoJdbcImpl(jdbc);
         var membershipDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
         var memberships = new DomainMembershipSvc(membershipDao, new SysDomainDaoJdbcImpl(jdbc), userDao);
-        new AuthorizationSchemaUpgrade(jdbc, roleDao, postDao, rolePosts).run();
-        jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var domainPolicy = new DomainMemberPolicy(jdbc);
+        var postSvc = new PostSvcImpl(postDao, null, rolePosts, domainPolicy);
+        new AuthorizationSchemaUpgrade(jdbc, roleDao, postSvc, rolePosts).run();
+        jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var managementOps = new ManagementOperations(List.of(() -> List.of(
                 new ManagementOperations.Operation(MGMT_OP, "Read settings", ManagementOperations.Access.READ))));
         var authorization = new AuthorizationPolicies(new JdbcAuthorizationStore(jdbc, domainPolicy),
@@ -198,10 +199,13 @@ class DomainConfigImportServicePostgresTest {
                 userDao, roleDao, memberships, transactions, jdbc);
         var roles = new RoleSvcImpl(userDao, roleDao, roleUsers, rolePosts, postDao,
                 new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, membershipDao);
+        var attributeSources = new PermissionAttributeSources(new SysPermissionAttrSourceDaoJdbcImpl(jdbc), attrDao,
+                admin, mock(io.ontomato.dataengine.service.DslService.class), transactions, null);
         users = new UserSvcImpl(userDao, roles, attrDao, organizations, memberships, membershipDao,
-                transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
-                GovernanceProviders.noop(), mock(io.ontomato.dataengine.schedules.TaskStore.class));
-        var rowPermissions = new ParameterizedRowPermissionSvc(admin, users, userDao, memberships, organizations);
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
+                GovernanceProviders.noop(), mock(io.ontomato.dataengine.schedules.TaskStore.class), attributeSources);
+        var rowPermissions = new ParameterizedRowPermissionSvc(admin, userDao, memberships, organizations,
+                new MemberSubjectAttributeLookup(userDao, users, organizations, attributeSources));
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);
 
         registrations = mock(AuthorizationPolicyGovernanceController.class);
@@ -359,14 +363,14 @@ class DomainConfigImportServicePostgresTest {
     }
 
     @Test
-    void preflightAndImportShareOwnerValidationAcrossAllTwentyTablesAndMembers() throws Exception {
+    void preflightAndImportShareOwnerValidationAcrossAllTablesAndMembers() throws Exception {
         seedFullDomainFixture();
         var validBundle = backup();
         var baselineTables = validBundle.path("tables").deepCopy();
         long baselineUsers = count("sys_user");
         long baselineMemberships = count("sys_domain_membership");
 
-        // 1. Valid 20-table package passes preflight without mutating the database, and then passes import.
+        // 1. Valid 21-table package passes preflight without mutating the database, and then passes import.
         preflight(validBundle);
         assertEquals(baselineTables, backup().path("tables"));
         assertEquals(baselineUsers, count("sys_user"));
@@ -376,7 +380,7 @@ class DomainConfigImportServicePostgresTest {
             assertTrue(imported.counts().getOrDefault(table.key(), 0) >= 1, "Expected >=1 row for " + table.key());
         }
 
-        // 2. All 20 tables + users: every owner-refused row fails preflight and replace identically without DB mutation.
+        // 2. All 21 tables + users: every owner-refused row fails preflight and replace identically without DB mutation.
         assertParityRefusal("json_rule", "json_rule row 1", "must be of type varchar", bundle ->
                 ((ObjectNode) tables(bundle).path("json_rule").get(0)).put("content", """
                         {"classDef":[{"className":"Employee","attrs":[
@@ -462,6 +466,15 @@ class DomainConfigImportServicePostgresTest {
 
         assertParityRefusal("sys_user_permission_attr", "sys_user_permission_attr row 1", "Permission attr_name is reserved: id", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_user_permission_attr").get(0)).put("attr_name", "id"));
+
+        assertParityRefusal("sys_permission_attr_source", "sys_permission_attr_source row 1",
+                "Field missing does not exist in data class Employee", bundle ->
+                ((ObjectNode) tables(bundle).path("sys_permission_attr_source").get(0)).put("value_field", "missing"));
+
+        // A name is either stored on members or derived, never both.
+        assertParityRefusal("sys_permission_attr_source", "sys_permission_attr_source row 1",
+                "members still store values under user attribute region", bundle ->
+                ((ObjectNode) tables(bundle).path("sys_permission_attr_source").get(0)).put("attr_name", "region"));
 
         assertParityRefusal("sys_data_permission", "sys_data_permission row 1", "Invalid field permission level 9", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_data_permission").get(0)).put("permission", "{\"name\":9}"));
@@ -820,7 +833,22 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_org_role_grant(id, domain_id, grant_type, source_id, role_id) VALUES ('org-rg-1', ?, 'organization', 'org-root', 'analyst-role')", DOMAIN);
         jdbc.update("INSERT INTO sys_org_grant_scope(id, domain_id, grant_type, source_id, scope_type, target_id, user_id) VALUES ('org-gs-1', ?, 'organization', 'org-root', 'self_organization', NULL, NULL)", DOMAIN);
         jdbc.update("INSERT INTO sys_user_permission_attr(id, domain_id, user_id, attr_name, attr_value) VALUES ('attr-1', ?, 'alice-id', 'region', 'north')", DOMAIN);
+        jdbc.update("INSERT INTO sys_permission_attr_source(id, domain_id, attr_name, class_name, match_field, account_field, value_field, match_mode) VALUES ('src-1', ?, 'employeeName', 'Employee', 'id', 'loginCode', 'name', 'ignoreCase')", DOMAIN);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, class_name, data_type, permission) VALUES ('dp-1', 'data-policy', '/Employee', 2, '{\"name\":1}')");
+    }
+
+    @Test
+    void aFiveZeroBackupWithoutDerivedAttributeDefinitionsRestoresWithNone() throws Exception {
+        seedFullDomainFixture();
+        ObjectNode fiveZero = backup();
+        fiveZero.put("formatVersion", 3);
+        tables(fiveZero).remove("sys_permission_attr_source");
+
+        ImportResult imported = replace(fiveZero);
+
+        assertEquals(0, imported.counts().get("sys_permission_attr_source"));
+        assertEquals(0L, count("sys_permission_attr_source"));
+        assertEquals(1L, count("sys_user_permission_attr"));
     }
 
     @Test
@@ -902,6 +930,72 @@ class DomainConfigImportServicePostgresTest {
         assertEquals(0L, jdbc.queryForObject(
                 "SELECT count(*) FROM sys_domain_membership WHERE domain_id = ? AND user_id IN ('u1', 'u2')",
                 Long.class, DOMAIN));
+    }
+
+    @Test
+    void domainConfigExportAndImportNeverCopiesOrDropsEpistemeStorageMetadata() throws Exception {
+        String sourceDomain = "source-episteme-domain";
+        String sourceAdmin = "source-episteme-admin";
+        jdbc.update("INSERT INTO sys_domain(id) VALUES (?)", sourceDomain);
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, ?, ?, 1, 1)",
+                sourceAdmin, sourceAdmin, sourceAdmin);
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('src-episteme-member', ?, ?, 1)",
+                sourceAdmin, sourceDomain);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-admin-role', ?, 'Admin', 1)",
+                sourceDomain);
+        jdbc.update("INSERT INTO sys_role_user_rlt(id, user_id, role_id) VALUES ('src-episteme-admin-link', ?, 'src-episteme-admin-role')",
+                sourceAdmin);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-member-role', ?, ?, ?)",
+                sourceDomain, DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE);
+        jdbc.update("INSERT INTO sys_post(id, domain_id, parent_id, post_name, post_type, full_data) VALUES ('src-episteme-member-policy', ?, '0', 'Member policy', ?, 0)",
+                sourceDomain, PolicyTypes.OBJECT);
+        jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('src-episteme-member-link', 'src-episteme-member-role', 'src-episteme-member-policy', ?)",
+                PolicyTypes.OBJECT);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, sourceDomain, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_source_only","managedClasses":["source_fact"]}}
+                """);
+        jdbc.update("""
+                INSERT INTO business_config(id, content) VALUES (?, ?)
+                """, DOMAIN, """
+                {"dataAdapter":"postgresql","embeddingModelProperties":{"baseUrl":"http://embed","modelName":"bge","dimensions":1024},
+                 "episteme":{"schema":"episteme_target_own","managedClasses":["target_fact"]}}
+                """);
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", sourceDomain,
+                "{\"classDef\":[{\"className\":\"Order\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Order\"],\"relationship_rule\":{}}");
+        jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN,
+                "{\"classDef\":[{\"className\":\"Legacy\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"enable\":true,\"primaryKey\":true}]}],\"classlist\":[\"Legacy\"],\"relationship_rule\":{}}");
+
+        // Neither release nor backup snapshots ever carry business_config or source domain's episteme schema.
+        JsonNode sourceRelease = imports.snapshot(sourceDomain, "release", Locale.ENGLISH);
+        JsonNode sourceBackup = imports.snapshot(sourceDomain, "backup", Locale.ENGLISH);
+        assertFalse(sourceRelease.toString().contains("episteme_source_only"), sourceRelease.toString());
+        assertFalse(sourceRelease.toString().contains("\"episteme\""), sourceRelease.toString());
+        assertFalse(sourceBackup.toString().contains("episteme_source_only"), sourceBackup.toString());
+        assertFalse(sourceBackup.toString().contains("\"episteme\""), sourceBackup.toString());
+
+        // Publishing source domain's release bundle into target preserves target's own episteme block untouched.
+        String targetConfigBefore = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String targetConfigAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertEquals(targetConfigBefore, targetConfigAfter);
+        assertTrue(targetConfigAfter.contains("episteme_target_own"));
+        assertFalse(targetConfigAfter.contains("episteme_source_only"));
+
+        // Publishing into a target domain without Episteme does not inject source's episteme block either.
+        jdbc.update("UPDATE business_config SET content = ? WHERE id = ?",
+                "{\"dataAdapter\":\"postgresql\",\"embeddingModelProperties\":{\"baseUrl\":\"http://embed\",\"modelName\":\"bge\",\"dimensions\":1024}}",
+                DOMAIN);
+        imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
+                actor, null, Locale.ENGLISH);
+        String plainTargetAfter = jdbc.queryForObject(
+                "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
+        assertFalse(plainTargetAfter.contains("episteme"), plainTargetAfter);
     }
 
     private ObjectNode makeReleaseBundleFrom(ObjectNode backupBundle, String sourceDomain) {

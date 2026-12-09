@@ -359,7 +359,8 @@ class OrganizationPermissionUpgradeTest {
         assertEquals("{\"{{account.id}}\":1}", permission("columns"));
         // The rewritten fixed condition reads back, through the current parser, as exactly the original text.
         ParameterizedRowPermissionSvc rules = OrganizationWorld.staffed().rowRules;
-        JSONObject bound = rules.resolve("p", "lead", permission("literal"), Set.of(), "A").toJSONObject();
+        JSONObject bound = rules.resolve("p", "lead", permission("literal"), Set.of(), "A",
+                new io.ontomato.dataengine.service.sys.impl.DerivedAttributeReads()).toJSONObject();
         assertEquals(JSON.parseObject(LITERAL), bound);
         assertEquals(Map.of("legacy", LEGACY, "literal", LITERAL, "plain", PLAIN), backup());
     }

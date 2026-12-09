@@ -231,5 +231,5 @@ it("passes an explicit frequency to Java and retains its draft-field refusal and
     },
   });
   expect(form.errors).toContainEqual({ field: "/task/frequency/every", code: "invalid_format",
-    message: "The draft has an invalid value for /task/frequency/every. Use the fields and values shown in the task form." });
+    message: "Invalid format." });
 });

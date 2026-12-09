@@ -389,7 +389,7 @@ html:root .product-branded-shell .account-avatar {
 }
 .platform-shell .personal-home-page.app-page > .app-page-body {
   background: var(--home-canvas);
-  padding-block: var(--spacing-lg) calc(var(--spacing-xl) + var(--pane-dock-space, 0px));
+  padding-block: var(--spacing-lg) var(--spacing-xl);
 }
 .platform-shell .personal-home-page .personal-workspace-intro h1 {
   color: var(--el-text-color-primary);

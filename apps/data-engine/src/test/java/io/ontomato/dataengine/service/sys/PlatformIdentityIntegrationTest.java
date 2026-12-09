@@ -87,6 +87,7 @@ class PlatformIdentityIntegrationTest {
         platformEvents = new PlatformEvents(jdbc);
         jdbc.execute(AbsJdbcBaseDao.get(SysUser.class).ddl());
         jdbc.execute(AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());
+        jdbc.execute(AbsJdbcBaseDao.get(io.ontomato.dataengine.dao.sys.SysApiKey.class).ddl());
     }
 
     void upgrade() throws Exception {
@@ -99,10 +100,18 @@ class PlatformIdentityIntegrationTest {
             jdbc.execute(AbsJdbcBaseDao.get(type).ddl());
         }
         jdbc.update("INSERT INTO sys_domain(id) VALUES ('domain')");
-        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), new SysPostDaoJdbcImpl(jdbc),
-                new SysRolePostRltDaoJdbcImpl(jdbc)).run();
+        var postDao = new SysPostDaoJdbcImpl(jdbc);
+        var rolePostDao = new SysRolePostRltDaoJdbcImpl(jdbc);
+        var members = new DomainMemberPolicy(jdbc);
+        var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(postDao, null, rolePostDao, members);
+        new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
         platformEvents.initialize();
-        return new DomainMemberPolicy(jdbc);
+        return members;
+    }
+
+    private io.ontomato.dataengine.service.sys.PostSvc postSvc(DomainMemberPolicy members) {
+        return new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(
+                new SysPostDaoJdbcImpl(jdbc), null, new SysRolePostRltDaoJdbcImpl(jdbc), members);
     }
 
     private ApplicationCatalog catalog(MemberPrincipalDirectory principals, ApplicationEntryPolicies policies,
@@ -116,7 +125,7 @@ class PlatformIdentityIntegrationTest {
         upgrade();
         var members = setupEntryPolicies();
         var store = new JdbcAuthorizationStore(jdbc, members);
-        var policies = new ApplicationEntryPolicies(members, store, new SysPostDaoJdbcImpl(jdbc),
+        var policies = new ApplicationEntryPolicies(members, store, postSvc(members),
                 new SysRolePostRltDaoJdbcImpl(jdbc));
         var viewer = new QueryAccessService.GrantUser("viewer", "domain");
         var identity = mock(SaTokenIdentityService.class);
@@ -180,7 +189,7 @@ class PlatformIdentityIntegrationTest {
         var members = setupEntryPolicies();
         jdbc.update("INSERT INTO sys_role(id,role_type,domain_id) VALUES ('admin-role',1,'domain')");
         var store = new JdbcAuthorizationStore(jdbc, members);
-        var rolePolicies = new PresetAgentRolePolicies(jdbc, store, new SysPostDaoJdbcImpl(jdbc),
+        var rolePolicies = new PresetAgentRolePolicies(jdbc, store, postSvc(members),
                 new SysRolePostRltDaoJdbcImpl(jdbc));
         var defaults = new PresetAgentPolicies(store, rolePolicies);
         var retriever = OntologyAgentStore.RETRIEVER;
@@ -234,7 +243,7 @@ class PlatformIdentityIntegrationTest {
         upgrade();
         var members = setupEntryPolicies();
         var store = new JdbcAuthorizationStore(jdbc, members);
-        var entryPolicies = new ApplicationEntryPolicies(members, store, new SysPostDaoJdbcImpl(jdbc),
+        var entryPolicies = new ApplicationEntryPolicies(members, store, postSvc(members),
                 new SysRolePostRltDaoJdbcImpl(jdbc));
         var subjects = mock(AuthorizationSubjects.class);
         when(subjects.resolveRoles("domain", "author"))
@@ -297,7 +306,7 @@ class PlatformIdentityIntegrationTest {
         var members = setupEntryPolicies();
         jdbc.update("INSERT INTO sys_role(id,role_type,domain_id) VALUES ('admin-role',1,'domain')");
         var store = new JdbcAuthorizationStore(jdbc, members);
-        var policies = new ApplicationEntryPolicies(members, store, new SysPostDaoJdbcImpl(jdbc),
+        var policies = new ApplicationEntryPolicies(members, store, postSvc(members),
                 new SysRolePostRltDaoJdbcImpl(jdbc));
         var author = new QueryAccessService.GrantUser("author", "domain");
         var identity = mock(SaTokenIdentityService.class);
@@ -391,8 +400,8 @@ class PlatformIdentityIntegrationTest {
         when(members.queryList(any(CSysDomainMembership.class))).thenReturn(List.of());
         var governance = mock(org.springframework.beans.factory.ObjectProvider.class);
         when(governance.getObject()).thenReturn(mock(KnowledgeGovernanceService.class));
-        return new UserSvcImpl(new SysUserDaoJdbcImpl(jdbc), null, null, null, null, members, transactions, jdbc,
-                eventWriter, governance, org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+        return new UserSvcImpl(new SysUserDaoJdbcImpl(jdbc), null, null, null, null, members, new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
+                eventWriter, governance, org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources());
     }
     void account(String id) {
         var user = new SysUser(); user.setId(id); user.setLoginCode(id); user.setActive(1); user.setEnable(1);

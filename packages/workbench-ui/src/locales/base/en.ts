@@ -131,6 +131,7 @@ export default {
     "import": "Import",
     "copy": "Copy",
     "copied": "Copied",
+    "copyFailedManual": "Copy failed. Select and copy it manually.",
     "noDescription": "No description",
     "enable": "Enable",
     "ok": "OK",
@@ -173,8 +174,6 @@ export default {
     "level": "Level",
   },
   "platform": {
-    "copyExternalLink": "Copy external link",
-    "externalLinkCopied": "External link copied",
     "openStandalone": "Open standalone",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "{total} affected in total",
@@ -259,6 +258,7 @@ export default {
       "errorTitle": "Preview unavailable",
       "retry": "Retry",
       "hostUnavailable": "Application preview is not available in this container",
+      "conversationUnavailable": "Conversation entries are not available in application preview.",
       "iframeTitle": "Application preview"
     },
     "graphIncludeAdjacent": "Include adjacent ({count})",
@@ -342,7 +342,8 @@ export default {
     "graphFullscreen": "Full screen",
     "graphExitFullscreen": "Exit full screen",
     "graphFullscreenFailed": "Could not enter full screen. Please try again.",
-    "graphRelayout": "Relayout",
+    "graphRelayout": "Restore automatic layout",
+    "graphRelayoutHint": "Undo the node positions you dragged and arrange the graph automatically from its relations.",
     "graphZoomIn": "Zoom in",
     "graphZoomOut": "Zoom out",
     "graphFocusSelected": "Centre the chosen node",
@@ -1547,9 +1548,9 @@ export default {
     },
     "scopes": {
       "all": "All data",
-      "self_organization": "Own organization",
-      "self_subtree": "Own organization and sub-units",
-      "self_descendants": "Own sub-units",
+      "self_organization": "Own organization only",
+      "self_subtree": "Own organization and descendants",
+      "self_descendants": "Descendant organizations only",
       "initiated_by_self": "Initiated by the subject",
       "assigned_to_self": "Assigned to the subject"
     },

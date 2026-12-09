@@ -1,5 +1,5 @@
 import { AgentChannel, type AgentProvider } from "./channel";
-import { notViewingSessionMessage, processLanguageInstruction } from "./process-language";
+import { notViewingSessionMessage, processLanguageInstruction, runFailureMessage } from "./process-language";
 import { agentChannelCommandSchema, type AgentDeliveredFile, type AgentRunContext } from "@ontomato/contracts/agent-channel";
 import type { RuntimePresentationCallback } from "@ontomato/contracts/agent-presentation";
 import { Workspaces, workspaceDirectory } from "./workspaces";
@@ -224,8 +224,8 @@ export class AgentRuntime {
           );
       }
     }
-    await this.workspaces.recover();
     await this.store.recover();
+    await this.workspaces.releaseStaleIndexLocks();
     await mkdir(this.options.root, { recursive: true, mode: 0o711 });
     await chmod(this.options.root, 0o711);
     await this.code.initialize();
@@ -295,7 +295,6 @@ export class AgentRuntime {
         stopReason: null,
         errorMessage: null,
         answerMessageId: null,
-        workspaceCommit: null,
         resolvedSkills: skills.map(
           ({ directory: _directory, skillDocument: _skillDocument, ...registered }) => registered,
         ),
@@ -596,6 +595,8 @@ export class AgentRuntime {
       const message = runtimeSettledMessageSchema.parse(source.role === "toolResult"
         ? { ...source, details: active.toolResults.get(source.toolCallId)?.details, outcome: source.isError ? "failure" : "success" }
         : source);
+      if (message.role === "assistant" && message.errorMessage)
+        message.errorMessage = runFailureMessage(message.errorMessage, active.run.language);
       if (message.role === "assistant") active.turnMessage = message;
       if (message.role === "toolResult") active.turnToolResults.push(message);
       await this.emit(active, { type: "message_end", messageId: id, messageSeq: 0, contextSeq: null, message });
@@ -792,10 +793,12 @@ export class AgentRuntime {
       });
       const mcp = await connectMcp(services, run.correlationId, signal);
       closeMcp = mcp.close;
+      const { workspaceId } = await this.store.session(scope, run.sessionId);
       const bound = bindPlatformTools({
         runId: run.id,
         mcpTools: mcp.tools,
         channelTool: run.channel ? this.channel.tool(scope, run) : undefined,
+        workspaceCommitTool: workspaceId ? this.workspaces.commitTool(scope, workspaceId) : undefined,
         presentationCallback,
         onNotViewingSession: () => {
           if (!controller.signal.aborted) {
@@ -894,20 +897,13 @@ export class AgentRuntime {
     failure: string | null,
   ) {
     const { scope, run } = active;
-    // Without new changes the run keeps the commit a publish made for it while running.
-    let workspaceCommit: string | undefined;
-    try {
-      workspaceCommit = await this.workspaces.saveSession(scope, run.sessionId, run.id) ?? undefined;
-    } catch (error) {
-      reason = "error";
-      failure = safeMessage(error);
-    }
     runtimeLogger.info(reason === "error" ? "run failed" : "run completed");
     const { stopped, queued } = await this.locked(scope, run.sessionId, async () => {
       active.sealed = true;
       active.pending.clear();
       const before = (await this.store.run(scope, run.id)).seq;
-      await this.store.finish(scope, run.id, reason, failure, workspaceCommit, () => this.allocateSeq(active));
+      await this.store.finish(scope, run.id, reason, failure && runFailureMessage(failure, run.language),
+        () => this.allocateSeq(active));
       // The lifecycle notice follows the finish commit, independently of subsequent intent preparation.
       this.publishSessionRun(scope, { type: "run_stopped", sessionId: run.sessionId, runId: run.id });
       const stopped = (await this.store.run(scope, run.id)).run;

@@ -81,6 +81,52 @@ export function admitsNull(schema: Readonly<Record<string, unknown>>): boolean {
   return options.some((option) => option !== null && typeof option === "object" && admitsNull(option as Record<string, unknown>));
 }
 
+/** Maximum string character limit declared by an owner's JSON Schema (directly or across nullable/union branches). */
+export function schemaMaxLength(schema: Readonly<Record<string, unknown>> | undefined): number | undefined {
+  if (!schema) return undefined;
+  if (typeof schema.maxLength === "number" && Number.isInteger(schema.maxLength) && schema.maxLength > 0) {
+    return schema.maxLength;
+  }
+  const branches = [schema.anyOf, schema.oneOf]
+    .flatMap((list) => (Array.isArray(list) ? list : []))
+    .filter((item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item));
+  const nonNull = branches.filter((branch) => branch.type !== "null");
+  if (nonNull.length > 0) {
+    const limits = nonNull.map((branch) => schemaMaxLength(branch));
+    if (limits.every((limit): limit is number => limit !== undefined)) return Math.min(...limits);
+  }
+  if (Array.isArray(schema.allOf)) {
+    const limits = schema.allOf
+      .filter((item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item))
+      .map((branch) => schemaMaxLength(branch))
+      .filter((limit): limit is number => limit !== undefined);
+    if (limits.length > 0) return Math.min(...limits);
+  }
+  return undefined;
+}
+
+/** Maximum per-locale string character limit declared by an owner's JSON Schema for a localized-text field. */
+export function schemaLocalizedMaxLength(schema: Readonly<Record<string, unknown>> | undefined): number | undefined {
+  if (!schema) return undefined;
+  if (
+    schema.additionalProperties !== null
+    && typeof schema.additionalProperties === "object"
+    && !Array.isArray(schema.additionalProperties)
+  ) {
+    const limit = schemaMaxLength(schema.additionalProperties as Record<string, unknown>);
+    if (limit !== undefined) return limit;
+  }
+  const branches = [schema.anyOf, schema.oneOf]
+    .flatMap((list) => (Array.isArray(list) ? list : []))
+    .filter((item): item is Record<string, unknown> => item !== null && typeof item === "object" && !Array.isArray(item));
+  const nonNull = branches.filter((branch) => branch.type !== "null");
+  if (nonNull.length > 0) {
+    const limits = nonNull.map((branch) => schemaLocalizedMaxLength(branch));
+    if (limits.every((limit): limit is number => limit !== undefined)) return Math.min(...limits);
+  }
+  return schemaMaxLength(schema);
+}
+
 /** Deep equality for owner JSON values, independent of object key order. */
 export function jsonValuesEqual(left: RuntimeJsonValue | undefined, right: RuntimeJsonValue | undefined): boolean {
   if (left === right) return true;

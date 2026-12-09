@@ -1,5 +1,5 @@
 import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -28,6 +28,7 @@ import { dashboardChartSources } from "../dashboard/chart-sources";
 import { createChartProjectionService } from "./chart-sources";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
 import { tForLocale } from "../../i18n";
 import { defaultAgentSchema } from "@ontomato/contracts/default-agent";
@@ -56,7 +57,7 @@ type FormFields = () => Promise<PanelFormDescription["fields"]>;
 
 /** Values a caller sent that do not fit; `write` answers in the reader's language and logs the issues. */
 class InputRefusal extends Error {
-  constructor(readonly issues: z.ZodIssue[], readonly fields?: FormFields) { super("The input does not fit"); }
+  constructor(readonly issues: z.ZodIssue[], readonly fields?: FormFields, readonly input?: unknown) { super("The input does not fit"); }
 }
 
 /** The operation's own request: a misfit is the caller's mistake, said generally. */
@@ -69,7 +70,7 @@ function writeInput<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unkno
 /** Form values: a misfit is named at the form field holding it, so the form shows it there and opens its section. */
 function formValues<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unknown, fields: FormFields): T {
   const result = schema.safeParse(input);
-  if (!result.success) throw new InputRefusal(result.error.issues, fields);
+  if (!result.success) throw new InputRefusal(result.error.issues, fields, input);
   return result.data;
 }
 
@@ -97,21 +98,12 @@ function holdingField(patterns: readonly string[][], path: readonly (string | nu
   return deepest && pointer(parts.slice(0, deepest.length));
 }
 
-async function inputRefusal({ issues, fields }: InputRefusal, locale?: string): Promise<Extract<SinglePanelOperationOutcome, { kind: "refusal" }>> {
+async function inputRefusal({ issues, fields, input }: InputRefusal, locale?: string): Promise<Extract<SinglePanelOperationOutcome, { kind: "refusal" }>> {
   logger.warn("A product catalog write was refused for values that do not fit", { issues: JSON.stringify(issues).slice(0, 4096) });
   const refused = { kind: "refusal" as const, code: "INVALID_REQUEST", message: tForLocale(locale, "panels.productCatalog.inputInvalid") };
   if (!fields) return refused;
   const patterns = fieldPatterns(await fields().catch(() => []));
-  const named = new Map<string, z.ZodIssue>();
-  for (const issue of issues) {
-    const field = holdingField(patterns, issue.path);
-    if (field && !named.has(field)) named.set(field, issue);
-  }
-  const errors = [...named].map(([field, issue]) => {
-    const missing = issue.code === z.ZodIssueCode.invalid_type && issue.received === "undefined" && pointer(issue.path) === field;
-    return { field, code: missing ? "required" as const : "invalid_format" as const,
-      message: tForLocale(locale, missing ? "panels.productCatalog.fieldRequired" : "panels.productCatalog.fieldInvalid") };
-  });
+  const errors = zodIssuesToFieldErrors(issues, { locale, input, fieldFor: (path) => holdingField(patterns, path) });
   return errors.length ? { ...refused, message: errors[0]!.message, errors } : refused;
 }
 
@@ -187,8 +179,16 @@ async function write(
     if (error instanceof FieldRefusal) return error.outcome;
     if (error instanceof InputRefusal) return await inputRefusal(error, locale);
     if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) return ownerRefusal(error, locale);
-    if (error instanceof HttpError && error.status >= 400 && error.status < 500)
-      return { kind: "refusal", code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
+      return {
+        kind: "refusal",
+        code: error.code ?? "PRODUCT_WRITE_REFUSED",
+        message: error.message,
+        ...(error.code === "PANEL_PORT_MISMATCH" && {
+          errors: [{ field: "/manifest/members", code: "invalid_format" as const, message: error.message }],
+        }),
+      };
+    }
     throw error;
   }
 }
@@ -292,7 +292,9 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
 
         const reads = kind === "projection"
           ? createProductProjectionReadAdapter(owner, credentials) : createProductPanelReadAdapter(owner, credentials);
-        const fields = async () => (await (target.kind === "object" ? reads.form(primaryKey, {}) : reads.createForm({}))).fields;
+        const fields = async () => (await (target.kind === "object"
+          ? reads.form(primaryKey, { values })
+          : reads.presentCreateForm({ values }))).fields;
         if (kind === "projection") {
           if (target.kind === "draft" && values.componentId === METRIC_CHART_COMPONENT) {
             const templateData = values.data && typeof values.data === "object"
@@ -309,7 +311,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
             }
             const sourceCard = parseDashboardCardPrimaryKey(literal.primaryKey);
             const chartService = createChartProjectionService(dashboardChartSources);
-            const publication = objectPublicationAccessSchema.optional().parse(values.publicationAccess);
+            const publication = initialPublicationAccessSchema.optional().parse(values.publicationAccess);
             const registered = await chartService.register(owner, credentials, sourceCard, publication);
             const desiredName = typeof values.name === "string" && values.name.trim() ? values.name.trim() : registered.name;
             const desiredDescription = typeof values.description === "string" ? values.description : registered.description;
@@ -660,10 +662,8 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
     "delete",
     noData,
     async ({ owner, credentials }, id) => {
-      const { assertPublishedBuilderWorkspaceIdle, cleanupApplicationBuilderArtifacts } = await import("../app-builder/project-service");
-      await assertPublishedBuilderWorkspaceIdle(owner, credentials, id);
-      await applicationCatalogueClient(credentials).remove(id);
-      await cleanupApplicationBuilderArtifacts(owner, credentials, id);
+      const { deletePublishedApplication } = await import("../app-builder/project-service");
+      await deletePublishedApplication(owner, credentials, id);
     },
     {
       inspectImpact: {

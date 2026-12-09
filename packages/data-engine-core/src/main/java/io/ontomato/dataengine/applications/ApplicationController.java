@@ -313,6 +313,13 @@ public class ApplicationController {
         return R.of(catalog.preparePanelSource(id, body, current(), create));
     }
 
+    @PostMapping("/internal/platform/applications/{id}/entry-resolution")
+    public R<JSONObject> candidateEntryResolution(@PathVariable String id, @RequestBody PanelRegistration body,
+            @RequestParam(required = false) String entryId, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.candidateEntryResolution(id, body, entryId, current()));
+    }
+
     @PutMapping("/internal/platform/applications/{id}/source-publication")
     public R<JSONObject> publishValidatedSource(@PathVariable String id, @RequestBody SourcePublication body,
             @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {

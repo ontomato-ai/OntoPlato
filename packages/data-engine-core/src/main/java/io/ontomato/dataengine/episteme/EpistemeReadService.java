@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
+import io.ontomato.dataengine.util.DslUtil;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -198,9 +199,8 @@ public class EpistemeReadService {
                 }
             })) continue;
             if ("object".equals(kind)) {
-                String key = attrs.stream().filter(a -> a.getBooleanValue("primaryKey"))
-                    .map(a -> a.getString("name")).findFirst().orElse(null);
-                if (key == null || id == null || !isVisibleObject(access, type, key, id)) continue;
+                String key = DslUtil.getPrimaryKey(definition);
+                if (id == null || !isVisibleObject(access, type, key, id)) continue;
             }
             result.add(JSONObject.of("term", text, "kind", kind, "className", type, "target", id));
             if (result.size() == limit) break;
@@ -229,9 +229,7 @@ public class EpistemeReadService {
             String type = definition.getString("className");
             if (type.startsWith("episteme_")) continue;
             var attrs = definition.getJSONArray("attrs");
-            String key = attrs.stream().map(JSONObject::from).filter(attr -> attr.getBooleanValue("primaryKey"))
-                .map(attr -> attr.getString("name")).findFirst().orElse(null);
-            if (key == null) continue;
+            String key = DslUtil.getPrimaryKey(definition);
             var names = attrs.stream().map(JSONObject::from).map(attr -> attr.getString("name"))
                 .filter(name -> List.of("name", "title", "label", "account", "code", "名称").contains(name)).toList();
             var fields = new JSONArray();
@@ -264,8 +262,7 @@ public class EpistemeReadService {
             var type = JSONObject.from(value); String name = type.getString("className");
             if (name.startsWith("episteme_") || name.startsWith("platform:")) continue;
             var attrs = type.getJSONArray("attrs");
-            var key = attrs.stream().map(JSONObject::from).filter(attr -> attr.getBooleanValue("primaryKey")).findFirst().orElse(null);
-            if (key == null) continue;
+            String key = DslUtil.getPrimaryKey(type);
             var predicates = new ArrayList<JSONObject>();
             attrs.stream().map(JSONObject::from).forEach(attr -> predicates.add(JSONObject.of("name", attr.getString("name"), "label", attr.getString("showName"), "kind", "property")));
             relationshipRules.forEach((predicate, relationValue) -> {
@@ -273,7 +270,7 @@ public class EpistemeReadService {
                 if (name.equals(relationship.getString("fromclass"))) predicates.add(JSONObject.of("name", predicate,
                     "label", relationship.getString("showName"), "kind", "relationship"));
             });
-            result.add(JSONObject.of("name", name, "label", type.getString("showName"), "primaryKey", key.getString("name"),
+            result.add(JSONObject.of("name", name, "label", type.getString("showName"), "primaryKey", key,
                 "properties", attrs.stream().map(JSONObject::from).map(attr -> JSONObject.of("name", attr.getString("name"), "label", attr.getString("showName"))).toList(),
                 "predicates", predicates));
         }

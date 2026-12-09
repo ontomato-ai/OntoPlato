@@ -7,8 +7,8 @@ import {
 } from "./panel-read-values";
 import {
   applicationCatalogueScopeSchema, applicationCatalogueSortSchema, applicationFormSectionSchema,
-  productCatalogQuerySchema, productPanelCatalogQuerySchema, productProjectionComponentFilterSchema,
-  productProjectionObjectTypeFilterSchema,
+  productCatalogQuerySchema, productPanelCatalogQuerySchema, productProjectionCatalogQuerySchema,
+  productProjectionComponentFilterSchema, productProjectionObjectTypeFilterSchema,
 } from "./product-catalog-query";
 import { z } from "zod";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
@@ -312,6 +312,7 @@ export const panelReadParameterSchemas = {
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
   productProjectionComponent: productProjectionComponentFilterSchema,
   productProjectionObjectType: productProjectionObjectTypeFilterSchema,
+  productProjectionStandalone: productProjectionCatalogQuerySchema.shape.standaloneOnly.unwrap(),
   applicationScope: applicationCatalogueScopeSchema,
   applicationSort: applicationCatalogueSortSchema,
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
@@ -330,6 +331,7 @@ export const panelReadParameterSchemas = {
   agentId: runtimeIdSchema,
   taskId: runtimeIdSchema,
   runId: runtimeIdSchema,
+  agentSessionId: runtimeIdSchema,
   agentIds: z.array(runtimeIdSchema),
   agentKinds: z.array(z.string().trim().min(1)),
   sessionOrigins: z.array(sessionOriginSchema).describe("Omit to include sessions from any origin."),
@@ -395,6 +397,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "agentId":
     case "taskId":
     case "runId":
+    case "agentSessionId":
     case "sessionWorkspace":
     case "agentSkillTarget":
     case "workspaceCommit":
@@ -436,6 +439,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "sessionOrigins":
       return input?.kind === "json" || (input?.kind === "list" && input.items.kind === "scalar" && input.items.type === "string");
     case "productTemplate":
+    case "productProjectionStandalone":
     case "favoritesOnly":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":

@@ -109,7 +109,7 @@ class MultiDataSourceDuckDbTest {
 		definition.getDataSources().addAll(sources);
 		definition.getClasses().addAll(routes);
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		return new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 	}
 
@@ -166,7 +166,7 @@ class MultiDataSourceDuckDbTest {
 		definition.getClasses().add(route("person", "crm"));
 		definition.getClasses().add(route("invoice", "erp"));
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 
 		JSONArray people = rowsOf(adapter.executeDsl(dsl("person"), "s", null, new ArrayList<>()));
@@ -190,7 +190,7 @@ class MultiDataSourceDuckDbTest {
 		definition.getClasses().add(route("person", "crm"));
 		definition.getClasses().add(route("invoice", "erp"));
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 
 		// One step naming both classes: real tables, real routing, and it must still be refused.

@@ -76,18 +76,24 @@ public class OrganizationGovernancePanelSvc {
     private static final String USER_TYPE = "platform:User";
     private static final String ROLE_TYPE = "platform:Role";
 
+    /** Relative scopes in the order the grant form offers them, nested from the narrowest. */
     private static final List<String> RELATIVE_SCOPE_TYPES = List.of(
-            SysOrgGrantScope.SELF_DESCENDANTS,
+            SysOrgGrantScope.SELF_ORGANIZATION,
             SysOrgGrantScope.SELF_SUBTREE,
-            SysOrgGrantScope.SELF_ORGANIZATION);
+            SysOrgGrantScope.SELF_DESCENDANTS);
+
+    /** The grant form's value for sharing no relative scope. */
+    private static final String RELATIVE_NONE = "none";
+    private static final int PREVIEW_NAMES = 10;
+    private static final int PREVIEW_BASES = 5;
+    private static final int ROW_NAMES = 4;
 
     private static final Set<String> VALID_GRANT_TYPES = Set.of(
             SysOrgRoleGrant.ORGANIZATION,
             SysOrgRoleGrant.SUBTREE,
             SysOrgRoleGrant.POSITION);
 
-    private static final Set<String> SCOPE_FIELD_POINTERS = Set.of(
-            "/relativeTypes", "/subtreeIds", "/organizationIds", "/positionIds", "/memberKeys");
+    private static final Set<String> SCOPE_FIELD_POINTERS = Set.of("/relativeScope", "/targets");
 
     private final OrganizationSvc organizationSvc;
     private final SysDomainMembershipDao domainMembershipDao;
@@ -156,11 +162,17 @@ public class OrganizationGovernancePanelSvc {
         DomainOrgContext ctx = loadContext(domainId);
         String resolvedId = nonBlank(orgId) != null ? nonBlank(orgId) : (request == null ? null : nonBlank(request.getString("id")));
         SysOrgUnit existing = resolvedId == null ? null : requireUnit(ctx, resolvedId, copy);
-        JSONObject saved = existing == null ? defaultUnitValues(ctx, null) : unitFormValues(existing);
-        List<String> submitted = stringList(request == null ? null : request.get("submittedFields"));
         JSONObject incomingValues = request != null && request.getJSONObject("values") != null
                 ? request.getJSONObject("values")
                 : (request == null ? new JSONObject() : request);
+        JSONObject saved = existing == null
+                ? JSONObject.of(
+                        "parentId", normalizeParentId(incomingValues.getString("parentId")),
+                        "name", "",
+                        "description", "",
+                        "sort", 0)
+                : unitFormValues(existing);
+        List<String> submitted = stringList(request == null ? null : request.get("submittedFields"));
         JSONObject merged = applyDraftOrSubmitted(saved, incomingValues, submitted);
         List<ObjectNode> errors = validateUnitForm(ctx, existing, merged, copy);
         if (!errors.isEmpty()) {
@@ -318,27 +330,42 @@ public class OrganizationGovernancePanelSvc {
     public JSONArray unitGrants(String domainId, String orgId, GovernancePanelCopy copy) {
         DomainOrgContext ctx = loadContext(domainId);
         SysOrgUnit unit = requireUnit(ctx, orgId, copy);
+        List<GrantRecipient> own = new ArrayList<>();
+        own.add(new GrantRecipient(SysOrgRoleGrant.SUBTREE, unit.getId()));
+        own.add(new GrantRecipient(SysOrgRoleGrant.ORGANIZATION, unit.getId()));
+        ctx.positionsByOrg.getOrDefault(orgId, List.of()).stream()
+                .sorted(Comparator.comparing(SysOrgPosition::getName, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .forEach(position -> own.add(new GrantRecipient(SysOrgRoleGrant.POSITION, position.getId())));
         JSONArray rows = new JSONArray();
-        rows.add(grantListRow(toGrantRecord(ctx, new GrantRecipient(SysOrgRoleGrant.ORGANIZATION, unit.getId()), copy), unit, false));
-        rows.add(grantListRow(toGrantRecord(ctx, new GrantRecipient(SysOrgRoleGrant.SUBTREE, unit.getId()), copy), unit, false));
+        for (GrantRecipient recipient : own) rows.add(grantListRow(ctx, recipient, unit, false, copy));
         for (SysOrgUnit ancestor : ctx.ancestors(orgId)) {
             GrantRecipient recipient = new GrantRecipient(SysOrgRoleGrant.SUBTREE, ancestor.getId());
-            if (ctx.grantRoles(recipient).isEmpty() && ctx.grantScopes(recipient).isEmpty()) continue;
-            rows.add(grantListRow(toGrantRecord(ctx, recipient, copy), ancestor, true));
+            if (!ctx.hasGrant(recipient)) continue;
+            rows.add(grantListRow(ctx, recipient, ancestor, true, copy));
         }
         return rows;
     }
 
-    private JSONObject grantListRow(JSONObject rec, SysOrgUnit sourceUnit, boolean inherited) {
+    /** One row of an organization's grant table: whom the grant is given to and who that is now, and where it is edited. */
+    private JSONObject grantListRow(
+            DomainOrgContext ctx, GrantRecipient recipient, SysOrgUnit sourceUnit, boolean inherited, GovernancePanelCopy copy) {
+        JSONObject rec = toGrantRecord(ctx, recipient, copy);
         JSONObject fields = rec.getJSONObject("fields");
         fields.put("inherited", inherited);
         fields.put("sourceUnit", ref(UNIT_TYPE, sourceUnit.getId(), sourceUnit.getName()));
         JSONObject display = new JSONObject();
         display.put("label", rec.getString("label"));
+        display.put("people", rec.getString("subtitle"));
         display.put("inherited", inherited);
         display.put("source", sourceUnit.getName());
         fields.put("recipientDisplay", jsonField(display));
         return rec;
+    }
+
+    private static String peopleSummary(DomainOrgContext ctx, Set<String> userIds, GovernancePanelCopy copy) {
+        if (userIds.isEmpty()) return copy.get("org.grant.people.none");
+        return copy.format("org.grant.people",
+                Map.of("count", userIds.size(), "names", ctx.nameList(userIds, ROW_NAMES, copy)));
     }
 
     public JSONArray unitInheritedGrants(String domainId, String orgId, GovernancePanelCopy copy) {
@@ -658,7 +685,7 @@ public class OrganizationGovernancePanelSvc {
                 editingRoot ? copy.get("org.unit.parent.rootDisabled") : null,
                 null,
                 null,
-                saved.getString("parentId"),
+                null,
                 null,
                 false));
         fields.add(field(
@@ -771,7 +798,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                orgId,
+                null,
                 null,
                 false));
         fields.add(field(
@@ -810,7 +837,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 copy.get("org.position.field.assigneeIds.help"),
                 null,
-                new JSONArray(),
+                null,
                 null,
                 false));
 
@@ -859,46 +886,20 @@ public class OrganizationGovernancePanelSvc {
             roleOptions.add(option(role.getId(), role.getRoleName(), nonBlank(role.getRoleDesc()), null));
         }
 
+        String base = relativeBase(ctx, recipient);
         JSONArray relativeOptions = new JSONArray();
-        for (String relType : RELATIVE_SCOPE_TYPES) {
-            relativeOptions.add(option(relType, copy.get("org.grant.relative." + relType), null, null));
-        }
-
-        JSONArray unitOptions = new JSONArray();
-        for (SysOrgUnit unit : ctx.orderedUnits()) {
-            unitOptions.add(option(unit.getId(), ctx.unitPathText(unit.getId()), unit.getCode(), null));
-        }
-
-        JSONArray positionOptions = new JSONArray();
-        for (SysOrgPosition pos : ctx.orderedPositions()) {
-            positionOptions.add(option(pos.getId(), ctx.positionPathText(pos.getId()), null, null));
-        }
-
-        JSONArray memberOptions = new JSONArray();
-        Set<String> activeMemberKeys = new LinkedHashSet<>();
-        for (SysOrgUnit unit : ctx.orderedUnits()) {
-            List<SysOrgMembership> members = new ArrayList<>(ctx.membershipsByOrg.getOrDefault(unit.getId(), List.of()));
-            members.sort(Comparator.comparing(m -> ctx.userSortKey(m.getUserId()), String::compareToIgnoreCase));
-            for (SysOrgMembership member : members) {
-                SysUser user = ctx.usersById.get(member.getUserId());
-                if (user == null) continue;
-                String key = membershipKey(unit.getId(), user.getId());
-                activeMemberKeys.add(key);
-                memberOptions.add(option(key, ctx.unitPathText(unit.getId()) + " / " + formatUserLabel(user), null, null));
-            }
-        }
-        for (String selectedKey : stringList(values.get("memberKeys"))) {
-            if (activeMemberKeys.contains(selectedKey)) continue;
-            memberOptions.add(option(
-                    selectedKey,
-                    ctx.staleMemberLabel(selectedKey),
-                    null,
-                    copy.get("org.grant.member.staleReason")));
+        relativeOptions.add(option(RELATIVE_NONE, copy.get("org.grant.relative.none")));
+        for (String type : RELATIVE_SCOPE_TYPES) {
+            relativeOptions.add(option(type, relativeOptionLabel(ctx, type, base, copy)));
         }
 
         JSONArray sections = JSONArray.of(
                 section("roles", copy.get("org.grant.section.roles.title"), copy.get("org.grant.section.roles.hint")),
                 section("scopes", copy.get("org.grant.section.scopes.title"), copy.get("org.grant.section.scopes.hint")));
+
+        JSONObject targetControl = selectControl(targetOptions(ctx, values, copy), true);
+        targetControl.put("filterable", true);
+        targetControl.put("placeholder", copy.get("org.grant.field.targets.placeholder"));
 
         JSONArray fields = new JSONArray();
         fields.add(field(
@@ -911,88 +912,83 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "roles",
                 false));
         fields.add(field(
-                "/relativeTypes",
-                copy.get("org.grant.field.relativeTypes"),
-                selectControl(relativeOptions, true),
-                PanelFormFields.arraySchema(PanelFormFields.schema("string")),
+                "/relativeScope",
+                copy.get("org.grant.field.relativeScope"),
+                selectControl(relativeOptions, false).fluentPut("presentation", "radio"),
+                PanelFormFields.schema("string"),
                 false,
                 false,
                 null,
+                relativeHelp(ctx, recipient, copy),
                 null,
-                null,
-                new JSONArray(),
+                RELATIVE_NONE,
                 "scopes",
-                false));
+                true));
         fields.add(field(
-                "/subtreeIds",
-                copy.get("org.grant.field.subtreeIds"),
-                selectControl(unitOptions, true),
+                "/targets",
+                copy.get("org.grant.field.targets"),
+                targetControl,
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")),
                 false,
                 false,
                 null,
+                grantPreview(ctx, recipient, values, copy),
                 null,
                 null,
-                new JSONArray(),
                 "scopes",
-                false));
-        fields.add(field(
-                "/organizationIds",
-                copy.get("org.grant.field.organizationIds"),
-                selectControl(unitOptions, true),
-                PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                false,
-                false,
-                null,
-                null,
-                null,
-                new JSONArray(),
-                "scopes",
-                false));
-        fields.add(field(
-                "/positionIds",
-                copy.get("org.grant.field.positionIds"),
-                selectControl(positionOptions, true),
-                PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                false,
-                false,
-                null,
-                null,
-                null,
-                new JSONArray(),
-                "scopes",
-                false));
-        fields.add(field(
-                "/memberKeys",
-                copy.get("org.grant.field.memberKeys"),
-                selectControl(memberOptions, true),
-                PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                false,
-                false,
-                null,
-                null,
-                null,
-                new JSONArray(),
-                "scopes",
-                false));
+                true));
 
         JSONObject bodySchema = JSONObject.of(
                 "type", "object",
                 "properties", JSONObject.of(
                         "roleIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                        "relativeTypes", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                        "subtreeIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                        "organizationIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                        "positionIds", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
-                        "memberKeys", PanelFormFields.arraySchema(PanelFormFields.schema("string"))));
+                        "relativeScope", PanelFormFields.schema("string"),
+                        "targets", PanelFormFields.arraySchema(PanelFormFields.schema("string"))));
         return describe(
                 fields, sections, values, errors,
                 "/panel/governance/org-grants/save",
                 bodySchema);
+    }
+
+    /** The choices of the fixed part of a shared data scope: every organization with or without its descendants, every position and every current member. */
+    private JSONArray targetOptions(DomainOrgContext ctx, JSONObject values, GovernancePanelCopy copy) {
+        JSONArray options = new JSONArray();
+        List<SysOrgUnit> units = ctx.orderedUnits();
+        for (SysOrgUnit unit : units) {
+            options.add(option(SysOrgRoleGrant.SUBTREE + ":" + unit.getId(),
+                    copy.format("org.grant.target.subtree", Map.of("name", ctx.unitPathText(unit.getId())))));
+        }
+        for (SysOrgUnit unit : units) {
+            options.add(option(SysOrgRoleGrant.ORGANIZATION + ":" + unit.getId(),
+                    copy.format("org.grant.target.organization", Map.of("name", ctx.unitPathText(unit.getId())))));
+        }
+        for (SysOrgPosition position : ctx.orderedPositions()) {
+            options.add(option(SysOrgRoleGrant.POSITION + ":" + position.getId(),
+                    copy.format("org.grant.target.position", Map.of("name", ctx.positionPathText(position.getId())))));
+        }
+        Set<String> activeTargets = new HashSet<>();
+        for (SysOrgUnit unit : units) {
+            for (String userId : ctx.directMembers(unit.getId())) {
+                String key = membershipKey(unit.getId(), userId);
+                activeTargets.add(SysOrgGrantScope.MEMBER + ":" + key);
+                options.add(option(SysOrgGrantScope.MEMBER + ":" + key,
+                        copy.format("org.grant.target.member", Map.of("name", ctx.staleMemberLabel(key)))));
+            }
+        }
+        for (String selected : stringList(values.get("targets"))) {
+            GrantScope scope = parseTarget(selected);
+            if (scope == null || !SysOrgGrantScope.MEMBER.equals(scope.scopeType()) || activeTargets.contains(selected)) continue;
+            String key = membershipKey(scope.targetId(), scope.userId());
+            options.add(option(selected,
+                    copy.format("org.grant.target.member", Map.of("name", ctx.staleMemberLabel(key))),
+                    null,
+                    copy.get("org.grant.member.staleReason")));
+        }
+        return options;
     }
 
     private List<ObjectNode> validateGrantForm(
@@ -1011,33 +1007,20 @@ public class OrganizationGovernancePanelSvc {
             }
         }
         if (validateScopes) {
-            for (String rel : stringList(values.get("relativeTypes"))) {
-                if (!RELATIVE_SCOPE_TYPES.contains(rel)) {
-                    errors.add(fieldError("/relativeTypes", "invalid_option", copy.get("org.grant.error.invalidScope")));
+            String relative = relativeValue(values);
+            if (!RELATIVE_NONE.equals(relative) && !RELATIVE_SCOPE_TYPES.contains(relative)) {
+                errors.add(fieldError("/relativeScope", "invalid_option", copy.get("org.grant.error.invalidScope")));
+            }
+            for (String target : stringList(values.get("targets"))) {
+                GrantScope scope = parseTarget(target);
+                if (scope != null && SysOrgGrantScope.MEMBER.equals(scope.scopeType())
+                        && ctx.unitsById.containsKey(scope.targetId())
+                        && !ctx.activeMembershipKeys.contains(membershipKey(scope.targetId(), scope.userId()))) {
+                    errors.add(fieldError("/targets", "target_unavailable", copy.get("org.grant.error.staleMember")));
                     break;
                 }
-            }
-            for (String orgId : stringList(values.get("subtreeIds"))) {
-                if (!ctx.unitsById.containsKey(orgId)) {
-                    errors.add(fieldError("/subtreeIds", "invalid_option", copy.get("org.grant.error.invalidScope")));
-                    break;
-                }
-            }
-            for (String orgId : stringList(values.get("organizationIds"))) {
-                if (!ctx.unitsById.containsKey(orgId)) {
-                    errors.add(fieldError("/organizationIds", "invalid_option", copy.get("org.grant.error.invalidScope")));
-                    break;
-                }
-            }
-            for (String posId : stringList(values.get("positionIds"))) {
-                if (!ctx.positionsById.containsKey(posId)) {
-                    errors.add(fieldError("/positionIds", "invalid_option", copy.get("org.grant.error.invalidScope")));
-                    break;
-                }
-            }
-            for (String memberKey : stringList(values.get("memberKeys"))) {
-                if (!ctx.activeMembershipKeys.contains(memberKey)) {
-                    errors.add(fieldError("/memberKeys", "target_unavailable", copy.get("org.grant.error.staleMember")));
+                if (scope == null || !targetExists(ctx, scope)) {
+                    errors.add(fieldError("/targets", "invalid_option", copy.get("org.grant.error.invalidScope")));
                     break;
                 }
             }
@@ -1045,30 +1028,128 @@ public class OrganizationGovernancePanelSvc {
         return errors;
     }
 
+    private static boolean targetExists(DomainOrgContext ctx, GrantScope scope) {
+        if (SysOrgRoleGrant.POSITION.equals(scope.scopeType())) return ctx.positionsById.containsKey(scope.targetId());
+        if (SysOrgGrantScope.MEMBER.equals(scope.scopeType())) {
+            return ctx.activeMembershipKeys.contains(membershipKey(scope.targetId(), scope.userId()));
+        }
+        return ctx.unitsById.containsKey(scope.targetId());
+    }
+
     private Set<GrantScope> buildGrantScopes(JSONObject values) {
         Set<GrantScope> scopes = new LinkedHashSet<>();
-        for (String rel : stringList(values.get("relativeTypes"))) {
-            scopes.add(new GrantScope(rel, null, null));
-        }
-        for (String orgId : stringList(values.get("subtreeIds"))) {
-            scopes.add(new GrantScope(SysOrgRoleGrant.SUBTREE, orgId, null));
-        }
-        for (String orgId : stringList(values.get("organizationIds"))) {
-            scopes.add(new GrantScope(SysOrgRoleGrant.ORGANIZATION, orgId, null));
-        }
-        for (String posId : stringList(values.get("positionIds"))) {
-            scopes.add(new GrantScope(SysOrgRoleGrant.POSITION, posId, null));
-        }
-        for (String memberKey : stringList(values.get("memberKeys"))) {
-            int sep = memberKey.indexOf(':');
-            if (sep > 0 && sep < memberKey.length() - 1) {
-                scopes.add(new GrantScope(
-                        SysOrgGrantScope.MEMBER,
-                        memberKey.substring(0, sep),
-                        memberKey.substring(sep + 1)));
-            }
-        }
+        String relative = relativeValue(values);
+        if (!RELATIVE_NONE.equals(relative)) scopes.add(new GrantScope(relative, null, null));
+        for (String target : stringList(values.get("targets"))) scopes.add(parseTarget(target));
         return scopes;
+    }
+
+    private static String relativeValue(JSONObject values) {
+        String relative = nonBlank(values.getString("relativeScope"));
+        return relative == null ? RELATIVE_NONE : relative;
+    }
+
+    /**
+     * One fixed target of a shared data scope, written {@code subtree:<org>}, {@code organization:<org>},
+     * {@code position:<position>} or {@code member:<org>:<user>}; null when the value is none of these.
+     */
+    private static GrantScope parseTarget(String value) {
+        int sep = value.indexOf(':');
+        if (sep <= 0 || sep == value.length() - 1) return null;
+        String type = value.substring(0, sep);
+        String rest = value.substring(sep + 1);
+        if (SysOrgGrantScope.MEMBER.equals(type)) {
+            MembershipKey key = splitMembershipKey(rest);
+            return key == null ? null : new GrantScope(SysOrgGrantScope.MEMBER, key.orgId(), key.userId());
+        }
+        boolean fixed = SysOrgRoleGrant.SUBTREE.equals(type) || SysOrgRoleGrant.ORGANIZATION.equals(type)
+                || SysOrgRoleGrant.POSITION.equals(type);
+        return fixed && rest.indexOf(':') < 0 ? new GrantScope(type, rest, null) : null;
+    }
+
+    private static String targetValue(SysOrgGrantScope scope) {
+        return SysOrgGrantScope.MEMBER.equals(scope.getScopeType())
+                ? SysOrgGrantScope.MEMBER + ":" + membershipKey(scope.getTargetId(), scope.getUserId())
+                : scope.getScopeType() + ":" + scope.getTargetId();
+    }
+
+    /**
+     * The organization a relative scope of this recipient is counted from: an organization's direct members and a
+     * position's holders all sit in one organization; the members of a subtree each count from their own, so null.
+     */
+    private static String relativeBase(DomainOrgContext ctx, GrantRecipient recipient) {
+        if (SysOrgRoleGrant.SUBTREE.equals(recipient.grantType())) return null;
+        if (SysOrgRoleGrant.POSITION.equals(recipient.grantType())) {
+            return ctx.positionsById.get(recipient.sourceId()).getOrgId();
+        }
+        return recipient.sourceId();
+    }
+
+    private static String relativeLabel(DomainOrgContext ctx, String type, String base, GovernancePanelCopy copy) {
+        return base == null
+                ? copy.get("org.grant.relative." + type)
+                : copy.format("org.grant.relative." + type + ".at", Map.of("name", ctx.unitsById.get(base).getName()));
+    }
+
+    private static String relativeOptionLabel(DomainOrgContext ctx, String type, String base, GovernancePanelCopy copy) {
+        String label = relativeLabel(ctx, type, base, copy);
+        if (base == null) return label;
+        if (SysOrgGrantScope.SELF_DESCENDANTS.equals(type) && ctx.childrenByParent.getOrDefault(base, List.of()).isEmpty()) {
+            return copy.format("org.grant.relative.noDescendants", Map.of("label", label));
+        }
+        return copy.format("org.grant.labelCount",
+                Map.of("label", label, "count", ctx.membersOf(relativeOrganizations(ctx, type, base)).size()));
+    }
+
+    private static String relativeHelp(DomainOrgContext ctx, GrantRecipient recipient, GovernancePanelCopy copy) {
+        String base = relativeBase(ctx, recipient);
+        if (base == null) return copy.get("org.grant.field.relativeScope.help.each");
+        String key = SysOrgRoleGrant.POSITION.equals(recipient.grantType())
+                ? "org.grant.field.relativeScope.help.position"
+                : "org.grant.field.relativeScope.help.organization";
+        return copy.format(key, Map.of("name", ctx.unitsById.get(base).getName()));
+    }
+
+    private static Set<String> relativeOrganizations(DomainOrgContext ctx, String type, String base) {
+        if (SysOrgGrantScope.SELF_ORGANIZATION.equals(type)) return Set.of(base);
+        Set<String> subtree = ctx.selfAndDescendants(base);
+        if (SysOrgGrantScope.SELF_DESCENDANTS.equals(type)) subtree.remove(base);
+        return subtree;
+    }
+
+    /** Whose data the recipient sees besides its own roles' once the form's values are saved, written for the reader. */
+    private static String grantPreview(
+            DomainOrgContext ctx, GrantRecipient recipient, JSONObject values, GovernancePanelCopy copy) {
+        String relative = relativeValue(values);
+        Set<String> fixed = new HashSet<>();
+        for (String target : stringList(values.get("targets"))) {
+            GrantScope scope = parseTarget(target);
+            if (scope != null && targetExists(ctx, scope)) fixed.addAll(ctx.coveredBy(scope));
+        }
+        boolean relativeShared = RELATIVE_SCOPE_TYPES.contains(relative);
+        String base = relativeBase(ctx, recipient);
+        if (base != null || !relativeShared) {
+            Set<String> covered = new HashSet<>(fixed);
+            if (relativeShared) covered.addAll(ctx.membersOf(relativeOrganizations(ctx, relative, base)));
+            if (covered.isEmpty()) return copy.get("org.grant.preview.none");
+            return copy.format("org.grant.preview.count",
+                    Map.of("count", covered.size(), "names", ctx.nameList(covered, PREVIEW_NAMES, copy)));
+        }
+        List<String> items = new ArrayList<>();
+        int bases = 0;
+        for (SysOrgUnit unit : ctx.orderedUnits()) {
+            if (!ctx.selfAndDescendants(recipient.sourceId()).contains(unit.getId())
+                    || ctx.directMembers(unit.getId()).isEmpty()) continue;
+            if (++bases > PREVIEW_BASES) break;
+            Set<String> covered = new HashSet<>(fixed);
+            covered.addAll(ctx.membersOf(relativeOrganizations(ctx, relative, unit.getId())));
+            items.add(copy.format("org.grant.preview.eachItem",
+                    Map.of("name", unit.getName(), "count", covered.size())));
+        }
+        if (items.isEmpty()) return copy.get("org.grant.preview.none");
+        String joined = String.join(copy.get("org.grant.preview.separator"), items);
+        if (bases > PREVIEW_BASES) joined = copy.format("org.grant.names.more", Map.of("names", joined));
+        return copy.format("org.grant.preview.each", Map.of("items", joined));
     }
 
     // -------------------------------------------------------------------------
@@ -1167,8 +1248,8 @@ public class OrganizationGovernancePanelSvc {
         }
         fields.put("roles", roleRefs);
         fields.put("roleCount", roles.size());
-        List<String> scopeLabels = describeScopeLabels(ctx, scopes, copy);
-        fields.put("scopes", jsonField(describeScopeItems(ctx, scopes, copy)));
+        List<String> scopeLabels = describeScopeLabels(ctx, recipient, scopes, copy);
+        fields.put("scopes", jsonField(describeScopeItems(ctx, recipient, scopes, copy)));
         fields.put("scopeCount", scopes.size());
 
         Map<String, List<String>> tags = new LinkedHashMap<>();
@@ -1213,26 +1294,27 @@ public class OrganizationGovernancePanelSvc {
         }
         fields.put("roles", roleRefs);
         fields.put("roleCount", roles.size());
-        List<String> scopeLabels = describeScopeLabels(ctx, scopes, copy);
-        fields.put("scopes", jsonField(describeScopeItems(ctx, scopes, copy)));
+        List<String> scopeLabels = describeScopeLabels(ctx, recipient, scopes, copy);
+        fields.put("scopes", jsonField(describeScopeItems(ctx, recipient, scopes, copy)));
         fields.put("scopeCount", scopes.size());
 
         Map<String, List<String>> tags = new LinkedHashMap<>();
         if (!roleTags.isEmpty()) tags.put("roles", roleTags);
         if (!scopeLabels.isEmpty()) tags.put("scopes", scopeLabels);
 
-        return record(key, GRANT_TYPE, label, recipient.grantType(), fields, null, null, tags.isEmpty() ? null : tags);
+        String people = peopleSummary(ctx, ctx.recipientPeople(recipient), copy);
+        return record(key, GRANT_TYPE, label, people, fields, null, null, tags.isEmpty() ? null : tags);
     }
 
     private List<Map<String, Object>> describeScopeItems(
-            DomainOrgContext ctx, List<SysOrgGrantScope> scopes, GovernancePanelCopy copy) {
+            DomainOrgContext ctx, GrantRecipient recipient, List<SysOrgGrantScope> scopes, GovernancePanelCopy copy) {
         List<Map<String, Object>> items = new ArrayList<>();
-        for (SysOrgGrantScope scope : scopes) {
+        for (SysOrgGrantScope scope : relativeFirst(scopes)) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("scopeType", scope.getScopeType());
             if (scope.getTargetId() != null) item.put("targetId", scope.getTargetId());
             if (scope.getUserId() != null) item.put("userId", scope.getUserId());
-            item.put("label", describeScopeLabel(ctx, scope, copy));
+            item.put("label", describeScopeLabel(ctx, recipient, scope, copy));
             if (SysOrgGrantScope.MEMBER.equals(scope.getScopeType())) {
                 String key = membershipKey(scope.getTargetId(), scope.getUserId());
                 item.put("stale", !ctx.activeMembershipKeys.contains(key));
@@ -1243,29 +1325,28 @@ public class OrganizationGovernancePanelSvc {
     }
 
     private List<String> describeScopeLabels(
-            DomainOrgContext ctx, List<SysOrgGrantScope> scopes, GovernancePanelCopy copy) {
-        return scopes.stream().map(scope -> describeScopeLabel(ctx, scope, copy)).toList();
+            DomainOrgContext ctx, GrantRecipient recipient, List<SysOrgGrantScope> scopes, GovernancePanelCopy copy) {
+        return relativeFirst(scopes).stream().map(scope -> describeScopeLabel(ctx, recipient, scope, copy)).toList();
     }
 
-    private String describeScopeLabel(DomainOrgContext ctx, SysOrgGrantScope scope, GovernancePanelCopy copy) {
+    private static List<SysOrgGrantScope> relativeFirst(List<SysOrgGrantScope> scopes) {
+        return scopes.stream()
+                .sorted(Comparator.comparing(scope -> !RELATIVE_SCOPE_TYPES.contains(scope.getScopeType())))
+                .toList();
+    }
+
+    private String describeScopeLabel(
+            DomainOrgContext ctx, GrantRecipient recipient, SysOrgGrantScope scope, GovernancePanelCopy copy) {
         String type = scope.getScopeType();
-        if (RELATIVE_SCOPE_TYPES.contains(type)) {
-            return copy.get("org.grant.relative." + type);
-        }
-        if (SysOrgRoleGrant.SUBTREE.equals(type)) {
-            return ctx.unitPathText(scope.getTargetId()) + " (+)";
-        }
-        if (SysOrgRoleGrant.ORGANIZATION.equals(type)) {
-            return ctx.unitPathText(scope.getTargetId());
-        }
-        if (SysOrgRoleGrant.POSITION.equals(type)) {
-            return ctx.positionPathText(scope.getTargetId());
-        }
+        if (RELATIVE_SCOPE_TYPES.contains(type)) return relativeLabel(ctx, type, relativeBase(ctx, recipient), copy);
         if (SysOrgGrantScope.MEMBER.equals(type)) {
             String key = membershipKey(scope.getTargetId(), scope.getUserId());
-            return ctx.staleMemberLabel(key);
+            return copy.format("org.grant.target.member", Map.of("name", ctx.staleMemberLabel(key)));
         }
-        return String.valueOf(type);
+        String name = SysOrgRoleGrant.POSITION.equals(type)
+                ? ctx.positionPathText(scope.getTargetId())
+                : ctx.unitPathText(scope.getTargetId());
+        return copy.format("org.grant.target." + type, Map.of("name", name));
     }
 
     private String formatGrantRecipientLabel(
@@ -1322,33 +1403,25 @@ public class OrganizationGovernancePanelSvc {
                 "assigneeIds", assignees);
     }
 
+    /**
+     * The grant as its form edits it. Relative scopes nest, so the stored ones fold into the one that covers the same
+     * people: the subtree, or own organization plus its descendants, is the subtree.
+     */
     private JSONObject grantFormValues(DomainOrgContext ctx, GrantRecipient recipient) {
         JSONArray roleIds = new JSONArray();
         for (SysRole role : ctx.grantRoles(recipient)) roleIds.add(role.getId());
 
-        JSONArray relativeTypes = new JSONArray();
-        JSONArray subtreeIds = new JSONArray();
-        JSONArray organizationIds = new JSONArray();
-        JSONArray positionIds = new JSONArray();
-        JSONArray memberKeys = new JSONArray();
-
+        Set<String> relative = new HashSet<>();
+        JSONArray targets = new JSONArray();
         for (SysOrgGrantScope scope : ctx.grantScopes(recipient)) {
-            String type = scope.getScopeType();
-            if (RELATIVE_SCOPE_TYPES.contains(type)) relativeTypes.add(type);
-            else if (SysOrgRoleGrant.SUBTREE.equals(type)) subtreeIds.add(scope.getTargetId());
-            else if (SysOrgRoleGrant.ORGANIZATION.equals(type)) organizationIds.add(scope.getTargetId());
-            else if (SysOrgRoleGrant.POSITION.equals(type)) positionIds.add(scope.getTargetId());
-            else if (SysOrgGrantScope.MEMBER.equals(type)) {
-                memberKeys.add(membershipKey(scope.getTargetId(), scope.getUserId()));
-            }
+            if (RELATIVE_SCOPE_TYPES.contains(scope.getScopeType())) relative.add(scope.getScopeType());
+            else targets.add(targetValue(scope));
         }
-        return JSONObject.of(
-                "roleIds", roleIds,
-                "relativeTypes", relativeTypes,
-                "subtreeIds", subtreeIds,
-                "organizationIds", organizationIds,
-                "positionIds", positionIds,
-                "memberKeys", memberKeys);
+        String folded = relative.contains(SysOrgGrantScope.SELF_SUBTREE)
+                || relative.containsAll(Set.of(SysOrgGrantScope.SELF_ORGANIZATION, SysOrgGrantScope.SELF_DESCENDANTS))
+                ? SysOrgGrantScope.SELF_SUBTREE
+                : relative.stream().findFirst().orElse(RELATIVE_NONE);
+        return JSONObject.of("roleIds", roleIds, "relativeScope", folded, "targets", targets);
     }
 
     private UnitDeleteBlock positionDeleteBlock(DomainOrgContext ctx, String positionId, GovernancePanelCopy copy) {
@@ -1394,14 +1467,11 @@ public class OrganizationGovernancePanelSvc {
     }
 
     private MembershipKey parseMembershipKey(String key, GovernancePanelCopy copy) {
-        if (key == null) {
+        MembershipKey parsed = key == null ? null : splitMembershipKey(key);
+        if (parsed == null) {
             throw new GovernancePanelRefusal("ORG_MEMBERSHIP_INVALID_KEY", copy.get("org.membership.error.invalidKey"));
         }
-        int sep = key.indexOf(':');
-        if (sep <= 0 || sep >= key.length() - 1 || key.indexOf(':', sep + 1) >= 0) {
-            throw new GovernancePanelRefusal("ORG_MEMBERSHIP_INVALID_KEY", copy.get("org.membership.error.invalidKey"));
-        }
-        return new MembershipKey(key.substring(0, sep), key.substring(sep + 1));
+        return parsed;
     }
 
     private GrantRecipient parseAndRequireGrantRecipient(DomainOrgContext ctx, String key, GovernancePanelCopy copy) {
@@ -1465,6 +1535,12 @@ public class OrganizationGovernancePanelSvc {
     private static boolean matchesUser(SysUser user, String needle) {
         return (user.getUserName() != null && user.getUserName().toLowerCase(Locale.ROOT).contains(needle))
                 || (user.getLoginCode() != null && user.getLoginCode().toLowerCase(Locale.ROOT).contains(needle));
+    }
+
+    private static MembershipKey splitMembershipKey(String key) {
+        int sep = key.indexOf(':');
+        if (sep <= 0 || sep >= key.length() - 1 || key.indexOf(':', sep + 1) >= 0) return null;
+        return new MembershipKey(key.substring(0, sep), key.substring(sep + 1));
     }
 
     private record MembershipKey(String orgId, String userId) {}
@@ -1619,6 +1695,56 @@ public class OrganizationGovernancePanelSvc {
                 }
             }
             return visited;
+        }
+
+        /** Active direct members of an organization, in display order. */
+        List<String> directMembers(String orgId) {
+            return membershipsByOrg.getOrDefault(orgId, List.of()).stream()
+                    .map(SysOrgMembership::getUserId)
+                    .filter(usersById::containsKey)
+                    .distinct()
+                    .sorted(Comparator.comparing(this::userSortKey, String::compareToIgnoreCase))
+                    .toList();
+        }
+
+        Set<String> membersOf(Collection<String> orgIds) {
+            Set<String> users = new HashSet<>();
+            for (String orgId : orgIds) users.addAll(directMembers(orgId));
+            return users;
+        }
+
+        /** The people a fixed scope target names now: an organization's members, a position's holders or one member. */
+        Set<String> coveredBy(GrantScope scope) {
+            String type = scope.scopeType();
+            if (SysOrgRoleGrant.SUBTREE.equals(type)) return membersOf(selfAndDescendants(scope.targetId()));
+            if (SysOrgRoleGrant.ORGANIZATION.equals(type)) return membersOf(Set.of(scope.targetId()));
+            if (SysOrgRoleGrant.POSITION.equals(type)) return holders(scope.targetId());
+            return Set.of(scope.userId());
+        }
+
+        /** The people a grant is given to now. */
+        Set<String> recipientPeople(GrantRecipient recipient) {
+            if (SysOrgRoleGrant.POSITION.equals(recipient.grantType())) return holders(recipient.sourceId());
+            if (SysOrgRoleGrant.SUBTREE.equals(recipient.grantType())) return membersOf(selfAndDescendants(recipient.sourceId()));
+            return membersOf(Set.of(recipient.sourceId()));
+        }
+
+        private Set<String> holders(String positionId) {
+            Set<String> users = new HashSet<>(assigneesByPosition.getOrDefault(positionId, List.of()));
+            users.retainAll(usersById.keySet());
+            return users;
+        }
+
+        /** Names of the given people in organization order, the first {@code limit} of them and a note of the rest. */
+        String nameList(Set<String> userIds, int limit, GovernancePanelCopy copy) {
+            Set<String> ordered = new LinkedHashSet<>();
+            for (SysOrgUnit unit : orderedUnits()) {
+                for (String userId : directMembers(unit.getId())) if (userIds.contains(userId)) ordered.add(userId);
+            }
+            ordered.addAll(userIds);
+            List<String> names = ordered.stream().limit(limit).map(this::userSortKey).toList();
+            String joined = String.join(copy.get("org.grant.names.separator"), names);
+            return ordered.size() > limit ? copy.format("org.grant.names.more", Map.of("names", joined)) : joined;
         }
 
         List<SysOrgPosition> positionsHeldInOrg(String orgId, String userId) {

@@ -89,6 +89,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           ...catalogueQuery.params,
           componentId: "productProjectionComponent",
           objectType: "productProjectionObjectType",
+          standaloneOnly: "productProjectionStandalone",
         },
         result: sdkResults.panelRecordQuery,
       },
@@ -192,6 +193,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
           canEditEntries: { kind: "scalar", type: "boolean" },
+          canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },
         },
       },
@@ -214,7 +216,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       builderProject: {
         source: "object",
         parameterMode: "fixed",
-        params: {},
+        // The viewer's own conversation, left out of otherActiveRunCount.
+        params: { session: "agentSessionId" },
         result: sdkResults.panelRecord,
         outputs: {
           appId: { kind: "scalar", type: "string" },
@@ -235,7 +238,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           conflictCount: { kind: "scalar", type: "number" },
           canEditEntries: { kind: "scalar", type: "boolean" },
           currentReleaseId: { kind: "scalar", type: "string" },
-          activeRunId: { kind: "scalar", type: "string" },
+          activeRunCount: { kind: "scalar", type: "number" },
+          otherActiveRunCount: { kind: "scalar", type: "number" },
           driftItemsJson: { kind: "scalar", type: "string" },
           conflictFilesJson: { kind: "scalar", type: "string" },
           previewEntriesJson: { kind: "scalar", type: "string" },
@@ -295,7 +299,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       builderPublishForm: {
         source: "type",
         parameterMode: "fixed",
-        params: { ...definitionFormParams, appId: "keyword", defaultCommit: "workspaceCommit" },
+        params: { ...definitionFormParams, appId: "keyword" },
         requiredParams: ["appId"],
         result: sdkResults.panelFormDescription,
       },

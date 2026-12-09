@@ -6,6 +6,7 @@ import { platformSchedulePauseReasonSchema, platformTaskSchema, type PlatformTas
 import examples from "../../../contracts/examples/platform-schedules.json";
 import { createTriggerReadPresenter, presentTriggerForm } from "../panel-reads";
 import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn, scheduledTaskPanelTextZhCn } from "../panel-text";
+import { ownerTranslate } from "./owner-translate";
 
 const action = platformTaskSchema.parse(examples.creates[0].response);
 const app = platformTaskSchema.parse(examples.creates.find(item => item.name === "agents-instruction")!.response);
@@ -143,6 +144,19 @@ it("projects typed native inputs, clears them when changing the target, and lets
   expect(bodySchemaDigest(create.save.bodySchema)).toBe("b57cd5575464dec797a34b364de6e829b8509c7a2cd3a0af8a81a4b0917e8b5b");
   expect(create.fields.find(field => field.path === "/task/coauthorIds")?.control).toMatchObject({ kind: "reference", multiple: true });
   expect(readApplicationForm).not.toHaveBeenCalled();
+});
+
+it("redraws a scheduled task form with the contract's validation in the reader's language, naming each limit", async () => {
+  const readApplicationForm = vi.fn(async () => { throw new Error("Unexpected application form"); });
+  const form = (title: string, frequencyErrors: string[]) => presentTriggerForm(undefined, action.timeZone, {
+    values: { task: { title, targetKind: "action", targetId: "correct-status", frequency: { kind: "interval", every: 1, unit: "hour" } } },
+  }, targets, { targetKindLabels, frequencyValueSchema, frequencyErrors }, readApplicationForm, ownerTranslate("zh-CN"));
+  expect((await form("x".repeat(256), [])).errors).toEqual([
+    { field: "/task/title", code: "value_too_long", message: "最多 255 个字符。" },
+  ]);
+  expect((await form("Nightly", ["every"])).errors).toEqual([
+    { field: "/task/frequency/every", code: "invalid_format", message: "格式不正确。" },
+  ]);
 });
 
 it("formats localized pause reason and recovery guidance for every pause code and hides redacted placeholder text", () => {

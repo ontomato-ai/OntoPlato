@@ -36,6 +36,11 @@ public class BusinessConfigServiceImpl implements BusinessConfigService {
 	}
 
 	@Override
+	public void setEpisteme(BusinessConfig.EpistemeStorage episteme, String domainId) {
+		businessConfigDao.saveEpisteme(episteme, domainId);
+	}
+
+	@Override
 	public void initializeBusinessConfig(String domainId) {
 		businessConfigDao.initialize(BusinessConfig.from(dataRagConfig), domainId);
 	}

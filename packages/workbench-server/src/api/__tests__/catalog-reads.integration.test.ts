@@ -159,7 +159,7 @@ beforeAll(async () => {
       menu: { singleEntry: true, names: declaration.names, groups: [], panelUses: [] } } });
   });
   const summary = { id: applicationId, names: declaration.names, descriptions: {}, icon: "pages",
-    source: "domain", canMaintain: false, canEditEntries: false, entryCount: 1, allowStandalone: true };
+    source: "domain", canMaintain: false, canEditEntries: false, canCopy: true, entryCount: 1, allowStandalone: true };
   app.get("/java/platform/applications/catalogue", (req, res) => {
     expect(req.header("tk")).toBe(viewer.token);
     expect(req.query).toEqual({ search: "App", scope: "visible", size: "4" });
@@ -406,6 +406,38 @@ it("traverses named and then unnamed raw rows by ID without changing the catalog
     expect(third).toMatchObject({ items: [], unavailableItems: [{ id: "null-name-b" }], total: 3, nextCursor: null });
   } finally {
     const ids = records.map(record => record.id);
+    state.use = state.use.filter(id => !ids.includes(id));
+    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
+  }
+});
+
+it("pages rows sharing one update time by ID so each row appears exactly once and the last page has no next cursor", async () => {
+  const description = "Shared update time cursor fixture";
+  const ids = ["same-time-d", "same-time-a", "same-time-g", "same-time-c", "same-time-f", "same-time-b", "same-time-e"];
+  for (const id of ids) {
+    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition,updated_at)
+      VALUES ($1,$2,$3,$4,'2026-01-01T00:00:00.123456Z')`, [owner.domainId, id, owner.userId,
+      { name: id, description, visibility: "private", content, manifest }]);
+    state.use.push(id);
+  }
+  try {
+    const { listCurrentProducts } = await import("../../services/product-panels/catalog");
+    const input = { q: description, scope: "all", sort: "updated", limit: 3 } as const;
+    const pages: Awaited<ReturnType<typeof listCurrentProducts>>[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await listCurrentProducts(owner, viewer, "panel", { ...input, cursor });
+      pages.push(page);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    expect(pages.map(page => page.items.map(item => item.id))).toEqual([
+      ["same-time-g", "same-time-f", "same-time-e"],
+      ["same-time-d", "same-time-c", "same-time-b"],
+      ["same-time-a"],
+    ]);
+    expect(pages.every(page => page.total === ids.length)).toBe(true);
+    expect(pages.at(-1)!.nextCursor).toBeNull();
+  } finally {
     state.use = state.use.filter(id => !ids.includes(id));
     await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
   }

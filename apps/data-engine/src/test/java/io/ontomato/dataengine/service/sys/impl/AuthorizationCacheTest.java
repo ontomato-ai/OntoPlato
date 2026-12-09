@@ -63,7 +63,7 @@ class AuthorizationCacheTest {
     @Test
     void aVerifiedApiKeyIdentifiesOnlyTheRequestAndKeepsItsExecutionDeadline() throws Exception {
         var f = new DomainIdentityContractTest.Fixture();
-        String key = f.userSvc.generateApiKey("alice", "A");
+        String key = f.userSvc.createApiKey("alice", "A", "test").apiKey();
         f.request(null, "/api/a");
         var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
         var member = f.userSvc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(key));

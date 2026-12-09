@@ -55,16 +55,14 @@ const labels: PlatformShellLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
   account: "Account",
+  apiKeys: "API keys",
   signOut: "Sign out",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
   save: "Save",
   discard: "Discard",
   unsavedChanges: "Unsaved",
-  back: "Back",
   more: "More",
-  copyExternalLink: "Copy link",
-  externalLinkCopied: "Copied",
 };
 
 const preferences: PlatformPreferences = {

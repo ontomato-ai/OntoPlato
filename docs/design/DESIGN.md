@@ -309,9 +309,9 @@ Standalone catalog pages (members, roles, permission policies, audit logs and ca
 fill the space below their page header regardless of row count. The toolbar and pagination retain their positions;
 only the table viewport scrolls, with sticky column headings. Rows retain the standard height, leaving unused space
 below short results rather than stretching rows. Use the SDK's `sdk-table-page`, `sdk-table-page-body` and
-`sdk-table-page-slot` classes for the complete page-to-projection sizing chain. Keep bottom composer clearance on the
-page body. Tables embedded in details, forms, dialogs or mixed-content pages remain content-sized or explicitly bounded
-by their own container; do not apply a global full-height rule to every table.
+`sdk-table-page-slot` classes for the complete page-to-projection sizing chain. Tables embedded in details, forms,
+dialogs or mixed-content pages remain content-sized or explicitly bounded by their own container; do not apply a global
+full-height rule to every table.
 
 Table alignment follows data type, numeric values are tabular, long cells use deliberate wrap/truncation, and
 pagination/filter/error/loading treatments are consistent. Preserve readable headers and action reachability at zoom.
@@ -361,12 +361,11 @@ Tools use 13px/20px and restrained inset details. All message actions, including
 the composer floating over a full agent-app page is one compact row (32px control) with what the message carries inside.
 Never apply composer geometry to ordinary inputs. Preserve streaming, cancellation, feedback and artifact behaviour.
 
-The floating composer covers the foot of a full page, so the shell says how much room it takes and each page says where
-its content ends: the `shell-dock-room` class on the vertical scroll area, or `ShellDockRoom` under a bar fixed to the
-foot or in a container whose children are spaced by `gap`. A bar at the foot stays at the foot and is lifted clear; the
-last item of a list, a form or a table's body scrolls clear of the composer. Beside the conversation the room is 0 and
-nothing is left behind. Pages that scroll in the pane need neither: the pane keeps the room for them. No page measures
-the composer, adds a second value or scans the DOM for it.
+The page and what floats over it do not touch (decided 2026-12-09). The floating composer, its folded round button and
+the questions over it float above a full page; no page keeps room for them at its foot, measures them or moves its own
+content out of their way, whether they are folded, expanded or resting on the bottom line. When they cover something —
+the last rows, a pagination bar — the reader folds the composer or drags it or its button elsewhere, and the browser
+remembers that place for every page.
 
 Read-only continuation suggestions show at most three short business-labelled buttons after an answer. They retain
 source run and dataset references, scope and decisions. Analysis and comparison never authorize a write; mutations still

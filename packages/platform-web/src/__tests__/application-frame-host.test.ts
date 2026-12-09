@@ -6,7 +6,7 @@ import type { ApplicationOpenResponse, ApplicationPanelUse } from "@ontomato/con
 import { pageCounterKey, type ConversationDisplay, type SessionRunHandlers } from "@ontomato/agent-shell-ui";
 import { AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
 import type { PanelManifest } from "@ontomato/contracts/panel-manifest";
-import { provideApplicationFrame, providePageHeading, type DirectPanelRun } from "@ontomato/platform-shell";
+import { provideApplicationFrame, type DirectPanelRun } from "@ontomato/platform-shell";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import type { PlatformAppDeclaration } from "../apps";
 import type { PanelObjectChange } from "../panel-host";
@@ -232,12 +232,12 @@ const PanelApplicationRoute = (await import("../pages/PanelApplicationRoute.vue"
 const layoutLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out",
   opensInNewTab: "Opens in a new tab",
   pages: "Pages",
@@ -245,8 +245,6 @@ const layoutLabels = {
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "Copied",
 };
 
 const apps: PlatformAppDeclaration[] = [
@@ -349,7 +347,6 @@ async function mountPlatformShell(initialPath: string) {
 
   const wrapper = mount(defineComponent({
     setup() {
-      const heading = providePageHeading();
       const framed = provideApplicationFrame();
       provide(pageCounterKey, {
         agents: async () => [],
@@ -360,7 +357,7 @@ async function mountPlatformShell(initialPath: string) {
         apps,
         shownPage: router.currentRoute.value.path === "/home"
           ? null
-          : { title: heading.value?.title ?? "Members", named: Boolean(heading.value) },
+          : { title: "Members" },
         account: null,
         preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
         labels: layoutLabels,

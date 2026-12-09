@@ -240,22 +240,28 @@ describe("agent definitions on PostgreSQL", () => {
       ["object-authorization-decide-batch", { requests: [{ create: "AGENT" }] }],
     ]);
   });
-  it.each([{ kind: "domain" }, { kind: "policy", policyId: "analyst-policy" }])(
-    "writes first publication once for $kind access", async (publicationAccess) => {
-      const id = randomUUID();
-      const input = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess });
-      authorization.post.mockClear();
-      const created = await createAgentDefinition(id, input, owner, { token: "editor" });
-      expect(await createAgentDefinition(id, input, owner, { token: "editor" })).toEqual(created);
-      expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication"))
-        .toEqual([[
-          "object-authorization-first-publication", expect.stringMatching(/\/authorization\/objects\/first-publication$/u),
-          { target: { domainId: owner.domainId, kind: "AGENT", id },
-            ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: publicationAccess },
-          expect.objectContaining({ headers: expect.objectContaining({ tk: "editor" }) }),
-        ]]);
-    },
-  );
+  it("writes first publication once for domain access, skips it for private, and rejects policy on create", async () => {
+    const id = randomUUID();
+    const input = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "domain" } });
+    authorization.post.mockClear();
+    const created = await createAgentDefinition(id, input, owner, { token: "editor" });
+    expect(await createAgentDefinition(id, input, owner, { token: "editor" })).toEqual(created);
+    expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication"))
+      .toEqual([[
+        "object-authorization-first-publication", expect.stringMatching(/\/authorization\/objects\/first-publication$/u),
+        { target: { domainId: owner.domainId, kind: "AGENT", id },
+          ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: { kind: "domain" } },
+        expect.objectContaining({ headers: expect.objectContaining({ tk: "editor" }) }),
+      ]]);
+
+    authorization.post.mockClear();
+    const privateInput = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "private" } });
+    await createAgentDefinition(randomUUID(), privateInput, owner, { token: "editor" });
+    expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication")).toEqual([]);
+    expect(assistantAgentInputSchema.safeParse({
+      ...form, skills: [], publicationAccess: { kind: "policy", policyId: "analyst-policy" },
+    }).success).toBe(false);
+  });
   it("defaults to PI, stores Codex, and preserves the engine on an omitted update", async () => {
     const id = randomUUID();
     const input = assistantAgentInputSchema.parse({ ...form, skills: [] });

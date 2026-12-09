@@ -93,6 +93,26 @@ export default {
       "lang": "後端語言"
     }
   },
+  "apiKeys": {
+    "title": "API Key",
+    "intro": "API Key 以你在目前域的身分與權限呼叫平台介面，呼叫時放在請求標頭 X-API-Key 中。",
+    "new": "新增 API Key",
+    "name": "名稱",
+    "namePlaceholder": "用途，例如 MCP 用戶端",
+    "create": "建立",
+    "createdAt": "建立時間",
+    "lastUsedAt": "最後使用",
+    "neverUsed": "從未使用",
+    "empty": "你在目前域還沒有 API Key。",
+    "loadFailed": "API Key 清單載入失敗。",
+    "createFailed": "API Key 建立失敗",
+    "deleteFailed": "API Key 刪除失敗",
+    "shownOnce": "請立即複製並妥善保存。此 Key 只顯示這一次，之後無法再查看。",
+    "done": "完成",
+    "deleteTitle": "刪除 API Key",
+    "deleteConfirm": "確定刪除「{name}」？使用它的呼叫會立即失效。",
+    "deleted": "API Key 已刪除"
+  },
   "user": {
     "logout": "登出",
     "logoutConfirm": "確定要登出嗎？"
@@ -139,6 +159,7 @@ export default {
     "running": "執行中",
     "notConnected": "未連線",
     "lastRefresh": "上次重新整理",
+    "collectionTime": "採集時間",
     "system": "系統",
     "waiting": "等待中",
     "idle": "閒置",

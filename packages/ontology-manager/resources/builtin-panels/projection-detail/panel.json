@@ -21,6 +21,7 @@
           "kind": "scalar",
           "type": "string"
         },
+        "deepLink": true,
         "default": "view"
       },
       "copyDialog": {
@@ -125,6 +126,10 @@
             "revision",
             "updatedAt"
           ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "id"
           ]
@@ -468,7 +473,7 @@
         "component": "ReferencePicker",
         "type": "platform:PermissionPolicy",
         "data": {
-          "options": "options",
+          "options": "objectPolicyOptions",
           "selected": "resolve"
         },
         "state": {

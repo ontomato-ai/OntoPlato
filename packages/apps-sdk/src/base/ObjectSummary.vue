@@ -3,6 +3,7 @@ import { projectionElement } from "../panel/projection-element";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { panelRecordObjectRef, type PanelRecordTagFieldValue } from "@ontomato/contracts/panel-projection";
+import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { appIcon } from "@ontomato/platform-shell/icons";
 import { usePanelContext, useProjectionSlot } from "../panel/context";
@@ -24,6 +25,7 @@ import {
 } from "./record-field";
 import RecordFileList from "./RecordFileList.vue";
 import { extractSummaryKeyValueEntries, type SummaryKeyValueEntry } from "./summary-key-value";
+import { formatTypedTime } from "./display-value";
 import { textHighlightSegments } from "./text-highlight";
 import { useDataStateLabels } from "./data-state-labels";
 
@@ -80,6 +82,10 @@ const props = withDefaults(
      * two-column layout with `12px` row gap and `16px` column gap; `"compact"` uses tighter `auto 1fr` spacing for dense containers.
      */
     density?: "comfortable" | "compact";
+    /** Field keys declared by the projection as times and formatted through the shared typed-time implementation. */
+    timeFields?: readonly string[];
+    /** Time presentation for `timeFields`: full local date-time by default, local date, or relative list time. */
+    timeFormat?: "relative" | "datetime" | "date";
     /** Field keys whose structured map or `{ key, label?, value }` entry list renders as an aligned two-column `<dl>` grid instead of raw JSON text. */
     keyValueFields?: readonly string[];
     /** Renders the field list as a bordered description table with subtle cell borders and a muted label column background. Defaults to `false`. */
@@ -99,6 +105,8 @@ const props = withDefaults(
     copyableFields: undefined,
     presentation: "fields",
     density: "comfortable",
+    timeFields: undefined,
+    timeFormat: "datetime",
     keyValueFields: undefined,
     bordered: false,
     columns: 1,
@@ -192,8 +200,17 @@ const summaryListStyle = computed(() =>
     : undefined,
 );
 
+function typedFieldTime(current: PlatformObjectRecord, name: string): { readonly text: string; readonly title?: string } | null {
+  if (!props.timeFields?.includes(name)) return null;
+  return formatTypedTime(recordFieldDisplayValue(current, name), props.timeFormat, locale.value);
+}
+
 function fieldText(current: PlatformObjectRecord, name: string): string {
-  return displayFieldText(recordFieldDisplayValue(current, name), locale.value, t);
+  return typedFieldTime(current, name)?.text ?? displayFieldText(recordFieldDisplayValue(current, name), locale.value, t);
+}
+
+function fieldTitle(current: PlatformObjectRecord, name: string): string | undefined {
+  return typedFieldTime(current, name)?.title;
 }
 
 function recordTagField(current: PlatformObjectRecord, name: string): PanelRecordTagFieldValue | null {
@@ -228,35 +245,12 @@ function resolvedFieldText(current: PlatformObjectRecord, name: string): string 
   return text;
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall back to a hidden textarea so plain-HTTP deployments can still copy.
-  }
-  if (typeof document === "undefined") return false;
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.setAttribute("readonly", "");
-  field.style.position = "fixed";
-  field.style.opacity = "0";
-  document.body.append(field);
-  field.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    field.remove();
-  }
-}
-
 async function copyFieldValue(name: string, text: string) {
   if (!text) return;
-  if (!(await copyText(text))) return;
+  if (!(await copyText(text))) {
+    panel.notify({ kind: "warning", text: t("common.copyFailedManual") });
+    return;
+  }
   copiedField.value = name;
   if (copiedTimer !== null) clearTimeout(copiedTimer);
   copiedTimer = setTimeout(() => {
@@ -388,7 +382,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
           >
             <template v-for="name in articleExtraFields" :key="name">
               <dt>{{ current.fieldLabels?.[name] ?? name }}</dt>
-              <dd>
+              <dd :title="fieldTitle(current, name)">
                 <RecordFileList v-if="isRecordFiles(current.fields[name])" :files="current.fields[name].files" />
                 <span v-else-if="isCopyableField(name) && resolvedFieldText(current, name) !== ''" class="sdk-object-summary-copyable">
                   <span class="sdk-object-summary-text sdk-object-summary-copyable-value">{{ resolvedFieldText(current, name) }}</span>
@@ -436,7 +430,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
           >
             <template v-for="name in shown" :key="name">
               <dt>{{ current.fieldLabels?.[name] ?? name }}</dt>
-              <dd>
+              <dd :title="fieldTitle(current, name)">
                 <RecordFileList v-if="isRecordFiles(current.fields[name])" :files="current.fields[name].files" />
                 <button
                   v-else-if="isRecordChildReference(current.fields[name])"

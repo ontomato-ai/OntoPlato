@@ -212,6 +212,20 @@ function formDescription(mode: "create" | "edit", key: string, includeMembersFie
         control: { kind: "text" },
         valueSchema: { type: "string" },
       },
+      ...(mode === "create" ? [{
+        path: "/publicationAccess/kind",
+        label: "Initial access",
+        required: false,
+        readOnly: false,
+        control: {
+          kind: "select",
+          options: [
+            { value: "private", label: "Only me", description: null, disabled: false, disabledReason: null },
+            { value: "domain", label: "Domain members", description: null, disabled: false, disabledReason: null },
+          ],
+        },
+        valueSchema: { type: "string", enum: ["private", "domain"] },
+      }] : []),
       {
         path: "/visibility",
         label: "Visibility",
@@ -810,10 +824,20 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     expect(catalogSource.manifest.members.catalogue.config.fallbackToFirst).toBe(false);
     expect(catalogSource.manifest.members.catalogue.config.pageSizes).toContain(100);
     expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
-    expect(detailSource.manifest.state.detailMode).not.toHaveProperty("deepLink", true);
+    expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
     expect(detailSource.manifest.members.policyPicker).toMatchObject({
-      component: "ReferencePicker", type: "platform:PermissionPolicy", state: { selected: "grantPolicy" },
+      component: "ReferencePicker", type: "platform:PermissionPolicy",
+      data: { options: "objectPolicyOptions", selected: "resolve" }, state: { selected: "grantPolicy" },
     });
+    expect(detailSource.manifest.members.overviewSummary.config.fields).not.toContain("objectType");
+    expect(detailSource.manifest.members.unavailableSummary.config.fields).not.toContain("objectType");
+    expect(detailSource.manifest.members.memberProjectionPicker.data.rows.params).toMatchObject({
+      standaloneOnly: { literal: true },
+    });
+    expect(detailHtml).not.toContain('command="grants"');
+    for (const localeMessages of Object.values(detailSource.content.messages) as Record<string, string>[]) {
+      expect(localeMessages["members.keyExists"]).not.toContain("/manifest/members");
+    }
     expect(detailSource.manifest.members.grantSubmit).toMatchObject({
       target: "selected", operation: "productPanels.grant",
       operationParams: { policyId: { state: "grantPolicyId" }, verb: { state: "grantVerb" } },
@@ -881,11 +905,12 @@ describe("panels two-entry architecture (catalog + detail)", () => {
       await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog rendered");
       expect(display.page.value?.address).not.toContain("creating");
 
-      // Only the 5 basic fields are shown — HTML / Module code editors stay in detail edit mode.
+      // Only the basic fields, including the initial access choice, are shown — HTML / Module code editors stay in detail edit mode.
       const dialogText = document.querySelector(".el-dialog .pd-create-body")?.textContent ?? "";
       expect(dialogText).toContain("Name");
       expect(dialogText).toContain("ID");
       expect(dialogText).toContain("Description");
+      expect(dialogText).toContain("Initial access");
       expect(dialogText).not.toContain("HTML");
       expect(dialogText).not.toContain("Module");
 
@@ -930,7 +955,7 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         "navigated to new panel detail",
       );
 
-      // Detail entry consumes one-time sessionStorage key and enters edit mode without leaking detailMode to URL.
+      // Detail entry consumes one-time sessionStorage key and enters edit mode (with detailMode following the address).
       await waitFor(
         () =>
           Boolean(mounted.element.querySelector(".pd-edit-mode"))
@@ -939,8 +964,10 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         "newly created panel opened directly in full-width edit mode",
       );
       expect(sessionStorage.getItem(`${OPEN_EDIT_KEY_PREFIX}new-panel-1`)).toBeNull();
-      expect(display.page.value?.address).toBe(`${DETAIL_PATH}?selected=new-panel-1`);
-      expect(display.page.value?.address).not.toContain("detailMode");
+      await waitFor(
+        () => display.page.value?.address === `${DETAIL_PATH}?selected=new-panel-1&detailMode=edit`,
+        "detailMode synced to address",
+      );
 
       // Clicking Back to panels returns to catalog.
       const backBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-back");
@@ -1065,6 +1092,59 @@ describe("panels two-entry architecture (catalog + detail)", () => {
       await waitFor(
         () => observed.context?.state?.detailMode === "view" && mounted.element.querySelector<HTMLElement>(".pd-view-mode")?.style.display !== "none",
         "returned to view mode after save",
+      );
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+
+  it("returns to view mode when leaving edit mode back to catalog and reopening the same panel", async () => {
+    const { mounted, display, observed, navigated } = await mountPanelsApp();
+    // The catalog stays mounted behind the detail page, so find the detail's Edit action by its label.
+    const editButton = () => [...mounted.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header-actions .el-button--primary")]
+      .find((button) => button.textContent?.trim() === "Edit");
+    try {
+      // Click editable Panel B from catalog -> opens detail in view mode.
+      const panelBRow = [...mounted.element.querySelectorAll("tr")].find((row) => row.textContent?.includes("Panel B"));
+      expect(panelBRow).toBeTruthy();
+      panelBRow!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await waitFor(
+        () =>
+          observed.context?.state?.selected?.primaryKey === "panel-b"
+          && observed.context?.state?.detailMode === "view"
+          && Boolean(editButton()),
+        "panel-b opened in view mode",
+      );
+
+      // Enter edit mode -> detailMode=edit syncs to the address.
+      editButton()!.click();
+      await waitFor(
+        () =>
+          Boolean(mounted.element.querySelector(".pd-edit-mode"))
+          && observed.context?.state?.detailMode === "edit"
+          && display.page.value?.address === `${DETAIL_PATH}?selected=panel-b&detailMode=edit`,
+        "panel-b entered edit mode with address deep link",
+      );
+
+      // Click Back to panels -> returns to catalog.
+      mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-back")!.click();
+      await waitFor(
+        () => navigated.includes(CATALOG_PATH) && Boolean(mounted.element.querySelector(".pd-catalog")),
+        "returned to panels catalog from edit mode",
+      );
+
+      // Click the same Panel B row again -> address omits detailMode, so detail reopens in view mode.
+      const panelBRowAgain = [...mounted.element.querySelectorAll("tr")].find((row) => row.textContent?.includes("Panel B"));
+      expect(panelBRowAgain).toBeTruthy();
+      panelBRowAgain!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await waitFor(
+        () =>
+          display.page.value?.address === `${DETAIL_PATH}?selected=panel-b`
+          && observed.context?.state?.selected?.primaryKey === "panel-b"
+          && observed.context?.state?.detailMode === "view"
+          && !mounted.element.querySelector(".pd-edit-mode")
+          && mounted.element.querySelector<HTMLElement>(".pd-view-mode")?.style.display !== "none",
+        "reopening the same panel from catalog opens in view mode",
       );
     } finally {
       mounted.app.unmount();
@@ -1497,16 +1577,18 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         "unauthorized editMode and dialogs auto-closed for read-only panel",
       );
 
-      // 2. Single present call selects editable Panel B and enters edit mode without leaking detailMode to URL.
+      // 2. Single present call selects editable Panel B and enters edit mode with detailMode synced to URL.
       const editReceipt = await display.present(
         presentFrame({ selected: panelRef("panel-b"), detailMode: "edit" }, display.page.value!.address),
       );
       expect(editReceipt).toMatchObject({ status: "opened" });
       await waitFor(
-        () => observed.context?.state?.selected?.primaryKey === "panel-b" && observed.context?.state?.detailMode === "edit",
+        () =>
+          observed.context?.state?.selected?.primaryKey === "panel-b"
+          && observed.context?.state?.detailMode === "edit"
+          && display.page.value?.address === `${DETAIL_PATH}?selected=panel-b&detailMode=edit`,
         "panel-b entered edit mode via single present call",
       );
-      expect(display.page.value?.address).not.toContain("detailMode");
 
       // Selected-only switch back to Panel A resets detailMode to view.
       await display.present(presentFrame({ selected: panelRef("panel-a") }, display.page.value!.address));

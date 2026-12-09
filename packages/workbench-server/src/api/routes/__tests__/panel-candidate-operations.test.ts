@@ -254,6 +254,13 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
     }
     if (path === "/platform/agent-channel/callers")
       return Response.json({ id: body.id, domainId: owner.domainId });
+    if (path === `/internal/platform/applications/${appId}/entry-resolution`) {
+      // The catalogue resolves the candidate declaration; these operation tests only need its single entry.
+      expect(init?.method).toBe("POST");
+      return Response.json({ success: true, data: {
+        applicationId: appId, use: entry, menu: { singleEntry: true, groups: [], panelUses: [] }, uses: [entry],
+      } });
+    }
     if (path === "/platform/applications/resolve-entry") {
       expect(Object.fromEntries(url.searchParams)).toEqual(use);
       return Response.json({ success: true, data: {

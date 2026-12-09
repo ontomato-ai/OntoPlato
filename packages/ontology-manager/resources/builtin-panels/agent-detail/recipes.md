@@ -38,21 +38,22 @@ level together.
 
 The page header has Back, the object title, `Chat with this agent` (opening `<chatPath>?agentId=<id>`), and an
 overflow menu for delete. It has no Save
-button. Save and Discard live in the sticky save bar at the top of the right screen whenever the `form` draft is dirty;
+button. Save and Discard live in the page header draft controls whenever the `form` draft is editable;
 the bar is still backed by `usePanelFormDraft("form")`, so platform leave confirmation and stashed-draft behavior stay
 with the SDK form registry.
 
 ## Editing, read-only access, and category protection
 
 - Custom and product preset agents expose all owner-declared fields across the six screens. Fill fields in `form` via
-  `fill_form` and save via `form.save` or the save bar.
+  `fill_form` and save via `form.save` or the page header draft controls.
 - System built-in agents (`app-builder`, `ops-diagnosis`, `retrieval`) expose read-only identity fields and an
   editable model selection as described by the owner.
 - Readers who only hold `view` access (`canEdit: false`) see owner-declared read-only fields; Save is unavailable and
   delete is hidden. Grant management controls remain owner-gated through `canGrant` and each operation's own admission.
 - The owner-declared per-field Reset controls are visually consolidated into one section-level Reset button. That
-  button only appears for product preset agents and writes the same owner-declared `defaultValue`s back into the
-  fields of the active screen; it does not save by itself.
+  button only appears for product preset agents on sections whose fields carry real preset `defaultValue`s, disables
+  when the section already matches those defaults, and writes the preset `defaultValue`s back into the fields of the
+  active screen; it does not save by itself.
 - Deleting (`remove.delete`) is admitted only for editable custom agents; product preset, system built-in, and
   view-only agents are marked unavailable by the owner. The visible menu item follows that operation admission.
 

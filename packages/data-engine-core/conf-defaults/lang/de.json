@@ -856,6 +856,14 @@
     "value": "Ungültiger Attributtyp"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "Die Klasse „%s“ (%s) enthält das Attribut „%s“ mehrfach."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "Die Klasse „%s“ (%s) enthält ein Attribut ohne Namen."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "Attribut existiert bereits"
   },
@@ -1590,6 +1598,46 @@
   {
     "key": "PanelForm.status.unused",
     "value": "Ungenutzt"
+  },
+  {
+    "key": "PanelForm.publicationAccess",
+    "value": "Nutzungsbereich"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Legen Sie fest, wer diese Kennzahl bei der Erstveröffentlichung nutzen darf"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Alle Domänenmitglieder"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Bestimmte Objektrichtlinie"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Objektrichtlinie"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Keine Objektrichtlinien in dieser Domäne verfügbar"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Wählen Sie einen Nutzungsbereich für die Erstveröffentlichung"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "Der Nutzungsbereich muss Domäne oder Objektrichtlinie sein"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Wählen Sie eine Objektrichtlinie aus"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Die ausgewählte Objektrichtlinie existiert nicht oder ist keine Objektrichtlinie"
   },
   {
     "key": "PanelForm.matchQuestions",
@@ -2509,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "Meine Organisation"
+    "value": "Nur eigene Organisation"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "Meine Organisation und ihre Untereinheiten"
+    "value": "Eigene und untergeordnete Organisationen"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Untereinheiten meiner Organisation"
+    "value": "Nur untergeordnete Organisationen"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2790,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "Wartet auf Codeerklärung"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "Die Datei überschreitet das Limit von 48 MiB"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "Das Ablaufdatum muss nach dem Gültigkeitsbeginn liegen"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Diese Version wird noch verarbeitet und kann noch nicht veröffentlicht werden"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "Die Verarbeitung dieser Version ist fehlgeschlagen und sie kann nicht veröffentlicht werden"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Dieses Dokument wurde an anderer Stelle aktualisiert. Bitte aktualisieren und erneut versuchen"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Die Dokumentverarbeitung ist fehlgeschlagen"
   }
 ]

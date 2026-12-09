@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject } from "vue";
+import { computed, inject, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElFormItem } from "element-plus/es/components/form/index";
@@ -11,8 +11,8 @@ import { formControlsKey } from "./form-controls";
 /**
  * The shared presentation frame of one form field — whether drawn by `FormFieldControl` or by a `formField` member
  * (`ReferencePicker`, `RecordGraph`). It owns the field's label, required/changed markers, help/read-only note,
- * validation error placement, non-blocking `warning`, optional "Reset to default" action (when `defaultValue !==
- * undefined`, including `null`), and switches top-level fields between `stacked` and settings `rows` layouts.
+ * validation error placement, non-blocking `warning`, optional "Reset to default" action (when the owner declares a
+ * `defaultValue` and the form allows resets), and switches top-level fields between `stacked` and settings `rows` layouts.
  */
 const props = withDefaults(defineProps<{
   field: PanelFormField;
@@ -31,6 +31,15 @@ const props = withDefaults(defineProps<{
 const controls = inject(formControlsKey, null);
 const { t } = useI18n();
 
+watch(
+  () => props.path,
+  (path, _prev, onCleanup) => {
+    const unregister = controls?.registerMountedField?.(path);
+    if (unregister) onCleanup(unregister);
+  },
+  { immediate: true },
+);
+
 const isRow = computed(() => controls !== null && controls.layout.value === "rows" && controls.isTopLevel(props.path));
 const showRequiredMark = computed(() => controls?.showRequiredMark?.value ?? true);
 const hasDefaultsColumn = computed(() => controls?.hasDefaults.value ?? false);
@@ -41,7 +50,7 @@ const helpText = computed(() => {
   return props.field.help || null;
 });
 const warningText = computed(() => props.field.warning?.trim() || null);
-const hasDefault = computed(() => props.field.defaultValue !== undefined);
+const hasDefault = computed(() => (controls?.allowFieldReset?.value ?? true) && props.field.defaultValue !== undefined);
 const currentValue = computed(() => (controls ? valueAt(controls.prunedValues.value, props.path) : props.value));
 const atDefault = computed(() =>
   hasDefault.value

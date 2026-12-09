@@ -19,7 +19,7 @@ it("writes the same image-bearing opening input that a client reads from the SSE
   const run: RuntimeRun = {
     id: runId, sessionId, domainId: scope.domainId, correlationId: runId, language: request.language,
     definition: request.definition, status: "running", createdAt: new Date(0).toISOString(), finishedAt: null,
-    stopReason: null, errorMessage: null, answerMessageId: null, workspaceCommit: null,
+    stopReason: null, errorMessage: null, answerMessageId: null,
     resolvedSkills: [], environment: { values: {}, secretNames: [] },
   };
   const frames: { cursor: { streamId: string } }[] = [];

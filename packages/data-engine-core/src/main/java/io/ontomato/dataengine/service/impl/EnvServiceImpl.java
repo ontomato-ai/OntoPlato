@@ -107,35 +107,10 @@ public class EnvServiceImpl implements EnvService {
 		if (ret.getBoolean("success")) {
 			SchemaImportAuthorization authorization = schemaPermissionService.prepareImport(user);
 			
-			// Write jsonRule and supplement primaryKey at the same time
-			JSONObject prettyJsonRule = ret.getJSONObject("data");
-			JSONArray prettyClassDefs = prettyJsonRule.getJSONArray("classDefs");
-			for (int i = 0; i < prettyClassDefs.size(); i++) {
-				JSONObject prettyClassDef = prettyClassDefs.getJSONObject(i);
-				JSONArray attrDefs = prettyClassDef.getJSONArray("attrs");
-				boolean hasPk = false;
-				JSONObject firstAttrDef = null;
-				for (int j = 0; j < attrDefs.size(); j++) {
-					JSONObject attrDef = attrDefs.getJSONObject(j);
-					if (attrDef.getBoolean("enable") == null || attrDef.getBoolean("enable")) {
-						if (attrDef.getBoolean("primaryKey") != null && attrDef.getBoolean("primaryKey")) {
-							hasPk = true;
-						}
-						if (firstAttrDef == null) {
-							firstAttrDef = attrDef;
-						}
-					}
-				}
-				if (!hasPk) {
-					if (firstAttrDef != null) {
-						firstAttrDef.put("primaryKey", true);
-					}
-				}
-			}
-			adminService.setPrettyJSONRule(prettyJsonRule, domainId);
-			
+			adminService.setPrettyJSONRule(ret.getJSONObject("data"), domainId);
+
 			// Create namespace
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			String namespace = ((String)classDefs.get(0).get("className")).trim();
 			if (namespace.startsWith("/")) {
@@ -305,7 +280,7 @@ public class EnvServiceImpl implements EnvService {
 			JSONArray relDatas = data.getJSONArray("relDatas");
 
 			// Check object data
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = DslUtil.adapterView(adminService.getJSONRule(domainId));
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
 			for (Map<String, Object> classDef : classDefs) {
@@ -319,7 +294,7 @@ public class EnvServiceImpl implements EnvService {
 				if (classDef != null) {
 					Set<String> attrNameSet = new HashSet<String>();
 					Set<String> vectorAttrs = new HashSet<String>();
-					String pk = "id";
+					String pk = DslUtil.getPrimaryKey(classDef);
 					List<Map<String, Object>> attrDefs = (List<Map<String, Object>>)classDef.get("attrs");
 					for (Map<String, Object> attrDef : attrDefs) {
 						if (attrDef.get("enable") == null || (Boolean)attrDef.get("enable")) {
@@ -327,9 +302,6 @@ public class EnvServiceImpl implements EnvService {
 							attrNameSet.add(attrName);
 							if ("vector".equals(attrDef.get("type"))) {
 								vectorAttrs.add(attrName);
-							}
-							if (attrDef.get("primaryKey") != null && (Boolean)attrDef.get("primaryKey")) {
-								pk = attrName;
 							}
 						}
 					}

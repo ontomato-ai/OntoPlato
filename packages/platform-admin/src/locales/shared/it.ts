@@ -93,6 +93,26 @@ export default {
       "lang": "Lingua del backend"
     }
   },
+  "apiKeys": {
+    "title": "Chiavi API",
+    "intro": "Una chiave API chiama la piattaforma con la tua identità e i tuoi permessi nel dominio corrente. Inviala nell’intestazione di richiesta X-API-Key.",
+    "new": "Nuova chiave API",
+    "name": "Nome",
+    "namePlaceholder": "Uso, ad esempio un client MCP",
+    "create": "Crea",
+    "createdAt": "Creata il",
+    "lastUsedAt": "Ultimo utilizzo",
+    "neverUsed": "Mai utilizzata",
+    "empty": "Non hai chiavi API in questo dominio.",
+    "loadFailed": "Impossibile caricare le tue chiavi API.",
+    "createFailed": "Impossibile creare la chiave API",
+    "deleteFailed": "Impossibile eliminare la chiave API",
+    "shownOnce": "Copia subito questa chiave. Viene mostrata una sola volta e non potrà più essere visualizzata.",
+    "done": "Fatto",
+    "deleteTitle": "Elimina chiave API",
+    "deleteConfirm": "Eliminare «{name}»? Tutto ciò che usa questa chiave smette subito di funzionare.",
+    "deleted": "Chiave API eliminata"
+  },
   "user": {
     "logout": "Esci",
     "logoutConfirm": "Uscire?"
@@ -139,6 +159,7 @@ export default {
     "running": "In esecuzione",
     "notConnected": "Non connesso",
     "lastRefresh": "Ultimo aggiornamento",
+    "collectionTime": "Ora di raccolta",
     "system": "Sistema",
     "waiting": "In attesa",
     "idle": "Inattivo",

@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Anteprima non disponibile",
       "retry": "Riprova",
       "hostUnavailable": "L’anteprima dell’applicazione non è disponibile in questo contenitore",
+      "conversationUnavailable": "Le voci di conversazione non sono disponibili nell’anteprima dell’applicazione.",
       "iframeTitle": "Anteprima applicazione"
     },
     "graphIncludeAdjacent": "Includi adiacenti ({count})",
@@ -190,7 +191,8 @@ export default {
     "graphFullscreen": "Schermo intero",
     "graphExitFullscreen": "Esci da schermo intero",
     "graphFullscreenFailed": "Impossibile attivare lo schermo intero. Riprova.",
-    "graphRelayout": "Ridisponi",
+    "graphRelayout": "Ripristina layout automatico",
+    "graphRelayoutHint": "Annulla le posizioni dei nodi trascinate e riorganizza automaticamente il grafo in base alle relazioni",
     "graphZoomIn": "Ingrandisci",
     "graphZoomOut": "Riduci",
     "graphFocusSelected": "Centra il nodo scelto",
@@ -442,9 +444,9 @@ export default {
     },
     "scopes": {
       "all": "Tutti i dati",
-      "self_organization": "Propria organizzazione",
-      "self_subtree": "Propria organizzazione e sotto-unità",
-      "self_descendants": "Proprie sotto-unità",
+      "self_organization": "Solo la propria organizzazione",
+      "self_subtree": "Propria organizzazione e sottostanti",
+      "self_descendants": "Solo organizzazioni sottostanti",
       "initiated_by_self": "Avviato dal soggetto",
       "assigned_to_self": "Assegnato al soggetto"
     },

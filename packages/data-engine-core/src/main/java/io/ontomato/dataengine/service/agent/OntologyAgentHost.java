@@ -103,7 +103,6 @@ public class OntologyAgentHost {
             "stopReason",
             "errorMessage",
             "answerMessageId",
-            "workspaceCommit",
             "createdAt",
             "finishedAt",
             "resolvedSkills","executionUserId")) result.put(name, run.get(name));

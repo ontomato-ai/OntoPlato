@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Aperçu indisponible",
       "retry": "Réessayer",
       "hostUnavailable": "L’aperçu d’application n’est pas disponible dans ce conteneur",
+      "conversationUnavailable": "Les entrées de conversation ne sont pas disponibles dans l’aperçu de l’application.",
       "iframeTitle": "Aperçu de l’application"
     },
     "graphIncludeAdjacent": "Inclure les éléments adjacents ({count})",
@@ -190,7 +191,8 @@ export default {
     "graphFullscreen": "Plein écran",
     "graphExitFullscreen": "Quitter le plein écran",
     "graphFullscreenFailed": "Impossible de passer en plein écran. Veuillez réessayer.",
-    "graphRelayout": "Réorganiser",
+    "graphRelayout": "Restaurer la disposition automatique",
+    "graphRelayoutHint": "Annule les positions de nœuds que vous avez déplacées et réorganise automatiquement le graphe selon ses relations",
     "graphZoomIn": "Zoom avant",
     "graphZoomOut": "Zoom arrière",
     "graphFocusSelected": "Centrer le nœud choisi",
@@ -442,9 +444,9 @@ export default {
     },
     "scopes": {
       "all": "Toutes les données",
-      "self_organization": "Propre organisation",
-      "self_subtree": "Propre organisation et sous-unités",
-      "self_descendants": "Propres sous-unités",
+      "self_organization": "Sa propre organisation uniquement",
+      "self_subtree": "Sa propre organisation et ses sous-organisations",
+      "self_descendants": "Sous-organisations uniquement",
       "initiated_by_self": "Initié par le sujet",
       "assigned_to_self": "Assigné au sujet"
     },

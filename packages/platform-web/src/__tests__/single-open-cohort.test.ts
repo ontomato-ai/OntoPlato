@@ -126,13 +126,13 @@ const relationsUse: ApplicationPanelUse = {
 };
 
 const layoutLabels = {
-  back: "Back", more: "More", collapse: "Collapse",
+  more: "More", collapse: "Collapse",
   expandRail: "Expand", collapseRail: "Collapse",
   applications: "Apps", home: "Home", builtApplication: "Built", brand: "Ontomato",
   account: "Account", language: "Language", theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out", opensInNewTab: "New tab", openStandalone: "Open standalone",
   pages: "Pages", save: "Save", discard: "Discard", unsavedChanges: "Unsaved",
-  copyExternalLink: "Copy link", externalLinkCopied: "Copied",
 };
 function openResponse(
   applicationId: string,

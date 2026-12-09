@@ -1,12 +1,14 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   appIcon,
+  jsonValuesEqual,
   mountPanel,
   panelAddress,
   usePanelContext,
   usePanelFormDraft,
   usePanelOperation,
   usePanelOutput,
+  valueAt,
 } from "@ontomato/sdk/panel";
 
 const DEFAULT_CATALOG_PATH = "/ontology/agents";
@@ -184,7 +186,7 @@ const AvatarGlyph = {
  * Agent detail panel: full-width edit-on-open view for one platform:AgentDefinition.
  * - Opens via ?selected=<id> from either /ontology/agents/detail or /agents/settings/detail.
  * - Shows the owner's form as six left-navigated screens, keeps the header avatar and title synced
- *   with the live draft, and owns Save/Discard in the sticky save bar beneath the header.
+ *   with the live draft, and delegates Save/Discard to the page header's draft controls.
  * - The prompt editor grows with its content up to 420px and its preview replaces it in place;
  *   skills and external tools use selected tables plus the shared PickerDialog backed by owner reads.
  * - Readers with `view` only see read-only fields. Editors with grant access manage audience,
@@ -224,7 +226,11 @@ await mountPanel({
       label: t(`section.${key}`),
     })));
     const activeSectionLabel = computed(() => t(`section.${activeSection.value}`));
-    const activeSectionHint = computed(() => t(`sectionHint.${activeSection.value}`));
+    const activeSectionHint = computed(() =>
+      activeSection.value === "sharing" && agentCategory.value === "system"
+        ? t("sectionHint.sharingSystem")
+        : t(`sectionHint.${activeSection.value}`),
+    );
     const enabledStatusOptions = computed(() => [
       { value: "enabled", label: t("form.statusEnabled") },
       { value: "disabled", label: t("form.statusDisabled") },
@@ -288,17 +294,7 @@ await mountPanel({
         return { path, section, label: field?.label ?? path.replace(/^\//, "") };
       });
     });
-    const dirtyItemCount = computed(() => dirtyItems.value.length || (detailDraft.value?.dirty ? 1 : 0));
-    const dirtyItemLabels = computed(() => dirtyItems.value.map((item) => item.label));
     const dirtySectionKeys = computed(() => [...new Set(dirtyItems.value.map((item) => item.section))]);
-
-    function saveDraft() {
-      detailDraft.value?.save?.();
-    }
-
-    function discardDraft() {
-      detailDraft.value?.discard?.();
-    }
 
     const activeSectionFields = computed(() => {
       const handle = formHandle.value;
@@ -306,15 +302,20 @@ await mountPanel({
       const ownerSection = OWNER_SECTION_BY_KEY[activeSection.value];
       return handle.fields.value.filter((field) => field.section === ownerSection);
     });
-    const activeSectionHasDefaults = computed(() =>
-      activeSectionFields.value.some((field) => field.defaultValue !== undefined && !field.readOnly),
+    const activeSectionDefaultFields = computed(() =>
+      activeSectionFields.value.filter((field) => field.defaultValue !== undefined && !field.readOnly),
     );
+    const activeSectionHasDefaults = computed(() => activeSectionDefaultFields.value.length > 0);
+    const activeSectionAtDefaults = computed(() => {
+      const values = formHandle.value?.values.value ?? null;
+      return activeSectionDefaultFields.value.length > 0
+        && activeSectionDefaultFields.value.every((field) => jsonValuesEqual(valueAt(values, field.path), field.defaultValue));
+    });
 
     function resetActiveSectionDefaults() {
       const handle = formHandle.value;
       if (!handle) return;
-      for (const field of activeSectionFields.value) {
-        if (field.defaultValue === undefined || field.readOnly) continue;
+      for (const field of activeSectionDefaultFields.value) {
         handle.set(field.path, JSON.parse(JSON.stringify(field.defaultValue)));
       }
     }
@@ -957,12 +958,9 @@ await mountPanel({
       activeSectionLabel,
       activeSectionHint,
       enabledStatusOptions,
-      dirtyItemCount,
-      dirtyItemLabels,
       dirtySectionKeys,
-      saveDraft,
-      discardDraft,
       activeSectionHasDefaults,
+      activeSectionAtDefaults,
       resetActiveSectionDefaults,
       liveIcon,
       liveTitle,

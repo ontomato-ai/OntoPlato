@@ -1,11 +1,11 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   ADD_ORG_UNIT_MEMBER, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, ADD_USER_MEMBER, DELETE_ORG_GRANT,
-  DELETE_ORG_POSITION, DELETE_ORG_UNIT, DELETE_PERMISSION_POLICY, DELETE_ROLE, GENERATE_USER_API_KEY,
+  DELETE_ORG_POSITION, DELETE_ORG_UNIT, DELETE_PERMISSION_POLICY, DELETE_ROLE,
   GRANT_MEMBER_ACCESS, GRANT_POLICY_ENTRIES, INSPECT_MEMBER_ACCESS, INSPECT_POLICY_ACCESS,
   ISSUE_USER_API_KEY_BATCH, LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, ORG_GRANT,
   ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT, PERMISSION_POLICY, PREVIEW_POLICY_ENTRY_GRANT,
-  PREVIEW_POLICY_ENTRY_REVOKE, READ_MEMBER_ACCESS_CONTEXT, REGENERATE_USER_API_KEY, REMOVE_ORG_MEMBERSHIP,
+  PREVIEW_POLICY_ENTRY_REVOKE, READ_MEMBER_ACCESS_CONTEXT, REMOVE_ORG_MEMBERSHIP,
   REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, RESOLVE_PENDING_POLICY_GRANT,
   REVOKE_POLICY_ENTRIES, REVOKE_USER_API_KEY, ROLE, SET_ORG_MEMBERSHIP_LOCKED, USER, WORKFLOW,
 } from "../platform-object-identifiers";
@@ -49,6 +49,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       ...modelReads,
       effectivePermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
       ...effectiveAccessReads,
+      effectiveGrantSources: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveOrgShares: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveManagementOperations: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveSubjectDataPermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
@@ -60,7 +61,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
     },
     operations: [
       `${USER}.save`, REMOVE_USER, RESET_USER_PASSWORD, ADD_USER_MEMBER,
-      GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY, REVOKE_USER_API_KEY, ISSUE_USER_API_KEY_BATCH,
+      REVOKE_USER_API_KEY, ISSUE_USER_API_KEY_BATCH,
       READ_MEMBER_ACCESS_CONTEXT, INSPECT_MEMBER_ACCESS, GRANT_MEMBER_ACCESS,
     ],
   },
@@ -89,6 +90,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
     reads: {
       count: countRead,
       ...referenceReads,
+      objectPolicyOptions: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelOptionList },
       ...governancePageQuery,
       ...modelReads,
       objectGrantCandidates: {

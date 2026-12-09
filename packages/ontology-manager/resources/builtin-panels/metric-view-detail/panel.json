@@ -92,6 +92,8 @@
                 "/name",
                 "/description",
                 "/status",
+                "/publicationAccess/kind",
+                "/publicationAccess/policyId",
                 "/matchQuestions"
               ]
             },

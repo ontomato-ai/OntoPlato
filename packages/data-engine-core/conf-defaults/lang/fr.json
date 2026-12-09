@@ -856,6 +856,14 @@
     "value": "Type d'attribut invalide"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "La classe « %s » (%s) contient plusieurs attributs nommés « %s »."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "La classe « %s » (%s) contient un attribut sans nom."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "L'attribut existe déjà"
   },
@@ -1590,6 +1598,46 @@
   {
     "key": "PanelForm.status.unused",
     "value": "Inutilisé"
+  },
+  {
+    "key": "PanelForm.publicationAccess",
+    "value": "Portée d'accès"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Choisissez qui peut utiliser cette mesure lors de sa première publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Tous les membres du domaine"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Stratégie d'objet spécifique"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Aucune stratégie d'objet disponible dans ce domaine"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Choisissez une portée d'accès pour la première publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "La portée d'accès doit être le domaine ou une stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Sélectionnez une stratégie d'objet"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "La stratégie d'objet sélectionnée n'existe pas ou n'est pas une stratégie d'objet"
   },
   {
     "key": "PanelForm.matchQuestions",
@@ -2509,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "Mon organisation"
+    "value": "Sa propre organisation uniquement"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "Mon organisation et ses unités subordonnées"
+    "value": "Sa propre organisation et ses sous-organisations"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Unités subordonnées de mon organisation"
+    "value": "Sous-organisations uniquement"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2790,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "En attente d’explication"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "La taille du fichier dépasse la limite de 48 Mio"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "La date de fin de validité doit être postérieure à la date de début"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Cette version n'a pas terminé son traitement et ne peut pas encore être publiée"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "Le traitement de cette version a échoué et elle ne peut pas être publiée"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Ce document a été mis à jour ailleurs. Actualisez et réessayez"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Le traitement du document a échoué"
   }
 ]

@@ -12,7 +12,7 @@
 
   .roles-shell {
     min-width: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
     container-name: roles-shell;
     container-type: inline-size;
@@ -59,14 +59,6 @@
     min-block-size: 24px;
     padding: 2px;
     flex: none;
-  }
-
-  .roles-desc-text {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--sdk-text-color-regular);
   }
 
   .roles-empty-value {
@@ -172,11 +164,6 @@
               </svg>
             </sdk-button>
           </span>
-          <span v-else class="roles-empty-value">{{ t('common.emptyValue') }}</span>
-        </template>
-
-        <template #cell-roleDesc="{ value }">
-          <span v-if="value" class="roles-desc-text" :title="String(value)">{{ value }}</span>
           <span v-else class="roles-empty-value">{{ t('common.emptyValue') }}</span>
         </template>
       </projection>

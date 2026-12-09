@@ -858,7 +858,7 @@ test("feedback, governance records and the skill library read through their owne
 test("permission policy describes and saves all grants through its owner form", () => {
   const policy = platformObjectTypes[PERMISSION_POLICY];
   assert.deepEqual(Object.keys(policy.reads ?? {}).sort(), [
-    "count", "createForm", "dataClassCandidates", "form", "objectGrantCandidates", "options", "query", "record", "resolve",
+    "count", "createForm", "dataClassCandidates", "form", "objectGrantCandidates", "objectPolicyOptions", "options", "query", "record", "resolve",
   ]);
   assert.deepEqual(policy.operations, [
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
@@ -3393,6 +3393,32 @@ test("panel form fields accept an optional non-empty warning message", async () 
   };
   assert.equal(panelFormFieldSchema.parse({ ...baseField, warning: "Changes affect all new sessions." }).warning, "Changes affect all new sessions.");
   assert.equal(panelFormFieldSchema.safeParse({ ...baseField, warning: "" }).success, false);
+});
+
+test("a form field's default must be a real value, never an empty one", async () => {
+  const { panelFormFieldSchema, panelFormDescriptionSchema } = await import("./panel-projection");
+  const baseField = {
+    path: "/sortOrder",
+    label: "Sort order",
+    valueSchema: { type: "number" },
+    required: false,
+    readOnly: false,
+    control: { kind: "text" as const },
+  };
+  for (const empty of [null, "", "  ", [], {}]) {
+    assert.equal(panelFormFieldSchema.safeParse({ ...baseField, defaultValue: empty }).success, false, JSON.stringify(empty));
+  }
+  for (const real of [0, false, "all", 1, ["a"], { modelId: null }]) {
+    assert.deepEqual(panelFormFieldSchema.parse({ ...baseField, defaultValue: real }).defaultValue, real);
+  }
+  // Nested fields carry the same rule, so an array row's empty default is refused with its form.
+  const rows = (defaultValue: string) => ({
+    ...baseField, path: "/actions", valueSchema: { type: "array" },
+    control: { kind: "object-array" as const, itemFields: [{ ...baseField, path: "/scopeKind", valueSchema: { type: "string" }, defaultValue }] },
+  });
+  const form = (defaultValue: string) => ({ fields: [rows(defaultValue)], values: { actions: [] }, errors: [], save: ownerSave });
+  assert.equal(panelFormDescriptionSchema.safeParse(form("all")).success, true);
+  assert.equal(panelFormDescriptionSchema.safeParse(form("")).success, false);
 });
 
 test("an object control must declare the child fields a reader fills", async () => {

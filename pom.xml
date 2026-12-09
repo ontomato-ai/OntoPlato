@@ -183,6 +183,8 @@
                             <includes>
                                 <include>**/DslNodeIdsBoundaryTest.java</include>
                                 <include>**/AgentWritePostgresContractTest.java</include>
+                                <include>**/ImplicitPrimaryKeyPostgresContractTest.java</include>
+                                <include>**/ImplicitPrimaryKeyWritePostgresContractTest.java</include>
                                 <include>**/ActionTrialPostgresIntegrationTest.java</include>
                                 <include>**/*WriteWhereTest.java</include>
                                 <include>**/*AttributeTypesTest.java</include>

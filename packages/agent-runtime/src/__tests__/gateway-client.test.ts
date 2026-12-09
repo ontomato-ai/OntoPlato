@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  defaultApiBase,
+  modelConnectionWriteSchema,
+  modelProviderSchema,
+  PROVIDER_DEFAULT_API_BASES,
+  requiresApiBase,
+} from "@ontomato/contracts/model-settings";
 import { ModelGatewayClient } from "../gateway-client";
 import { litellmEntry, resolvedModel } from "../model";
 
@@ -30,7 +37,25 @@ const server = createServer(async (req, res) => {
     res.writeHead(204);
     return res.end();
   }
-  if (req.url === "/discover") return json(res, 200, { models: [{ id: "qwen-chat" }, { id: "qwen-embed" }] });
+  if (req.url === "/discover") {
+    if (body?.connection?.apiKey === "bad-key") {
+      return json(res, 502, {
+        error: {
+          code: "MODEL_PROVIDER_AUTH_REJECTED",
+          message: "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.",
+        },
+      });
+    }
+    return json(res, 200, { models: [{ id: "qwen-chat" }, { id: "qwen-embed" }] });
+  }
+  if (body?.model === "provider-auth-rejected") {
+    return json(res, 502, {
+      error: {
+        code: "MODEL_PROVIDER_AUTH_REJECTED",
+        message: "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.",
+      },
+    });
+  }
   if (body?.model === "invalid-key") return json(res, 401, { error: { message: "Incorrect API key provided" } });
   if (body?.model === "forbidden-model") return json(res, 403, { error: { message: "Access denied" } });
   if (req.url === "/v1/embeddings") {
@@ -102,7 +127,7 @@ it("lists a connection's models through the gateway", async () => {
   expect(discovery).toEqual({ models: [{ id: "qwen-chat" }, { id: "qwen-embed" }] });
 });
 
-it.each(["invalid-key", "forbidden-model"])("reports provider rejection for %s as a model test failure", async (model) => {
+it.each(["invalid-key", "forbidden-model"])("never forwards gateway 401/403 status as platform auth errors for %s", async (model) => {
   const gateway = client();
   const lease = { id: "l", token: "t", url: base };
   const { signal } = new AbortController();
@@ -110,6 +135,49 @@ it.each(["invalid-key", "forbidden-model"])("reports provider rejection for %s a
     .rejects.toMatchObject({ status: 502, code: "MODEL_TEST_FAILED" });
   await expect(gateway.chat(lease, model, "draft probe", "correlation", signal))
     .rejects.toMatchObject({ status: 502, code: "MODEL_TEST_FAILED" });
+  await expect(gateway.chatMessages(lease, model, [{ role: "user", content: "qa" }], "correlation", signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_CHAT_FAILED" });
+  await expect(gateway.embeddings(lease, model, ["doc"], 2, signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_EMBEDDING_FAILED" });
+});
+
+it("preserves MODEL_PROVIDER_AUTH_REJECTED for chat/embedding/discover while keeping MODEL_TEST_FAILED on tests", async () => {
+  const gateway = client();
+  const lease = { id: "l", token: "t", url: base };
+  const { signal } = new AbortController();
+  const expectedMessage = expect.stringContaining("model settings");
+  await expect(gateway.chatMessages(lease, "provider-auth-rejected", [{ role: "user", content: "qa" }], "correlation", signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_PROVIDER_AUTH_REJECTED", message: expectedMessage });
+  await expect(gateway.embeddings(lease, "provider-auth-rejected", ["doc"], 2, signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_PROVIDER_AUTH_REJECTED", message: expectedMessage });
+  await expect(gateway.discover({ connectionName: "qwen", connection: { ...connection, apiKey: "bad-key" } }, signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_PROVIDER_AUTH_REJECTED", message: expectedMessage });
+  await expect(gateway.chat(lease, "provider-auth-rejected", "draft probe", "correlation", signal))
+    .rejects.toMatchObject({ status: 502, code: "MODEL_TEST_FAILED", message: expectedMessage });
+});
+
+it("resolves blank apiBase from the single-source provider defaults without making default providers required", () => {
+  for (const provider of modelProviderSchema.options) {
+    const defaultUrl = defaultApiBase(provider);
+    if (provider === "azure" || provider === "custom_openai") {
+      expect(defaultUrl).toBeUndefined();
+      expect(requiresApiBase(provider)).toBe(true);
+      expect(modelConnectionWriteSchema.safeParse({ provider, apiKey: "sk-test" }).success).toBe(false);
+    } else {
+      expect(defaultUrl).toBe(PROVIDER_DEFAULT_API_BASES[provider]);
+      expect(requiresApiBase(provider)).toBe(false);
+      expect(modelConnectionWriteSchema.safeParse({ provider, apiKey: "sk-test" }).success).toBe(true);
+      const model = resolvedModel("m", provider, { provider, apiKey: "sk-test" },
+        { connection: provider, model: "test-model", type: "chat" });
+      expect(model.apiBase).toBe(defaultUrl);
+      expect(litellmEntry(model).litellm_params.api_base).toBe(defaultUrl);
+    }
+  }
+  expect(defaultApiBase("moonshot")).toBe("https://api.moonshot.cn/v1");
+  const overridden = resolvedModel("m", "moonshot",
+    { provider: "moonshot", apiBase: "https://api.moonshot.ai/v1", apiKey: "sk-test" },
+    { connection: "moonshot", model: "kimi-k2", type: "chat" });
+  expect(litellmEntry(overridden).litellm_params.api_base).toBe("https://api.moonshot.ai/v1");
 });
 
 it("rejects a completion at the output length limit", async () => {

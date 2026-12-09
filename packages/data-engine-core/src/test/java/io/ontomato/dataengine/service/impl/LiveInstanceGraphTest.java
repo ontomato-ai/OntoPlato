@@ -263,7 +263,7 @@ class LiveInstanceGraphTest {
              "relationship_rule":{}}
             """));
         when(adapters.create(any(), any())).thenReturn(adapter);
-        var limits = new java.util.LinkedHashMap<String, Integer>();
+        var limits = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
         when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
             JSONObject step = JSON.parseArray(call.getArgument(0, String.class)).getJSONObject(0)
                     .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);

@@ -12,7 +12,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
@@ -20,6 +19,7 @@ import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 
@@ -80,7 +80,7 @@ public class DomainMemberPolicy {
                 "The domain member policy must remain an object policy");
     }
 
-    public static void create(String domainId, SysRoleDao roles, SysPostDao policies, SysRolePostRltDao links) {
+    public static void create(String domainId, SysRoleDao roles, PostSvc policies, SysRolePostRltDao links) {
         SysRole role = new SysRole();
         role.setDomainId(domainId);
         role.setRoleName(ROLE_NAME);
@@ -96,7 +96,7 @@ public class DomainMemberPolicy {
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
         validatePolicyLink(role, policy);
-        String policyId = policies.insert(policy);
+        String policyId = policies.createPresetPolicy(policy);
         links.insert(SysRolePostRlt.builder().roleId(roleId).postId(policyId).postType(PolicyTypes.OBJECT).build());
     }
 
@@ -117,6 +117,7 @@ public class DomainMemberPolicy {
     }
 
     public Set<String> reservedPolicyIds(String domainId, Collection<String> ids) {
+        if (ids.isEmpty()) return Set.of();
         var params = new ArrayList<Object>(ids.size() + 2);
         params.add(domainId);
         params.add(ROLE_TYPE);
