@@ -458,3 +458,21 @@
 实测：容器 `Up (healthy)`，日志中 `ai@… ready` / `data_worker_ready` / `control@… ready` / `beat: Starting` 俱全。
 
 仍然缺的：**模型未配置**（`llm_configs` 0 行），因此对话任务仍会 `status=skipped`（`无可用 LLM 配置`）。执行器通、模型未通，这是两件事。
+### 10.8 复用平台的模型配置（不再让用户重配）
+
+平台模型设置存在 `agent_runtime.model_settings`（按域），形如：
+
+```json
+{"models":{"deepseek-flash":{...,"connection":"datagov-test-model"}},
+ "connections":{"datagov-test-model":{"apiBase":"https://token.uino.com/v1","provider":"custom_openai","apiKey":"enc:v1:..."}}}
+```
+
+`apiKey` 是平台用 `ONTOMATO_MODEL_RUNTIME_TOKEN` 做 AES-256-GCM 封装后的值（`packages/contracts/src/model-key-seal.ts`）。融合侧的处理：
+
+1. 从部署 `.env` 读 `ONTOMATO_MODEL_RUNTIME_TOKEN`，按同一算法解封连接密钥（**只在服务端使用，不打印、不入文档、不进日志**）；
+2. 用 DataGov 管理接口 `POST /api/v1/llm-configs` 写入两条配置：通用模型与轻量模型，`base_url` 取平台连接的 `apiBase`，`model_name` 取 `deepseek-flash`，`make_default=true`；
+3. `PUT /api/v1/llm-configs/{id}` 补 `config.context_window_tokens=128000`、`max_input_tokens=120000`——模型名不在 LiteLLM 注册表里时默认窗口只有 32k，首条消息就会报“上下文超过模型上限”。
+
+实测：`/api/v1/llm-configs/test` 两条都返回“连接成功”；页面发一条消息 10 秒内正常回复（“你好！很高兴见到你，有什么可以帮你的吗？”），worker 日志 `datagov.ai_runtime.execute_harness ... duration_ms≈9s`。
+
+以后换模型只需要改平台侧那一份，融合侧按同样方式重新投影，不需要用户再填一次 Base URL / Key / 模型名。
