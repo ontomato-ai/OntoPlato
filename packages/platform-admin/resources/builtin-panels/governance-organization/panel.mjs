@@ -1,43 +1,15 @@
-import { computed, ref, watch } from "vue";
-import { mountPanel, usePanelBack, usePanelContext, usePanelFormDraft } from "@ontomato/sdk/panel";
+import { computed, watch } from "vue";
+import { mountPanel, panelAddress, usePanelBack, usePanelContext, usePanelFormDraft } from "@ontomato/sdk/panel";
 
 const ORG_UNIT = "platform:OrgUnit";
 const ORG_POSITION = "platform:OrgPosition";
 const ORG_GRANT = "platform:OrgGrant";
-const USER = "platform:User";
 
 function extractMembershipUserId(membershipKey) {
   if (typeof membershipKey !== "string") return "";
   const sep = membershipKey.indexOf(":");
   if (sep <= 0 || sep >= membershipKey.length - 1) return "";
   return membershipKey.slice(sep + 1);
-}
-
-function formatRuleText(raw) {
-  const text = typeof raw === "string" ? raw : String(raw ?? "");
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
-}
-
-function parseColumnDetail(raw) {
-  const text = typeof raw === "string" ? raw : String(raw ?? "");
-  const match = text.match(/^(.*?)\s*·\s*([012])\s*—\s*(.+)$/);
-  if (!match) {
-    return { text, title: text, type: "info", effect: "light" };
-  }
-  const [, name, level, status] = match;
-  const label = name.trim();
-  const statusText = status.trim();
-  if (level === "1") {
-    return { text: label, title: text, type: "primary", effect: "light" };
-  }
-  if (level === "2") {
-    return { text: `${label} · ${statusText}`, title: text, type: "warning", effect: "light" };
-  }
-  return { text: `${label} · ${statusText}`, title: text, type: "info", effect: "plain" };
 }
 
 await mountPanel({
@@ -63,71 +35,28 @@ await mountPanel({
       return value === "create" || value === "edit" ? value : "";
     });
     const editingPosition = computed(() => state.values.value.editingPosition ?? null);
-    const grantDialog = computed(() => {
-      const value = state.values.value.grantDialog;
-      return value === "roles" || value === "scopes" ? value : "";
-    });
     const editingGrant = computed(() => state.values.value.editingGrant ?? null);
-    const permissionUser = computed(() => state.values.value.permissionUser ?? null);
 
     const hasUnits = computed(() => Boolean(selectedOrg.value));
 
-    const ruleDialogOpen = ref(false);
-    const formattedRowRules = ref([]);
-
     const activeTab = computed(() => {
       const value = state.values.value.tab;
-      return value === "positions" || value === "orgPermissions" ? value : "members";
+      return value === "positions" || value === "grants" ? value : "members";
     });
 
     const tabOptions = computed(() => [
       { value: "members", label: t("tabs.members") },
       { value: "positions", label: t("tabs.positions") },
-      { value: "orgPermissions", label: t("tabs.orgPermissions") },
+      { value: "grants", label: t("tabs.grants") },
     ]);
 
     function setTab(value) {
-      state.set("tab", value === "positions" || value === "orgPermissions" ? value : "members");
+      state.set("tab", value === "positions" || value === "grants" ? value : "members");
     }
 
     function clearSelectedOrg() {
       state.set("selectedOrg", null);
     }
-
-    const activePermissionTab = computed({
-      get: () => {
-        const value = state.values.value.permissionTab;
-        return value === "orgShares" || value === "api" || value === "data" ? value : "overview";
-      },
-      set: (value) => {
-        const next = value === "orgShares" || value === "api" || value === "data" ? value : "overview";
-        state.set("permissionTab", next);
-      },
-    });
-
-    const permissionTabOptions = computed(() => [
-      { value: "overview", label: t("permissions.tabOverview") },
-      { value: "orgShares", label: t("permissions.tabOrgShares") },
-      { value: "api", label: t("permissions.tabApi") },
-      { value: "data", label: t("permissions.tabData") },
-    ]);
-
-    const activePermissionDataScope = computed({
-      get: () => {
-        const value = state.values.value.permissionDataScope;
-        return value === "subject" || value === "managed" ? value : "effective";
-      },
-      set: (value) => {
-        const next = value === "subject" || value === "managed" ? value : "effective";
-        state.set("permissionDataScope", next);
-      },
-    });
-
-    const permissionDataScopeOptions = computed(() => [
-      { value: "effective", label: t("permissions.dataScopeEffective") },
-      { value: "subject", label: t("permissions.dataScopeSubject") },
-      { value: "managed", label: t("permissions.dataScopeManaged") },
-    ]);
 
     // Sync scalar userId parameter for the declared add-member OperationButton.
     watch(
@@ -152,7 +81,7 @@ await mountPanel({
     }
 
     function closeGrantDialogImmediate() {
-      state.setState({ grantDialog: "", editingGrant: null });
+      state.set("editingGrant", null);
     }
 
     const unitDialogBack = usePanelBack(
@@ -166,9 +95,9 @@ await mountPanel({
       { pushHistory: false, forms: ["createPositionForm", "editPositionForm"] },
     );
     const grantDialogBack = usePanelBack(
-      () => grantDialog.value !== "",
+      () => Boolean(editingGrant.value),
       closeGrantDialogImmediate,
-      { pushHistory: false, forms: ["grantRolesForm", "grantScopesForm"] },
+      { pushHistory: false, forms: ["grantForm"] },
     );
 
     const unitDialogOpen = computed(() => unitDialog.value !== "");
@@ -206,25 +135,14 @@ await mountPanel({
       if (await positionDialogBack.back()) done();
     }
 
-    const grantDialogOpen = computed(() => grantDialog.value !== "");
-    const activeGrantFormSlot = computed(() => {
-      if (grantDialog.value === "roles" && editingGrant.value) return "grantRolesForm";
-      if (grantDialog.value === "scopes" && editingGrant.value) return "grantScopesForm";
-      return null;
-    });
+    const grantDialogOpen = computed(() => Boolean(editingGrant.value));
+    const activeGrantFormSlot = computed(() => (editingGrant.value ? "grantForm" : null));
     const grantDraft = usePanelFormDraft(activeGrantFormSlot, { when: grantDialogOpen });
     const grantSaving = computed(() => Boolean(grantDraft.value?.saving));
     async function handleGrantDialogClose(done) {
       if (grantSaving.value) return;
       if (await grantDialogBack.back()) done();
     }
-
-    const permissionDialogOpen = computed({
-      get: () => Boolean(permissionUser.value),
-      set: (open) => {
-        if (!open) closePermissions();
-      },
-    });
 
     // When switching organizations, close org-scoped dialogs unless explicitly patched in the same state update.
     watch(
@@ -242,8 +160,7 @@ await mountPanel({
           patch.positionDialog = "";
           patch.editingPosition = null;
         }
-        if (grantDialog.value !== "" && !patched.has("grantDialog")) {
-          patch.grantDialog = "";
+        if (editingGrant.value && !patched.has("editingGrant")) {
           patch.editingGrant = null;
         }
         if (Object.keys(patch).length > 0) state.setState(patch);
@@ -288,7 +205,6 @@ await mountPanel({
           addingMemberUserId: null,
           positionDialog: "",
           editingPosition: null,
-          grantDialog: "",
           editingGrant: null,
         });
       }
@@ -334,12 +250,9 @@ await mountPanel({
       state.setState({ positionDialog: "", editingPosition: null });
     }
 
-    function openGrantDialog(ref, mode) {
-      if (!ref?.primaryKey) return;
-      state.setState({
-        grantDialog: mode === "scopes" ? "scopes" : "roles",
-        editingGrant: { className: ORG_GRANT, primaryKey: ref.primaryKey },
-      });
+    function openGrantDialog(grantKey) {
+      if (!grantKey) return;
+      state.set("editingGrant", { className: ORG_GRANT, primaryKey: grantKey });
     }
 
     function closeGrantDialog() {
@@ -347,43 +260,7 @@ await mountPanel({
     }
 
     function onGrantSaved() {
-      state.setState({ grantDialog: "", editingGrant: null });
-    }
-
-    function openPermissions(userRef) {
-      if (!userRef?.primaryKey) return;
-      state.setState({
-        permissionUser: { className: USER, primaryKey: userRef.primaryKey },
-        permissionTab: "overview",
-        permissionDataScope: "effective",
-      });
-    }
-
-    function closePermissions() {
-      ruleDialogOpen.value = false;
-      formattedRowRules.value = [];
-      state.setState({
-        permissionUser: null,
-        permissionTab: "overview",
-        permissionDataScope: "effective",
-      });
-    }
-
-    function openRuleDialog(rules) {
-      formattedRowRules.value = Array.isArray(rules) ? rules.map(formatRuleText) : [];
-      ruleDialogOpen.value = true;
-    }
-
-    function closeRuleDialog() {
-      ruleDialogOpen.value = false;
-    }
-
-    function onRuleDialogChange(open) {
-      if (!open) closeRuleDialog();
-    }
-
-    function parseColumnDetails(items) {
-      return Array.isArray(items) ? items.map(parseColumnDetail) : [];
+      state.set("editingGrant", null);
     }
 
     function onMemberNavigate(ref) {
@@ -393,18 +270,23 @@ await mountPanel({
       }
     }
 
+    // A member's effective permissions have one place: the member detail page, on its roles-and-organizations tab.
     function onMemberRowAction(payload) {
       if (payload?.id !== "viewPermissions") return;
       const userId = extractMembershipUserId(payload.ref?.primaryKey);
-      if (userId) openPermissions({ className: USER, primaryKey: userId });
+      if (!userId) return;
+      void ctx.navigate(panelAddress(state.values.value.memberDetailPath, { selected: userId, tab: "roles" }));
     }
 
-    function onCommonGrantRowAction(payload) {
-      if (!payload?.ref?.primaryKey) return;
-      if (payload.id === "setRoles") {
-        openGrantDialog(payload.ref, "roles");
-      } else if (payload.id === "setScopes") {
-        openGrantDialog(payload.ref, "scopes");
+    // Grant keys are `subtree:<org>`, `organization:<org>` or `position:<position>`; an inherited row is edited in
+    // the organization that gives it.
+    function onGrantRowAction(payload) {
+      const key = payload?.ref?.primaryKey;
+      if (typeof key !== "string") return;
+      if (payload.id === "editGrant") {
+        openGrantDialog(key);
+      } else if (payload.id === "goToSource") {
+        state.setState({ selectedOrg: { className: ORG_UNIT, primaryKey: key.slice(key.indexOf(":") + 1) }, tab: "grants" });
       }
     }
 
@@ -412,16 +294,9 @@ await mountPanel({
       if (!payload?.ref?.primaryKey) return;
       if (payload.id === "editPosition") {
         openEditPosition(payload.ref);
-      } else if (payload.id === "setRoles") {
-        openGrantDialog({ className: ORG_GRANT, primaryKey: `position:${payload.ref.primaryKey}` }, "roles");
-      } else if (payload.id === "setScopes") {
-        openGrantDialog({ className: ORG_GRANT, primaryKey: `position:${payload.ref.primaryKey}` }, "scopes");
+      } else if (payload.id === "setPermissions") {
+        openGrantDialog(`position:${payload.ref.primaryKey}`);
       }
-    }
-
-    function goToPolicies() {
-      closePermissions();
-      void ctx.navigate(state.values.value.policiesPath);
     }
 
     return {
@@ -432,10 +307,6 @@ await mountPanel({
       tabOptions,
       setTab,
       clearSelectedOrg,
-      activePermissionTab,
-      permissionTabOptions,
-      activePermissionDataScope,
-      permissionDataScopeOptions,
       unitDialog,
       unitDialogOpen,
       unitSaving,
@@ -447,15 +318,10 @@ await mountPanel({
       positionSaving,
       handlePositionDialogClose,
       editingPosition,
-      grantDialog,
       grantDialogOpen,
       grantSaving,
       handleGrantDialogClose,
       editingGrant,
-      permissionUser,
-      permissionDialogOpen,
-      ruleDialogOpen,
-      formattedRowRules,
       refresh: () => instance.refreshObjects(),
       openCreateUnit,
       openEditUnit,
@@ -473,16 +339,10 @@ await mountPanel({
       onPositionSaved,
       closeGrantDialog,
       onGrantSaved,
-      closePermissions,
-      openRuleDialog,
-      closeRuleDialog,
-      onRuleDialogChange,
-      parseColumnDetails,
       onMemberNavigate,
       onMemberRowAction,
-      onCommonGrantRowAction,
+      onGrantRowAction,
       onPositionRowAction,
-      goToPolicies,
     };
   },
 });

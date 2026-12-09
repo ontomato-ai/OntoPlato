@@ -118,7 +118,7 @@ assets/
 | 命令 | 用途 |
 | --- | --- |
 | `dataset-desc`、`classes` | 查看当前域及可用对象类 |
-| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、类型与真实关系映射 |
+| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、字段说明，以及关系名称、两端与描述；关系的 `type/linkTable*` 从 `ontoplato-model-builder` 的 `get-ontomap` 核对 |
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | 在当前用户权限下查询单属性去重值 |
 | `execute-dsl <json or @file>` | 在当前用户权限下按 `ontoplato-query` DSL 规范查询实时数据 |
 | `function list/get/save/delete` | 管理 Function 定义（`OPERATION_READ` / `OPERATION_WRITE`） |
@@ -128,6 +128,8 @@ assets/
 | `action execute <id> [<params>] [--file <path> ...]` | 在授权范围内执行业务写动作（文件走 multipart，向量参数用 `{className, attrName, text, fileId, uploadFile}`） |
 
 优先复用已有指标与动作。动作、指标视图与函数怎样编写、试跑和发布，以 `ontoplato-capability-builder` 技能为准（含函数包格式与完整样例）；上表是本技能脚本提供的对应命令。
+
+`relationships` 只供应用发现关系标识与两端，不写入 ontomap，也不返回 `fk`、`n:n`、`graph` 的物理实现。需要核对或修改关系存储格式时使用 `ontoplato-model-builder`。
 
 动作要绑定进面板，执行权须授给使用该面板的角色：`panel type` 只列出调用者有执行权的动作，未列出的动作在 `panel check` 报 `not declared in the type table`。
 

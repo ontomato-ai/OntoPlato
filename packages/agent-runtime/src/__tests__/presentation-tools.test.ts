@@ -326,32 +326,41 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
     });
   });
 
-  it.each<{
+  type StopTestCase = {
     name: "present" | "observe_display" | "fill_form" | "page_action";
+    reason: "not_viewing_session" | "view_unavailable";
     args: RuntimeJsonObject;
     body: Record<string, unknown>;
-  }>([
-    {
-      name: "present",
-      args: { target: "/applications/crm/contacts" },
-      body: { status: "not_opened", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
-    },
-    {
-      name: "observe_display",
-      args: {},
-      body: { status: "observed", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } },
-    },
-    {
-      name: "fill_form",
-      args: { member: "form", values: { "/name": "Alice" } },
-      body: { status: "not_filled", reason: "not_viewing_session", member: "form", current: { known: false, reason: "not_viewing_session" } },
-    },
-    {
-      name: "page_action",
-      args: { operation: "form.save" },
-      body: { status: "not_executed", reason: "not_viewing_session", operation: "form.save", current: { known: false, reason: "not_viewing_session" } },
-    },
-  ])("notifies onNotViewingSession and stops the batch when $name returns not_viewing_session", async ({ name, args, body }) => {
+  };
+
+  it.each<StopTestCase>(
+    (["not_viewing_session", "view_unavailable"] as const).flatMap((reason): StopTestCase[] => [
+      {
+        name: "present",
+        reason,
+        args: { target: "/applications/crm/contacts" },
+        body: { status: "not_opened", reason, current: { known: false, reason } },
+      },
+      {
+        name: "observe_display",
+        reason,
+        args: {},
+        body: { status: "observed", reason, current: { known: false, reason } },
+      },
+      {
+        name: "fill_form",
+        reason,
+        args: { member: "form", values: { "/name": "Alice" } },
+        body: { status: "not_filled", reason, member: "form", current: { known: false, reason } },
+      },
+      {
+        name: "page_action",
+        reason,
+        args: { operation: "form.save" },
+        body: { status: "not_executed", reason, operation: "form.save", current: { known: false, reason } },
+      },
+    ]),
+  )("notifies onNotViewingSession and stops the batch when $name returns $reason", async ({ name, reason, args, body }) => {
     const fetchMock = vi.fn(async () => jsonResponse(body));
     const onNotViewingSession = vi.fn();
     const batch = createPresentationBatchController();
@@ -364,7 +373,7 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
     const followUp = await observe.execute({ toolCallId: "n2", toolName: "observe_display", args: {}, signal });
 
     expect(onNotViewingSession).toHaveBeenCalledTimes(1);
-    expect(onNotViewingSession).toHaveBeenCalledWith(name, expect.objectContaining({ reason: "not_viewing_session" }));
+    expect(onNotViewingSession).toHaveBeenCalledWith(name, expect.objectContaining({ reason }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse((followUp.result.content[0] as { text: string }).text)).toMatchObject({
       status: "observed",

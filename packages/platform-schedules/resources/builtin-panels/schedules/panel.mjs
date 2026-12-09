@@ -260,7 +260,6 @@ await mountPanel({
       } else {
         notify({ kind: "info", text: t("message.runStarted") });
       }
-      instance.refreshObjects();
       if (run?.id && recordsOpen.value && selectedId.value === taskId) {
         instance.state.set("runId", run.id);
       }
@@ -281,7 +280,6 @@ await mountPanel({
       }
       if (operation === "runNow") {
         const run = outcome.data;
-        instance.refreshObjects();
         if (run?.id && recordsOpen.value && selectedId.value === taskId) {
           instance.state.set("runId", run.id);
         }
@@ -292,7 +290,6 @@ await mountPanel({
         if (task?.enabled && task.pause) {
           notify({ kind: "warning", text: t("message.stillPaused", { reason: task.pause.message }) });
         }
-        instance.refreshObjects();
         return;
       }
       if (operation === "delete") {
@@ -302,7 +299,6 @@ await mountPanel({
           setMode("view");
           instance.state.setState({ selectedTask: null, runId: null });
         }
-        instance.refreshObjects();
       }
     }
 
@@ -319,7 +315,6 @@ await mountPanel({
         } else {
           notify({ kind: "success", text: task?.enabled ? t("message.enabled") : t("message.disabled") });
         }
-        instance.refreshObjects();
       },
       onError: notifyActionError,
     });
@@ -338,7 +333,6 @@ await mountPanel({
         } else {
           notify({ kind: "success", text: t("message.saved") });
         }
-        instance.refreshObjects();
       },
       onError: notifyActionError,
     });
@@ -370,7 +364,6 @@ await mountPanel({
         setMode("view");
         instance.state.setState({ selectedTask: null, runId: null });
         notify({ kind: "success", text: outcome.message });
-        instance.refreshObjects();
       },
       onError: notifyActionError,
     });
@@ -503,7 +496,6 @@ await mountPanel({
     }
     function saved() {
       closeFormDialog();
-      instance.refreshObjects();
       notify({ kind: "success", text: t("message.saved") });
     }
     function created(object) {

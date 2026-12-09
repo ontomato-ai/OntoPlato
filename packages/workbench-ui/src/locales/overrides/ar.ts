@@ -443,9 +443,9 @@ export default {
     },
     "scopes": {
       "all": "كل البيانات",
-      "self_organization": "المؤسسة نفسها",
-      "self_subtree": "المؤسسة وفروعها",
-      "self_descendants": "الفروع التابعة",
+      "self_organization": "المؤسسة الخاصة فقط",
+      "self_subtree": "المؤسسة الخاصة والتابعة لها",
+      "self_descendants": "المؤسسات التابعة فقط",
       "initiated_by_self": "بدأه صاحب الصلاحية",
       "assigned_to_self": "أُسند إلى صاحب الصلاحية"
     },

@@ -77,7 +77,7 @@ node <this-skill>/scripts/client.mjs subjects
 | 跨层只读核对 | `/ontology/assets/capability-map` |
 | 治理层 | `/permissions/members`、`/permissions/roles`、`/permissions/policies`、`/permissions/organization` |
 
-对象类型、属性、关系、指标、函数、技能的命令与保存后回读顺序见[概念组件维护](references/concept-components.md)。业务知识写入请走 `ontoplato-knowledge-governance`，不要绕过治理流程。
+对象类型、属性、关系和能力命令的保存后回读顺序见[概念组件维护](references/concept-components.md)。其中 `relationship-create/update` 只维护直接连接列，不能声明 `n:n`；多对多关系须用 `ontoplato-model-builder` 的 `get-ontomap` / `set-ontomap` 修改并回读，完整保留 `type` 与三个 `linkTable*` 字段。业务知识写入请走 `ontoplato-knowledge-governance`，不要绕过治理流程。
 
 ---
 

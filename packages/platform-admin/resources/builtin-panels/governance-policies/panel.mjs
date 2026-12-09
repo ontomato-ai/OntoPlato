@@ -143,8 +143,6 @@ await mountPanel({
       notify({ kind: "success", text: t("policies.created") });
       if (saved?.primaryKey) {
         void navigate(detailAddress(saved.primaryKey)).catch(() => undefined);
-      } else {
-        instance.refreshObjects();
       }
     }
 

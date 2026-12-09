@@ -443,9 +443,9 @@ export default {
     },
     "scopes": {
       "all": "全部数据",
-      "self_organization": "本人所在组织",
-      "self_subtree": "本人所在组织及下级",
-      "self_descendants": "本人所在组织的下级",
+      "self_organization": "仅所在组织",
+      "self_subtree": "所在组织及下级",
+      "self_descendants": "仅下级组织",
       "initiated_by_self": "本人发起",
       "assigned_to_self": "分配给本人"
     },

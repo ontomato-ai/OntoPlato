@@ -293,7 +293,6 @@ const ProjectionsCatalogPanel = {
 
     function onCreated(saved) {
       instance.state.set("creating", false);
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.created") });
       if (saved?.primaryKey) {
         void navigateToDetail(saved.primaryKey);

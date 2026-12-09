@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -399,6 +401,99 @@ class GovernancePanelReadsTest {
         var saved = org.mockito.ArgumentCaptor.forClass(SysOrgUnit.class);
         org.mockito.Mockito.verify(organizationSvc).saveOrgUnit(saved.capture(), eq(DOMAIN));
         assertEquals("child", saved.getValue().getParentId());
+    }
+
+    /**
+     * A grant's data scope is edited as one relative choice counted from where the recipient sits plus fixed targets;
+     * stored relative scopes fold into the one covering the same people, and the form says whose data is shared.
+     */
+    @Test
+    void grantFormFoldsRelativeScopesAndPreviewsWhoseDataIsShared() {
+        var organizationSvc = mock(OrganizationSvc.class);
+        var domainMemberships = mock(SysDomainMembershipDao.class);
+        var users = mock(SysUserDao.class);
+        var roleDao = mock(SysRoleDao.class);
+        var owner = new OrganizationGovernancePanelSvc(organizationSvc, domainMemberships, users, roleDao);
+        var copy = GovernancePanelCopy.of("en");
+        var company = SysOrgUnit.builder().id("company").name("Company").domainId(DOMAIN).sort(0).build();
+        var sales = SysOrgUnit.builder().id("sales").name("Sales").parentId("company").domainId(DOMAIN).sort(0).build();
+        var east = SysOrgUnit.builder().id("east").name("East").parentId("sales").domainId(DOMAIN).sort(0).build();
+        var south = SysOrgUnit.builder().id("south").name("South").parentId("sales").domainId(DOMAIN).sort(1).build();
+        var lead = SysOrgPosition.builder().id("pos-lead").domainId(DOMAIN).orgId("east").name("Lead").build();
+        var memberships = List.of(
+                SysOrgMembership.builder().domainId(DOMAIN).orgId("company").userId("u-ceo").locked(0).build(),
+                SysOrgMembership.builder().domainId(DOMAIN).orgId("sales").userId("u-dir").locked(0).build(),
+                SysOrgMembership.builder().domainId(DOMAIN).orgId("east").userId("u-lead").locked(0).build(),
+                SysOrgMembership.builder().domainId(DOMAIN).orgId("east").userId("u-e1").locked(0).build(),
+                SysOrgMembership.builder().domainId(DOMAIN).orgId("south").userId("u-s1").locked(0).build());
+        var scopes = List.of(
+                SysOrgGrantScope.builder().domainId(DOMAIN).grantType(SysOrgRoleGrant.POSITION).sourceId("pos-lead")
+                        .scopeType(SysOrgGrantScope.SELF_ORGANIZATION).build(),
+                SysOrgGrantScope.builder().domainId(DOMAIN).grantType(SysOrgRoleGrant.POSITION).sourceId("pos-lead")
+                        .scopeType(SysOrgGrantScope.SELF_DESCENDANTS).build(),
+                SysOrgGrantScope.builder().domainId(DOMAIN).grantType(SysOrgRoleGrant.POSITION).sourceId("pos-lead")
+                        .scopeType(SysOrgGrantScope.MEMBER).targetId("south").userId("u-s1").build());
+        when(organizationSvc.getSnapshot(DOMAIN)).thenReturn(new OrganizationSnapshot(
+                List.of(company, sales, east, south), memberships, List.of(lead),
+                List.of(SysOrgPositionAssignment.builder().positionId("pos-lead").userId("u-lead").build()),
+                List.of(), scopes));
+        when(domainMemberships.queryList(any())).thenReturn(List.of("u-ceo", "u-dir", "u-lead", "u-e1", "u-s1").stream()
+                .map(id -> SysDomainMembership.builder().domainId(DOMAIN).userId(id).build()).toList());
+        when(users.getByIds(any())).thenReturn(List.of(user("u-ceo", "Cleo", "cleo", 1), user("u-dir", "Dana", "dana", 1),
+                user("u-lead", "Lee", "lee", 1), user("u-e1", "Eve", "eve", 1), user("u-s1", "Sam", "sam", 1)));
+        when(roleDao.queryList(any())).thenReturn(List.of());
+
+        var form = owner.grantForm(DOMAIN, "position:pos-lead", null, copy);
+        var values = form.getJSONObject("values");
+        assertEquals(SysOrgGrantScope.SELF_SUBTREE, values.getString("relativeScope"));
+        assertEquals(List.of("member:south:u-s1"), values.getJSONArray("targets"));
+        var fields = form.getJSONArray("fields");
+        assertEquals(List.of("/roleIds", "/relativeScope", "/targets"),
+                fields.stream().map(field -> ((JSONObject) field).getString("path")).toList());
+        var relative = fields.getJSONObject(1);
+        assertEquals("radio", relative.getJSONObject("control").getString("presentation"));
+        assertEquals(List.of("No extra sharing", "Direct members of East (2)", "All members of East and descendants (2)",
+                        "Descendant organizations of East only (no descendant organizations)"),
+                relative.getJSONObject("control").getJSONArray("options").stream()
+                        .map(option -> ((JSONObject) option).getString("label")).toList());
+        assertEquals("Follows organization changes automatically, counted from East, where this position sits.",
+                relative.getString("help"));
+        assertEquals("After saving, besides data within their own roles, they also see data of these people (3): Eve, Lee, Sam.",
+                fields.getJSONObject(2).getString("help"));
+
+        var unshared = owner.grantForm(DOMAIN, "position:pos-lead",
+                JSONObject.of("relativeScope", "none", "targets", List.of()), copy);
+        assertEquals(copy.get("org.grant.preview.none"), unshared.getJSONArray("fields").getJSONObject(2).getString("help"));
+
+        var subtree = owner.grantForm(DOMAIN, "subtree:sales",
+                JSONObject.of("relativeScope", SysOrgGrantScope.SELF_ORGANIZATION), copy);
+        var subtreeFields = subtree.getJSONArray("fields");
+        assertEquals("Own organization only", subtreeFields.getJSONObject(1).getJSONObject("control")
+                .getJSONArray("options").getJSONObject(1).getString("label"));
+        assertEquals("After saving, this is counted from each person's own organization: "
+                        + "Sales members: +1; East members: +2; South members: +1.",
+                subtreeFields.getJSONObject(2).getString("help"));
+
+        var rows = owner.unitGrants(DOMAIN, "east", copy);
+        assertEquals(List.of("subtree:east", "organization:east", "position:pos-lead"), rows.stream()
+                .map(row -> ((JSONObject) row).getString("primaryKey")).toList());
+        var positionRow = rows.getJSONObject(2);
+        assertEquals(List.of("Direct members of East", "Descendant organizations of East only", "Member: Company / Sales / South / Sam (sam)"),
+                positionRow.getJSONObject("tags").getJSONArray("scopes"));
+        var display = positionRow.getJSONObject("fields").getJSONObject("recipientDisplay").getJSONObject("value");
+        assertEquals("Position \"Lead\"", display.getString("label"));
+        assertEquals("Lee (1 in total)", display.getString("people"));
+
+        owner.saveGrant(DOMAIN, "position:pos-lead", JSONObject.of("values", JSONObject.of(
+                "relativeScope", SysOrgGrantScope.SELF_DESCENDANTS,
+                "targets", List.of("subtree:sales", "position:pos-lead", "member:east:u-e1"))), copy);
+        var saved = ArgumentCaptor.forClass(OrganizationSvc.GrantDraft.class);
+        verify(organizationSvc).saveGrant(saved.capture(), eq(DOMAIN));
+        assertEquals(Set.of(
+                new OrganizationSvc.GrantScope(SysOrgGrantScope.SELF_DESCENDANTS, null, null),
+                new OrganizationSvc.GrantScope(SysOrgRoleGrant.SUBTREE, "sales", null),
+                new OrganizationSvc.GrantScope(SysOrgRoleGrant.POSITION, "pos-lead", null),
+                new OrganizationSvc.GrantScope(SysOrgGrantScope.MEMBER, "east", "u-e1")), saved.getValue().scopes());
     }
 
     /** A write's answer names the unit or position it belongs to, whose own reads change with it. */

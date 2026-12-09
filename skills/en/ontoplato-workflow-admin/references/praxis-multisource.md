@@ -55,7 +55,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
 
 The client routes `business` (`readOnly=false`) for business classes and `ledger` (`readOnly=true`) for all 13 Praxis views. Each class routes to exactly one source, and sources cannot nest `multi`. With `ledger.builtin=true`, the client submits only `{"id":"ledger","builtin":true}` (without connection details or password) to `POST /businessConfig/useMultiDataSource`; the data engine resolves the current domain's read-only connection on the server through Praxis's internal admin channel, encrypts and persists it using the platform's secret codec, and masks the password (`******`) on every config read. The plaintext password never leaves the server and never appears in input JSON, responses, logs, or skill files.
 
-For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist).
+For a third source or custom class sets, use `node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json` (payload requires `dataSources`, `classes`, and `relationships`; `forOntoMap` takes the ontology `className`, not the database table name, and `sourceId` must exist). This `relationships` array only maps an ontology relationship to its source's physical relationship or edge name (`forOntoMap` / `realEdge`); it does not change the ontomap's `type`, `fromField/toField`, or `linkTable*`. Read `ontoplato-model-builder` `get-ontomap` as the source of truth for many-to-many definitions.
 
 ## Verification
 

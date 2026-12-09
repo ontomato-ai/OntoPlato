@@ -93,14 +93,12 @@ await mountPanel({
     function onDetailPanelSaved() {
       configureDialog.value = false;
       notify({ kind: "success", text: t("od.savedNotice") });
-      instance.refreshObjects();
     }
 
     function onDetailPanelCleared(outcome) {
       if (outcome?.kind !== "success") return;
       configureDialog.value = false;
       notify({ kind: "success", text: t("od.clearedNotice") });
-      instance.refreshObjects();
     }
 
     function openPanelsDirectory() {

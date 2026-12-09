@@ -86,7 +86,7 @@ describe("governance members built-in panels", () => {
       const detailPanel = panels.get("builtin-product-governance-member-detail");
       expect(catalogPanel).toBeDefined();
       expect(detailPanel).toBeDefined();
-      expect(projections.size).toBe(21);
+      expect(projections.size).toBe(22);
 
       // Verify catalog state & deepLink hygiene.
       expect(catalogPanel!.manifest.state.search?.deepLink).toBe(true);
@@ -218,7 +218,7 @@ describe("governance members built-in panels", () => {
           return Object.values(proj?.data ?? {}).map((datum) => datum.read);
         }),
       );
-      for (const expectedRead of ["record", "form", "effectivePermissions", "effectiveAccess", "effectiveAccessCounts", "effectiveOrgShares"]) {
+      for (const expectedRead of ["record", "form", "effectivePermissions", "effectiveGrantSources", "effectiveAccess", "effectiveAccessCounts", "effectiveOrgShares"]) {
         expect(detailReadNames.has(expectedRead), `detail panel missing read '${expectedRead}'`).toBe(true);
       }
 

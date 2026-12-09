@@ -443,9 +443,9 @@ export default {
     },
     "scopes": {
       "all": "すべてのデータ",
-      "self_organization": "自組織",
-      "self_subtree": "自組織と下位組織",
-      "self_descendants": "下位組織",
+      "self_organization": "所属組織のみ",
+      "self_subtree": "所属組織とその下位組織",
+      "self_descendants": "下位組織のみ",
       "initiated_by_self": "本人が起案",
       "assigned_to_self": "本人に割当"
     },

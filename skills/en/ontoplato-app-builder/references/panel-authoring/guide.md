@@ -23,6 +23,6 @@ Humans and agents share the exact same form, button, API, and permissions. Open 
 1. **Observe & read**: "What page, tab, and record are open? Read [field] on this record."
 2. **Navigate & update state**: "Switch to [another record / tab / open the create dialog]." Verify the panel updates in place without reloading or writing.
 3. **Fill form directly**: "Change [field] to [value] without saving yet." Verify `fill_form` edits the live form directly and leaves it unsaved.
-4. **Save / execute**: "Save this form / Run [declared operation] on this record." Verify confirmation by default (invalidated if the human edits while waiting) and automatic list/metric refresh after success.
+4. **Save / execute**: "Save this form / Run [declared operation] on this record." Verify confirmation by default (if the human edits the live form values while waiting, clicking execute in chat runs neither version and settles the confirmation without waking the agent) and automatic list/metric refresh after success.
 
 For read-only pages, verify observation, navigation, and state switching.

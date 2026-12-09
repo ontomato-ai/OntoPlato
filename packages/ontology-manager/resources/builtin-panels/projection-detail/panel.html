@@ -587,8 +587,8 @@
             <span class="proj-muted"><projection slot="shareStatusDesc"></projection></span>
           </div>
           <div class="proj-share-actions">
-            <projection v-if="domainShared" slot="shareDisable" @done="onShareDone"></projection>
-            <projection v-else slot="shareEnable" @done="onShareDone"></projection>
+            <projection v-if="domainShared" slot="shareDisable"></projection>
+            <projection v-else slot="shareEnable"></projection>
           </div>
         </div>
         <div class="proj-share-bar">
