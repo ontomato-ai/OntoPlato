@@ -65,6 +65,19 @@ await mountPanel({
 
     const activeTab = computed(() => (typeof values.value.tab === "string" && values.value.tab ? values.value.tab : "preview"));
     const paneMode = computed(() => (typeof values.value.pane === "string" && values.value.pane ? values.value.pane : "closed"));
+    const workspaceClosedApps = computed(() => (
+      Array.isArray(values.value.workspaceClosedApps)
+        ? values.value.workspaceClosedApps.filter((appId) => typeof appId === "string" && appId)
+        : []
+    ));
+
+    function workspaceClosedNext(appId, closed) {
+      if (!appId) return null;
+      const current = workspaceClosedApps.value;
+      const has = current.includes(appId);
+      if (closed === has) return null;
+      return closed ? [...current, appId] : current.filter((item) => item !== appId);
+    }
     const selectedCommit = computed(() => (typeof values.value.commit === "string" && values.value.commit ? values.value.commit : null));
     const diffMode = computed(() => (typeof values.value.diffMode === "string" && values.value.diffMode ? values.value.diffMode : "latest"));
 
@@ -91,13 +104,13 @@ await mountPanel({
         if (next) {
           instance.state.set("publishDrawerOpen", true);
         } else {
-          instance.state.setState({ publishDrawerOpen: false, publishCommit: null });
+          instance.state.set("publishDrawerOpen", false);
         }
       },
     });
 
     const publishFormKey = computed(
-      () => `${currentAppId.value ?? ""}:${values.value.publishCommit ?? ""}:${publishFormReloadKey.value}`,
+      () => `${currentAppId.value ?? ""}:${publishFormReloadKey.value}`,
     );
 
     watch(
@@ -178,15 +191,22 @@ await mountPanel({
     );
 
     // Read the keys from the app switch itself before another state write replaces them.
-    watch(currentAppId, () => {
+    watch(currentAppId, (nextAppId) => {
       previewSelection.value = [];
       const patch = {
         file: null,
         commit: null,
-        publishCommit: null,
         previewEntryId: null,
         previewPage: null,
       };
+      const externallyPatchedPane = instance.state.lastPatchedKeys.has("pane") && values.value.pane !== null;
+      if (nextAppId && !externallyPatchedPane) {
+        if (workspaceClosedApps.value.includes(nextAppId)) {
+          if (values.value.pane !== "closed") patch.pane = "closed";
+        } else if (values.value.pane === "closed") {
+          patch.pane = null;
+        }
+      }
       if (!instance.state.lastPatchedKeys.has("session")) {
         patch.session = null;
         patch.selectedSession = null;
@@ -242,6 +262,18 @@ await mountPanel({
         const current = values.value.previewEntryId;
         if (!current || !entries.some((entry) => entry.id === current)) {
           instance.state.set("previewEntryId", entries[0].id);
+        }
+      },
+      { immediate: true },
+    );
+
+    // A previewable app opens the workspace on its preview unless the reader closed it for this app.
+    watch(
+      [previewEntries, currentAppId],
+      ([entries, appId]) => {
+        if (!appId || entries.length === 0 || workspaceClosedApps.value.includes(appId)) return;
+        if (values.value.pane === null) {
+          instance.state.setState({ pane: "side", tab: "preview" });
         }
       },
       { immediate: true },
@@ -309,8 +341,18 @@ await mountPanel({
       instance.state.set("tab", nextTab);
     }
 
-    function setPane(nextPane) {
-      instance.state.set("pane", nextPane);
+    function closePaneByUser() {
+      const patch = { pane: "closed" };
+      const closedApps = workspaceClosedNext(currentAppId.value, true);
+      if (closedApps) patch.workspaceClosedApps = closedApps;
+      instance.state.setState(patch);
+    }
+
+    function openPaneByUser() {
+      const patch = { pane: "side" };
+      const closedApps = workspaceClosedNext(currentAppId.value, false);
+      if (closedApps) patch.workspaceClosedApps = closedApps;
+      instance.state.setState(patch);
     }
 
     function toggleFullPane() {
@@ -379,7 +421,6 @@ await mountPanel({
             session: null,
             selectedSession: null,
             publishDrawerOpen: false,
-            publishCommit: null,
           });
         }
         return;
@@ -392,7 +433,6 @@ await mountPanel({
             session: null,
             selectedSession: null,
             publishDrawerOpen: false,
-            publishCommit: null,
           });
         }
       }
@@ -416,10 +456,9 @@ await mountPanel({
       projectRef.value?.refresh?.();
     }
 
-    function openPublishDrawer(commitSha = null) {
+    function openPublishDrawer() {
       publishAccessMessage.value = "";
       const patch = {
-        publishCommit: commitSha || null,
         publishDrawerOpen: true,
       };
       if (paneMode.value === "closed") patch.pane = "side";
@@ -446,8 +485,6 @@ await mountPanel({
       if (!commitRef || !commitRef.primaryKey) return;
       if (id === "viewDiff") {
         openCommitChanges(commitRef.primaryKey);
-      } else if (id === "publishCommit") {
-        openPublishDrawer(commitRef.primaryKey);
       }
     }
 
@@ -487,7 +524,7 @@ await mountPanel({
     }
 
     function jumpToConflictFile(filePath) {
-      const patch = { publishDrawerOpen: false, publishCommit: null, file: filePath, tab: "files" };
+      const patch = { publishDrawerOpen: false, file: filePath, tab: "files" };
       if (paneMode.value === "closed") patch.pane = "side";
       instance.state.setState(patch);
     }
@@ -498,7 +535,7 @@ await mountPanel({
 
     function navigateInternal(path) {
       if (path) {
-        instance.state.setState({ publishDrawerOpen: false, publishCommit: null });
+        instance.state.set("publishDrawerOpen", false);
         navigate(path);
       }
     }
@@ -549,7 +586,8 @@ await mountPanel({
       syncSourceRunning,
       shortCommit,
       setTab,
-      setPane,
+      closePaneByUser,
+      openPaneByUser,
       toggleFullPane,
       selectDiffMode,
       startNewConversation,

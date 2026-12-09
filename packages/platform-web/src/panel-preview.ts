@@ -6,6 +6,13 @@ import {
 } from "@ontomato/contracts/execution-context";
 import type { PageContext, PageSelection } from "@ontomato/contracts/page-context";
 import { appCandidatePanelSourceSchema, panelAddressState, type AppCandidatePanelSource } from "@ontomato/contracts/panel-host";
+import { panelThemeOverridesSchema, type PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
+import {
+  applicationEntryMenuSchema,
+  applicationMenuEntrySchema,
+  type ApplicationEntryMenu,
+  type ApplicationMenuEntry,
+} from "@ontomato/contracts/product-panels";
 import type {
   AppPreviewSelectionItem,
   PanelPreviewHost,
@@ -17,6 +24,7 @@ import { PanelHost, type PanelHostLabels, type PanelHostPort } from "@ontomato/p
 import { ApiRequestError, nodeApiGet } from "@ontomato/workbench-ui";
 import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
 import { appCandidatePanelHost } from "./panel-host";
+import type { ApplicationPreviewFrameTarget } from "./panel-preview-frame";
 
 const LEGACY_SDK_ERROR_CODES = new Set([
   "PREVIEW_SDK_UPGRADE_REQUIRED",
@@ -46,6 +54,7 @@ export type ResolvedPreviewTarget =
       readonly label?: string;
       readonly initial?: Record<string, unknown>;
     }
+  | ApplicationPreviewFrameTarget
   | {
       readonly kind: "empty";
       readonly message?: string;
@@ -149,11 +158,39 @@ function isInvalidCandidateError(failure: unknown): boolean {
   return failure.status === 400 || failure.code === "PANEL_CANDIDATE_INVALID";
 }
 
-interface ApplicationPreviewDescriptor {
-  kind: "empty" | "panel";
-  appId: string;
-  activeEntryId?: string | null;
-  candidate?: unknown;
+type ApplicationPreviewDescriptor =
+  | { kind: "empty" }
+  | {
+      kind: "panel";
+      candidate: AppCandidatePanelSource;
+      activeEntryId?: string;
+      use?: ApplicationMenuEntry;
+      uses?: ApplicationMenuEntry[];
+      menu?: ApplicationEntryMenu;
+      framePanelId?: string;
+      theme?: PanelThemeOverrides;
+      frameCandidate?: AppCandidatePanelSource;
+    };
+
+function parseApplicationPreviewDescriptor(value: unknown): ApplicationPreviewDescriptor {
+  if (!value || typeof value !== "object") throw new Error("Malformed application preview descriptor");
+  const record = value as Record<string, unknown>;
+  if (record.kind === "empty") return { kind: "empty" };
+  if (record.kind !== "panel") throw new Error("Malformed application preview descriptor");
+  return {
+    ...record,
+    kind: "panel",
+    candidate: appCandidatePanelSourceSchema.parse(record.candidate),
+    ...(typeof record.activeEntryId === "string" ? { activeEntryId: record.activeEntryId } : {}),
+    ...(record.use !== undefined ? { use: applicationMenuEntrySchema.parse(record.use) } : {}),
+    ...(record.uses !== undefined ? { uses: applicationMenuEntrySchema.array().parse(record.uses) } : {}),
+    ...(record.menu !== undefined ? { menu: applicationEntryMenuSchema.parse(record.menu) } : {}),
+    ...(typeof record.framePanelId === "string" ? { framePanelId: record.framePanelId } : {}),
+    ...(record.theme !== undefined ? { theme: panelThemeOverridesSchema.parse(record.theme) } : {}),
+    ...(record.frameCandidate !== undefined
+      ? { frameCandidate: appCandidatePanelSourceSchema.parse(record.frameCandidate) }
+      : {}),
+  };
 }
 
 /**
@@ -172,9 +209,9 @@ export async function defaultResolvePreview(
 
   let descriptor: ApplicationPreviewDescriptor;
   try {
-    descriptor = (await nodeApiGet(
+    descriptor = parseApplicationPreviewDescriptor(await nodeApiGet(
       `/product-panels/preview/app/${encodeURIComponent(request.appId)}?${query}`,
-    )) as ApplicationPreviewDescriptor;
+    ));
   } catch (failure) {
     if (signal?.aborted) return { kind: "empty" };
 
@@ -199,9 +236,26 @@ export async function defaultResolvePreview(
   }
 
   if (descriptor.kind === "panel") {
-    const candidate: AppCandidatePanelSource = appCandidatePanelSourceSchema.parse(descriptor.candidate);
+    const candidate: AppCandidatePanelSource = descriptor.candidate;
     const pageKey = descriptor.activeEntryId?.trim() || request.entryId?.trim() || "preview";
     const address = `/app-preview/${encodeURIComponent(request.appId)}/${encodeURIComponent(request.revision)}/${encodeURIComponent(pageKey)}`;
+    if (
+      descriptor.frameCandidate && descriptor.framePanelId && descriptor.use && descriptor.uses && descriptor.menu
+    ) {
+      return {
+        kind: "application",
+        appId: request.appId,
+        revision: request.revision,
+        address,
+        activeUse: descriptor.use,
+        uses: descriptor.uses,
+        menu: descriptor.menu,
+        framePanelId: descriptor.framePanelId,
+        ...(descriptor.theme ? { theme: descriptor.theme } : {}),
+        entryCandidate: candidate,
+        frameCandidate: descriptor.frameCandidate,
+      };
+    }
     return {
       kind: "panel",
       port: appCandidatePanelHost(candidate, pageKey),
@@ -367,6 +421,15 @@ export function createPanelPreviewHost(options: CreatePanelPreviewHostOptions = 
       if (signal?.aborted) return { kind: "empty" };
 
       switch (target.kind) {
+        case "application": {
+          const { mountApplicationPreviewFrame } = await import("./panel-preview-frame");
+          const handle = await mountApplicationPreviewFrame(target, request);
+          return {
+            kind: "panel",
+            handle,
+            page: target.address,
+          };
+        }
         case "panel": {
           const handle = mountPanel(target, request);
           return {

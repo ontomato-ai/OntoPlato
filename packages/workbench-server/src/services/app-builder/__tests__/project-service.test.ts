@@ -210,6 +210,15 @@ beforeEach(() => {
   commitSequence = 0;
   setResource("panel", panelId, originalPanel);
   setResource("projection", projectionId, projection);
+  current.panel.set("builtin-product-platform-frame", {
+    id: "builtin-product-platform-frame",
+    definition: {
+      name: "Platform application frame", description: "Application frame", visibility: "platform",
+      manifest: { components: {}, state: {}, members: {} },
+      content: { html: "<div id=\"app\"></div>", messages: { en: { "panel.name": "Platform application frame" } } },
+    },
+    domainId: null, ownerId: null, revision: 1, createdAt: date, updatedAt: date,
+  });
   vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, id) => projects.get(id) ?? null);
   vi.spyOn(appBuilderProjectStore, "listByAppIds").mockImplementation(async (_domain, ids) =>
     new Map([...projects].filter(([id]) => ids.includes(id))));
@@ -760,6 +769,9 @@ it("publishes, rejects missing/invalid assets, rolls back old assets, and previe
       mime: "image/png",
       size: pngV1.byteLength,
     });
+    expect(preview.frameCandidate?.app).toEqual({ id: "app-assets", ref: "working" });
+    expect(preview.menu?.panelUses.map(entry => entry.id)).toEqual(["main"]);
+    expect(preview.use).toMatchObject({ id: "main", panelId });
   }
 
   const releaseV1 = await publishApplicationBuilderSource(owner, credentials, "app-assets", { commit: commitV1 });

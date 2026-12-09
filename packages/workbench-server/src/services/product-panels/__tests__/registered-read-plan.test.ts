@@ -5914,7 +5914,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
   const detail = (id: string) => ({ declaration: { result: "panelRecord" },
     params: { workspaceId: "ignored-browser-field" }, selection: { typeId: APPLICATION, method: "builderProject", primaryKey: id } });
   const publish = { declaration: { result: "panelFormDescription" },
-    params: { appId: draftId, values: { icon: "box" }, defaultCommit: headCommit },
+    params: { appId: draftId, values: { icon: "box" } },
     selection: { typeId: APPLICATION, method: "builderPublishForm" } };
   const ready = (payload?: object): JavaPanelReadResult => ({ status: "ready", payload });
 
@@ -5946,7 +5946,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
       { status: "ready", value: { label: "Live application", outputs: {
         workspaceId, materialized: true, hasDrift: true,
       } } },
-      { status: "ready", value: { values: { appId: draftId, name: "My draft", commit: headCommit, icon: "box" },
+      { status: "ready", value: { values: { appId: draftId, name: "My draft", icon: "box" },
         save: { path: "/api/app-builder/projects/app-draft/publish" } } },
       { status: "ready", value: { outputs: { materialized: false, sourceKind: "panel" },
         fields: { previewEntries: { value: [{ id: "main", label: "Main preview" }] } } } },

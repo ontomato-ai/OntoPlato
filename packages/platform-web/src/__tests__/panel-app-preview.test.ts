@@ -513,6 +513,56 @@ describe("Platform createPanelPreviewHost", () => {
     expect(emptyTarget).toEqual({ kind: "empty" });
   });
 
+  it("resolves a framed application target when the candidate descriptor carries menu and frame facts", async () => {
+    const appId = "app-framed";
+    const panel = {
+      manifest: { state: {}, members: {} },
+      content: { html: "<div>Entry</div>", messages: {} },
+    };
+    const candidatePayload = {
+      kind: "app-candidate" as const,
+      app: { id: appId, ref: "working", entryId: "orders" },
+      panel,
+      previewContext: { kind: "preview" as const },
+    };
+    const frameCandidatePayload = {
+      ...candidatePayload,
+      app: { id: appId, ref: "working" },
+    };
+    const ordersUse = {
+      id: "orders",
+      pageKey: "orders",
+      panelId: "orders-panel",
+      path: "/applications/app-framed/orders",
+      names: { en: "Orders" },
+    };
+    const customersUse = {
+      id: "customers",
+      pageKey: "customers",
+      panelId: "customers-panel",
+      path: "/applications/app-framed/customers",
+      names: { en: "Customers" },
+    };
+    mocks.nodeApiGet.mockResolvedValueOnce({
+      kind: "panel",
+      appId,
+      activeEntryId: "orders",
+      candidate: candidatePayload,
+      frameCandidate: frameCandidatePayload,
+      framePanelId: "builtin-product-platform-frame",
+      use: ordersUse,
+      uses: [ordersUse, customersUse],
+      menu: { singleEntry: false, names: { en: "Framed app" }, groups: [], panelUses: [ordersUse, customersUse] },
+    });
+
+    const target = await defaultResolvePreview({ appId, revision: "working", entryId: "orders" });
+    expect(target.kind).toBe("application");
+    if (target.kind === "application") {
+      expect(target.menu.panelUses.map((entry) => entry.id)).toEqual(["orders", "customers"]);
+      expect(target.activeUse.id).toBe("orders");
+    }
+  });
+
   it("detectLegacySdkError recognizes both code-only and structured upgrade details envelopes", () => {
     expect(
       detectLegacySdkError(new ApiRequestError("Legacy SDK", 409, { code: "PREVIEW_SDK_UPGRADE_REQUIRED" })),

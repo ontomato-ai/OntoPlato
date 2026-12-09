@@ -110,6 +110,7 @@ export default {
       "errorTitle": "プレビューを利用できません",
       "retry": "再試行",
       "hostUnavailable": "このコンテナーではアプリケーションのプレビューを利用できません",
+      "conversationUnavailable": "会話エントリはアプリケーションプレビューでは利用できません。",
       "iframeTitle": "アプリケーションプレビュー"
     },
     "graphIncludeAdjacent": "隣接するものを含める（{count}）",

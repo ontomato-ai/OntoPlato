@@ -110,6 +110,7 @@ export default {
       "errorTitle": "المعاينة غير متاحة",
       "retry": "إعادة المحاولة",
       "hostUnavailable": "معاينة التطبيق غير متاحة في هذه الحاوية",
+      "conversationUnavailable": "إدخالات المحادثة غير متاحة في معاينة التطبيق.",
       "iframeTitle": "معاينة التطبيق"
     },
     "graphIncludeAdjacent": "تضمين المجاورة ({count})",

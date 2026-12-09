@@ -388,7 +388,7 @@ export class ApplicationBuilderReadAdapter {
   }
 
   presentBuilderPublishForm(
-    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues, defaultCommit?: string,
+    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -400,8 +400,6 @@ export class ApplicationBuilderReadAdapter {
         disabledReason,
       };
     });
-    const preferred = defaultCommit ? options.find(opt => opt.value === defaultCommit && !opt.disabled) : undefined;
-
     const block = builderPublishBlock(detail);
     const blocked = block && this.text(block);
 
@@ -453,7 +451,6 @@ export class ApplicationBuilderReadAdapter {
         appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
-        ...(preferred && { commit: preferred.value }),
         ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
@@ -539,7 +536,6 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
     const appId = builderPublishFieldsSchema.shape.appId.parse(params.appId);
     const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const values = builderFormValues(params);
-    const defaultCommit = paramsSchema.workspaceCommit.optional().parse(params.defaultCommit);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
@@ -547,7 +543,7 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
         const { items } = await readBuilderCommitPage(context, 0, 50);
-        return adapter.presentBuilderPublishForm(detail, items, values, defaultCommit);
+        return adapter.presentBuilderPublishForm(detail, items, values);
       },
     };
   }),

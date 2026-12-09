@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Aperçu indisponible",
       "retry": "Réessayer",
       "hostUnavailable": "L’aperçu d’application n’est pas disponible dans ce conteneur",
+      "conversationUnavailable": "Les entrées de conversation ne sont pas disponibles dans l’aperçu de l’application.",
       "iframeTitle": "Aperçu de l’application"
     },
     "graphIncludeAdjacent": "Inclure les éléments adjacents ({count})",

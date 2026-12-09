@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Anteprima non disponibile",
       "retry": "Riprova",
       "hostUnavailable": "L’anteprima dell’applicazione non è disponibile in questo contenitore",
+      "conversationUnavailable": "Le voci di conversazione non sono disponibili nell’anteprima dell’applicazione.",
       "iframeTitle": "Anteprima applicazione"
     },
     "graphIncludeAdjacent": "Includi adiacenti ({count})",

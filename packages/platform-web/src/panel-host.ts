@@ -880,8 +880,10 @@ function candidateProjectionRenderResponse(
 export function appCandidatePanelHost(
   initial: AppCandidatePanelSource,
   pageKey: string,
+  options: { router?: Router; descriptorPart?: "candidate" | "frameCandidate" } = {},
 ): PanelHostPort<AppCandidatePanelSource> {
   let cached: AppCandidatePanelSource | null = initial;
+  const descriptorPart = options.descriptorPart ?? "candidate";
   const query = new URLSearchParams({ ref: initial.app.ref });
   if (initial.app.entryId) query.set("entryId", initial.app.entryId);
   const refreshPath = `/product-panels/preview/app/${encodeURIComponent(initial.app.id)}?${query}`;
@@ -893,11 +895,11 @@ export function appCandidatePanelHost(
         cached = null;
         return current;
       }
-      const descriptor = await json(refreshPath) as { kind?: string; candidate?: unknown };
+      const descriptor = await json(refreshPath) as { kind?: string; candidate?: unknown; frameCandidate?: unknown };
       if (descriptor?.kind !== "panel") {
         throw new Error("Application preview no longer resolves to a panel candidate");
       }
-      return appCandidatePanelSourceSchema.parse(descriptor.candidate);
+      return appCandidatePanelSourceSchema.parse(descriptor[descriptorPart]);
     },
     pageKey,
     use: null,
@@ -925,7 +927,7 @@ export function appCandidatePanelHost(
         confirmOperation: confirmCandidateOperation(locator, run),
         // Its conversation entries open the preview's own conversation, whichever composer on the page takes them.
         expandPageComposer: entry => expandDeclaredComposer({ ...entry, preview: true }),
-        navigate: panelNavigator(platformRouter()),
+        navigate: panelNavigator(options.router ?? platformRouter()),
         messages: source.panel.content.messages ?? {},
         locale: global.locale,
         defaultLocale: String(global.fallbackLocale.value),

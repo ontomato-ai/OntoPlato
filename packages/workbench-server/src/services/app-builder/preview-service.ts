@@ -13,6 +13,8 @@ import type {
 import {
   isApplicationPanelUse,
   panelDefinitionContentSchema,
+  type ApplicationEntryMenu,
+  type ApplicationMenuEntry,
   type PanelDefinitionContent,
   type ProductPanelInput,
   type ProductProjectionInput,
@@ -58,6 +60,16 @@ export type AppPreviewDescriptor =
       entries: BuilderPreviewEntry[];
       activeEntryId: string;
       candidate: AppCandidatePanelSource;
+      /** Full candidate entry table, including entries hidden from the menu. */
+      uses?: ApplicationMenuEntry[];
+      /** Active entry as declared by the candidate application. */
+      use?: ApplicationMenuEntry;
+      /** Visible application menu derived from the candidate declaration (`inMenu` applied). */
+      menu?: ApplicationEntryMenu;
+      framePanelId?: string;
+      theme?: import("@ontomato/contracts/panel-manifest").PanelThemeOverrides;
+      /** Candidate frame panel to run around the active entry, when the candidate declares one. */
+      frameCandidate?: AppCandidatePanelSource;
     };
 
 interface LoadedPreviewSource {
@@ -214,6 +226,103 @@ async function buildCandidateProjections(
   return bundled;
 }
 
+function previewApplicationFacts(
+  source: LoadedPreviewSource,
+  activeEntryId: string,
+): Pick<Extract<AppPreviewDescriptor, { kind: "panel" }>, "uses" | "use" | "menu" | "framePanelId" | "theme"> {
+  if (source.parsed.kind !== "panel-app") return {};
+  const { application } = source.parsed;
+  const uses = application.panelUses as ApplicationMenuEntry[];
+  const use = uses.find(entry => entry.id === activeEntryId)
+    ?? uses.find(isApplicationPanelUse)
+    ?? uses[0];
+  const visible = uses.filter(entry => entry.inMenu !== false);
+  const menu: ApplicationEntryMenu = {
+    names: application.declaration.names,
+    singleEntry: visible.length <= 1,
+    groups: application.declaration.groups,
+    panelUses: visible,
+  };
+  return {
+    uses,
+    ...(use ? { use } : {}),
+    menu,
+    ...(application.framePanelId ? { framePanelId: application.framePanelId } : {}),
+    ...(application.theme ? { theme: application.theme } : {}),
+  };
+}
+
+/** Builds one application-candidate panel bundle and proves external references under the reader's existing use access. */
+async function buildApplicationPanelCandidate(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  source: LoadedPreviewSource,
+  panel: PanelDefinitionContent,
+  sourcePanels: ReadonlyMap<string, ProductPanelInput>,
+  sourceProjections: ReadonlyMap<string, ProductProjectionInput>,
+  applicationAssets: ReturnType<typeof manifestFromApplicationAssets>,
+  entryId: string | undefined,
+  componentDomainId: string | null,
+): Promise<AppCandidatePanelSource> {
+  const externalProjectionIds = new Set<string>();
+  const externalPanelIds = new Set<string>();
+  for (const { target } of Object.values(panel.manifest.members)) {
+    if ("projectionId" in target && !sourceProjections.has(target.projectionId)) {
+      externalProjectionIds.add(target.projectionId);
+    }
+    if ("panelId" in target && !sourcePanels.has(target.panelId)) {
+      externalPanelIds.add(target.panelId);
+    }
+  }
+  await Promise.all([
+    ...[...externalProjectionIds].map(id => readCurrentProjectionRecord(owner, credentials, id)),
+    ...[...externalPanelIds].map(id => readCurrentPanelRecord(owner, credentials, id)),
+  ]);
+
+  const [domainComponents, projections] = await Promise.all([
+    readPanelDomainComponents({ domainId: componentDomainId, credentials }, panel.manifest.components),
+    buildCandidateProjections(owner, credentials, sourceProjections),
+  ]);
+
+  return {
+    kind: "app-candidate",
+    app: { id: source.appId, ref: source.ref, ...(entryId ? { entryId } : {}) },
+    panel,
+    ...(projections && { projections }),
+    ...(domainComponents && { domainComponents }),
+    ...(Object.keys(applicationAssets).length > 0 && { applicationAssets }),
+    previewContext: { kind: "preview" },
+  };
+}
+
+/** Reads the frame declared by the candidate application, preferring its working-tree panel over the published record. */
+async function buildApplicationFrameCandidate(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  source: LoadedPreviewSource,
+  sourcePanels: ReadonlyMap<string, ProductPanelInput>,
+  sourceProjections: ReadonlyMap<string, ProductProjectionInput>,
+  applicationAssets: ReturnType<typeof manifestFromApplicationAssets>,
+): Promise<AppCandidatePanelSource | undefined> {
+  if (source.parsed.kind !== "panel-app") return undefined;
+  const framePanelId = source.parsed.application.framePanelId;
+  if (!framePanelId) return undefined;
+
+  const localFrame = source.parsed.panels.find(panel => panel.id === framePanelId)?.input;
+  let panel: PanelDefinitionContent;
+  let componentDomainId: string | null = owner.domainId;
+  if (localFrame) {
+    panel = panelDefinitionContentSchema.parse({ manifest: localFrame.manifest, content: localFrame.content });
+  } else {
+    const liveFrame = await readCurrentPanelRecord(owner, credentials, framePanelId);
+    panel = panelDefinitionContentSchema.parse({ manifest: liveFrame.manifest, content: liveFrame.content });
+    componentDomainId = liveFrame.domainId;
+  }
+  return buildApplicationPanelCandidate(
+    owner, credentials, source, panel, sourcePanels, sourceProjections, applicationAssets, undefined, componentDomainId,
+  );
+}
+
 /**
  * Resolves the authoritative preview descriptor for an application (`AppPreview` host backend).
  * All authorization and source resolution is owned here by the application owner; the SDK component
@@ -261,10 +370,13 @@ export async function readApplicationPreviewDescriptor(
           manifest: livePanel.manifest,
           content: livePanel.content,
         });
+        const sourcePanels = new Map(source.parsed.panels.map(p => [p.id, p.input]));
         const sourceProjections = new Map(source.parsed.projections.map(p => [p.id, p.input]));
-        const [domainComponents, projections] = await Promise.all([
-          readPanelDomainComponents({ domainId: livePanel.domainId, credentials }, panel.manifest.components),
-          buildCandidateProjections(owner, credentials, sourceProjections),
+        const [candidate, frameCandidate] = await Promise.all([
+          buildApplicationPanelCandidate(
+            owner, credentials, source, panel, sourcePanels, sourceProjections, applicationAssets, chosen.id, livePanel.domainId,
+          ),
+          buildApplicationFrameCandidate(owner, credentials, source, sourcePanels, sourceProjections, applicationAssets),
         ]);
         return {
           kind: "panel",
@@ -273,15 +385,9 @@ export async function readApplicationPreviewDescriptor(
           workspaceId: source.workspaceId,
           entries,
           activeEntryId: chosen.id,
-          candidate: {
-            kind: "app-candidate",
-            app: { id: appId, ref: source.ref, entryId: chosen.id },
-            panel,
-            ...(projections && { projections }),
-            ...(domainComponents && { domainComponents }),
-            ...(Object.keys(applicationAssets).length > 0 && { applicationAssets }),
-            previewContext: { kind: "preview" },
-          },
+          candidate,
+          ...previewApplicationFacts(source, chosen.id),
+          ...(frameCandidate && { frameCandidate }),
         };
       }
     }
@@ -296,25 +402,14 @@ export async function readApplicationPreviewDescriptor(
     };
   }
 
-  // Validate references to external (non-local) panels and projections.
-  const externalProjectionIds = new Set<string>();
-  const externalPanelIds = new Set<string>();
-  for (const { target } of Object.values(selected.panel.manifest.members)) {
-    if ("projectionId" in target && !selected.sourceProjections.has(target.projectionId)) {
-      externalProjectionIds.add(target.projectionId);
-    }
-    if ("panelId" in target && !selected.sourcePanels.has(target.panelId)) {
-      externalPanelIds.add(target.panelId);
-    }
-  }
-  await Promise.all([
-    ...[...externalProjectionIds].map(id => readCurrentProjectionRecord(owner, credentials, id)),
-    ...[...externalPanelIds].map(id => readCurrentPanelRecord(owner, credentials, id)),
-  ]);
-
-  const [domainComponents, projections] = await Promise.all([
-    readPanelDomainComponents({ domainId: owner.domainId, credentials }, selected.panel.manifest.components),
-    buildCandidateProjections(owner, credentials, selected.sourceProjections),
+  const [candidate, frameCandidate] = await Promise.all([
+    buildApplicationPanelCandidate(
+      owner, credentials, source, selected.panel, selected.sourcePanels, selected.sourceProjections,
+      applicationAssets, selected.activeEntryId, owner.domainId,
+    ),
+    buildApplicationFrameCandidate(
+      owner, credentials, source, selected.sourcePanels, selected.sourceProjections, applicationAssets,
+    ),
   ]);
 
   return {
@@ -324,15 +419,9 @@ export async function readApplicationPreviewDescriptor(
     workspaceId: source.workspaceId,
     entries: selected.entries,
     activeEntryId: selected.activeEntryId,
-    candidate: {
-      kind: "app-candidate",
-      app: { id: appId, ref: source.ref, entryId: selected.activeEntryId },
-      panel: selected.panel,
-      ...(projections && { projections }),
-      ...(domainComponents && { domainComponents }),
-      ...(Object.keys(applicationAssets).length > 0 && { applicationAssets }),
-      previewContext: { kind: "preview" },
-    },
+    candidate,
+    ...previewApplicationFacts(source, selected.activeEntryId),
+    ...(frameCandidate && { frameCandidate }),
   };
 }
 
