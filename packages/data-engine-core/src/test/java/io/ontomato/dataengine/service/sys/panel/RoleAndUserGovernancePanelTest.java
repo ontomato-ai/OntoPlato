@@ -68,6 +68,9 @@ import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.EffectivePermissionView;
+import io.ontomato.dataengine.service.sys.bean.OrganizationRoleGrantView;
+import io.ontomato.dataengine.service.sys.bean.OrganizationShareSource;
+import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.LinkedHashSet;
@@ -515,6 +518,38 @@ class RoleAndUserGovernancePanelTest {
         role.setRoleName(name);
         role.setRoleType(type);
         return role;
+    }
+
+    /** Each organization grant reaching a member is one row naming whom it is given to and where it is edited. */
+    @Test
+    void memberGrantSourcesGroupRolesAndSharesByGrantAndNameTheGivingOrganization() {
+        var member = "u-alice";
+        when(userDao.getById(member)).thenReturn(user(member, "alice", "Alice"));
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership(member)));
+        var dataPermission = new UserDataPermission();
+        var leadShare = new OrganizationShareView("position", "pos-lead", "org-east", "self_subtree", "org-east", null);
+        when(userPermissionSvc.getEffectivePermissionView(member, DOMAIN)).thenReturn(new EffectivePermissionView(
+                List.of(), List.of(
+                        new OrganizationRoleGrantView("g1", "subtree", "org-sales", "org-sales", "r-analyst"),
+                        new OrganizationRoleGrantView("g2", "position", "pos-lead", "org-east", "r-analyst")),
+                List.of(regularRole), dataPermission, dataPermission, dataPermission,
+                List.of(new OrganizationShareSource(leadShare, List.of("org-east"), 3, List.of())),
+                Map.of("org-sales", List.of("公司", "销售部"), "org-east", List.of("公司", "销售部", "华东组")),
+                Map.of("pos-lead", List.of("公司", "销售部", "华东组", "组长")), Map.of()));
+
+        var rows = userPanelSvc.effectiveGrantSources(DOMAIN, member, COPY);
+
+        assertEquals(List.of("subtree:org-sales", "position:pos-lead"),
+                rows.stream().map(row -> row.getString("primaryKey")).toList());
+        var sales = rows.getFirst().getJSONObject("fields");
+        assertEquals("公司 / 销售部及下级全体成员", sales.getString("source"));
+        assertEquals(List.of(), sales.getJSONArray("shares"));
+        var lead = rows.get(1).getJSONObject("fields");
+        assertEquals("岗位「公司 / 销售部 / 华东组 / 组长」", lead.getString("source"));
+        assertEquals("r-analyst", lead.getJSONArray("roles").getJSONObject(0).getString("primaryKey"));
+        assertEquals(List.of("华东组及下级全体成员（3 人）"), lead.getJSONArray("shares"));
+        assertEquals("platform:OrgUnit", lead.getJSONObject("organization").getString("className"));
+        assertEquals("org-east", lead.getJSONObject("organization").getString("primaryKey"));
     }
 
     @Test

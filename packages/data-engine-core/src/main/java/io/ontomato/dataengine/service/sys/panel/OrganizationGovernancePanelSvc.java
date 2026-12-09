@@ -1092,7 +1092,7 @@ public class OrganizationGovernancePanelSvc {
         if (SysOrgGrantScope.SELF_DESCENDANTS.equals(type) && ctx.childrenByParent.getOrDefault(base, List.of()).isEmpty()) {
             return copy.format("org.grant.relative.noDescendants", Map.of("label", label));
         }
-        return copy.format("org.grant.relative.count",
+        return copy.format("org.grant.labelCount",
                 Map.of("label", label, "count", ctx.membersOf(relativeOrganizations(ctx, type, base)).size()));
     }
 

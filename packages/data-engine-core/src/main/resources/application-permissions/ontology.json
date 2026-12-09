@@ -100,7 +100,8 @@
         "catalogPath": { "literal": "/ontology/members" },
         "policiesPath": { "literal": "/ontology/policies" },
         "policyDetailPath": { "literal": "/ontology/policies/detail" },
-        "roleDetailPath": { "literal": "/ontology/roles/detail" }
+        "roleDetailPath": { "literal": "/ontology/roles/detail" },
+        "organizationPath": { "literal": "/ontology/organization" }
       }
     },
     {

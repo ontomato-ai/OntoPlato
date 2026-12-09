@@ -394,6 +394,8 @@ await mountPanel({
         void navigate(panelAddress(state.value.policyDetailPath, { selected: ref.primaryKey }));
       } else if (ref.className === "platform:Role") {
         void navigate(panelAddress(state.value.roleDetailPath, { selected: ref.primaryKey }));
+      } else if (ref.className === "platform:OrgUnit") {
+        void navigate(panelAddress(state.value.organizationPath, { selectedOrg: ref.primaryKey, tab: "grants" }));
       }
     }
 

@@ -74,7 +74,8 @@
           "catalogPath": { "literal": "/permissions/members" },
           "policiesPath": { "literal": "/permissions/policies" },
           "policyDetailPath": { "literal": "/permissions/policies/detail" },
-          "roleDetailPath": { "literal": "/permissions/roles/detail" }
+          "roleDetailPath": { "literal": "/permissions/roles/detail" },
+          "organizationPath": { "literal": "/permissions/organization" }
         }
       },
       {
