@@ -172,8 +172,6 @@ export default {
     "collectionGridTruncatedWithTotal": "已顯示 {loaded} / {total} 筆記錄，部分分組或項目可能未顯示",
     "collectionGridTruncated": "已顯示前 {loaded} 筆記錄（仍有更多），部分分組或項目可能未顯示",
     "collectionGridTruncatedLockHint": "目前僅載入了部分集合，佈局編輯已鎖定",
-    "copyExternalLink": "複製對外連結",
-    "externalLinkCopied": "對外連結已複製",
     "openStandalone": "單獨開啟",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "共影響 {total} 項",

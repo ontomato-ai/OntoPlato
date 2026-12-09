@@ -61,11 +61,7 @@ const labels: PlatformShellLabels = {
   save: "Save",
   discard: "Discard",
   unsavedChanges: "Unsaved",
-  back: "Back",
   more: "More",
-  copyExternalLink: "Copy link",
-  externalLinkCopied: "Copied",
-  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 const preferences: PlatformPreferences = {
