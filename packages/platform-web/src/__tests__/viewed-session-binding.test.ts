@@ -665,7 +665,6 @@ describe("viewed session binding is immune to agent navigation", () => {
             finishedAt: date,
             errorMessage: prompt,
             answerMessageId: null,
-            workspaceCommit: null,
             process: [],
           },
         ],

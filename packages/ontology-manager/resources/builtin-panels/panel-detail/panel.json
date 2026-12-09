@@ -22,6 +22,7 @@
           "kind": "scalar",
           "type": "string"
         },
+        "deepLink": true,
         "default": "view"
       },
       "sourceFile": {
@@ -153,8 +154,7 @@
             "editable",
             "revision",
             "updatedAt",
-            "createdAt",
-            "objectType"
+            "createdAt"
           ],
           "copyableFields": [
             "id"
@@ -500,8 +500,7 @@
           "fields": [
             "id",
             "unavailableReason",
-            "revision",
-            "objectType"
+            "revision"
           ],
           "copyableFields": [
             "id"
@@ -556,6 +555,9 @@
               },
               "sort": {
                 "literal": "name"
+              },
+              "standaloneOnly": {
+                "literal": true
               }
             }
           }
@@ -730,7 +732,7 @@
         "members.slotPlaceholder": "Member slot name",
         "members.selectedCandidate": "Selected: {name}",
         "members.chooseCandidate": "Select a projection or panel above, then enter a slot name.",
-        "members.keyExists": "This slot name is already declared in /manifest/members.",
+        "members.keyExists": "This slot name already exists.",
         "members.cannotEmbedSelf": "A panel cannot embed itself as a member.",
         "members.added": "Added member \"{slot}\".",
         "members.projectionRecord": "Projection summary",
@@ -742,7 +744,6 @@
         "panel.detailName": "Panel detail",
         "action.back": "Back to panels",
         "action.more": "More",
-        "action.grantsAndSharing": "Sharing & grants",
         "detail.notSelected": "No panel selected. Return to the panels directory to choose one.",
         "grants.title": "Add to a policy",
         "grants.intro": "This adds the object to an object policy. Who can use it and at which level is decided in that policy.",
@@ -851,7 +852,7 @@
         "members.slotPlaceholder": "输入成员槽位名",
         "members.selectedCandidate": "已选：{name}",
         "members.chooseCandidate": "先在上方选择一个投影或面板，再输入成员槽位名。",
-        "members.keyExists": "该槽位名已在 /manifest/members 中存在。",
+        "members.keyExists": "该槽位名已存在。",
         "members.cannotEmbedSelf": "面板不能将自身添加为成员。",
         "members.added": "已添加成员“{slot}”。",
         "members.projectionRecord": "引用投影概要",
@@ -863,7 +864,6 @@
         "panel.detailName": "面板详情",
         "action.back": "返回面板",
         "action.more": "更多",
-        "action.grantsAndSharing": "域共享与授权",
         "detail.notSelected": "未选中任何面板，请返回面板目录选择。",
         "grants.title": "加进某一份策略",
         "grants.intro": "这里做的是把这个对象加进某一份对象策略；谁能用、能用哪一档，都在那份策略里看。",
@@ -972,7 +972,7 @@
         "members.slotPlaceholder": "輸入成員槽位名稱",
         "members.selectedCandidate": "已選：{name}",
         "members.chooseCandidate": "先在上方選擇一個投影或面板，再輸入成員槽位名稱。",
-        "members.keyExists": "此槽位名稱已在 /manifest/members 中存在。",
+        "members.keyExists": "此槽位名稱已存在。",
         "members.cannotEmbedSelf": "面板不能將自身新增為成員。",
         "members.added": "已新增成員「{slot}」。",
         "members.projectionRecord": "引用投影概要",
@@ -984,7 +984,6 @@
         "panel.detailName": "面板詳情",
         "action.back": "返回面板",
         "action.more": "更多",
-        "action.grantsAndSharing": "域共享與授權",
         "detail.notSelected": "未選取任何面板，請返回面板目錄選擇。",
         "grants.title": "加進某一份策略",
         "grants.intro": "這裡做的是把這個物件加進某一份物件策略；誰能用、能用哪一檔，都在那份策略裡看。",
@@ -1073,7 +1072,7 @@
         "members.slotPlaceholder": "メンバースロット名",
         "members.selectedCandidate": "選択中：{name}",
         "members.chooseCandidate": "上でプロジェクションまたはパネルを選択し、スロット名を入力してください。",
-        "members.keyExists": "このスロット名はすでに /manifest/members に存在します。",
+        "members.keyExists": "このスロット名はすでに存在します。",
         "members.cannotEmbedSelf": "パネル自身をメンバーとして追加することはできません。",
         "members.added": "メンバー「{slot}」を追加しました。",
         "members.projectionRecord": "参照プロジェクション概要",
@@ -1085,7 +1084,6 @@
         "panel.detailName": "パネル詳細",
         "action.back": "パネル一覧に戻る",
         "action.more": "その他",
-        "action.grantsAndSharing": "共有と権限",
         "detail.notSelected": "パネルが選択されていません。パネル一覧に戻って選択してください。",
         "grants.title": "ポリシーに追加",
         "grants.intro": "ここでは、このオブジェクトをいずれかのオブジェクトポリシーに追加します。誰が使えるか、どの権限レベルまで使えるかは、そのポリシーで決まります。",
@@ -1174,7 +1172,7 @@
         "members.slotPlaceholder": "اسم فتحة العضو",
         "members.selectedCandidate": "المحدد: {name}",
         "members.chooseCandidate": "اختر إسقاطًا أو لوحة أعلاه ثم أدخل اسم الفتحة.",
-        "members.keyExists": "اسم الفتحة هذا موجود بالفعل في /manifest/members.",
+        "members.keyExists": "اسم الفتحة هذا موجود بالفعل.",
         "members.cannotEmbedSelf": "لا يمكن للوحة تضمين نفسها كعضو.",
         "members.added": "تمت إضافة العضو \"{slot}\".",
         "members.projectionRecord": "ملخص الإسقاط",
@@ -1186,7 +1184,6 @@
         "panel.detailName": "تفاصيل اللوحة",
         "action.back": "العودة إلى اللوحات",
         "action.more": "المزيد",
-        "action.grantsAndSharing": "المشاركة والصلاحيات",
         "detail.notSelected": "لم يتم تحديد أي لوحة. عد إلى دليل اللوحات لاختيار واحدة.",
         "grants.title": "الإضافة إلى سياسة",
         "grants.intro": "هنا يُضاف هذا الكائن إلى إحدى سياسات الكائنات؛ من يمكنه الاستخدام وأي مستوى صلاحية متاح له يُحدَّدان في تلك السياسة.",
@@ -1275,7 +1272,7 @@
         "members.slotPlaceholder": "Nom de l'emplacement",
         "members.selectedCandidate": "Sélectionné : {name}",
         "members.chooseCandidate": "Sélectionnez une projection ou un panneau ci-dessus, puis saisissez un nom d'emplacement.",
-        "members.keyExists": "Ce nom d'emplacement existe déjà dans /manifest/members.",
+        "members.keyExists": "Ce nom d'emplacement existe déjà.",
         "members.cannotEmbedSelf": "Un panneau ne peut pas s'intégrer lui-même comme membre.",
         "members.added": "Membre « {slot} » ajouté.",
         "members.projectionRecord": "Résumé de la projection",
@@ -1287,7 +1284,6 @@
         "panel.detailName": "Détail du panneau",
         "action.back": "Retour aux panneaux",
         "action.more": "Plus",
-        "action.grantsAndSharing": "Partage et autorisations",
         "detail.notSelected": "Aucun panneau sélectionné. Retournez au répertoire des panneaux pour en choisir un.",
         "grants.title": "Ajouter à une politique",
         "grants.intro": "Ici, l’objet est ajouté à une politique d’objets ; qui peut l’utiliser et à quel niveau se décide dans cette politique.",
@@ -1376,7 +1372,7 @@
         "members.slotPlaceholder": "Slot-Name des Mitglieds",
         "members.selectedCandidate": "Ausgewählt: {name}",
         "members.chooseCandidate": "Wählen Sie oben eine Projektion oder ein Panel aus und geben Sie einen Slot-Namen ein.",
-        "members.keyExists": "Dieser Slot-Name ist in /manifest/members bereits vorhanden.",
+        "members.keyExists": "Dieser Slot-Name ist bereits vorhanden.",
         "members.cannotEmbedSelf": "Ein Panel kann sich nicht selbst als Mitglied einbetten.",
         "members.added": "Mitglied „{slot}“ hinzugefügt.",
         "members.projectionRecord": "Projektionsübersicht",
@@ -1388,7 +1384,6 @@
         "panel.detailName": "Panel-Details",
         "action.back": "Zurück zu den Panels",
         "action.more": "Mehr",
-        "action.grantsAndSharing": "Freigabe & Berechtigungen",
         "detail.notSelected": "Kein Panel ausgewählt. Kehren Sie zum Panel-Verzeichnis zurück, um eines auszuwählen.",
         "grants.title": "Zu einer Richtlinie hinzufügen",
         "grants.intro": "Hier wird das Objekt einer Objektrichtlinie hinzugefügt; wer es nutzen darf und auf welcher Stufe, entscheidet diese Richtlinie.",
@@ -1477,7 +1472,7 @@
         "members.slotPlaceholder": "Nome slot del membro",
         "members.selectedCandidate": "Selezionato: {name}",
         "members.chooseCandidate": "Seleziona una proiezione o un pannello sopra, quindi inserisci un nome slot.",
-        "members.keyExists": "Questo nome slot è già presente in /manifest/members.",
+        "members.keyExists": "Questo nome slot è già presente.",
         "members.cannotEmbedSelf": "Un pannello non può incorporare se stesso come membro.",
         "members.added": "Membro \"{slot}\" aggiunto.",
         "members.projectionRecord": "Riepilogo proiezione",
@@ -1489,7 +1484,6 @@
         "panel.detailName": "Dettaglio pannello",
         "action.back": "Torna ai pannelli",
         "action.more": "Altro",
-        "action.grantsAndSharing": "Condivisione e autorizzazioni",
         "detail.notSelected": "Nessun pannello selezionato. Torna alla directory dei pannelli per sceglierne uno.",
         "grants.title": "Aggiungi a una politica",
         "grants.intro": "Qui l’oggetto viene aggiunto a una politica di oggetti; chi può usarlo e a quale livello si decide in quella politica.",

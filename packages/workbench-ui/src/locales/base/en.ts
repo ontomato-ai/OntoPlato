@@ -174,8 +174,6 @@ export default {
     "level": "Level",
   },
   "platform": {
-    "copyExternalLink": "Copy external link",
-    "externalLinkCopied": "External link copied",
     "openStandalone": "Open standalone",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "{total} affected in total",

@@ -202,7 +202,7 @@ class ManagementRequestAccessTest {
         ReflectionTestUtils.setField(controller, "vectorRebuildService", vectorRebuildService);
         // No adapter installed: reaching the controller answers 200 with success false.
         ReflectionTestUtils.setField(controller, "dataAdapterRegistry",
-                new DataAdapterRegistry(List.of(), new DataRagConfig()));
+                new DataAdapterRegistry(List.of(), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps()));
 
         SSOProps props = new SSOProps();
         BaseConfiguration configuration = new BaseConfiguration();

@@ -147,7 +147,7 @@ function readBuilderChat(request: Sent) {
 
   const run = {
     id: "33333333-3333-4333-8333-333333333333", status: "stopped", stopReason: "stop", errorMessage: null,
-    answerMessageId: "44444444-4444-4444-8444-444444444444", workspaceCommit: WORKSPACE_COMMIT,
+    answerMessageId: "44444444-4444-4444-8444-444444444444",
     createdAt: TIMESTAMP, finishedAt: TIMESTAMP, process: [],
   };
   const messages = [
@@ -630,12 +630,12 @@ describe("builtin-product-app-builder three-column panel", () => {
       "carried page chip follows the previewed application page",
     );
 
+    // Turns no longer commit on their own, so a finished reply carries no turn-level commit mark.
     await waitFor(
-      () => mounted.element.querySelector(".ab-commit-hash") !== null,
-      "the reply footer shows its public workspace commit",
+      () => (mounted.element.textContent ?? "").includes("Built the orders list"),
+      "the finished reply is rendered",
     );
-    mounted.element.querySelector<HTMLButtonElement>(".ab-commit-hash")!.click();
-    await waitFor(() => router.currentRoute.value.query.commit === WORKSPACE_COMMIT, "reply footer opens the matching commit");
+    expect(mounted.element.querySelector(".ab-commit-mark")).toBeNull();
     const chatRequests = sent.filter(({ path }) => path === "/api/assistant/agents" || path.startsWith("/api/assistant/sessions"));
     expect(chatRequests.map(({ method, path }) => ({ method, path }))).toEqual([{ method: "GET", path: feedbackPath }]);
 

@@ -29,7 +29,7 @@ class ThreeOneRowConditionVectorsTest {
         ParameterizedRowPermissionSvc rules = OrganizationWorld.staffed().rowRules;
         for (Object item : vectors) {
             JSONObject vector = (JSONObject) item;
-            JSONObject applied = rules.resolve("p", "lead", vector.getString("final"), Set.of(), "A").toJSONObject();
+            JSONObject applied = rules.resolve("p", "lead", vector.getString("final"), Set.of(), "A", new DerivedAttributeReads()).toJSONObject();
             JSONObject in31 = JSON.parseObject(vector.getString("source"));
             withoutEscape(in31);
             assertEquals(in31, applied, vector.getString("final"));

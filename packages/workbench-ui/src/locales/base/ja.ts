@@ -172,8 +172,6 @@ export default {
     "collectionGridTruncatedWithTotal": "{total} 件中 {loaded} 件のレコードを表示しています。一部のグループや項目が表示されない場合があります",
     "collectionGridTruncated": "最初の {loaded} 件のレコードを表示しています（他にも存在します）。一部のグループや項目が表示されない場合があります",
     "collectionGridTruncatedLockHint": "コレクションの一部のみが読み込まれているため、レイアウト編集はロックされています",
-    "copyExternalLink": "外部リンクをコピー",
-    "externalLinkCopied": "外部リンクをコピーしました",
     "openStandalone": "単独で開く",
     "serviceName": "Ontomato",
     "confirmOperationTotal": "合計 {total} 件に影響します",

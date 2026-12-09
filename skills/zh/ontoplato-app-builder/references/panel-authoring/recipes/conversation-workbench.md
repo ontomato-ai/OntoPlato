@@ -300,7 +300,7 @@ await mountPanel({
 编写前先读 `sdk read docs/components/AgentChat.md` 与 `AgentArtifactPreview.md`。尤其是：
 
 - `#welcome` 与 `#conversation-empty` 定制首屏状态，不替换对话本身。
-- `#message-actions` 渲染在回复底部，接收标准消息上下文（含运行与会话标识）。针对已提交工作区修订的动作，有具名 `workspaceCommit` 时使用它。
+- `#message-actions` 渲染在回复底部，接收标准消息上下文（含运行与会话标识）。
 - `#artifact-link` 定制 Markdown 产物卡片，`#artifact` 定制渲染出的正文。沿用平台渲染的产物写 `<component :is="scope.fallback.component" v-bind="scope.fallback.props" />`。
 - `#artifact-actions` 接收 `{ artifact, title, caption? }`。自定义该插槽会替换宿主提供的产物动作组件；宿主动作够用时省略该插槽，`AgentChat` 与 `AgentArtifactPreview` 就会渲染已挂载对话提供的宿主组件。
 - 在 `AgentChat` 上，`customInput(text) => boolean` 选出哪些用户消息使用 `#input`，该插槽接收 `{ inputId, text, queued, run, preparationFailed }`。应用已在行内渲染某个产物时，`inlineArtifactAlreadyShown(runId, path)` 可把对应 Markdown 产物链接缩成只显示标签。

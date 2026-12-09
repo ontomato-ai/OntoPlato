@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { awaitsInputs, readParams } from "../../../../../apps-sdk/src/panel/read-params";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
@@ -119,6 +120,14 @@ describe("governance-organization built-in panel contract & packaging", () => {
     expect(desc.manifest.members.unitsList.component).toBe("ObjectTree");
     expect(desc.manifest.members.unitsList.config.parentField).toBe("parentId");
     expect(desc.manifest.members.unitsList.config.searchable).toBe(true);
+    expect(desc.manifest.state.createParentId).toEqual({
+      type: { kind: "scalar", type: "string" },
+      default: "",
+    });
+    expect(desc.manifest.members.createUnitForm.data.createForm).toEqual({
+      read: "createForm",
+      params: { parentId: { state: "createParentId" } },
+    });
     expect(desc.manifest.members.commonGrantsList).toBeUndefined();
     expect(desc.manifest.members.grantsList.config.columns.map((c: { key: string }) => c.key)).toEqual([
       "recipientDisplay",
@@ -222,6 +231,13 @@ describe("governance-organization built-in panel contract & packaging", () => {
       await validateProjectionComponent(projId, proj, readCatalogue as never);
     }
     await validateBuiltinProductReferences(panels, projections, readCatalogue as never);
+
+    const createProjection = projections.get(desc.manifest.members.createUnitForm.id)!;
+    const createData = createProjection.data.createForm;
+    const createPlacement = placements.createUnitForm;
+    expect(awaitsInputs(createProjection as never, createData as never, createPlacement as never, { parentId: "" }, {})).toBe(false);
+    expect(readParams(createProjection as never, createData as never, createPlacement as never, { parentId: "" }, {}).values)
+      .toMatchObject({ parentId: "" });
 
     // 6. Verify permissions.json panelUses registration
     const permissionsApp = builtinApplicationSchema.parse(

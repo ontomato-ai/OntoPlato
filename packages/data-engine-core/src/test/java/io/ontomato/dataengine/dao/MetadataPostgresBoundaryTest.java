@@ -65,4 +65,62 @@ class MetadataPostgresBoundaryTest extends PostgresTestDatabase {
 
         assertEquals(before, jdbc.queryForList("SELECT id, content FROM business_config ORDER BY id"));
     }
+
+    @Test
+    void businessConfigSavePreservesStoredEpistemeAndRejectsCallerSuppliedEpisteme() {
+        BusinessConfigDao dao = wire(new BusinessConfigDao());
+        dao.initIndex();
+
+        // initialize() strips any caller-supplied episteme block.
+        var initial = new io.ontomato.dataengine.config.BusinessConfig();
+        initial.setDataAdapter("postgresql");
+        var spoofed = new io.ontomato.dataengine.config.BusinessConfig.EpistemeStorage();
+        spoofed.setSchema("episteme_spoofed");
+        initial.setEpisteme(spoofed);
+        dao.initialize(initial, "d-episteme");
+        assertNull(dao.query("d-episteme").getEpisteme());
+
+        // save() on a domain without episteme strips caller-supplied episteme (cannot inject it).
+        var injectAttempt = dao.query("d-episteme");
+        injectAttempt.setLang("zh-CN");
+        injectAttempt.setEpisteme(spoofed);
+        dao.save(injectAttempt, "d-episteme");
+        var afterInject = dao.query("d-episteme");
+        assertEquals("zh-CN", afterInject.getLang());
+        assertNull(afterInject.getEpisteme());
+
+        // Only saveEpisteme() writes the episteme block, without touching other fields.
+        var real = new io.ontomato.dataengine.config.BusinessConfig.EpistemeStorage();
+        real.setSchema("episteme_real123");
+        real.setManagedClasses(List.of("proposed_fact"));
+        dao.saveEpisteme(real, "d-episteme");
+        var installed = dao.query("d-episteme");
+        assertEquals("postgresql", installed.getDataAdapter());
+        assertEquals("zh-CN", installed.getLang());
+        assertNotNull(installed.getEpisteme());
+        assertEquals("episteme_real123", installed.getEpisteme().getSchema());
+        assertEquals(List.of("proposed_fact"), installed.getEpisteme().getManagedClasses());
+
+        // Subsequent save() with episteme=null preserves the stored episteme block.
+        var withoutEpisteme = new io.ontomato.dataengine.config.BusinessConfig();
+        withoutEpisteme.setDataAdapter("duckdb");
+        withoutEpisteme.setLang("en");
+        dao.save(withoutEpisteme, "d-episteme");
+        var afterNullSave = dao.query("d-episteme");
+        assertEquals("duckdb", afterNullSave.getDataAdapter());
+        assertEquals("en", afterNullSave.getLang());
+        assertNotNull(afterNullSave.getEpisteme());
+        assertEquals("episteme_real123", afterNullSave.getEpisteme().getSchema());
+        assertEquals(List.of("proposed_fact"), afterNullSave.getEpisteme().getManagedClasses());
+
+        // Subsequent save() with a different caller-supplied episteme still preserves the stored block.
+        var overwriteAttempt = dao.query("d-episteme");
+        overwriteAttempt.setKnowledgeMaxResult(42);
+        overwriteAttempt.setEpisteme(spoofed);
+        dao.save(overwriteAttempt, "d-episteme");
+        var afterOverwriteAttempt = dao.query("d-episteme");
+        assertEquals(42, afterOverwriteAttempt.getKnowledgeMaxResult());
+        assertEquals("episteme_real123", afterOverwriteAttempt.getEpisteme().getSchema());
+        assertEquals(List.of("proposed_fact"), afterOverwriteAttempt.getEpisteme().getManagedClasses());
+    }
 }

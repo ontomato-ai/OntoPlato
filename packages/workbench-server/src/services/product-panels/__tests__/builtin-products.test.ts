@@ -406,7 +406,7 @@ describe("readBuiltinProducts", () => {
 
       const projectionDetailPanel = panels.get("builtin-product-ontology-projection-detail");
       expect(projectionDetailPanel).toBeDefined();
-      expect(projectionDetailPanel!.manifest.state.detailMode?.deepLink).not.toBe(true);
+      expect(projectionDetailPanel!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(projectionDetailPanel!.manifest.state).not.toHaveProperty("deleteDialog");
       expect(projectionDetailPanel!.manifest.members).not.toHaveProperty("deleteSubmit");
       expect(projectionDetailPanel!.manifest.members).toHaveProperty("deleteProjection");
@@ -434,7 +434,7 @@ describe("readBuiltinProducts", () => {
       expect(panelsCatalog!.manifest.members).toHaveProperty("unavailableList");
       expect(panelsCatalog!.manifest.members).toHaveProperty("createForm");
       expect(panelDetail!.manifest.state.selected?.deepLink).toBe(true);
-      expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(false);
+      expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(panelDetail!.manifest.members).toHaveProperty("headerTitle");
       expect(panelDetail!.manifest.members).toHaveProperty("form");
       expect(panelDetail!.manifest.members).toHaveProperty("deletePanel");

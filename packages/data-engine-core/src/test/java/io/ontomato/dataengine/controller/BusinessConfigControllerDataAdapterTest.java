@@ -59,7 +59,7 @@ class BusinessConfigControllerDataAdapterTest {
 						Map.of("url", "jdbc:postgresql://host:port/db", "user", "postgres")),
 				new FakeDataAdapterProvider("duckdb", "DuckDB", List.of("url"), Map.of("url", "jdbc:duckdb:/data/example.duckdb")),
 				new FakeDataAdapterProvider("m3", "M3", List.of("url", "company", "user", "password"),
-						Map.of("url", "192.0.2.72:8080"))), new DataRagConfig());
+						Map.of("url", "192.0.2.72:8080"))), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
@@ -135,5 +135,25 @@ class BusinessConfigControllerDataAdapterTest {
 		assertTrue(ret.getString("message").contains("plugin API version"), ret.getString("message"));
 		assertEquals("postgresql", businessConfig.getDataAdapter());
 		verify(businessConfigService, never()).set(any(), anyString());
+	}
+
+	@Test
+	void useDataAdapterRejectsCallerSuppliedEpistemeAndPreservesExistingEpisteme() {
+		var storage = new BusinessConfig.EpistemeStorage();
+		storage.setSchema("episteme_domain1");
+		businessConfig.setEpisteme(storage);
+
+		JSONObject rejected = controller.useDataAdapter(JSON.parseObject(
+				"{\"type\":\"duckdb\",\"url\":\"jdbc:duckdb:/data/a.db\",\"episteme\":{\"schema\":\"episteme_evil\"}}"));
+		assertFalse(rejected.getBooleanValue("success"));
+		assertTrue(rejected.getString("message").contains("episteme"), rejected.toJSONString());
+		verify(businessConfigService, never()).set(any(), anyString());
+
+		JSONObject saved = controller.useDataAdapter(JSON.parseObject(
+				"{\"type\":\"duckdb\",\"url\":\"jdbc:duckdb:/data/a.db\"}"));
+		assertTrue(saved.getBooleanValue("success"), saved.toJSONString());
+		assertEquals("duckdb", businessConfig.getDataAdapter());
+		assertEquals("episteme_domain1", businessConfig.getEpisteme().getSchema());
+		verify(businessConfigService).set(businessConfig, "d1");
 	}
 }

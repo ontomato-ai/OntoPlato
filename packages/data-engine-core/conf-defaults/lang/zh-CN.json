@@ -2830,5 +2830,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "待代码解读生成"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "文件大小超过 48 MB 限制"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "失效时间必须晚于生效时间"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "该版本尚未处理完成，暂不能发布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "该版本处理失败，无法发布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "文档已被更新，请刷新后重试"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "文档处理失败，请检查文档后重试"
   }
 ]

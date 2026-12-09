@@ -168,7 +168,10 @@ await mountPanel({
     );
 
     function openCreateUnit() {
-      state.set("unitDialog", "create");
+      state.setState({
+        createParentId: selectedOrg.value?.primaryKey ?? "",
+        unitDialog: "create",
+      });
     }
 
     function openEditUnit() {

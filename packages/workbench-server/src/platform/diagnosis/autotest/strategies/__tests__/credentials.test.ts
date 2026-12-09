@@ -57,7 +57,7 @@ it("uses the settled chain's final reply and its finish time", async () => {
       return Response.json({
         run: {
           id: finalRunId, sessionId: segments.at(-3), status: "stopped", stopReason: "stop",
-          errorMessage: null, answerMessageId: answerId, workspaceCommit: null,
+          errorMessage: null, answerMessageId: answerId,
           createdAt: started.toISOString(), finishedAt, resolvedSkills: [],
         },
         cursor: { runId: finalRunId, streamId: randomUUID(), seq: 1 },

@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 /**
  * A derived user attribute: its values are read from an ontology class instead of being stored per member.
  * The member's value is the {@code valueField} of every record of {@code className} whose {@code matchField}
- * equals the member's account field {@code accountField}.
+ * equals the member's account field {@code accountField}, compared as {@code matchMode} says.
  */
 @Data
 @Builder
@@ -42,6 +42,9 @@ public class SysPermissionAttrSource implements Entity {
 
     @Schema(description = "Source class field holding the attribute values")
     private String valueField;
+
+    @Schema(description = "How the match field is compared with the account field: exact or ignoreCase")
+    private String matchMode;
 
     @Schema(description = "Created at")
     private Date createTime;

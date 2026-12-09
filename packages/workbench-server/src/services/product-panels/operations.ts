@@ -18,6 +18,7 @@ import {
 } from "@ontomato/contracts/panel-agent";
 import { hasPanelSecretInput, normalizePanelSecretPointer, panelSchemaSecretPaths, panelSecretPathsOverlap, panelSecretValuePresent, restorePanelSecrets, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
 import { panelOperationImpactSchema } from "@ontomato/contracts/panel-operations";
+import { runtimeJsonValueSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormDescriptionSchema, type PanelFormField } from "@ontomato/contracts/panel-projection";
 import { EXECUTE_OBJECT_ACTION } from "@ontomato/contracts/platform-object-types";
 import {
@@ -451,9 +452,12 @@ function concreteCalls(invocation: CheckedInvocation): readonly PanelOperationCa
   return "calls" in invocation ? invocation.calls : [invocation.call];
 }
 
+/** What the owner says the calls affect, apart from the facts it decided that on. */
 async function ownerImpact(inspector: PanelImpactInspector, host: PanelOperationHost, calls: readonly PanelOperationCall[]) {
-  const impact = await inspector.inspect(host, calls);
-  return impact && panelOperationImpactSchema.parse(impact);
+  const inspected = await inspector.inspect(host, calls);
+  if (!inspected) return null;
+  const { basis, ...impact } = inspected;
+  return { impact: panelOperationImpactSchema.parse(impact), basis: basis === undefined ? undefined : runtimeJsonValueSchema.parse(basis) };
 }
 
 /**
@@ -542,7 +546,7 @@ export async function inspectPanelOperationImpact(owner: AssistantOwner, credent
     await withStagedFiles(owner, input, current.descriptor.uploads, confirmationInvocation(
       validateInvocation(handler, concrete, fixedTarget), redactInvocation(concrete, current).redacted,
     ), credentials.locale);
-  const impact = staged && await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation));
+  const impact = staged && (await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation)))?.impact;
   if (!impact) throw new HttpError(422, "The owner has no impact description for this operation", "OPERATION_IMPACT_UNAVAILABLE");
   return impact;
 }
@@ -585,16 +589,22 @@ export async function projectPanelOperationIntent(
   return { ...record.intent, outcome: await presentOutcome(record.intent, owner, credentials) };
 }
 
+/** The confirmation to show and, for a single call, the owner facts it was decided on, kept for its execution. */
 async function humanConfirmation(
   handler: PanelWriteServerOperation, host: PanelOperationHost, invocation: CheckedInvocation, stagedUploads?: readonly PanelUploadFile[],
-): Promise<PanelHumanOperationConfirmation> {
+): Promise<{ confirmation: PanelHumanOperationConfirmation; basis?: RuntimeJsonValue }> {
   if ("call" in invocation) {
     // A call whose owner finds nothing to confirm goes ahead; an inspected upload also names the files it hands over.
     const details = handler.inspectImpact && await ownerImpact(handler.inspectImpact, host, [invocation.call]);
     const confirmationUploads = stagedUploads?.length
       ? [stagedUploads[0]!, ...stagedUploads.slice(1)] as [PanelUploadFile, ...PanelUploadFile[]]
       : undefined;
-    return details ? { kind: "impact", impact: details, ...(confirmationUploads && { uploads: confirmationUploads }) } : { kind: "none" };
+    return details
+      ? {
+          confirmation: { kind: "impact", impact: details.impact, ...(confirmationUploads && { uploads: confirmationUploads }) },
+          ...(details.basis !== undefined && { basis: details.basis }),
+        }
+      : { confirmation: { kind: "none" } };
   }
   const { executable } = await partitionBatch(host, invocation);
   const skippedCount = invocation.calls.length - executable.length;
@@ -605,16 +615,16 @@ async function humanConfirmation(
     }))),
     executable.length > 0 && handler.inspectImpact && ownerImpact(handler.inspectImpact, host, executable),
   ]);
-  return {
+  return { confirmation: {
     kind: "batch",
     targets: { objects, total: executable.length },
-    ...(details && { impact: details }),
+    ...(details && { impact: details.impact }),
     ...(skippedCount > 0 && {
       skippedSummary: tForLocale(host.locale, "panels.confirmation.skipped", {
         count: new Intl.NumberFormat(host.locale).format(skippedCount),
       }),
     }),
-  };
+  } };
 }
 
 export async function prepareHumanPanelOperation(owner: AssistantOwner, credentials: AssistantCredentials,
@@ -654,7 +664,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
       requireHumanSecretInput(credentials.locale);
     }
     const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
-    const confirmation = await humanConfirmation(current.handler, host, prepared);
+    const { confirmation, basis } = await humanConfirmation(current.handler, host, prepared);
     const settings = await store.settings(owner, root);
     const autoMode = !preview && !settings.confirmBeforeExecute;
     const questionId = autoMode ? null : randomUUID();
@@ -707,6 +717,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
       ...secrets.redacted,
       ...(secrets.paths.length && { redactedSecretFields: secrets.paths }),
       confirmation,
+      ...(basis !== undefined && { basis }),
       dispatched: false,
       outcome: null,
     };
@@ -735,7 +746,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
   const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale);
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
-  const confirmation = await humanConfirmation(
+  const { confirmation, basis } = await humanConfirmation(
     current.handler,
     operationHost({ owner, credentials: confirmationCredentials }),
     staged.invocation,
@@ -752,6 +763,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     ...secrets.redacted,
     ...(secrets.paths.length && { redactedSecretFields: secrets.paths }),
     confirmation,
+    ...(basis !== undefined && { basis }),
     dispatched: false,
     outcome: null,
   };
@@ -1304,7 +1316,7 @@ async function claimAndExecutePanel(owner: AssistantOwner, host: PanelOperationH
     if ("calls" in prepared) {
       outcome = await executeAvailableBatch(host, prepared, id);
     } else {
-      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id);
+      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id, intent.basis);
       if (handler.kind === "form.save" && intent.redactedSecretFields?.length) {
         outcome = redactSavedFormFields(outcome, intent.redactedSecretFields.filter(path => path.startsWith("/values/")));
       }
@@ -1339,10 +1351,13 @@ function writtenObjects(outcome: BatchItemOperationOutcome, targets: readonly Pa
 }
 /** The checked target was parsed by this handler's own target schema, so it is the one its `execute` takes. */
 function executeOwner(handler: PanelWriteServerOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
-  input: Record<string, unknown>, intentId: string,
+  input: Record<string, unknown>, intentId: string, basis: RuntimeJsonValue | undefined,
 ): Promise<SinglePanelOperationOutcome> {
-  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string) => Promise<SinglePanelOperationOutcome>;
-  return execute.call(handler, host, target, input, intentId);
+  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue) => Promise<SinglePanelOperationOutcome>;
+  // Only an owner that gave a basis when confirming gets it back.
+  return basis === undefined
+    ? execute.call(handler, host, target, input, intentId)
+    : execute.call(handler, host, target, input, intentId, basis);
 }
 /** Exact human owner, independent of readable/admin access and of any old run's liveness. */
 export async function ownPanelSettings(owner: AssistantOwner, root: AgentSessionRef) {

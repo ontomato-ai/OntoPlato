@@ -65,7 +65,7 @@ async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", optio
   const session = { id: sessionId, agentId, applicationId: "agents", title: "Original conversation",
     createdAt: date, updatedAt: date, latestRun: { id: options.twoReplies ? secondRun : runId, status: "stopped", stopReason: "stop" } };
   const run = { id: runId, status: "stopped", stopReason: "stop", createdAt: date, finishedAt: date,
-    errorMessage: null, answerMessageId: messageId, workspaceCommit: null, process: [] };
+    errorMessage: null, answerMessageId: messageId, process: [] };
   const notices = shallowRef<AgentHostSessionRunFrame | null>(null);
   let showFirst = true;
   const preparation = { operationId: "chat.diagnoseTurn", label: title, confirmation: { kind: "none" } };

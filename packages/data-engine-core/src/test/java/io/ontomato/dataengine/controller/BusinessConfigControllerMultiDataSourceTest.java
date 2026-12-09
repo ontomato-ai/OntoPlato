@@ -27,12 +27,18 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
+import io.ontomato.dataengine.dataAdapter.ConnectionSecretCodec;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceAdapterProvider;
+import io.ontomato.dataengine.dataAdapter.SecretCipher;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.util.SpringBeanUtil;
@@ -65,13 +71,19 @@ class BusinessConfigControllerMultiDataSourceTest {
 		businessConfig.getDataAdapterConnections().put("postgresql", singleSource);
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
 
+		var platformDb = new JdbcProps();
+		platformDb.setUrl("jdbc:postgresql://platform/db");
+		platformDb.setUsername("platform");
+		platformDb.setPassword("secret");
 		MultiDataSourceAdapterProvider multi = new MultiDataSourceAdapterProvider();
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("postgresql", "PostgreSQL", List.of("url", "user", "password")),
 				new FakeDataAdapterProvider("duckdb", "DuckDB", List.of("url")),
-				multi), new DataRagConfig());
+				multi), new DataRagConfig(), platformDb);
 		ReflectionTestUtils.setField(multi, "registry", registry);
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
+		ReflectionTestUtils.setField(controller, "connectionSecretCodec",
+				new ConnectionSecretCodec(registry, new SecretCipher("", SecretCipher.Mode.OFF)));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
 		ReflectionTestUtils.setField(controller, "adminService", adminService);
@@ -158,5 +170,84 @@ class BusinessConfigControllerMultiDataSourceTest {
 		assertTrue(ret.getString("message").contains("useMultiDataSource"), ret.getString("message"));
 		assertEquals("postgresql", businessConfig.getDataAdapter());
 		verify(businessConfigService, never()).set(any(), anyString());
+	}
+
+	@Test
+	void useMultiDataSourceRejectsCallerSuppliedEpistemeAndManualRoutingOfEpistemeClasses() {
+		var storage = new BusinessConfig.EpistemeStorage();
+		storage.setSchema("episteme_d1");
+		storage.setManagedClasses(List.of("proposed_fact"));
+		businessConfig.setEpisteme(storage);
+
+		JSONObject withEpistemeField = definition("crm");
+		withEpistemeField.put("episteme", JSONObject.of("schema", "episteme_spoofed"));
+		JSONObject fieldReject = controller.useMultiDataSource(withEpistemeField);
+		assertFalse(fieldReject.getBooleanValue("success"));
+		assertTrue(fieldReject.toJSONString().contains("episteme"), fieldReject.toJSONString());
+		verify(businessConfigService, never()).set(any(), anyString());
+
+		JSONObject routeBuiltin = definition("crm");
+		routeBuiltin.getJSONArray("classes").add(route("episteme_document", "crm"));
+		JSONObject builtinReject = controller.useMultiDataSource(routeBuiltin);
+		assertFalse(builtinReject.getBooleanValue("success"));
+		assertTrue(builtinReject.toJSONString().contains("episteme_document"), builtinReject.toJSONString());
+		verify(businessConfigService, never()).set(any(), anyString());
+
+		JSONObject routeManaged = definition("crm");
+		routeManaged.getJSONArray("classes").add(route("proposed_fact", "crm"));
+		JSONObject managedReject = controller.useMultiDataSource(routeManaged);
+		assertFalse(managedReject.getBooleanValue("success"));
+		assertTrue(managedReject.toJSONString().contains("proposed_fact"), managedReject.toJSONString());
+		verify(businessConfigService, never()).set(any(), anyString());
+	}
+
+	@Test
+	void useMultiDataSourceIgnoresEpistemeCrossBoundaryEdgesPreservesEpistemeAndHidesItFromReads() {
+		var storage = new BusinessConfig.EpistemeStorage();
+		storage.setSchema("episteme_d1");
+		storage.setManagedClasses(List.of("proposed_fact"));
+		businessConfig.setEpisteme(storage);
+
+		JSONObject ruleWithEpisteme = new JSONObject()
+				.fluentPut("classDef", JSONArray.of(
+						new JSONObject().fluentPut("className", "Person"),
+						new JSONObject().fluentPut("className", "Invoice"),
+						new JSONObject().fluentPut("className", "episteme_mention"),
+						new JSONObject().fluentPut("className", "proposed_fact")))
+				.fluentPut("relationship_rule", new JSONObject()
+						.fluentPut("person_invoice", new JSONObject().fluentPut("fromclass", "Person").fluentPut("toclass", "Invoice"))
+						.fluentPut("episteme_business_ref_person",
+								new JSONObject().fluentPut("fromclass", "episteme_mention").fluentPut("toclass", "Person")));
+		when(adminService.getJSONRule("d1")).thenReturn(ruleWithEpisteme);
+
+		JSONObject saved = controller.useMultiDataSource(definition("crm"));
+		assertTrue(saved.getBooleanValue("success"), saved.toJSONString());
+		assertEquals("episteme_d1", businessConfig.getEpisteme().getSchema());
+		verify(businessConfigService).set(businessConfig, "d1");
+
+		// getConfig hides the internal episteme block.
+		JSONObject configRead = controller.getConfig();
+		assertTrue(configRead.getBooleanValue("success"));
+		assertFalse(configRead.getJSONObject("data").containsKey("episteme"), configRead.toJSONString());
+
+		// routingForm ontology outline omits Episteme built-in/managed classes and cross-boundary edges.
+		when(adminService.getPrettyJSONRule("d1")).thenReturn(JSONObject.of(
+				"classDefs", JSONArray.of(
+						JSONObject.of("name", "Person"),
+						JSONObject.of("name", "Invoice"),
+						JSONObject.of("name", "episteme_mention"),
+						JSONObject.of("name", "proposed_fact")),
+				"relationshipDefs", JSONObject.of(
+						"person_invoice", JSONObject.of("fromClass", "Person", "toClass", "Invoice"),
+						"episteme_business_ref_person", JSONObject.of("fromClass", "episteme_mention", "toClass", "Person"))));
+		SubjectContext subject = mock(SubjectContext.class);
+		when(subject.identity()).thenReturn(new VerifiedIdentity("d1", "u1", CredentialLimit.UNRESTRICTED));
+		JSONObject routingFacts = JSONObject.from(
+				controller.dataAdapterConfigPanelRoutingForm().handler().read(subject, Map.of("primaryKey", "domain")));
+		JSONObject ontologyOutline = routingFacts.getJSONObject("ontology");
+		List<String> classNames = ontologyOutline.getJSONArray("classDefs").toJavaList(JSONObject.class).stream()
+				.map(item -> item.getString("name")).toList();
+		assertEquals(List.of("Person", "Invoice"), classNames);
+		assertEquals(java.util.Set.of("person_invoice"), ontologyOutline.getJSONObject("relationshipDefs").keySet());
 	}
 }

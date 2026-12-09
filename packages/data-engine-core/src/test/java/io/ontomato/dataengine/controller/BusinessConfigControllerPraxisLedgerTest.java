@@ -110,7 +110,7 @@ class BusinessConfigControllerPraxisLedgerTest {
     };
 
     MultiDataSourceAdapterProvider multi = new MultiDataSourceAdapterProvider();
-    registry = new DataAdapterRegistry(List.of(postgres, multi), new DataRagConfig());
+    registry = new DataAdapterRegistry(List.of(postgres, multi), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
     ReflectionTestUtils.setField(multi, "registry", registry);
     codec = new ConnectionSecretCodec(registry, new SecretCipher(CIPHER_KEY, SecretCipher.Mode.ENFORCED));
 

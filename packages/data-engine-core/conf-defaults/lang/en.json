@@ -2822,5 +2822,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "Pending code explanation"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "File exceeds the 48 MiB limit"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "Effective end time must be after the start time"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "This version has not finished processing and cannot be published yet"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "This version failed processing and cannot be published"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "This document was updated elsewhere. Refresh and try again"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Document processing failed"
   }
 ]

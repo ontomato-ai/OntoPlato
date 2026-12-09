@@ -169,6 +169,27 @@ class GeneralSettingsPanelContractTest {
         verify(configs).set(stored, "settings-domain");
     }
 
+    @Test
+    void rejectsEpistemeInGeneralSettingsAndPreservesStoredEpisteme() throws Exception {
+        var episteme = new BusinessConfig.EpistemeStorage();
+        episteme.setSchema("episteme_settings");
+        stored.setEpisteme(episteme);
+
+        var rejected = save("""
+                {"values":{"episteme":{"schema":"episteme_spoofed"}}}
+                """);
+        assertFalse(rejected.path("success").booleanValue());
+        assertEquals("INVALID_GENERAL_SETTING", rejected.path("code").asText());
+        verify(configs, never()).set(any(), anyString());
+
+        var saved = save("""
+                {"values":{"knowledgeMaxResult":8}}
+                """);
+        assertTrue(saved.path("success").booleanValue());
+        assertEquals("episteme_settings", stored.getEpisteme().getSchema());
+        verify(configs).set(stored, "settings-domain");
+    }
+
     private JsonNode save(String request) throws Exception {
         var result = MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(post("/businessConfig/saveGeneral").contentType(MediaType.APPLICATION_JSON).content(request))

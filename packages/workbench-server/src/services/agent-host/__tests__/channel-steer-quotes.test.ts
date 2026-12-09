@@ -53,7 +53,6 @@ it("excludes queued unclaimed unattended messages when updating retrieval user q
     stopReason: null,
     errorMessage: null,
     answerMessageId: null,
-    workspaceCommit: null,
     createdAt: "2026-11-24T05:00:00.000Z",
     finishedAt: null,
     resolvedSkills: [{ skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" }, digest: "d1", description: "Ontology retrieval" }],

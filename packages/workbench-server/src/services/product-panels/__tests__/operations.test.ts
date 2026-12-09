@@ -417,6 +417,34 @@ it("dispatches through the registered owner without a resource-specific coordina
  expect(fetch).not.toHaveBeenCalled();
 });
 
+it("keeps an owner's confirmation basis in the intent, off the preparation, and hands it back to execute", async () => {
+  const basis = { discard: ["notes/wip.md"] };
+  const impact = { summary: "Discards notes/wip.md", total: 1, objects: [] };
+  const handler = {
+    handlerRef: "test.perform", labelKey: "test.perform", kind: "action" as const,
+    binding: { kind: "PlatformOperation" as const, id: "test.perform" }, effect: "write" as const, batch: false as const,
+    targetInput: "task", targetType: "test:Thing",
+    targetSchema: z.object({ kind: z.literal("object"), objectType: z.literal("test:Thing"), primaryKey: z.string() }),
+    inputSchema: z.object({ value: z.number() }), resultSchema: z.object({ done: z.boolean() }),
+    targetLabel: vi.fn(async () => "Thing"),
+    inspectImpact: { handlerRef: "test.perform.impact", inspect: vi.fn(async () => ({ ...impact, basis })) },
+    execute: vi.fn(async () => ({ kind: "success" as const, data: { done: true } })),
+  };
+  mockRegisteredOperation(handler);
+  const panel = await mocks.panel(); panel.manifest.state.task.type.objectType = "test:Thing";
+  mocks.projection.mockResolvedValue({ id: "run", name: "Perform", componentId: "run", binding: handler.binding,
+    inputs: { task: { kind: "object", objectType: handler.targetType } } });
+  const { intentId: _unused, ...request } = { ...action(), operationId: "run.perform",
+    call: { target: { kind: "object" as const, objectType: handler.targetType, primaryKey: "opaque-key" }, input: { value: 7 } } };
+  const prepared = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toEqual({ kind: "impact", impact });
+  expect(JSON.stringify(prepared)).not.toContain("basis");
+  expect(intents.get(prepared.intentId)).toMatchObject({ basis });
+  expect(await dispatchHumanPanelOperation(owner, credentials, prepared.intentId))
+    .toMatchObject({ kind: "dispatched", outcome: { kind: "success" } });
+  expect(handler.execute).toHaveBeenCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis);
+});
+
 it("freezes the owner write description with a named target and a result schema", async () => {
   const input = action();
   const { intentId } = await prepareLiveAction(input);

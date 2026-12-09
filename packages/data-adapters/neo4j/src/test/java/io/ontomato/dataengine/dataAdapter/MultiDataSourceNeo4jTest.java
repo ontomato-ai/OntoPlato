@@ -22,6 +22,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.config.multisource.ClassRoute;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
@@ -187,7 +188,7 @@ class MultiDataSourceNeo4jTest {
 		relationship.setRealEdge(PHYSICAL_EDGE);
 		definition.getRelationships().add(relationship);
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new Neo4jAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new Neo4jAdapterProvider()), new DataRagConfig(), new JdbcProps());
 		return new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule());
 	}
 

@@ -5,8 +5,11 @@ import io.ontomato.dataengine.config.BusinessConfig;
 
 public interface BusinessConfigService {
 
-	/** Save domain business configuration. */
+	/** Save domain business configuration (never modifies the Episteme storage metadata block). */
 	public void set(BusinessConfig businessConfig, String domainId);
+
+	/** Save Episteme's domain storage metadata block; called exclusively by EpistemeSchema. */
+	public void setEpisteme(BusinessConfig.EpistemeStorage episteme, String domainId);
 
 	void initializeBusinessConfig(String domainId);
 

@@ -1,5 +1,4 @@
 import { agentRunContextSchema, agentAuthoritySchema, agentPendingQuestionSchema, agentExecutionActorRefSchema, agentRefSchema } from "./agent-channel";
-import { workspaceCommitSchema } from "./workspaces";
 import { serviceLogCorrelationSchema } from "./service-logging";
 import { z } from "zod";
 import { modelSelectionSchema } from "./model-settings";
@@ -122,8 +121,6 @@ const runtimeRunFields = {
    * when that message has text and no tool call; otherwise null. Every other message is process.
    */
   answerMessageId: runtimeIdSchema.nullable(),
-  /** Commit created by this run, never the workspace HEAD from another run. */
-  workspaceCommit: workspaceCommitSchema.nullable(),
   channel: agentRunContextSchema.optional(),
   executionUserId: runtimeKeySchema.nullable().optional(),
   resolvedSkills: z.array(runtimeRegisteredSkillSchema),
@@ -151,7 +148,6 @@ export const runtimeRunViewSchema = z.object({
   stopReason: runtimeRunFields.stopReason,
   errorMessage: runtimeRunFields.errorMessage,
   answerMessageId: runtimeRunFields.answerMessageId,
-  workspaceCommit: runtimeRunFields.workspaceCommit,
   createdAt: runtimeRunFields.createdAt,
   finishedAt: runtimeRunFields.finishedAt,
   resolvedSkills: runtimeRunFields.resolvedSkills,
