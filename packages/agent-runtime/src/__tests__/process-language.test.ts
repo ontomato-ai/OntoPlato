@@ -52,6 +52,13 @@ it.each([
 });
 
 it.each([
+  ['400: {"message":"litellm.BadRequestError: Custom_openaiException - The supported API model names are deepseek-flash, but you passed e2e-model. (request_id: 1)","type":"BadRequestError","code":"invalid_request_error"}', "invalid_request_error"],
+  ['400: {"message":"Insufficient balance","type":"BadRequestError","code":1008}', "1008"],
+])("shows an upstream code passed through by the gateway as the generic failure plus that code: %s", (failure, code) => {
+  expect(runFailureMessage(failure, "zh-CN")).toBe(`运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志（错误码：${code}）`);
+});
+
+it.each([
   ['500: {"message":"boom","type":"InternalServerError"}'],
   ["502 status code (no body)"],
   ["Model gateway returned HTTP 503"],
