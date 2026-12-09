@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TimeZone;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -78,7 +79,18 @@ public interface DataAdapter {
 	
 	public String querySampleDataByClassName(String className, List<String> attrs);
 	
-	public void validateClassNameFormat(String className) throws Exception;
+	/**
+	 * Why this data source cannot hold a new object class named {@code className}; empty when it can. The
+	 * ontology model owner asks only the adapter the new class will live in, so this is the one place a class
+	 * name's format is judged.
+	 *
+	 * <p>Default: a plain identifier (a letter or underscore, then letters, digits and underscores), the rule
+	 * table-, index-, label- and collection-backed sources keep. A source whose class names take another form
+	 * (M3's {@code /namespace/name}) overrides it.</p>
+	 */
+	default Optional<ClassNameRejection> rejectClassName(String className) {
+		return className.matches("[A-Za-z_][A-Za-z0-9_]*") ? Optional.empty() : Optional.of(ClassNameRejection.IDENTIFIER);
+	}
 
 	/** Refuse an attribute this data source cannot key a class's objects by. */
 	public void validatePrimaryKeyName(String attrName) throws Exception;

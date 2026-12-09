@@ -73,7 +73,6 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | Core read | `String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception` | Render and execute DSL, append generated statement(s) to `generatedMqls`, throw `DslContractViolationException` for unsupported constructs |
 | Sample & validation | `String getSampleDataFileName(String sampleDataDirName, String className)` | Return sample data filename |
 | Sample & validation | `String querySampleDataByClassName(String className, List<String> attrs)` | Read sample rows for one class |
-| Sample & validation | `void validateClassNameFormat(String className) throws Exception` | Validate physical class/table identifier |
 | Sample & validation | `void validatePrimaryKeyName(String attrName) throws Exception` | Validate primary key column identifier |
 | Namespace & DDL | `void createNamespace(String namespace)` / `truncateNamespace(String namespace)` / `dropNamespace(String namespace)` | Throw `UnsupportedDataAdapterOperationException` on read-only adapters |
 | Namespace & DDL | `void createClass(String namespace, Map<String, Object> classDef)` / `createEdgeType(String namespace, String edgeName)` | Same as above |
@@ -91,6 +90,7 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | --- | --- |
 | `default JSONObject testConnection() throws Exception` | Runs `DataAdapterConnectionTester` and returns a standard `catalog` structure (non-JDBC must override with `catalog` or `search` shape) |
 | `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | Defaults to `false` / `null` |
+| `default Optional<ClassNameRejection> rejectClassName(String className)` | The only check on a new object class name: refuses anything but a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`) with `ClassNameRejection.IDENTIFIER`. Override only when the source names classes another way (M3 overrides it for `/namespace/name`); the rejection carries a language-pack key and its `%s` values, and the message must say which form the source expects |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | Defaults to `false` (`supportsWriteActions()` delegates to `supportsSandbox()`) |
 | `default boolean supportsSandbox(List<String> classes)` | Delegates to `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | Probes via `JdbcSandboxArtifacts.probe(...)` when sandbox is supported, else `SandboxCapability.unsupported()` |

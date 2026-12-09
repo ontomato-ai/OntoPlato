@@ -96,8 +96,9 @@ class MultiDataSourceAdapterTest {
 		}
 
 		@Override
-		public void validateClassNameFormat(String className) {
-			record("validateClassNameFormat:" + className);
+		public java.util.Optional<ClassNameRejection> rejectClassName(String className) {
+			record("rejectClassName:" + className);
+			return java.util.Optional.empty();
 		}
 
 		@Override

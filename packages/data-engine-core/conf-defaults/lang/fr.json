@@ -2132,6 +2132,14 @@
     "value": "Un nom de classe d'objet commence par une lettre ou un souligné et ne contient que des lettres, des chiffres et des soulignés"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "Les données de ce domaine sont dans M3 : écrivez le nom de classe d'objet sous la forme /espace-de-noms/nom, par exemple /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "Les données de ce domaine sont dans M3 : écrivez le nom de classe d'objet sous la forme /espace-de-noms/nom, dans l'espace de noms des classes existantes : %s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "ex. Contrôle nocturne des stocks"
   },

@@ -172,10 +172,6 @@ public class EsAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public void validateClassNameFormat(String className) {
-	}
-
-	@Override
 	public void validatePrimaryKeyName(String attrName) {
 	}
 

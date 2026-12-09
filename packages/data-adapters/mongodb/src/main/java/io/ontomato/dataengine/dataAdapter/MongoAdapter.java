@@ -210,11 +210,6 @@ public class MongoAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public void validateClassNameFormat(String className) {
-		// A collection name is taken literally; there is no quoting or case folding to constrain.
-	}
-
-	@Override
 	public void validatePrimaryKeyName(String attrName) {
 		// The admin layer already enforces a single varchar primary key.
 	}
