@@ -1,12 +1,14 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   appIcon,
+  jsonValuesEqual,
   mountPanel,
   panelAddress,
   usePanelContext,
   usePanelFormDraft,
   usePanelOperation,
   usePanelOutput,
+  valueAt,
 } from "@ontomato/sdk/panel";
 
 const DEFAULT_CATALOG_PATH = "/ontology/agents";
@@ -14,42 +16,6 @@ const DEFAULT_CHAT_PATH = "/agents/chat";
 
 function resolvePanelPath(configured, fallback) {
   return typeof configured === "string" && configured.startsWith("/") ? configured : fallback;
-}
-
-function hasFieldDefault(value) {
-  if (value === undefined || value === null) return false;
-  if (typeof value === "string") return value.trim().length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "object") return Object.keys(value).length > 0;
-  return true;
-}
-
-function pointerValue(root, pointer) {
-  if (!root || typeof root !== "object" || typeof pointer !== "string" || !pointer.startsWith("/")) return undefined;
-  let current = root;
-  for (const segment of pointer.slice(1).split("/")) {
-    if (!current || typeof current !== "object") return undefined;
-    const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
-    current = Array.isArray(current) ? current[Number(key)] : current[key];
-  }
-  return current;
-}
-
-function jsonEqual(left, right) {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== typeof right || left === null || right === null) return false;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right)
-      && left.length === right.length
-      && left.every((item, index) => jsonEqual(item, right[index]));
-  }
-  if (typeof left === "object") {
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    return leftKeys.length === rightKeys.length
-      && leftKeys.every((key) => Object.hasOwn(right, key) && jsonEqual(left[key], right[key]));
-  }
-  return false;
 }
 
 const LIGHT_AVATAR_COLORS = [
@@ -337,13 +303,13 @@ await mountPanel({
       return handle.fields.value.filter((field) => field.section === ownerSection);
     });
     const activeSectionDefaultFields = computed(() =>
-      activeSectionFields.value.filter((field) => hasFieldDefault(field.defaultValue) && !field.readOnly),
+      activeSectionFields.value.filter((field) => field.defaultValue !== undefined && !field.readOnly),
     );
     const activeSectionHasDefaults = computed(() => activeSectionDefaultFields.value.length > 0);
     const activeSectionAtDefaults = computed(() => {
       const values = formHandle.value?.values.value ?? null;
       return activeSectionDefaultFields.value.length > 0
-        && activeSectionDefaultFields.value.every((field) => jsonEqual(pointerValue(values, field.path), field.defaultValue));
+        && activeSectionDefaultFields.value.every((field) => jsonValuesEqual(valueAt(values, field.path), field.defaultValue));
     });
 
     function resetActiveSectionDefaults() {

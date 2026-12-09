@@ -1167,7 +1167,7 @@ public class PermissionPolicyObjectForm {
                 field("/actionId", copy.get("policy.action.colAction"), selectControl(actionOptions, false),
                         PanelFormFields.schema("string"), true, false, null, null, null, null, null, false),
                 field("/scopeKind", copy.get("policy.action.colScope"), selectControl(scopeOptions, false),
-                        PanelFormFields.schema("string"), true, false, null, null, null, null, null, false),
+                        PanelFormFields.schema("string"), true, false, null, null, null, GrantScope.Kind.all.name(), null, false),
                 field("/className", copy.get("policy.action.colClass"), textControl(false, 128),
                         PanelFormFields.schema("string"), false, false, null,
                         copy.get("policy.action.classHint"), null, null, null, false),

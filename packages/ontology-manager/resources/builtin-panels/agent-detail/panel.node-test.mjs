@@ -270,26 +270,12 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(html, /agent-detail-class-picker \{[\s\S]*?padding-bottom: var\(--spacing-md\)/u);
 });
 
-test("preset section reset only targets non-empty preset defaults and hides when a section has none", () => {
+test("preset section reset offers the owner's declared defaults and compares them through the SDK", () => {
   assert.match(html, /v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"/u);
   assert.match(html, /:disabled="activeSectionAtDefaults"/u);
-
-  const helpers = vm.runInNewContext(
-    `${extractFunctionSource(moduleSource, "hasFieldDefault")}
-${extractFunctionSource(moduleSource, "pointerValue")}
-${extractFunctionSource(moduleSource, "jsonEqual")}
-({ hasFieldDefault, pointerValue, jsonEqual })`,
-    {},
-  );
-  for (const empty of [undefined, null, "", "   ", [], {}]) {
-    assert.equal(helpers.hasFieldDefault(empty), false, `expected ${JSON.stringify(empty)} not to be resettable`);
-  }
-  for (const real of ["Assistant", true, { modelId: null }, [{ name: "ontoplato-query" }]]) {
-    assert.equal(helpers.hasFieldDefault(real), true, `expected ${JSON.stringify(real)} to be resettable`);
-  }
-  assert.equal(helpers.pointerValue({ name: "Assistant", modelSelection: { modelId: null } }, "/name"), "Assistant");
-  assert.equal(helpers.jsonEqual({ modelId: null }, { modelId: null }), true);
-  assert.equal(helpers.jsonEqual({ modelId: "gpt-4o" }, { modelId: null }), false);
+  // The owner's contract admits only real defaults; the panel asks whether one is declared and reads values via the SDK.
+  assert.match(moduleSource, /field\.defaultValue !== undefined && !field\.readOnly/u);
+  assert.match(moduleSource, /jsonValuesEqual\(valueAt\(values, field\.path\), field\.defaultValue\)/u);
 });
 
 test("all panel messages keep the same keys in every locale", () => {

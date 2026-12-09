@@ -5,7 +5,8 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { prepareAgentDefinitionFormFromFacts } from "../definition-form";
 import { presetAgentDefinitions } from "../preset-definitions";
 import { defaultSystemPrompt } from "../prompts";
-import { assistantDescription, assistantName } from "../labels";
+import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
+import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
 
 vi.mock("../skills", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../skills")>();
@@ -51,7 +52,7 @@ function storedDefinition(overrides: Partial<AssistantAgentDefinition> = {}): As
 }
 
 describe("agent definition form defaultValue rules", () => {
-  it("omits defaultValue from every field on the create form", async () => {
+  it("declares only defaults the form contract admits on the create form", async () => {
     const prepared = prepareAgentDefinitionFormFromFacts(
       { target: { kind: "draft" }, changedField: null },
       undefined,
@@ -60,7 +61,10 @@ describe("agent definition form defaultValue rules", () => {
     );
     const form = await prepared.present(facts);
 
-    expect(form.fields.some((field) => field.defaultValue !== undefined)).toBe(false);
+    // Whether a create form offers "Reset to default" is the platform form's decision, not this owner's.
+    expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
+    expect(Object.fromEntries(form.fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.path, field.defaultValue])))
+      .toEqual({ "/modelSelection": { modelId: null }, "/publicationAccess/kind": "private" });
   });
 
   it("declares only the real follow-domain-default modelSelection default when editing a custom agent", async () => {
@@ -102,12 +106,11 @@ describe("agent definition form defaultValue rules", () => {
         kind,
       );
       const form = await prepared.present(facts);
+      expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
       const byPath = new Map(form.fields.map((field) => [field.path, field]));
 
       expect(byPath.get("/name")?.defaultValue).toBe(assistantName({ kind, name: preset.name }, "zh-CN"));
       expect(byPath.get("/description")?.defaultValue).toBe(assistantDescription({ kind, description: preset.description }, "zh-CN"));
-      expect(byPath.get("/enabled")?.defaultValue).toBe(true);
-      expect(byPath.get("/engine")?.defaultValue).toBe("pi");
       expect(byPath.get("/modelSelection")?.defaultValue).toEqual({ modelId: null });
       expect(byPath.get("/systemPrompt")?.defaultValue).toBe(defaultSystemPrompt(kind, "zh-CN"));
       expect(byPath.get("/skills")?.defaultValue).toEqual(preset.skills);
@@ -118,9 +121,46 @@ describe("agent definition form defaultValue rules", () => {
         expect(byPath.get("/delegationTargets")?.defaultValue).toBeUndefined();
       }
 
-      for (const emptyPath of ["/icon", "/enabledMcpServiceIds", "/executionUserId", "/classNames"]) {
+      // The shipped preset sets neither switch nor engine, so the form does not invent defaults for them.
+      for (const emptyPath of ["/icon", "/enabled", "/engine", "/enabledMcpServiceIds", "/executionUserId", "/classNames"]) {
         expect(byPath.get(emptyPath)?.defaultValue).toBeUndefined();
       }
     },
   );
+
+  it.each(["regular", "analysis", "knowledge-governance"] as const)(
+    "stores the shipped name and description when a renamed preset %s is reset and saved, so they follow the reader's language",
+    async (kind) => {
+      const preset = presetAgentDefinitions[kind];
+      const renamed = { kind, name: "我的助手", description: "我改过的描述" };
+      const definition = storedDefinition({ name: renamed.name, description: renamed.description });
+      const prepared = prepareAgentDefinitionFormFromFacts(
+        { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id }, changedField: null },
+        definition,
+        owner,
+        credentials,
+        kind,
+      );
+      const byPath = new Map((await prepared.present(facts)).fields.map((field) => [field.path, field.defaultValue]));
+      // "Reset to default" writes the declared defaults (Chinese for this reader); saving stores the originals.
+      const savedName = storedAssistantName(renamed, byPath.get("/name") as string, "zh-CN");
+      const savedDescription = storedAssistantDescription(renamed, byPath.get("/description") as string, "zh-CN");
+
+      expect(savedName).toBe(preset.name);
+      expect(savedDescription).toBe(preset.description);
+      expect(assistantName({ kind, name: savedName }, "en")).toBe(assistantName({ kind, name: preset.name }, "en"));
+      expect(assistantName({ kind, name: savedName }, "en")).not.toBe(byPath.get("/name"));
+      expect(assistantDescription({ kind, description: savedDescription }, "en"))
+        .not.toBe(byPath.get("/description"));
+    },
+  );
+
+  it("keeps a reader's own text and an unchanged name as they are stored", () => {
+    expect(storedAssistantName({ kind: "regular", name: "我的助手" }, "另一个名字", "zh-CN")).toBe("另一个名字");
+    expect(storedAssistantName({ kind: "regular", name: "我的助手" }, "我的助手", "zh-CN")).toBe("我的助手");
+    const shipped = presetAgentDefinitions.regular.name;
+    expect(storedAssistantName({ kind: "regular", name: shipped }, assistantName({ kind: "regular", name: shipped }, "zh-CN"), "zh-CN"))
+      .toBe(shipped);
+    expect(storedAssistantName({ kind: "custom", name: "Mine" }, "Mine", "zh-CN")).toBe("Mine");
+  });
 });

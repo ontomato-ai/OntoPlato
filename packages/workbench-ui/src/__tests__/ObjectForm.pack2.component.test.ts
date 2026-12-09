@@ -456,7 +456,7 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
     expect(wrapper.findAll(".has-reset-column")).toHaveLength(0);
   });
 
-  it("hides reset-to-default on edit forms when defaultValue is omitted or empty, and keeps it for real defaults like follow-default model", async () => {
+  it("offers reset-to-default on edit forms only for fields that declare a defaultValue, such as the follow-default model", async () => {
     const { wrapper, form } = mountObjectForm({
       targetPrimaryKey: "domain",
       config: { layout: "rows" },
@@ -476,7 +476,6 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
             valueSchema: { type: "string" },
             required: false,
             readOnly: false,
-            defaultValue: "",
             control: { kind: "text" },
           },
           {
@@ -485,7 +484,6 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
             valueSchema: { type: "array" },
             required: false,
             readOnly: false,
-            defaultValue: [],
             control: { kind: "select", multiple: true, options: [{ value: "r-1", label: "Analyst", description: null, disabled: false, disabledReason: null }] },
           },
           {
@@ -494,7 +492,6 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
             valueSchema: { type: "object" },
             required: false,
             readOnly: false,
-            defaultValue: {},
             control: { kind: "code", language: "json" },
           },
           {
@@ -503,7 +500,6 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
             valueSchema: { type: "string" },
             required: false,
             readOnly: false,
-            defaultValue: null,
             control: { kind: "text" },
           },
           {
@@ -544,8 +540,8 @@ describe("ObjectForm Group E Pack 2B (TR-08 & MU-05)", () => {
     });
     await flushPromises();
 
-    for (const emptyPath of ["/roleDesc", "/roleIds", "/extra", "/note"]) {
-      expect(wrapper.get(`[data-field="${emptyPath}"]`).find("[data-field-reset]").exists()).toBe(false);
+    for (const path of ["/roleDesc", "/roleIds", "/extra", "/note"]) {
+      expect(wrapper.get(`[data-field="${path}"]`).find("[data-field-reset]").exists()).toBe(false);
     }
 
     const taskReset = wrapper.get('[data-field="/taskModel"] [data-field-reset]');

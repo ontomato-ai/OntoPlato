@@ -78,12 +78,10 @@ function serializeSkillSelection(skill: RuntimeSkillSelection): RuntimeJsonValue
 }
 
 function fieldDefaults(
-  target: PanelFormRequest["target"],
   agentKind: string | undefined,
   locale?: string,
   skillView?: AssistantSkillView,
 ): Partial<Record<keyof CurrentValues, RuntimeJsonValue>> {
-  if (target.kind === "draft") return {};
   const defaults: Partial<Record<keyof CurrentValues, RuntimeJsonValue>> = {
     modelSelection: { modelId: null },
   };
@@ -92,11 +90,9 @@ function fieldDefaults(
     const presetName = assistantName({ kind: preset.kind, name: preset.name }, locale);
     const presetDescription = assistantDescription({ kind: preset.kind, description: preset.description }, locale);
     const presetPrompt = defaultSystemPrompt(preset.kind, locale);
-    if (presetName.trim() !== "") defaults.name = presetName;
-    if (presetDescription.trim() !== "") defaults.description = presetDescription;
-    defaults.enabled = true;
-    defaults.engine = initialValues.engine;
-    if (presetPrompt !== null && presetPrompt.trim() !== "") defaults.systemPrompt = presetPrompt;
+    defaults.name = presetName;
+    defaults.description = presetDescription;
+    if (presetPrompt !== null) defaults.systemPrompt = presetPrompt;
     const presetSkills = (skillView
       ? visibleAssistantSkillRefs(preset.skills, skillView)
       : preset.skills) as readonly RuntimeSkillSelection[];
@@ -268,11 +264,11 @@ function presentAgentDefinitionForm(
   const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
   const helped = new Set(fields.filter((field) => "help" in field).map(({ key }) => key));
   const suggested = new Set(fields.filter((field) => "placeholder" in field).map(({ key }) => key));
-  const defaults = fieldDefaults(target, agentKind, locale, skillView);
+  const defaults = fieldDefaults(agentKind, locale, skillView);
   const publicationFields: PanelFormField[] = target.kind === "draft" ? [
     {
       path: "/publicationAccess/kind", label: text("publication.label"), section: "basics", required: false, readOnly: false,
-      valueSchema: { type: "string", enum: initialPublicationAccessSchema.shape.kind.options },
+      defaultValue: "private", valueSchema: { type: "string", enum: initialPublicationAccessSchema.shape.kind.options },
       control: { kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => ({
         value, label: text(`publication.${value}`), description: null, disabled: false, disabledReason: null,
       })) },

@@ -66,7 +66,7 @@ import {
   type FormSource,
   type FormSaveResult,
 } from "../panel/member-forms";
-import { formControlsKey, hasFieldDefaultValue } from "./form-controls";
+import { formControlsKey } from "./form-controls";
 import { collectFormChangeSummary, type FormChangeSummaryEntry } from "./form-change-summary";
 import { formSecretPaths } from "./form-secret-fields";
 import FormAdvancedSection from "./FormAdvancedSection.vue";
@@ -1744,10 +1744,10 @@ provide(formFieldsContextKey, {
 });
 
 const topLevelPaths = computed(() => new Set(fields.value.map((field) => field.path)));
+// A new object has nothing to reset: whatever a field holds is its first value.
 const allowFieldReset = computed(() => !isCreate.value);
 const hasDefaults = computed(() =>
-  allowFieldReset.value
-  && fields.value.some((field) => field.control.kind !== "hidden" && hasFieldDefaultValue(field.defaultValue)),
+  allowFieldReset.value && fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined),
 );
 
 function hasRenderedNodes(nodes: readonly VNode[]): boolean {
