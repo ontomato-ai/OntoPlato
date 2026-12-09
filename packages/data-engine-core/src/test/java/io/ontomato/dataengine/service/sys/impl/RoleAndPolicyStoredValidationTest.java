@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,6 +54,18 @@ class RoleAndPolicyStoredValidationTest {
 
         verify(roleDao).update("reader", renamed);
         verify(roleDao).update("admin", adminDescription);
+    }
+
+    @Test
+    void ordinaryRoleSaveTreatsAnOmittedDescriptionAsEmpty() {
+        existingRoles(role("admin", "Administrator", 1));
+        var created = role(null, "Reader", 0);
+        created.setRoleDesc(null);
+        when(roleDao.insert(created)).thenReturn("reader");
+
+        assertEquals("reader", roles.saveOrUpdate(created));
+
+        verify(roleDao).insert(created);
     }
 
     @Test
@@ -197,20 +210,21 @@ class RoleAndPolicyStoredValidationTest {
         var mgmt = namedPolicy("p-mgmt", ROOT, PolicyTypes.MANAGEMENT, "Shared Name");
         existingPolicies(Map.of());
 
-        policies.restorePolicies(DOMAIN, List.of(obj, mgmt));
+        policies.restorePolicies(DOMAIN, List.of(obj, mgmt), Map.of());
         verify(postDao).insertStoredRow(obj);
         verify(postDao).insertStoredRow(mgmt);
 
         var parent = namedPolicy("p-parent", ROOT, PolicyTypes.OBJECT, "Parent");
         var dupUnderOtherParent = namedPolicy("p-dup-1", "p-parent", PolicyTypes.OBJECT, "Shared Name");
         var dupWithSpaces = namedPolicy("p-dup-2", ROOT, PolicyTypes.OBJECT, " Shared Name ");
+        var packageIds = Map.of("p-obj", "src-obj", "p-parent", "src-parent", "p-dup-1", "src-dup-1", "p-dup-2", "src-dup-2");
         var refusal = assertThrows(OwnerFieldRefusal.class,
-                () -> policies.restorePolicies(DOMAIN, List.of(obj, parent, dupUnderOtherParent, dupWithSpaces)));
+                () -> policies.restorePolicies(DOMAIN, List.of(obj, parent, dupUnderOtherParent, dupWithSpaces), packageIds));
         assertEquals("/rows/2", rowField(refusal));
-        assertTrue(refusal.getMessage().contains("Duplicate post_name 'Shared Name'"));
-        assertTrue(refusal.getMessage().contains("p-obj"), refusal::getMessage);
-        assertTrue(refusal.getMessage().contains("p-dup-1"), refusal::getMessage);
-        assertTrue(refusal.getMessage().contains("p-dup-2"), refusal::getMessage);
+        assertTrue(refusal.getMessage().contains("Duplicate policy name 'Shared Name' for policy type 3 (entry-and-object)"),
+                refusal::getMessage);
+        assertTrue(refusal.getMessage().contains("[src-obj, src-dup-1, src-dup-2]"), refusal::getMessage);
+        assertFalse(refusal.getMessage().contains("p-obj") || refusal.getMessage().contains("p-dup-"), refusal::getMessage);
     }
 
     @Test
@@ -219,7 +233,7 @@ class RoleAndPolicyStoredValidationTest {
         var child = policy("child", "parent", PolicyTypes.OBJECT);
         existingPolicies(Map.of("parent", policy("parent", "child", PolicyTypes.MANAGEMENT)));
 
-        policies.restorePolicies(DOMAIN, List.of(parent, child));
+        policies.restorePolicies(DOMAIN, List.of(parent, child), Map.of());
 
         verify(postDao).updateStoredRow(parent);
         verify(postDao).insertStoredRow(child);
@@ -228,14 +242,14 @@ class RoleAndPolicyStoredValidationTest {
     @Test
     void restorePoliciesRejectsUnknownTypeAndMultiNodeCycleBeforeWriting() {
         var badType = assertThrows(OwnerFieldRefusal.class, () -> policies.restorePolicies(DOMAIN, List.of(
-                policy("first", ROOT, PolicyTypes.MANAGEMENT), policy("bad-type", ROOT, 99))));
+                policy("first", ROOT, PolicyTypes.MANAGEMENT), policy("bad-type", ROOT, 99)), Map.of()));
         assertEquals("/rows/1", rowField(badType));
         assertTrue(badType.getMessage().contains("bad-type") && badType.getMessage().contains("Change post_type"));
 
         var cycle = assertThrows(OwnerFieldRefusal.class, () -> policies.restorePolicies(DOMAIN, List.of(
                 policy("a", "b", PolicyTypes.MANAGEMENT),
                 policy("b", "c", PolicyTypes.MANAGEMENT),
-                policy("c", "a", PolicyTypes.MANAGEMENT))));
+                policy("c", "a", PolicyTypes.MANAGEMENT)), Map.of()));
         assertEquals("/rows/0", rowField(cycle));
         assertTrue(cycle.getMessage().contains("Policy a") && cycle.getMessage().contains("Change parent_id"));
         verifyNoInteractions(postDao);

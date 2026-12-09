@@ -101,7 +101,7 @@ public class RoleSvcImpl implements RoleSvc {
     public String saveOrUpdate(SysRole role) {
         try {
             validateRoleName(role.getRoleName());
-            validateRoleDescriptionLength(role.getRoleDesc().length());
+            validateRoleDescription(role.getRoleDesc());
             String id = role.getId();
             if (SystemUtils.isEmpty(id)) {
                 SystemUtils.assertTrue(!DomainMemberPolicy.ROLE_NAME.equals(role.getRoleName()),
@@ -181,7 +181,7 @@ public class RoleSvcImpl implements RoleSvc {
 
     private static void validateRole(SysRole role) {
         validateRoleName(role.getRoleName());
-        if (role.getRoleDesc() != null) validateRoleDescriptionLength(role.getRoleDesc().length());
+        validateRoleDescription(role.getRoleDesc());
         DomainMemberPolicy.validateRole(role);
     }
 
@@ -190,8 +190,9 @@ public class RoleSvcImpl implements RoleSvc {
         SystemUtils.assertTrue(name.length() <= 50, "Role name cannot exceed 50 characters");
     }
 
-    private static void validateRoleDescriptionLength(int length) {
-        SystemUtils.assertTrue(length <= 200, "Role description cannot exceed 200 characters");
+    /** An omitted description is an empty one. */
+    private static void validateRoleDescription(String description) {
+        SystemUtils.assertTrue(description == null || description.length() <= 200, "Role description cannot exceed 200 characters");
     }
 
     private static boolean isAdministrator(Integer type) {
