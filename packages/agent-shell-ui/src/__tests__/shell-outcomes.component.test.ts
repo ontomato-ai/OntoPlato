@@ -330,7 +330,7 @@ describe("copy feedback", () => {
     const { message } = assistant(replyId, 1, "The answer.");
     reader.apply(event(2, { type: "message_end", messageId: replyId, messageSeq: 1, contextSeq: 1, message }));
     reader.apply(event(3, { type: "agent_end", status: "stopped", stopReason: "stop",
-      errorMessage: null, answerMessageId: replyId, workspaceCommit: null }));
+      errorMessage: null, answerMessageId: replyId }));
     return reply(reader.value);
   }
 
