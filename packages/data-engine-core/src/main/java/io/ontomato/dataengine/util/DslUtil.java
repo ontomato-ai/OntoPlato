@@ -776,6 +776,11 @@ public class DslUtil {
 	/** Implicit primary-key field name used when a class declares no enabled primary-key attribute. */
 	public static final String DEFAULT_PRIMARY_KEY = "id";
 
+	public static boolean isDeclaredPrimaryKey(Map<String, Object> attribute) {
+		Object value = attribute.get("primaryKey");
+		return Boolean.TRUE.equals(value) || value instanceof String text && "true".equalsIgnoreCase(text.trim());
+	}
+
 	/**
 	 * Resolve the primary-key field name of a class definition.
 	 *
@@ -791,7 +796,7 @@ public class DslUtil {
 		return resolvePrimaryKey(
 				(List<Map<String, Object>>) attrDefs,
 				attr -> attr.get("enable") == null || Boolean.TRUE.equals(attr.get("enable")),
-				attr -> Boolean.TRUE.equals(attr.get("primaryKey")) || Boolean.TRUE.equals(attr.get("primary_key")),
+				DslUtil::isDeclaredPrimaryKey,
 				attr -> (String) attr.get("name"));
 	}
 

@@ -8,6 +8,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
 import io.ontomato.dataengine.dataAdapter.DataSourceRouter;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.util.DslUtil;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -190,14 +191,13 @@ public class EpistemeSchema {
         if (definitions == null) return true;
 
         Map<String, Set<String>> classAttrs = new LinkedHashMap<>();
-        List<String> businessClassesWithPk = new ArrayList<>();
+        List<String> businessClasses = new ArrayList<>();
         for (Object item : definitions) {
             JSONObject definition = JSONObject.from(item);
             if (definition == null) continue;
             String name = definition.getString("name");
             if (name == null) continue;
             Set<String> attrNames = new HashSet<>();
-            boolean hasPrimaryKey = false;
             JSONArray attrs = definition.getJSONArray("attrs");
             if (attrs != null) {
                 for (Object attrObj : attrs) {
@@ -205,12 +205,11 @@ public class EpistemeSchema {
                     if (attr == null) continue;
                     String attrName = attr.getString("name");
                     if (attrName != null) attrNames.add(attrName);
-                    if (attr.getBooleanValue("primaryKey")) hasPrimaryKey = true;
                 }
             }
             classAttrs.put(name, attrNames);
-            if (!name.startsWith("episteme_") && !name.startsWith("platform:") && hasPrimaryKey) {
-                businessClassesWithPk.add(name);
+            if (!name.startsWith("episteme_") && !name.startsWith("platform:")) {
+                businessClasses.add(name);
             }
         }
 
@@ -242,7 +241,7 @@ public class EpistemeSchema {
 
         Set<String> mentionDbCols = existingColumnsByTable.getOrDefault("episteme_mention", Set.of());
         Set<String> mentionAttrs = classAttrs.getOrDefault("episteme_mention", Set.of());
-        for (String businessClass : businessClassesWithPk) {
+        for (String businessClass : businessClasses) {
             String field = referenceField(businessClass);
             if (!mentionDbCols.contains(field)
                     || !mentionAttrs.contains(field)
@@ -369,8 +368,7 @@ public class EpistemeSchema {
         for (Object value : definitions) {
             var type = JSONObject.from(value); String name = type.getString("name");
             if (name.startsWith("episteme_") || name.startsWith("platform:")) continue;
-            var key = type.getJSONArray("attrs").stream().map(JSONObject::from).filter(row -> row.getBooleanValue("primaryKey")).findFirst().orElse(null);
-            if (key == null) continue;
+            String key = DslUtil.getPrimaryKey(type);
             String field = referenceField(name), label = type.getString("showName");
             if (label == null || label.isBlank()) label = name;
             jdbc.execute("ALTER TABLE " + table(domain, "episteme_mention") + " ADD COLUMN IF NOT EXISTS \"" + field + "\" text");
@@ -378,7 +376,7 @@ public class EpistemeSchema {
             if (attrs.stream().map(JSONObject::from).noneMatch(row -> field.equals(row.getString("name"))))
                 attrs.add(JSONObject.of("name", field, "showName", "关联" + label, "type", "varchar", "enable", true, "primaryKey", false));
             relations.put("episteme_business_" + field, JSONObject.of("fromClass", "episteme_mention", "fromField", field,
-                "toClass", name, "toField", key.getString("name"), "desc", "知识提及关联" + label));
+                "toClass", name, "toField", key, "desc", "知识提及关联" + label));
         }
         existing.put("relationshipDefs", relations);
     }

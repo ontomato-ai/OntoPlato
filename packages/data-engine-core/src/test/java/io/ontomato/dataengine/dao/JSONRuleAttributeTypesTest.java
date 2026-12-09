@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.impl.AdminServiceImpl;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,11 @@ class JSONRuleAttributeTypesTest {
 		var dao = mock(JSONRuleDao.class);
 		var admin = new AdminServiceImpl();
 		ReflectionTestUtils.setField(admin, "jsonRuleDao", dao);
+		ReflectionTestUtils.setField(admin, "langService", (LangService) (lang, key) -> switch (key) {
+			case "Admin.model.duplicateAttribute" -> "Class %s (%s) has duplicate attribute %s";
+			case "Admin.model.emptyAttributeName" -> "Class %s (%s) has an empty attribute name";
+			default -> throw new AssertionError(key);
+		});
 
 		var duplicateImport = JSONObject.parseObject("""
 				{"classDefs":[{"name":"person","attrs":[
@@ -97,6 +103,36 @@ class JSONRuleAttributeTypesTest {
 		assertTrue(blankError.getMessage().contains("org"), blankError.getMessage());
 		verifyNoInteractions(dao);
 	}
+
+	@Test
+	void savesAndImportsAClassWithoutDeclaringItsImplicitKeyAndRejectsTwoDeclarations() {
+		var dao = mock(JSONRuleDao.class);
+		var admin = new AdminServiceImpl();
+		ReflectionTestUtils.setField(admin, "jsonRuleDao", dao);
+		var legacy = JSONObject.parseObject("""
+				{"classDef":[{"className":"staff","attrs":[{"name":"name","type":"varchar"}]}]}
+				""");
+		admin.writeJSONRule(legacy, "domain");
+		verify(dao).save(legacy, "domain");
+		assertEquals("name", legacy.getJSONArray("classDef").getJSONObject(0).getJSONArray("attrs").getJSONObject(0).getString("name"));
+
+		admin.setPrettyJSONRule(JSONObject.parseObject("""
+				{"classDefs":[{"name":"staff","attrs":[{"name":"name","type":"varchar"}]}]}
+				"""), "import-domain");
+		verify(dao).save(anyMap(), eq("import-domain"));
+
+		clearInvocations(dao);
+		var invalid = JSONObject.parseObject("""
+				{"classDef":[{"className":"staff","attrs":[
+				  {"name":"id","type":"varchar","primaryKey":true},
+				  {"name":"code","type":"varchar","primaryKey":true,"enable":false}
+				]}]}
+				""");
+		var error = assertThrows(IllegalArgumentException.class, () -> admin.writeJSONRule(invalid, "domain"));
+		assertTrue(error.getMessage().contains("at most one"), error.getMessage());
+		verifyNoInteractions(dao);
+	}
+
 
 	private static void assertLedgerTypes(Map<String, Object> rule) {
 		var attributes = new JSONObject(rule).getJSONArray("classDef").getJSONObject(0).getJSONArray("attrs");

@@ -18,9 +18,11 @@ import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceAdapter;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -262,10 +264,10 @@ class DataServiceImplClassPageTest {
     }
 
     @Test
-    void duplicateAttributeInStoredModelReportsClassAndAttributeAs422BeforeQueryingAdapter() {
+    void duplicateAttributeInStoredModelReportsClassAndAttributeAs422BeforeQueryingAdapter() throws Exception {
         var admin = mock(AdminService.class);
         when(admin.getJSONRule("domain")).thenReturn(JSONObject.parseObject("""
-                {"classDef":[{"className":"person","attrs":[
+                {"classDef":[{"className":"person","showName":"教职工","attrs":[
                     {"name":"sex","type":"varchar","enable":true},
                     {"name":"sex","type":"varchar","enable":true}
                 ]}],"relationship_rule":{}}
@@ -274,11 +276,17 @@ class DataServiceImplClassPageTest {
 
         var fullAdmin = new UserDataPermission();
         fullAdmin.setFullData(true);
-        var refusal = assertThrows(ResponseStatusException.class, () -> service.getWholeClassDataByPage(
-                JSONObject.of("classname", "person", "pagenum", 1, "pagecount", 20), "en", fullAdmin, "domain"));
-        assertEquals(422, refusal.getStatusCode().value());
-        assertTrue(refusal.getReason().contains("person"), refusal.getReason());
-        assertTrue(refusal.getReason().contains("sex"), refusal.getReason());
+        var packs = LangServiceImplTest.langService(Path.of("conf-defaults"));
+        ReflectionTestUtils.setField(service, "langService", (LangService) packs::apply);
+        var request = JSONObject.of("classname", "person", "pagenum", 1, "pagecount", 20);
+        var english = assertThrows(ResponseStatusException.class,
+                () -> service.getWholeClassDataByPage(request, "en", fullAdmin, "domain"));
+        var chinese = assertThrows(ResponseStatusException.class,
+                () -> service.getWholeClassDataByPage(request, "zh-CN", fullAdmin, "domain"));
+        assertEquals(422, english.getStatusCode().value());
+        assertEquals(422, chinese.getStatusCode().value());
+        assertEquals("Class “教职工” (person) contains duplicate attribute “sex”.", english.getReason());
+        assertEquals("类“教职工”（person）的属性“sex”重名。", chinese.getReason());
         verifyNoInteractions(adapter);
     }
 

@@ -329,8 +329,7 @@ export function createManagerClient(
             .toLowerCase() === "true",
         primaryKey:
           attr.primaryKey === true ||
-          attr.primary_key === true ||
-          String(attr.primaryKey ?? attr.primary_key ?? "")
+          String(attr.primaryKey ?? "")
             .trim()
             .toLowerCase() === "true",
       })),

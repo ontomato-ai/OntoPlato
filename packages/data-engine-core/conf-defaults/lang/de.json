@@ -856,6 +856,14 @@
     "value": "Ungültiger Attributtyp"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "Die Klasse „%s“ (%s) enthält das Attribut „%s“ mehrfach."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "Die Klasse „%s“ (%s) enthält ein Attribut ohne Namen."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "Attribut existiert bereits"
   },

@@ -92,7 +92,7 @@ public class DataServiceImpl implements DataService {
 				return ret;
 			}
 			try {
-				OntologyModelService.validateClassAttributeNames(classDef);
+				OntologyModelService.validateClassAttributeNames(classDef, langService, lang);
 			} catch (IllegalArgumentException invalid) {
 				throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, invalid.getMessage(), invalid);
 			}
@@ -139,13 +139,6 @@ public class DataServiceImpl implements DataService {
 					field.put("as", attrDef.get("name"));
 					fields.add(field);
 				}
-			}
-			if (fields.isEmpty()) {
-				JSONObject field = new JSONObject();
-				field.put("variable", "variable");
-				field.put("field", pkField);
-				field.put("as", pkField);
-				fields.add(field);
 			}
 			output.put("fields", fields);
 			step.put("output", output);
@@ -583,7 +576,7 @@ public class DataServiceImpl implements DataService {
 		}
 		if (classDef == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown class: " + className);
 		try {
-			OntologyModelService.validateClassAttributeNames(classDef);
+			OntologyModelService.validateClassAttributeNames(classDef, langService, lang);
 		} catch (IllegalArgumentException invalid) {
 			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, invalid.getMessage(), invalid);
 		}

@@ -130,12 +130,13 @@ public class DBSchemaUtil {
         sbMarkDownClassDefs.append("| ---------- | ---------- | ---------- | -------------------- |\n");
         List<Map<String, Object>> attrs = (List<Map<String, Object>>)classDef.get("attrs");
         StringBuffer sbMarkDownIndicatorDefs = new StringBuffer();
+        String primaryKey = DslUtil.getPrimaryKey(classDef);
         for (Map<String, Object> attr : attrs) {
             Boolean enable = (Boolean)attr.get("enable");
             if(enable == null || enable == true){
                 sbMarkDownClassDefs.append("| ").append(attr.get("name"))
                         .append(" | ").append(attr.get("type"))
-                        .append(" | ").append(attr.get("primaryKey") != null && (Boolean)attr.get("primaryKey"))
+                        .append(" | ").append(primaryKey.equals(attr.get("name")))
                         .append(" | ").append(attr.get("attrDesc")).append(" |\n");
                 if (attr.get("indicators") != null) {
                 	List<Map<String, Object>> indicators = (List<Map<String, Object>>)attr.get("indicators");

@@ -7,6 +7,7 @@ import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.util.DslUtil;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -28,8 +29,7 @@ public class EpistemeAuthority {
         var definitions = (List<?>) metadata.getJSONRule(user.getDomainId()).get("classDef");
         var definition = definitions.stream().map(JSONObject::from).filter(item -> type.equals(item.getString("className"))).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unknown target type"));
-        String key = definition.getJSONArray("attrs").stream().map(JSONObject::from).filter(item -> item.getBooleanValue("primaryKey"))
-            .map(item -> item.getString("name")).findFirst().orElseThrow(() -> new IllegalArgumentException("Target has no primary key"));
+        String key = DslUtil.getPrimaryKey(definition);
         var object = JSONObject.of("idx", 0, "variable", "member", "class", type,
             "conditions", JSONObject.of("properties", JSONObject.of("field", key, "operator", "=", "value", id)));
         var step = JSONObject.of("graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of("objects", JSONArray.of(object)))),

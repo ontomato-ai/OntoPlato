@@ -856,6 +856,14 @@
     "value": "属性の型が無効です"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "クラス「%s」（%s）で属性「%s」が重複しています。"
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "クラス「%s」（%s）に名前が空の属性があります。"
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "属性は既に存在します"
   },
