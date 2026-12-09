@@ -120,12 +120,22 @@ public final class FusionTables {
         return body;
     }
 
+    /**
+     * Answer with a real HTTP status instead of a 200 carrying a failure body, so
+     * a caller can tell "not allowed" from "source unreachable".
+     */
     private static Map<String, Object> error(int status, String message) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("success", false);
-        body.put("status", status);
-        body.put("message", message);
-        return body;
+        try {
+            Class<?> httpStatus = Class.forName("org.springframework.http.HttpStatus");
+            Object code = httpStatus.getMethod("valueOf", int.class).invoke(null, status);
+            Class<?> exception = Class.forName("org.springframework.web.server.ResponseStatusException");
+            Object instance = exception.getConstructor(httpStatus, String.class).newInstance(code, message);
+            throw (RuntimeException) instance;
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(message, e);
+        }
     }
 
     private FusionTables() {
