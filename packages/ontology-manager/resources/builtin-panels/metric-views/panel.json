@@ -118,7 +118,7 @@
         "metricViews.emptyDescription": "未填寫說明",
         "metricViews.emptyValue": "-",
         "metricViews.columnName": "指標檢視",
-        "column.function": "關聯函數",
+        "column.function": "關聯函式",
         "column.origin": "來源",
         "column.status": "狀態",
         "column.createdBy": "建立者",
