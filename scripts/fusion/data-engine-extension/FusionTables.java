@@ -43,7 +43,7 @@ public final class FusionTables {
             if ("multi".equals(adapter)) {
                 connection = multiSourceConnection(config, datasourceId);
                 if (connection == null)
-                    return error(501, "adapter not supported by this endpoint for the requested source");
+                    return error(501, "the requested source uses an adapter this endpoint cannot read");
             } else {
                 if (!POSTGRESQL.equals(adapter))
                     return error(501, "adapter not supported by this endpoint: " + adapter);
@@ -62,6 +62,8 @@ public final class FusionTables {
             try (Connection jdbc = DriverManager.getConnection(url, connection.get("user"), connection.get("password"))) {
                 return read(jdbc, schema, effective, cursor);
             }
+        } catch (IllegalArgumentException missing) {
+            return error(404, missing.getMessage());
         } catch (ClassNotFoundException | NoSuchMethodException e) {
             return error(503, "platform configuration API not available");
         } catch (Exception e) {
@@ -84,7 +86,11 @@ public final class FusionTables {
             String id = String.valueOf(entry.getClass().getMethod("getId").invoke(entry));
             if (datasourceId == null || datasourceId.isBlank() || datasourceId.equals(id)) { chosen = entry; break; }
         }
-        if (chosen == null) return null;
+        if (chosen == null) {
+            if (datasourceId != null && !datasourceId.isBlank())
+                throw new IllegalArgumentException("source not found: " + datasourceId);
+            return null;
+        }
         String type = String.valueOf(chosen.getClass().getMethod("getAdapterType").invoke(chosen));
         if (!POSTGRESQL.equals(type)) return null;
         Object raw = chosen.getClass().getMethod("getConnection").invoke(chosen);
