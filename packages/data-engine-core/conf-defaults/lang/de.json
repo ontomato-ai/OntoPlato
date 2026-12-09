@@ -2830,5 +2830,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "Wartet auf Codeerklärung"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "Die Datei überschreitet das Limit von 48 MiB"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "Das Ablaufdatum muss nach dem Gültigkeitsbeginn liegen"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Diese Version wird noch verarbeitet und kann noch nicht veröffentlicht werden"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "Die Verarbeitung dieser Version ist fehlgeschlagen und sie kann nicht veröffentlicht werden"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Dieses Dokument wurde an anderer Stelle aktualisiert. Bitte aktualisieren und erneut versuchen"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Die Dokumentverarbeitung ist fehlgeschlagen"
   }
 ]

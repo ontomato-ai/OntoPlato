@@ -1656,6 +1656,17 @@ export const ar = {
   "query.retrieval.startFailed": "تعذّر بدء استرجاع البيانات. يُرجى المحاولة مرة أخرى.",
   "viz.noDataChartMessage": "لم يُرجع الاستعلام أي صفوف للشروط المحددة.",
   "viz.noDataChartTitle": "لم يُنشأ أي رسم بياني",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "رفضت خدمة المعرفة حجم الملف المرفوع. يرجى التحقق من حد حجم الطلبات المُعد",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "أعادت خدمة المعرفة استجابة غير صالحة",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "إجراء قاعدة المعرفة غير متاح حاليًا",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "يرجى رفع ما بين 1 إلى 10 ملفات بحجم إجمالي لا يتجاوز 64 ميجابايت",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "يرجى رفع ملف واحد فقط عند إنشاء إصدار جديد",
+  "episteme.errors.INGESTION_INCOMPLETE": "لم يكتمل استيعاب المستند بعد",
+  "episteme.errors.PARSER_FILE_LIMIT": "يتجاوز حجم المستند الحد المسموح به في خدمة التحليل",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "تنسيق المستند غير مدعوم",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "لم يتم العثور على نص قابل للقراءة في المستند",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "توجد تبعيات مفقودة في خدمة تحليل المستندات",
+  "episteme.errors.PARSER_FAILED": "فشل تحليل المستند",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const arLocaleMeta = {

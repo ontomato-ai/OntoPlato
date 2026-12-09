@@ -56,6 +56,7 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             .filter(function -> function.getId().equals(call.getArgument(0))).findFirst().orElse(null));
         when(dao.saveDraft(any(), any())).thenAnswer(call -> { Action action = call.getArgument(0); definitions.put(action.getId(), action); return action; });
         var actions = new EpistemeActions(jdbc, new DataSourceTransactionManager(dataSource), dao, functions, ontology, authority, mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+        actions.setLangService((lang, key) -> key);
         try {
             schema.install(domain);
             assertEquals("postgresql", storedConfig.getDataAdapter());
@@ -329,6 +330,6 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
     private static JSONObject write(EpistemeActions actions, Map<String, Action> definitions, QueryAccessService.GrantUser user,
             String operation, JSONObject payload, String key) {
         var action = definitions.get(EpistemeActions.actionId(user.getDomainId(), operation));
-        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), user, ExecutionTarget.LIVE, null));
+        return JSONObject.from(actions.execute(action, JSONObject.of("document_id", payload.getString("document_id"), "payload", payload.toJSONString(), "idempotency_key", key), "zh-CN", user, ExecutionTarget.LIVE, null));
     }
 }

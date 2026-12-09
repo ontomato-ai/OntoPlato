@@ -1741,6 +1741,17 @@ export const it = {
   "query.retrieval.startFailed": "Impossibile avviare il recupero dei dati. Riprova.",
   "viz.noDataChartMessage": "La query non ha restituito righe per le condizioni selezionate.",
   "viz.noDataChartTitle": "Nessun grafico generato",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "Il servizio di conoscenza ha rifiutato la dimensione del caricamento. Controlla il limite configurato",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "Il servizio di conoscenza ha restituito una risposta non valida",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "Questa azione della knowledge base non è disponibile",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "Carica da 1 a 10 file per un totale massimo di 64 MiB",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "Carica un solo file quando crei una nuova versione",
+  "episteme.errors.INGESTION_INCOMPLETE": "L'acquisizione del documento non è ancora completata",
+  "episteme.errors.PARSER_FILE_LIMIT": "Il documento supera il limite di dimensione del parser",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Formato del documento non supportato",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "Nessun testo leggibile trovato nel documento",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "Dipendenza del parser dei documenti mancante",
+  "episteme.errors.PARSER_FAILED": "Analisi del documento non riuscita",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const itLocaleMeta = {
