@@ -1,21 +1,27 @@
 # Fusion scripts
 
-Runtime and acceptance tooling for the DataGov → OntoPlato migration. These scripts run on the isolated test host; they are **transitional** and are deleted or promoted in the P4 cleanup, except the journey acceptance check.
+融合迁移的运行时与验收工具。这些脚本在隔离测试机上运行；**只有验收与部署脚本会长期保留**，一次性探针用完即删（见 `docs/zh/fusion/2026-12-09-fusion-design-notes.md` 第七节）。
 
-| Script | Purpose |
+| 脚本 | 用途 |
 | --- | --- |
-| `serve_readonly_preview.py` | Serves a captured or built workbench UI, proxies the legacy business API on the same origin, hosts the sync UI under the application path (`--sync-ui-prefix`), and — while pages still need the legacy backend — signs in once with `DATAGOV_PREVIEW_USER` / `DATAGOV_PREVIEW_PASSWORD` so a platform user can open the frame. Unset those to disable it |
-| `serve_sync_read.py` / `sync_read_port.py` | Read-only bridge from the platform to the release engine, over loopback HTTP or a Unix socket; validates platform identity, domain mapping and application admission |
-| `check_sync_source.py` | Read-only preflight of an isolated PostgreSQL source (row views, column types, privileges, relation functions) |
-| `check_175_journey.cjs` | End-to-end acceptance: application gallery → three-pane module → platform connection catalogue → sync page (read-only, no tab strip) → knowledge hand-off |
-| `check_gallery_preview.cjs` | Gallery/panel smoke check against a preview origin |
-| `retire_link_app.py` | One-way, idempotent retirement of the duplicate global governance link application; backs the row up before deleting it |
-| `r62_resume_*` | Fixture for the interrupted-release drill: 50k rows plus a frozen plan for the resume check |
+| `build_fusion_ui.sh` | 用本仓前端源码构建工作台界面（强制 `VITE_DATAGOV_SHELL=ontoplato`，并断言产物里有 `index.html`） |
+| `deploy_fusion_preview.sh` | 启动只读预览：托管界面产物 + 同步界面，按同源代理业务 API |
+| `serve_readonly_preview.py` | 只读预览服务：托管界面、代理业务 API、把同步界面挂到应用路径下 |
+| `verify_fusion.sh` | 验收：平台、业务后端、平台会话、预览、旅程五项 |
+| `check_175_journey.cjs` | 端到端旅程：应用画廊 → 三栏模块 → 同步页（只读）→ 知识交接 |
+| `check_host_network.sh` | 部署前网络体检：防火墙兜底 REJECT、网络 internal、容器到宿主端口与外部库可达 |
+| `post_deploy.sh` | 部署收尾：模型投影 → 网络体检 → 可选验收（区分平台引擎与业务引擎） |
+| `project_platform_model.py` | 从平台读默认模型、解封密钥、幂等写入治理侧通用/轻量配置 |
+| `release_manifest.py` | 发布清单：版本、提交、镜像 id/digest、界面产物校验和、迁移脚本 |
+| `serve_sync_read.py` / `sync_read_port.py` | 平台到发布引擎的只读桥（回环 HTTP / Unix socket），校验平台身份、域映射与应用准入 |
+| `check_sync_source.py` | 独立来源库的只读预检（原行视图、列类型、权限、关系函数） |
+| `check_gallery_preview.cjs` | 画廊/面板冒烟检查（对着预览源） |
+| `workbench-session-layer/` | 会话路由层的镜像构建上下文（平台侧 `/api/datagov-session`） |
 
 ## Panel registration
 
-The panel source lives in `applications/data-governance/panels/datagov-workbench/`. Its `panel.html` keeps the placeholder `__DATAGOV_WORKBENCH_URL__`; registration must substitute the deployment address, otherwise the frame loads an invalid address and the panel stays in the loading state. Register from that source rather than patching a deployed panel through the database: stacked patches previously nested a handler inside another branch and silently broke a relay.
+面板源码在 `applications/data-governance/panels/datagov-workbench/`。`panel.html` 保留占位符 `__DATAGOV_WORKBENCH_URL__`，注册时必须替换成实际地址，否则框架加载无效地址、面板停在加载态。**从源码注册**，不要通过改数据库补丁——历史上叠补丁把处理器嵌进了错误分支，静默破坏了中继。
 
 ## Requirements
 
-Python 3.11 (no third-party packages for the bridge and preflight), Node 20+ with Playwright/Chromium for the browser checks. Environment-specific values (hosts, credentials, session fixtures) are passed through environment variables or mounted files and are never committed.
+Python 3.11（桥与预检不依赖第三方包），Node 20+ 与 Playwright/Chromium（浏览器检查）。环境相关的值（主机、凭据、会话夹具）通过环境变量或挂载文件传入，不入库。
