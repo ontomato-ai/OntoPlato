@@ -177,7 +177,7 @@ onUnmounted(() => {
         </div>
         <div class="top-right">
           <span v-if="collectedAt" class="last-refresh">
-            {{ t("hotData.lastRefresh") }}: {{ collectedAt }}
+            {{ t("hotData.collectionTime") }}: {{ collectedAt }}
           </span>
         </div>
       </div>

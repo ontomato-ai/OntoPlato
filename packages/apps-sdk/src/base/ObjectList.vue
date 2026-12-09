@@ -32,8 +32,6 @@ import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-st
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { confirmDanger } from "@ontomato/platform-shell";
 import { appIcon, curatedIcon } from "@ontomato/platform-shell/icons";
-import { formatReaderDateTime } from "@ontomato/foundation-ui/time";
-import { formatListTime } from "@ontomato/workbench-ui/utils/relative-time";
 import { slotOutputState, usePanelContext, useProjectionSlot } from "../panel/context";
 import type { PanelFormAdapters } from "../panel/forms";
 import { useLocalDraftStore } from "../panel/local-drafts";
@@ -72,7 +70,7 @@ import {
   type PanelStateChangeSource,
   type PanelStateWriteResult,
 } from "../panel/state";
-import { resolveValueMapEntry, type ResolvedValueMapEntry } from "./display-value";
+import { formatTypedTime, resolveValueMapEntry, type ResolvedValueMapEntry } from "./display-value";
 import { useContainerWidth } from "./container-width";
 import ListRowSlotHost from "./ListRowSlotHost.vue";
 import ObjectListBatchActions from "./ObjectListBatchActions.vue";
@@ -2042,39 +2040,17 @@ const columnFit = computed(() => new Map(visibleColumns.value.map((column) => [c
         && rows.value.some((row) => columnText(row, column).length > LONG_TEXT || columnSubtitleText(row, column).length > LONG_TEXT)
         ? "sdk-object-list-col-shrink" : ""])));
 /**
- * Format a time column's ISO value in the reader's locale and time zone: relative by default (`formatListTime`), or
- * full local date-time (`datetime`) / local date (`date`). A value that is no time is shown as it is.
+ * Format a declared time column through the shared typed-time implementation. `relative` is ObjectList's
+ * column-contract spelling of the typed-value `relative-time` kind.
  */
-function timeText(value: string | number, timeFormat?: ObjectListColumn["timeFormat"]): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value);
-  if (timeFormat === "datetime") {
-    return formatReaderDateTime(parsed, locale.value);
-  }
-  if (timeFormat === "date") {
-    return parsed.toLocaleDateString(locale.value, {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-  }
-  return formatListTime(value, locale.value) || String(value);
-}
-
-/** The raw time value a configured time column formats. An owner-supplied value label still wins as presentation. */
-function timeColumnValue(row: PlatformObjectRecord, key: string): string | number {
-  const raw = rawRecordField(row, key);
-  const value = typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
-    ? row.valueLabels?.[key] ?? raw
-    : raw;
-  if (typeof value === "string" || typeof value === "number") return value;
-  return typeof value === "boolean" ? String(value) : "";
+function timeColumnDisplay(row: PlatformObjectRecord, column: ObjectListColumn): { readonly text: string; readonly title?: string } {
+  const kind = column.timeFormat === "date" ? "date" : column.timeFormat === "datetime" ? "datetime" : "relative-time";
+  return formatTypedTime(fieldValue(row, column.key), kind, locale.value);
 }
 
 /** A configured time column's rendered text, or empty when the owner gave no scalar value. */
 function timeColumnText(row: PlatformObjectRecord, column: ObjectListColumn): string {
-  const value = timeColumnValue(row, column.key);
-  return value !== "" ? timeText(value, column.timeFormat) : "";
+  return timeColumnDisplay(row, column).text;
 }
 /** The text a cell's title gives in full: a supplement error for an unpopulated column, a long text column's whole text, or a time column's whole local time. */
 function cellTitle(row: PlatformObjectRecord, column: ObjectListColumn): string | undefined {
@@ -2088,8 +2064,7 @@ function cellTitle(row: PlatformObjectRecord, column: ObjectListColumn): string 
     return supplementError.value;
   }
   if (column.kind === "time") {
-    const value = timeColumnValue(row, column.key);
-    return value !== "" && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString(locale.value) : undefined;
+    return timeColumnDisplay(row, column).title;
   }
   if (props.dynamicColumns || columnFit.value.get(column.key) === "sdk-object-list-col-shrink") {
     const main = columnText(row, column);

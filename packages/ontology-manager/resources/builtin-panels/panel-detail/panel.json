@@ -156,6 +156,11 @@
             "createdAt",
             "objectType"
           ],
+          "timeFields": [
+            "createdAt",
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "id"
           ]
@@ -538,6 +543,10 @@
             "revision",
             "updatedAt"
           ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "id"
           ]

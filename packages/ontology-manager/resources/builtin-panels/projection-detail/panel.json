@@ -125,6 +125,10 @@
             "revision",
             "updatedAt"
           ],
+          "timeFields": [
+            "updatedAt"
+          ],
+          "timeFormat": "datetime",
           "copyableFields": [
             "id"
           ]

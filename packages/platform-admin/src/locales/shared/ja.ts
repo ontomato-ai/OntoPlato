@@ -139,6 +139,7 @@ export default {
     "running": "実行中",
     "notConnected": "未接続",
     "lastRefresh": "最終更新",
+    "collectionTime": "収集時刻",
     "system": "システム",
     "waiting": "待機中",
     "idle": "アイドル",

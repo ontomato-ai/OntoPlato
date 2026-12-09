@@ -139,6 +139,7 @@ export default {
     "running": "Running",
     "notConnected": "Not Connected",
     "lastRefresh": "Last Refresh",
+    "collectionTime": "Collected At",
     "system": "System",
     "waiting": "Waiting",
     "idle": "Idle",

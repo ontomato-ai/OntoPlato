@@ -744,6 +744,91 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(wrapper.find(".sdk-object-list-preserved-error").exists()).toBe(false);
   });
 
+  it("formats only declared summary times and matches the same value in an ObjectList time column", async () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = "Asia/Shanghai";
+    try {
+      const raw = "2026-12-07T09:53:42.629Z";
+      const record: PlatformObjectRecord = makeRecord({
+        primaryKey: "panel-1",
+        label: "Panel",
+        fields: { updatedAt: raw, note: raw },
+      });
+      const projection: ProductProjection = {
+        id: "summary-time-proj",
+        name: "Summary time",
+        description: "",
+        visibility: "domain",
+        domainId: "domain",
+        ownerId: "owner",
+        editable: true,
+        revision: 1,
+        createdAt: "",
+        updatedAt: "",
+        componentId: "@ontomato/sdk:ObjectSummary",
+        inputs: {},
+        outputs: {},
+        config: {},
+        data: { record: { read: "detail", source: { object: { literal: { className: APP_TYPE, primaryKey: "panel-1" } } }, params: {} } },
+        operations: {},
+      };
+      const manifest = panelManifestSchema.parse({ state: {}, members: { detail: { target: { projectionId: projection.id } } } });
+      const state = createPanelState(manifest, {});
+      const i18n = createTestI18n();
+      const panel = {
+        instance: { state, forms: new PanelFormAdapters(), nameObjects: () => {}, objectName: () => null },
+        manifest,
+        notify: vi.fn(),
+        navigate: vi.fn(),
+        t: (k: string) => k,
+      } as unknown as PanelContext;
+      const member: PanelMemberContext = {
+        key: "detail",
+        projection,
+        scoped: true,
+        operations: computed(() => ({ status: "ready", value: {} })),
+        inputs: computed(() => ({})),
+        data: {
+          follow: () => {},
+          observe: () => () => {},
+          read: async () => ({ status: "ready", value: record as never }),
+          use: () => computed<MemberDataState>(() => ({ status: "ready", value: record as never })),
+        },
+      };
+      const summary = mount(ObjectSummary, {
+        props: { fields: ["updatedAt", "note"], timeFields: ["updatedAt"], timeFormat: "datetime", showTitle: false },
+        global: {
+          plugins: [i18n],
+          provide: {
+            [panelContextKey as symbol]: panel,
+            [panelMemberKey as symbol]: () => member,
+            [projectionKey as symbol]: { slot: "detail", projection, inputs: {} },
+          },
+        },
+      });
+      await flushPromises();
+
+      const cells = summary.findAll("dd");
+      const expected = "12/07/2026, 05:53:42 PM";
+      expect(cells[0].text()).toBe(expected);
+      expect(cells[0].attributes("title")).toBe("12/7/2026, 5:53:42 PM");
+      expect(cells[1].text()).toBe(raw);
+      expect(cells[1].attributes("title")).toBeUndefined();
+
+      const { wrapper: list } = mountObjectList({
+        datumState: shallowRef<MemberDataState>({ status: "ready", value: [record] as never }),
+        props: {
+          layout: "table",
+          columns: [{ key: "updatedAt", kind: "time", timeFormat: "datetime" }],
+        },
+      });
+      await flushPromises();
+      expect(list.find("tbody td").text()).toBe(expected);
+    } finally {
+      process.env.TZ = previousTz;
+    }
+  });
+
   it("AL-08: renders ObjectSummary in presentation='pre' mode and restores trigger focus after SdkOverlay closes", async () => {
     const record: PlatformObjectRecord = makeRecord({
       primaryKey: "evt-1",

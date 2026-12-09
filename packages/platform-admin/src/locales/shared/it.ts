@@ -139,6 +139,7 @@ export default {
     "running": "In esecuzione",
     "notConnected": "Non connesso",
     "lastRefresh": "Ultimo aggiornamento",
+    "collectionTime": "Ora di raccolta",
     "system": "Sistema",
     "waiting": "In attesa",
     "idle": "Inattivo",

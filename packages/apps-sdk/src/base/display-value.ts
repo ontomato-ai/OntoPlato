@@ -332,7 +332,7 @@ export function formatTypedNumber(
 /** Formats an ISO string or epoch millisecond timestamp as date, datetime, or relative time. */
 export function formatTypedTime(
   value: unknown,
-  kind: "date" | "datetime" | "relative-time",
+  kind: "date" | "datetime" | "relative-time" | "relative",
   locale: string,
 ): { readonly text: string; readonly title?: string } {
   if (value === null || value === undefined || value === "") return { text: "" };
