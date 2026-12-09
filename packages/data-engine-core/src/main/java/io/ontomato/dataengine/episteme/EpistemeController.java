@@ -76,9 +76,11 @@ public class EpistemeController {
     public Object refreshModel() {
         identity.requireQueryAccess();
         var user = identity.getCurrentUser();
+        var drift = schema.inspectDrift(user.getDomainId());
         schema.install(user.getDomainId());
         var installed = actions.install(user);
-        for (String operation : List.of("adopt-claim", "adopt-proposal", "apply-schema-proposal"))
+        governance.reconcile(user.getDomainId(), drift.newlyAddedColumnsByTable());
+        for (String operation : EpistemeWorkflow.APPROVAL_OPERATIONS)
             if (installed.containsKey(operation)) workflow.installApproval(user, operation);
         return Map.of("workflowId", workflow.install(user), "classes", EpistemeSchema.TABLES.keySet());
     }

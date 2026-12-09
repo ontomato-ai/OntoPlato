@@ -32,6 +32,7 @@ import {
 import { sameSecret } from "./domain-admin.js";
 import { modelStepCoordinates } from "./engine.js";
 import type { Ledger } from "./ledger.js";
+import { terminateRun } from "./run-termination.js";
 import type { EligibleSource, TaskNode } from "./workflow-model.js";
 import { PlatformHttpError, type OntomatoProvider } from "./provider.js";
 import type {
@@ -613,8 +614,7 @@ export function createApp(
       if (caller && !samePrincipalLoose(actor, run.requester) && caller.id !== run.requester) {
         throw new IdentityMismatch("Only the requester may cancel this run");
       }
-      const cancelled = await ledger.cancelRun(run.id, input.reason ?? null);
-      await runtime.provider.closeRegistration({ runId: run.id });
+      const cancelled = await terminateRun(ledger, runtime, run.id, input.reason ?? null);
       response.json(cancelled);
     } catch (error) {
       sendError(response, error);
@@ -627,6 +627,10 @@ export function createApp(
       await requireCaller(request, runtime.provider);
       const runs = await ledger.listRuns(runtime.domainId, {
         status: typeof request.query.status === "string" ? request.query.status : undefined,
+        workflowId:
+          typeof request.query.workflowId === "string" ? request.query.workflowId : undefined,
+        requester:
+          typeof request.query.requester === "string" ? request.query.requester : undefined,
         targetClass:
           typeof request.query.targetClass === "string" ? request.query.targetClass : undefined,
         targetId:

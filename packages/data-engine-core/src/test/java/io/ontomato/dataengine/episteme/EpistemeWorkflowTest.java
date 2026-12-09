@@ -3,7 +3,6 @@ package io.ontomato.dataengine.episteme;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
@@ -16,13 +15,11 @@ import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class EpistemeWorkflowTest {
     private static final String DOMAIN = "domain";
@@ -172,48 +169,50 @@ class EpistemeWorkflowTest {
     }
 
     @Test
-    void migrationBackfillsMissingV2DefinitionOnWorkflowAndActiveVersionOnly() {
-        var jdbc = mock(JdbcTemplate.class);
-        when(jdbc.queryForObject(contains("pg_attribute"), eq(Boolean.class), eq("workflow"), eq("definition")))
-                .thenReturn(true);
-        when(jdbc.queryForObject(contains("pg_attribute"), eq(Boolean.class), eq("workflow_version"), eq("definition")))
-                .thenReturn(true);
+    void reconcileRewritesLegacyWorkflowWithoutV2Definition() {
+        var f = fixture();
+        String id = EpistemeWorkflow.id(DOMAIN);
+        var legacyActive = new Workflow();
+        legacyActive.setId(id);
+        legacyActive.setDomainId(DOMAIN);
+        legacyActive.setName("致知文档入库");
+        legacyActive.setStatus(Workflow.STATUS_ACTIVE);
+        legacyActive.setDefinition(null);
+        legacyActive.setSteps(WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME)));
 
-        String validId = EpistemeWorkflow.id(DOMAIN);
-        String legacyStepsJson = JSON.toJSONString(
-                WorkflowDao.parseDefinitionSteps(EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME)));
-        Map<String, Object> legacyWorkflowRow = new LinkedHashMap<>();
-        legacyWorkflowRow.put("id", validId);
-        legacyWorkflowRow.put("domain_id", DOMAIN);
-        legacyWorkflowRow.put("version", 1);
-        legacyWorkflowRow.put("name", "致知文档入库");
-        legacyWorkflowRow.put("steps", legacyStepsJson);
-        legacyWorkflowRow.put("definition", null);
+        when(f.workflows().queryActiveById(id, DOMAIN)).thenReturn(legacyActive);
+        when(f.workflows().queryById(id, DOMAIN)).thenReturn(legacyActive);
 
-        Map<String, Object> unrelatedRow = new LinkedHashMap<>();
-        unrelatedRow.put("id", "other-workflow-id");
-        unrelatedRow.put("domain_id", DOMAIN);
-        unrelatedRow.put("version", 1);
-        unrelatedRow.put("name", "致知文档入库");
-        unrelatedRow.put("steps", legacyStepsJson);
-        unrelatedRow.put("definition", null);
+        var result = f.installer().reconcile(DOMAIN, USER_ID, Set.of());
 
-        when(jdbc.queryForList(contains("FROM workflow WHERE name IN")))
-                .thenReturn(List.of(legacyWorkflowRow, unrelatedRow));
+        assertTrue(result.ingestionUpdated());
+        assertTrue(result.approvalsCreated().isEmpty());
+        verify(f.dao()).updateDraft(argThat(wf -> EpistemeWorkflow.hasValidIngestionDefinition(
+                wf.getDefinition(), ROLE_NAME, EpistemeWorkflow.ingestionActionIds(DOMAIN))));
+        verify(f.workflows()).activate(id, DOMAIN, USER_ID);
+    }
 
-        Map<String, Object> legacyVersionRow = new LinkedHashMap<>();
-        legacyVersionRow.put("id", "ver-row-1");
-        legacyVersionRow.put("definition", null);
-        when(jdbc.queryForList(contains("FROM workflow_version"), eq(validId), eq(DOMAIN), eq(1)))
-                .thenReturn(List.of(legacyVersionRow));
+    @Test
+    void reconcileSkipsAlreadyValidV2WorkflowWithZeroWrites() {
+        var f = fixture();
+        String id = EpistemeWorkflow.id(DOMAIN);
+        var validDefinition = EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME);
+        var active = new Workflow();
+        active.setId(id);
+        active.setDomainId(DOMAIN);
+        active.setName("致知文档入库");
+        active.setStatus(Workflow.STATUS_ACTIVE);
+        active.setDefinition(validDefinition);
+        active.setSteps(WorkflowDao.parseDefinitionSteps(validDefinition));
 
-        new EpistemeWorkflowDefinitionMigration(jdbc).run();
+        when(f.workflows().queryActiveById(id, DOMAIN)).thenReturn(active);
+        when(f.workflows().queryById(id, DOMAIN)).thenReturn(active);
 
-        String expectedDef = JSON.toJSONString(EpistemeWorkflow.ingestionDefinition(DOMAIN, ROLE_NAME));
-        verify(jdbc).update(contains("UPDATE workflow SET definition = ?, steps = ?"),
-                eq(expectedDef), eq(legacyStepsJson), eq(validId), eq(DOMAIN));
-        verify(jdbc).update(contains("UPDATE workflow_version SET definition = ?, steps = ?"),
-                eq(expectedDef), eq(legacyStepsJson), eq("ver-row-1"));
-        verify(jdbc, never()).update(contains("UPDATE workflow SET"), any(), any(), eq("other-workflow-id"), any());
+        var result = f.installer().reconcile(DOMAIN, USER_ID, Set.of());
+
+        assertFalse(result.changed());
+        verify(f.dao(), never()).insertDraft(any());
+        verify(f.dao(), never()).updateDraft(any());
+        verify(f.workflows(), never()).activate(any(), any(), any());
     }
 }
